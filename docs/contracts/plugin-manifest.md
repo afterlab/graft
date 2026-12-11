@@ -84,7 +84,30 @@ exists and otherwise opened with the system default app.
   diagnostic and mark the document dirty.
 - The plugin implementation hash participates in cache keys; the node version identifies the contract.
 
-## 6. Example (as generated)
+## 6. Registry behaviour (`leaxer-registry`)
+
+- **Discovery.** A plugin root is either a plugin folder itself or a folder whose immediate (non-hidden)
+  subfolders are. Built-in manifests are registered first.
+- **Disabled, never half-working.** A plugin is left out, with a diagnostic and an entry in
+  `NodeRegistry::disabled()`, when its manifest version or name is invalid, its `sdk` range excludes the
+  build's SDK version (when the caller passes one), or a `requires` entry is missing or out of range;
+  disabling cascades to dependents. A bad plugin never fails the load.
+- **One version per plugin name.** The highest version wins, the earliest found on a tie (built-ins first);
+  the other is reported as shadowed.
+- **Stale manifests.** The host recomputes the sha256 of the canonical JSON of `nodes` and warns when it
+  differs from `manifest_hash` (the worker refuses such a plugin at start).
+- **Node versions.** `resolve` takes the highest installed minor of the requested major that is ≥ the
+  requested minor; `SpecSource::spec` is exact and `versions` lists every installed version (migration
+  input). Search lists each node's newest version and leaves out deprecated nodes.
+- **Implementation hash.** `impl_hash = blake3("leaxer.impl.1" ‖ version ‖ source-tree hash ‖ lock hash)`.
+  The source-tree hash covers every file of the plugin folder (relative path and bytes, sorted) except
+  hidden entries, `__pycache__`, `*.pyc`, `.venv`, `node_modules`, `target` and `uv.lock`; symlinked folders are not
+  followed. The lock hash covers the file named by `environment.lock`, which must stay inside the plugin
+  folder. Built-in plugins hash their version and `manifest_hash`.
+- **Subgraph nodes.** The registry checks that each `subgraph_nodes` file exists inside the plugin and lists
+  it (`NodeRegistry::subgraph_nodes`); the compiler builds the typed ports from the document's interface.
+
+## 7. Example (as generated)
 
 The generated `python/plugins/leaxer-core/leaxer-plugin.json` contains the reference `Sampler` spec:
 `type_params: [{name: "A", kind: {arch: {}}}]`, inputs `model: Model<A>`, `positive: Conditioning<A>`,

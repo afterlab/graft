@@ -163,19 +163,19 @@ parsed; their kind comes from the folder and they are flagged `unsafe_format`. K
 
 | Detected | Rule |
 |---|---|
-| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `model.diffusion_model.label_emb.*` |
+| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `label_emb.0.0.weight` with 2816 inputs (the base UNet; the refiner's 2560 is listed unsupported, so is a UNet-only file without text encoders) |
 | v-prediction | marker key `v_pred`; **zero-terminal-SNR** when `ztsnr` is also present |
 | EDM v-prediction | `edm_vpred.sigma_max` (recorded; not a prototype target) |
 | FLUX.1 transformer | `double_blocks.0.img_attn.qkv.weight`; **dev** when `guidance_in.in_layer.weight` exists, else **schnell**; fill/depth by `img_in.weight` input width |
 | weight dtype | header dtypes `F8_E4M3`, `F8_E5M2`, `BF16`, `F16`, `F32`; GGUF tensor types (`Q8_0`, `Q4_K`, …) |
-| SD-family VAE (4 ch) | `decoder.conv_in.weight` shape `[512, 4, 3, 3]`; capability `encoder` only when `encoder.*` keys exist |
-| FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]` |
-| CLIP-L text encoder | `text_model.encoder.layers.*`, hidden 768 |
-| T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder` |
-| LoRA kohya / LoCon / LoHa / LoKr | `lora_unet_*` / `lora_te{1,2}_*` with `.lora_down.weight`; LoCon when 4-D down weights exist; LoHa `hada_w1_a`; LoKr `lokr_w1` |
+| SD-family VAE (4 ch) | `decoder.conv_in.weight` shape `[512, 4, 3, 3]` (prefixes `first_stage_model.` / `vae.` optional); capability `decoder`, and `encoder` only when both `encoder.*` and `quant_conv.*` exist (the quant conv mixes the encoder's moments; without it encoding would run through random weights) |
+| FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]`; capability `encoder` when `encoder.*` exists (this autoencoder has no quant conv by design). Other autoencoders (3-D convolutions, other channel counts) are listed unsupported |
+| CLIP-L text encoder | `text_model.encoder.layers.*`, hidden 768; subtype `clip_l` (other hidden sizes are listed unsupported) |
+| T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder`, `d_model` 4096; subtype `t5xxl` |
+| LoRA kohya / LoCon / LoHa / LoKr | `lora_unet_*` / `lora_te{1,2}_*` with `.lora_down.weight`; LoCon when a convolution (kernel > 1) down weight exists; LoHa `hada_w1_a`; LoKr `lokr_w1`. Architecture: `lora_te2_*` keys or cross-attention (`attn2 … to_k`) down weights with 2048 inputs mean `sdxl`; 768 inputs (SD 1.x) or no telling key leaves `arch: None` and the file unsupported |
 | FLUX LoRA | kohya `lora_unet_double_blocks_*`; XLabs `double_blocks.N.processor.*_lora*`; diffusers/ai-toolkit `transformer.transformer_blocks.N.attn.to_q.lora_A.weight` |
 | detector (ultralytics, pickle) | kind `detector` from the folder hint, `subtype` `bbox` or `segm` from the folder (`ultralytics/bbox`, `ultralytics/segm`); one type `ModelFile<detector>`, the subtype is a registry attribute shown as a badge |
-| anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"` |
+| anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"`: tensor count, dominant dtype and the two most common tensor-name patterns (digits collapsed), never a file name |
 
 Two cases that community model folders present and the rules must handle:
 
@@ -184,9 +184,21 @@ Two cases that community model folders present and the rules must handle:
   unsupported, never offered as SDXL; loaders refuse it with a clear message.
 - **"Decoder-only" VAEs are of two kinds.** Some community files marketed as decoder-only still carry
   a full key set (a stock encoder plus a fine-tuned decoder); others truly lack `encoder.*`. The
-  loader handles both; capability `encoder` is set only when encoder keys exist, and
+  loader handles both; capability `encoder` is set only when the file can really encode (rule above), and
   `VAEEncode.vae` declares `requires: ["encoder"]`, so wiring a truly decoder-only VAE into an
   encode is a compile-time error (`vae.no_encoder`) instead of random encoder weights.
+
+Detection details. The dominant dtype is the one holding most parameters; a GGUF `general.file_type`
+only refines a K-quant name (`Q4_K` → `Q4_K_S`) when the tensors agree. The header decides the kind;
+the folder hint (ComfyUI layout: `checkpoints`, `diffusion_models`/`unet`, `vae`, `loras`, `clip`/`text_encoders`,
+`upscale_models`, `sams`, `ultralytics/bbox|segm`, `luts`) decides it for pickles, `.cube` files and files no
+rule recognises, so a FLUX transformer in a `checkpoints` folder is a `diffusion_model` (never offered as a
+checkpoint) while an unrecognised file there stays kind `checkpoint` and unsupported. A header that is
+damaged or cut short (an interrupted download) yields `unsupported` with the reason instead of failing
+the scan. Header reads are bounded (safetensors headers over 100 MiB, GGUF counts and strings beyond sane
+limits, tensor offsets past the end of the file are refused). Hidden files and folders (`.cache`, download
+locks) are never indexed. The persisted index records the detection rule version, so a rule change
+re-detects every file while keeping the hashes; it is written atomically and readable by its owner only.
 
 Hashing: SHA-256 (interoperable with community hashes) on a background thread, cached by
 `(path, size, mtime)` in the persisted index, so large files are hashed once. A run that needs an
