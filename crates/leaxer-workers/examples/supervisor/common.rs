@@ -189,6 +189,75 @@ pub fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A scratch copy of the core pack (same plugin name, so the same environment id) whose lock can
+/// pin another version of one package, the way a plugin update changes it.
+pub struct ScratchCore {
+    pub dir: PathBuf,
+    lock_file: PathBuf,
+    original: String,
+    package: &'static str,
+    locked: &'static str,
+}
+
+impl ScratchCore {
+    /// Copies the core pack to `<scratch>/<name>/leaxer-core`; its lock must pin `package locked`.
+    pub fn new(name: &str, package: &'static str, locked: &'static str) -> anyhow::Result<Self> {
+        let dir = scratch(name).join("leaxer-core");
+        let _ = std::fs::remove_dir_all(&dir);
+        copy_dir(&repo_root().join("python/plugins/leaxer-core"), &dir)?;
+        let lock_file = dir.join("uv.lock");
+        let original = std::fs::read_to_string(&lock_file)?;
+        let core = Self { dir, lock_file, original, package, locked };
+        anyhow::ensure!(core.original.contains(&core.entry(locked)), "the core lock no longer pins {package} {locked}");
+        say(format!("scratch copy of leaxer.core (same plugin name, so the same environment id); its lock pins {package} {locked}"));
+        Ok(core)
+    }
+
+    /// The core pack and the diagnostic plugin, with the scratch copy in place of the core pack.
+    pub fn plugins(&self) -> Vec<(PluginManifest, PathBuf)> {
+        let mut plugins = plugins();
+        plugins[0] = load_manifest(&self.dir);
+        plugins
+    }
+
+    /// Rewrite the lock to pin `version` instead of the original one.
+    pub fn pin(&self, version: &str) -> std::io::Result<()> {
+        std::fs::write(&self.lock_file, self.original.replace(&self.entry(self.locked), &self.entry(version)))
+    }
+
+    pub fn restore(&self) -> std::io::Result<()> {
+        std::fs::write(&self.lock_file, &self.original)
+    }
+
+    fn entry(&self, version: &str) -> String {
+        format!("name = \"{}\"\nversion = \"{version}\"", self.package)
+    }
+}
+
+/// Re-plan and print the environment's state and lock hash.
+pub fn replan(pool: &WorkerPool, plugins: &[(PluginManifest, PathBuf)], env: &EnvId) {
+    let info = pool.envs.plan(plugins).into_iter().find(|i| &i.id == env).expect("planned");
+    say(format!("   plan: env {} state={:?} lock_hash={:?}", info.id, info.state, short(&info.lock_hash)));
+}
+
+/// The first 16 hex digits of a hash (all of it when shorter).
+pub fn short(hash: &str) -> &str {
+    &hash[..hash.len().min(16)]
+}
+
+/// Print environment build phases and uv output lines until aborted.
+pub fn print_env_events(envs: &EnvManager) -> tokio::task::JoinHandle<()> {
+    let mut events = envs.subscribe();
+    tokio::spawn(async move {
+        while let Some(ev) = events.recv().await {
+            match ev.line {
+                Some(line) => say(format!("env {} uv | {line}", ev.env)),
+                None => say(format!("env {} phase {}", ev.env, ev.phase)),
+            }
+        }
+    })
+}
+
 /// `kill -<sig> <pid>` (the demo plays the user, the OOM killer or a debugger).
 pub fn signal(pid: u32, sig: &str) {
     let status = std::process::Command::new("kill").arg(format!("-{sig}")).arg(pid.to_string()).status().expect("kill");

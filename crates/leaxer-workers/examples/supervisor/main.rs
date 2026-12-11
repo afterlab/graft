@@ -1,6 +1,7 @@
 //! Supervisor transcripts on the CPU with the diagnostic plugin: environment creation from the core
 //! pack lock, kill -9 mid-task, cancel, hang → kill after grace, idle shutdown, print spam, a slow
-//! plugin import shown as start-up progress, crash backoff → disabled, an unresponsive worker,
+//! plugin import shown as start-up progress, crash backoff → disabled (kept through re-plans and
+//! rebuilds until enable), an unresponsive worker,
 //! and model commands matched to their replies.
 //!
 //! `cargo run -p leaxer-workers --example supervisor -- <scenario> [--approve-downloads]`
@@ -10,6 +11,7 @@
 //! `CUDA_VISIBLE_DEVICES=` so torch never creates a CUDA context.
 
 mod common;
+mod crash_loop;
 mod outdated;
 
 use common::*;
@@ -32,7 +34,7 @@ async fn main() -> anyhow::Result<()> {
         "idle" => idle().await,
         "spam" => spam().await,
         "slow-import" => slow_import().await,
-        "crash-loop" => crash_loop().await,
+        "crash-loop" => crash_loop::scenario().await,
         "unresponsive" => unresponsive().await,
         "models" => models().await,
         "plan" => plan().await,
@@ -59,15 +61,7 @@ async fn env(approve: bool) -> anyhow::Result<()> {
         ));
     }
     let id = envs.env_of("leaxer.core").expect("core planned");
-    let mut events = envs.subscribe();
-    let printer = tokio::spawn(async move {
-        while let Some(ev) = events.recv().await {
-            match ev.line {
-                Some(line) => say(format!("env {} uv | {line}", ev.env)),
-                None => say(format!("env {} phase {}", ev.env, ev.phase)),
-            }
-        }
-    });
+    let printer = print_env_events(&envs);
     for round in 1..=2 {
         let t = Instant::now();
         let info = envs.ensure(&id).await?;
@@ -199,32 +193,6 @@ async fn slow_import() -> anyhow::Result<()> {
     let handle = pool.ensure(&env).await?;
     say(format!("ready after {:.1} s (no handshake timeout)", t.elapsed().as_secs_f64()));
     run(&handle, exec(1, "Echo", &[("value", "String", json!("slow import done"))])).await?;
-    pool.shutdown().await;
-    Ok(())
-}
-
-async fn crash_loop() -> anyhow::Result<()> {
-    let (pool, env) = pool(config(&data_dir()));
-    for round in 1..=4u64 {
-        let t = Instant::now();
-        match pool.ensure(&env).await {
-            Ok(handle) => {
-                say(format!("round {round}: worker pid {} after {:.1} s", handle.pid(), t.elapsed().as_secs_f64()));
-                run(&handle, exec(round, "Crash", &[("mode", "String", json!("exit")), ("after_steps", "Int", json!(0))])).await?;
-            }
-            Err(e) => say(format!("round {round}: ensure refused: {e}")),
-        }
-    }
-    let env_state = |label: &str| say(format!("{label}: EnvManager state {:?}", pool.envs.info(&env).map(|i| i.state)));
-    say(format!("workers(): {:?}", pool.workers().iter().map(|w| w.state.to_string()).collect::<Vec<_>>()));
-    env_state("after the third crash");
-    pool.envs.plan(&plugins());
-    env_state("after a re-plan");
-    say("user re-enables the environment");
-    pool.enable(&env);
-    env_state("after enable");
-    let handle = pool.ensure(&env).await?;
-    run(&handle, exec(10, "Echo", &[("value", "String", json!("enabled again"))])).await?;
     pool.shutdown().await;
     Ok(())
 }
