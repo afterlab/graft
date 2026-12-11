@@ -130,6 +130,13 @@ impl ModelResolver for Models {
     }
 }
 
+/// The editor's view of the same placeholder models.
+impl leaxer_graph::ModelTypes for Models {
+    fn arch_of(&self, model: &ModelRef) -> Option<ArchId> {
+        self.resolve(model).and_then(|m| m.arch)
+    }
+}
+
 /// Folds the primitives the demos use; `leaxer-std` (K5) provides the real folder.
 pub struct DemoFolder;
 

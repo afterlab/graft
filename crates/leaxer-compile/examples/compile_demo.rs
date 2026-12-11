@@ -12,7 +12,7 @@
 mod support;
 
 use leaxer_compile::*;
-use leaxer_graph::{GraphDoc, Input, Scope};
+use leaxer_graph::{GraphDoc, Input, Scope, Session};
 use leaxer_types::*;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -321,4 +321,33 @@ fn main() {
     println!("   input-photo.png removed:");
     diagnostics(env.compile(&doc, &[], 0));
     let _ = std::fs::remove_dir(&inputs);
+    section("12. editor typing (Session::validate, port_types): flow nodes and plugin subgraph nodes");
+    let shared: std::sync::Arc<dyn leaxer_graph::SpecSource> = std::sync::Arc::new(Specs::load(plugins_arg()));
+    for (name, doc, nodes) in [
+        ("sdxl-vpred-full", sdxl.clone(), &["n_face"][..]),
+        ("regions", graph("regions.leaxer.json"), &["n_map", "n_loop", "n_if", "n_retry"][..]),
+        ("vae_map", graph("vae_map.leaxer.json"), &["n_refine"][..]),
+    ] {
+        let (session, _) = Session::new(doc, shared.clone(), std::sync::Arc::new(Models));
+        let diags = session.validate();
+        let shown: Vec<String> = diags.0.iter().filter(|d| d.severity != leaxer_graph::Severity::Info).map(|d| format!("{:?} {} {}: {}", d.severity, d.code, d.node.as_ref().map_or("-", |n| n.as_str()), d.message)).collect();
+        println!("   {name}: {} warnings or errors", shown.len());
+        shown.iter().for_each(|s| println!("     {s}"));
+        for id in nodes {
+            let ports = session.port_types(&Scope::Root, &NodeId::new(*id));
+            let fmt = |ps: &[(PortName, Option<Type>)]| ps.iter().map(|(p, t)| format!("{p}: {}", t.as_ref().map_or("?".into(), |t| t.to_string()))).collect::<Vec<_>>().join(", ");
+            println!("     {id} ports: in [{}] out [{}]", fmt(&ports.inputs), fmt(&ports.outputs));
+        }
+    }
+    let mut wrong = sdxl.clone();
+    link(&mut wrong, "n_face", "image", "n_ckpt:vae");
+    let mut bad_over = graph("regions.leaxer.json");
+    if let Some(n) = bad_over.node_mut(&Scope::Root, &NodeId::new("n_map")) {
+        n.props.insert("over".into(), json!(["prompt"]));
+    }
+    for (label, doc) in [("sdxl, n_face.image <- n_ckpt:vae", wrong), ("regions, n_map over [prompt]", bad_over)] {
+        let (session, _) = Session::new(doc, shared.clone(), std::sync::Arc::new(Models));
+        println!("   {label}:");
+        session.validate().0.iter().filter(|d| d.severity == leaxer_graph::Severity::Error).for_each(|d| println!("     {:?} {} {}: {}", d.severity, d.code, d.node.as_ref().map_or("-", |n| n.as_str()), d.message));
+    }
 }
