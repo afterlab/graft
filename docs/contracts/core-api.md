@@ -26,7 +26,12 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
   status line shows and MCP returns verbatim.
 - **Chaining.** An op may reference ids created by an earlier op of the same transaction (caller-chosen
   ids, or a `Paste` fragment's ids), so an agent can add and wire a chain in one call.
-  `Applied.id_map` maps requested ids to actual ids.
+  `Applied.id_map` maps requested ids to actual ids; an op that asked for none is listed as `#<op index>`
+  (a `collapse_to_subgraph` lists its subgraph as `#<op index>:subgraph`). The transaction stored in
+  history carries every generated id, so redo recreates exactly the same ids.
+- **No-ops.** A transaction that leaves the document unchanged does not bump the revision and is not
+  recorded (setting a slider to the value it has is not an undo step). A transaction of only `SetViewport`
+  ops bumps the revision but is not recorded and does not mark the document dirty.
 - **Optimistic concurrency.** `apply(tx, origin, base)`: when `base` is given and differs from the
   current revision → `StaleRevision { expected, actual }`; MCP passes the revision it read, the UI passes
   `None`.
@@ -46,8 +51,19 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
 `set_node_layout`, `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
 `update_frame`, `remove_frames`, `collapse_to_subgraph` ("group"), `expand_subgraph_call` ("ungroup"),
 `set_subgraph_interface`, `remove_subgraph`, `expose_input`, `unexpose_input`, `expose_output`,
-`unexpose_output`, `set_meta`, `set_viewport`, `paste`. JSON schema:
-`protocol/edit-transaction.schema.json`.
+`unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
+fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
+outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
+back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. Fragments are
+`leaxer.fragment` JSON made by `Session::copy` and carry the subgraphs the nodes call and their layout.
+JSON schema: `protocol/edit-transaction.schema.json`.
+
+Collaborators of a session, supplied by the registry crates: `SpecSource` (exact `spec`, plus `versions`
+so an older minor resolves to the newest installed minor of its major and an older major runs its
+migrations) and `ModelTypes` (`arch_of`, and `status`: present, missing, hash changed, unsupported).
+`Session::port_types`, `can_connect` and `Connect` share one typing function over
+`leaxer_types::type_node`/`connectable`, so a wire preview never disagrees with the commit; `can_connect`
+also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknown ports.
 
 ## 3. Undo, redo, coalescing, selection
 
@@ -57,7 +73,8 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
   origin.
 - **Coalescing**: consecutive transactions with the same `CoalesceKey` (`"set:<node>:<port>:<gesture
   id>"` for slider scrubs and wheel bursts) merge into one history entry until `end_coalescing()` (pointer
-  up / focus out) or a different key arrives. One slider drag = one undo step.
+  up / focus out) or a different key arrives. One slider drag = one undo step. Merging keeps the first entry's inverse and label; a
+  repeated `set_input` on the same port replaces the earlier value, anything else is appended.
 - **Selection** (`Item`: node, reroute, frame, link) lives in the session, outside the document and
   outside undo. Undo restores the selection that existed before the undone transaction (undoing a
   paste selects nothing new, undoing a delete reselects the restored nodes). Agents may set the
@@ -72,7 +89,19 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
 `effect.in_accept` (a `Retry` body's `accept` depends on a side-effect node), `interface.type` (an
-interface input whose type has no constant form, e.g. `Image`).
+interface input whose type has no constant form, e.g. `Image`), `port.unknown` (a document input or link
+names a port its node type does not have).
+
+`Session::validate` raises the codes that can be judged from the document, the node specs and the model
+registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
+clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
+(inside a scope and through subgraph calls), `flow.interface`, `interface.bind`, `interface.type`,
+`effect.in_accept` and `migration.applied` (at load). `list.length` (a runtime length check),
+`vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split` and
+`effect.unapproved` belong to the compiler and engine. The edit ops refuse the same problems up front
+(`EditError`, including `InterfaceType` for `interface.type`); `Applied.diagnostics` lists the warnings
+and errors an edit newly introduced (a re-typed node whose link no longer fits, a required input that
+lost its link), each with its `fix` where one exists.
 `fix` is an optional `Transaction` the UI offers as one click and MCP returns as data (e.g. after an
 out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
 

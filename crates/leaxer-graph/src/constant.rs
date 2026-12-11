@@ -1,0 +1,91 @@
+//! Constants are plain JSON in documents; this checks one against the type and constraints of the
+//! port it sits on (`docs/contracts/types.md` §5).
+
+use leaxer_types::*;
+use serde_json::Value;
+
+/// Why a constant is refused. The variants map to the diagnostic codes `type.mismatch`,
+/// `input.range` and `input.choice`.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+pub enum ConstProblem {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    Range(String),
+    #[error("{0}")]
+    Choice(String),
+}
+
+fn invalid(s: impl Into<String>) -> ConstProblem {
+    ConstProblem::Invalid(s.into())
+}
+
+/// Checks `value` against the (bound) type of `port`. `ty` is `None` while a type variable is still
+/// unbound; only the constraints that do not depend on the type are checked then.
+pub fn check_const(ty: Option<&Type>, port: &PortSpec, value: &Value) -> Result<(), ConstProblem> {
+    if value.is_null() {
+        // A null on a variadic port is an empty slot added with `add_variadic_port`.
+        return if port.variadic.is_some() {
+            Ok(())
+        } else {
+            Err(invalid("a constant cannot be null; reset the input to use its default"))
+        };
+    }
+    let Some(ty) = ty else { return Ok(()) };
+    check_typed(ty, port, value)
+}
+
+fn check_typed(ty: &Type, port: &PortSpec, value: &Value) -> Result<(), ConstProblem> {
+    match ty {
+        Type::Int => {
+            let n = value.as_i64().map(|n| n as f64).or_else(|| value.as_f64().filter(|f| f.fract() == 0.0 && f.abs() < 9.0e15));
+            range(port, n.ok_or_else(|| invalid(format!("expected an integer, found {value}")))?)
+        }
+        Type::Float => range(port, value.as_f64().ok_or_else(|| invalid(format!("expected a number, found {value}")))?),
+        Type::Bool => value.is_boolean().then_some(()).ok_or_else(|| invalid(format!("expected true or false, found {value}"))),
+        Type::String => string(port, value),
+        Type::Seed => {
+            let s: SeedSpec =
+                serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected {{\"mode\", \"value\"}}: {e}")))?;
+            if s.value >= 1 << 53 { Err(invalid("a seed must be below 2^53")) } else { Ok(()) }
+        }
+        Type::ModelFile(kind) => {
+            let m: ModelRef = serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected a model reference: {e}")))?;
+            if &m.kind == kind { Ok(()) } else { Err(invalid(format!("expected a {kind} model, found a {} model", m.kind))) }
+        }
+        Type::File(_) => {
+            let f: FileRef = serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected {{\"path\": …}}: {e}")))?;
+            if f.path.is_empty() { Err(invalid("the file path is empty")) } else { Ok(()) }
+        }
+        Type::List(elem) => {
+            let items = value.as_array().ok_or_else(|| invalid(format!("expected a list, found {value}")))?;
+            items.iter().try_for_each(|v| check_typed(elem, port, v))
+        }
+        other => Err(invalid(format!("{other} has no constant form; connect a node instead"))),
+    }
+}
+
+fn range(port: &PortSpec, n: f64) -> Result<(), ConstProblem> {
+    let c = &port.constraints;
+    match (c.min, c.max) {
+        (Some(min), _) if n < min => Err(ConstProblem::Range(format!("{n} is below the minimum {min}"))),
+        (_, Some(max)) if n > max => Err(ConstProblem::Range(format!("{n} is above the maximum {max}"))),
+        _ => Ok(()),
+    }
+}
+
+fn string(port: &PortSpec, value: &Value) -> Result<(), ConstProblem> {
+    let s = value.as_str().ok_or_else(|| invalid(format!("expected text, found {value}")))?;
+    let choices = &port.constraints.choices;
+    let auto = s == "auto" && !port.arch_defaults.is_empty();
+    if !choices.is_empty() && !auto && !choices.iter().any(|c| c == s) {
+        return Err(ConstProblem::Choice(format!("{s:?} is not one of {}", choices.join(", "))));
+    }
+    if matches!(port.widget, Some(WidgetHint::Color { .. })) {
+        let hex = s.strip_prefix('#').filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
+        if !matches!(hex.map(str::len), Some(6 | 8)) {
+            return Err(invalid("expected #RRGGBB or #RRGGBBAA"));
+        }
+    }
+    Ok(())
+}

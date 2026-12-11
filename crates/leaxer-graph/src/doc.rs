@@ -9,6 +9,16 @@ pub const FORMAT_VERSION: u32 = 1;
 
 pub type NodeMap = imbl::OrdMap<NodeId, Node>;
 
+/// Visits every node of a map mutably (`imbl::OrdMap` has no `iter_mut`).
+pub fn for_each_node_mut(nodes: &mut NodeMap, mut f: impl FnMut(&NodeId, &mut Node)) {
+    let ids: Vec<NodeId> = nodes.keys().cloned().collect();
+    for id in ids {
+        if let Some(n) = nodes.get_mut(&id) {
+            f(&id, n);
+        }
+    }
+}
+
 /// Defaulted fields are left out on save, so a load → save round trip adds nothing.
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
