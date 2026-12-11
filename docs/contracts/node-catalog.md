@@ -118,10 +118,11 @@ Shared loader utilities in `leaxer_core/loading/`:
   clip-l,t5-xxl}/config.json` + tokenizer files) with `from_config()` under meta-device init, then
   `load_state_dict(assign=True)` so per-tensor dtypes from the file are kept (essential for fp8).
   We do not call `from_single_file()` for SDXL because it re-reads the whole file per component and,
-  without a local `config=`, fetches configs from the Hub (gated for FLUX). For GGUF transformers
-  we do call `FluxTransformer2DModel.from_single_file(path, config=<vendored dir>, subfolder="transformer",
-  quantization_config=GGUFQuantizationConfig(compute_dtype=bf16))`, which is the supported path for
-  diffusers' GGUF linear layers.
+  without a local `config=`, fetches configs from the Hub (gated for FLUX). GGUF transformers take the
+  same path: the `gguf` reader returns quantised tensors as diffusers' `GGUFParameter` (block rows +
+  quant type), the same converter renames them (its splits and concatenations act on whole rows), and
+  the quantised linears become diffusers' `GGUFLinear` — the layer `from_single_file`'s GGUF quantizer
+  installs — so one read, one strict load report and no hub code path serve every format.
 - dev and schnell configs differ by `guidance_embeds` (true/false); both
   use 19 double + 38 single blocks, `joint_attention_dim 4096`, `pooled_projection_dim 768`.
 - Latent conventions stored with the arch: SDXL VAE scale 0.13025; FLUX AE `scale 0.3611`,
@@ -225,17 +226,28 @@ sets (§4.5 below), so switching LoRA strength never reloads the base.
 
 - **Transformer weights**:
   - bf16 safetensors: meta init + `assign`.
-  - fp8 (e4m3fn, e5m2): load with original dtypes kept; apply diffusers `apply_layerwise_casting`
-    (storage fp8, compute bf16, norms/embeddings skipped). Memory ≈ 12 GB instead of 24 GB.
-  - GGUF (Q8_0, Q4_K_S, Q5_K, Q6_K, …): diffusers GGUF quantiser (`GGUFLinear` with on-the-fly
-    dequantisation; supported types include Q4_K, Q5_K, Q6_K, Q8_0).
+  - fp8 (e4m3fn, e5m2): linear weights keep their fp8 storage in a cast-on-call linear
+    (`loading.quant.CastLinear`, compute bf16); norm scales and biases, which common exports also store
+    in fp8, are upcast once to bf16 at load. Memory ≈ 11 GiB instead of 22 GiB. diffusers'
+    `apply_layerwise_casting` is not used: its name-based skip list (`norm`) also skips the AdaLN
+    modulation linears (`norm1.linear`, `norm.linear`: ≈ 3.2 B parameters), which would then run in fp8
+    or have to be stored in bf16 (+3 GiB), and it casts biases back to fp8 storage after every call.
+  - GGUF (Q8_0, Q4_K_S, Q5_K, Q6_K, …): diffusers' `GGUFLinear` with on-the-fly dequantisation in
+    torch (supported types include Q4_K, Q5_K, Q6_K, Q8_0); diffusers' optional GGUF CUDA kernels are
+    downloaded from a hub and executed, so they stay off (`DIFFUSERS_GGUF_CUDA_KERNELS=false` unless the
+    user sets it).
+  - bf16 / fp16 safetensors: plain linears in bf16 (a bf16 transformer needs ≈ 22 GiB; when that does
+    not fit the free VRAM it runs with block-level group offloading).
   - NF4 (option `quantize: nf4`): quantise `nn.Linear` weights at load into bitsandbytes 4-bit layers
     (compute bf16). Primary path `BitsAndBytesConfig(load_in_4bit, nf4)` via the quantizer hook; if that
     rejects an fp8 source, dequantise per layer to bf16 then quantise (our own replace loop).
-- **Text encoders**: CLIP-L fp16; T5-XXL fp16, fp8 (layerwise casting) or GGUF. transformers can read a
-  T5 GGUF but dequantises everything at load, so for GGUF T5 we build `T5EncoderModel` from the
-  vendored config and swap its `nn.Linear` layers for the same GGUF linear used for the transformer,
-  keeping weights quantised (key map below). `device: auto | gpu | cpu` — `auto` puts T5 on CPU when VRAM is short;
+- **Text encoders**: CLIP-L fp16; T5-XXL fp16, fp8 or GGUF, all computing in bf16 (fp16 compute
+  overflows in T5 v1.1). transformers can read a T5 GGUF but dequantises everything at load, so we build
+  `T5EncoderModel` from the vendored config and swap its `nn.Linear` layers for the same GGUF linear
+  used for the transformer (GGUF) or the cast-on-call linear (fp16, fp8), keeping weights in the
+  file's format (key map below). transformers' gated FFN casts its activations to `wo`'s weight dtype
+  before `wo`; with fp8 or GGUF storage that destroys them, so the loader swaps the FFN class for one
+  without that cast (same computation). `device: auto | gpu | cpu` — `auto` puts T5 on CPU when VRAM is short;
   encoding results are cached, so a fixed prompt never re-encodes.
 
 - **T5 GGUF key map.** llama.cpp-style T5 GGUF files use llama.cpp tensor names, not Hugging Face
