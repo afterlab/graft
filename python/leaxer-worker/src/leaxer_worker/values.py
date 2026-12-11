@@ -39,6 +39,23 @@ class ValueStore:
         self._items: dict[int, Resident] = {}
         self._next = 1
         self._lock = threading.Lock()
+        self.worker_id = ""  # set at init; ids named by another worker incarnation are not ours
+        self._rebuilt: dict[tuple[str, int], Any] = {}  # (worker, id) of a dead worker -> handle rebuilt from its descriptor
+
+    def rebuilt(self, worker: str, vid: int, descriptor: Any, ty: str) -> Any:
+        """The model handle for a resident value of an earlier worker, rebuilt from its descriptor (a model
+        descriptor names its loader, key and arch). Models survive a worker restart this way; the module
+        itself is built by the loader on first use."""
+        with self._lock:
+            known = self._rebuilt.get((worker, vid))
+        if known is not None:
+            return known
+        if not isinstance(descriptor, dict) or not descriptor.get("key"):
+            raise ValueMissing(f"value {vid} of worker {worker} is gone and has no descriptor to rebuild it from")
+        handle = lx.ModelHandle(descriptor=descriptor, key=str(descriptor["key"]), arch=str(descriptor.get("arch") or ""))
+        with self._lock:
+            self._rebuilt[(worker, vid)] = handle
+        return handle
 
     def put(self, value: Any, ty: str) -> int:
         with self._lock:
@@ -107,6 +124,8 @@ def decode(desc: p.ValueDesc, store: ValueStore) -> Any:
     if isinstance(r, p.ValueReprInline):
         return _inline(r.value, desc.ty)
     if isinstance(r, p.ValueReprResident):
+        if r.worker != store.worker_id:  # made by a worker that has since restarted
+            return store.rebuilt(r.worker, r.id, r.descriptor, desc.ty)
         return store.get(r.id)
     if isinstance(r, p.ValueReprBytes):
         return r.data

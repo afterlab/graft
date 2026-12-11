@@ -229,6 +229,11 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
 `model_cmd`: `unload {key}`, `unload_all`, `offload {key, tier: gpu|cpu|mmap}`, `trim_vram {target_free}`
 (offload LRU unpinned models until free ≥ target), `prefetch {descriptor, tier}`. `model_state`:
 `reply_to` (the `req` it answers, else empty), entries `{key, label, arch, bytes, tier, pinned, last_used_ms}`, VRAM `{total, free, reserved}`, RAM.
+Commands are served on the executor thread between tasks, except `prefetch`, which loads on a helper thread
+(its `model_state` reply comes when the load is done) so the next model set warms while a task runs. A descriptor
+names its `loader`, `key` and `arch` (see [python-sdk.md §4](python-sdk.md)); `unload` / `unload_all` skip models that
+are in use. `WorkerSettings.ram_budget_bytes` caps the `cpu` tier (excess drops to `mmap`) and `vram_budget_bytes` emulates
+a smaller card.
 
 ## 8. Worker kinds and launch
 

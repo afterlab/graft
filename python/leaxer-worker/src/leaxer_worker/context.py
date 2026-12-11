@@ -24,6 +24,7 @@ class TaskContext:
         self.node_path = task.node_path
         self.device = device
         self.memory_mode = memory_mode
+        self.oom_retry = task.hints.oom_retry  # the host's one retry after an out-of-memory failure
         self.models = models
         self.log = logging.getLogger("leaxer.node")
         self._task = task

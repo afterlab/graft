@@ -14,6 +14,7 @@ from leaxer.decl import (
     tvar,
     w,
 )
+from leaxer.loaders import model_loader
 from leaxer.opaque_registry import Bundle, opaque, opaque_classes
 from leaxer.errors import Cancelled, Dependency, ModelLoadError, Unsupported, UserError
 from leaxer.values import (
@@ -54,6 +55,7 @@ __all__ = [
     "arch",
     "comfy",
     "declarations",
+    "model_loader",
     "node",
     "opaque",
     "opaque_classes",

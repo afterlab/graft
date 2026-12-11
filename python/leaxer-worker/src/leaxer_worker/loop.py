@@ -205,7 +205,9 @@ class Worker:
             self._torch.use_deterministic_algorithms(True, warn_only=True)
         self._transfers = Transfers(send=self.send, store=self._store, torch=self._torch, shm_prefix=msg.shm_prefix,
                                     worker_id=msg.worker_id, temp_dir=msg.dirs.temp)
-        self._models = ModelManager(self._torch, msg.settings.device_index)
+        self._store.worker_id = msg.worker_id
+        self._models = ModelManager(self._torch, msg.settings.device_index, vram_budget_bytes=msg.settings.vram_budget_bytes,
+                                    ram_budget_bytes=msg.settings.ram_budget_bytes)
         self._models.on_change = self._report_models
         self._executor = Executor(worker_id=msg.worker_id, send=self.send, plugins=plugins, store=self._store,
                                   models=self._models, settings=msg.settings, dirs=msg.dirs, torch=self._torch)
@@ -244,10 +246,18 @@ class Worker:
             m.offload(cmd.key, cmd.tier)
         elif isinstance(cmd, p.ModelCmdTrimVram):
             m.trim(cmd.target_free)
-        else:
-            return self._req_error(msg.req, "unsupported", "prefetch needs the model loaders of the node pack")
+        else:  # prefetch loads weights: do it beside the running task, not in the executor's queue
+            threading.Thread(target=self._prefetch, args=(msg,), name="leaxer-prefetch", daemon=True).start()
+            return
         gc.collect()
         self._report_models(reply_to=msg.req)
+
+    def _prefetch(self, msg: p.HostModelCmd) -> None:
+        try:
+            self._models.prefetch(dict(msg.cmd.descriptor), msg.cmd.tier)  # type: ignore[union-attr]
+            self._report_models(reply_to=msg.req)
+        except Exception as e:  # noqa: BLE001 - the host gets the failure, the worker carries on
+            self.send(p.WorkerReqError(req=msg.req, error=errors.error_info(e)))
 
     def _query(self, msg: p.HostQuery) -> None:
         if msg.what in ("model_state", "memory") and self._models is not None:

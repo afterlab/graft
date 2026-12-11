@@ -457,7 +457,7 @@
       "version": "1.0",
       "title": "Fake model load",
       "category": "diagnostic",
-      "description": "Pretend to load a model of a given size: reports load progress and registers it with the model manager.",
+      "description": "Pretend to load a model of a given size: reports load progress and registers it with the model manager. The descriptor names a loader, so the model can be rebuilt after a restart or a drop to the mmap tier.",
       "inputs": [
         {
           "name": "name",
@@ -525,6 +525,10 @@
         {
           "name": "label",
           "ty": "String"
+        },
+        {
+          "name": "tier",
+          "ty": "String"
         }
       ],
       "type_params": [],
@@ -532,6 +536,65 @@
         {
           "worker": "python",
           "entry": "leaxer_diag.nodes:fake_model_use",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "FakeModelPressure",
+      "version": "1.0",
+      "title": "Fake model pressure",
+      "category": "diagnostic",
+      "description": "Pin one model, then load more models while it is in use: the model manager must evict others to stay within its budgets and must never touch the pinned one.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<diag>",
+          "constraints": {}
+        },
+        {
+          "name": "others",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 3
+        },
+        {
+          "name": "size_mb",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 1000000
+          },
+          "default": 256
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:fake_model_pressure",
           "priority": 0
         }
       ],
@@ -689,6 +752,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "995536064a0d44c62a8cedb3e8d4964b1a28202ac7525d9c38ce8296376f1258",
-  "code_hash": "6d7db156cd0e27cdf0c1bc8b3a0c004d981d7389bd842b10b02eb9a4221aa896"
+  "manifest_hash": "4d362446090545fb6f6344a97ff9397821334523db818c567ec9aad949fbdd57",
+  "code_hash": "c1438b51ca6bfcb2aab0d34018f430c1a5eb1f23cde9919de5e92836abd12feb"
 }

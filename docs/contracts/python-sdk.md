@@ -80,14 +80,45 @@ Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE sca
 
 ## 4. Model manager (`ctx.models`)
 
-`get(key, load=…, bytes_hint, label, arch, offload)`, `materialize(handle)`, `use(*entries, device)`
-(context manager: pins for the call, makes room by offloading LRU unpinned entries, moves according to
-the entry's memory mode, unpins on exit), `offload(key, tier)`, `unload(key)`, `trim(target_free)`.
-Tiers: `gpu` → `cpu` → `mmap` (drop the CPU copy, reload from the memory-mapped file). Offload
-policies: `whole` (model CPU offload: move the whole module on `use`), `sequential` (block-level group
-offloading with CUDA streams), `none`. Base weights stay resident; LoRA patch sets are applied and
-removed per descriptor (merged into fp16/bf16 weights with CPU backups; side path for fp8/GGUF/NF4),
-so changing a LoRA strength never reloads the base. Residency changes are reported as `model_state`.
+`get(key, load=…, bytes_hint, label, arch, offload)`, `materialize(handle)`, `use(*entries, device)`, `offload(key, tier)`,
+`unload(key)`, `trim(target_free)`. Implemented by `leaxer_worker.models.ModelManager`.
+
+- **Entries and tiers.** `get` returns the entry for `key`, calling `load()` (without any lock held) when it is not
+  resident; `load` is kept as the entry's loader. Tiers: `gpu` (on the accelerator), `cpu` (in RAM), `mmap` (the RAM
+  copy dropped, `module` is None; the loader rebuilds it from the memory-mapped weight file, so a node's `load` should
+  map its weights: safetensors `safe_open`, `torch.load(…, mmap=True)`). `get` and `use` rebuild an `mmap` entry on demand.
+  Every move is logged on `leaxer.models` with its reason and sent to the host as `model_state`.
+- **LRU and pinning.** Eviction takes the least recently used *unpinned* entry. `use(*entries, device=None)` pins for
+  the call, makes room (offloading LRU unpinned accelerator entries to the CPU), places the entries per the memory
+  mode, and unpins on exit; a pinned entry is never moved, whatever the pressure. `device=torch.device("cpu")` runs the
+  entries on the CPU (encoders on the CPU) and keeps them off the accelerator.
+- **Budgets.** `WorkerSettings.ram_budget_bytes` caps the `cpu` tier: when loads or reloads exceed it, LRU unpinned
+  entries that have a loader drop to `mmap` (if everything left is pinned a warning is logged and the budget is
+  exceeded rather than failing the task). `vram_budget_bytes` emulates a smaller card: free accelerator memory is the
+  budget minus what torch has allocated (also bounded by the real free memory).
+- **Memory modes** (`ctx.memory_mode`, `auto | gpu | model_offload | sequential_offload`): `gpu` keeps models on the
+  accelerator after the call (offloaded only to make room), `model_offload` moves the whole module there for the call
+  and back to the CPU after it, `sequential_offload` leaves the module on the CPU and runs it through group-offload
+  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading
+  with CUDA streams, any other `torch.nn.Module` the generic hooks in `models/offload.py`; replace
+  `ModelManager.group_offload_hook` to use another). `auto` takes the first that fits the call's models with a
+  reserve for activations (a tenth of the card, at least 512 MiB). `ExecHints.oom_retry` (the host's one retry after
+  `out_of_memory`) moves the choice one step down. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
+  for one entry (`none`: the manager only pins and reloads it; the node places it). Diffusers' hooks cannot be taken
+  off, so an entry that leaves sequential mode is dropped and rebuilt through its loader. Without an accelerator
+  (the CPU-only worker) models stay in the `cpu` tier and only `mmap` moves happen.
+- **OOM capture.** A `MemoryError` / torch `OutOfMemoryError` leaving `use()` gets a note with the mode, level,
+  accelerator memory and every entry's tier, size and pin state (it reaches the host in `ErrorInfo.detail`); then
+  every unpinned entry leaves the accelerator and the cache is emptied so the retry starts clean. A model that
+  cannot fit at all raises `ModelOutOfMemory` (a `MemoryError`, so `out_of_memory`).
+- **Descriptors and loaders.** `@lx.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`
+  (`leaxer.loaders`). A model descriptor carries `loader`, `key`, `arch` and optionally `name` and `bytes`;
+  `materialize(handle)` rebuilds an entry that is not resident through it. After a worker restart the host's old
+  `resident` handle (it names the dead worker and carries the descriptor) is turned into a `ModelHandle` the same way,
+  so descriptor-backed models survive restarts; `model_cmd prefetch` loads a descriptor's model into the `cpu` tier
+  (or `mmap`) on a helper thread while a task runs.
+- Residency changes and `model_cmd` replies are reported as `model_state` (entries with tier, pinned, last use; VRAM
+  `{total, free, reserved}` where `total` and `free` honour the budget; RAM).
 
 ## 5. Entry points
 
@@ -104,8 +135,10 @@ so changing a LoRA strength never reloads the base. Residency changes are report
 exercise the runtime on the CPU: `Echo`, `Sleep` (progress, cancel between slices), `PrintSpam` (Python and C
 prints), `Crash` (exception, user error, dependency, out of memory, exit, abort, segfault, SIGKILL), `Hang`
 (ignores cancel), `ProgressPreview` (progress and throttled previews, returns an image), `NoiseHash`
-(SHA-256 of `ctx.noise`, per item), `FakeModelLoad` / `FakeModelUse` (model manager entries and resident
-model values), `SavePng` (output node writing through the sink). Only `NoiseHash` needs torch.
+(SHA-256 of `ctx.noise`, per item), `FakeModelLoad` / `FakeModelUse` / `FakeModelPressure` (model manager entries with
+a registered loader, resident model values, loads while another model is pinned), `TensorSource` / `TensorDigest`
+(a seeded float image with the SHA-256 of its bytes, and the digest of an imported image: the transfer evidence),
+`SavePng` (output node writing through the sink). Only `NoiseHash` needs torch.
 `LEAXER_DIAG_IMPORT_DELAY_S=<s>` makes importing the plugin sleep silently first (a first import under an
 antivirus scan), to exercise the supervisor's start-up progress.
 

@@ -176,9 +176,24 @@ def noise_hash(ctx: lx.Context, *, seed, batch, channels, height, width, start_i
     return {"hash": hashlib.sha256(raw(t)).hexdigest(), "item_hashes": ",".join(items)}
 
 
+LOADER = "leaxer.diag.fake"
+
+
+@lx.model_loader(LOADER)
+def _load_fake(descriptor):
+    """Rebuild a fake model from its descriptor (after a worker restart or a drop to the mmap tier)."""
+    return {"weights": descriptor["name"]}
+
+
+def _fake_descriptor(name: str, size_mb: int) -> dict:
+    key = f"diag:{name}:{size_mb}"
+    return {"loader": LOADER, "key": key, "arch": "diag", "name": name, "bytes": size_mb * 1024 * 1024}
+
+
 @lx.node(
     id="FakeModelLoad", title="Fake model load", category=CATEGORY,
-    description="Pretend to load a model of a given size: reports load progress and registers it with the model manager.",
+    description="Pretend to load a model of a given size: reports load progress and registers it with the model manager. "
+                "The descriptor names a loader, so the model can be rebuilt after a restart or a drop to the mmap tier.",
     inputs=[
         In("name", "String", default="fake-model"),
         In("size_mb", "Int", default=512, min=1, max=1000000),
@@ -187,29 +202,57 @@ def noise_hash(ctx: lx.Context, *, seed, batch, channels, height, width, start_i
     outputs=[Out("model", "Model<diag>")], device="cpu", models=[],
 )
 def fake_model_load(ctx: lx.Context, *, name, size_mb, load_ms):
+    live = {"ctx": ctx}  # the loader may run again in a later task; it must not report into this one
+
     def load():
+        c = live["ctx"]
         shards = 8
         for i in range(shards):
-            ctx.check_cancelled()
+            if c is not None:
+                c.check_cancelled()
             time.sleep(load_ms / 1000.0 / shards)
-            ctx.progress(i + 1, shards, "load", f"shard {i + 1}/{shards}")
-        return {"weights": name}
+            if c is not None:
+                c.progress(i + 1, shards, "load", f"shard {i + 1}/{shards}")
+        return _load_fake(descriptor)
 
-    key = f"diag:{name}:{size_mb}"
-    ctx.models.get(key, load=load, bytes_hint=size_mb * 1024 * 1024, label=name, arch="diag")
-    return {"model": lx.ModelHandle(descriptor={"name": name, "size_mb": size_mb}, key=key, arch="diag")}
+    descriptor = _fake_descriptor(name, size_mb)
+    ctx.models.get(descriptor["key"], load=load, bytes_hint=descriptor["bytes"], label=name, arch="diag")
+    live["ctx"] = None
+    return {"model": lx.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch="diag")}
 
 
 @lx.node(
     id="FakeModelUse", title="Fake model use", category=CATEGORY,
     description="Use a model produced by FakeModelLoad (a resident value) while it is pinned.",
-    inputs=[In("model", "Model<diag>")], outputs=[Out("label", "String")], device="cpu", models=["model"],
+    inputs=[In("model", "Model<diag>")], outputs=[Out("label", "String"), Out("tier", "String")], device="cpu", models=["model"],
 )
 def fake_model_use(ctx: lx.Context, *, model):
     entry = ctx.models.materialize(model)
     with ctx.models.use(entry):
         ctx.progress(1, 1, "encode")
-        return {"label": f"{entry.label}:{entry.module['weights']}:pinned"}
+        return {"label": f"{entry.label}:{entry.module['weights']}:pinned", "tier": entry.tier}
+
+
+@lx.node(
+    id="FakeModelPressure", title="Fake model pressure", category=CATEGORY,
+    description="Pin one model, then load more models while it is in use: the model manager must evict others to stay within "
+                "its budgets and must never touch the pinned one.",
+    inputs=[
+        In("model", "Model<diag>"),
+        In("others", "Int", default=3, min=1, max=64),
+        In("size_mb", "Int", default=256, min=1, max=1000000),
+    ],
+    outputs=[Out("report", "String")], device="cpu", models=["model"],
+)
+def fake_model_pressure(ctx: lx.Context, *, model, others, size_mb):
+    pinned = ctx.models.materialize(model)
+    with ctx.models.use(pinned):
+        loaded = []
+        for i in range(others):
+            d = _fake_descriptor(f"pressure-{i}", size_mb)
+            loaded.append(ctx.models.get(d["key"], load=lambda d=d: _load_fake(d), bytes_hint=d["bytes"], label=d["name"], arch="diag"))
+        during = f"pinned {pinned.label} stayed in {pinned.tier}; others: " + ", ".join(f"{e.label}={e.tier}" for e in loaded)
+    return {"report": during}
 
 
 def _sha256_of(tensor) -> str:

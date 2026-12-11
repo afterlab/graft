@@ -127,6 +127,7 @@ class Executor:
         guard = t.inference_mode() if t is not None else contextlib.nullcontext()
         if t is not None and ctx.device.type == "cuda":
             t.cuda.reset_peak_memory_stats(ctx.device)
+        self._models.begin_task(ctx.memory_mode, escalate=ctx.oom_retry)
         with guard:
             return node.fn(ctx, **kwargs)
 
