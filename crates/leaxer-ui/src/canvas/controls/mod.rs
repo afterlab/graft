@@ -16,7 +16,7 @@ use gpui_kit::component::select::SelectState;
 use gpui_kit::component::slider::{SliderState, SliderValue};
 use gpui_kit::component::IndexPath;
 use gpui_kit::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -68,6 +68,10 @@ pub struct RowActions {
     pub slider_down: Rc<dyn Fn(Key, Point<Pixels>, &mut Window, &mut App)>,
     /// Slider track bounds from the last prepaint, for drags handled by the canvas.
     pub tracks: Rc<RefCell<HashMap<Key, Bounds<Pixels>>>>,
+    /// Open (or close) the option list of a select trigger.
+    pub open_menu: Rc<dyn Fn(Key, &mut Window, &mut App)>,
+    /// The row whose option list is open (its trigger shows the Accent border).
+    pub menu_open: Rc<Cell<Option<Key>>>,
 }
 
 /// Everything one row's control needs.

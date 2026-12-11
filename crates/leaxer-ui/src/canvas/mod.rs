@@ -13,6 +13,7 @@
 //! | `paint` | grid, frames, painted nodes, sockets, reroutes |
 //! | `rem_zoom` | the rem-zoom wrapper around a card's layout, prepaint and paint |
 //! | `card`, `controls` | full-detail node cards and their controls (gpui-kit or rem-only) |
+//! | `select_menu` | the option list a rem select trigger opens |
 //! | `element`, `view` | the element and the panel view (input, cards, actions) |
 //! | `overlay`, `probe`, `fixture` | frame-time overlay, evidence probes, the 1,200-node fixture |
 
@@ -27,6 +28,7 @@ mod overlay;
 mod paint;
 mod probe;
 mod rem_zoom;
+mod select_menu;
 mod view;
 pub mod viewport;
 mod wires;

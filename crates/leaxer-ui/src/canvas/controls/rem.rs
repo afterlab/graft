@@ -123,9 +123,9 @@ fn select_trigger(row: &RowCtx, options: &[SharedString]) -> impl IntoElement {
         Value::Choice(i) => *i,
         _ => 0,
     };
-    let (key, set, count) = (row.key, row.actions.set.clone(), options.len().max(1));
+    let (key, open) = (row.key, row.actions.open_menu.clone());
     let label = options.get(current).cloned().unwrap_or_default();
-    field(false)
+    field(row.actions.menu_open.get() == Some(key))
         .id(id("select", key))
         .px(rem_space(Space::Xs))
         .gap(rem_space(Space::Xs))
@@ -133,12 +133,7 @@ fn select_trigger(row: &RowCtx, options: &[SharedString]) -> impl IntoElement {
         .hover(|s| s.border_color(theme::color(ColorRole::BorderHover)))
         .child(div().flex_1().min_w_0().truncate().type_role_rem(TypeRole::Value).child(label))
         .child(icon_rem(Icon::CaretDown, Size::IconSmall, ColorRole::Muted))
-        .on_click(move |e, window, cx| {
-            // A2 trigger: click steps to the next option, shift-click to the previous one; the
-            // option list popup arrives with the inspector widgets (A4).
-            let next = if e.modifiers().shift { current + count - 1 } else { current + 1 } % count;
-            set(key, Value::Choice(next), window, cx);
-        })
+        .on_click(move |_, window, cx| open(key, window, cx))
 }
 
 fn step_button(row: &RowCtx, glyph: Icon, dir: f64) -> impl IntoElement {

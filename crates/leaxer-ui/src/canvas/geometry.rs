@@ -79,6 +79,15 @@ pub fn min_width(node: &CanvasNode) -> f32 {
     if has_seed { base.max(seed_min_width()) } else { base }
 }
 
+/// The control of input row `input` (graph units): the widget span, `NodeControl` tall, centred
+/// on its row. Painted fields, option-list anchors and probes all start here.
+pub fn control_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
+    let (left, right) = widget_span(node);
+    let y = row_top(node, input_row(node, input)) + row_height() / 2.0;
+    let h = tk::size(Size::NodeControl);
+    Bounds::from_corners(point(left, y - h / 2.0), point(right, y + h / 2.0))
+}
+
 /// A slider's track inside the widget area: the value cell sits at its right.
 pub fn slider_track_span(node: &CanvasNode) -> (f32, f32) {
     let (left, right) = widget_span(node);

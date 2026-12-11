@@ -36,6 +36,8 @@ Rem adapters in `theme.rs`: `rem_of(px)`, `rem_size`, `rem_space`, `rem_radius`,
 
 Bounds: a widget's manifest `min`/`max` carry no ordering promise; controls order them before clamping (an unreadable bound is open, a maximum below the minimum pins the widget to its minimum; an integer range that holds no whole number pins to the first whole number above its minimum).
 
+Option lists: a select trigger on the canvas opens an option list under itself at the window's own type scale (not the canvas zoom), at least `MenuMinWidth` wide with Popup elevation; a pick, Escape, a press outside it or any pan or zoom closes it.
+
 Keyboard focus = the control's own border turns Accent (no second ring). Colour is never the only
 carrier of meaning: socket shape and tooltip carry the type; error states add an icon and text.
 

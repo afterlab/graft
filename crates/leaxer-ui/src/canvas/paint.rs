@@ -119,8 +119,7 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
             let y = geo::row_top(node, geo::input_row(node, i)) + row_height() / 2.0;
             text(window, cx, &row.port.name, TypeRole::UiSmall, size_of(TypeRole::UiSmall), s(point(node.pos.x + inset, y)), muted, false);
             let Some(kind) = row.widget.as_ref().filter(|_| graph.input_link(ix, i as u16).is_none()) else { continue };
-            let h = tk::size(Size::NodeControl);
-            let field = Bounds::from_corners(s(point(left, y - h / 2.0)), s(point(right, y + h / 2.0)));
+            let field = vp.rect_to_screen(geo::control_rect(node, i), canvas);
             let radius = scaled(tk::radius(Radius::Small), z);
             let value = row.value.display(Some(kind));
             let pad = tk::space(Space::Xs);

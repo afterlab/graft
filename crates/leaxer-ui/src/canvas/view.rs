@@ -17,6 +17,7 @@ use super::index::GridIndex;
 use super::model::{CanvasGraph, Side, Socket, Value, WidgetKind, slider_value};
 use super::overlay::FrameStats;
 use super::rem_zoom::RemZoom;
+use super::select_menu::{self, Menu, MenuKey, MenuView};
 use super::viewport::{Lod, Viewport};
 use super::wires;
 use super::{fixture, probe};
@@ -82,6 +83,8 @@ pub struct CanvasView {
     probed: Option<(Bounds<Pixels>, Viewport)>,
     /// The focused card field last printed by `--probe` (outer None: nothing printed yet).
     probed_focus: Option<Option<Key>>,
+    /// The open option list of a select trigger, if any.
+    menu: Option<Menu>,
 }
 
 impl CanvasView {
@@ -100,6 +103,7 @@ impl CanvasView {
         stats.widgets = options.widgets.name();
         let weak = cx.entity().downgrade();
         let weak_down = weak.clone();
+        let weak_menu = weak.clone();
         let actions = RowActions {
             set: Rc::new(move |key, value, window, cx| {
                 weak.update(cx, |v, cx| v.set_value(key, value, window, cx)).ok();
@@ -108,6 +112,10 @@ impl CanvasView {
                 weak_down.update(cx, |v, cx| v.begin_slider(key, at, window, cx)).ok();
             }),
             tracks: Rc::new(RefCell::new(HashMap::new())),
+            open_menu: Rc::new(move |key, window, cx| {
+                weak_menu.update(cx, |v, cx| v.toggle_menu(key, window, cx)).ok();
+            }),
+            menu_open: Rc::new(Cell::new(None)),
         };
         let shared = Shared {
             graph: Rc::new(RefCell::new(graph)),
@@ -131,6 +139,7 @@ impl CanvasView {
             pan_origin: None,
             probed: None,
             probed_focus: None,
+            menu: None,
         }
     }
 
@@ -190,6 +199,124 @@ impl CanvasView {
         if self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].value != Value::Float(v) {
             self.set_value(key, Value::Float(v), window, cx);
         }
+    }
+
+    // ----- option list -----
+
+    /// Open the option list of a select row, or close it when it is already open.
+    fn toggle_menu(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.as_ref().is_some_and(|m| m.key == key) {
+            self.close_menu(window, cx);
+            return;
+        }
+        let current = match self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].value {
+            Value::Choice(i) => i,
+            _ => 0,
+        };
+        let menu = Menu { key, highlight: current, viewport: self.viewport, focus: cx.focus_handle() };
+        window.focus(&menu.focus, cx);
+        self.menu = Some(menu);
+        self.actions.menu_open.set(Some(key));
+        if self.options.probe {
+            self.probe_menu();
+        }
+        cx.notify();
+    }
+
+    fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.take().is_some() {
+            self.actions.menu_open.set(None);
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    /// A press outside the open list closes it, except on its own trigger, whose click toggles.
+    fn dismiss_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let on_trigger = match (self.menu.as_ref(), self.shared.bounds.get()) {
+            (Some(m), Some(canvas)) => self.trigger_bounds(m.key, canvas).contains(&at),
+            _ => false,
+        };
+        if !on_trigger {
+            self.close_menu(window, cx);
+        }
+    }
+
+    fn pick(&mut self, choice: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(key) = self.menu.as_ref().map(|m| m.key) {
+            self.close_menu(window, cx);
+            self.set_value(key, Value::Choice(choice), window, cx);
+        }
+    }
+
+    fn select_options(&self, key: Key) -> Option<Rc<[SharedString]>> {
+        match &self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].widget {
+            Some(WidgetKind::Select { options }) => Some(options.clone()),
+            _ => None,
+        }
+    }
+
+    fn menu_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(key) = self.menu.as_ref().map(|m| m.key) else { return };
+        let count = self.select_options(key).map_or(0, |o| o.len());
+        match select_menu::key_of(e) {
+            MenuKey::Close => self.close_menu(window, cx),
+            MenuKey::Move(d) if count > 0 => {
+                if let Some(menu) = self.menu.as_mut() {
+                    menu.highlight = (menu.highlight as isize + d).rem_euclid(count as isize) as usize;
+                }
+                cx.notify();
+            }
+            MenuKey::Pick => {
+                let choice = self.menu.as_ref().map_or(0, |m| m.highlight);
+                self.pick(choice, window, cx);
+            }
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    /// The trigger of a select row on screen.
+    fn trigger_bounds(&self, key: Key, canvas: Bounds<Pixels>) -> Bounds<Pixels> {
+        let graph = self.shared.graph.borrow();
+        self.viewport.rect_to_screen(geometry::control_rect(&graph.nodes[key.0 as usize], key.1 as usize), canvas)
+    }
+
+    /// `--probe`: where the open list's options are, so evidence scripts can click one.
+    fn probe_menu(&self) {
+        let (Some(menu), Some(canvas)) = (self.menu.as_ref(), self.shared.bounds.get()) else { return };
+        let (at, width) = select_menu::placement(self.trigger_bounds(menu.key, canvas));
+        let pitch = select_menu::row_height();
+        let first = at.y + select_menu::first_row_centre();
+        let items = self.select_options(menu.key).map_or(0, |o| o.len());
+        let r = |v: Pixels| f32::from(v).round() as i32;
+        println!("probe menu key={}.{} items={items} x={} y0={} pitch={}", menu.key.0, menu.key.1, r(at.x + width / 2.0), r(first), r(pitch));
+    }
+
+    fn menu_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let menu = self.menu.as_ref()?;
+        let canvas = self.shared.bounds.get()?;
+        let options = self.select_options(menu.key)?;
+        let current = match self.shared.graph.borrow().nodes[menu.key.0 as usize].inputs[menu.key.1 as usize].value {
+            Value::Choice(i) => i,
+            _ => 0,
+        };
+        let (a, b, c) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
+        Some(select_menu::render(MenuView {
+            menu,
+            options: &options,
+            current,
+            trigger: self.trigger_bounds(menu.key, canvas),
+            pick: Rc::new(move |i, window, cx| {
+                a.update(cx, |v, cx| v.pick(i, window, cx)).ok();
+            }),
+            key_down: Rc::new(move |e, window, cx| {
+                b.update(cx, |v, cx| v.menu_key(e, window, cx)).ok();
+            }),
+            dismiss: Rc::new(move |at, window, cx| {
+                c.update(cx, |v, cx| v.dismiss_menu(at, window, cx)).ok();
+            }),
+        }))
     }
 
     // ----- pointer -----
@@ -358,6 +485,10 @@ impl Render for CanvasView {
         if self.options.auto_pan {
             self.advance_auto_pan();
         }
+        // The option list follows no pan or zoom: any view change closes it.
+        if self.menu.as_ref().is_some_and(|m| m.viewport != self.viewport) {
+            self.close_menu(window, cx);
+        }
         if let Some(b) = bounds.filter(|b| self.options.probe && self.probed != Some((*b, self.viewport))) {
             self.probed = Some((b, self.viewport));
             probe::print(&self.shared.graph.borrow(), &self.viewport, b, self.options.widgets);
@@ -401,6 +532,7 @@ impl Render for CanvasView {
                 cx.notify();
             }))
             .when(!empty, |d| d.child(element))
+            .children(self.menu_element(cx))
             .when(empty, |d| d.child(super::empty_state()))
     }
 }
