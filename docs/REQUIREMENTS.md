@@ -16,7 +16,8 @@ primitives:
 - Author a graph in the native editor → compile/type-check → schedule → run in a supervised Python
   worker → live progress and previews → outputs with a manifest, cached re-runs. The same graph runs
   headless from the CLI and from an agent over MCP.
-- A node library rich enough for real, complex SDXL-family workflows (section 7).
+- A node library rich enough for real, complex SDXL-family and FLUX.1 (dev and schnell) workflows,
+  including quantized FLUX weights and offloading (section 7).
 - A polished native UI built on Leaxer's own design-token module (section 8).
 - Windows-aware architecture; packaging/installers are out of scope for the prototype.
 - Contracts must accommodate the product scope in section 3 without redesign, but those items are not
@@ -24,10 +25,10 @@ primitives:
 
 ## 3. Product scope (contracts must accommodate)
 
-SDXL and Flux (quantized fp8/GGUF/NF4 weights, CPU offload for 8–16 GB cards); large video models with
+Further FLUX variants (Fill, Kontext, Redux, depth/canny) and newer image families; large video models with
 audio (multi-ten-billion-parameter transformers plus large text encoders, heavy model swapping); TTS
 (voice cloning, long-text chunking, dialogue, subtitles); image and video upscaling; lip sync; any future
-media type. Text and vision work through hosted LLM APIs (Claude, OpenAI). Native workers (ONNX, ncnn)
+media type. Native workers (ONNX, ncnn)
 as alternative node implementations. A WSL2 worker for Linux-only model code on Windows. A
 ComfyUI-compatible worker for community nodes. Recipes shared as one file (graph, app-mode form, model
 hashes, download sources) with automatic model download. ComfyUI workflow import. Windows installer.
@@ -100,7 +101,7 @@ hashes, download sources) with automatic model download. ComfyUI workflow import
 - Per-step progress, live preview images during sampling (cheap latent → RGB approximation), reliable
   cancel, a job queue.
 
-## 7. Prototype node library (SDXL family)
+## 7. Prototype node library (SDXL family and FLUX.1)
 
 Must handle real-world SDXL community checkpoints including Illustrious/NoobAI-style models,
 **v-prediction with zero-terminal-SNR** checkpoints, **decoder-only VAEs**, and **LyCORIS LoCon** LoRAs.
@@ -124,8 +125,14 @@ Python unless marked Rust:
 - Rust primitives: int, float, string, bool, seed (fixed/random/increment), string template/concat,
   wildcard / random choice from a bank (seeded, multi-line banks), switch/select, math, compare, list
   make/index/length, map over list, if, retry loop.
-- API nodes (Claude, OpenAI; keys from the OS keychain): text generation (prompt expansion, titles) and
-  vision score/caption (QA gate); results cached by inputs.
+- FLUX.1 (dev and schnell): single-file transformer loading in bf16, fp8 (e4m3fn/e5m2) and GGUF (Q8_0,
+  Q4_K_S, …), with on-the-fly NF4 as an option; text-encoder loaders for CLIP-L + T5-XXL (fp16, fp8, GGUF);
+  the 16-channel FLUX autoencoder; FLUX text encode with distilled guidance as an input (no classic CFG
+  for dev; schnell runs in ~4 steps without guidance); flow-matching sampling with resolution-dependent
+  timestep shift, euler-family samplers and simple/beta/normal schedulers; img2img and masked inpaint;
+  FLUX LoRA formats (kohya, XLabs, diffusers/ai-toolkit); memory modes for 8–16 GB cards (model CPU
+  offload, sequential offload, encoders on CPU). Graphs may mix families (e.g. a FLUX base pass and an
+  SDXL detail pass); the scheduler handles the model swaps.
 
 Built on PyTorch with diffusers/transformers components (not monolithic pipelines), k-diffusion-style
 samplers, spandrel and safetensors. Image quality and speed comparable to ComfyUI (SDPA attention, models
