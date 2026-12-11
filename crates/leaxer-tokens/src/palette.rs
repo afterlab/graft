@@ -96,6 +96,16 @@ pub fn selection_wash() -> Rgba {
     color(ColorRole::Accent).with_alpha(SELECTION_WASH_OPACITY)
 }
 
+/// Hover recipe for a coloured fill (accent, status): 12 % towards white.
+pub fn hover_of(resting: Rgba) -> Rgba {
+    resting.mix(color(ColorRole::CanvasWhite), 0.12)
+}
+
+/// Pressed recipe for a coloured fill: 15 % towards black.
+pub fn pressed_of(resting: Rgba) -> Rgba {
+    resting.mix(color(ColorRole::CanvasBlack), 0.15)
+}
+
 pub fn disabled_ink(resting: Rgba) -> Rgba {
     resting.with_alpha(resting.a * DISABLED_OPACITY)
 }

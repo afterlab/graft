@@ -16,6 +16,7 @@ never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and 
 |---|---|
 | `color(ColorRole)` | `Background, Canvas, SurfaceSunken, Surface, SurfaceRaised, Field, Foreground, OnAccent, Muted, Faint, Border, BorderHover, BorderActive, Accent, AccentHover, AccentPressed, Ok, Warn, Error, ViewerCheckerLight/Dark, CanvasBlack/Grey/White, Label(1..=8)` |
 | `SURFACE_LADDER`, `surface(level, State)` | ladder Background → Surface → SurfaceRaised → Field; hover = one step up, pressed = one step down, disabled = 40 % |
+| `hover_of(c)`, `pressed_of(c)`, `Rgba::mix` | recipes for coloured fills (accent, status): hover = 12 % towards white, pressed = 15 % towards black |
 | `selection_wash()`, `disabled_ink(c)`, opacity consts | selected row/header = Accent at 24 % + a 2 px Accent leading edge; marquee fill 15 %; drag ghost 60 %; dim 60 %; unconnected optional socket 40 % |
 | `socket(SocketRole)`, `socket_for(&Type) -> (SocketRole, SocketShape)` | socket palette (§2); `List<T>` → T's colour with the ring shape |
 | `radius(Radius)` | Small 3 (controls, chips, popups), Medium 6 (node cards), Large 12 (dialogs), XLarge 16, Panel 0, Full |
@@ -26,8 +27,9 @@ never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and 
 | `motion(Motion, reduced)` | Fast 80 ms ease-out (hover, toggles); Pop 140 ms ease-out + 4 px rise (menus, palette); Sweep 1600 ms (indeterminate progress); Highlight 2000 ms (agent edits, "what changed"); `None` for every direct manipulation (pan, zoom, drags, wipes, sliders) |
 | `REM_PX` | 12: the interface text size, which gpui-kit's Root uses as the window rem; the canvas zooms by setting rem = `REM_PX × zoom` inside its element |
 | `zoom::{MIN, MAX, LOD_FULL, LOD_COMPACT, WHEEL_STEP}` | 0.1, 2.0, 0.6, 0.3, 1.1 |
-| `breakpoints::{WIDE, MEDIUM}` | 1600 (all docks open), 1100 (right dock tabs Inspector/Outputs; below: side docks collapse to toggles, right dock becomes an overlay sheet) |
-| `window::*`, `timing::*` | default/min window size; preview interval, toast, recovery debounce |
+| `breakpoints::{WIDE, MEDIUM}`, `breakpoints::classify(width) -> Breakpoint` | 1600 (all docks open), 1100 (right dock tabs Inspector/Outputs; below: side docks collapse to toggles, right dock becomes an overlay sheet); `Breakpoint::{Wide, Medium, Narrow}` |
+| `dock::{LEFT_WIDTH, RIGHT_WIDTH, BOTTOM_HEIGHT, SHEET_WIDTH}` | default dock extents (300, 380, 220) and the narrow overlay sheet width (380) |
+| `window::*`, `timing::*` | default/min window size; preview interval, toast, recovery debounce, layout-save debounce (600 ms), dev feed interval |
 
 Keyboard focus = the control's own border turns Accent (no second ring). Colour is never the only
 carrier of meaning: socket shape and tooltip carry the type; error states add an icon and text.
@@ -55,10 +57,13 @@ Hues follow the associations node-graph users already know.
 | Audio / Video | `#7C5CFF` / `#2FC8A0` | circle |
 | List<T> | T's colour | ring with inner dot |
 
-## 3. Theme bridge and fonts
+## 3. Theme bridge, fonts and shell
 
-At start-up `theme::apply(cx)` writes gpui-kit's global `Theme` from tokens: background, foreground,
-border, accent, muted, popover, list, input, scrollbar and danger colours; `font_family` "Inter",
+The shell (`leaxer-ui`): `theme::apply` + `theme_map::colors` (every gpui-kit `ThemeColor` field, derived from token roles only), `assets` (fonts and icons embedded with `include_bytes!`, composed over gpui-kit's bundle), `icons` (the typed `Icon` enum), `actions` (every action, the key-context names and the default keymap as one table), `bridge::EngineBridge` (engine events in through an async-channel receiver), `layout_store` (dock layout per breakpoint in `<data dir>/ui/layout.json`), `arrangement` (default docks per breakpoint), `shell` (title bar, dock area, status bar, narrow-layout sheets).
+
+
+At start-up `theme::apply(cx)` writes gpui-kit's global `Theme` from tokens: every `ThemeColor` field
+(base, accent/primary, status, buttons, lists, tables, tabs, bars, sidebar, scrollbar, controls, charts); `font_family` "Inter",
 `mono_font_family` "Geist Mono", `font_size` = `REM_PX`; radii; dark mode only. Inter and Geist Mono are
 vendored under `assets/fonts/` (OFL, licence files alongside) and registered with
 `cx.text_system().add_fonts(...)`, so the platform font never leaks in. Icons: a vendored, pinned subset

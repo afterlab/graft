@@ -280,6 +280,36 @@ pub mod breakpoints {
     /// At or above: the right dock holds Inspector and Outputs as tabs; below: side docks collapse
     /// to toggles and the right dock becomes an overlay sheet.
     pub const MEDIUM: f32 = 1100.0;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum Breakpoint {
+        /// Every dock open; Inspector above Outputs on the right.
+        Wide,
+        /// Right dock tabs Inspector / Outputs.
+        Medium,
+        /// Side docks collapsed to toggles; the right dock is an overlay sheet.
+        Narrow,
+    }
+
+    /// The breakpoint for a window width in logical px.
+    pub fn classify(width: f32) -> Breakpoint {
+        if width >= WIDE {
+            Breakpoint::Wide
+        } else if width >= MEDIUM {
+            Breakpoint::Medium
+        } else {
+            Breakpoint::Narrow
+        }
+    }
+}
+
+/// Default dock extents (logical px) before the user resizes them.
+pub mod dock {
+    pub const LEFT_WIDTH: f32 = 300.0;
+    pub const RIGHT_WIDTH: f32 = 380.0;
+    pub const BOTTOM_HEIGHT: f32 = 220.0;
+    /// Overlay sheet width in the narrow layout.
+    pub const SHEET_WIDTH: f32 = 380.0;
 }
 
 /// Main window geometry (logical px).
@@ -296,4 +326,8 @@ pub mod timing {
     pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
     pub const TOAST: Duration = Duration::from_millis(4000);
     pub const RECOVERY_DEBOUNCE: Duration = Duration::from_millis(3000);
+    /// Dock layout changes are written to disk after this quiet period.
+    pub const LAYOUT_SAVE_DEBOUNCE: Duration = Duration::from_millis(600);
+    /// Spacing of the synthetic events the dev launcher feeds the engine bridge.
+    pub const DEV_FEED_INTERVAL: Duration = Duration::from_millis(150);
 }
