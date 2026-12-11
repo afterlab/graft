@@ -7,7 +7,9 @@ diffusers' converter (`leaxer_core.loading.keymap`), never through a hand-writte
 
 Supported here: plain LoRA (`up @ down * alpha / rank`) and LoCon (4-D conv `down [r, in, k, k]`
 with `up [out, r, 1, 1]`). Other adapter kinds (Tucker `lora_mid`, LoHa, LoKr, full diff) are
-reported as unsupported, never silently skipped. Merging adds the delta in fp32 and keeps the original
+reported as unsupported, never silently skipped; so is a LoRA group with any suffix beyond
+`lora_down.weight`, `lora_up.weight` and `alpha` (DoRA's `dora_scale`, for one), since merging it
+as plain LoRA would drop that tensor. Merging adds the delta in fp32 and keeps the original
 weight on the CPU, so unmerging restores it bit-exactly.
 """
 
@@ -23,7 +25,15 @@ from torch import nn
 from leaxer_core.loading.keymap import module_map, underscored
 
 _LORA = ("lora_down.weight", "lora_up.weight")
-_KIND_MARKERS = {"lora_mid.weight": "locon_tucker", "hada_w1_a": "loha", "lokr_w1": "lokr", "lokr_w1_a": "lokr", "diff": "diff"}
+_LORA_SUFFIXES = frozenset((*_LORA, "alpha"))
+_KIND_MARKERS = {
+    "lora_mid.weight": "locon_tucker",
+    "hada_w1_a": "loha",
+    "lokr_w1": "lokr",
+    "lokr_w1_a": "lokr",
+    "diff": "diff",
+    "dora_scale": "dora",
+}
 _COMPONENTS = {"lora_unet_": "unet", "lora_te1_": "clip_l", "lora_te2_": "clip_g"}
 
 
@@ -56,10 +66,14 @@ def group_adapters(keys: Iterable[str]) -> tuple[dict[str, dict[str, str]], list
 
 
 def adapter_kind(suffixes: Mapping[str, str]) -> str:
+    """`lora` only for exactly down + up (+ alpha); anything else names what makes it unsupported."""
     for marker, kind in _KIND_MARKERS.items():
         if any(s.startswith(marker) for s in suffixes):
             return kind
-    return "lora" if all(s in suffixes for s in _LORA) else "unknown"
+    if not all(s in suffixes for s in _LORA):
+        return "unknown"
+    extra = sorted(set(suffixes) - _LORA_SUFFIXES)
+    return f"lora with extra {', '.join(extra)}" if extra else "lora"
 
 
 def build_index(unet_param_map: Mapping[str, str], models: Mapping[str, nn.Module]):
