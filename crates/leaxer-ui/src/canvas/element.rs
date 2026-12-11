@@ -110,22 +110,17 @@ impl Element for CanvasElement {
             }
             counts.wires = state.wires.len();
             counts.paths = paint_wires(window, &graph, &state.wires, self.hovered_wire, &vp, bounds, lod);
-            let mut cards = self.cards.iter_mut().peekable();
             for &ix in &state.nodes {
-                match lod {
-                    Lod::Silhouette => paint::silhouette(window, &graph.nodes[ix as usize], &vp, bounds),
-                    Lod::Compact => paint::compact(window, cx, &graph, ix, &vp, bounds),
-                    Lod::Full => {
-                        while cards.peek().is_some_and(|(c, _)| *c < ix) {
-                            cards.next();
-                        }
-                        if let Some((_, card)) = cards.next_if(|(c, _)| *c == ix) {
-                            card.paint(window, cx);
-                            counts.cards += 1;
-                        } else {
-                            paint::compact(window, cx, &graph, ix, &vp, bounds);
-                        }
+                // Full LOD has a card for every visible node; compact LOD only for live nodes
+                // (pointer, focus, slider drag, open option list); the rest are painted.
+                let card = self.cards.iter_mut().find(|(c, _)| *c == ix);
+                match (lod, card) {
+                    (Lod::Silhouette, _) => paint::silhouette(window, &graph.nodes[ix as usize], &vp, bounds),
+                    (_, Some((_, card))) => {
+                        card.paint(window, cx);
+                        counts.cards += 1;
                     }
+                    (_, None) => paint::compact(window, cx, &graph, ix, &vp, bounds),
                 }
                 if lod != Lod::Silhouette {
                     paint::sockets(window, &graph, ix, &vp, bounds, self.hovered_socket);

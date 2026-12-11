@@ -64,7 +64,8 @@ impl Viewport {
 pub enum Lod {
     /// Real gpui-kit widgets inside node cards (zoom ≥ `LOD_FULL`).
     Full,
-    /// Painted labels and values, no widget entities (zoom ≥ `LOD_COMPACT`).
+    /// Painted labels and values (zoom ≥ `LOD_COMPACT`); only live nodes (pointer, focus, slider
+    /// drag, open option list) get a card with widget entities.
     Compact,
     /// Header bar + body only, straight wires.
     Silhouette,

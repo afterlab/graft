@@ -26,7 +26,7 @@ never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and 
 | `shadow(Elevation)` | Flat none; Popup 0 0 8 @45 %; Dialog 0 12 40 @60 %; Drag 0 18 48 @55 % |
 | `motion(Motion, reduced)` | Fast 80 ms ease-out (hover, toggles); Pop 140 ms ease-out + 4 px rise (menus, palette); Sweep 1600 ms (indeterminate progress); Highlight 2000 ms (agent edits, "what changed"); `None` for every direct manipulation (pan, zoom, drags, wipes, sliders) |
 | `REM_PX` | 12: the interface text size, which gpui-kit's Root uses as the window rem; the canvas zooms by setting rem = `REM_PX × zoom` inside its element |
-| `zoom::{MIN, MAX, LOD_FULL, LOD_COMPACT, WHEEL_STEP}` | 0.1, 2.0, 0.6, 0.3, 1.1 |
+| `zoom::{MIN, MAX, LOD_FULL, LOD_COMPACT, WHEEL_STEP}` | 0.1, 2.0, 0.6, 0.3, 1.1; at or above `LOD_FULL` every visible node is a live card; in the compact band nodes are painted, except the live ones (under the pointer, holding a focused field, being slider-dragged, with an open option list), which get the same live card at the canvas zoom; below `LOD_COMPACT` silhouettes |
 | `breakpoints::{WIDE, MEDIUM}`, `breakpoints::classify(width) -> Breakpoint` | 1600 (all docks open), 1100 (right dock tabs Inspector/Outputs; below: side docks collapse to toggles, right dock becomes an overlay sheet); `Breakpoint::{Wide, Medium, Narrow}` |
 | `dock::{LEFT_WIDTH, RIGHT_WIDTH, BOTTOM_HEIGHT, SHEET_WIDTH}` | default dock extents (300, 380, 220) and the narrow overlay sheet width (380) |
 | `window::*`, `timing::*` | default/min window size; preview interval, toast, recovery debounce, layout-save debounce (600 ms), dev feed interval, frame idle gap (250 ms: longer frame intervals are idle, not frame time), frame-log interval (1 s) |

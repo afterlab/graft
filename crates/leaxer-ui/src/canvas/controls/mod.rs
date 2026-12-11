@@ -6,7 +6,8 @@
 //!   text entry stays gpui-kit's `Input`, restyled in rems.
 //!
 //! Widget entities (input, slider and select states) live in [`WidgetCache`], keyed by node and
-//! input, created only for nodes drawn at the full level of detail and evicted least recently used.
+//! input, created only for nodes drawn as live cards (every visible node at the full level of
+//! detail, the live ones at the compact level) and evicted least recently used.
 
 pub mod kit;
 pub mod rem;

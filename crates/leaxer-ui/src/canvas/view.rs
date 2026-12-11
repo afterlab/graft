@@ -1,5 +1,7 @@
 //! `CanvasView`: the graph panel's view. Owns the viewport, the widget cache and pointer state,
-//! builds the full-detail cards for what is on screen and hands everything to `CanvasElement`.
+//! builds the live cards (every visible node at full detail; at compact detail the node under the
+//! pointer, holding focus or being dragged) and the select option list, and hands everything to
+//! `CanvasElement`.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -448,17 +450,43 @@ impl CanvasView {
         self.viewport.center = point(origin.x + radius * (angle.cos() - 1.0), origin.y + radius * angle.sin());
     }
 
+    /// Nodes that get a live card at the compact level of detail: the one under the pointer, the
+    /// one whose field holds focus, the one whose slider is being dragged and the one whose option
+    /// list is open. Every other node there stays painted, without widget entities.
+    fn live_at_compact(&self, window: &Window, cx: &App) -> Vec<u32> {
+        let mut live: Vec<u32> = [
+            self.hover.node,
+            self.widgets.focused_key(window, cx).map(|k| k.0),
+            match self.drag {
+                Drag::Slider { key } => Some(key.0),
+                _ => None,
+            },
+            self.menu.as_ref().map(|m| m.key.0),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        live.sort_unstable();
+        live.dedup();
+        live
+    }
+
     fn build_cards(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Vec<(u32, RemZoom)> {
-        if Lod::for_zoom(self.viewport.zoom) != Lod::Full {
+        let lod = Lod::for_zoom(self.viewport.zoom);
+        if lod == Lod::Silhouette {
             return Vec::new();
         }
         let vis = self.viewport.visible(bounds);
         let graph = self.shared.graph.clone();
         let graph = graph.borrow();
+        let on_screen = |i: &u32| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis);
+        let ids: Vec<u32> = match lod {
+            Lod::Full => self.shared.nodes.query(vis).into_iter().filter(on_screen).collect(),
+            _ => self.live_at_compact(window, cx).into_iter().filter(on_screen).collect(),
+        };
         let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node };
         self.widgets.begin_frame();
-        let visible = self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis));
-        let cards = visible.map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
+        let cards = ids.into_iter().map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
         self.shared.stats.borrow_mut().entities = (self.widgets.len(), self.widgets.evicted());
         cards
