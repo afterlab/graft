@@ -313,6 +313,10 @@ pub enum QueryKind {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ModelState {
+    /// Set when this frame answers a `model_cmd` or `query` (its `req`); `None` for the frames that
+    /// follow a task or a residency change.
+    #[serde(default)]
+    pub reply_to: Option<ReqId>,
     pub entries: Vec<ModelEntryState>,
     #[serde(default)]
     pub vram: Option<MemInfo>,

@@ -79,8 +79,9 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - Resident outputs get worker-local ids (`resident {id, worker}`); a `ModelHandle` also carries its
   descriptor. `release` drops ids; an input that names an id the worker no longer holds fails the task
   (`internal`, "not resident") so the host can re-run the producer. A `model_state` frame follows every
-  task and every residency change. `model_cmd` is answered by a fresh `model_state`; `query model_state` and
-  `query memory` likewise. Not served yet (answered with `req_error unsupported`): `export`, `import`,
+  task and every residency change. `model_cmd` is answered by a fresh `model_state` whose `reply_to` is the
+  command's `req` (or by `req_error`); `query model_state` and `query memory` likewise. Unprompted frames
+  leave `reply_to` empty, so the host never mistakes a task's trailing state for a command's answer. Not served yet (answered with `req_error unsupported`): `export`, `import`,
   `prefetch`, `query values` (the protocol has no reply message for a value listing).
 - `hello.transfer` lists only what the worker implements; this runtime reports `["inline"]`.
 - Preview matrices: a plugin may ship `preview_matrices.json` in its root
@@ -161,7 +162,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 
 `model_cmd`: `unload {key}`, `unload_all`, `offload {key, tier: gpu|cpu|mmap}`, `trim_vram {target_free}`
 (offload LRU unpinned models until free ≥ target), `prefetch {descriptor, tier}`. `model_state`:
-entries `{key, label, arch, bytes, tier, pinned, last_used_ms}`, VRAM `{total, free, reserved}`, RAM.
+`reply_to` (the `req` it answers, else empty), entries `{key, label, arch, bytes, tier, pinned, last_used_ms}`, VRAM `{total, free, reserved}`, RAM.
 
 ## 8. Worker kinds and launch
 

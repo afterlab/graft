@@ -545,6 +545,9 @@ class ModelEntryState:
 class ModelState:
     entries: list[ModelEntryState]
     ram: MemInfo
+    # Set when this frame answers a `model_cmd` or `query` (its `req`); `None` for the frames that
+    # follow a task or a residency change.
+    reply_to: int | None = None
     vram: MemInfo | None = None
 
     @classmethod
@@ -553,6 +556,7 @@ class ModelState:
         return cls(
             entries=_field(d, "entries", _list(ModelEntryState.from_wire), "ModelState"),
             ram=_field(d, "ram", MemInfo.from_wire, "ModelState"),
+            reply_to=_field_or(d, "reply_to", _opt(_int), "ModelState", None),
             vram=_field_or(d, "vram", _opt(MemInfo.from_wire), "ModelState", None),
         )
 
@@ -560,6 +564,7 @@ class ModelState:
         return {
             "entries": _elist(ModelEntryState.to_wire)(self.entries),
             "ram": MemInfo.to_wire(self.ram),
+            "reply_to": self.reply_to,
             "vram": _eopt(MemInfo.to_wire)(self.vram),
         }
 

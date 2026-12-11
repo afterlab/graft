@@ -847,6 +847,16 @@
         "ram": {
           "$ref": "#/$defs/MemInfo"
         },
+        "reply_to": {
+          "description": "Set when this frame answers a `model_cmd` or `query` (its `req`); `None` for the frames that\nfollow a task or a residency change.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        },
         "vram": {
           "anyOf": [
             {

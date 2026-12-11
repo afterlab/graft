@@ -128,6 +128,7 @@ fn worker_messages() -> Vec<WorkerMsg> {
         WorkerMsg::Chunk(Chunk { stream: 4, seq: 1, last: true, data: vec![255; 100] }),
         WorkerMsg::TransferDone { segment: "lx-1-w1-3".into() },
         WorkerMsg::ModelState(ModelState {
+            reply_to: Some(5),
             entries: vec![ModelEntryState { key: "base".into(), label: "base".into(), arch: Some("sdxl".into()), bytes: 6 << 30, tier: Tier::Gpu, pinned: true, last_used_ms: 1000 }],
             vram: Some(MemInfo { total: 24 << 30, free: 10 << 30, reserved: Some(1 << 30) }),
             ram: MemInfo { total: 64 << 30, free: 32 << 30, reserved: None },

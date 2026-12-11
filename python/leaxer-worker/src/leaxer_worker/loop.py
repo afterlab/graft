@@ -5,6 +5,7 @@ stdin reaches EOF (orphan safety)."""
 
 from __future__ import annotations
 
+import dataclasses
 import gc
 import os
 import queue
@@ -200,9 +201,9 @@ class Worker:
                 self._events.pop(msg.task, None)
         self._report_models()
 
-    def _report_models(self) -> None:
+    def _report_models(self, reply_to: int | None = None) -> None:
         if self._models is not None:
-            self.send(self._models.state())
+            self.send(dataclasses.replace(self._models.state(), reply_to=reply_to))
 
     def _model_cmd(self, msg: p.HostModelCmd) -> None:
         m, cmd = self._models, msg.cmd
@@ -219,11 +220,11 @@ class Worker:
         else:
             return self._req_error(msg.req, "unsupported", "prefetch needs the model loaders of the node pack")
         gc.collect()
-        self._report_models()
+        self._report_models(reply_to=msg.req)
 
     def _query(self, msg: p.HostQuery) -> None:
         if msg.what in ("model_state", "memory") and self._models is not None:
-            self._report_models()
+            self._report_models(reply_to=msg.req)
         else:
             self._req_error(msg.req, "unsupported", f"query {msg.what} has no reply in protocol 1.0")
 
