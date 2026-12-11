@@ -7,8 +7,9 @@ mapped, GGUF tensors without a target, ignored tensors, encoder parameters left 
 must be 0 or loading fails). Then each prompt is encoded by every variant and compared with the fp16
 encoder computed in bf16 (the normal setting) and with the fp16 weights computed in fp32 (the most
 precise local reference): cosine similarity over the whole output, the lowest per-token cosine over the
-prompt's real tokens, and the max abs difference next to the reference's max abs value. Run it under
-the GPU lock.
+prompt's real tokens (with that token's position and text), and the max abs difference next to the
+reference's max abs value. Each (prompt, length) job is labelled by its prompt number and padded
+length. Run it under the GPU lock.
 """
 
 from __future__ import annotations
@@ -22,7 +23,8 @@ from pathlib import Path
 import torch
 
 from leaxer_core.flux.t5 import load_t5
-from leaxer_core.flux.text import t5_hidden
+from leaxer_core.configs import t5_tokenizer
+from leaxer_core.flux.text import t5_hidden, t5_ids
 from leaxer_core.loading.quant import weight_bytes
 
 PROMPTS = (
@@ -52,12 +54,16 @@ def encode_variant(label: str, path: Path, compute: torch.dtype, jobs: list[tupl
     return out
 
 
-def compare(a: torch.Tensor, ref: torch.Tensor, tokens: int) -> str:
+def compare(a: torch.Tensor, ref: torch.Tensor, pieces: list[str]) -> str:
+    """Whole-output cosine, the lowest cosine over the real tokens `pieces` (and where), max abs diff."""
     a, ref = a.double()[0], ref.double()[0]
+    tokens = len(pieces)
     cos = torch.nn.functional.cosine_similarity(a.flatten(), ref.flatten(), dim=0)
     per_token = torch.nn.functional.cosine_similarity(a[:tokens], ref[:tokens], dim=-1)
+    worst = int(per_token.argmin())
     diff = (a - ref).abs().max()
-    return (f"cosine {float(cos):.6f}, min token cosine {float(per_token.min()):.6f}, "
+    return (f"cosine {float(cos):.6f}, min token cosine {float(per_token[worst]):.6f} "
+            f"(token {worst} {pieces[worst]!r}), "
             f"max abs diff {float(diff):.4g} (reference max abs {float(ref.abs().max()):.4g})")
 
 
@@ -72,16 +78,19 @@ def report(files: dict[str, Path], jobs: list[tuple[str, int]]) -> dict[str, dic
         if files.get(name):
             runs[name] = (files[name], torch.bfloat16)
     results = {label: encode_variant(label, path, dtype, jobs) for label, (path, dtype) in runs.items()}
-    for i, job in enumerate(jobs):
-        tokens = results["fp16"][job][1]
-        print(f"prompt {i + 1} ({tokens} tokens incl. </s>, padded to {job[1]}): {job[0][:60]}")
+    prompts = list(dict.fromkeys(prompt for prompt, _ in jobs))
+    for job in jobs:
+        prompt, length = job
+        ids, tokens = t5_ids(prompt, length)
+        pieces = t5_tokenizer().convert_ids_to_tokens(ids[0, :tokens].tolist())
+        print(f"prompt {prompts.index(prompt) + 1}, length {length} ({tokens} tokens incl. </s>): {prompt[:60]}")
         for label in results:
             if label.startswith("fp16 (fp32"):
                 continue
             for ref in ("fp16", "fp16 (fp32 compute)"):
                 if ref == label:
                     continue
-                print(f"    {label:>5} vs {ref:<20} {compare(results[label][job][0], results[ref][job][0], tokens)}")
+                print(f"    {label:>5} vs {ref:<20} {compare(results[label][job][0], results[ref][job][0], pieces)}")
     return results
 
 
