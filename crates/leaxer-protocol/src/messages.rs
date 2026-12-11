@@ -232,7 +232,7 @@ pub struct Preview {
     pub width: u32,
     pub height: u32,
     #[serde(with = "serde_bytes")]
-    #[schemars(with = "Vec<u8>")]
+    #[schemars(with = "BinaryData")]
     pub rgb: Vec<u8>,
 }
 
@@ -345,6 +345,6 @@ pub struct Chunk {
     pub seq: u32,
     pub last: bool,
     #[serde(with = "serde_bytes")]
-    #[schemars(with = "Vec<u8>")]
+    #[schemars(with = "BinaryData")]
     pub data: Vec<u8>,
 }

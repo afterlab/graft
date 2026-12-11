@@ -158,3 +158,11 @@ Rust types derive `schemars::JsonSchema`; `cargo xtask schema` writes `protocol/
 (plus the plugin manifest, graph and edit-transaction schemas). `cargo xtask python-protocol` (workers
 lane) generates `_protocol.py` (dataclasses + encode/decode helpers) from the schema. Both outputs are
 committed; the Rust types are the one place the protocol is defined.
+
+`cargo xtask python-protocol check` fails when `_protocol.py` differs from what the Rust types would
+generate. The generated module is plain dataclasses over dicts (`decode_host_msg` / `encode_host_msg`,
+`decode_worker_msg` / `encode_worker_msg`, `message_type`); msgpack and framing stay in `io.py`. `bin`
+fields (`serde_bytes`) appear in the schema as `{"type": "string", "format": "binary"}` and map to
+`bytes`. An unknown message type raises `UnknownVariant`; an enum with an `unknown` member (error kinds,
+worker kinds) maps unrecognised strings to it. `cargo run -p leaxer-protocol --example roundtrip -- <dir>`
+is the Rust ↔ Python frame round trip.

@@ -6,6 +6,24 @@ use serde::{Deserialize, Serialize};
 
 pub type ValueId = u64;
 
+/// Schema marker for msgpack `bin` payloads (`serde_bytes`). The JSON schema says
+/// `{"type": "string", "format": "binary"}`; the Python generator maps it to `bytes`.
+pub struct BinaryData;
+
+impl schemars::JsonSchema for BinaryData {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "BinaryData".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "format": "binary" })
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ValueDesc {
     pub ty: Type,
@@ -28,7 +46,7 @@ pub enum ValueRepr {
     /// ≤ 1 MiB.
     Bytes {
         #[serde(with = "serde_bytes")]
-        #[schemars(with = "Vec<u8>")]
+        #[schemars(with = "BinaryData")]
         data: Vec<u8>,
     },
     /// `List<T>` of descriptors.

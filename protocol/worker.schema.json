@@ -27,13 +27,8 @@
       "type": "object",
       "properties": {
         "data": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0
-          }
+          "type": "string",
+          "format": "binary"
         },
         "last": {
           "type": "boolean"
@@ -903,13 +898,8 @@
           "minimum": 0
         },
         "rgb": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0
-          }
+          "type": "string",
+          "format": "binary"
         },
         "step": {
           "type": "integer",
@@ -1636,13 +1626,8 @@
           "type": "object",
           "properties": {
             "data": {
-              "type": "array",
-              "items": {
-                "type": "integer",
-                "format": "uint8",
-                "maximum": 255,
-                "minimum": 0
-              }
+              "type": "string",
+              "format": "binary"
             },
             "repr": {
               "type": "string",
