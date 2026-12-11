@@ -135,6 +135,7 @@
         {
           "name": "cfg",
           "ty": "Float",
+          "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
           "constraints": {
             "max": 30.0,
             "step": 0.1
@@ -191,9 +192,11 @@
         {
           "name": "cfg_rescale",
           "ty": "Float",
+          "description": "CFG rescale (phi): pull the guided prediction back to the conditional one's spread.",
           "advanced": true,
           "constraints": {
-            "max": 1.0
+            "max": 1.0,
+            "step": 0.01
           },
           "default": 0.0
         }
@@ -254,9 +257,325 @@
           "denoise"
         ]
       }
+    },
+    {
+      "id": "SamplerAdvanced",
+      "version": "1.0",
+      "title": "Sampler (advanced)",
+      "category": "sampling",
+      "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 28
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
+          "constraints": {
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 6.0
+        },
+        {
+          "name": "sampler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "euler",
+              "euler_ancestral",
+              "dpmpp_2m",
+              "dpmpp_2m_sde",
+              "dpmpp_sde",
+              "dpmpp_3m_sde",
+              "ddim",
+              "uni_pc"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "euler"
+        },
+        {
+          "name": "scheduler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "karras",
+              "exponential",
+              "sgm_uniform",
+              "simple",
+              "beta"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "normal"
+        },
+        {
+          "name": "denoise",
+          "ty": "Float",
+          "constraints": {
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "cfg_rescale",
+          "ty": "Float",
+          "description": "CFG rescale (phi): pull the guided prediction back to the conditional one's spread.",
+          "advanced": true,
+          "constraints": {
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "add_noise",
+          "ty": "Bool",
+          "description": "Off when the latent already carries noise.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "start_step",
+          "ty": "Int",
+          "constraints": {
+            "max": 10000
+          },
+          "default": 0
+        },
+        {
+          "name": "end_step",
+          "ty": "Int",
+          "constraints": {
+            "max": 10000
+          },
+          "default": 10000
+        },
+        {
+          "name": "return_leftover_noise",
+          "ty": "Bool",
+          "description": "Stop at the end step's noise level instead of denoising to the end.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.sampling.nodes:sampler_advanced",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "KSamplerAdvanced",
+        "inputs": {
+          "latent_image": "latent",
+          "noise_seed": "seed",
+          "sampler_name": "sampler",
+          "start_at_step": "start_step",
+          "end_at_step": "end_step",
+          "return_with_leftover_noise": "return_leftover_noise"
+        },
+        "outputs": [
+          "latent"
+        ],
+        "widgets": [
+          "add_noise",
+          "seed",
+          "~control_after_generate",
+          "steps",
+          "cfg",
+          "sampler",
+          "scheduler",
+          "start_step",
+          "end_step",
+          "return_leftover_noise"
+        ]
+      }
+    },
+    {
+      "id": "SetFlowShift",
+      "version": "1.0",
+      "title": "Set flow shift",
+      "category": "sampling",
+      "description": "Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). Changes the descriptor only.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "dynamic",
+              "fixed"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dynamic"
+        },
+        {
+          "name": "base_shift",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "max_shift",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 1.15
+        },
+        {
+          "name": "shift",
+          "ty": "Float",
+          "description": "mu when the mode is fixed.",
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 1.15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "flux1"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.sampling.nodes:set_flow_shift",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "5bae8ec7ca1865b05c46614cfd2a6e1eed2a011154d20b7ed506ac92bcbbf824",
-  "code_hash": "977fd5e1099680e210310b17b9f84afb30c90e4a1c7bb1e29d085418eebb8b89"
+  "manifest_hash": "cafa406422c871292edf42e46149aa71a619c0d516443e985e264e23f8f0e41b",
+  "code_hash": "2645fa987c5f8afdcb28a41c7d146ab39f778a63019b10d7163fd16ff14e71c5"
 }

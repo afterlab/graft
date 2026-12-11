@@ -144,45 +144,79 @@ Keys: `base key = blake3(loader, file hash, dtype, quantisation)` for the weight
 key + patches + strengths`. The model manager keeps base weights resident and applies/removes patch
 sets (§4.5 below), so switching LoRA strength never reloads the base.
 
+The `sampling` block tells the sampling nodes how to drive the network (the manager entry's module is the
+network itself: a diffusers `UNet2DConditionModel` or `FluxTransformer2DModel`):
+
+| `kind` | fields | default when the block is missing |
+|---|---|---|
+| `discrete` | `prediction: eps \| v`, `ztsnr: bool` | `sdxl`: eps, no ztsnr |
+| `flow` | `guidance: bool` (the network embeds distilled guidance), `shift`: `{mode: dynamic, base_shift, max_shift}` \| `{mode: fixed, mu}` \| `{mode: none}` | `flux1.schnell`: no shift, no guidance; other `flux1`: dynamic 0.5 / 1.15 with guidance |
+
+Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns a handle with the same key
+(same weights) and a new `sampling.shift`.
+
 ### 4.4 Sampling core (`leaxer_core/sampling/`)
 
-- **Model sampling objects** (k-diffusion denoiser style):
-  - `DiscreteEps/DiscreteV`: sigma table from `scaled_linear` betas (0.00085 → 0.012, 1000 steps);
-    `c_in = 1/√(σ²+1)`; eps: `x0 = x − σ·ε`; v: `x0 = x/(σ²+1) − σ·v/√(σ²+1)`; timestep from σ by log-σ
-    interpolation over the table.
+- **Model sampling objects** (k-diffusion denoiser style; `model_sampling.py`), each with an ascending
+  σ table, continuous table index ↔ σ, `c_in`, model time, `to_x0` / `from_x0` and `noised`:
+  - `DiscreteEps/DiscreteV` (`DiscreteSchedule`): σ table from `scaled_linear` betas (0.00085 → 0.012,
+    1000 steps); `c_in = 1/√(σ²+1)`; eps: `x0 = x − σ·ε`; v: `x0 = x/(σ²+1) − σ·v/√(σ²+1)`; timestep from σ
+    by log-σ interpolation over the table.
   - **Zero-terminal-SNR**: rescale `√ᾱ` so the final step has SNR 0 (Lin et al. 2023), clamping the final
     ᾱ to a tiny ε so σ_max stays finite (≈ 4.5e3); only for v-prediction models flagged `ztsnr`.
-  - `Flow` (FLUX): `x_σ = (1−σ)·x0 + σ·ε`, model predicts velocity, `x0 = x − σ·v`; σ ∈ (0,1]. The
-    diffusers FLUX transformer takes `timestep = σ` and multiplies by 1000 internally, as it does for
+  - `Flow` (FLUX, `FlowSchedule`): `x_σ = (1−σ)·x0 + σ·ε`, model predicts velocity, `x0 = x − σ·v`; σ ∈ (0,1].
+    The diffusers FLUX transformer takes `timestep = σ` and multiplies by 1000 internally, as it does for
     `guidance` (pass the raw guidance value). Latents are packed 2×2 into tokens with image ids;
-    text ids are zeros.
+    text ids are zeros. The table holds 1000 shifted σ at `t = (i+1)/1000`; the table index is `1000·t − 1`.
   - **Timestep shift (FLUX)**: `σ(t) = e^μ / (e^μ + (1/t − 1))` with `μ = lerp over image tokens: 0.5 at
     256 → 1.15 at 4096` (tokens = h·w/(16·16) in pixels) for dev; schnell uses no shift — matches the BFL
     reference (`shift=(name != "flux-schnell")`). `SetFlowShift` overrides base/max shift or fixes μ.
-- **Schedulers** produce σ sequences from the model's σ table: `normal` (uniform in timestep),
-  `sgm_uniform` (uniform over n+1 then drop last), `simple` (strided table), `karras` (ρ = 7),
-  `exponential` (log-uniform), `beta` (`scipy.stats.beta.ppf`, α = β = 0.6, mapped to timesteps); all
-  append 0. `denoise < 1`: build `round(steps/denoise)` steps and keep the last `steps`.
-- **Samplers** (ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral` (rectified-flow
-  re-noising variant for `Flow`), `dpmpp_2m`, `dpmpp_2m_sde`, `dpmpp_sde`, `dpmpp_3m_sde`, `ddim`
-  (deterministic first-order step — the same update as Euler in σ-space for ε-models, kept as a named
-  choice), `uni_pc` (UniPC-bh2, from the paper/official MIT code). All share the signature
-  `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, **opts)`.
+- **Schedulers** (`schedulers.py`) produce σ sequences from the model's σ table: `normal` (uniform in table
+  index from σ_max to σ_min), `sgm_uniform` (uniform over n+1 then drop last), `simple` (strided table picks
+  `table[−(1 + ⌊k·N/n⌋)]`; on flow models with `1000 % steps == 0` this is exactly the reference grid
+  `linspace(1, 0)` shifted), `karras` (ρ = 7), `exponential` (log-uniform), `beta` (table indices at
+  `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped); all append 0. `denoise < 1`:
+  build `round(steps/denoise)` steps and keep the last `steps`; `denoise = 0` returns the latent unchanged.
+- **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral`,
+  `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
+  deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
+  (UniPC-bh2, from the paper/official MIT code: data prediction, order 3 with lower orders for the first
+  and last steps, the corrector reusing the next step's model output). All share the signature
+  `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, space, **opts)`. The multistep and SDE
+  samplers are written in the general data-prediction form with `x = α·x0 + σ·ε` and `λ = log(α/σ)`
+  (`space.py`): α = 1 for the SD family (k-diffusion's formulas), α = 1 − σ for flow, which makes them exact
+  for FLUX; at σ = 1 λ is evaluated with α clamped to 1e-4. `euler_ancestral` on flow models uses the
+  rectified-flow re-noising variant: Euler to `σ_down = σ'·(1 + (σ'/σ − 1)·η)`, scale by `α'/α_down`, add
+  noise `√(σ'² − (α'·σ_down/α_down)²)`.
 - **Noise**: initial noise `ctx.noise(seed, shape, start_index=0)` — one CPU `torch.Generator`, float32,
   the batch drawn in order from it; item `i` alone is reproduced by drawing and discarding `i` items first
-  ([worker-protocol.md §9](worker-protocol.md)) (BFL's reference also draws on CPU); ancestral noise from a second CPU
-  generator seeded `seed+1`; SDE samplers use a `torchsde` Brownian tree on CPU seeded from the seed.
-- **CFG**: `u + s·(c − u)`, batched cond/uncond in one forward when memory allows; `cfg == 1` or no
-  negative → single pass (FLUX dev). **CFG rescale** (Lin et al. 2023): rescale the guided prediction to
-  the conditional prediction's std, blend by φ, computed in the model's native prediction space.
+  ([worker-protocol.md §9](worker-protocol.md)) (BFL's reference also draws on CPU); a latent with
+  `batch_index` draws each item alone at its index. A run that starts at the top of the schedule
+  (`start_step = 0`, `denoise = 1`, noise added) scales the noise by `√(1+σ²)` (discrete) so the model input
+  has unit variance; otherwise `latent + σ·ε` (discrete) or `(1−σ)·latent + σ·ε` (flow). Ancestral noise from
+  a second CPU generator seeded `seed+1` (one draw of the latent's shape per step); SDE samplers use a
+  `torchsde` Brownian tree on CPU seeded from the seed over the run's σ range.
+- **CFG**: `u + s·(c − u)` on the x0 estimates (the x0 map is affine with the same coefficients for both
+  sides, so this equals CFG on the raw prediction), batched cond/uncond in one forward when their tensor
+  shapes match (at most 4 entries per call); `cfg == 1` or no negative → single pass (FLUX dev). **CFG
+  rescale** (Lin et al. 2023): rescale the guided prediction to the conditional prediction's std (per
+  item), blend by φ, computed in the model's native prediction space (eps, v or velocity, via `from_x0`).
 - **Conditioning entries**: multiple entries (`ConditioningCombine`) are evaluated separately and
-  averaged with their strengths (and masks/areas when set).
-- **Inpaint**: with `noise_mask`, after each step `x = m·x + (1−m)·noised(original, σ_next)` (flow:
-  `(1−σ)·x0 + σ·ε`).
+  averaged with their weights: `extras.strength` (default 1) times `extras.mask` (resized to the latent) or
+  `extras.area` (`[x, y, width, height]` in pixels, weight 1 inside); the model always sees the whole latent.
+  SDXL entries carry `extras.time_ids` (default: the latent's own size, no crop); FLUX entries carry
+  `extras.guidance` (default 3.5, used only when the model embeds guidance).
+- **Inpaint**: with `noise_mask` (1 = repaint), every model call sees `m·x + (1−m)·noised(original, σ)` and
+  returns `m·x0 + (1−m)·original`; the result is blended once more at the last σ, so the unmasked region is
+  the original latent (or the original noised to σ_end with leftover noise). `noised` is `original + σ·ε`
+  (discrete) or `(1−σ)·original + σ·ε` (flow) with the run's initial noise ε.
 - **Advanced**: `start_step`/`end_step` slice the σ sequence; `add_noise=false` skips initial noise;
-  `return_leftover_noise` returns the latent at `σ_end` instead of denoising to 0.
+  `return_leftover_noise` returns the latent at `σ_end`, otherwise the last kept σ is set to 0 (denoise to
+  the end). A deterministic single-step sampler (`euler`) chained 0→k (leftover) and k→n (no noise added)
+  equals one full run bit for bit; multistep samplers restart their history at the cut.
 - Previews: `ctx.step_callback(total, arch)` converts the current x0 estimate with the arch's linear
-  latent→RGB matrix (4×3 for SDXL, 16×3 for FLUX, plus bias). The pack ships these matrices, fitted by
+  latent→RGB matrix (4×3 for SDXL, 16×3 for FLUX, plus bias). The pack ships these matrices in
+  `preview_matrices.json` at the plugin root (read by the worker at init), fitted by
   `leaxer_core/tools/fit_preview.py` (least squares between latents and their VAE decodes).
 
 ### 4.5 Text encoding, prompt weighting, LoRA
