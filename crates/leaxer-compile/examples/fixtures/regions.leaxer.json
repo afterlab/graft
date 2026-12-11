@@ -3,7 +3,7 @@
  "version": 1,
  "id": "0193c6a8-0000-7000-8000-00000000f10e",
  "meta": {
-  "title": "Regions demo: implicit map, Map, If, Retry, lazy Switch, muted and bypassed nodes"
+  "title": "Regions demo: implicit map, Map, Loop, If, Retry, lazy Switch, muted and bypassed nodes"
  },
  "nodes": {
   "n_ckpt": {
@@ -142,6 +142,9 @@
     },
     "items.2": {
      "from": "n_if:text"
+    },
+    "items.3": {
+     "from": "n_loop:state_text"
     }
    }
   },
@@ -251,6 +254,20 @@
    "inputs": {
     "images": {
      "from": "n_up_dec:image"
+    }
+   }
+  },
+  "n_loop": {
+   "type": "leaxer.flow@1.0/Loop",
+   "props": {
+    "body": "sg_loop"
+   },
+   "inputs": {
+    "count": {
+     "value": 3
+    },
+    "state_text": {
+     "from": "n_sw:value"
     }
    }
   }
@@ -396,6 +413,40 @@
       },
       "values.1": {
        "from": "$in:suffix"
+      }
+     }
+    }
+   }
+  },
+  "sg_loop": {
+   "title": "Grow",
+   "inputs": [
+    {
+     "name": "state_text",
+     "type": "String"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "state_text",
+     "type": "String",
+     "from": "n_c:text"
+    },
+    {
+     "name": "collect_text",
+     "type": "String",
+     "from": "n_c:text"
+    }
+   ],
+   "nodes": {
+    "n_c": {
+     "type": "leaxer.std@1.0/StringConcat",
+     "inputs": {
+      "parts.0": {
+       "from": "$in:state_text"
+      },
+      "parts.1": {
+       "value": "!"
       }
      }
     }

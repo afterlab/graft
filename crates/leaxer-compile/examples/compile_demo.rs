@@ -209,7 +209,7 @@ fn main() {
         Err(d) => d.0.iter().for_each(|x| println!("   {:?} {} at {}: {}", x.severity, x.code, x.node.as_ref().map_or("-", |n| n.as_str()), x.message)),
     }
 
-    section("6. regions: implicit map fusion, Map, If (constant), Retry, lazy Switch, muted and bypassed nodes");
+    section("6. regions: implicit map fusion, Map, Loop, If (constant), Retry, lazy Switch, muted and bypassed nodes");
     let regions = graph("regions.leaxer.json");
     let rp = env.plan(&regions, &[]);
     print!("{}", rp.render());

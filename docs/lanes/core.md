@@ -293,7 +293,7 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
   transformer and `"256"` with a schnell one (plan and resolved document), an explicit 512 kept; moving a node
   and retitling another: 0 of 29 keys changed; `n_hires.steps` 20 → 24: 10 changed, equal to `n_hires` and its
   downstream, 0 region-body keys changed; same for `n_fpos.guidance` in the FLUX graph; `vae.no_encoder` when
-  the face detailer gets the decoder-only VAE; `model.missing` error; regions graph (bypassed LoRA resolved to
+  the face detailer gets the decoder-only VAE; `model.missing` error; regions graph (Loop region with state_text carried and collect_text gathered, bypassed LoRA resolved to
   the checkpoint, muted upscale chain pruned, Switch lazy input pruned and folded, `If` constant with the
   else-only upstream pruned, `Retry` body, `Map` body, four-node fused implicit map ending in SaveImage),
   with the list of document nodes not in the plan; increment seeds 1000, 1001, 1002 across commits and +2
