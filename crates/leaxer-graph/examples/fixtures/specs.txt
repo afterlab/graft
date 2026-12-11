@@ -87,7 +87,7 @@ leaxer.core@1.0/ApplyLUT
   out image:Image
 
 leaxer.core@1.0/SaveImage
-  in images:Image filename_prefix:String=leaxer format:String=png{png,webp,jpeg}
+  in images:Image filename_prefix:String=leaxer~^[A-Za-z0-9_-]+$~ format:String=png{png,webp,jpeg}
   out files:List<File<image/*>>
   output
 

@@ -81,6 +81,16 @@ fn string(port: &PortSpec, value: &Value) -> Result<(), ConstProblem> {
     if !choices.is_empty() && !auto && !choices.iter().any(|c| c == s) {
         return Err(ConstProblem::Choice(format!("{s:?} is not one of {}", choices.join(", "))));
     }
+    if let Some(pattern) = &port.constraints.regex {
+        // Bounded compile size keeps a hostile pattern from exhausting memory.
+        let re = regex::RegexBuilder::new(pattern)
+            .size_limit(1 << 20)
+            .build()
+            .map_err(|e| invalid(format!("the port's pattern {pattern:?} is not a valid regular expression: {e}")))?;
+        if !re.is_match(s) {
+            return Err(invalid(format!("{s:?} does not match the pattern {pattern}")));
+        }
+    }
     if matches!(port.widget, Some(WidgetHint::Color { .. })) {
         let hex = s.strip_prefix('#').filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
         if !matches!(hex.map(str::len), Some(6 | 8)) {

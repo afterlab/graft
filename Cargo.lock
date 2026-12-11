@@ -4141,6 +4141,7 @@ version = "0.1.0"
 dependencies = [
  "imbl",
  "leaxer-types",
+ "regex",
  "schemars",
  "serde",
  "serde_json",

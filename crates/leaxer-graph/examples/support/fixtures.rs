@@ -72,7 +72,7 @@ fn param(token: &str) -> Value {
     json!({"name": name, "kind": {"arch": {"bound": bound}}, "bind": bind})
 }
 
-/// `name[?]:Type[=default][{choices}][[min..max]][!const][!link][...]`
+/// `name[?]:Type[=default][{choices}][[min..max]][~regex~][!const][!link][...]`
 fn port(token: &str, input: bool) -> Value {
     let (token, variadic) = token.strip_suffix("...").map_or((token, false), |t| (t, true));
     let (head, rest) = token.split_once(':').expect("name:Type");
@@ -100,8 +100,12 @@ fn port(token: &str, input: bool) -> Value {
             p["constraints"]["min"] = json!(lo.parse::<f64>().expect("min"));
             p["constraints"]["max"] = json!(hi.parse::<f64>().expect("max"));
             tail = t;
+        } else if let Some(t) = tail.strip_prefix('~') {
+            let (pattern, t) = t.split_once('~').expect("closing ~");
+            p["constraints"]["regex"] = json!(pattern);
+            tail = t;
         } else if let Some(t) = tail.strip_prefix('=') {
-            let end = t.find(['{', '[', '!']).unwrap_or(t.len());
+            let end = t.find(['{', '[', '!', '~']).unwrap_or(t.len());
             let raw = &t[..end];
             p["default"] = serde_json::from_str(raw).unwrap_or_else(|_| json!(raw));
             tail = &t[end..];

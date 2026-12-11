@@ -141,3 +141,30 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
 - K4: interpret constants with `canonical_const` against `typer`'s bound port types; reuse `validate` for the
   errors it shares with compile.
 - K5/K7: flow node ports from `ports_from`; `EngineApi::set_selection` forwards to `Session::select`.
+
+### K2 follow-up (gap closure)
+
+**Built**
+
+- `apply/group.rs` expand: the body's reroutes and frames now move into the outer scope with the nodes
+  (copies; the subgraph keeps its own for other calls). Colliding ids are regenerated deterministically (redo
+  reproduces them), positions follow the same shift as the nodes, routes are re-keyed to the new destination
+  nodes and point at the remapped reroutes, and a route that fed the call node's input is prepended to the
+  inner route of each destination it feeds (the call's own route keys are dropped). Routes whose destination
+  is no longer a link are not carried over. Collapse leaves frames in the outer scope.
+- `constant.rs`: `constraints.regex` is enforced (the `regex` crate, already in the lockfile, with a bounded
+  compile size; an invalid pattern in a spec is reported as an invalid value).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K2/edit_demo.txt`)
+
+- Section 8 now also groups with an outer reroute/frame whose ids collide with ones inside the subgraph, ungroups,
+  prints the outer reroutes, frames and routes (route re-keyed to the remapped reroute, 0 dangling), and shows
+  undo then redo reproducing the same document.
+- Section 5 shows a `filename_prefix` of `../out/x` refused by the regex constraint.
+
+**Still open (belong to other packages, not closed here)**
+
+- `ports_from` resolution: K5 (flow specs and port derivation). `list.length`, `vae.no_encoder`,
+  `capability.missing`, `chain.split`, `effect.unapproved`: compile/run-time checks in K4, K6, K7.
+- `SpecSource::versions` and `ModelTypes::status` in the real registry: K3. The edit_demo specs stay a
+  fixture until the generated manifests declare those nodes.
