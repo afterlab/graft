@@ -109,3 +109,35 @@ Still open (not closable inside A2):
 - Frame intervals: the nested headless compositor caps them at ≈35 ms in dev and release builds, so only the canvas's own CPU time is a meaningful reading here. Frame pacing on a real output was not measured.
 - Zoom 0.3 (compact LOD) has no interaction evidence because by design it has no widget entities. Interaction is shown at 0.6, 1.0, 1.6 and 2.0 at both scales.
 - The eviction run checked LRU eviction, but not the rule that a focused input is never evicted (no field was focused during that pan).
+
+## A2 second gap closure
+
+A third A2 agent closed the gaps the review of the second pass listed (commits 7aa82a0..HEAD on lane/app).
+
+Built:
+
+- Seed field: a 16-digit seed ran under the randomise icon (the field left ≈108 px for text at the default card width; 16 Geist Mono digits at 11.5 need ≈111). `canvas::LABEL_SHARE` is now 30 % of the row instead of 34 %, which widens every node-row control by ≈9 graph units, and the seed input drops its right padding (the randomise button's own inset spaces the digits). The contract's largest seed (9007199254740991) and randomised 52-bit seeds now show all 16 digits with ≈10 graph units to spare when the field is not focused, at every zoom and scale (cards scale uniformly). `design-tokens.md` is updated in the same commit. The longest fixture input labels ("scheduler", "threshold") still fit.
+- `int_range` keeps `lo <= hi`: an integer widget whose fractional bounds hold no whole number (min 0.5, max 0.7) no longer makes `i64::clamp` panic in `read()` or `stepped()`; it pins to the first whole number above its minimum.
+- A middle-button press no longer moves focus. Before, the canvas's root div (it tracks focus, so GPUI focuses it on any press) and the view's own handler took focus on a middle press, so panning away from a field being edited dropped its focus and the cache's "never evict a focused entity" rule could never apply. The view now prevents the default on a middle press. Left and right presses on empty canvas still focus the canvas.
+- `--probe` prints `probe focus=<node>.<input>|none` whenever the focused card field changes, with the entity and eviction counts and, for the field that lost focus, whether its entity is still alive.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A2/, all looked at; same nested headless harness, window 2000×1200 logical):
+
+- `clamp-z1.0-s{1.0,1.5}-{number-typed,seed-typed,blurred,randomised,randomised2}.png` + `.txt` (the s1.0 set replaces the earlier files): typing 250 into the 0..100 number logs 100; seventeen 9s into the seed end at 9007199254740991. After blur the field shows all 16 digits clear of the bolt icon. Two randomise clicks show 4115444958367862 and 2571467280151016 (s1.0), and 3867093763203919 and 3412563193982325 (s1.5), every digit readable.
+- `evict-focus-z0.6-s1.0-{focused,band3,band9,back,typed-after}.png` + `.txt`: click into the showcase text field and type "kept", then 90 middle-button drag pans (towards the graph's top-left corner, a serpentine over the fixture) and their exact reverse. The .txt has two `probe focus` lines only (none at start, then `n_showcase.text`), so the field kept focus for the whole run while the cache stayed at 400 entities and evicted 384. Back at the start, typing " after eviction" without clicking reaches the same field (`value n_showcase.text = kept after eviction`), and the Accent focus border shows. The "f" and the space did not fit the view or open the palette. The band shots were taken over empty canvas just past the graph's edge and carry the overlay readings mid-run (entities 260 with 0 evicted, then 400 with 192 evicted).
+- `interact-z0.3-s{1.0,1.5}-{socket,click-type,pan,wheel-in}.png` + `.txt`: what pointer input does at compact LOD. Socket hover enlarges the dot, a middle drag pans, and wheel notches zoom 0.30 → 0.40 → 0.53 → 0.71, where cards with live controls replace the painted rows. A click on the painted text row followed by typing "zz" changes no value and focuses nothing (no `value` line; `probe focus=none`), as designed.
+
+Deviations and notes:
+
+- `LABEL_SHARE` is a contract token (`design-tokens.md`, owned by this lane). The painted compact rows and the probe use the same geometry, so they move with it. No new dependencies; `Cargo.lock` unchanged; `cargo xtask check-tokens` is clean and `cargo build --workspace` passes.
+- The `int_range` guard was checked by reading the code only: no fixture widget has bounds without a whole number, and the workflow allows no assertion tests.
+- Narrower cards (`NodeMinWidth` 160) still cannot show 16 digits. gpui-kit's `Input` scrolls its text and has no ellipsis, so such a card shows the start of the seed. Every node in the fixture and the catalog uses the default 240 width.
+- Inbox: `app.md` still holds only W3's information for A7 (not addressed to A2, left open). No requests were sent.
+
+Still open (cannot be closed inside A2):
+
+- Full-LOD rows default to Leaxer's rem-only controls. This is the plan's own fallback: the compare-kit shots show gpui-kit's controls distorting under zoom, and A2 cannot change gpui-kit. `--widgets kit` still selects gpui-kit's set.
+- The rem select trigger still steps through its options (Shift+click goes back). The option-list popup belongs to A4's select widget.
+- Card edits live only in the canvas view-model. Sending them as `SetInput` edits needs K2 and the core session, which A3 and A4 wire up.
+- Frame pacing on a real output was not measured. Screenshots may not open on the visible monitors, the host compositor's headless-output commands did not work for A1, and the nested headless compositor caps the frame interval at ≈35 ms. Only the canvas's own CPU time is a meaningful reading.
+- Zoom 0.3 still has no typing, focus or slider-drag evidence, because compact LOD has no widget entities by design. The new 0.3 runs show hover, pan and wheel-zoom, and that a click there edits nothing.
