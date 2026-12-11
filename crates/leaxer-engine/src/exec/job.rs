@@ -77,7 +77,8 @@ pub(crate) struct JobState {
     pub priority: i32,
     pub snap: Mutex<JobSnapshot>,
     pub cancel: Cancel,
-    /// One-click fix for the failure (out of memory: a more conservative memory mode).
+    /// One-click fix for the failure (out of memory: a more conservative memory mode); set before the
+    /// failing node reports, copied into `ErrorSummary.fix`.
     pub fix: Mutex<Option<Transaction>>,
     started: Mutex<HashMap<String, Instant>>,
     pub status: watch::Sender<JobStatus>,
@@ -262,9 +263,10 @@ impl JobCtx {
         match f {
             Fail::Error { node, kind, message, detail } => {
                 self.set_node(path, NodeRunState::Failed { message: message.clone() });
+                let fix = crate::lock(&self.state.fix).clone();
                 let mut s = crate::lock(&self.state.snap);
                 if s.error.is_none() {
-                    s.error = Some(ErrorSummary { node: node.clone(), kind: kind.clone(), message: message.clone(), detail: detail.clone() });
+                    s.error = Some(ErrorSummary { node: node.clone(), kind: kind.clone(), message: message.clone(), detail: detail.clone(), fix });
                 }
                 drop(s);
                 // Every worker task of the job waits on this flag and sends its own `Cancel`.

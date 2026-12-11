@@ -57,12 +57,12 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
             Ok(Err(diags)) => {
                 let errors: Vec<String> = diags.0.iter().filter(|d| d.severity == leaxer_graph::Severity::Error).map(|d| format!("{}: {}", d.code, d.message)).collect();
                 let message = errors.first().cloned().unwrap_or_else(|| "the graph did not compile".into());
-                let error = ErrorSummary { node: None, kind: "invalid_graph".into(), message, detail: Some(errors.join("\n")) };
+                let error = ErrorSummary { node: None, kind: "invalid_graph".into(), message, detail: Some(errors.join("\n")), fix: None };
                 finish_unstarted(&inner, &state, JobStatus::Failed, Some(error));
                 continue;
             }
             Err(e) => {
-                let error = ErrorSummary { node: None, kind: "internal".into(), message: format!("compiler panicked: {e}"), detail: None };
+                let error = ErrorSummary { node: None, kind: "internal".into(), message: format!("compiler panicked: {e}"), detail: None, fix: None };
                 finish_unstarted(&inner, &state, JobStatus::Failed, Some(error));
                 continue;
             }
@@ -237,7 +237,8 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
     let status = match (&error, &result) {
         (Some(_), _) => JobStatus::Failed,
         (None, Err(crate::exec::Fail::Error { node, kind, message, detail })) => {
-            crate::lock(&state.snap).error = Some(ErrorSummary { node: node.clone(), kind: kind.clone(), message: message.clone(), detail: detail.clone() });
+            let fix = crate::lock(&state.fix).clone();
+            crate::lock(&state.snap).error = Some(ErrorSummary { node: node.clone(), kind: kind.clone(), message: message.clone(), detail: detail.clone(), fix });
             JobStatus::Failed
         }
         _ if state.cancel.is_set() => JobStatus::Cancelled,

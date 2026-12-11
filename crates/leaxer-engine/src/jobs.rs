@@ -56,6 +56,10 @@ pub struct ErrorSummary {
     pub kind: String,
     pub message: String,
     pub detail: Option<String>,
+    /// A one-click fix for the failure (out of memory: the `SetInput` that sets the loader's
+    /// `memory_mode` to `model_offload`), applied as an edit transaction on the job's document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<leaxer_graph::Transaction>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
