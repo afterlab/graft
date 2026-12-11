@@ -1,0 +1,419 @@
+{
+ "manifest_version": 1,
+ "name": "leaxer.std",
+ "version": "0.1.0",
+ "title": "Rust primitives (fixture from std-nodes.md until K5)",
+ "license": "",
+ "sdk": ">=0.1, <0.2",
+ "environment": null,
+ "nodes": [
+  {
+   "id": "Int",
+   "version": "1.0",
+   "title": "Int",
+   "category": "primitives",
+   "inputs": [
+    {
+     "name": "value",
+     "ty": "Int",
+     "default": 0
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.int"
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "Float",
+   "version": "1.0",
+   "title": "Float",
+   "category": "primitives",
+   "inputs": [
+    {
+     "name": "value",
+     "ty": "Float",
+     "default": 0
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Float"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.float"
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "String",
+   "version": "1.0",
+   "title": "String",
+   "category": "primitives",
+   "inputs": [
+    {
+     "name": "value",
+     "ty": "String",
+     "default": ""
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "String"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.string"
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "Bool",
+   "version": "1.0",
+   "title": "Bool",
+   "category": "primitives",
+   "inputs": [
+    {
+     "name": "value",
+     "ty": "Bool",
+     "default": false
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Bool"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.bool"
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "Seed",
+   "version": "1.0",
+   "title": "Seed",
+   "category": "primitives",
+   "inputs": [
+    {
+     "name": "seed",
+     "ty": "Seed",
+     "default": {
+      "mode": "random",
+      "value": 0
+     },
+     "widget": {
+      "seed": {}
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "seed",
+     "ty": "Seed"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.seed"
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "StringTemplate",
+   "version": "1.0",
+   "title": "String template",
+   "category": "text",
+   "inputs": [
+    {
+     "name": "template",
+     "ty": "String"
+    },
+    {
+     "name": "values",
+     "ty": "String",
+     "variadic": {
+      "min": 0
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "ty": "String"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.string_template"
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "StringConcat",
+   "version": "1.0",
+   "title": "String concat",
+   "category": "text",
+   "inputs": [
+    {
+     "name": "parts",
+     "ty": "String",
+     "variadic": {
+      "min": 1
+     }
+    },
+    {
+     "name": "separator",
+     "ty": "String",
+     "default": ""
+    }
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "ty": "String"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.string_concat"
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "Wildcard",
+   "version": "1.0",
+   "title": "Wildcard",
+   "category": "text",
+   "inputs": [
+    {
+     "name": "text",
+     "ty": "String",
+     "widget": {
+      "prompt": {}
+     }
+    },
+    {
+     "name": "seed",
+     "ty": "Seed",
+     "default": {
+      "mode": "random",
+      "value": 0
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "ty": "String"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.wildcard"
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "MakeList",
+   "version": "1.0",
+   "title": "Make list",
+   "category": "lists",
+   "inputs": [
+    {
+     "name": "items",
+     "ty": "T",
+     "variadic": {
+      "min": 1
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "list",
+     "ty": "List<T>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.make_list"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "T",
+     "kind": {
+      "type": {}
+     }
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "Switch",
+   "version": "1.0",
+   "title": "Switch",
+   "category": "control",
+   "inputs": [
+    {
+     "name": "index",
+     "ty": "Int",
+     "default": 0
+    },
+    {
+     "name": "values",
+     "ty": "T",
+     "variadic": {
+      "min": 1
+     },
+     "lazy": true
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "T"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.switch"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "T",
+     "kind": {
+      "type": {}
+     }
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "Compare",
+   "version": "1.0",
+   "title": "Compare",
+   "category": "math",
+   "inputs": [
+    {
+     "name": "op",
+     "ty": "String",
+     "default": "eq",
+     "constraints": {
+      "choices": [
+       "eq",
+       "ne",
+       "lt",
+       "le",
+       "gt",
+       "ge"
+      ]
+     }
+    },
+    {
+     "name": "a",
+     "ty": "T"
+    },
+    {
+     "name": "b",
+     "ty": "T"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "result",
+     "ty": "Bool"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "std.compare"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "T",
+     "kind": {
+      "type": {
+       "one_of": [
+        "Int",
+        "Float",
+        "String"
+       ]
+      }
+     }
+    }
+   ],
+   "pure": true,
+   "resources": {
+    "device": "cpu"
+   }
+  }
+ ],
+ "manifest_hash": "fixture",
+ "code_hash": ""
+}

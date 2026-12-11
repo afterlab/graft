@@ -1,0 +1,1390 @@
+{
+ "manifest_version": 1,
+ "name": "leaxer.core",
+ "version": "0.1.0",
+ "title": "Core nodes not yet declared by the generated manifest (fixture from node-catalog.md)",
+ "license": "",
+ "sdk": ">=0.1, <0.2",
+ "environment": {
+  "kind": "python",
+  "python": "3.13",
+  "group": "torch",
+  "lock": "uv.lock"
+ },
+ "nodes": [
+  {
+   "id": "LoadCheckpoint",
+   "version": "1.0",
+   "title": "Load checkpoint",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "ckpt",
+     "ty": "ModelFile<checkpoint>"
+    },
+    {
+     "name": "prediction",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "eps",
+       "v",
+       "v_ztsnr"
+      ]
+     }
+    },
+    {
+     "name": "dtype",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "fp16",
+       "bf16"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    },
+    {
+     "name": "clip",
+     "ty": "Clip<A>"
+    },
+    {
+     "name": "vae",
+     "ty": "Vae<A>",
+     "caps_from": "ckpt"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.loaders.nodes:load_checkpoint"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     },
+     "bind": {
+      "from_model_file": "ckpt"
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "ckpt"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadVAE",
+   "version": "1.0",
+   "title": "Load VAE",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "vae",
+     "ty": "ModelFile<vae>"
+    },
+    {
+     "name": "dtype",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "fp16",
+       "bf16",
+       "fp32"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "vae",
+     "ty": "Vae<A>",
+     "caps_from": "vae"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.loaders.nodes:load_vae"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     },
+     "bind": {
+      "from_model_file": "vae"
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "vae"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadLoRA",
+   "version": "1.0",
+   "title": "Load LoRA",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    },
+    {
+     "name": "clip",
+     "ty": "Clip<A>",
+     "optional": true
+    },
+    {
+     "name": "lora",
+     "ty": "ModelFile<lora>"
+    },
+    {
+     "name": "strength_model",
+     "ty": "Float",
+     "default": 1,
+     "constraints": {
+      "min": -4,
+      "max": 4
+     }
+    },
+    {
+     "name": "strength_clip",
+     "ty": "Float",
+     "default": 1,
+     "constraints": {
+      "min": -4,
+      "max": 4
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    },
+    {
+     "name": "clip",
+     "ty": "Clip<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.loras.nodes:load_lora"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "model",
+     "clip",
+     "lora"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadUpscaleModel",
+   "version": "1.0",
+   "title": "Load upscale model",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "file",
+     "ty": "ModelFile<upscale>"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "upscale_model",
+     "ty": "Opaque<leaxer.core.upscale_model>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.image.upscale:load"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "file"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "ClipSetLastLayer",
+   "version": "1.0",
+   "title": "Clip set last layer",
+   "category": "conditioning",
+   "inputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<A>"
+    },
+    {
+     "name": "last_layer",
+     "ty": "Int",
+     "default": -1,
+     "constraints": {
+      "min": -24,
+      "max": -1
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.conditioning.nodes:clip_set_last_layer"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ]
+  },
+  {
+   "id": "LoadDiffusionModel",
+   "version": "1.0",
+   "title": "Load diffusion model",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "file",
+     "ty": "ModelFile<diffusion_model>"
+    },
+    {
+     "name": "weight_dtype",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "bf16",
+       "fp8_e4m3fn",
+       "fp8_e5m2"
+      ]
+     }
+    },
+    {
+     "name": "quantize",
+     "ty": "String",
+     "default": "none",
+     "constraints": {
+      "choices": [
+       "none",
+       "nf4"
+      ]
+     }
+    },
+    {
+     "name": "memory_mode",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "gpu",
+       "model_offload",
+       "sequential_offload"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.flux.nodes:load_diffusion_model"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     },
+     "bind": {
+      "from_model_file": "file"
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "file"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadFluxTextEncoders",
+   "version": "1.0",
+   "title": "Load FLUX text encoders",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "clip_l",
+     "ty": "ModelFile<text_encoder>"
+    },
+    {
+     "name": "t5",
+     "ty": "ModelFile<text_encoder>"
+    },
+    {
+     "name": "t5_dtype",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "fp16",
+       "fp8_e4m3fn"
+      ]
+     }
+    },
+    {
+     "name": "device",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "gpu",
+       "cpu"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<flux1>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.flux.nodes:load_text_encoders"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "clip_l",
+     "t5"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "TextEncodeSDXL",
+   "version": "1.0",
+   "title": "Text encode (SDXL)",
+   "category": "conditioning",
+   "inputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<sdxl>"
+    },
+    {
+     "name": "text",
+     "ty": "String",
+     "widget": {
+      "prompt": {}
+     },
+     "constraints": {
+      "multiline": true
+     }
+    },
+    {
+     "name": "width",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "height",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "crop_w",
+     "ty": "Int",
+     "default": 0
+    },
+    {
+     "name": "crop_h",
+     "ty": "Int",
+     "default": 0
+    },
+    {
+     "name": "target_width",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "target_height",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "weighting",
+     "ty": "String",
+     "default": "comfy",
+     "constraints": {
+      "choices": [
+       "comfy",
+       "a1111"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "conditioning",
+     "ty": "Conditioning<sdxl>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.conditioning.nodes:encode_sdxl"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "clip"
+    ],
+    "chain": true
+   },
+   "cache": "disk"
+  },
+  {
+   "id": "TextEncodeFlux",
+   "version": "1.0",
+   "title": "Text encode (FLUX)",
+   "category": "conditioning",
+   "inputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<flux1>"
+    },
+    {
+     "name": "clip_text",
+     "ty": "String",
+     "widget": {
+      "prompt": {}
+     }
+    },
+    {
+     "name": "t5_text",
+     "ty": "String",
+     "default": ""
+    },
+    {
+     "name": "guidance",
+     "ty": "Float",
+     "default": 3.5
+    },
+    {
+     "name": "max_length",
+     "ty": "String",
+     "default": "auto",
+     "advanced": true,
+     "constraints": {
+      "choices": [
+       "auto",
+       "256",
+       "512"
+      ]
+     },
+     "arch_defaults": {
+      "flux1": 512,
+      "flux1.schnell": 256
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "conditioning",
+     "ty": "Conditioning<flux1>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.flux.nodes:encode_flux"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "clip"
+    ],
+    "chain": true
+   },
+   "cache": "disk"
+  },
+  {
+   "id": "EmptyLatent",
+   "version": "1.0",
+   "title": "Empty latent",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "arch",
+     "ty": "String",
+     "default": "sdxl",
+     "constraints": {
+      "choices": [
+       "sdxl",
+       "flux1"
+      ]
+     }
+    },
+    {
+     "name": "preset",
+     "ty": "String",
+     "default": "1024x1024"
+    },
+    {
+     "name": "width",
+     "ty": "Int",
+     "default": 1024,
+     "constraints": {
+      "min": 64,
+      "max": 8192
+     }
+    },
+    {
+     "name": "height",
+     "ty": "Int",
+     "default": 1024,
+     "constraints": {
+      "min": 64,
+      "max": 8192
+     }
+    },
+    {
+     "name": "batch",
+     "ty": "Int",
+     "default": 1,
+     "constraints": {
+      "min": 1,
+      "max": 64
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.latent.nodes:empty"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     },
+     "bind": {
+      "from_input": "arch"
+     }
+    }
+   ],
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "LatentUpscale",
+   "version": "1.0",
+   "title": "Latent upscale",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    },
+    {
+     "name": "method",
+     "ty": "String",
+     "default": "bicubic",
+     "constraints": {
+      "choices": [
+       "nearest",
+       "bilinear",
+       "bicubic",
+       "area"
+      ]
+     }
+    },
+    {
+     "name": "mode",
+     "ty": "String",
+     "default": "by_factor",
+     "constraints": {
+      "choices": [
+       "by_factor",
+       "to_size"
+      ]
+     }
+    },
+    {
+     "name": "factor",
+     "ty": "Float",
+     "default": 1.5
+    },
+    {
+     "name": "width",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "height",
+     "ty": "Int",
+     "default": 1024
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.latent.nodes:upscale"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [],
+    "chain": true
+   }
+  },
+  {
+   "id": "VAEEncode",
+   "version": "1.0",
+   "title": "VAE encode",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "vae",
+     "ty": "Vae<A>",
+     "requires": [
+      "encoder"
+     ]
+    },
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "tiled",
+     "ty": "Bool",
+     "default": false
+    },
+    {
+     "name": "tile_size",
+     "ty": "Int",
+     "default": 512
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.latent.vae:encode"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "vae"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "VAEDecode",
+   "version": "1.0",
+   "title": "VAE decode",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "vae",
+     "ty": "Vae<A>"
+    },
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    },
+    {
+     "name": "tiled",
+     "ty": "Bool",
+     "default": false
+    },
+    {
+     "name": "tile_size",
+     "ty": "Int",
+     "default": 512
+    },
+    {
+     "name": "overlap",
+     "ty": "Int",
+     "default": 64
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.latent.vae:decode"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "vae"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "SetLatentNoiseMask",
+   "version": "1.0",
+   "title": "Set latent noise mask",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    },
+    {
+     "name": "mask",
+     "ty": "Mask"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.latent.nodes:set_noise_mask"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [],
+    "chain": true
+   }
+  },
+  {
+   "id": "SetFlowShift",
+   "version": "1.0",
+   "title": "Set flow shift",
+   "category": "sampling",
+   "inputs": [
+    {
+     "name": "model",
+     "ty": "Model<A: flux1>"
+    },
+    {
+     "name": "mode",
+     "ty": "String",
+     "default": "dynamic",
+     "constraints": {
+      "choices": [
+       "dynamic",
+       "fixed"
+      ]
+     }
+    },
+    {
+     "name": "base_shift",
+     "ty": "Float",
+     "default": 0.5
+    },
+    {
+     "name": "max_shift",
+     "ty": "Float",
+     "default": 1.15
+    },
+    {
+     "name": "shift",
+     "ty": "Float",
+     "default": 3
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.flux.nodes:set_flow_shift"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {
+       "bound": "flux1"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "SaveImage",
+   "version": "1.0",
+   "title": "Save image",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "images",
+     "ty": "Image"
+    },
+    {
+     "name": "filename_prefix",
+     "ty": "String",
+     "default": "leaxer",
+     "constraints": {
+      "regex": "^[A-Za-z0-9_][A-Za-z0-9_ .-]*$"
+     }
+    },
+    {
+     "name": "format",
+     "ty": "String",
+     "default": "png",
+     "constraints": {
+      "choices": [
+       "png",
+       "webp",
+       "jpeg"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "files",
+     "ty": "List<File<image/*>>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.image.save:save"
+    }
+   ],
+   "output_node": true
+  },
+  {
+   "id": "PreviewImage",
+   "version": "1.0",
+   "title": "Preview image",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "images",
+     "ty": "Image"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "files",
+     "ty": "List<File<image/png>>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.image.save:preview"
+    }
+   ],
+   "output_node": true
+  },
+  {
+   "id": "UpscaleWithModel",
+   "version": "1.0",
+   "title": "Upscale with model",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "upscale_model",
+     "ty": "Opaque<leaxer.core.upscale_model>"
+    },
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "tile",
+     "ty": "Int",
+     "default": 512
+    },
+    {
+     "name": "overlap",
+     "ty": "Int",
+     "default": 32
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.image.upscale:run"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "upscale_model"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "ApplyLUT",
+   "version": "1.0",
+   "title": "Apply LUT",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "lut",
+     "ty": "ModelFile<lut>"
+    },
+    {
+     "name": "strength",
+     "ty": "Float",
+     "default": 1,
+     "constraints": {
+      "min": 0,
+      "max": 1
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.image.color:apply_lut"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [],
+    "chain": false
+   }
+  },
+  {
+   "id": "TiledUpscale",
+   "version": "1.0",
+   "title": "Tiled upscale",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    },
+    {
+     "name": "positive",
+     "ty": "Conditioning<A>"
+    },
+    {
+     "name": "negative",
+     "ty": "Conditioning<A>",
+     "optional": true
+    },
+    {
+     "name": "vae",
+     "ty": "Vae<A>",
+     "requires": [
+      "encoder"
+     ]
+    },
+    {
+     "name": "upscale_model",
+     "ty": "Opaque<leaxer.core.upscale_model>",
+     "optional": true
+    },
+    {
+     "name": "upscale_by",
+     "ty": "Float",
+     "default": 2
+    },
+    {
+     "name": "tile_width",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "tile_height",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "tile_padding",
+     "ty": "Int",
+     "default": 32
+    },
+    {
+     "name": "mask_blur",
+     "ty": "Int",
+     "default": 8
+    },
+    {
+     "name": "seam_fix",
+     "ty": "String",
+     "default": "none",
+     "constraints": {
+      "choices": [
+       "none",
+       "band",
+       "half_tile",
+       "half_tile_intersections"
+      ]
+     }
+    },
+    {
+     "name": "seam_fix_denoise",
+     "ty": "Float",
+     "default": 0.3
+    },
+    {
+     "name": "seam_fix_width",
+     "ty": "Int",
+     "default": 64
+    },
+    {
+     "name": "seam_fix_padding",
+     "ty": "Int",
+     "default": 16
+    },
+    {
+     "name": "seed",
+     "ty": "Seed",
+     "default": {
+      "mode": "random",
+      "value": 0
+     }
+    },
+    {
+     "name": "steps",
+     "ty": "Int",
+     "default": 16
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "default": 5
+    },
+    {
+     "name": "sampler",
+     "ty": "String",
+     "default": "euler"
+    },
+    {
+     "name": "scheduler",
+     "ty": "String",
+     "default": "normal"
+    },
+    {
+     "name": "denoise",
+     "ty": "Float",
+     "default": 0.3
+    },
+    {
+     "name": "tiled_decode",
+     "ty": "Bool",
+     "default": true
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.image.tiled:tiled_upscale"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "model",
+     "vae",
+     "upscale_model"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "MaskGrow",
+   "version": "1.0",
+   "title": "Mask grow",
+   "category": "mask",
+   "inputs": [
+    {
+     "name": "mask",
+     "ty": "Mask"
+    },
+    {
+     "name": "pixels",
+     "ty": "Int",
+     "default": 8
+    },
+    {
+     "name": "tapered",
+     "ty": "Bool",
+     "default": false
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mask",
+     "ty": "Mask"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.mask.nodes:grow"
+    }
+   ]
+  },
+  {
+   "id": "CropToMask",
+   "version": "1.0",
+   "title": "Crop to mask",
+   "category": "mask",
+   "inputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "mask",
+     "ty": "Mask"
+    },
+    {
+     "name": "padding",
+     "ty": "Int",
+     "default": 32
+    },
+    {
+     "name": "target_side",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "multiple_of",
+     "ty": "Int",
+     "default": 8
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "mask",
+     "ty": "Mask"
+    },
+    {
+     "name": "crop",
+     "ty": "Opaque<leaxer.core.crop>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.mask.crop:crop_to_mask"
+    }
+   ]
+  },
+  {
+   "id": "StitchCrops",
+   "version": "1.0",
+   "title": "Stitch crops",
+   "category": "mask",
+   "inputs": [
+    {
+     "name": "base",
+     "ty": "Image"
+    },
+    {
+     "name": "images",
+     "ty": "List<Image>"
+    },
+    {
+     "name": "masks",
+     "ty": "List<Mask>"
+    },
+    {
+     "name": "crops",
+     "ty": "List<Opaque<leaxer.core.crop>>"
+    },
+    {
+     "name": "feather",
+     "ty": "Int",
+     "default": 16
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.mask.crop:stitch"
+    }
+   ]
+  }
+ ],
+ "manifest_hash": "fixture",
+ "code_hash": ""
+}

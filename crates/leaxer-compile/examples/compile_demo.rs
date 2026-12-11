@@ -1,0 +1,253 @@
+//! Compiler evidence (package K4).
+//!
+//! `cargo run -p leaxer-compile --example compile_demo`: compiles both contract examples against the
+//! generated plugin manifests (fixtures from the node catalog for nodes not declared yet) and prints the
+//! plans; shows that editing one constant changes only the keys downstream of it and that moving a node
+//! changes none; resolves `TextEncodeFlux.max_length = auto` for dev and schnell; refuses a
+//! decoder-only VAE where an encoder is needed; compiles a graph with every region kind; advances
+//! increment seeds.
+
+mod support;
+
+use leaxer_compile::*;
+use leaxer_graph::{GraphDoc, Input, Scope};
+use leaxer_types::*;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use support::{contract_example, graph, DemoFolder, Models, Specs};
+
+struct Env {
+    specs: Specs,
+    hashes: BTreeMap<PluginName, String>,
+    envs: BTreeMap<PluginName, String>,
+    seeds: JsonSeedState,
+}
+
+impl Env {
+    fn compile(&self, doc: &GraphDoc, inputs: &[(&str, Value)], run_index: u32) -> Result<Plan, leaxer_graph::Diagnostics> {
+        self.compile_with(doc, inputs, run_index, Targets::AllOutputs, Vec::new())
+    }
+    fn compile_with(
+        &self,
+        doc: &GraphDoc,
+        inputs: &[(&str, Value)],
+        run_index: u32,
+        targets: Targets,
+        set: Vec<(InPortRef, Value)>,
+    ) -> Result<Plan, leaxer_graph::Diagnostics> {
+        let opts = CompileOptions {
+            targets,
+            inputs: inputs.iter().map(|(k, v)| (PortName::new(*k), v.clone())).collect(),
+            set,
+            seeds: &self.seeds,
+            run_index,
+            models: &Models,
+            folder: &DemoFolder,
+            impl_hashes: &self.hashes,
+            environments: &self.envs,
+        };
+        compile(doc, &self.specs, &opts)
+    }
+    fn plan(&self, doc: &GraphDoc, inputs: &[(&str, Value)]) -> Plan {
+        self.compile(doc, inputs, 0).unwrap_or_else(|d| {
+            for x in &d.0 {
+                println!("   {:?} {} {}: {}", x.severity, x.code, x.node.as_ref().map_or("", |n| n.as_str()), x.message);
+            }
+            panic!("compile failed")
+        })
+    }
+}
+
+fn set(doc: &mut GraphDoc, node: &str, port: &str, value: Value) {
+    let n = doc.node_mut(&Scope::Root, &NodeId::new(node)).expect("node exists");
+    n.inputs.insert(PortName::new(port), Input::Const { value });
+}
+
+fn link(doc: &mut GraphDoc, node: &str, port: &str, from: &str) {
+    let n = doc.node_mut(&Scope::Root, &NodeId::new(node)).expect("node exists");
+    n.inputs.insert(PortName::new(port), Input::Link { from: from.parse().expect("node:port") });
+}
+
+/// Every key of a plan by node path, region bodies included (marked with the region node's path).
+fn keys(plan: &Plan) -> BTreeMap<String, String> {
+    fn walk(nodes: &[PlanNode], regions: &[Region], inside: &str, out: &mut BTreeMap<String, String>) {
+        for n in nodes {
+            out.insert(format!("{inside}{}", n.path), n.key.map_or_else(|| "uncached".into(), |k| k.to_string()));
+            if let ExecTarget::Region(r) = &n.exec {
+                let r = &regions[*r];
+                let within = format!("{inside}{} :: ", n.path);
+                walk(&r.body.nodes, &r.body.regions, &within, out);
+                if let RegionKind::If { otherwise, .. } = &r.kind {
+                    walk(&otherwise.nodes, &otherwise.regions, &within, out);
+                }
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(&plan.nodes, &plan.regions, "", &mut out);
+    out
+}
+
+/// Top-level plan nodes reading (transitively) from the nodes whose path starts with `from`.
+fn downstream(plan: &Plan, from: &str) -> BTreeSet<String> {
+    let mut hit: BTreeSet<usize> = plan.nodes.iter().enumerate().filter(|(_, n)| n.path.0 == from).map(|(i, _)| i).collect();
+    for (i, n) in plan.nodes.iter().enumerate() {
+        let reads = |v: &PlanInput| -> bool {
+            match v {
+                PlanInput::Link { node, .. } => hit.contains(node),
+                PlanInput::Lazy(inner) => matches!(**inner, PlanInput::Link { node, .. } if hit.contains(&node)),
+                _ => false,
+            }
+        };
+        if n.inputs.values().any(reads) {
+            hit.insert(i);
+        }
+    }
+    hit.into_iter().map(|i| plan.nodes[i].path.0.clone()).collect()
+}
+
+fn compare(label: &str, before: &Plan, after: &Plan, edited: &str) {
+    let (a, b) = (keys(before), keys(after));
+    let changed: BTreeSet<String> = a.iter().filter(|(p, k)| b.get(*p) != Some(k)).map(|(p, _)| p.clone()).collect();
+    println!("   {label}: {} of {} keys changed", changed.len(), a.len());
+    for (path, k) in &a {
+        let mark = if changed.contains(path) { "CHANGED" } else { "same" };
+        let after = b.get(path).map_or("-", |s| &s[..12.min(s.len())]);
+        println!("     {path:<44} {:<12} -> {after:<12} {mark}", &k[..12.min(k.len())]);
+    }
+    if !edited.is_empty() {
+        let top: BTreeSet<String> = changed.iter().filter(|p| !p.contains(" :: ")).cloned().collect();
+        let expected = downstream(before, edited);
+        println!("   changed top-level nodes == {edited} and everything downstream of it in the plan: {}", top == expected);
+        println!("   region-body keys changed: {}", changed.iter().filter(|p| p.contains(" :: ")).count());
+    }
+}
+
+fn find<'a>(plan: &'a Plan, path: &str) -> &'a PlanNode {
+    plan.nodes.iter().find(|n| n.path.0 == path).expect("node in plan")
+}
+
+fn resolved_input(plan: &Plan, node: &str, port: &str) -> String {
+    let n = plan.resolved.node(&Scope::Root, &NodeId::new(node)).expect("node");
+    match n.inputs.get(&PortName::new(port)) {
+        Some(Input::Const { value }) => value.to_string(),
+        Some(Input::Link { from }) => format!("link {from}"),
+        None => "absent".into(),
+    }
+}
+
+fn section(title: &str) {
+    println!("\n==== {title}");
+}
+
+fn main() {
+    let specs = Specs::load();
+    let env = Env { hashes: specs.impl_hashes(), envs: specs.environments(), seeds: JsonSeedState::in_memory(), specs };
+
+    section("node specs: generated manifests first, fixtures for what is not declared yet");
+    for (ty, from) in env.specs.origin_table() {
+        println!("   {from:<16} {ty}");
+    }
+    for (p, h) in &env.hashes {
+        println!("   impl hash {p:<14} {}", &h[..16.min(h.len())]);
+    }
+
+    let sdxl = contract_example("sdxl-vpred-full.leaxer.json");
+    let flux = contract_example("flux-dev-gguf-sdxl-detail.leaxer.json");
+    let fixed = [("seed", json!({"mode": "fixed", "value": 42}))];
+
+    section("1. sdxl-vpred-full (interface override: seed fixed 42)");
+    let p1 = env.plan(&sdxl, &fixed);
+    print!("{}", p1.render());
+
+    section("2. flux-dev-gguf-sdxl-detail");
+    let p2 = env.plan(&flux, &[]);
+    print!("{}", p2.render());
+
+    section("3. TextEncodeFlux.max_length = auto");
+    let show = |label: &str, p: &Plan| {
+        let n = find(p, "n_fpos");
+        let v = n.inputs.get(&PortName::new("max_length")).map(|v| format!("{v:?}")).unwrap_or_default();
+        let model = find(p, "n_unet").output_types.values().next().map(|t| t.to_string()).unwrap_or_default();
+        println!("   {label:<32} transformer {model:<20} plan max_length {v:<28} resolved doc {}", resolved_input(p, "n_fpos", "max_length"));
+    };
+    show("dev transformer", &p2);
+    let mut schnell = flux.clone();
+    set(&mut schnell, "n_unet", "file", json!({"name": "flux-schnell-transformer.safetensors", "kind": "diffusion_model", "arch": "flux1.schnell"}));
+    show("schnell transformer", &env.plan(&schnell, &[]));
+    let mut explicit = schnell.clone();
+    set(&mut explicit, "n_fpos", "max_length", json!("512"));
+    show("schnell, explicit 512 wins", &env.plan(&explicit, &[]));
+
+    section("4. cache keys: moving a node changes none, editing a constant changes only what is downstream");
+    let mut moved = sdxl.clone();
+    if let Some(l) = moved.layout.0.get_mut("root").and_then(|s| s.nodes.get_mut(&NodeId::new("n_base"))) {
+        l.pos = [5000.0, -3000.0];
+    }
+    if let Some(n) = moved.node_mut(&Scope::Root, &NodeId::new("n_hires")) {
+        n.title = Some("Renamed hires pass".into());
+    }
+    compare("sdxl, n_base moved and n_hires retitled", &p1, &env.plan(&moved, &fixed), "");
+    let mut edited = sdxl.clone();
+    set(&mut edited, "n_hires", "steps", json!(24));
+    compare("sdxl, n_hires.steps 20 -> 24", &p1, &env.plan(&edited, &fixed), "n_hires");
+    let mut fedit = flux.clone();
+    set(&mut fedit, "n_fpos", "guidance", json!(4.0));
+    compare("flux, n_fpos.guidance 3.5 -> 4.0", &p2, &env.plan(&fedit, &[]), "n_fpos");
+
+    section("5. capability check: a decoder-only VAE where the face detailer encodes");
+    let mut bad = sdxl.clone();
+    link(&mut bad, "n_face", "vae", "n_vae:vae");
+    match env.compile(&bad, &fixed, 0) {
+        Ok(_) => println!("   unexpectedly compiled"),
+        Err(d) => d.0.iter().for_each(|x| println!("   {:?} {} at {}: {}", x.severity, x.code, x.node.as_ref().map_or("-", |n| n.as_str()), x.message)),
+    }
+    let mut missing = flux.clone();
+    set(&mut missing, "n_ae", "vae", json!({"name": "missing-autoencoder.safetensors", "kind": "vae", "arch": "flux1"}));
+    match env.compile(&missing, &[], 0) {
+        Ok(_) => println!("   unexpectedly compiled"),
+        Err(d) => d.0.iter().for_each(|x| println!("   {:?} {} at {}: {}", x.severity, x.code, x.node.as_ref().map_or("-", |n| n.as_str()), x.message)),
+    }
+
+    section("6. regions: implicit map fusion, Map, If (constant), Retry, lazy Switch, muted and bypassed nodes");
+    let regions = graph("regions.leaxer.json");
+    let rp = env.plan(&regions, &[]);
+    print!("{}", rp.render());
+    let in_plan = keys(&rp);
+    let gone: Vec<&str> =
+        regions.nodes.keys().map(|id| id.as_str()).filter(|id| !in_plan.keys().any(|p| p == id || p.ends_with(&format!(":: {id}")))).collect();
+    println!("   document nodes not in the plan (folded, bypassed, muted, pruned): {}", gone.join(", "));
+
+    section("7. seeds: increment advances per committed run and per run_index; random changes keys");
+    for round in 0..3 {
+        let p = env.compile(&flux, &[], 0).expect("compiles");
+        println!("   run {round}: seeds {:?}  n_fsamp key {}", p.seeds, short_key(find(&p, "n_fsamp")));
+        env.seeds.commit(&p.graph_id, &p.seeds);
+    }
+    let ahead = env.compile(&flux, &[], 2).expect("compiles");
+    println!("   run_index 2 without a commit: seeds {:?}", ahead.seeds);
+    let (r1, r2) = (env.plan(&sdxl, &[]), env.plan(&sdxl, &[]));
+    println!("   sdxl random seed, two compiles: {:?} vs {:?}", r1.seeds, r2.seeds);
+    println!("   n_base keys differ: {}", find(&r1, "n_base").key != find(&r2, "n_base").key);
+    println!("   resolved doc n_seed.seed: {} (fixed, reproduces the run)", resolved_input(&r1, "n_seed", "seed"));
+
+    section("8. targets and overrides");
+    let summary = |label: &str, p: &Plan| {
+        let outs: Vec<String> = p.outputs.iter().map(|o| format!("{}{}.{}", o.name.as_ref().map_or(String::new(), |n| format!("{n} <- ")), p.nodes[o.node].path, o.port)).collect();
+        println!("   {label}: {} nodes, last {}, outputs [{}]", p.nodes.len(), p.nodes.last().map_or("-", |n| n.path.0.as_str()), outs.join(", "));
+    };
+    summary("all output nodes", &p1);
+    let iface = env.compile_with(&sdxl, &fixed, 0, Targets::Interface, Vec::new()).expect("compiles");
+    summary("interface outputs (SaveImage pruned)", &iface);
+    let upto = env.compile_with(&sdxl, &fixed, 0, Targets::Nodes(vec![NodePath("n_decode".into())]), Vec::new()).expect("compiles");
+    summary("target n_decode only", &upto);
+    let style = [("seed", json!({"mode": "fixed", "value": 42})), ("look_strength", json!(1.2))];
+    let over = env.compile_with(&sdxl, &style, 0, Targets::AllOutputs, vec![("n_base:cfg".parse().expect("ref"), json!(7.5))]).expect("compiles");
+    let show = |p: &Plan, node: &str, port: &str| format!("{:?}", find(p, node).inputs.get(&PortName::new(port)).expect("input"));
+    println!("   interface look_strength=1.2 -> n_lora_b.strength_model {}; --set n_base:cfg=7.5 -> {}", show(&over, "n_lora_b", "strength_model"), show(&over, "n_base", "cfg"));
+    println!("   resolved doc: n_lora_b.strength_model {}, n_base.cfg {}", resolved_input(&over, "n_lora_b", "strength_model"), resolved_input(&over, "n_base", "cfg"));
+    match env.compile_with(&sdxl, &[("nope", json!(1)), ("look_strength", json!("loud"))], 0, Targets::AllOutputs, Vec::new()) {
+        Ok(_) => println!("   unexpectedly compiled"),
+        Err(d) => d.0.iter().for_each(|x| println!("   {:?} {}: {}", x.severity, x.code, x.message)),
+    }
+}
