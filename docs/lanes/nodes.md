@@ -131,3 +131,25 @@ tokenizer request.
   `FileNotFoundError` in `configs.clip_tokenizer()`, and every CLIP text-encoding path fails from a clean
   tree.
 - H2 (ComfyUI reference comparison) was not run because no owner-approved reference PNGs were supplied.
+
+## N1 — tokenizer pass 3 (2026-12-12)
+
+**Built**: nothing new. This pass only had the tokenizer gap to close, and that gap needs a decision first.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N1/`)
+
+- `tokenizer-guard-pass3.txt`: the SHA-256 values of the untracked `vocab.json` and `merges.txt` are unchanged.
+  A guarded commit of exactly those two files was blocked again (exit 1), and the files were unstaged.
+  `configs.clip_tokenizer()` raises `FileNotFoundError` on a clean `git archive HEAD` checkout. In the
+  worktree, which still has the files, it returns the reference ids `[320, 1125]` for "a photo".
+
+**Inbox**: the nodes inbox had no requests. In the integration inbox, a third follow-up was added under N1's
+tokenizer request. That inbox still has no coordinator or owner decision.
+
+**Open items**
+
+- **Still blocking: `configs/clip-l/tokenizer/vocab.json` and `merges.txt` are not committed.** The guard was not
+  bypassed, and the files were not altered or re-encoded. Once a decision is recorded, they need one commit,
+  unmodified.
+- H2 was not run because no owner-approved reference PNGs were supplied. GGUF in `open_state_dict` is left to N2
+  (see the deviation above).
