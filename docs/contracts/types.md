@@ -41,6 +41,13 @@ Architecture ids are dotted paths; a descendant is accepted where an ancestor is
 | `flux1.schnell` | `flux1` | inherits | timestep-distilled, no shift, no guidance |
 | `flux1.fill`, `flux1.depth`, `flux1.canny`, `flux1.kontext` | `flux1` | inherits | registered for product scope; no prototype loader produces them |
 
+**Registry** (`ArchRegistry`, `crates/leaxer-types/src/arch.rs`): built from the plugin manifests'
+`archs`, parents before children. A declared `parent` must equal the id's dotted prefix and must
+already be registered, so the registry and the dotted rule of `ArchId::is_within` always agree; a
+duplicate id, a mismatched or unknown parent and an id that is not a dotted lower-case path are
+refused with an `ArchError` (reported as a plugin diagnostic). A child inherits the nearest
+ancestor's `latent` layout.
+
 Model attributes that do not change compatibility (prediction type, dtype, quantisation, `dev`
 guidance) travel in the model descriptor and `ValueMeta`, not as type parameters. Where a
 family-level node must still behave per variant, it takes an input whose constant `"auto"` the compiler
@@ -66,6 +73,31 @@ canvas uses to rank snap candidates and to explain refusals.
 | `List<T>` → `U` where `T` → `U` | `ImplicitMap`: the node is mapped over the list |
 | `T` → variable `V` | binds `V := T`, or checks the existing binding; a bounded variable (`TypeParamKind::Type { one_of }`) refuses types outside its bound (`Mismatch::Bound`) |
 | anything else | `Mismatch::Kind` with a readable reason |
+
+Precedence and details (`crates/leaxer-types/src/assign.rs`):
+
+- A direct fit (equal, coercion, variable binding) wins over an implicit map. A list maps into a
+  non-list port only when its element fits exactly (possibly binding a variable): `List<Int>` into a
+  `Float` port is refused (no coercion inside a mapped element), while `List<Int>` → `List<Float>`
+  coerces every element. An unbounded variable takes a list whole (`List<Image>` → `T` binds
+  `T = List<Image>`); a bounded one maps over it (`List<String>` into `Compare.a`).
+- A whole-type variable that is already bound accepts what coerces into its binding (`Int` into
+  `T = Float`); a `Float` meeting `T = Int` widens the binding to `Float`. A bounded variable
+  refuses types outside `one_of` unless they coerce into a member (`Seed` into `Compare` binds
+  `T = Int` with `SeedToInt`).
+- Architecture conflicts (concrete, bound or binding) are `Mismatch::Arch`, with the expected type
+  showing the bound or the current binding (`expected Conditioning<sdxl>, found Conditioning<flux1>`);
+  whole-type conflicts are `Mismatch::Binding`, bounds `Mismatch::Bound`. A failed check leaves the
+  bindings untouched.
+- `Connectable` lives next to `assignable`; `connectable(src, dst, &env)` answers without
+  committing bindings, and `Connectable::rank()` orders snap candidates (exact 0, coercion 1, map 2,
+  refused 3). `Session::can_connect` wraps it.
+- `Bindings::for_spec(spec)` seeds the `one_of` bounds and arch-variable bounds a spec declares.
+  `type_node(spec, links, bound)` types one node instance: arch variables fixed by `bind` rules
+  first, then the linked inputs in spec port order (variadic instances `name.N` resolve to their
+  port), then every link again against the final bindings, so the result does not depend on wiring
+  order. It reports per-link coercions or mismatches, whether the node is implicitly mapped, and the
+  substituted input and output types (outputs `List<…>` when mapped).
 
 Whole-type variables may carry a bound in the node spec (`type_params: [{name: "T", kind: {type:
 {one_of: ["Int", "Float", "String"]}}}]`, used by `Compare`); the text form of a port type stays `T`.

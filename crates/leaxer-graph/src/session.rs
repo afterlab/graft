@@ -77,15 +77,8 @@ pub struct ResolvedPorts {
     pub bindings: Bindings,
 }
 
-/// The ranked answer used by wire snapping and by `Connect` (same function, so the preview
-/// never disagrees with the commit).
-#[derive(Clone, Debug, PartialEq)]
-pub enum Connectable {
-    Exact,
-    Coerces(Coercion),
-    Maps,
-    No(Mismatch),
-}
+/// The ranked answer used by wire snapping and by `Connect`; defined next to `assignable`.
+pub use leaxer_types::Connectable;
 
 #[derive(Clone, Debug)]
 pub struct HistoryEntry {
