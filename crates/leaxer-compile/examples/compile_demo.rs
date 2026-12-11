@@ -20,6 +20,7 @@ use support::{contract_example, graph, DemoFolder, Models, Specs};
 
 struct Env {
     specs: Specs,
+    files: InputDir,
     hashes: BTreeMap<PluginName, String>,
     envs: BTreeMap<PluginName, String>,
     seeds: JsonSeedState,
@@ -44,6 +45,7 @@ impl Env {
             seeds: &self.seeds,
             run_index,
             models: &Models,
+            files: &self.files,
             folder: &DemoFolder,
             impl_hashes: &self.hashes,
             environments: &self.envs,
@@ -174,7 +176,9 @@ fn plugins_arg() -> Option<std::path::PathBuf> {
 
 fn main() {
     let specs = Specs::load(plugins_arg());
-    let env = Env { hashes: specs.impl_hashes(), envs: specs.environments(), seeds: JsonSeedState::in_memory(), specs };
+    let inputs = std::env::temp_dir().join(format!("leaxer-compile-demo-{}", std::process::id()));
+    std::fs::create_dir_all(&inputs).expect("temporary input folder");
+    let env = Env { hashes: specs.impl_hashes(), envs: specs.environments(), seeds: JsonSeedState::in_memory(), files: InputDir::new(&inputs), specs };
 
     section("node specs: generated manifests first, fixtures for what is not declared yet");
     for (ty, from) in env.specs.origin_table() {
@@ -303,4 +307,18 @@ fn main() {
     link(&mut decoder_only, "n_refine", "vae", "n_vae:vae");
     println!("   n_refine.vae <- n_vae (decoder-only VAE file):");
     diagnostics(env.compile(&decoder_only, &[], 0));
+    section("11. input files: the key covers the file's content, read at compile time");
+    let photo = inputs.join("input-photo.png");
+    let doc = graph("input_file.leaxer.json");
+    std::fs::write(&photo, b"first version of the input image").expect("write input");
+    let a = env.plan(&doc, &[]);
+    println!("   n_load.file in the plan: {:?}", find(&a, "n_load").inputs.get(&PortName::new("file")).expect("file input"));
+    let b = env.plan(&doc, &[]);
+    println!("   same file, compiled again: n_load key {} -> {}", short_key(find(&a, "n_load")), short_key(find(&b, "n_load")));
+    std::fs::write(&photo, b"edited input image, same path").expect("write input");
+    compare("input-photo.png edited in place", &a, &env.plan(&doc, &[]), "n_load");
+    std::fs::remove_file(&photo).expect("remove input");
+    println!("   input-photo.png removed:");
+    diagnostics(env.compile(&doc, &[], 0));
+    let _ = std::fs::remove_dir(&inputs);
 }

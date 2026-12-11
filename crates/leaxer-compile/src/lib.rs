@@ -7,6 +7,7 @@
 mod assemble;
 mod check;
 mod diags;
+mod files;
 mod flat;
 mod fold;
 mod hash;
@@ -25,6 +26,7 @@ mod resolved;
 mod seed_state;
 mod seeds;
 
+pub use files::{InputDir, InputFiles};
 pub use hash::element_key;
 pub use key::*;
 pub use plan::*;
@@ -97,6 +99,8 @@ pub struct CompileOptions<'a> {
     /// For "run N times": increments advance per run.
     pub run_index: u32,
     pub models: &'a dyn ModelResolver,
+    /// Content hashes of input files: every `File` constant is hashed, and the hash enters its key.
+    pub files: &'a dyn InputFiles,
     pub folder: &'a dyn Folder,
     /// Implementation hash per plugin (plugin version + code hash + environment lock hash).
     pub impl_hashes: &'a BTreeMap<PluginName, String>,

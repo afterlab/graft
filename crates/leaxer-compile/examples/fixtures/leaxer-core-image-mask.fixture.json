@@ -15,6 +15,50 @@
  "code_hash": "",
  "nodes": [
   {
+   "id": "LoadImage",
+   "version": "1.0",
+   "title": "Load image",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "file",
+     "ty": "File<image/*>",
+     "widget": {
+      "image": {}
+     }
+    },
+    {
+     "name": "mask_file",
+     "ty": "File<image/png>",
+     "optional": true,
+     "widget": {
+      "mask_painter": {
+       "image_port": "file"
+      }
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "mask",
+     "ty": "Mask"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.image.nodes:load_image"
+    }
+   ],
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
    "id": "SaveImage",
    "version": "1.0",
    "title": "Save image",

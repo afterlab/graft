@@ -178,6 +178,11 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
             Err(ConstProblem::Range(m)) => at(diags, "input.range", format!("{port}: {m}"), port),
             Err(ConstProblem::Choice(m)) => at(diags, "input.choice", format!("{port}: {m}"), port),
         }
+        for f in file_refs(ty.as_ref(), value) {
+            if let Err(why) = cx.opts.files.sha256(&f) {
+                at(diags, "file.missing", format!("{port}: input file {} cannot be read ({why})", f.path), port);
+            }
+        }
         if let (Some(Type::ModelFile(_)), Ok(m)) = (&ty, serde_json::from_value::<ModelRef>(value.clone())) {
             match cx.model(&m) {
                 Some(r) => {
@@ -194,6 +199,15 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
             let what = if p.variadic.is_some() { format!("{} needs at least {need} values", p.name) } else { format!("{} needs a value or a link", p.name) };
             at(diags, "input.required", what, &p.name);
         }
+    }
+}
+
+/// The input-file references a constant of a `File` (or `List<File>`) port holds.
+fn file_refs(ty: Option<&Type>, value: &Value) -> Vec<FileRef> {
+    match (ty, value) {
+        (Some(Type::File(_)), v) => serde_json::from_value(v.clone()).into_iter().collect(),
+        (Some(Type::List(e)), Value::Array(items)) => items.iter().flat_map(|i| file_refs(Some(e), i)).collect(),
+        _ => Vec::new(),
     }
 }
 

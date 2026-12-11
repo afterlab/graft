@@ -88,6 +88,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
+`file.missing` (compile: an input file a `File` constant names cannot be read),
 `node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
 declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called several times resolved
 differently per call; the values are in `plan.seeds`),
@@ -136,8 +137,10 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
 Details (`crates/leaxer-compile`, one module per step; flow bodies run the same steps):
 
 - **Options.** `CompileOptions` carries the targets, interface overrides (`inputs`), `node:port`
-  overrides on root nodes (`set`, CLI `--set`), the seed state and `run_index`, a `ModelResolver`, a
-  `Folder`, the implementation hash of every plugin and the environment of every Python plugin
+  overrides on root nodes (`set`, CLI `--set`), the seed state and `run_index`, a `ModelResolver`, the
+  input files (`files: &dyn InputFiles`; `InputDir::new(<document input folder>)` reads relative paths
+  from that folder and absolute paths as they are, re-hashing a file when its size or modification time
+  changes), a `Folder`, the implementation hash of every plugin and the environment of every Python plugin
   (`environments`, from the supervisor's plan). Older majors are migrated first (`migration.applied`).
   Errors come back as `Err(Diagnostics)` (warnings included); a plan carries its warnings. A model file
   the resolver does not know is an error here (`model.missing`), since the run could not load it.
@@ -204,7 +207,10 @@ Encoding: strings (type id, impl hash, port names) are canonical msgpack strings
 tagged `0x00` constant, `0x01` link (32-byte upstream key and port) or `0x02` region parameter (its
 name; bodies are keyed independently of the element they run on); `0xff` precedes the model hashes. A
 `ModelFile` constant is encoded as `{kind, sha256}` with the resolved hash (`name:<name>` when unresolved),
-so renaming a file keeps the cache warm.
+so renaming a file keeps the cache warm. A `File` constant (also inside a list) is encoded as `{path, sha256}`
+with the SHA-256 the compiler reads from the file (`CompileOptions.files`), whatever hash the reference
+carried, so an input edited in place changes its key and everything downstream; the plan's constant carries
+that hash too. A file that cannot be read is `file.missing`.
 Map elements: `blake3(region key ‖ element index ‖ element key)` (`leaxer_compile::element_key`). A region
 node's key is `blake3(tag ‖ "region" ‖ type ‖ impl hash ‖ canonical(settings) ‖ body digests ‖ inputs)`,
 a body digest covering its node hashes and outputs (implicit maps use the type `leaxer.flow/implicit-map`

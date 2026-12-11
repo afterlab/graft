@@ -166,7 +166,11 @@ impl<'b, 'a> Level<'b, 'a> {
                 models.extend(sha.clone());
                 canonical(&json!({"kind": m.kind, "sha256": sha.map_or_else(|| format!("name:{}", m.name), |s| s.to_string())}))
             }
-            other => canonical_const(other),
+            other => {
+                let hashed = with_file_hashes(self.cx, other.clone());
+                let bytes = canonical_const(&hashed);
+                return (PlanInput::Const(hashed), KeyIn::Const(bytes));
+            }
         };
         (PlanInput::Const(typed), KeyIn::Const(bytes))
     }
@@ -430,6 +434,20 @@ impl<'b, 'a> Level<'b, 'a> {
                 }
             }
         }
+    }
+}
+
+/// Input files carry the content hash read now (`InputFiles`), so the key changes when the file does.
+fn with_file_hashes(cx: &Ctx<'_>, v: ConstValue) -> ConstValue {
+    match v {
+        ConstValue::File(mut f) => {
+            if let Ok(sha) = cx.opts.files.sha256(&f) {
+                f.sha256 = Some(sha);
+            }
+            ConstValue::File(f)
+        }
+        ConstValue::List(items) => ConstValue::List(items.into_iter().map(|i| with_file_hashes(cx, i)).collect()),
+        other => other,
     }
 }
 
