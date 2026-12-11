@@ -183,7 +183,14 @@ impl NodeRegistry {
                 self.note(Severity::Warning, Some(&m.name), format!("subgraph node {}: file {} is missing", s.id, s.file));
                 continue;
             }
-            self.subgraph_nodes.push(SubgraphNode { plugin: m.name.clone(), id: s.id.clone(), version: s.version, file });
+            let doc = match read_graph(&file) {
+                Ok(doc) => Arc::new(doc),
+                Err(e) => {
+                    self.note(Severity::Error, Some(&m.name), format!("subgraph node {}: {e}", s.id));
+                    continue;
+                }
+            };
+            self.subgraph_nodes.push(SubgraphNode { plugin: m.name.clone(), id: s.id.clone(), version: s.version, file, doc });
         }
     }
 }
@@ -207,6 +214,18 @@ fn unmet(m: &PluginManifest, active: &BTreeMap<String, semver::Version>) -> Opti
         }
     }
     (!missing.is_empty()).then(|| missing.into_iter().collect::<Vec<_>>().join("; "))
+}
+
+/// Subgraph-node documents are small; anything larger is refused rather than read.
+const MAX_GRAPH_BYTES: u64 = 16 << 20;
+
+fn read_graph(file: &Path) -> Result<leaxer_graph::GraphDoc, String> {
+    let len = std::fs::metadata(file).map_err(|e| e.to_string())?.len();
+    if len > MAX_GRAPH_BYTES {
+        return Err(format!("the graph file is {len} bytes, more than the {MAX_GRAPH_BYTES} allowed"));
+    }
+    let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
+    leaxer_graph::GraphDoc::load(&text).map_err(|e| e.to_string())
 }
 
 fn is_plugin_name(s: &str) -> bool {

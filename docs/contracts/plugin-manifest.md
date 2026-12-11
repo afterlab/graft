@@ -104,8 +104,11 @@ exists and otherwise opened with the system default app.
   hidden entries, `__pycache__`, `*.pyc`, `.venv`, `node_modules`, `target` and `uv.lock`; symlinked folders are not
   followed. The lock hash covers the file named by `environment.lock`, which must stay inside the plugin
   folder. Built-in plugins hash their version and `manifest_hash`.
-- **Subgraph nodes.** The registry checks that each `subgraph_nodes` file exists inside the plugin and lists
-  it (`NodeRegistry::subgraph_nodes`); the compiler builds the typed ports from the document's interface.
+- **Subgraph nodes.** The registry checks that each `subgraph_nodes` file exists inside the plugin, parses
+  it as a graph document at load (at most 16 MiB; a file that does not parse is an error diagnostic and
+  the node is left out) and lists it (`NodeRegistry::subgraph_nodes`). `SpecSource::subgraph_node` resolves
+  a reference like `resolve` (same major, highest minor at or above the requested one); the compiler
+  inlines the document ([graph-format.md §3](graph-format.md)).
 
 ## 7. Example (as generated)
 

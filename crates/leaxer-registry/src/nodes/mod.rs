@@ -59,6 +59,8 @@ pub struct SubgraphNode {
     pub version: NodeVersion,
     /// Absolute path of the graph document inside the plugin folder.
     pub file: PathBuf,
+    /// The parsed document (read once at load); its root `interface` is the node's ports.
+    pub doc: Arc<leaxer_graph::GraphDoc>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -174,5 +176,14 @@ impl leaxer_graph::SpecSource for NodeRegistry {
     }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         NodeRegistry::versions(self, plugin, name)
+    }
+    /// Same major, highest installed minor ≥ requested (like [`NodeRegistry::resolve`]).
+    fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<leaxer_graph::GraphDoc>> {
+        let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
+        self.subgraph_nodes
+            .iter()
+            .filter(|s| &s.plugin == plugin && s.id == *name && s.version.major == version.major && s.version.minor >= version.minor)
+            .max_by_key(|s| s.version.minor)
+            .map(|s| s.doc.clone())
     }
 }
