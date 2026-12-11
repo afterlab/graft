@@ -69,3 +69,75 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
   (the bind-rule presets come from constants and `ModelTypes::arch_of`).
 - K3: back `SpecSource::arch_parent` and plugin diagnostics with `ArchRegistry::from_manifests`.
 - K4: interpret constants against the port type, then hash `canonical_const`.
+
+## K2 — sessions and edits (2026-12-12)
+
+**Built** (`leaxer-graph`, plus two variants in `leaxer-types`)
+
+- `session.rs` / `apply/`: `Session::new` (declarative migrations, initial validation, `LoadReport`), `apply`
+  (atomic on a working copy, `StaleRevision`, no-op transactions neither bump the revision nor enter
+  history), `undo`/`redo` (inverse applied as a new revision, selection restored), `select`, `copy`,
+  `validate`, `port_types`, `can_connect`. Every `EditOp` returns its own inverse: simple ops invert to
+  the opposite op, structural ops (remove, insert on link, version change, variadic removal, reroute
+  removal, group/ungroup, subgraph interface/removal, paste, interface unexpose) invert to a `restore`
+  snapshot of the scopes they touched. Generated ids (nodes, reroutes, frames, subgraphs, call nodes,
+  paste and expand remaps) are written back into the stored transaction so redo replays the same ids.
+- `history.rs`: bounded stacks (500), coalescing by `CoalesceKey` (a repeated `set_input` replaces the
+  value; other ops append, the inverse undoes all). `selection.rs`: `Item`, `SelectOp`, prune on every
+  document change.
+- `typer.rs`: one typing path over `type_node`/`connectable` for `port_types`, `can_connect`, `Connect`,
+  validation and change sets (bind rules from constants and `ModelTypes::arch_of`, subgraph calls typed
+  from their interface). `constant.rs`: constants checked against port type, range, choices, colour.
+- `validate.rs`: `type.mismatch`, `type.arch`, `type.unbound`, `input.required`, `input.range` (clamp `fix`),
+  `input.choice`, `model.missing|hash_changed|unsupported`, `node.unknown`, `node.deprecated`,
+  `port.unknown`, `graph.cycle` (scope and subgraph calls), `flow.interface`, `interface.bind`,
+  `interface.type`, `effect.in_accept`, `migration.applied`; `Applied.diagnostics` carries the problems an
+  edit introduced. `changes.rs`: `ChangeSet` computed by diffing before/after (including re-typed nodes).
+- `migrate.rs`: the five declarative ops plus `retype`, run on load and by `change_node_version`.
+- `fragment.rs` + `apply/paste.rs`: copy (internal links, routes, called subgraphs and their layout) and
+  paste (collision remaps, outside links dropped, coordinates moved to `at`). `apply/group.rs`:
+  collapse (typed interface from the boundary links, call node at the centroid) and expand.
+- Contract changes (same commits as the code, schema regenerated): new ops `set_requires`, `set_bank`,
+  `restore`; `paste.at` optional; `set_node_layout.layout` optional; `collapse_to_subgraph.call` and
+  `expand_subgraph_call.ids`; `EditError::InterfaceType`; `SpecSource::versions` and
+  `ModelTypes::status` (defaulted); `Fragment.subgraph_layouts`; `Mismatch::Cycle`/`Port`; diagnostic
+  code `port.unknown`. Prose in core-api.md §2-§4 and types.md §3.
+- Examples: `leaxer-graph/examples/edit_demo.rs` with `support/` (fixture node specs from the node
+  catalog in `fixtures/specs.txt`, a transaction builder) and two fixture documents.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K2/`)
+
+- `edit_demo.txt` — one agent-origin transaction (53 ops) builds the SDXL contract example from an empty
+  document, equal to the example file (ignoring the id), wire shape of an op, JSON round trip; undo-all
+  equals the empty document, redo-all the built one; 40 scrub steps are one history entry; an
+  agent-style `set_selection` printed, undo restoring the selection after a delete and after a paste;
+  refusals with message and JSON (an `Image` interface input refused with `interface.type`, arch
+  mismatch, kind mismatch, cycle, range, choice, seed shape, unknown port, duplicate id, stale
+  revision); `can_connect` answers; an edit that re-types a node reporting `types_changed` and the
+  resulting `type.arch` diagnostic with its fix; insert on link, variadic ports, group/ungroup with the
+  generated subgraph interface; 17 diagnostics from a fixture document covering 14 codes; migration of
+  an old-major node on load; a table showing every `EditOp` applied, undone (document equal to before)
+  and redone (equal to after); `set_viewport` never recorded.
+
+**Deviations**
+
+- `Item`/`SelectOp`/`Fragment`/`History` moved out of `session.rs` into their own files (public names
+  unchanged). `Session::undo/redo` take an origin but always label the revision `Undo`/`Redo`.
+- Transactions that change nothing are not recorded (see core-api.md §2). Interface binds and outputs
+  that point at removed nodes are pruned by `remove_nodes`; collapse refuses nodes the interface exposes.
+- `ports_from` (flow node ports derived from a body subgraph) is not resolved by the session: K5 supplies
+  the flow specs and the port derivation (`Typer::spec` is the one place to extend); validation does
+  check that the named body subgraphs exist (`flow.interface`) and `effect.in_accept`.
+- Regex constraints are not enforced (no regex dependency); `list.length`, `vae.no_encoder`,
+  `capability.missing`, `chain.split`, `effect.unapproved` are compile or run-time checks (K4, K6, K7).
+- Expand drops reroutes and frames of the subgraph (nodes and their layout move into the scope).
+  Subgraph call nodes whose interface type contains a type variable are not generic.
+
+**Inbox**: no requests were open for the core lane.
+
+**Open items for later packages**
+
+- K3: implement `SpecSource::versions` and `ModelTypes::status` in the registry (`arch_parent` is unused).
+- K4: interpret constants with `canonical_const` against `typer`'s bound port types; reuse `validate` for the
+  errors it shares with compile.
+- K5/K7: flow node ports from `ports_from`; `EngineApi::set_selection` forwards to `Session::select`.
