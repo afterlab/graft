@@ -243,3 +243,99 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
 - K7: the config layer should pass the SDK version to `NodeRegistry::load_with`, the plugin roots to `watch` via
   `FolderWatcher` (reload on change), and the index path (user data folder) to `ModelRegistry::open`.
 - Windows: file mtimes, symlink handling and the owner-only index mode were written portably but not run there.
+
+## K4 — compiler (2026-12-12)
+
+**Built** (`leaxer-compile`, one module per step; plus small additions in `leaxer-graph` and `leaxer-registry`)
+
+- `prepare.rs`: declarative migrations of older majors (`migration.applied`), interface overrides
+  (`CompileOptions.inputs`, checked against the interface port type) and `node:port` overrides (`set`).
+- `inline.rs`: spec resolution (exact, else newest compatible minor, else `SpecSource::subgraph_node`),
+  inlining of `@sub/…` calls (`$in` → caller input or interface default) and plugin subgraph nodes (interface
+  binds override inner inputs), scoped paths `n_call/n_inner`, recursion and scope-cycle refusal, muted or
+  bypassed calls kept as stand-in nodes, flow nodes typed through `leaxer_graph::flow_ports`.
+- `modes.rs`: muted cascade (fed only by removed nodes, or losing a required input; optional inputs left out),
+  bypass aliasing to the first input whose type fits without a map.
+- `check.rs`: topological type check with `type_node` (bind rules from constants and resolved model archs),
+  link/const-only, constants (`check_const`), required inputs, `model.missing`, capability propagation
+  (`caps_from`, whole-type-variable outputs) with `vae.no_encoder` / `capability.missing`, model files behind
+  handles per handle kind (sizes for resources).
+- `seeds.rs` + `seed_state.rs`: fixed / increment (`SeedState::next` + `run_index`) / random (OS RNG, < 2^53),
+  written into the flat graph and the resolved document; `JsonSeedState` (atomic JSON file or in memory).
+  `auto` constants resolved from `arch_defaults` by the variants the node's arch-typed outputs reach.
+- `fold.rs`: `Folder::fold` for pure Rust nodes with constant inputs (aliases to constants), `Folder::want` for
+  lazy inputs (`Switch`), `If` with a constant `cond` keeps only the inputs the chosen body reads.
+- `prune.rs`: targets (`AllOutputs`, `Nodes` incl. call paths, `Interface`, body outputs) and reachability,
+  once before the type check and once after folding.
+- `maps.rs`: implicit-map grouping with fusion (element-only links from the region, convexity check).
+- `assemble.rs`, `hash.rs`, `place.rs`: plan assembly in topological order of nodes and regions, lifted maps
+  as `leaxer.flow@1.0/Map` regions (`in<k>` parameters, `over`, `out<k>` outputs), flow regions compiled
+  recursively (`Map`, `Loop`, `If` with `otherwise`/`chosen`, `Retry` with `on_exhausted`), cache keys
+  (contract §6 encoding, impl hash, `{kind, sha256}` for model files, key taint below uncacheable nodes),
+  region keys over body digests, `element_key`, idempotency keys, placement (priority, platform, Python
+  environments) with resources, `chain.split` warnings. `print.rs`: `Plan::render`.
+- `plan.rs`: `Body` (nodes, regions, outputs) for region bodies, `PlanNode.coercions`, `RegionKind::If { otherwise,
+  chosen }`, `NodePath: Display`.
+- `leaxer-graph`: `flow.rs` (`flow_ports`, `FlowKind`, `flow_body`, `map_over`), `SpecSource::subgraph_node`.
+- `leaxer-registry`: subgraph-node documents parsed at load and served by `SpecSource::subgraph_node`; SDXL
+  checkpoints carry their embedded VAE's capabilities; one encoder rule for all KL autoencoders (N2 request).
+- Example `compile_demo` with `examples/support/` (registry over `python/plugins` layered over fixture
+  manifests, fixture model resolver and folder) and `examples/fixtures/` (core, detect, std, flow manifests
+  from the catalog; FaceDetailer document; a regions graph).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K4/`)
+
+- `compile_demo.txt` — node origin table (generated manifest: `Sampler`; std/flow fixtures as built-ins;
+  catalog fixtures for the rest; FaceDetailer fixture document) and impl hashes; full plans of both contract
+  examples (FaceDetailer inlined, its MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler →
+  VAEDecode chain fused into one map region over the split masks, Seed folded into every consumer, defaults
+  listed, placement `worker[torch]`, resources with model sets); `max_length` resolved to `"512"` with the dev
+  transformer and `"256"` with a schnell one (plan and resolved document), an explicit 512 kept; moving a node
+  and retitling another: 0 of 29 keys changed; `n_hires.steps` 20 → 24: 10 changed, equal to `n_hires` and its
+  downstream, 0 region-body keys changed; same for `n_fpos.guidance` in the FLUX graph; `vae.no_encoder` when
+  the face detailer gets the decoder-only VAE; `model.missing` error; regions graph (bypassed LoRA resolved to
+  the checkpoint, muted upscale chain pruned, Switch lazy input pruned and folded, `If` constant with the
+  else-only upstream pruned, `Retry` body, `Map` body, four-node fused implicit map ending in SaveImage),
+  with the list of document nodes not in the plan; increment seeds 1000, 1001, 1002 across commits and +2
+  with `run_index 2`; random seeds changing keys, the resolved document holding the fixed value; targets
+  (all outputs, interface outputs, a single node) and overrides (interface, `set`) with two refused overrides.
+- `scan-checkpoint-caps.txt` — K3's `scan --no-hash` over the configured roots after the registry changes:
+  both SDXL checkpoints read `caps=[decoder,encoder]` with the embedded-VAE note in the rule; real VAEs unchanged.
+- `watch_demo-encoder-rule.txt` — K3's watcher demo on synthetic files with the N2 rule: decoder-only, encoder
+  without quant conv but with post quant conv (decoder only), FLUX AE and an SD VAE without any quant convs (can
+  encode).
+
+**Deviations from the contracts** (contract text updated in the same commits)
+
+- Plan shape: `Region.body` is a `Body` (not a whole `Plan`); `RegionKind::If { otherwise, chosen }`;
+  `PlanNode.coercions`; `PlanNode.ty` is the installed version; inputs include spec defaults.
+- `CompileOptions` gained `set` and `environments`; `Folder` gained `want` (default `None`); new public
+  `NoFolding`, `JsonSeedState`, `SEED_LIMIT`, `element_key`, `short_key`, `Plan::render`.
+- Pruning also runs before the type check (core-api.md §5 details); muted cascade includes nodes losing a
+  required input (graph-format.md §2); a model file the resolver does not know is an error at compile.
+- Cache keys: model-file constants encode as `{kind, sha256}`; field encoding and region keys spelled out;
+  idempotency key over the node hash (core-api.md §6). New diagnostic codes `node.unavailable`, `seed.per_call`.
+- Subgraph-node documents: interface semantics written into graph-format.md §3; registry parsing in
+  plugin-manifest.md §6. Checkpoint capabilities and the single encoder rule in types.md §6 (detection version 4).
+- Cargo: `rand`, `tracing` in `leaxer-compile` (workspace deps), `rmp-serde` moved to dev-dependencies,
+  `leaxer-registry` as a dev-dependency for the demo (Cargo.lock gains three lines).
+
+**Inbox**: N2's encoder-rule request done (086eebc); W3/W4 notes are information for K6/K7. Sent to nodes: what
+the compiler reads from their manifests and the FaceDetailer document shape (fixture to copy).
+
+**Open items for later packages**
+
+- K5: real `std_manifest`/`flow_manifest` replace the demo fixtures; a `Folder` (fold + `want` for `Switch`,
+  wildcards fold per seed); hook `flow_ports` into `Typer` so the editor shows flow-node ports.
+- K6: execute `Body`/regions (Map zip with length-1 broadcast and `list.length`, `element_key`, Loop `state_*`,
+  Retry `attempt`/`seed + k` and held effects, `If.chosen`), apply `PlanNode.coercions`, commit `plan.seeds`
+  when a job starts, move values across environments on `chain.split`.
+- K7: `ModelResolver` over `ModelRegistry` (hash unhashed files first), `impl_hashes` from `NodeRegistry` with the
+  lock hash from `EnvManager::info` (W3 note), `environments` from `EnvManager::env_of`, `JsonSeedState` at
+  `<data>/seed-state.json`, `RunRequest.set` parsed into `CompileOptions.set`. Input files (`File` constants)
+  enter keys as path plus the `sha256` the reference carries: K7 should fill `FileRef.sha256` before compiling, or
+  an edited input image with the same path would hit a stale cache entry.
+- Editor typing of plugin subgraph nodes (`FaceDetailer`): `Session` validation does not know their ports yet
+  (`Typer::spec` should synthesise them from `SpecSource::subgraph_node`'s interface); the compiler inlines them.
+- Not run with real generated manifests for nodes other than `Sampler` (they are not declared yet); placeholder
+  models only (no files are read by the compiler).
