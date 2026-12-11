@@ -3,7 +3,7 @@
 //! placement (step 10) as each node is placed.
 
 use crate::check::Typed;
-use crate::flat::{FIn, Flat, Idx};
+use crate::flat::{FIn, Facts, Flat, Idx};
 use crate::hash::{body_digest, idempotency, node_key, region_key, KeyIn};
 use crate::interp::interpret;
 use crate::maps::Groups;
@@ -331,6 +331,8 @@ impl<'b, 'a> Level<'b, 'a> {
             crate::flat::DocRef::Plugin(d) => d.clone(),
         };
         let chosen = (kind == FlowKind::If).then(|| flat.constant(i, &PortName::new("cond")).and_then(Value::as_bool)).flatten();
+        // What the outer graph knows about each bound value (capabilities, model files), per parameter.
+        let facts: BTreeMap<PortName, Facts> = n.inputs.iter().filter_map(|(p, v)| Some((p.clone(), self.t.facts(cx, flat, v)?))).collect();
         let mut compiled = Vec::new();
         for prop in kind.body_props() {
             let wanted = match (chosen, *prop) {
@@ -340,7 +342,7 @@ impl<'b, 'a> Level<'b, 'a> {
             };
             let Ok((sg, sub)) = flow_body(&n.props, prop, &doc.subgraphs) else { continue };
             let path = if kind == FlowKind::If { format!("{}/{prop}", n.path) } else { n.path.0.clone() };
-            let built = if wanted { pipeline::body(cx, st, &info, &sg, &path) } else { Built::default() };
+            let built = if wanted { pipeline::body(cx, st, &info, &sg, &path, facts.clone()) } else { Built::default() };
             let params: Vec<PortName> = sub.inputs.iter().map(|p| p.name.clone()).collect();
             compiled.push((built, params));
         }

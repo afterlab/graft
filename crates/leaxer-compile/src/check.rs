@@ -3,7 +3,7 @@
 //! capabilities (`PortSpec.requires`) checked against what model files carry (`OutPortSpec.caps_from`).
 
 use crate::diags::Diags;
-use crate::flat::{FIn, Flat, Idx};
+use crate::flat::{FIn, Facts, Flat, Idx};
 use crate::{modes, Ctx, State};
 use leaxer_graph::{check_const, ConstProblem, NodeMode};
 use leaxer_types::*;
@@ -34,6 +34,35 @@ impl Typed {
             FIn::Const(_) => None,
         }
     }
+    /// Capabilities of the value an input reads: a link's, or what the caller knows of a parameter.
+    pub fn caps_in<'s>(&'s self, flat: &'s Flat, v: &FIn) -> Option<&'s BTreeSet<String>> {
+        match v {
+            FIn::Link(j, p) => self.caps[*j].get(p),
+            FIn::Param(n) => flat.param_facts.get(n)?.caps.as_ref(),
+            FIn::Const(_) => None,
+        }
+    }
+    /// Model files behind the value an input reads (links and parameters).
+    pub fn models_in<'s>(&'s self, flat: &'s Flat, v: &FIn) -> Option<&'s BTreeSet<Sha256>> {
+        match v {
+            FIn::Link(j, p) => self.models[*j].get(p),
+            FIn::Param(n) => flat.param_facts.get(n).map(|f| &f.models),
+            FIn::Const(_) => None,
+        }
+    }
+    /// What a flow body learns about the value bound to one of its parameters.
+    pub fn facts(&self, cx: &Ctx<'_>, flat: &Flat, v: &FIn) -> Option<Facts> {
+        let (caps, models, from) = match v {
+            FIn::Param(n) => return flat.param_facts.get(n).cloned(),
+            FIn::Link(j, p) => (self.caps[*j].get(p).cloned(), self.models[*j].get(p).cloned().unwrap_or_default(), flat.nodes[*j].path.to_string()),
+            FIn::Const(_) => {
+                let r = resolved_model(cx, Some(v))?;
+                (Some(r.capabilities.into_iter().collect()), BTreeSet::from([r.sha256.clone()]), "a constant".to_owned())
+            }
+        };
+        let sizes = models.iter().filter_map(|m| Some((m.clone(), *self.sizes.get(m)?))).collect();
+        Some(Facts { caps, models, sizes, from })
+    }
     /// The bound type of an input port (variadic instances by their base port).
     pub fn input_type(&self, i: Idx, port: &PortName) -> Option<&Type> {
         let t = self.typing[i].as_ref()?;
@@ -48,6 +77,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
         outs: vec![BTreeMap::new(); n],
         caps: vec![BTreeMap::new(); n],
         models: vec![BTreeMap::new(); n],
+        sizes: flat.param_facts.values().flat_map(|f| f.sizes.clone()).collect(),
         ..Typed::default()
     };
     let order = flat.topo().unwrap_or_else(|cyclic| {
@@ -178,15 +208,12 @@ fn resolved_model(cx: &Ctx<'_>, v: Option<&FIn>) -> Option<crate::ResolvedModel>
 /// is known to carry.
 fn caps_of(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> BTreeMap<PortName, BTreeSet<String>> {
     let node = &flat.nodes[i];
-    let linked = |v: &FIn| match v {
-        FIn::Link(j, p) => t.caps[*j].get(p).cloned(),
-        _ => None,
-    };
+    let linked = |v: &FIn| t.caps_in(flat, v).cloned();
     let mut out = BTreeMap::new();
     for o in &node.spec.outputs {
         let caps = match &o.caps_from {
             Some(port) => match node.inputs.get(port) {
-                Some(FIn::Link(..)) => node.inputs.get(port).and_then(linked),
+                Some(v @ (FIn::Link(..) | FIn::Param(_))) => linked(v),
                 v => resolved_model(cx, v).map(|r| r.capabilities.into_iter().collect()),
             },
             None => var_of(&o.ty).and_then(|var| {
@@ -216,13 +243,17 @@ fn var_of(ty: &TypeExpr) -> Option<&VarName> {
 fn check_caps(diags: &mut Diags, flat: &Flat, t: &Typed, i: Idx) {
     let node = &flat.nodes[i];
     for (port, v) in &node.inputs {
-        let (Some(ps), FIn::Link(j, p)) = (node.spec.input_port(port), v) else { continue };
-        let Some(have) = t.caps[*j].get(p) else { continue };
+        let Some(ps) = node.spec.input_port(port) else { continue };
+        let Some(have) = t.caps_in(flat, v) else { continue };
         let missing: Vec<&String> = ps.requires.iter().filter(|c| !have.contains(*c)).collect();
         if missing.is_empty() {
             continue;
         }
-        let src = &flat.nodes[*j].path;
+        let src = match v {
+            FIn::Link(j, _) => flat.nodes[*j].path.to_string(),
+            FIn::Param(n) => format!("{} (passed in as ${n})", flat.param_facts.get(n).map_or("the caller", |f| f.from.as_str())),
+            FIn::Const(_) => continue,
+        };
         let vae = matches!(t.input_type(i, port), Some(Type::Vae(_)));
         if vae && missing.iter().any(|c| c.as_str() == "encoder") {
             let msg = format!("{port}: the VAE from {src} cannot encode (decoder-only file); use a VAE with an encoder");
@@ -245,10 +276,9 @@ fn models_of(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> BTreeMap<PortName,
         let Some(kind) = handle_kind(ty) else { continue };
         let mut files = own.clone();
         for v in node.inputs.values() {
-            if let FIn::Link(j, p) = v
-                && t.outs[*j].get(p).and_then(handle_kind) == Some(kind.clone())
-            {
-                files.extend(t.models[*j].get(p).into_iter().flatten().cloned());
+            let src = t.src_type(flat, v);
+            if src.as_ref().and_then(handle_kind) == Some(kind.clone()) {
+                files.extend(t.models_in(flat, v).into_iter().flatten().cloned());
             }
         }
         out.insert(port.clone(), files);

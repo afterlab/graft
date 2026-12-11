@@ -155,7 +155,9 @@ Details (`crates/leaxer-compile`, one module per step; flow bodies run the same 
   files through `caps_from` (and through whole-type-variable outputs such as `Switch`); a `Vae` lacking
   `encoder` is `vae.no_encoder`, any other missing capability `capability.missing`. Model-handle outputs
   carry the files behind them per handle kind (a LoRA's `clip` carries the text encoders and the LoRA), which
-  gives `ResolvedResources.models` and `model_bytes`.
+  gives `ResolvedResources.models` and `model_bytes`. Inside a flow body a parameter carries the capabilities
+  and model files of the outer value bound to it, so a decoder-only VAE passed into a `Map` body whose
+  `VAEEncode` reads it is `vae.no_encoder` too, and body nodes list the models behind their parameters.
 - **Implicit maps.** A mapped node becomes a `Map` region; a mapped node whose element-wise inputs all come
   from one region joins it when every link from the region is element-wise and none of its other inputs
   depends on the region. The region node is `<first member path>[map]` of type `leaxer.flow@1.0/Map`;

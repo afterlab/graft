@@ -44,12 +44,11 @@ pub(crate) fn resources(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> Resolve
     let mut models = BTreeSet::new();
     for (_, v) in n.inputs.iter().filter(|(p, _)| r.models.iter().any(|m| m.as_str() == p.base())) {
         match v {
-            FIn::Link(j, p) => models.extend(t.models[*j].get(p).into_iter().flatten().cloned()),
             FIn::Const(value) => {
                 let m = serde_json::from_value::<ModelRef>(value.clone()).ok();
                 models.extend(m.and_then(|m| cx.model(&m)).map(|m| m.sha256));
             }
-            FIn::Param(_) => {}
+            linked => models.extend(t.models_in(flat, linked).into_iter().flatten().cloned()),
         }
     }
     let model_bytes = models.iter().filter_map(|m| t.sizes.get(m)).sum();

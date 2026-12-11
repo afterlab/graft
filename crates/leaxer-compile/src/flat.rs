@@ -37,6 +37,19 @@ pub(crate) enum DocRef {
     Plugin(Arc<GraphDoc>),
 }
 
+/// What the type check knows about a value that enters a body as a parameter.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Facts {
+    /// Capabilities it carries (`None`: unknown).
+    pub caps: Option<BTreeSet<String>>,
+    /// Model files behind it (a model handle).
+    pub models: BTreeSet<Sha256>,
+    /// Size of each of those files.
+    pub sizes: BTreeMap<Sha256, u64>,
+    /// The outer node it comes from, for messages.
+    pub from: String,
+}
+
 #[derive(Clone)]
 pub(crate) struct FlowInfo {
     pub doc: DocRef,
@@ -65,6 +78,8 @@ pub(crate) struct Flat {
     pub nodes: Vec<FNode>,
     /// Region body parameters and their types (empty at the root).
     pub params: BTreeMap<PortName, Type>,
+    /// What the caller knows about the value bound to each body parameter.
+    pub param_facts: BTreeMap<PortName, Facts>,
     /// Named outputs: the root interface outputs, or a body's outputs.
     pub outputs: Vec<(PortName, FIn)>,
     /// Inlined calls by path: what each call output reads.

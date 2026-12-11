@@ -1,10 +1,11 @@
 //! The steps of `docs/contracts/core-api.md` §5 over one scope (the root, or a flow body).
 
 use crate::assemble::{self, Built};
-use crate::flat::{Flat, FlowInfo};
+use crate::flat::{Facts, Flat, FlowInfo};
 use crate::prune::{self, Tgt};
 use crate::{check, fold, inline, maps, modes, seeds, Ctx, State};
-use leaxer_types::SubgraphId;
+use leaxer_types::{PortName, SubgraphId};
+use std::collections::BTreeMap;
 
 pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) -> Built {
     modes::drop_muted(&mut flat);
@@ -18,9 +19,11 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) ->
 }
 
 /// A flow node's body: inlined with its inputs as region parameters, compiled for its outputs (and
-/// the output nodes inside it).
-pub(crate) fn body(cx: &Ctx<'_>, st: &mut State, info: &FlowInfo, sg: &SubgraphId, path: &str) -> Built {
-    let flat = inline::body(cx, &mut st.diags, info, sg, path);
+/// the output nodes inside it). `facts` is what the caller knows about the values bound to the
+/// parameters, so capabilities and model sets flow into the body as they do through links.
+pub(crate) fn body(cx: &Ctx<'_>, st: &mut State, info: &FlowInfo, sg: &SubgraphId, path: &str, facts: BTreeMap<PortName, Facts>) -> Built {
+    let mut flat = inline::body(cx, &mut st.diags, info, sg, path);
+    flat.param_facts = facts;
     let tgts = prune::body_targets(&flat);
     run(cx, st, flat, &tgts)
 }
