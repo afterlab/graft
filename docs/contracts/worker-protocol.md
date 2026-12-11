@@ -182,8 +182,9 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   last 20 stderr lines (the ring keeps 200, `stderr_tail`), unless it had a pending cancel (`cancelled`); pending
   requests fail the same way. An exit the host did not ask for is a crash: the next `ensure` waits 1 s, 2 s, then
   5 s after consecutive crashes (reset by a successful task); three crashes within 60 s disable the environment
-  (lifecycle `Disabled` and `EnvState::Disabled` in `EnvManager::status`/`info`, kept across re-plans;
-  `ensure` refuses) until `enable`. A worker that closes stdout but lives on is killed after 2 s.
+  (lifecycle `Disabled` and `EnvState::Disabled` in `EnvManager::status`/`info`, kept across re-plans and environment
+  builds, failed ones included, whatever the environment on disk is; `ensure` refuses) until `enable`, which
+  re-checks the environment on disk. A worker that closes stdout but lives on is killed after 2 s.
 - **Environment check.** Before a new worker starts, `ensure` runs `EnvManager::ensure`: a hash comparison
   when the plugins' inputs are unchanged, a rebuild when they changed, so a worker never starts in an outdated
   environment. A running worker keeps its environment; after a re-plan reports `Outdated`, `sync_env` stops it

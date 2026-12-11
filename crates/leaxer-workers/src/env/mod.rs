@@ -13,7 +13,7 @@ pub use uv::UvLocator;
 use crate::fanout::Fanout;
 use leaxer_types::{PluginManifest, WorkerKind};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{
         Mutex,
@@ -73,7 +73,9 @@ pub enum EnvState {
     /// Built, but the plugins' manifests or locks changed since: the generated project no longer
     /// matches what `leaxer-env.json` records. `ensure` (or `WorkerPool::sync_env`) rebuilds it.
     Outdated,
-    /// Three crashes in 60 s; the user re-enables it from the UI.
+    /// Three crashes in 60 s; the user re-enables it from the UI. Kept whatever happens to the
+    /// environment meanwhile (a re-plan finding it outdated or missing, a rebuild, a failed
+    /// rebuild): only `EnvManager::set_disabled(env, false)` lifts it.
     Disabled,
     Failed { message: String },
 }
@@ -124,13 +126,17 @@ pub struct EnvManager {
     pub cache_dir: PathBuf,
     downloads: AtomicBool,
     envs: Mutex<BTreeMap<EnvId, EnvInfo>>,
+    /// Environments disabled after repeated crashes. The source of truth for `EnvState::Disabled`:
+    /// it outlives re-plans and builds, so the state never depends on what the disk check finds.
+    /// Locked after `envs` when both are needed, never the other way round.
+    disabled: Mutex<BTreeSet<EnvId>>,
     events: Fanout<EnvEvent>,
 }
 
 impl EnvManager {
     pub fn new(uv: UvLocator, data_dir: PathBuf) -> Self {
         let cache_dir = std::env::var_os("LEAXER_UV_CACHE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("uvc"));
-        Self { uv, python_root: default_python_root(), cache_dir, data_dir, downloads: AtomicBool::new(false), envs: Mutex::default(), events: Fanout::default() }
+        Self { uv, python_root: default_python_root(), cache_dir, data_dir, downloads: AtomicBool::new(false), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default() }
     }
 
     pub fn with_python_root(mut self, root: PathBuf) -> Self {
@@ -150,17 +156,15 @@ impl EnvManager {
     /// Plan environments for the installed Python plugins (grouping, conflicts split off). An
     /// environment already built for the same inputs is reported `Ready`; one built from other
     /// inputs (a plugin's lock or dependencies changed) `Outdated`. A disabled environment stays
-    /// disabled across re-plans.
+    /// `Disabled` across re-plans whatever the disk check finds (`Ready`, `Outdated` or
+    /// `Missing`); `set_disabled(env, false)` re-checks it.
     pub fn plan(&self, plugins: &[(PluginManifest, PathBuf)]) -> Vec<EnvInfo> {
         let planned = plan::group(plugins, &self.data_dir);
         let mut envs = crate::lock(&self.envs);
-        let disabled: Vec<EnvId> = envs.values().filter(|e| e.state == EnvState::Disabled).map(|e| e.id.clone()).collect();
         envs.clear();
         for mut info in planned {
             self.check_built(&mut info);
-            if info.state == EnvState::Ready && disabled.contains(&info.id) {
-                info.state = EnvState::Disabled;
-            }
+            self.keep_disabled(&mut info);
             envs.insert(info.id.clone(), info);
         }
         envs.values().cloned().collect()
@@ -201,14 +205,26 @@ impl EnvManager {
     }
 
     /// Mark an environment disabled (three crashes in 60 s; the pool calls this), or re-enable it:
-    /// it is then `Ready` or `Outdated` again, whichever the environment on disk is.
+    /// it is then `Ready`, `Outdated` or `Missing` again, whichever the environment on disk is.
     pub fn set_disabled(&self, env: &EnvId, disabled: bool) {
-        if let Some(info) = crate::lock(&self.envs).get_mut(env) {
-            match (disabled, &info.state) {
-                (true, EnvState::Ready | EnvState::Outdated) => info.state = EnvState::Disabled,
-                (false, EnvState::Disabled) => self.check_built(info),
-                _ => {}
+        let mut envs = crate::lock(&self.envs);
+        let changed = {
+            let mut set = crate::lock(&self.disabled);
+            if disabled { set.insert(env.clone()) } else { set.remove(env) }
+        };
+        if let Some(info) = envs.get_mut(env).filter(|_| changed) {
+            if disabled {
+                info.state = EnvState::Disabled;
+            } else if info.state == EnvState::Disabled {
+                self.check_built(info);
             }
+        }
+    }
+
+    /// Overrides the state an environment check or build arrived at while the environment is disabled.
+    fn keep_disabled(&self, info: &mut EnvInfo) {
+        if crate::lock(&self.disabled).contains(&info.id) {
+            info.state = EnvState::Disabled;
         }
     }
 
@@ -216,7 +232,8 @@ impl EnvManager {
     /// A no-op when the environment on disk was built from the same inputs (wheel set included), so
     /// it is cheap enough to call before every worker start. Callers stop the environment's worker
     /// first (Windows file locks): `WorkerPool::sync_env` does both. A disabled environment stays
-    /// disabled (only `set_disabled(env, false)` lifts that).
+    /// disabled through the build, a successful one or a failed one (only `set_disabled(env, false)`
+    /// lifts that); a failure is still returned as the error.
     pub async fn ensure(&self, env: &EnvId) -> Result<EnvInfo, EnvError> {
         let info = self.info(env).ok_or_else(|| EnvError::Unknown(env.clone()))?;
         if info.kind != WorkerKind::Python {
@@ -226,12 +243,11 @@ impl EnvManager {
         let torch_index = project::choose_torch_index(&info.torch_indexes).await;
         let text = project::generate(&info, &self.python_root, torch_index.as_deref())?;
         let inputs_hash = inputs_hash(&text);
-        let settled = if info.state == EnvState::Disabled { EnvState::Disabled } else { EnvState::Ready };
         if let Some(built) = read_state(&info.dir).filter(|b| b.inputs_hash == inputs_hash && info.python.is_file()) {
             return Ok(self.update(env, |i| {
                 i.lock_hash = built.lock_hash;
                 i.torch_index = built.torch_index;
-                i.state = settled;
+                i.state = EnvState::Ready;
             }));
         }
         self.update(env, |i| i.state = EnvState::Syncing);
@@ -243,7 +259,7 @@ impl EnvManager {
                 Ok(self.update(env, |i| {
                     i.lock_hash = lock_hash;
                     i.torch_index = torch_index;
-                    i.state = settled;
+                    i.state = EnvState::Ready;
                 }))
             }
             Err(e) => {
@@ -306,10 +322,12 @@ impl EnvManager {
         self.events.send(EnvEvent { env: env.clone(), phase: phase.into(), line: None });
     }
 
+    /// Apply a state change from a build; a disabled environment stays `Disabled` (`keep_disabled`).
     fn update(&self, env: &EnvId, f: impl FnOnce(&mut EnvInfo)) -> EnvInfo {
         let mut envs = crate::lock(&self.envs);
         let info = envs.get_mut(env).expect("planned environment");
         f(info);
+        self.keep_disabled(info);
         info.clone()
     }
 }
