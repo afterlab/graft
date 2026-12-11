@@ -1,13 +1,13 @@
-//! `--probe`: prints where the showcase node's controls are on screen (window logical px) whenever
+//! `--probe`: prints where the showcase and bounds-check nodes' controls are on screen (window logical px) whenever
 //! the view or the canvas bounds change, so evidence scripts can click, type and drag on them at
 //! any zoom. Positions come from the same token geometry the canvas draws with.
 
 use gpui_kit::*;
 
 use super::controls::{Key, WidgetCache, WidgetSet};
-use super::fixture::SHOWCASE_ID;
+use super::fixture::{BOUNDS_ID, SHOWCASE_ID};
 use super::geometry;
-use super::model::{CanvasGraph, Side, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, Side, WidgetKind};
 use super::wires;
 use super::viewport::{Lod, Viewport};
 
@@ -26,7 +26,6 @@ pub fn focus(graph: &CanvasGraph, now: Option<Key>, before: Option<Key>, cache: 
 }
 
 pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: WidgetSet) {
-    let r = |v: Pixels| f32::from(v).round() as i32;
     println!(
         "probe canvas x={} y={} w={} h={} zoom={:.2} lod={} widgets={}",
         r(canvas.origin.x),
@@ -37,8 +36,34 @@ pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: Wi
         Lod::for_zoom(vp.zoom).name(),
         set.name()
     );
+    for id in [SHOWCASE_ID, BOUNDS_ID] {
+        if let Some(ix) = graph.find(id) {
+            rows(&graph.nodes[ix as usize], vp, canvas);
+        }
+    }
     let Some(ix) = graph.find(SHOWCASE_ID) else { return };
     let node = &graph.nodes[ix as usize];
+    let out = vp.to_screen(geometry::socket_anchor(node, Side::Output, 0), canvas);
+    println!("probe socket=output0 x={} y={}", r(out.x), r(out.y));
+    // A wire whose midpoint is on screen and clear of every node (for the hover check).
+    let vis = vp.visible(canvas);
+    let clear = graph.wires.iter().enumerate().find_map(|(i, w)| {
+        let m = wires::midpoint(&wires::points(graph, w));
+        let free = vis.contains(&m) && !graph.nodes.iter().any(|n| geometry::node_bounds(n).dilate(geometry::row_height()).contains(&m));
+        free.then_some((i, m))
+    });
+    if let Some((i, m)) = clear {
+        let s = vp.to_screen(m, canvas);
+        println!("probe wire={i} x={} y={}", r(s.x), r(s.y));
+    }
+}
+
+fn r(v: Pixels) -> i32 {
+    f32::from(v).round() as i32
+}
+
+/// One line per widget row of a probed node: its control span (and slider track) on screen.
+fn rows(node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let (left, right) = geometry::widget_span(node);
     let (t0, t1) = geometry::slider_track_span(node);
     for (i, row) in node.inputs.iter().enumerate() {
@@ -54,18 +79,5 @@ pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: Wi
             _ => String::new(),
         };
         println!("probe row={} kind={} x0={} x1={} y={}{track}", row.port.name, kind.name(), r(a.x), r(b.x), r(a.y));
-    }
-    let out = vp.to_screen(geometry::socket_anchor(node, Side::Output, 0), canvas);
-    println!("probe socket=output0 x={} y={}", r(out.x), r(out.y));
-    // A wire whose midpoint is on screen and clear of every node (for the hover check).
-    let vis = vp.visible(canvas);
-    let clear = graph.wires.iter().enumerate().find_map(|(i, w)| {
-        let m = wires::midpoint(&wires::points(graph, w));
-        let free = vis.contains(&m) && !graph.nodes.iter().any(|n| geometry::node_bounds(n).dilate(geometry::row_height()).contains(&m));
-        free.then_some((i, m))
-    });
-    if let Some((i, m)) = clear {
-        let s = vp.to_screen(m, canvas);
-        println!("probe wire={i} x={} y={}", r(s.x), r(s.y));
     }
 }

@@ -36,7 +36,7 @@ pub struct CanvasOptions {
     pub auto_pan: bool,
     /// Print the overlay readings to stdout once a second.
     pub frame_log: bool,
-    /// Print screen positions of the showcase node's controls and every value change.
+    /// Print screen positions of the probed nodes' controls, value and focus changes and option lists.
     pub probe: bool,
 }
 

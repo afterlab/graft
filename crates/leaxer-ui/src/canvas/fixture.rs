@@ -17,6 +17,10 @@ const ROWS: usize = NODES / COLUMNS;
 /// Where the showcase node sits (column, row): mid-graph, so every zoom shows neighbours.
 const SHOWCASE_AT: (usize, usize) = (20, 14);
 pub const SHOWCASE_ID: &str = "n_showcase";
+/// The bounds-check node sits below the showcase: widgets whose manifest bounds are unordered,
+/// hold no whole number or are unreadable, and a seed on a card made at the minimum width.
+const BOUNDS_AT: (usize, usize) = (20, 15);
+pub const BOUNDS_ID: &str = "n_bounds";
 /// Frames group blocks of this many columns × rows (every other block, checkerboard).
 const FRAME_BLOCK: (usize, usize) = (5, 6);
 
@@ -192,6 +196,23 @@ fn showcase() -> Template {
     ])
 }
 
+fn number(min: f64, max: f64, step: f64) -> WidgetKind {
+    WidgetKind::Number { min, max, step, integer: false }
+}
+
+/// Edge cases the controls must survive (typing, stepping and dragging pin to what the bounds
+/// allow), on a card asked for at `NodeMinWidth` that the seed field widens.
+fn bounds_check() -> Template {
+    use SocketRole as R;
+    ("Bounds check", vec![], vec![
+        widget(port("inv_slider", R::Float), slider(1.0, 0.0, 0.05), Value::Float(0.5)),
+        widget(port("inv_float", R::Float), number(1.0, 0.0, 0.1), Value::Float(0.5)),
+        widget(port("no_whole", R::Int), int(0.5, 0.7, 1.0), Value::Int(0)),
+        widget(port("nan_min", R::Float), number(f64::NAN, 10.0, 0.5), Value::Float(2.0)),
+        widget(port("big_seed", R::Seed), WidgetKind::Seed, Value::Int(super::model::SEED_MAX)),
+    ])
+}
+
 /// Build the fixture. Columns stack their nodes top-down with the row gap; links run from earlier
 /// columns to later ones, every non-widget input first, then widget inputs, until 1,800 wires.
 pub fn build() -> CanvasGraph {
@@ -201,26 +222,29 @@ pub fn build() -> CanvasGraph {
     let mut grid = vec![[0u32; ROWS]; COLUMNS];
     for (col, column) in grid.iter_mut().enumerate() {
         for (row, cell) in column.iter_mut().enumerate() {
-            let is_showcase = (col, row) == SHOWCASE_AT;
-            let (title, outputs, inputs) = if is_showcase { showcase() } else { template(rng.below(TEMPLATES), &mut rng) };
-            let id = if is_showcase { SHOWCASE_ID.to_string() } else { format!("n_{:04}", nodes.len()) };
+            let (id, (title, outputs, inputs), width) = match (col, row) {
+                SHOWCASE_AT => (SHOWCASE_ID.to_string(), showcase(), width),
+                BOUNDS_AT => (BOUNDS_ID.to_string(), bounds_check(), tk::size(Size::NodeMinWidth)),
+                _ => (format!("n_{:04}", nodes.len()), template(rng.below(TEMPLATES), &mut rng), width),
+            };
             *cell = nodes.len() as u32;
             nodes.push(CanvasNode { id: id.into(), title: title.into(), pos: slot(col, row), width, outputs, inputs });
         }
     }
-    let showcase_ix = grid[SHOWCASE_AT.0][SHOWCASE_AT.1];
-    let (wires, reroutes) = link(&nodes, &grid, showcase_ix, &mut rng);
+    // The showcase and bounds-check nodes keep every widget: no wire feeds them.
+    let skip = [grid[SHOWCASE_AT.0][SHOWCASE_AT.1], grid[BOUNDS_AT.0][BOUNDS_AT.1]];
+    let (wires, reroutes) = link(&nodes, &grid, &skip, &mut rng);
     let frames = frames(&nodes, &grid);
     CanvasGraph::new(nodes, wires, reroutes, frames)
 }
 
-fn link(nodes: &[CanvasNode], grid: &[[u32; ROWS]], skip: u32, rng: &mut Rng) -> (Vec<Wire>, Vec<Reroute>) {
+fn link(nodes: &[CanvasNode], grid: &[[u32; ROWS]], skip: &[u32], rng: &mut Rng) -> (Vec<Wire>, Vec<Reroute>) {
     // (priority, tiebreak, wire); priority 0 = an input without a widget.
     let mut candidates: Vec<(u8, u64, Wire)> = Vec::new();
     for col in 1..COLUMNS {
         for row in 0..ROWS {
             let to = grid[col][row];
-            if to == skip {
+            if skip.contains(&to) {
                 continue;
             }
             for (i, input) in nodes[to as usize].inputs.iter().enumerate() {

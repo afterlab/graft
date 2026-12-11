@@ -16,7 +16,8 @@
 //! - `--overlay`: show the frame-time overlay (also Ctrl+Alt+F on the canvas).
 //! - `--auto-pan`: pan continuously, to read the overlay while the view moves.
 //! - `--frame-log`: print the overlay readings once a second.
-//! - `--probe`: print screen positions of the showcase node's controls and every value change.
+//! - `--probe`: print screen positions of the showcase and bounds-check nodes' controls, every
+//!   value change, focus change and opened option list.
 //!
 //! A flag value that cannot be read (`--zoom abc`, `--widgets fancy`, `--size 20x`) stops with a
 //! usage error (exit code 2) instead of starting with the default.
