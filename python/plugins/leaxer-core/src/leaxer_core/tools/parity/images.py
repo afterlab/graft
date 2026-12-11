@@ -48,3 +48,12 @@ def grid(
 
 def rms(a: torch.Tensor, b: torch.Tensor) -> float:
     return float((a.float() - b.float()).pow(2).mean().sqrt())
+
+
+def image_diff(a: Image.Image, b: Image.Image) -> tuple[float, float]:
+    """Mean absolute difference (0-255) and PSNR in dB between two images of the same size."""
+    x = np.asarray(a, dtype=np.float64)
+    y = np.asarray(b, dtype=np.float64)
+    mse = float(((x - y) ** 2).mean())
+    psnr = float("inf") if mse == 0 else 10.0 * np.log10(255.0**2 / mse)
+    return float(np.abs(x - y).mean()), psnr

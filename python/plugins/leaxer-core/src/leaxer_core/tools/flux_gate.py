@@ -9,8 +9,9 @@ Sections: (1) the flow schedule: mu per image size and the shifted dev sigmas ag
 outputs of the fp8 and GGUF encoders against fp16) plus CLIP-L pooled outputs; (3) every transformer
 variant (the file decides dev or schnell): load report, weights held, resident VRAM, then the same
 prompts and seed at three sizes with peak VRAM, seconds per step and latent hashes; dev renders with
-guidance, schnell in 4 steps without; the first dev variant also renders prompt 1 with the fp8 and
-GGUF T5 conditionings; (4) AE decode of every latent and two grids. A variant whose weights do not fit
+guidance, schnell in 4 steps without; the first dev variant also renders prompt 1, and the first
+schnell variant every prompt, with the fp8 and GGUF T5 conditionings at its own T5 length (latent RMS
+and decoded-image difference to the fp16 T5 render printed); (4) AE decode of every latent and two grids. A variant whose weights do not fit
 the free VRAM runs with block-level group offloading (printed). Run it under the GPU lock.
 """
 
@@ -31,7 +32,7 @@ from leaxer_core.flux.sampling import FluxDenoiser, flow_sigmas, image_tokens, r
 from leaxer_core.flux.text import T5_LENGTHS, FluxText, clip_pooled, load_clip_l
 from leaxer_core.flux.transformer import load_transformer
 from leaxer_core.loading.quant import weight_bytes
-from leaxer_core.tools.parity.images import grid, tensor_hash, to_pil
+from leaxer_core.tools.parity.images import grid, image_diff, rms, tensor_hash, to_pil
 from leaxer_core.tools.t5_report import report as t5_report
 
 GiB = 2**30
@@ -40,6 +41,9 @@ PROMPTS = (
     ("sign", 1216, 832, 'a neon sign that says "LEAXER" on a wet brick wall at night, reflections, cinematic'),
     ("nook", 832, 1216, "a cozy reading nook by a tall window, rain outside, warm lamp light, wooden shelves full of books"),
 )
+# Prompts (indices into PROMPTS) rendered with every T5 encoder on the first variant of each kind.
+T5_PROMPTS = {"dev": (0,), "schnell": (0, 1, 2)}
+T5_ENCODERS = ("fp8", "gguf")
 
 
 @dataclass
@@ -49,6 +53,13 @@ class Render:
     seconds_per_step: float
     peak_gib: float
     image: object = None
+
+
+@dataclass
+class T5Row:
+    """One prompt on one transformer: the fp16 T5 render first, then one render per other encoder."""
+    label: str
+    renders: list[Render]
 
 
 @dataclass
@@ -146,9 +157,29 @@ def render(model, text: FluxText, *, name: str, variant: str, width: int, height
     return Render(name, latent, sps, peak)
 
 
-def variants_section(args, texts) -> tuple[list[Row], list[Render]]:
+def t5_rows(model, row: Row, texts, args) -> list[T5Row]:
+    """The prompts of `T5_PROMPTS` re-rendered with the fp8 and GGUF T5 conditionings at the variant's
+    own T5 length; each row starts with the variant's fp16 T5 render of that prompt."""
+    length = T5_LENGTHS[row.variant]
+    print(f"    each T5 encoder on {row.label} (T5 {length}):")
+    out = []
+    for i in T5_PROMPTS[row.variant]:
+        name, w, h, prompt = PROMPTS[i]
+        base = row.renders[i]
+        t5 = T5Row(f"{row.variant} {name}, T5 {length}", [base])
+        for enc in T5_ENCODERS:
+            if (prompt, length, enc) in texts:
+                r = render(model, texts[(prompt, length, enc)], name=f"{name} T5 {enc}", variant=row.variant,
+                           width=w, height=h, args=args)
+                print(f"      latent RMS difference to T5 fp16: {rms(r.latent, base.latent):.4f}")
+                t5.renders.append(r)
+        out.append(t5)
+    return out
+
+
+def variants_section(args, texts) -> tuple[list[Row], list[T5Row]]:
     rows: list[Row] = []
-    t5_renders: list[Render] = []
+    t5: list[T5Row] = []
     for label, path in args.variant:
         model, info, resident = load_variant(label, path)
         row = Row(label, info.variant, resident)
@@ -156,21 +187,15 @@ def variants_section(args, texts) -> tuple[list[Row], list[Render]]:
         for name, w, h, prompt in PROMPTS:
             text = texts[(prompt, length, "fp16")]
             row.renders.append(render(model, text, name=name, variant=info.variant, width=w, height=h, args=args))
-        if info.variant == "dev" and not t5_renders:
-            name, w, h, prompt = PROMPTS[0]
-            print(f"    prompt 1 with each T5 encoder on {label}:")
-            t5_renders.append(Render(f"T5 fp16 ({label})", row.renders[0].latent, row.renders[0].seconds_per_step, 0))
-            for enc in ("fp8", "gguf"):
-                if (prompt, length, enc) in texts:
-                    r = render(model, texts[(prompt, length, enc)], name=f"T5 {enc}", variant="dev", width=w, height=h, args=args)
-                    t5_renders.append(r)
+        if not any(r.label.startswith(info.variant + " ") for r in t5):
+            t5.extend(t5_rows(model, row, texts, args))
         rows.append(row)
         del model
         free()
-    return rows, t5_renders
+    return rows, t5
 
 
-def decode_section(args, rows: list[Row], t5_renders: list[Render]) -> None:
+def decode_section(args, rows: list[Row], t5: list[T5Row]) -> None:
     print("== AE decode")
     vae, layout = load_flux_ae(args.ae, device="cuda")
     print(f"  AE: {layout.latent_channels} channels, encoder capability {layout.encoder}, "
@@ -181,16 +206,23 @@ def decode_section(args, rows: list[Row], t5_renders: list[Render]) -> None:
         for r in row.renders:
             r.image = to_pil(decode(vae, r.latent)[0])
             r.image.save(out / f"{slug}-{r.name}.png")
-    for r in t5_renders:
-        r.image = to_pil(decode(vae, r.latent)[0])
+    for t5_row in t5:
+        base = t5_row.renders[0]
+        for r in t5_row.renders[1:]:
+            r.image = to_pil(decode(vae, r.latent)[0])
+            r.image.save(out / f"{t5_row.label.split()[0]}-{r.name.replace(' ', '-')}.png")
+            mad, psnr = image_diff(r.image, base.image)
+            print(f"  {t5_row.label}, {r.name.split(' T5 ')[-1]} vs fp16 T5: mean abs pixel difference "
+                  f"{mad:.2f} / 255, PSNR {psnr:.2f} dB")
     labels = [f"{row.label}\nresident {row.resident_gib:.1f} GiB\n"
               f"{row.renders[0].seconds_per_step:.2f} s/step at 1024x1024" for row in rows]
     sheet = grid([[r.image for r in row.renders] for row in rows], labels,
                  [f"{n} {w}x{h}" for n, w, h, _ in PROMPTS], cell=320, label_width=290)
     sheet.save(out / "grid-variants.png")
-    if t5_renders:
-        grid([[r.image for r in t5_renders]], ["dev, prompt 1"], [r.name.split(" (")[0] for r in t5_renders],
-             cell=384).save(out / "grid-t5.png")
+    if t5:
+        cols = ["T5 fp16"] + [f"T5 {r.name.split(' T5 ')[-1]}" for r in max(t5, key=lambda x: len(x.renders)).renders[1:]]
+        grid([[r.image for r in t5_row.renders] for t5_row in t5], [t5_row.label for t5_row in t5], cols,
+             cell=384, label_width=260).save(out / "grid-t5.png")
     print("  wrote grid-variants.png, grid-t5.png and one PNG per render")
 
 
@@ -219,8 +251,8 @@ def main(argv: list[str] | None = None) -> int:
           f"dev {args.steps} steps / guidance {args.guidance}, schnell {args.schnell_steps} steps")
     schedule_section(args.steps, args.schnell_steps)
     texts, _ = text_section(args)
-    rows, t5_renders = variants_section(args, texts)
-    decode_section(args, rows, t5_renders)
+    rows, t5 = variants_section(args, texts)
+    decode_section(args, rows, t5)
     print("== summary (s/step at 1024x1024; resident = VRAM held by the weights after load)")
     for row in rows:
         r = row.renders[0]
