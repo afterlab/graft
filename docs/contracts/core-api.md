@@ -113,7 +113,11 @@ impl_hash(plugin) = blake3( plugin version ‖ host-computed hash of the plugin'
                            ‖ environment lock hash )
 ```
 
-`canonical()` = msgpack with sorted map keys, minimal-width integers, floats as f64, NFC strings.
+`canonical()` = msgpack with sorted map keys, minimal-width integers, floats as f64, NFC strings
+(`crates/leaxer-compile/src/key.rs`): map keys are NFC-normalised, then sorted by their UTF-8 bytes;
+non-negative integers always use the unsigned family and negative ones the signed family; headers use
+the smallest width. Constants are interpreted against the port type before encoding
+(`canonical_const`), so a `Float` port always encodes a float.
 Map elements: `blake3(region key ‖ element index ‖ element key)`. Side-effect nodes and `cache: none`
 have no key. Keys never include layout, titles or node ids (moving or renaming keeps the cache warm).
 Editing a node's Python code, bumping a dependency, replacing a model file (new hash) or a random seed
