@@ -339,3 +339,71 @@ the compiler reads from their manifests and the FaceDetailer document shape (fix
   (`Typer::spec` should synthesise them from `SpecSource::subgraph_node`'s interface); the compiler inlines them.
 - Not run with real generated manifests for nodes other than `Sampler` (they are not declared yet); placeholder
   models only (no files are read by the compiler).
+
+## K4 gap pass — compiler fixes and evidence (2026-12-12)
+
+**Built** (commits on lane/core after 8af503f)
+
+- f0c96a2 `fix(leaxer-compile)`: region keys follow body cacheability. `Built` carries `cacheable` per body node and
+  `effects` (an effect node in the body or a nested region); a Map/Loop/Retry/If or lifted implicit-map region gets no
+  key when its body holds an effect or hands back an output without a key, and its readers lose their keys.
+- 25da084 `fix(leaxer-compile)`: flow bodies get the capabilities and model sets of their bound values. The flow node
+  records per parameter what the outer graph knows (`Facts`: caps, model files and sizes, source node);
+  `check_caps`, `caps_of`, `models_of` and `place::resources` read `FIn::Param` like links, so `vae.no_encoder`
+  fires inside explicit bodies and body nodes list the models behind their parameters.
+- 993ad5f `refactor(leaxer-compile)`: the 1390-line core fixture is three manifests by catalog section (392, 576 and
+  502 lines with LoadImage); plans and keys unchanged.
+- 630abbb, a8ba56e `feat(leaxer-compile)`: compile_demo sections 9 (side effects) and 10 (explicit Map body with model
+  handles as parameters), demo-only builtin plugin `leaxer.demo` (Notify with `effect`, Clock with `cache: none`,
+  ShowText), `--plugins <dir>` to read the generated manifests from another plugin folder.
+- 3a8f22e `feat(leaxer-compile)`: input files keyed by content. `CompileOptions.files: &dyn InputFiles`; `InputDir`
+  reads relative paths from the document's input folder (absolute paths as given), SHA-256 per file, re-hashed when
+  size or modification time changes. Every `File` constant (lists too) carries the hash in the plan and the key; an
+  unreadable file is `file.missing`. LoadImage added to the core fixture from node-catalog.md; demo section 11.
+- 4a1a60c `feat(leaxer-graph)`: editor typing of flow and plugin subgraph nodes. `Typer::instance_spec` applies
+  `flow_ports` to flow nodes; `Typer::spec` synthesises a plugin subgraph node's spec from its document interface
+  (outputs typed inside the document). Validation reports a body that does not fit as `flow.interface` and accepts
+  subgraph outputs that pass an input through (`$in`). 573a00f: demo section 12.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K4/`)
+
+- `compile_demo-gaps.txt` — full compile_demo run after the fixes. Sections 1–8 are unchanged from
+  `compile_demo.txt` apart from the random seeds. §9: `n_notify` has no key and an idempotency key that is the same across
+  compiles; `n_after`, the viewers reading it, `n_each[map]` (implicit map over Notify), `n_map_fx` (effect output),
+  `n_map_side` (effect beside a pure output), `n_loop` and `n_if` (Clock in the body) and their readers have no
+  key; `n_map_pure` and its reader keep theirs. §10: body VAEEncode/VAEDecode list the VAE file (0.34 GB), Sampler the
+  checkpoint (6.94 GB); with the decoder-only VAE bound: `vae.no_encoder at n_e … from n_vae (passed in as $vae)`. §11:
+  plan constant carries the file's SHA-256; the same file keeps the key; editing it in place changes `n_load` and exactly
+  its downstream (4 of 5); removing it gives `file.missing`. §12: 0 diagnostics for the contract example, regions and
+  vae_map graphs; FaceDetailer, Map, Loop, If, Retry ports printed; a Vae linked into FaceDetailer.image is
+  `type.mismatch`; a Map whose `over` names no body input is `flow.interface`.
+- `compile_demo-before-gapfix.txt` — the same §9/§10 graphs built against the compiler before the fixes (regions holding
+  effects or cache: none outputs keyed, body models empty and 0 GB, decoder-only VAE in the Map body compiled) and §12
+  before the Typer change (FaceDetailer `node.unknown`, flow body ports `port.unknown`, links from flow outputs
+  missing). §10 there still bound the checkpoint's VAE (before a8ba56e).
+- `compile_demo-nodes-lane-manifests.txt` — compile_demo with `--plugins` on an export of lane/nodes 7a20e4c: the
+  generated manifests there declare only Sampler as well; everything else still comes from fixtures (plans identical
+  except the `leaxer.core` implementation hash and the keys that follow it).
+- `edit_demo-after-typer.txt` — K2's edit_demo after the Typer change: same as K2's evidence except generated ids
+  and one new, correct `flow.interface` on `n_retry2` (its body lacks `attempt`/`seed`).
+
+**Deviations from the contracts** (contract text updated in the same commits)
+
+- core-api.md §6: region keys are None for bodies holding an effect or returning an uncacheable output; `File`
+  constants encode `{path, sha256}` with the hash the compiler reads. §5: `CompileOptions.files`; parameters carry
+  capabilities and model files into bodies. §4: new code `file.missing`; the editor types flow and subgraph nodes.
+- Public additions: `InputFiles`, `InputDir` (leaxer-compile), `Typer::instance_spec` (crate-internal).
+- `leaxer-compile` depends on `sha2` (workspace dependency; Cargo.lock gains one line).
+
+**Inbox**: no requests addressed to the core lane since K4; sent nodes a note on checking their manifests with
+`compile_demo --plugins` (lane/nodes still declares only Sampler and names a FaceDetailer document it does not ship).
+
+**Open items**
+
+- Real manifests: on lane/core and lane/nodes (7a20e4c) only Sampler is generated; every other core/detect node, the
+  std/flow specs and the FaceDetailer document are still fixtures. Rerun `compile_demo --plugins` when the nodes lane
+  declares them (nodes N-packages) and when K5 ships `std_manifest`/`flow_manifest`.
+- K5: the real `leaxer-std` `Folder` (fold, `want` for Switch, wildcard folding per seed) replaces `DemoFolder`.
+- K6: plan execution semantics (regions, `element_key`, coercions, committing seeds at job start, `chain.split`).
+- K7: pass `InputDir::new(<document input folder>)` as `CompileOptions.files` and keep one per folder across compiles
+  (its size/mtime memo avoids re-hashing large inputs).
