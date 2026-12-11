@@ -10,7 +10,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub const DETECT_VERSION: u32 = 3;
+pub const DETECT_VERSION: u32 = 4;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &["", "model.diffusion_model.", "diffusion_model.", "transformer."];
@@ -92,18 +92,11 @@ fn sdxl_checkpoint(h: &Header) -> Option<Detected> {
     let mut det = Detected::new("checkpoint", format!("{rule}; {marker}")).arch("sdxl");
     det.prediction = Some(prediction.to_owned());
     // The embedded VAE (`first_stage_model.*`) gives the checkpoint's `vae` output its capabilities,
-    // by the same rule as a separate SD-family VAE file.
-    let (decoder, encoder, quant) = (
-        h.has_prefix("first_stage_model.decoder."),
-        h.has_prefix("first_stage_model.encoder."),
-        h.has_prefix("first_stage_model.quant_conv."),
-    );
-    if decoder {
-        det.capabilities.push("decoder".into());
-        if encoder && quant {
-            det.capabilities.push("encoder".into());
-        }
-        det.rule = format!("{}; embedded VAE: {}", det.rule, encoder_note(encoder, quant, "sdxl"));
+    // by the same rule as a separate VAE file.
+    if h.has_prefix("first_stage_model.decoder.") {
+        let keys = EncoderKeys::of(h, "first_stage_model.");
+        det.capabilities.extend(keys.capabilities());
+        det.rule = format!("{}; embedded VAE: {}", det.rule, keys.note());
     } else {
         det.rule = format!("{}; no embedded VAE", det.rule);
     }
@@ -154,11 +147,10 @@ fn vae(h: &Header) -> Option<Detected> {
     }
     let (p, conv) = find(h, VAE_PREFIXES, "decoder.conv_in.weight")?;
     let channels = conv.shape.get(1).copied().unwrap_or(0);
-    let encoder = h.has_prefix(&format!("{p}encoder."));
-    let quant = h.has_prefix(&format!("{p}quant_conv."));
-    let (arch, encodes, rule) = match (conv.shape.len(), channels) {
-        (4, 4) if conv.shape[0] == 512 => ("sdxl", encoder && quant, "SD-family VAE: decoder.conv_in.weight [512, 4, 3, 3]"),
-        (4, 16) if conv.shape[0] == 512 => ("flux1", encoder, "FLUX autoencoder: decoder.conv_in.weight [512, 16, 3, 3]"),
+    let keys = EncoderKeys::of(h, p);
+    let (arch, rule) = match (conv.shape.len(), channels) {
+        (4, 4) if conv.shape[0] == 512 => ("sdxl", "SD-family VAE: decoder.conv_in.weight [512, 4, 3, 3]"),
+        (4, 16) if conv.shape[0] == 512 => ("flux1", "FLUX autoencoder: decoder.conv_in.weight [512, 16, 3, 3]"),
         _ => {
             return Some(
                 Detected::new("vae", format!("autoencoder: decoder.conv_in.weight {:?}", conv.shape))
@@ -167,19 +159,44 @@ fn vae(h: &Header) -> Option<Detected> {
         }
     };
     let mut d = Detected::new("vae", rule).arch(arch);
-    d.capabilities.push("decoder".into());
-    if encodes {
-        d.capabilities.push("encoder".into());
-    }
-    d.rule = format!("{}; {}", d.rule, encoder_note(encoder, quant, arch));
+    d.capabilities.extend(keys.capabilities());
+    d.rule = format!("{}; {}", d.rule, keys.note());
     Some(d)
 }
 
-fn encoder_note(encoder: bool, quant: bool, arch: &str) -> &'static str {
-    match (encoder, quant, arch) {
-        (false, _, _) => "no encoder.* keys: decoder only",
-        (true, false, "sdxl") => "encoder.* without quant_conv.*: decoder only",
-        (true, _, "sdxl") => "encoder.* and quant_conv.*: can encode",
-        _ => "encoder.* present: can encode",
+/// The key sets that decide whether a KL autoencoder can encode. The quant conv mixes the encoder's
+/// moments, so a file with `post_quant_conv.*` (the SD-family layout) needs `quant_conv.*` too; a
+/// layout without quant convs at all (the FLUX autoencoder) encodes with `encoder.*` alone.
+struct EncoderKeys {
+    encoder: bool,
+    quant: bool,
+    post_quant: bool,
+}
+
+impl EncoderKeys {
+    fn of(h: &Header, prefix: &str) -> Self {
+        Self {
+            encoder: h.has_prefix(&format!("{prefix}encoder.")),
+            quant: h.has_prefix(&format!("{prefix}quant_conv.")),
+            post_quant: h.has_prefix(&format!("{prefix}post_quant_conv.")),
+        }
+    }
+    fn encodes(&self) -> bool {
+        self.encoder && (self.quant || !self.post_quant)
+    }
+    fn capabilities(&self) -> Vec<String> {
+        let mut caps = vec!["decoder".to_owned()];
+        if self.encodes() {
+            caps.push("encoder".to_owned());
+        }
+        caps
+    }
+    fn note(&self) -> &'static str {
+        match (self.encoder, self.quant, self.post_quant) {
+            (false, _, _) => "no encoder.* keys: decoder only",
+            (true, false, true) => "encoder.* and post_quant_conv.* without quant_conv.*: decoder only",
+            (true, true, _) => "encoder.* and quant_conv.*: can encode",
+            (true, false, false) => "encoder.* and no quant convs: can encode",
+        }
     }
 }

@@ -43,6 +43,8 @@ fn main() {
     step(&registry, &rx, "a decoder-only VAE (no encoder.* keys) arrives", &root, "vae-decoder-only.safetensors", Some(&no_encoder));
     step(&registry, &rx, "a VAE with encoder.* but no quant_conv.* arrives", &root, "vae-encoder-no-quant.safetensors", Some(&no_quant));
     step(&registry, &rx, "a FLUX autoencoder (16 channels, no quant conv by design) arrives", &root, "ae-flux.safetensors", Some(&flux_ae));
+    let no_quants: Vec<Tensor> = full_vae.iter().filter(|t| !t.0.contains("quant_conv")).cloned().collect();
+    step(&registry, &rx, "an SD-family VAE with encoder.* and no quant convs at all arrives", &root, "vae-no-quant-convs.safetensors", Some(&no_quants));
     // A download cut short: the header promises more data than the file holds.
     let cut = root.join("cut-short.safetensors");
     fs::write(&cut, [&900u64.to_le_bytes()[..], br#"{"x":{"dtype":"F16","shape":[512,512],"data_offsets":[0,524288]}}"#, &[0u8; 16]].concat()).expect("write");
