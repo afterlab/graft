@@ -179,8 +179,8 @@ Details (`crates/leaxer-compile`, one module per step; flow bodies run the same 
   exclusive upstream is pruned.
 - **Seeds.** `plan.seeds` is keyed by node path (`path:port` for a node with several seed inputs). The
   JSON seed store (`JsonSeedState`) returns the start value the first time (or after the document's start
-  changed) and one past the last committed value afterwards; the engine commits a job's seeds when it
-  starts. `auto` follows the node's arch-typed outputs downstream until a consumer binds the receiving
+  changed) and one past the last committed value afterwards; the engine commits a job's seeds as soon
+  as it has compiled it (before the next job compiles, also when the job then waits for the worker slot). `auto` follows the node's arch-typed outputs downstream until a consumer binds the receiving
   port's variable to a variant (family-level bindings pass through); one variant takes its most specific
   `arch_defaults` key, none or several the family key. The value is converted to the port type
   (`512` on a `String` port is `"512"`); an explicit value always wins.
@@ -316,7 +316,8 @@ Runtime details (`crates/leaxer-engine`):
   while its worker starts, while its inputs move) ends it without starting it; one that comes later
   sends `Cancel` once the worker connection has registered the task, so it is never dropped.
 - **Jobs.** A job needs the worker slot when it has a worker node, unless every target is a readable
-  memory hit. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
+  memory hit. Jobs waiting for the slot keep their queue order and never hold up the jobs behind them: a
+  job that needs no slot starts as soon as it is compiled, also while a worker job waits. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
 - **Caches.** Memory: LRU over node entries (`memory_cache_entries`, default 2048); a hit is used only
   while each resident value is held by the live worker or has a descriptor; evicted values are
   released, and resident values no cache keeps (keyless nodes, `CacheMode::Off`) are released when the job

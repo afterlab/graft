@@ -1,6 +1,7 @@
 //! The job queue: `Queued → Compiling → Running → Succeeded | Failed | Cancelled`. A job is compiled
-//! when it reaches the head (latest seed state and model index). Jobs with worker nodes run one at a
-//! time; jobs of only Rust nodes, or whose outputs are all cached, run at once alongside.
+//! when it reaches the head (latest seed state and model index) and commits its seeds then. Jobs with
+//! worker nodes run one at a time, in queue order; jobs of only Rust nodes, or whose outputs are all
+//! cached, run at once alongside, also while a worker job waits for its turn.
 
 use crate::{
     exec::{BodyData, Instance, JobCtx, JobState},
@@ -12,7 +13,7 @@ use crate::{
 };
 use leaxer_compile::{Body, ExecTarget, Plan, PlanNode};
 use leaxer_types::{ConstValue, ModelRef};
-use std::{collections::BTreeMap, sync::{Arc, Mutex}, time::Instant};
+use std::{collections::BTreeMap, future::Future, sync::{Arc, Mutex}, task::Poll, time::Instant};
 use tokio::sync::OwnedSemaphorePermit;
 
 fn set_status(inner: &Inner, state: &JobState, status: JobStatus) {
@@ -66,24 +67,56 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
                 continue;
             }
         };
-        let permit = if needs_worker(&inner, &plan, spec.cache) {
-            set_status(&inner, &state, JobStatus::Queued);
-            tokio::select! {
-                p = inner.gpu_jobs.clone().acquire_owned() => p.ok(),
-                _ = state.cancel.wait() => {
-                    finish_unstarted(&inner, &state, JobStatus::Cancelled, None);
-                    continue;
-                }
-            }
-        } else {
-            None
-        };
+        // Committed now, so the next job compiled (possibly before this one starts) sees them.
         if let Some(seeds) = crate::lock(&inner.seeds).clone() {
             seeds.commit(&plan.graph_id, &plan.seeds);
         }
+        let slot = if needs_worker(&inner, &plan, spec.cache) {
+            set_status(&inner, &state, JobStatus::Queued);
+            Slot::wait(&inner).await
+        } else {
+            Slot::Free(None)
+        };
         let bits = Bits { cache: spec.cache, approve_effects: spec.approve_effects, input_dir: spec.input_dir };
-        tokio::spawn(run_job(inner.clone(), state, plan, bits, permit));
+        tokio::spawn(start_job(inner.clone(), state, plan, bits, slot));
     }
+}
+
+type Acquire = std::pin::Pin<Box<dyn Future<Output = Result<OwnedSemaphorePermit, tokio::sync::AcquireError>> + Send>>;
+
+/// The worker slot of a job: held already (or not needed), or a place in the slot's FIFO queue.
+enum Slot {
+    Free(Option<OwnedSemaphorePermit>),
+    Waiting(Acquire),
+}
+
+impl Slot {
+    /// Polls the acquire once: that takes the job's place in the semaphore's FIFO queue now, so worker
+    /// jobs keep their queue order while the dispatcher goes on to the jobs behind them (a Rust-only
+    /// job behind a waiting worker job starts at once). The job's own task waits for the rest.
+    async fn wait(inner: &Inner) -> Self {
+        let mut acquire: Acquire = Box::pin(inner.gpu_jobs.clone().acquire_owned());
+        match std::future::poll_fn(|cx| Poll::Ready(acquire.as_mut().poll(cx))).await {
+            Poll::Ready(p) => Slot::Free(p.ok()),
+            Poll::Pending => Slot::Waiting(acquire),
+        }
+    }
+}
+
+/// Waits for the worker slot (cancel ends the job unstarted), then runs the job.
+async fn start_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits, slot: Slot) {
+    let permit = match slot {
+        Slot::Free(p) => p,
+        Slot::Waiting(acquire) => tokio::select! {
+            p = acquire => p.ok(),
+            () = state.cancel.wait() => None,
+        },
+    };
+    if state.cancel.is_set() {
+        finish_unstarted(&inner, &state, JobStatus::Cancelled, None);
+        return;
+    }
+    run_job(inner, state, plan, bits, permit).await;
 }
 
 fn uses_workers(nodes: &[PlanNode], regions: &[leaxer_compile::Region]) -> bool {
