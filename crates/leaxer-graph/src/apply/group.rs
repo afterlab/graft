@@ -254,6 +254,7 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
         map.insert(old.clone(), new);
     }
     *ids = map.clone();
+    let mut moved: Vec<(InPortRef, InPortRef, Option<PortName>)> = Vec::new();
     let port_default = |name: &PortName| sg.inputs.iter().find(|p| &p.name == name).and_then(|p| p.default.clone());
     for (old, node) in sg.nodes.iter() {
         let mut node = node.clone();
@@ -261,14 +262,23 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
             .inputs
             .into_iter()
             .filter_map(|(port, input)| {
-                let input = match input {
+                let (input, fed_by) = match input {
                     Input::Link { from } if from.node.is_subgraph_inputs() => match call.inputs.get(&from.port) {
-                        Some(i) => i.clone(),
-                        None => Input::Const { value: port_default(&from.port)? },
+                        Some(i) => (i.clone(), Some(from.port)),
+                        None => (Input::Const { value: port_default(&from.port)? }, None),
                     },
-                    Input::Link { from } => Input::Link { from: OutPortRef { node: map.get(&from.node)?.clone(), port: from.port } },
-                    c => c,
+                    Input::Link { from } => {
+                        (Input::Link { from: OutPortRef { node: map.get(&from.node)?.clone(), port: from.port } }, None)
+                    }
+                    c => (c, None),
                 };
+                if matches!(input, Input::Link { .. }) {
+                    moved.push((
+                        InPortRef { node: old.clone(), port: port.clone() },
+                        InPortRef { node: map[old].clone(), port: port.clone() },
+                        fed_by,
+                    ));
+                }
                 Some((port, input))
             })
             .collect();
@@ -296,13 +306,51 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
         [p[0] - pts.iter().map(|q| q[0]).sum::<f32>() / n, p[1] - pts.iter().map(|q| q[1]).sum::<f32>() / n]
     });
     let layout = w.doc.scope_layout_mut(scope);
+    let at = |p: [f32; 2]| shift.map_or(p, |s| [p[0] + s[0], p[1] + s[1]]);
     for (old, mut l) in inner_layout.nodes {
-        if let Some(s) = shift {
-            l.pos = [l.pos[0] + s[0], l.pos[1] + s[1]];
-        }
+        l.pos = at(l.pos);
         if let Some(new) = map.get(&old) {
             layout.nodes.insert(new.clone(), l);
         }
     }
+    // Reroutes and frames of the body come along (the subgraph keeps its own copy for other calls).
+    // Colliding ids are regenerated deterministically, so a redo reproduces them.
+    let prefix = format!("{id}:");
+    let call_routes: BTreeMap<String, Vec<RerouteId>> =
+        layout.routes.extract_if(.., |k, _| k.starts_with(&prefix)).collect();
+    let mut reroute_map: BTreeMap<RerouteId, RerouteId> = BTreeMap::new();
+    for (old, pos) in inner_layout.reroutes {
+        let new = RerouteId::new(stable_id("r_", old.as_str(), |s| layout.reroutes.contains_key(&RerouteId::new(s))));
+        layout.reroutes.insert(new.clone(), at(pos));
+        reroute_map.insert(old, new);
+    }
+    for (old, mut frame) in inner_layout.frames {
+        let new = FrameId::new(stable_id("f_", old.as_str(), |s| layout.frames.contains_key(&FrameId::new(s))));
+        let [x, y] = at([frame.rect[0], frame.rect[1]]);
+        frame.rect = [x, y, frame.rect[2], frame.rect[3]];
+        layout.frames.insert(new, frame);
+    }
+    for (old_dest, new_dest, fed_by) in moved {
+        let mut via: Vec<RerouteId> = fed_by
+            .and_then(|p| call_routes.get(&InPortRef { node: id.clone(), port: p }.to_string()))
+            .cloned()
+            .unwrap_or_default();
+        via.extend(inner_layout.routes.get(&old_dest.to_string()).into_iter().flatten().filter_map(|r| reroute_map.get(r).cloned()));
+        if !via.is_empty() {
+            layout.routes.insert(new_dest.to_string(), via);
+        }
+    }
     Ok(vec![undo])
+}
+
+/// `old` when free, else a fresh id derived from it (no randomness).
+fn stable_id(prefix: &str, old: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(old) {
+        return old.to_owned();
+    }
+    let mut seed = old.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    fresh_id(prefix, || {
+        seed = seed.wrapping_add(0x9e37_79b9);
+        seed
+    }, taken)
 }

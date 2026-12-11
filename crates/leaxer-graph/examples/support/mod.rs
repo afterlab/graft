@@ -3,9 +3,11 @@
 
 mod build;
 mod fixtures;
+mod group;
 
 pub use build::transaction_from;
 pub use fixtures::Fixtures;
+pub use group::group_with_layout;
 
 use leaxer_graph::{GraphDoc, LoadReport, Session};
 use std::sync::Arc;

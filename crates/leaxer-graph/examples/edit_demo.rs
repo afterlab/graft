@@ -285,6 +285,7 @@ fn main() {
     refused(&mut s, "steps = 500", t(set("n_base", "steps", json!(500))));
     refused(&mut s, "sampler = nope", t(set("n_base", "sampler", json!("nope"))));
     refused(&mut s, "a string where a Seed goes", t(set("n_seed", "seed", json!("abc"))));
+    refused(&mut s, "a filename prefix with a path separator (regex constraint)", t(set("n_save", "filename_prefix", json!("../out/x"))));
     refused(&mut s, "an unknown port", t(set("n_base", "stepz", json!(5))));
     refused(
         &mut s,
@@ -438,6 +439,7 @@ fn main() {
     s.undo(ui());
     s.undo(ui());
     println!("   undo both: document == before grouping: {}", *s.snapshot() == base);
+    support::group_with_layout(&mut s);
 
     banner("9. diagnostics the document can raise");
     let bad: GraphDoc = GraphDoc::from_json(include_str!("fixtures/diagnostics.leaxer.json")).expect("fixture doc");
