@@ -13,10 +13,10 @@ from pathlib import Path
 
 import torch
 
+from leaxer_core.conditioning.prompt import parse_prompt
 from leaxer_core.configs import CLIP_BOS, CLIP_EOS, clip_tokenizer, t5_tokenizer
 from leaxer_core.loading.sdxl import build_clip_l
 from leaxer_core.loading.state_dict import open_state_dict
-from leaxer_core.tools.parity.prompt import parse_prompt
 
 T5_LENGTHS = {"dev": 512, "schnell": 256}
 CLIP_TOKENS = 77

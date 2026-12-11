@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 import torch
 
 from leaxer_core.flux.text import FluxText
-from leaxer_core.tools.parity.samplers import cpu_noise, sample_euler
+from leaxer_core.sampling.samplers import cpu_noise, sample_euler
 
 BASE_TOKENS, MAX_TOKENS = 256, 4096
 BASE_SHIFT, MAX_SHIFT = 0.5, 1.15

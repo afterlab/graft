@@ -11,9 +11,9 @@ from PIL import Image
 
 from leaxer_core.loading.sdxl import load_sdxl_checkpoint
 from leaxer_core.loading.vae import decode
+from leaxer_core.sampling.samplers import run_sampler
 from leaxer_core.tools.parity.denoise import SdxlDenoiser, size_ids
 from leaxer_core.tools.parity.images import tensor_hash, to_pil
-from leaxer_core.tools.parity.samplers import run_sampler
 from leaxer_core.tools.parity.schedule import DiscreteSchedule, make_sigmas
 from leaxer_core.tools.parity.text import SdxlText, encode_sdxl
 

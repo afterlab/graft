@@ -15,9 +15,9 @@ from dataclasses import dataclass
 
 import torch
 
+from leaxer_core.conditioning.prompt import CHUNK_TOKENS, pack_chunks, parse_prompt
 from leaxer_core.configs import CLIP_BOS, CLIP_EOS, clip_tokenizer
 from leaxer_core.loading.sdxl import text_tower
-from leaxer_core.tools.parity.prompt import CHUNK_TOKENS, pack_chunks, parse_prompt
 
 WEIGHTINGS = ("comfy", "a1111")
 _PAD = {"clip_l": CLIP_EOS, "clip_g": 0}
