@@ -20,7 +20,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::model::{CanvasGraph, Value, WidgetKind};
+use super::model::{CanvasGraph, SEED_MAX, Value, WidgetKind};
 
 /// Which control set node rows use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -127,7 +127,10 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
             s.read(cx).value().trim().parse::<f64>().map_or(current.clone(), |v| Value::Float(v.clamp(*min, *max)))
         }
-        (WidgetState::Input(s), _) => s.read(cx).value().trim().parse::<i64>().map_or(current.clone(), Value::Int),
+        (WidgetState::Input(s), _) => {
+            let (lo, hi) = int_range(kind);
+            s.read(cx).value().trim().parse::<i64>().map_or(current.clone(), |v| Value::Int(v.clamp(lo, hi)))
+        }
     }
 }
 
@@ -216,12 +219,31 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
     }
 }
 
+/// The whole numbers an integer number or seed accepts (typed or stepped).
+fn int_range(kind: &WidgetKind) -> (i64, i64) {
+    match kind {
+        WidgetKind::Number { min, max, .. } => (min.ceil() as i64, max.floor() as i64),
+        WidgetKind::Seed => (0, SEED_MAX),
+        _ => (i64::MIN, i64::MAX),
+    }
+}
+
 /// Step a number by `dir` steps within its bounds.
 pub fn stepped(kind: &WidgetKind, value: &Value, dir: f64) -> Value {
     match kind {
-        WidgetKind::Number { min, max, step, integer: true } => Value::Int((value.as_f64() + dir * step).clamp(*min, *max) as i64),
-        WidgetKind::Number { min, max, step, .. } => Value::Float((value.as_f64() + dir * step).clamp(*min, *max)),
-        WidgetKind::Seed => Value::Int(value.as_f64() as i64 + dir as i64),
+        WidgetKind::Number { min, max, step, integer: false } => Value::Float((value.as_f64() + dir * step).clamp(*min, *max)),
+        WidgetKind::Number { step, .. } => {
+            let (lo, hi) = int_range(kind);
+            Value::Int(((value.as_f64() + dir * step).round() as i64).clamp(lo, hi))
+        }
+        WidgetKind::Seed => {
+            let (lo, hi) = int_range(kind);
+            let v = match value {
+                Value::Int(v) => *v,
+                other => other.as_f64() as i64,
+            };
+            Value::Int(v.saturating_add(dir as i64).clamp(lo, hi))
+        }
         _ => value.clone(),
     }
 }

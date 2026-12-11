@@ -16,6 +16,9 @@ pub struct PortSpec {
     pub optional: bool,
 }
 
+/// The largest seed value: seeds are unsigned 53-bit integers (`types.md`, `Seed`).
+pub const SEED_MAX: i64 = (1 << 53) - 1;
+
 /// The widget an input shows while it is not linked.
 #[derive(Clone, Debug)]
 pub enum WidgetKind {
