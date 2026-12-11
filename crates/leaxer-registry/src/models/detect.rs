@@ -10,7 +10,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub const DETECT_VERSION: u32 = 2;
+pub const DETECT_VERSION: u32 = 3;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &["", "model.diffusion_model.", "diffusion_model.", "transformer."];
@@ -91,6 +91,22 @@ fn sdxl_checkpoint(h: &Header) -> Option<Detected> {
     let (prediction, marker) = prediction(h);
     let mut det = Detected::new("checkpoint", format!("{rule}; {marker}")).arch("sdxl");
     det.prediction = Some(prediction.to_owned());
+    // The embedded VAE (`first_stage_model.*`) gives the checkpoint's `vae` output its capabilities,
+    // by the same rule as a separate SD-family VAE file.
+    let (decoder, encoder, quant) = (
+        h.has_prefix("first_stage_model.decoder."),
+        h.has_prefix("first_stage_model.encoder."),
+        h.has_prefix("first_stage_model.quant_conv."),
+    );
+    if decoder {
+        det.capabilities.push("decoder".into());
+        if encoder && quant {
+            det.capabilities.push("encoder".into());
+        }
+        det.rule = format!("{}; embedded VAE: {}", det.rule, encoder_note(encoder, quant, "sdxl"));
+    } else {
+        det.rule = format!("{}; no embedded VAE", det.rule);
+    }
     Some(det)
 }
 

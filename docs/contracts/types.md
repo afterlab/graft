@@ -163,7 +163,7 @@ parsed; their kind comes from the folder and they are flagged `unsafe_format`. K
 
 | Detected | Rule |
 |---|---|
-| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `label_emb.0.0.weight` with 2816 inputs (the base UNet; the refiner's 2560 is listed unsupported, so is a UNet-only file without text encoders) |
+| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `label_emb.0.0.weight` with 2816 inputs (the base UNet; the refiner's 2560 is listed unsupported, so is a UNet-only file without text encoders). The embedded VAE (`first_stage_model.*`) gives the checkpoint the SD-family VAE capabilities (`decoder`; `encoder` with both `encoder.*` and `quant_conv.*`), which its `vae` output carries (`caps_from: ckpt`) |
 | v-prediction | marker key `v_pred`; **zero-terminal-SNR** when `ztsnr` is also present |
 | EDM v-prediction | `edm_vpred.sigma_max` (recorded; not a prototype target) |
 | FLUX.1 transformer | `double_blocks.0.img_attn.qkv.weight`; **dev** when `guidance_in.in_layer.weight` exists, else **schnell**; fill/depth by `img_in.weight` input width |
