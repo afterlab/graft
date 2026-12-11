@@ -163,6 +163,8 @@ pub enum WorkerError {
     Stopped,
     #[error("worker answered with an error: {}", .0.message)]
     Request(ErrorInfo),
+    #[error("transfer: {0}")]
+    Transfer(String),
 }
 
 /// Launch description. Only `Python` is implemented; the others parse and are refused at launch.

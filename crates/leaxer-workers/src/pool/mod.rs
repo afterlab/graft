@@ -1,7 +1,7 @@
 //! Worker supervision: spawn on demand, handshake, framed IO, request routing, ping, cancel with
 //! kill fallback, crash → fail tasks cleanly + lazy restart with backoff, idle shutdown.
 
-mod conn;
+pub(crate) mod conn;
 mod process;
 mod startup;
 mod types;
@@ -50,6 +50,13 @@ pub struct WorkerPool {
 
 impl WorkerPool {
     pub fn new(config: WorkersConfig, envs: Arc<EnvManager>) -> Self {
+        static STALE: std::sync::Once = std::sync::Once::new();
+        STALE.call_once(|| {
+            let swept = crate::shm::sweep_stale_hosts();
+            if swept > 0 {
+                tracing::info!(target: "leaxer::worker", "removed {swept} shared-memory segment(s) left by hosts that no longer run");
+            }
+        });
         let shared = Arc::new(Shared { config: config.clone(), envs: envs.clone(), lifecycle: Fanout::default(), logs: Fanout::default() });
         Self { config, envs, shared, slots: Mutex::default(), shm_prefix: format!("lx{}", std::process::id()), seq: AtomicU64::new(0) }
     }
@@ -82,7 +89,7 @@ impl WorkerPool {
             tokio::time::sleep(backoff).await;
         }
         let info = self.env_ready(env).await?;
-        let worker_id = format!("{}-{}", env.0, self.seq.fetch_add(1, Ordering::Relaxed) + 1);
+        let worker_id = format!("{}-{}", crate::shm::sanitize(&env.0), self.seq.fetch_add(1, Ordering::Relaxed) + 1);
         let conn = startup::launch(startup::LaunchArgs { shared: &self.shared, stats: &slot.stats, info: &info, worker_id, shm_prefix: &self.shm_prefix }).await?;
         *lock(&slot.current) = Some(conn.clone());
         Ok(WorkerHandle { env: env.clone(), conn })
@@ -187,7 +194,7 @@ impl Drop for WorkerPool {
 #[derive(Clone)]
 pub struct WorkerHandle {
     pub env: EnvId,
-    conn: Arc<Conn>,
+    pub(crate) conn: Arc<Conn>,
 }
 
 impl WorkerHandle {
@@ -222,24 +229,6 @@ impl WorkerHandle {
         let _ = self.conn.send(&HostMsg::Release { values });
     }
 
-    /// Materialise a value on the host. Inline and byte values come back as they are; shared-memory,
-    /// chunked and file transfers are materialised by the transfer layer (package W4).
-    pub async fn export(&self, value: ValueId, mode: TransferMode) -> Result<HostValue, WorkerError> {
-        match self.conn.request(|req| HostMsg::Export { req, value, mode }).await? {
-            WorkerMsg::Exported { desc, .. } if matches!(desc.repr, ValueRepr::Inline { .. } | ValueRepr::Bytes { .. }) => Ok(HostValue { desc, tensors: Vec::new() }),
-            WorkerMsg::Exported { desc, .. } => Err(WorkerError::Protocol(format!("exported {:?} needs the transfer layer", std::mem::discriminant(&desc.repr)))),
-            other => Err(WorkerError::Protocol(format!("unexpected reply to export: {other:?}"))),
-        }
-    }
-
-    pub async fn import(&self, value: &HostValue) -> Result<ValueId, WorkerError> {
-        let id = self.conn.host_value_id();
-        match self.conn.request(|req| HostMsg::Import { req, value: id, desc: value.desc.clone() }).await? {
-            WorkerMsg::Imported { value, .. } => Ok(value),
-            other => Err(WorkerError::Protocol(format!("unexpected reply to import: {other:?}"))),
-        }
-    }
-
     /// Resolves when the worker answers with a fresh `model_state` (or fails with its `req_error`).
     pub async fn model_cmd(&self, cmd: ModelCmd) -> Result<(), WorkerError> {
         self.conn.request(|req| HostMsg::ModelCmd { req, cmd }).await.map(|_| ())
@@ -262,10 +251,4 @@ impl WorkerHandle {
     pub fn stderr_tail(&self) -> Vec<String> {
         self.conn.stderr_tail(conn::STDERR_RING)
     }
-}
-
-/// Tensor bundle bytes on the host side (read from shm/chunks/file), plus its descriptor.
-pub struct HostValue {
-    pub desc: ValueDesc,
-    pub tensors: Vec<(TensorView, Vec<u8>)>,
 }

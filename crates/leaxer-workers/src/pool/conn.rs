@@ -7,6 +7,7 @@ use crate::{
     env::{EnvId, EnvManager},
     fanout::Fanout,
     lock,
+    transfer::TransferState,
 };
 use leaxer_protocol::*;
 use std::{
@@ -122,6 +123,8 @@ pub(crate) struct Conn {
     kill: Arc<AtomicBool>,
     max_frame: AtomicU32,
     host_values: AtomicU64,
+    /// Chunk streams, the host's shared-memory segments and their pool (see `transfer`).
+    pub(crate) xfer: TransferState,
     stderr: Mutex<VecDeque<String>>,
     dead: watch::Sender<bool>,
     started: Instant,
@@ -131,6 +134,7 @@ impl Conn {
     pub(crate) fn new(
         env: EnvId,
         worker_id: String,
+        shm_prefix: &str,
         pid: u32,
         shared: Arc<Shared>,
         stats: Arc<Mutex<CrashStats>>,
@@ -158,6 +162,7 @@ impl Conn {
         };
         Self {
             env,
+            xfer: TransferState::new(shm_prefix, &worker_id),
             worker_id,
             pid,
             shared,
@@ -180,6 +185,10 @@ impl Conn {
 
     pub(crate) fn lifecycle(&self) -> WorkerLifecycle {
         lock(&self.st).lifecycle.clone()
+    }
+
+    pub(crate) fn config(&self) -> &WorkersConfig {
+        &self.shared.config
     }
 
     pub(crate) fn hello(&self) -> Option<Hello> {
@@ -342,6 +351,7 @@ impl Conn {
                 }
             }
             WorkerMsg::ReqError { req, error } => {
+                self.xfer.drop_stream(req);
                 if let Some(tx) = st.reqs.remove(&req) {
                     let _ = tx.send(Err(error));
                 }
@@ -359,9 +369,17 @@ impl Conn {
                     self.set_lifecycle(&mut st, next);
                 }
             }
-            WorkerMsg::Chunk(_) | WorkerMsg::TransferDone { .. } => {
+            WorkerMsg::Chunk(chunk) => {
                 drop(st);
-                self.note("ignoring a transfer frame: no transfer is in progress");
+                if let Err(why) = self.xfer.on_chunk(chunk) {
+                    self.note(&format!("dropped a chunk: {why}"));
+                }
+            }
+            WorkerMsg::TransferDone { segment } => {
+                drop(st);
+                if !self.xfer.on_worker_done(&segment) {
+                    self.note(&format!("transfer_done for a segment that is not in flight: {segment}"));
+                }
             }
             WorkerMsg::Bye => {}
         }
@@ -453,6 +471,12 @@ impl Conn {
     }
 
     pub(crate) async fn request(&self, make: impl FnOnce(ReqId) -> HostMsg) -> Result<WorkerMsg, WorkerError> {
+        self.request_with(|req, _| Ok(make(req))).await
+    }
+
+    /// Like `request`, but `make` may send frames first (chunks that precede an `import`) and
+    /// returns the request message itself.
+    pub(crate) async fn request_with(&self, make: impl FnOnce(ReqId, &Self) -> Result<HostMsg, WorkerError>) -> Result<WorkerMsg, WorkerError> {
         let (tx, rx) = oneshot::channel();
         let req = {
             let mut st = lock(&self.st);
@@ -464,8 +488,9 @@ impl Conn {
             st.reqs.insert(req, tx);
             req
         };
-        if let Err(e) = self.send(&make(req)) {
+        if let Err(e) = make(req, self).and_then(|msg| self.send(&msg)) {
             lock(&self.st).reqs.remove(&req);
+            self.xfer.drop_stream(req);
             return Err(e);
         }
         match rx.await {
@@ -576,6 +601,10 @@ impl Conn {
         self.set_lifecycle(&mut st, next);
         drop(st);
         self.note(&format!("worker pid {} exited ({how})", self.pid));
+        let swept = self.xfer.close();
+        if swept > 0 {
+            self.note(&format!("removed {swept} shared-memory segment(s) the worker left behind"));
+        }
         if is_crash && lock(&self.stats).record() {
             self.note(&format!("{} crashes within {} s: environment disabled until re-enabled", CrashStats::LIMIT, CrashStats::WINDOW.as_secs()));
             self.shared.envs.set_disabled(&self.env, true);

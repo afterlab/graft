@@ -69,7 +69,7 @@ pub(crate) async fn launch(a: LaunchArgs<'_>) -> Result<Arc<Conn>, WorkerError> 
     let (hs_tx, mut hs_rx) = mpsc::unbounded_channel();
     let (frames_tx, frames_rx) = std_mpsc::channel();
     let kill = Arc::new(AtomicBool::new(false));
-    let conn = Arc::new(Conn::new(a.info.id.clone(), a.worker_id.clone(), child.id(), a.shared.clone(), a.stats.clone(), hs_tx, frames_tx, kill.clone()));
+    let conn = Arc::new(Conn::new(a.info.id.clone(), a.worker_id.clone(), a.shm_prefix, child.id(), a.shared.clone(), a.stats.clone(), hs_tx, frames_tx, kill.clone()));
     process::start_io(conn.clone(), child, frames_rx, kill);
     conn.note(&format!("started worker {} (pid {})", a.worker_id, conn.pid));
     conn.startup_tick();
