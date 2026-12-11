@@ -30,6 +30,18 @@
     }
    }
   },
+  "n_vae_full": {
+   "type": "leaxer.core@1.0/LoadVAE",
+   "inputs": {
+    "vae": {
+     "value": {
+      "name": "sdxl-vae.safetensors",
+      "kind": "vae",
+      "arch": "sdxl"
+     }
+    }
+   }
+  },
   "n_enc": {
    "type": "leaxer.core@1.0/TextEncodeSDXL",
    "inputs": {
@@ -112,7 +124,7 @@
      "from": "n_imgs:list"
     },
     "vae": {
-     "from": "n_ckpt:vae"
+     "from": "n_vae_full:vae"
     },
     "model": {
      "from": "n_ckpt:model"
