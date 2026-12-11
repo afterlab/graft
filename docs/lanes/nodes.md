@@ -275,7 +275,7 @@ as N1's CLIP request), core (VAE `encoder` capability rule for autoencoders with
 **Open items**
 
 - ~~**Blocking: `configs/t5-xxl/tokenizer/tokenizer.json` is not committed.**~~ Resolved: the coordinator committed
-  it with N1's two CLIP files in 6211e98 (see the N2 gap pass). Original text: two vocabulary entries match the commit
+  it with N1's two CLIP files in a7401cd (see the N2 gap pass). Original text: two vocabulary entries match the commit
   guard's dictionary-word pattern; the guard was not bypassed and the file was not altered. It is untracked in the
   nodes worktree next to N1's two CLIP files. Until a route is decided, a fresh checkout raises `FileNotFoundError`
   in `configs.t5_tokenizer()` and FLUX text encoding cannot run from a clean tree.
@@ -289,15 +289,15 @@ as N1's CLIP request), core (VAE `encoder` capability rule for autoencoders with
 - Library code no longer imports the gate tools. `tools/parity/samplers.py` moved unchanged to
   `sampling/samplers.py` (samplers, `cpu_noise`, Brownian-tree noise, `run_sampler`), and `tools/parity/prompt.py`
   moved unchanged to `conditioning/prompt.py`. `flux/sampling.py`, `flux/text.py` and the SDXL gate tools import them
-  from there (f8ec53b). N3 and N4 extend these modules instead of moving them again.
+  from there (3fef685). N3 and N4 extend these modules instead of moving them again.
 - One prefix helper. `loading/state_dict.py` gains `strip_prefixes` (every key, first matching prefix removed) and
   `select_prefix` (only the keys under the first prefix present). Both are built on `split_by_prefix`, which now
   passes any value type through. The loops in `flux/ae.py`, `flux/t5.py` `read_t5_state`, `flux/text.py`
   `load_clip_l` and `flux/transformer.py` `strip_prefix` are removed, and `convert_flux` uses the shared helper
-  (7a20e4c).
+  (b16d872).
 - `tools/t5_report.py` labels each job `prompt N, length L`, where N counts distinct prompts. The gate log therefore
   shows prompts 1-3 at 256 and 512, not "prompt 1-6". The lowest real-token cosine also names its token position
-  and text (e414d7a).
+  and text (48c3762).
 
 **Evidence** (`$LEAXER_EVIDENCE_DIR/N2/gap-pass/`)
 
@@ -338,27 +338,95 @@ Q8_0 does not stay at or above 0.99 on real tokens: it falls to 0.984 (sign) and
   more weakly (diff norm 0.66, cosine 0.944).
 - The same prompt at length 512 has no such token (fp8 at least 0.979), so how many pad tokens follow changes the
   activation. This fits the documented unmasked-padding behaviour.
-- Image impact is not measured. Length 256 is schnell's length, and the gate renders schnell with fp16 T5. The fp8
+- ~~Image impact is not measured. Length 256 is schnell's length, and the gate renders schnell with fp16 T5. The fp8
   and Q8_0 T5 renders in `grid-t5.png` are dev at length 512. An fp8-T5 schnell render of this prompt is left to N6,
-  which owns the encoder memory modes.
+  which owns the encoder memory modes.~~ Measured in N2 gap pass 2 below.
 
 **Deviations**: `sampling/samplers.py` and `conditioning/prompt.py` exist before N3 and N4. They are the N1 gate's
 numerics, moved without changes, and N3/N4 build on them.
 
 **Inbox**
 
-- The integration inbox has the coordinator's DONE for the tokenizer requests. The three files are in 6211e98, the
+- The integration inbox has the coordinator's DONE for the tokenizer requests. The three files are in a7401cd, the
   coordinator's commit, and are unmodified.
 - In the nodes inbox, K3's VAE rule (an AE without quant convs gets the `encoder` capability from `encoder.*`) agrees
   with `loading/vae.py`. The gate prints `encoder capability True` for the FLUX AE. N2 needs no change, and the entry
   is left for N4. W4 (model manager, for N6) and K4 (manifests, for N3-N8) do not concern the standalone N2 gate and
   are left for their packages.
-- Sent to integration: commit 4462cd4 adds a card-size detail to `docs/contracts/node-catalog.md`, which ea0fc79
-  removed again. It is still in the branch history. Request: squash ea0fc79 into 4462cd4 before landing, as the
-  coordinator decides. This pass did not rewrite history, because rewriting would also rehash the coordinator's
-  6211e98 and every later commit.
+- Sent to integration: the FLUX loader commit added a card-size detail to `docs/contracts/node-catalog.md`, which a
+  follow-up commit removed again, so it stayed in the branch history. Request: squash the follow-up into the loader
+  commit before landing, as the coordinator decides. This pass did not rewrite history. Resolved in N2 gap pass 2
+  below.
 
 **Open items**
 
-- The history fixup of 4462cd4/ea0fc79 is waiting for the coordinator, who has the request in the integration inbox.
+- ~~The history fixup of the loader commit is waiting for the coordinator, who has the request in the integration inbox.~~
+  Done in N2 gap pass 2.
 - There is still no comparison against ComfyUI renders (H1/H2), because no owner-approved references were supplied.
+
+## N2 — gap pass 2 (2026-12-12)
+
+**Built**
+
+- History fixup, at the coordinator's call (the request in the integration inbox). The follow-up commit that dropped
+  the card-size detail from `docs/contracts/node-catalog.md` §4.2 was squashed (fixup) into the FLUX loader commit.
+  The rebase rewrote that commit and every later one on lane/nodes, including the coordinator's tokenizer commit.
+  The resulting tree is identical to the tree before the rebase, and no other branch contained the rewritten commits.
+  New hashes: loader cf4c2d6, flow sampling 2973a09, conversion tool 90fece8, T5 report 665d455, FLUX gate b724af3,
+  N2 notes 897ead9, sampler/prompt move 3fef685, prefix helper b16d872, tokenizer vocabularies a7401cd, T5 report
+  labels 48c3762, gap-pass notes 1951ff7. The hashes in the sections above were updated to match.
+- `tools/flux_gate.py`: the first schnell variant now renders every prompt with the fp8 and GGUF Q8_0 T5
+  conditionings at its own length (256), as the first dev variant does for prompt 1 at 512. Each extra render
+  prints its latent RMS difference to the fp16 T5 render. The AE section prints the mean absolute pixel difference
+  and PSNR against the fp16 T5 image. `grid-t5.png` has one row per prompt and transformer kind.
+  `parity/images.image_diff` was added for this (1af5c90).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N2/gap-pass-2/`)
+
+- `history-fixup.txt`: the old-to-new hash map. `git diff` of the old and new tips is empty.
+  A case-insensitive grep of `git log -p <base>..lane/nodes` for the card-size phrase finds nothing (exit 1), also
+  from `main`. The
+  loader commit's node-catalog hunk now has the card-free wording.
+- `t5-schnell/flux_gate.log`: the gate on dev fp8 e4m3fn and schnell fp8 e4m3fn, with seed 42 and the three prompts.
+  All 8 latents that `gap-pass/flux_gate.log` also has match it: the six fp16 T5 renders, plus the dev fox with fp8 and GGUF T5, so the change leaves the
+  existing numerics alone. The T5 section again shows the nook outlier at length 256: fp8 has a lowest real-token
+  cosine of 0.165.
+- `t5-schnell/grid-t5.png` (+ one PNG per T5 render): looked at. In every schnell row, all three encoders follow the
+  prompt. Fox: fp16 gives one fox in the snow, fp8 moves the fox and changes its pose, and GGUF Q8_0 adds a second,
+  smaller fox behind the first. Sign: "LEAXER" is spelled correctly with all three encoders, with only small
+  layout shifts. Nook: the same window, lamp, shelves full of books and sofa with all three encoders. Only the
+  objects on the sofa change: framed photos with fp16, books with garbled cover text with fp8, a map pillow and a
+  frame with GGUF.
+
+**Finding: image impact of the T5 precision on schnell** (mean abs pixel difference / PSNR against the fp16 T5
+image, same seed)
+
+| render | fp8 e4m3fn T5 | GGUF Q8_0 T5 |
+|---|---|---|
+| dev fox, T5 512 | 2.59 / 32.0 dB | 1.99 / 32.7 dB |
+| schnell fox, T5 256 | 10.07 / 19.8 dB | 4.48 / 25.2 dB |
+| schnell sign, T5 256 | 7.35 / 20.5 dB | 3.84 / 26.2 dB |
+| schnell nook, T5 256 | 15.85 / 18.7 dB | 10.59 / 21.4 dB |
+
+- schnell (4 steps, no guidance) is much more sensitive to T5 precision than dev. Even on prompts with no outlier
+  token, fp8 T5 drops the PSNR to about 20 dB, against 32 dB on dev.
+- The nook prompt with its fp8 outlier token (`▁of` in "shelves full of books") has the largest difference. It is
+  only modestly worse than the fox prompt (18.7 vs 19.8 dB), and the image still contains everything the prompt names.
+  The outlier changes details, not prompt adherence. The difference to the other prompts is no larger than the spread
+  between prompts that have no outlier.
+- GGUF Q8_0 T5 stays closer than fp8 on every prompt. Its schnell fox (a second fox) shows that even Q8_0 can change
+  the composition at 4 steps. For schnell, fp16 T5 remains the reference encoder. Whether a memory mode may pick fp8
+  T5 for schnell is N6's decision. These numbers give it the cost.
+
+**Deviations**: the history rewrite changed the hash of the coordinator's commit a7401cd (formerly the tokenizer
+vocabulary commit). Its content, author and message are unchanged.
+
+**Inbox**: the nodes inbox has no open request for N2. The K3, W4 and K4 entries stay with N4, N6 and N3-N8, as
+recorded in the gap pass above. The integration inbox entry for the history fixup is marked DONE by this pass with
+an appended note. The coordinator's call came with the package task.
+
+**Open items**
+
+- No comparison against ComfyUI renders (H1/H2). There are still no owner-approved reference renders and no permission
+  to generate them, and the resident ComfyUI service must not be touched. This stays open for H1/H2 once references
+  exist.
