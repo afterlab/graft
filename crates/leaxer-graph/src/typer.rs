@@ -1,6 +1,7 @@
 //! Typing a document: resolves node specs and types node instances from their links, so drawing,
 //! snapping, `Connect` and validation all agree (one function, `leaxer_types::type_node`).
 
+use crate::flow::{flow_ports, port};
 use crate::topology::{adjacency, path};
 use crate::{EditError, GraphDoc, Input, ModelTypes, Node, Scope, SpecSource, Subgraph};
 use leaxer_types::*;
@@ -22,11 +23,13 @@ pub(crate) struct Typer<'a> {
     spec_cache: RefCell<HashMap<NodeTypeRef, Option<Arc<NodeSpec>>>>,
     typings: RefCell<HashMap<TypingKey, Option<Rc<NodeTyping>>>>,
     active: RefCell<Vec<TypingKey>>,
+    /// Whether plugin subgraph nodes resolve (off while typing such a document's own outputs).
+    plugin_docs: bool,
 }
 
 impl<'a> Typer<'a> {
     pub fn new(doc: &'a GraphDoc, specs: &'a dyn SpecSource, models: &'a dyn ModelTypes) -> Self {
-        Self { doc, specs, models, spec_cache: RefCell::default(), typings: RefCell::default(), active: RefCell::default() }
+        Self { doc, specs, models, spec_cache: RefCell::default(), typings: RefCell::default(), active: RefCell::default(), plugin_docs: true }
     }
 
     pub fn models(&self) -> &'a dyn ModelTypes {
@@ -34,7 +37,8 @@ impl<'a> Typer<'a> {
     }
 
     /// The spec a node type resolves to: exact version, else the newest installed minor of the same
-    /// major, or the synthesized spec of a local subgraph call.
+    /// major, or the synthesized spec of a local subgraph call or of a plugin's subgraph node (its
+    /// document's interface). Flow nodes get their per-instance ports from [`Self::instance_spec`].
     pub fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         if let Some(hit) = self.spec_cache.borrow().get(ty) {
             return hit.clone();
@@ -45,6 +49,10 @@ impl<'a> Typer<'a> {
                 let compatible = |s: &&Arc<NodeSpec>| s.version.major == version.major && s.version.minor >= version.minor;
                 let all = self.specs.versions(plugin, name);
                 all.iter().filter(compatible).max_by_key(|s| s.version.minor).cloned()
+            })
+            .or_else(|| {
+                let pdoc = self.specs.subgraph_node(ty).filter(|_| self.plugin_docs)?;
+                Some(Arc::new(self.subgraph_node_spec(name, *version, &pdoc)))
             }),
         };
         self.spec_cache.borrow_mut().insert(ty.clone(), found.clone());
@@ -53,8 +61,43 @@ impl<'a> Typer<'a> {
 
     pub fn node_spec(&self, scope: &Scope, id: &NodeId) -> Result<(&'a Node, Arc<NodeSpec>), EditError> {
         let node = self.doc.node(scope, id).ok_or_else(|| EditError::UnknownNode { scope: scope.clone(), id: id.clone() })?;
-        let spec = self.spec(&node.ty).ok_or_else(|| EditError::UnknownNodeType { ty: node.ty.clone() })?;
+        let spec = self.instance_spec(node).ok_or_else(|| EditError::UnknownNodeType { ty: node.ty.clone() })?;
         Ok((node, spec))
+    }
+
+    /// The spec of one node instance: a flow node (`ports_from`) has the ports its body subgraphs imply
+    /// (`flow_ports`, as the compiler types it); a body that does not fit keeps the bare spec, and
+    /// validation reports it as `flow.interface`.
+    pub fn instance_spec(&self, node: &Node) -> Option<Arc<NodeSpec>> {
+        let spec = self.spec(&node.ty)?;
+        if spec.ports_from.is_none() {
+            return Some(spec);
+        }
+        Some(flow_ports(&spec, &node.props, &self.doc.subgraphs).map_or(spec, Arc::new))
+    }
+
+    /// A plugin's subgraph node (`FaceDetailer`): the document's interface inputs are its inputs, its
+    /// interface outputs typed by what they read inside the document.
+    fn subgraph_node_spec(&self, name: &str, version: NodeVersion, pdoc: &GraphDoc) -> NodeSpec {
+        let mut inner = Typer::new(pdoc, self.specs, self.models);
+        inner.plugin_docs = false;
+        let outputs: Vec<_> = pdoc
+            .interface
+            .outputs
+            .iter()
+            .filter_map(|o| {
+                let ty = inner.output_type(&Scope::Root, &o.from).map(TypeExpr::Concrete).or_else(|| {
+                    let (_, s) = inner.node_spec(&Scope::Root, &o.from.node).ok()?;
+                    s.outputs.iter().find(|p| p.name == o.from.port).map(|p| p.ty.clone())
+                })?;
+                Some(json!({"name": o.name, "ty": ty, "label": o.label}))
+            })
+            .collect();
+        let inputs: Vec<PortSpec> = pdoc.interface.inputs.iter().map(|i| port(&i.port, i.port.ty.clone())).collect();
+        let title = if pdoc.meta.title.is_empty() { name.to_owned() } else { pdoc.meta.title.clone() };
+        serde_json::from_value(json!({"id": name, "version": version, "title": title, "category": "subgraph",
+                                      "inputs": inputs, "outputs": outputs, "implementations": []}))
+        .expect("a subgraph node interface is always a valid node spec")
     }
 
     pub fn typing(&self, scope: &Scope, id: &NodeId) -> Option<Rc<NodeTyping>> {
@@ -75,7 +118,7 @@ impl<'a> Typer<'a> {
     /// Types one node, optionally pretending the link on `skip` is absent (a link about to be replaced).
     fn type_instance(&self, scope: &Scope, id: &NodeId, skip: Option<&PortName>) -> Option<NodeTyping> {
         let node = self.doc.node(scope, id)?;
-        let spec = self.spec(&node.ty)?;
+        let spec = self.instance_spec(node)?;
         let mut links = BTreeMap::new();
         for (port, input) in &node.inputs {
             if let (Input::Link { from }, false) = (input, skip == Some(port))

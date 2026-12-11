@@ -62,7 +62,7 @@ pub(crate) fn validate(doc: &GraphDoc, specs: &dyn SpecSource, models: &dyn Mode
 }
 
 fn check_node(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &Node) {
-    let Some(spec) = typer.spec(&node.ty) else {
+    let Some(spec) = typer.instance_spec(node) else {
         out.push(Severity::Error, "node.unknown", format!("node type {} is not installed", node.ty), scope, Some(id), None).hint =
             Some("install the plugin that provides it, or replace the node".to_owned());
         check_links(out, typer, scope, id, node, None);
@@ -239,9 +239,11 @@ fn check_required(out: &mut Out, scope: &Scope, id: &NodeId, node: &Node, spec: 
 /// side-effect node.
 fn check_flow(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &Node, spec: &NodeSpec) {
     let Some(PortsFrom::Subgraph { props }) = &spec.ports_from else { return };
+    let mut bodies = true;
     for prop in props {
         let sg = node.props.get(prop).and_then(Value::as_str);
         if !sg.is_some_and(|s| typer.doc.subgraphs.contains_key(&SubgraphId::new(s))) {
+            bodies = false;
             out.push(
                 Severity::Error,
                 "flow.interface",
@@ -251,6 +253,13 @@ fn check_flow(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &N
                 None,
             );
         }
+    }
+    // The bodies exist: their interfaces must fit the flow node (as the compiler derives its ports).
+    if bodies
+        && let Some(base) = typer.spec(&node.ty)
+        && let Err(why) = flow_ports(&base, &node.props, &typer.doc.subgraphs)
+    {
+        out.push(Severity::Error, "flow.interface", format!("{}: {why}", spec.title), scope, Some(id), None);
     }
     if spec.id != "Retry" {
         return;
@@ -280,7 +289,11 @@ fn check_subgraph_outputs(out: &mut Out, typer: &Typer) {
     for (sg_id, sg) in &typer.doc.subgraphs {
         let scope = Scope::Subgraph(sg_id.clone());
         for o in &sg.outputs {
-            let ok = typer.node_spec(&scope, &o.from.node).is_ok_and(|(_, s)| s.outputs.iter().any(|p| p.name == o.from.port));
+            let ok = if o.from.node.is_subgraph_inputs() {
+                sg.inputs.iter().any(|p| p.name == o.from.port)
+            } else {
+                typer.node_spec(&scope, &o.from.node).is_ok_and(|(_, s)| s.outputs.iter().any(|p| p.name == o.from.port))
+            };
             if !ok {
                 out.push(
                     Severity::Error,

@@ -96,6 +96,10 @@ differently per call; the values are in `plan.seeds`),
 interface input whose type has no constant form, e.g. `Image`), `port.unknown` (a document input or link
 names a port its node type does not have).
 
+The editor types nodes as the compiler does: a flow node (`ports_from`) has the ports
+`leaxer_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
+and a plugin's subgraph node (`FaceDetailer`, served by `SpecSource::subgraph_node`) has its document's
+interface inputs as inputs and its interface outputs, typed by what they read inside the document.
 `Session::validate` raises the codes that can be judged from the document, the node specs and the model
 registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
 clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
