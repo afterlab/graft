@@ -158,6 +158,36 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - Orphan prevention: Linux `PR_SET_PDEATHSIG`; Windows Job Object with
   `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; every OS: exit on stdin EOF.
 
+### Supervisor behaviour (implemented in `leaxer-workers`, `WorkerPool`)
+
+- **Launch.** `<env python> -I -X utf8 -m leaxer_worker`, working directory the environment folder, the variables
+  of §8 plus `WorkersConfig.extra_env`, with `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `VIRTUAL_ENV` removed.
+  Unix: own process group (a Ctrl+C in the host's terminal does not reach it); Linux: `PR_SET_PDEATHSIG=SIGKILL`,
+  forked from one long-lived spawner thread because the death signal follows the forking thread; Windows: one
+  kill-on-close Job Object per host, `CREATE_NO_WINDOW`. Pipe IO runs on plain threads (writer, frame reader,
+  stderr reader, waiter); the waiter owns the child, so a kill never hits a reused pid.
+- **Start-up has no deadline** by default (`startup_timeout: None`). `worker_state` reports `Starting` with a
+  phase (`launching Python` → `importing the worker runtime` → `initialising` → `importing plugin <name>`, taken
+  from the worker's stderr lines), the elapsed time (re-sent every second) and the last stderr line, so a first
+  start in a fresh environment or under an antivirus scan shows as progress, never as a handshake timeout. A
+  major version mismatch in `hello` is refused with "the environment needs an SDK update"; `init_failed` stops the
+  worker and is returned as an init error (not a crash).
+- **Running.** One worker per environment; `ensure` reuses it (concurrent callers share one start). Task events
+  are routed by task id; `model_cmd` and `query` replies by `req` (`reply_to` on `model_state`). A frame that does
+  not decode is skipped with a log line. Ping every `ping_interval` while a task runs; no pong for
+  `unresponsive_after` → `Unresponsive` (back to `Busy` on the next pong; never killed automatically).
+- **Cancel** sends `cancel`; if the task is still running after `cancel_grace`, the worker is killed and the task
+  reports `cancelled`; other tasks of that worker fail with `worker_crashed`; this is not counted as a crash.
+- **Exit.** Every in-flight task fails with `worker_crashed`: message with the exit code or signal, `detail` = the
+  last 20 stderr lines (the ring keeps 200, `stderr_tail`), unless it had a pending cancel (`cancelled`); pending
+  requests fail the same way. An exit the host did not ask for is a crash: the next `ensure` waits 1 s, 2 s, then
+  5 s after consecutive crashes (reset by a successful task); three crashes within 60 s disable the environment
+  (`Disabled`, `ensure` refuses) until `enable`. A worker that closes stdout but lives on is killed after 2 s.
+- **Idle and stop.** No task for `idle_timeout` → `shutdown {grace_ms}`, killed if still alive after the grace;
+  the next task starts a new worker. `stop` / `shutdown` do the same on request; `sync_env` stops the worker
+  before rebuilding the environment.
+- stderr lines, worker `log` frames and host notes ("host: …") stream to `subscribe_logs` for the log console.
+
 ## 7. Model manager commands
 
 `model_cmd`: `unload {key}`, `unload_all`, `offload {key, tier: gpu|cpu|mmap}`, `trim_vram {target_free}`
