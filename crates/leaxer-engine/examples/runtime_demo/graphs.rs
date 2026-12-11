@@ -1,0 +1,127 @@
+//! The graphs the transcripts run: diagnostic worker nodes, `leaxer.std` primitives, the demo
+//! plugin's side-effect node and viewer, and every region kind the scenarios need.
+
+use leaxer_graph::GraphDoc;
+use serde_json::{json, Value};
+
+const DIAG: &str = "leaxer.diag@1.0";
+const STD: &str = "leaxer.std@1.0";
+const DEMO: &str = "leaxer.demo@1.0";
+
+fn doc(id: u32, title: &str, nodes: Value, subgraphs: Value) -> GraphDoc {
+    let text = json!({
+        "format": "leaxer.graph", "version": 1,
+        "id": format!("0193c6a8-0000-7000-8000-0000000c6{id:03x}"),
+        "meta": {"title": title},
+        "nodes": nodes, "subgraphs": subgraphs,
+    });
+    GraphDoc::load(&text.to_string()).unwrap_or_else(|e| panic!("{title}: {e}"))
+}
+
+fn node(ty: String, inputs: Value) -> Value {
+    json!({"type": ty, "inputs": inputs})
+}
+
+fn v(value: Value) -> Value {
+    json!({"value": value})
+}
+
+fn from(src: &str) -> Value {
+    json!({"from": src})
+}
+
+fn show(src: &str) -> Value {
+    node(format!("{DEMO}/ShowText"), json!({"value": from(src)}))
+}
+
+/// A tensor kept resident (disk-cached), saved as PNG, digested in the worker; plus a noise hash.
+pub fn cache() -> GraphDoc {
+    doc(1, "K6 cache: tensor source, PNG, digests", json!({
+        "n_src": node(format!("{DIAG}/TensorSource"), json!({"seed": v(json!(7)), "side": v(json!(256))})),
+        "n_save": node(format!("{DIAG}/SavePng"), json!({"image": from("n_src:image")})),
+        "n_digest": node(format!("{DIAG}/TensorDigest"), json!({"image": from("n_src:image")})),
+        "n_noise": node(format!("{DIAG}/NoiseHash"), json!({"seed": v(json!({"mode": "fixed", "value": 1234})), "batch": v(json!(2)), "channels": v(json!(4)), "height": v(json!(32)), "width": v(json!(32))})),
+        "n_show_src": show("n_src:sha256"),
+        "n_show_digest": show("n_digest:sha256"),
+        "n_show_noise": show("n_noise:hash"),
+    }), json!({}))
+}
+
+/// One long diagnostic task (cancel and kill scenarios).
+pub fn sleep(seconds: f64, steps: u32) -> GraphDoc {
+    doc(2, "K6 sleep", json!({
+        "n_sleep": node(format!("{DIAG}/Sleep"), json!({"seconds": v(json!(seconds)), "steps": v(json!(steps))})),
+        "n_show": show("n_sleep:elapsed"),
+    }), json!({}))
+}
+
+/// A short task (warms the worker up, and shows it works after a cancel or a crash).
+pub fn short(label: &str) -> GraphDoc {
+    doc(3, &format!("K6 short task: {label}"), json!({
+        "n_sleep": node(format!("{DIAG}/Sleep"), json!({"seconds": v(json!(0.2)), "steps": v(json!(2))})),
+        "n_show": show("n_sleep:elapsed"),
+    }), json!({}))
+}
+
+/// Two fake models used by every element of a map: a model set per node, two sets in the graph.
+pub fn swap(prompts: usize) -> GraphDoc {
+    let mut items = serde_json::Map::new();
+    for i in 0..prompts {
+        items.insert(format!("items.{i}"), v(json!(format!("p{i}"))));
+    }
+    doc(4, "K6 model sets: a map over prompts using model A and model B", json!({
+        "n_a": node(format!("{DIAG}/FakeModelLoad"), json!({"name": v(json!("model-A")), "size_mb": v(json!(400)), "load_ms": v(json!(300))})),
+        "n_b": node(format!("{DIAG}/FakeModelLoad"), json!({"name": v(json!("model-B")), "size_mb": v(json!(400)), "load_ms": v(json!(300))})),
+        "n_list": node(format!("{STD}/MakeList"), Value::Object(items)),
+        "n_map": {"type": "leaxer.flow@1.0/Map", "props": {"body": "sg_pair", "over": ["prompt"]},
+                  "inputs": {"prompt": from("n_list:list"), "ma": from("n_a:model"), "mb": from("n_b:model")}},
+        "n_show": show("n_map:text"),
+    }), json!({
+        "sg_pair": {
+            "title": "Use A, then B",
+            "inputs": [{"name": "prompt", "type": "String"}, {"name": "ma", "type": "Model<diag>"}, {"name": "mb", "type": "Model<diag>"}],
+            "outputs": [{"name": "text", "type": "String", "from": "n_cat:text"}],
+            "nodes": {
+                "n_ua": node(format!("{DIAG}/FakeModelUse"), json!({"model": from("$in:ma")})),
+                "n_ub": node(format!("{DIAG}/FakeModelUse"), json!({"model": from("$in:mb")})),
+                "n_cat": node(format!("{STD}/StringConcat"), json!({"parts.0": from("$in:prompt"), "parts.1": from("n_ua:label"), "parts.2": from("n_ub:label"), "separator": v(json!(" | "))})),
+            }
+        }
+    }))
+}
+
+/// Retry until the attempt number reaches 2 (checked through a worker node); the body's notification
+/// is a side effect, so only the accepted attempt may send it.
+pub fn retry() -> GraphDoc {
+    doc(5, "K6 retry with a side effect", json!({
+        "n_retry": {"type": "leaxer.flow@1.0/Retry", "props": {"body": "sg_try", "on_exhausted": "fail"},
+                    "inputs": {"max_attempts": v(json!(5)), "seed": v(json!({"mode": "fixed", "value": 100}))}},
+        "n_show_receipt": show("n_retry:receipt"),
+        "n_show_hash": show("n_retry:hash"),
+        "n_show_attempts": show("n_retry:attempts"),
+    }), json!({
+        "sg_try": {
+            "title": "Attempt",
+            "inputs": [{"name": "attempt", "type": "Int"}, {"name": "seed", "type": "Seed"}],
+            "outputs": [
+                {"name": "accept", "type": "Bool", "from": "n_ok:result"},
+                {"name": "hash", "type": "String", "from": "n_noise:hash"},
+                {"name": "receipt", "type": "String", "from": "n_fx:receipt"}
+            ],
+            "nodes": {
+                "n_echo": node(format!("{DIAG}/Echo"), json!({"value": from("$in:attempt")})),
+                "n_ok": node(format!("{STD}/Compare"), json!({"op": v(json!("ge")), "a": from("n_echo:value"), "b": v(json!(2))})),
+                "n_noise": node(format!("{DIAG}/NoiseHash"), json!({"seed": from("$in:seed"), "batch": v(json!(1)), "channels": v(json!(4)), "height": v(json!(16)), "width": v(json!(16))})),
+                "n_fx": node(format!("{DEMO}/Notify"), json!({"text": from("n_noise:hash")})),
+            }
+        }
+    }))
+}
+
+/// A node that runs out of memory every time.
+pub fn oom() -> GraphDoc {
+    doc(6, "K6 out of memory", json!({
+        "n_crash": node(format!("{DIAG}/Crash"), json!({"mode": v(json!("out_of_memory")), "after_steps": v(json!(3))})),
+        "n_show": show("n_crash:never"),
+    }), json!({}))
+}
