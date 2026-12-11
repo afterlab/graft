@@ -4,13 +4,13 @@
 //! side-effect nodes and whatever reads them, so an effect runs only once the rest of its element (or
 //! the accepted retry attempt) exists.
 
-use super::{node, Fail, JobCtx, Outs};
+use super::{job::{residents, Resident}, node, Fail, JobCtx, Outs};
 use crate::value::{coerce, Value};
 use futures::future::{BoxFuture, FutureExt, Shared};
 use leaxer_compile::{element_key, Body, CacheKey, Exhausted, PlanInput, PlanNode, PlanOutput, Region, RegionKind};
 use leaxer_types::{Coercion, PortName};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
@@ -93,11 +93,13 @@ pub(crate) struct Instance {
     from: String,
     to: String,
     slots: Mutex<HashMap<usize, NodeFut>>,
+    /// Resident values this region instance's nodes made that no cache keeps (see `finish`).
+    unkept: Mutex<Vec<Resident>>,
 }
 
 impl Instance {
     pub fn root(job: Arc<JobCtx>, body: Arc<BodyData>) -> Arc<Self> {
-        Arc::new(Self { job, body, params: BTreeMap::new(), region: None, from: String::new(), to: String::new(), slots: Mutex::default() })
+        Arc::new(Self { job, body, params: BTreeMap::new(), region: None, from: String::new(), to: String::new(), slots: Mutex::default(), unkept: Mutex::default() })
     }
 
     /// An instance of a region body. `raw` is the region node's plan path, `shown` its display path,
@@ -111,7 +113,36 @@ impl Instance {
             from: format!("{raw}/"),
             to: format!("{shown}{tag}/"),
             slots: Mutex::default(),
+            unkept: Mutex::default(),
         })
+    }
+
+    /// Remembers the resident values of outputs no cache keeps: the root's are released when the job
+    /// ends, a region instance's when it ends (`finish`).
+    pub fn unkept(&self, outs: &Outs) {
+        let res = residents(outs.values());
+        match self.region {
+            None => crate::lock(&self.job.unkept).extend(res),
+            Some(_) => crate::lock(&self.unkept).extend(res),
+        }
+    }
+
+    /// The end of a region instance (a map element, a loop iteration, a branch, a retry attempt; every
+    /// node it evaluated has finished): releases the values its nodes made that no cache keeps, except
+    /// those that leave through `outputs` or came in through its parameters, which the job releases when
+    /// it ends. Without outputs (the instance failed or was cancelled) everything goes to the job.
+    pub async fn finish(&self, outputs: Option<&BTreeMap<PortName, Value>>) {
+        let mine = std::mem::take(&mut *crate::lock(&self.unkept));
+        let Some(outputs) = outputs else {
+            crate::lock(&self.job.unkept).extend(mine);
+            return;
+        };
+        let passed: HashSet<(String, u64)> = residents(outputs.values().chain(self.params.values())).into_iter().map(|(_, w, id)| (w, id)).collect();
+        let (out, done): (Vec<Resident>, Vec<Resident>) = mine.into_iter().partition(|(_, w, id)| passed.contains(&(w.clone(), *id)));
+        crate::lock(&self.job.unkept).extend(out);
+        if !done.is_empty() {
+            self.job.release(done, &format!("{} ended", self.to.trim_end_matches('/'))).await;
+        }
     }
 
     /// The path a body node is shown with (node states, events, timings).

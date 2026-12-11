@@ -7,9 +7,9 @@ use crate::{jobs::*, manifest::*, runtime::Inner};
 use leaxer_graph::Transaction;
 use leaxer_protocol::CancelReason;
 use leaxer_std::BankSource;
-use leaxer_workers::WorkerHandle;
+use leaxer_workers::{EnvId, WorkerHandle};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -59,6 +59,16 @@ impl Cancel {
             n.await;
         }
     }
+}
+
+/// A resident worker value: environment, worker id, value id.
+pub(crate) type Resident = (EnvId, String, u64);
+
+/// The resident values in these values that only their worker holds (no descriptor to rebuild them).
+pub(crate) fn residents<'a>(values: impl IntoIterator<Item = &'a crate::value::Value>) -> Vec<Resident> {
+    let mut res = Vec::new();
+    values.into_iter().for_each(|v| v.residents(&mut res));
+    res.into_iter().filter(|r| !r.3).map(|(env, worker, id, _)| (env, worker, id)).collect()
 }
 
 /// What the runtime keeps about a job from enqueue to forever (snapshots stay queryable).
@@ -116,8 +126,12 @@ pub(crate) struct JobCtx {
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
     pub started: Instant,
-    /// Resident worker values no cache holds (keyless nodes, cache off): released when the job ends.
-    pub unkept: Mutex<Vec<(leaxer_workers::EnvId, String, u64)>>,
+    /// Resident worker values no cache holds (keyless nodes, cache off) of the root instance, and those
+    /// region instances passed out: released when the job ends.
+    pub unkept: Mutex<Vec<Resident>>,
+    /// Resident values a cache holds (stored or hit in this job): never released by the job, also when
+    /// a keyless node passes one through.
+    pub kept: Mutex<HashSet<(String, u64)>>,
     /// Background work the job waits for before it finishes (disk-cache writes).
     pub background: Mutex<Vec<tokio::task::JoinHandle<()>>>,
 }
@@ -127,25 +141,32 @@ impl JobCtx {
         &self.state.id
     }
 
-    /// Remembers the resident values of outputs no cache keeps, for release at the end of the job.
-    pub fn unkept(&self, outs: &super::Outs) {
-        let mut res = Vec::new();
-        outs.values().for_each(|v| v.residents(&mut res));
-        crate::lock(&self.unkept).extend(res.into_iter().filter(|r| !r.3).map(|(env, worker, id, _)| (env, worker, id)));
+    /// Remembers the resident values of outputs a cache keeps.
+    pub fn keep(&self, outs: &super::Outs) {
+        crate::lock(&self.kept).extend(residents(outs.values()).into_iter().map(|(_, worker, id)| (worker, id)));
     }
 
-    /// Releases the values `unkept` collected from workers that are still the ones holding them.
+    /// Releases the values `unkept` collected (the root instance's, and what region instances passed out).
     pub async fn release_unkept(&self) {
         let all = std::mem::take(&mut *crate::lock(&self.unkept));
-        let mut by_env: BTreeMap<leaxer_workers::EnvId, Vec<u64>> = BTreeMap::new();
-        for (env, worker, id) in all {
-            if self.rt.live_handle(&env).is_some_and(|h| h.worker_id() == worker) {
-                by_env.entry(env).or_default().push(id);
+        self.release(all, "the job ended").await;
+    }
+
+    /// Releases resident values in the workers still holding them, except values a cache keeps.
+    pub async fn release(&self, values: Vec<Resident>, why: &str) {
+        let mut by_env: BTreeMap<EnvId, BTreeSet<u64>> = BTreeMap::new();
+        {
+            let kept = crate::lock(&self.kept);
+            for (env, worker, id) in values {
+                if !kept.contains(&(worker.clone(), id)) && self.rt.live_handle(&env).is_some_and(|h| h.worker_id() == worker) {
+                    by_env.entry(env).or_default().insert(id);
+                }
             }
         }
         for (env, ids) in by_env {
             if let Some(h) = self.rt.live_handle(&env) {
-                h.release(ids).await;
+                self.log("debug", "release", format!("released {} value(s) in env {env}: {why}", ids.len()));
+                h.release(ids.into_iter().collect()).await;
             }
         }
     }
@@ -155,7 +176,7 @@ impl JobCtx {
     }
 
     /// Records the environment of a worker this job used (manifest `workers`).
-    pub fn note_worker(&self, env: &leaxer_workers::EnvId, h: &WorkerHandle) {
+    pub fn note_worker(&self, env: &EnvId, h: &WorkerHandle) {
         if crate::lock(&self.manifest).workers.iter().any(|r| r.env == env.0) {
             return;
         }

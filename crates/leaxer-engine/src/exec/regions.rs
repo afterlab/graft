@@ -51,6 +51,13 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, r: &Arc<RegionData>,
     }
 }
 
+/// Runs a region instance and releases what it made and does not pass out.
+async fn run_child(child: &Arc<Instance>) -> Result<BTreeMap<PortName, Value>, Fail> {
+    let outs = child.run_body().await;
+    child.finish(outs.as_ref().ok()).await;
+    outs
+}
+
 struct Cx<'a> {
     inst: &'a Arc<Instance>,
     n: &'a PlanNode,
@@ -93,7 +100,7 @@ impl Cx<'_> {
                 self.child(&self.r.body, ps, e as u64, &format!("[{e}]"))
             })
             .collect();
-        let results = futures::future::join_all(children.iter().map(|c| c.run_body())).await;
+        let results = futures::future::join_all(children.iter().map(|c| run_child(c))).await;
         let mut per: Vec<BTreeMap<PortName, Value>> = Vec::with_capacity(len);
         for r in results {
             per.push(r?);
@@ -107,7 +114,7 @@ impl Cx<'_> {
     async fn repeat(&self, count: u64, mut state: BTreeMap<PortName, Value>) -> Result<Outs, Fail> {
         let mut collected: BTreeMap<PortName, Vec<Value>> = BTreeMap::new();
         for k in 0..count {
-            let outs = self.child(&self.r.body, state.clone(), k, &format!("[{k}]")).run_body().await?;
+            let outs = run_child(&self.child(&self.r.body, state.clone(), k, &format!("[{k}]"))).await?;
             for (name, v) in outs {
                 if name.as_str().starts_with("state_") {
                     state.insert(name, v);
@@ -128,7 +135,7 @@ impl Cx<'_> {
     async fn branch(&self, cond: bool, params: BTreeMap<PortName, Value>) -> Result<Outs, Fail> {
         let body = if cond { Some(&self.r.body) } else { self.r.otherwise.as_ref() };
         let body = body.ok_or_else(|| self.fail("internal", "the chosen If branch was not compiled".into()))?;
-        let outs = self.child(body, params, u64::from(!cond), "").run_body().await?;
+        let outs = run_child(&self.child(body, params, u64::from(!cond), "")).await?;
         Ok(self.n.output_types.keys().filter_map(|p| Some((p.clone(), outs.get(p)?.clone()))).collect())
     }
 
@@ -140,20 +147,31 @@ impl Cx<'_> {
             ps.insert(PortName::new("attempt"), Value::constant(ConstValue::Int(k as i64)));
             ps.insert(PortName::new("seed"), Value::constant(ConstValue::Seed(SeedSpec { mode: SeedMode::Fixed, value: seed + k })));
             let child = self.child(&self.r.body, ps, k, &format!("[{k}]"));
-            child.settle([accept.node]).await?;
-            let v = child.input(&PlanInput::Link { node: accept.node, port: accept.port.clone() }).await?;
-            let ok = boolean(&v).ok_or_else(|| self.fail("invalid_input", "the Retry body's accept output is not a Bool".into()))?;
+            let accepted = async {
+                child.settle([accept.node]).await?;
+                let v = child.input(&PlanInput::Link { node: accept.node, port: accept.port.clone() }).await?;
+                boolean(&v).ok_or_else(|| self.fail("invalid_input", "the Retry body's accept output is not a Bool".into()))
+            };
+            let ok = match accepted.await {
+                Ok(ok) => ok,
+                Err(e) => {
+                    child.finish(None).await;
+                    return Err(e);
+                }
+            };
             let last = k + 1 == max;
             job.log("info", self.path, format!("retry attempt {k} (seed {}): accept = {ok}", seed + k));
             if ok || (last && on_exhausted == Exhausted::Last) {
                 if !ok {
                     job.log("info", self.path, "no attempt accepted; returning the last one (on_exhausted: last)");
                 }
-                let mut outs = child.run_body().await?;
+                let mut outs = run_child(&child).await?;
                 outs.remove(&PortName::new("accept"));
                 outs.insert(PortName::new("attempts"), Value::constant(ConstValue::Int(k as i64 + 1)));
                 return Ok(self.n.output_types.keys().filter_map(|p| Some((p.clone(), outs.get(p)?.clone()))).collect());
             }
+            // A rejected attempt: nothing it made leaves it.
+            child.finish(Some(&BTreeMap::new())).await;
         }
         Err(self.fail("retry.exhausted", format!("no attempt was accepted after {max} attempts")))
     }

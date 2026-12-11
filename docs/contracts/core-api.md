@@ -270,8 +270,10 @@ this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `model
 - **Executor.** Ready set = nodes whose inputs are available (memory cache, then disk cache; a disk hit
   is imported lazily). Rust nodes dispatch on a blocking pool; worker nodes go to their worker's run
   queue. Regions instantiate bodies per element/iteration/branch/attempt. On `Result`: record values,
-  cache, `Release` values whose last consumer finished. On `Failed`: cancel the job's other tasks, keep
-  completed results cached so a re-run resumes from the failure point.
+  cache. Values no cache keeps are `Release`d when the body instance that made them ends (a map
+  element, loop iteration, branch or retry attempt), unless they leave it through its outputs; those
+  and the root's when the job ends (Runtime details → Caches). On `Failed`: cancel the job's other
+  tasks, keep completed results cached so a re-run resumes from the failure point.
 - **Run-queue order (model-swap minimisation)**, best first: (1) chain continuation of the task that
   just finished; (2) all required models already resident per the last `ModelState`; (3) same model
   set as the current one; (4) depth-first toward an output; (5) job priority, then FIFO. While a task
@@ -327,8 +329,13 @@ Runtime details (`crates/leaxer-engine`):
   job that needs no slot starts as soon as it is compiled, also while a worker job waits. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
 - **Caches.** Memory: LRU over node entries (`memory_cache_entries`, default 2048); a hit is used only
   while each resident value is held by the live worker or has a descriptor; evicted values are
-  released, and resident values no cache keeps (keyless nodes, `CacheMode::Off`) are released when the job
-  ends. Disk: only `cache: disk` nodes, under `<cache>/<2 hex>/<key>/` (`entry.json` + one safetensors
+  released. Resident values no cache keeps (keyless nodes, `CacheMode::Off`) are released when the body
+  instance that made them ends (every node it evaluated has finished): a `Map` element, a `Loop`
+  iteration, an `If` branch, a `Retry` attempt (a rejected one right after its `accept`). Values that
+  leave the instance through its outputs or came in through its parameters, the root instance's values
+  and those of an instance that failed are released when the job ends. A value a cache holds (stored or
+  hit in this job) is never released by the job, also when a keyless node passes it through. Each
+  release is logged (`release`, debug). Disk: only `cache: disk` nodes, under `<cache>/<2 hex>/<key>/` (`entry.json` + one safetensors
   file per tensor bundle, checked against its SHA-256 on read), least recently used entries evicted
   beyond `disk_cache_bytes`; a hit is imported into the worker that reads it.
 - **States.** The node that failed is `Failed`; nodes that could not run because of it are `Skipped`;

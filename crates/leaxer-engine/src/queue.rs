@@ -221,6 +221,7 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
         started: Instant::now(),
         background: Mutex::default(),
         unkept: Mutex::default(),
+        kept: Mutex::default(),
     });
     let Plan { nodes, regions, outputs: outs, .. } = plan;
     let root = Instance::root(job.clone(), BodyData::new(Body { nodes, regions, outputs: outs }));
