@@ -67,10 +67,10 @@ class Transfers:
         if msg.mode == "shm":
             repr_: Any = self._to_segment(tensors, views, total, meta)
         elif msg.mode == "chunked":
-            self._send_chunks(msg.req, tensors, views)
+            self._send_chunks(msg.req, tensors, views, total)
             repr_ = p.ValueReprChunked(stream=msg.req, bytes=total, tensors=views, meta=meta)
         else:
-            repr_ = self._to_file(msg.req, tensors, views, meta)
+            repr_ = self._to_file(msg.req, tensors, views, total, meta)
         log.debug("exported value %d as %s (%d bytes); segments: %s", msg.value, msg.mode, total, self._pool.stats())
         self._send(p.WorkerExported(req=msg.req, desc=p.ValueDesc(ty=ty, repr=repr_, meta=desc_meta)))
 
@@ -92,8 +92,8 @@ class Transfers:
                 dst.reshape(v.shape).copy_(tensors[v.name])
                 del dst
 
-    def _byte_pieces(self, tensors: dict[str, Any], views: list[p.TensorView]) -> Iterator[memoryview | bytes]:
-        """The bundle bytes in order, padding included, as pieces."""
+    def _byte_pieces(self, tensors: dict[str, Any], views: list[p.TensorView], total: int) -> Iterator[memoryview | bytes]:
+        """The bundle bytes in order, padding included (up to `total`), as pieces."""
         pos = 0
         for v in views:
             if v.offset > pos:
@@ -103,8 +103,10 @@ class Transfers:
             if size:
                 yield memoryview(t.view(self._torch.uint8).numpy())
             pos = v.offset + size
+        if total > pos:
+            yield bytes(total - pos)
 
-    def _send_chunks(self, stream: int, tensors: dict[str, Any], views: list[p.TensorView]) -> None:
+    def _send_chunks(self, stream: int, tensors: dict[str, Any], views: list[p.TensorView], total: int) -> None:
         pending = bytearray()
         seq = 0
 
@@ -114,7 +116,7 @@ class Transfers:
             seq += 1
             pending = bytearray()
 
-        for piece in self._byte_pieces(tensors, views):
+        for piece in self._byte_pieces(tensors, views, total):
             at = 0
             while at < len(piece):
                 take = min(layout.CHUNK_SIZE - len(pending), len(piece) - at)
@@ -124,13 +126,13 @@ class Transfers:
                     flush(False)
         flush(True)
 
-    def _to_file(self, req: int, tensors: dict[str, Any], views: list[p.TensorView], meta: dict[str, Any]) -> p.ValueReprFile:
+    def _to_file(self, req: int, tensors: dict[str, Any], views: list[p.TensorView], total: int, meta: dict[str, Any]) -> p.ValueReprFile:
         self._temp.mkdir(parents=True, exist_ok=True)
         path = self._temp / f"xfer-{os.getpid()}-{req}.bundle"
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         self._files = {f for f in self._files if f.exists()} | {path}
         with os.fdopen(fd, "wb") as f:
-            for piece in self._byte_pieces(tensors, views):
+            for piece in self._byte_pieces(tensors, views, total):
                 f.write(piece)
         return p.ValueReprFile(path=str(path), delete_after=True, tensors=views, meta=meta)
 

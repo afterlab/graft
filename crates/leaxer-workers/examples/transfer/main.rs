@@ -59,7 +59,11 @@ fn output_text(outputs: &std::collections::BTreeMap<leaxer_types::PortName, Valu
 
 /// Run TensorSource: the resident image id, the worker's SHA-256 of its bytes, its byte count.
 async fn produce(handle: &WorkerHandle, task: u64) -> anyhow::Result<(ValueId, String, u64)> {
-    let req = exec(task, "TensorSource", &[("seed", "Int", json!(7)), ("side", "Int", json!(SIDE))]);
+    produce_side(handle, task, SIDE).await
+}
+
+async fn produce_side(handle: &WorkerHandle, task: u64, side: i64) -> anyhow::Result<(ValueId, String, u64)> {
+    let req = exec(task, "TensorSource", &[("seed", "Int", json!(7)), ("side", "Int", json!(side))]);
     match run(handle, req).await? {
         TaskOutcome::Done { outputs, .. } => {
             let id = match outputs.iter().find(|(k, _)| k.as_str() == "image").map(|(_, v)| &v.repr) {
@@ -143,6 +147,17 @@ async fn roundtrip() -> anyhow::Result<()> {
     say(format!("export_auto chose {mode:?}; sha256 {}", verdict(&auto.bundle().expect("bundle").sha256(), &worker_sha)));
     let (new_id, mode) = handle.import_auto(&auto).await?;
     say(format!("import_auto chose {mode:?}; resident#{new_id}"));
+
+    say("--- an image whose bundle length is not a multiple of 64 bytes (the last tensor is padded to the layout)");
+    let (odd, odd_sha, odd_bytes) = produce_side(&handle, 40, 33).await?;
+    for (i, mode) in [TransferMode::Shm, TransferMode::Chunked, TransferMode::File].into_iter().enumerate() {
+        let value = handle.export(odd, mode).await?;
+        let bundle = value.bundle().expect("bundle");
+        let (_, total) = bundle.layout().map_err(anyhow::Error::msg)?;
+        let new_id = handle.import(&value, mode).await?;
+        let (sha, shape) = digest(&handle, 50 + i as u64, new_id).await?;
+        say(format!("{mode:?}: {odd_bytes} data bytes in a {total} byte bundle; export sha256 {} and import sha256 {} (shape {shape}) vs worker {}", verdict(&bundle.sha256(), &odd_sha), verdict(&sha, &odd_sha), short(&odd_sha)));
+    }
 
     say(format!("segments before shutdown: {:?}", leftovers()));
     pool.shutdown().await;
