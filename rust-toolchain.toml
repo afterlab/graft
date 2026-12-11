@@ -1,0 +1,5 @@
+# gpui-kit 0.13 requires Rust >= 1.100 (the GPUI it pins uses recently stabilised library APIs).
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

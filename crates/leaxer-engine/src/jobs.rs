@@ -1,0 +1,103 @@
+//! Job and output records shared by the UI, CLI, IPC and MCP.
+
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, path::PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(transparent)]
+pub struct JobId(pub String);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum JobStatus {
+    Queued,
+    Compiling,
+    Running,
+    Succeeded,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum NodeRunState {
+    Queued,
+    Cached,
+    Running { step: u32, total: u32, activity: String },
+    Done { ms: u64 },
+    Failed { message: String },
+    Skipped,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct JobSnapshot {
+    pub job: JobId,
+    pub status: JobStatus,
+    pub graph_title: String,
+    /// Node path → state.
+    pub nodes: BTreeMap<String, NodeRunState>,
+    pub current: Option<String>,
+    pub eta_ms: Option<u64>,
+    pub error: Option<ErrorSummary>,
+    pub outputs: Vec<OutputRecord>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ErrorSummary {
+    pub node: Option<String>,
+    /// `out_of_memory`, `worker_crashed`, `invalid_input`, …
+    pub kind: String,
+    pub message: String,
+    pub detail: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct OutputRecord {
+    pub job: JobId,
+    pub node: String,
+    pub port: String,
+    /// Batch index.
+    pub index: u32,
+    pub path: PathBuf,
+    pub mime: String,
+    pub bytes: u64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub duration_ms: Option<u64>,
+    pub kind: OutputKind,
+    /// Sidecar `<file>.leaxer-manifest.json`.
+    pub manifest: PathBuf,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputKind {
+    Saved,
+    /// Session temp; removed on exit.
+    Preview,
+}
+
+/// Events the runtime emits; the core facade wraps them into `EngineEvent`.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum RunEvent {
+    JobQueued { job: JobId },
+    JobStarted { job: JobId },
+    NodeState { job: JobId, node: String, state: NodeRunState },
+    NodeProgress { job: JobId, node: String, step: u32, total: u32, activity: String, message: Option<String> },
+    /// RGB8, ≤ 512 px side.
+    NodePreview { job: JobId, node: String, step: u32, width: u32, height: u32, #[serde(with = "serde_bytes_compat")] #[schemars(with = "Vec<u8>")] rgb: Vec<u8> },
+    JobFinished { job: JobId, status: JobStatus, outputs: Vec<OutputRecord>, error: Option<ErrorSummary> },
+    WorkerState { env: String, state: String },
+    Log { level: String, source: String, message: String },
+}
+
+/// Plain `Vec<u8>` serde, kept in one module so the wire encoding can change in one place.
+mod serde_bytes_compat {
+    pub fn serialize<S: serde::Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
+        serde::Serialize::serialize(v, s)
+    }
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        serde::Deserialize::deserialize(d)
+    }
+}

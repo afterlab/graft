@@ -1,0 +1,299 @@
+//! Metrics (design px), radii, type roles, elevation, motion, zoom and layout breakpoints.
+
+use crate::Rgba;
+use std::time::Duration;
+
+/// The interface text size; gpui-kit's Root sets the window rem from the theme font size, so this
+/// is also the rem. The node canvas zooms by setting rem = `REM_PX * zoom` inside its element.
+pub const REM_PX: f32 = 12.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Radius {
+    /// Controls, chips, popup frames.
+    Small,
+    /// Node cards.
+    Medium,
+    /// Dialogs.
+    Large,
+    XLarge,
+    /// Panels are square.
+    Panel,
+    Full,
+}
+
+pub fn radius(r: Radius) -> f32 {
+    match r {
+        Radius::Small => 3.0,
+        Radius::Medium => 6.0,
+        Radius::Large => 12.0,
+        Radius::XLarge => 16.0,
+        Radius::Panel => 0.0,
+        Radius::Full => 9999.0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Space {
+    Xxs,
+    Xs,
+    S,
+    M,
+    L,
+    Xl,
+    Xxl,
+    Gutter,
+    PanelHeader,
+    ChromePadding,
+    ChromeGap,
+    ChromeGroupGap,
+    ControlInset,
+    MenuItemY,
+    MenuItemX,
+}
+
+pub fn space(s: Space) -> f32 {
+    use Space::*;
+    match s {
+        Xxs => 2.0,
+        Xs => 4.0,
+        S => 8.0,
+        M => 12.0,
+        L => 16.0,
+        Xl => 24.0,
+        Xxl => 32.0,
+        Gutter => 6.0,
+        PanelHeader => 10.0,
+        ChromePadding => 3.0,
+        ChromeGap => 4.0,
+        ChromeGroupGap => 12.0,
+        ControlInset => 1.0,
+        MenuItemY => 6.0,
+        MenuItemX => 10.0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Size {
+    Control,
+    ControlRoomy,
+    ListRow,
+    PropertyRow,
+    TitleBar,
+    IconSmall,
+    Icon,
+    IconLarge,
+    ScrollBarTrack,
+    SliderTrack,
+    SliderHandle,
+    ProgressTrack,
+    TooltipMaxWidth,
+    MenuMinWidth,
+    PanelMinWidth,
+    PropertiesLabelWidth,
+    ValueCellMin,
+    NodeGrid,
+    NodeCardWidth,
+    NodeMinWidth,
+    NodeTitleBand,
+    NodeRow,
+    NodePromptMinHeight,
+    NodeSocketDot,
+    NodeSocketDotHover,
+    NodeSocketHit,
+    NodeRerouteDot,
+    NodeLinkHit,
+    NodeColumnGap,
+    NodeRowGap,
+    NodePreviewMax,
+    ImageThumbnail,
+    SelectionEdge,
+    Hairline,
+    WireWidth,
+    WireWidthEmphasis,
+    FocusRing,
+    DragThreshold,
+    SnapRadius,
+    MinimapWidth,
+    MinimapHeight,
+}
+
+pub fn size(s: Size) -> f32 {
+    use Size::*;
+    match s {
+        Control => 26.0,
+        ControlRoomy => 32.0,
+        ListRow => 32.0,
+        PropertyRow => 28.0,
+        TitleBar => 34.0,
+        IconSmall => 12.0,
+        Icon => 16.0,
+        IconLarge => 20.0,
+        ScrollBarTrack => 12.0,
+        SliderTrack => 4.0,
+        SliderHandle => 12.0,
+        ProgressTrack => 6.0,
+        TooltipMaxWidth => 320.0,
+        MenuMinWidth => 200.0,
+        PanelMinWidth => 300.0,
+        PropertiesLabelWidth => 96.0,
+        ValueCellMin => 72.0,
+        NodeGrid => 16.0,
+        NodeCardWidth => 240.0,
+        NodeMinWidth => 160.0,
+        NodeTitleBand => 32.0,
+        NodeRow => 28.0,
+        NodePromptMinHeight => 72.0,
+        NodeSocketDot => 8.0,
+        NodeSocketDotHover => 12.0,
+        NodeSocketHit => 12.0,
+        NodeRerouteDot => 10.0,
+        NodeLinkHit => 12.0,
+        NodeColumnGap => 80.0,
+        NodeRowGap => 24.0,
+        NodePreviewMax => 320.0,
+        ImageThumbnail => 72.0,
+        SelectionEdge => 2.0,
+        Hairline => 1.0,
+        WireWidth => 1.0,
+        WireWidthEmphasis => 2.0,
+        FocusRing => 1.5,
+        DragThreshold => 4.0,
+        SnapRadius => 24.0,
+        MinimapWidth => 200.0,
+        MinimapHeight => 140.0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TypeRole {
+    /// Inter 12/500.
+    Ui,
+    /// Inter 10.5/500.
+    UiSmall,
+    /// Inter 10.5/600.
+    UiSmallStrong,
+    /// Geist Mono 11.5/500: every number, seed, hash and duration.
+    Value,
+    /// Inter 13/600.
+    Title,
+}
+
+pub const FONT_UI: &str = "Inter";
+pub const FONT_MONO: &str = "Geist Mono";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Font {
+    pub family: &'static str,
+    pub size: f32,
+    pub weight: u16,
+    pub line_height: f32,
+}
+
+pub fn font(role: TypeRole) -> Font {
+    let (family, size, weight) = match role {
+        TypeRole::Ui => (FONT_UI, 12.0, 500),
+        TypeRole::UiSmall => (FONT_UI, 10.5, 500),
+        TypeRole::UiSmallStrong => (FONT_UI, 10.5, 600),
+        TypeRole::Value => (FONT_MONO, 11.5, 500),
+        TypeRole::Title => (FONT_UI, 13.0, 600),
+    };
+    Font { family, size, weight, line_height: (size * 1.4).round() }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Elevation {
+    Flat,
+    Popup,
+    Dialog,
+    Drag,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub offset_y: f32,
+    pub blur: f32,
+    pub color: Rgba,
+}
+
+pub fn shadow(e: Elevation) -> Option<Shadow> {
+    let black = Rgba::hex(0x000000);
+    match e {
+        Elevation::Flat => None,
+        Elevation::Popup => Some(Shadow { offset_y: 0.0, blur: 8.0, color: black.with_alpha(0.45) }),
+        Elevation::Dialog => Some(Shadow { offset_y: 12.0, blur: 40.0, color: black.with_alpha(0.60) }),
+        Elevation::Drag => Some(Shadow { offset_y: 18.0, blur: 48.0, color: black.with_alpha(0.55) }),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Motion {
+    /// Hover, toggles: 80 ms ease-out.
+    Fast,
+    /// Menus, popups, palette: 140 ms ease-out with a 4 px rise.
+    Pop,
+    /// Indeterminate progress: 1600 ms in-out.
+    Sweep,
+    /// Agent edits and "what changed" fades: 2000 ms ease-out.
+    Highlight,
+    /// Every direct manipulation (pan, zoom, drags, wipes, sliders): never eased.
+    None,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Easing {
+    EaseOut,
+    EaseInOut,
+}
+
+pub const POP_RISE: f32 = 4.0;
+
+/// `None` for direct manipulation or when reduced motion is requested (`LEAXER_REDUCED_MOTION`).
+pub fn motion(m: Motion, reduced: bool) -> Option<(Duration, Easing)> {
+    if reduced {
+        return None;
+    }
+    match m {
+        Motion::Fast => Some((Duration::from_millis(80), Easing::EaseOut)),
+        Motion::Pop => Some((Duration::from_millis(140), Easing::EaseOut)),
+        Motion::Sweep => Some((Duration::from_millis(1600), Easing::EaseInOut)),
+        Motion::Highlight => Some((Duration::from_millis(2000), Easing::EaseOut)),
+        Motion::None => None,
+    }
+}
+
+/// Node canvas zoom range and level-of-detail bands.
+pub mod zoom {
+    pub const MIN: f32 = 0.1;
+    pub const MAX: f32 = 2.0;
+    /// At or above: real widgets inside nodes.
+    pub const LOD_FULL: f32 = 0.6;
+    /// At or above: painted labels and values, no widget entities.
+    pub const LOD_COMPACT: f32 = 0.3;
+    /// Below `LOD_COMPACT`: silhouettes (header bar + body) and straight wires.
+    pub const WHEEL_STEP: f32 = 1.1;
+}
+
+/// Window-width breakpoints (logical px).
+pub mod breakpoints {
+    /// At or above: every dock open.
+    pub const WIDE: f32 = 1600.0;
+    /// At or above: the right dock holds Inspector and Outputs as tabs; below: side docks collapse
+    /// to toggles and the right dock becomes an overlay sheet.
+    pub const MEDIUM: f32 = 1100.0;
+}
+
+/// Main window geometry (logical px).
+pub mod window {
+    pub const DEFAULT_WIDTH: f32 = 1600.0;
+    pub const DEFAULT_HEIGHT: f32 = 1000.0;
+    pub const MIN_WIDTH: f32 = 900.0;
+    pub const MIN_HEIGHT: f32 = 600.0;
+}
+
+/// Throttles that are timing tokens.
+pub mod timing {
+    use std::time::Duration;
+    pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
+    pub const TOAST: Duration = Duration::from_millis(4000);
+    pub const RECOVERY_DEBOUNCE: Duration = Duration::from_millis(3000);
+}

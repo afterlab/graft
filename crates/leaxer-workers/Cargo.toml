@@ -1,0 +1,21 @@
+[package]
+name = "leaxer-workers"
+description = "uv environments, worker supervisor, shared memory and transfer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+leaxer-types.workspace = true
+leaxer-protocol.workspace = true
+tokio.workspace = true
+memmap2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

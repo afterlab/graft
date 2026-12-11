@@ -1,0 +1,98 @@
+//! Value descriptors. Tensors and loaded models stay in the worker that made them; the host holds
+//! handles. Bytes move only for previews, outputs, the disk cache or a cross-environment edge.
+
+use leaxer_types::{ArchId, OpaqueKind, Type};
+use serde::{Deserialize, Serialize};
+
+pub type ValueId = u64;
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ValueDesc {
+    pub ty: Type,
+    pub repr: ValueRepr,
+    #[serde(default)]
+    pub meta: ValueMeta,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "repr", rename_all = "snake_case")]
+pub enum ValueRepr {
+    /// Int/Float/String/Bool/resolved Seed/ModelRef(+host path)/FileRef/small lists, as JSON.
+    Inline { value: serde_json::Value },
+    /// Lives in a worker. With a descriptor (models, clips, VAEs, upscalers) any worker of the same
+    /// environment can rebuild it, so it survives restarts and moves between workers without bytes.
+    Resident { id: ValueId, worker: String, #[serde(default)] descriptor: Option<Descriptor> },
+    Shm(ShmRef),
+    Chunked { stream: u64, bytes: u64 },
+    File { path: String, delete_after: bool },
+    /// ≤ 1 MiB.
+    Bytes {
+        #[serde(with = "serde_bytes")]
+        #[schemars(with = "Vec<u8>")]
+        data: Vec<u8>,
+    },
+    /// `List<T>` of descriptors.
+    List { items: Vec<ValueDesc> },
+}
+
+/// A tensor bundle in a shared-memory segment. The creator keeps the segment alive until the
+/// reader answers `TransferDone`.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ShmRef {
+    pub segment: String,
+    pub len: u64,
+    pub tensors: Vec<TensorView>,
+    /// Non-tensor metadata of the bundle (opaque values).
+    #[serde(default)]
+    pub meta: serde_json::Value,
+}
+
+/// Contiguous, 64-byte aligned, little-endian.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TensorView {
+    pub name: String,
+    /// safetensors dtype names: `F32`, `F16`, `BF16`, `U8`, `F8_E4M3`, …
+    pub dtype: String,
+    pub shape: Vec<u64>,
+    pub offset: u64,
+}
+
+/// How to rematerialise a model: loader entry + file hashes + options + patch stack.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(transparent)]
+pub struct Descriptor(pub serde_json::Value);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferMode {
+    Inline,
+    Chunked,
+    Shm,
+    File,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "meta", rename_all = "snake_case")]
+pub enum ValueMeta {
+    #[default]
+    None,
+    Image { batch: u32, height: u32, width: u32, channels: u32 },
+    Mask { batch: u32, height: u32, width: u32 },
+    Latent { arch: ArchId, batch: u32, channels: u32, height: u32, width: u32, noise_mask: bool },
+    Conditioning { arch: ArchId, entries: u32, tokens: u32 },
+    Model {
+        arch: ArchId,
+        name: String,
+        #[serde(default)]
+        sha256: Option<String>,
+        patches: u32,
+        #[serde(default)]
+        prediction: Option<String>,
+    },
+    /// `can_encode = false` for decoder-only VAEs.
+    Vae { arch: ArchId, can_encode: bool },
+    Audio { sample_rate: u32, channels: u32, samples: u64 },
+    Video { fps: f32, frames: u64, width: u32, height: u32, audio: bool },
+    Opaque { kind: OpaqueKind, summary: String },
+    Other { value: serde_json::Value },
+}

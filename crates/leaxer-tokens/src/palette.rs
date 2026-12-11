@@ -1,0 +1,190 @@
+//! Colours: roles, surface ladder, state recipes, socket palette.
+
+use crate::Rgba;
+use leaxer_types::Type;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ColorRole {
+    Background,
+    Canvas,
+    SurfaceSunken,
+    Surface,
+    SurfaceRaised,
+    Field,
+    Foreground,
+    OnAccent,
+    Muted,
+    Faint,
+    Border,
+    BorderHover,
+    BorderActive,
+    Accent,
+    AccentHover,
+    AccentPressed,
+    Ok,
+    Warn,
+    Error,
+    ViewerCheckerLight,
+    ViewerCheckerDark,
+    CanvasBlack,
+    CanvasGrey,
+    CanvasWhite,
+    /// Frame colours and queue tags, 1..=8.
+    Label(u8),
+}
+
+pub fn color(role: ColorRole) -> Rgba {
+    use ColorRole::*;
+    Rgba::hex(match role {
+        Background => 0x111111,
+        Canvas => 0x131313,
+        SurfaceSunken => 0x0b0b0b,
+        Surface => 0x181818,
+        SurfaceRaised => 0x222222,
+        Field => 0x2b2b2b,
+        Foreground | OnAccent | CanvasWhite => 0xffffff,
+        Muted => 0x999999,
+        Faint => 0x666666,
+        Border => 0x2e2e2e,
+        BorderHover => 0x4a4a4a,
+        BorderActive => 0x626262,
+        Accent => 0x0a78c8,
+        AccentHover => 0x3f96d5,
+        AccentPressed => 0x0863a6,
+        Ok => 0x3fbf6b,
+        Warn => 0xe6a23c,
+        Error => 0xe0554e,
+        ViewerCheckerLight => 0x3a3a3a,
+        ViewerCheckerDark => 0x2a2a2a,
+        CanvasBlack => 0x000000,
+        CanvasGrey => 0x808080,
+        Label(n) => LABELS[(n.clamp(1, 8) - 1) as usize],
+    })
+}
+
+const LABELS: [u32; 8] = [0xd97c7c, 0xd9a66c, 0xc9c76b, 0x83bd84, 0x68baba, 0x799ed2, 0xaa8acc, 0xce89b4];
+
+/// Darkest first. Hover = one step up, pressed = one step down.
+pub const SURFACE_LADDER: [ColorRole; 4] =
+    [ColorRole::Background, ColorRole::Surface, ColorRole::SurfaceRaised, ColorRole::Field];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum State {
+    Normal,
+    Hover,
+    Pressed,
+    Selected,
+    Disabled,
+    Focused,
+}
+
+/// State recipe on the surface ladder.
+pub fn surface(level: usize, state: State) -> Rgba {
+    let top = SURFACE_LADDER.len() - 1;
+    let level = level.min(top);
+    let role = match state {
+        State::Hover => SURFACE_LADDER[(level + 1).min(top)],
+        State::Pressed => SURFACE_LADDER[level.saturating_sub(1)],
+        _ => SURFACE_LADDER[level],
+    };
+    let c = color(role);
+    if state == State::Disabled { c.with_alpha(DISABLED_OPACITY) } else { c }
+}
+
+/// Accent wash over a surface for selected rows and node headers.
+pub fn selection_wash() -> Rgba {
+    color(ColorRole::Accent).with_alpha(SELECTION_WASH_OPACITY)
+}
+
+pub fn disabled_ink(resting: Rgba) -> Rgba {
+    resting.with_alpha(resting.a * DISABLED_OPACITY)
+}
+
+pub const DISABLED_OPACITY: f32 = 0.40;
+pub const SELECTION_WASH_OPACITY: f32 = 0.24;
+pub const MARQUEE_FILL_OPACITY: f32 = 0.15;
+pub const GHOST_OPACITY: f32 = 0.60;
+pub const DIM_OPACITY: f32 = 0.60;
+pub const UNCONNECTED_OPTIONAL_OPACITY: f32 = 0.40;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SocketRole {
+    Model,
+    Clip,
+    Vae,
+    Conditioning,
+    Latent,
+    Image,
+    Mask,
+    Int,
+    Seed,
+    Float,
+    String,
+    Bool,
+    Opaque,
+    File,
+    ModelFile,
+    Audio,
+    Video,
+}
+
+/// Colour is never the only carrier: shape and tooltip carry the type too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SocketShape {
+    Circle,
+    /// Seeds.
+    NotchedCircle,
+    /// Opaque and file values.
+    Square,
+    /// `List<T>`: hollow ring with an inner dot, in T's colour.
+    Ring,
+}
+
+/// Hues follow the associations node-graph users already know (model violet, CLIP gold, VAE rose,
+/// conditioning orange, latent magenta, image blue, mask green).
+pub fn socket(role: SocketRole) -> Rgba {
+    use SocketRole::*;
+    Rgba::hex(match role {
+        Model => 0xc87af0,
+        Clip => 0xf0c93c,
+        Vae => 0xe0567b,
+        Conditioning => 0xf2713c,
+        Latent => 0xe05ad2,
+        Image => 0x5a7cf0,
+        Mask => 0x4cd964,
+        Int | Seed => 0x4ac8d4,
+        Float => 0x8fd44a,
+        String => 0xb4e3ab,
+        Bool => 0xc7dc3c,
+        Opaque => 0x8fc0e3,
+        File => 0xc9c9c9,
+        ModelFile => 0xf5e3a1,
+        Audio => 0x7c5cff,
+        Video => 0x2fc8a0,
+    })
+}
+
+pub fn socket_for(ty: &Type) -> (SocketRole, SocketShape) {
+    use SocketRole as S;
+    use SocketShape::*;
+    match ty {
+        Type::List(inner) => (socket_for(inner).0, Ring),
+        Type::Model(_) => (S::Model, Circle),
+        Type::Clip(_) => (S::Clip, Circle),
+        Type::Vae(_) => (S::Vae, Circle),
+        Type::Conditioning(_) => (S::Conditioning, Circle),
+        Type::Latent(_) => (S::Latent, Circle),
+        Type::Image => (S::Image, Circle),
+        Type::Mask => (S::Mask, Circle),
+        Type::Int => (S::Int, Circle),
+        Type::Seed => (S::Seed, NotchedCircle),
+        Type::Float => (S::Float, Circle),
+        Type::String => (S::String, Circle),
+        Type::Bool => (S::Bool, Circle),
+        Type::Opaque(_) => (S::Opaque, Square),
+        Type::File(_) => (S::File, Square),
+        Type::ModelFile(_) => (S::ModelFile, Circle),
+        Type::Audio => (S::Audio, Circle),
+        Type::Video => (S::Video, Circle),
+    }
+}

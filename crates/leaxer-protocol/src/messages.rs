@@ -1,0 +1,350 @@
+//! Messages. Unknown fields are ignored; an unknown message type is answered with `ReqError` or
+//! logged, never fatal.
+
+use crate::values::*;
+use leaxer_types::{PortName, WorkerKind};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub type TaskId = u64;
+pub type ReqId = u64;
+pub type StreamId = u64;
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum HostMsg {
+    Init(Init),
+    Execute(Execute),
+    Cancel { task: TaskId, reason: CancelReason },
+    /// Drop worker-resident values.
+    Release { values: Vec<ValueId> },
+    /// Materialise a value for the host (previews, outputs, disk cache, cross-environment edges).
+    Export { req: ReqId, value: ValueId, mode: TransferMode },
+    /// A host-provided value (shm / chunks / file).
+    Import { req: ReqId, value: ValueId, desc: ValueDesc },
+    Chunk(Chunk),
+    /// The host finished reading a worker-created shm segment; the worker may unlink it.
+    TransferDone { segment: String },
+    ModelCmd { req: ReqId, cmd: ModelCmd },
+    Query { req: ReqId, what: QueryKind },
+    Ping { nonce: u64 },
+    Shutdown { grace_ms: u32 },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum WorkerMsg {
+    /// First frame, unprompted.
+    Hello(Hello),
+    Ready(Ready),
+    InitFailed { error: ErrorInfo },
+    Started { task: TaskId },
+    Progress(Progress),
+    Preview(Preview),
+    Log(LogLine),
+    Result { task: TaskId, outputs: BTreeMap<PortName, ValueDesc>, stats: TaskStats },
+    Failed { task: TaskId, error: ErrorInfo },
+    Cancelled { task: TaskId },
+    Exported { req: ReqId, desc: ValueDesc },
+    Imported { req: ReqId, value: ValueId },
+    Chunk(Chunk),
+    /// The worker finished reading a host-created shm segment.
+    TransferDone { segment: String },
+    /// After every task and whenever residency changes.
+    ModelState(ModelState),
+    ReqError { req: ReqId, error: ErrorInfo },
+    /// Answered by the reader thread even while the executor is busy.
+    Pong { nonce: u64, busy: Option<TaskId> },
+    Bye,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Hello {
+    pub protocol: String,
+    pub version: (u16, u16),
+    pub worker_kind: WorkerKind,
+    pub sdk_version: String,
+    pub pid: u32,
+    pub runtime: RuntimeInfo,
+    pub devices: Vec<DeviceInfo>,
+    /// What this worker can do; the host picks the transfer mode per edge.
+    pub transfer: Vec<TransferMode>,
+    pub max_frame: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RuntimeInfo {
+    pub python: Option<String>,
+    pub torch: Option<String>,
+    pub cuda: Option<String>,
+    pub platform: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DeviceInfo {
+    pub index: u32,
+    /// `cuda` | `rocm` | `mps` | `cpu`.
+    pub kind: String,
+    pub name: String,
+    pub total_bytes: u64,
+    #[serde(default)]
+    pub capability: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Init {
+    pub worker_id: String,
+    pub env_id: String,
+    pub plugins: Vec<PluginLoad>,
+    pub settings: WorkerSettings,
+    pub dirs: WorkerDirs,
+    /// Host prefix ↔ worker prefix (WSL2: `C:\` ↔ `/mnt/c`); empty natively.
+    #[serde(default)]
+    pub path_map: Vec<(String, String)>,
+    /// Segment name prefix, unique per app instance.
+    pub shm_prefix: String,
+    pub log_level: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginLoad {
+    pub name: String,
+    pub version: String,
+    pub root: String,
+    /// The worker refuses a plugin whose re-derived declarations hash differently.
+    pub manifest_hash: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct WorkerSettings {
+    pub device_index: u32,
+    #[serde(default)]
+    pub vram_budget_bytes: Option<u64>,
+    #[serde(default)]
+    pub ram_budget_bytes: Option<u64>,
+    /// `auto` | `gpu` | `model_offload` | `sequential_offload`.
+    pub memory_mode: String,
+    /// `sdpa` (default).
+    pub attention: String,
+    pub deterministic: bool,
+    /// `latent_rgb` (cheap linear map) | `none`.
+    pub preview_method: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct WorkerDirs {
+    pub temp: String,
+    pub cache: String,
+    pub outputs: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Ready {
+    /// Full node type ids this worker serves.
+    pub nodes: Vec<String>,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Execute {
+    pub task: TaskId,
+    pub job: String,
+    pub node_path: String,
+    /// Full node type id.
+    pub node_type: String,
+    /// Implementation entry from the manifest: `leaxer_core.sampling.nodes:sampler`.
+    pub entry: String,
+    pub inputs: BTreeMap<PortName, ValueDesc>,
+    /// Outputs consumed downstream (others may be skipped).
+    pub want: Vec<PortName>,
+    #[serde(default)]
+    pub cache_key: Option<String>,
+    pub preview: PreviewSpec,
+    #[serde(default)]
+    pub hints: ExecHints,
+    /// Output nodes: manifest and graph JSON to embed, output dir, filename prefix.
+    #[serde(default)]
+    pub sink: Option<SinkCtx>,
+    /// Side-effect nodes only.
+    #[serde(default)]
+    pub effect: Option<EffectCtx>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PreviewSpec {
+    pub enabled: bool,
+    pub max_side: u32,
+    pub min_interval_ms: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ExecHints {
+    #[serde(default)]
+    pub memory_mode: Option<String>,
+    #[serde(default)]
+    pub device_index: Option<u32>,
+    #[serde(default)]
+    pub dtype: Option<String>,
+    /// Set by the host's one automatic retry after `OutOfMemory` in auto mode.
+    #[serde(default)]
+    pub oom_retry: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SinkCtx {
+    pub manifest_json: String,
+    pub graph_json: String,
+    pub output_dir: String,
+    pub filename_prefix: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct EffectCtx {
+    pub idempotency_key: String,
+    pub approved: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CancelReason {
+    User,
+    JobFailed,
+    Shutdown,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Progress {
+    pub task: TaskId,
+    pub step: u32,
+    pub total: u32,
+    /// `load` | `encode` | `sample` | `decode` | `upscale` | `detect` | `hash` | `other`.
+    pub activity: String,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// Cheap latent→RGB preview, RGB8, ≤ `max_side`, at most every `min_interval_ms`.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Preview {
+    pub task: TaskId,
+    pub step: u32,
+    pub width: u32,
+    pub height: u32,
+    #[serde(with = "serde_bytes")]
+    #[schemars(with = "Vec<u8>")]
+    pub rgb: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct LogLine {
+    pub level: String,
+    pub message: String,
+    #[serde(default)]
+    pub task: Option<TaskId>,
+    #[serde(default)]
+    pub logger: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TaskStats {
+    pub ms: u64,
+    #[serde(default)]
+    pub peak_vram_bytes: Option<u64>,
+    #[serde(default)]
+    pub memory_mode: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ErrorInfo {
+    pub kind: ErrorKind,
+    /// One sentence for the node badge / MCP.
+    pub message: String,
+    /// Traceback or last stderr lines.
+    #[serde(default)]
+    pub detail: Option<String>,
+    #[serde(default)]
+    pub hint: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorKind {
+    InvalidInput,
+    OutOfMemory,
+    Cancelled,
+    Dependency,
+    ModelLoad,
+    Unsupported,
+    WorkerCrashed,
+    Protocol,
+    Internal,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum ModelCmd {
+    Unload { key: String },
+    UnloadAll,
+    Offload { key: String, tier: Tier },
+    /// Offload LRU unpinned models until free ≥ target.
+    TrimVram { target_free: u64 },
+    /// Warm the next model set into CPU RAM while the GPU is busy.
+    Prefetch { descriptor: Descriptor, tier: Tier },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Tier {
+    Gpu,
+    Cpu,
+    Mmap,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum QueryKind {
+    ModelState,
+    Memory,
+    Values,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ModelState {
+    pub entries: Vec<ModelEntryState>,
+    #[serde(default)]
+    pub vram: Option<MemInfo>,
+    pub ram: MemInfo,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ModelEntryState {
+    pub key: String,
+    pub label: String,
+    #[serde(default)]
+    pub arch: Option<String>,
+    pub bytes: u64,
+    pub tier: Tier,
+    pub pinned: bool,
+    pub last_used_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct MemInfo {
+    pub total: u64,
+    pub free: u64,
+    #[serde(default)]
+    pub reserved: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Chunk {
+    pub stream: StreamId,
+    pub seq: u32,
+    pub last: bool,
+    #[serde(with = "serde_bytes")]
+    #[schemars(with = "Vec<u8>")]
+    pub data: Vec<u8>,
+}

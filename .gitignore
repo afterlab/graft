@@ -3,3 +3,25 @@
 *.pyc
 .venv/
 /.leaxer-dev/
+
+# Model weights never enter the repo (configs and tokenizers are vendored as JSON/text).
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.bin
+*.onnx
+
+# Stray run output and scratch outside .leaxer-dev/ (evidence lives outside the repo).
+/outputs/
+/scratch/
+/evidence/
+*.log
+*.png
+*.jpg
+*.jpeg
+*.webp
+!/assets/**/*.png
+!/docs/**/*.png
+*.leaxer-manifest.json

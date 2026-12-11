@@ -1,0 +1,13 @@
+[package]
+name = "leaxer-tokens"
+description = "Design tokens: the single source of colours, metrics, type, motion and the socket palette."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+leaxer-types.workspace = true

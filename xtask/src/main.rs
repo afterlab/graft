@@ -1,0 +1,68 @@
+//! `cargo xtask schema [all|core|workers]`: write the committed schemas under `protocol/`. Each lane
+//! regenerates the schemas of its own types in the commit that changes them (core: plugin manifest,
+//! graph, edit transaction; workers: worker protocol); X1 runs `schema all` and commits any drift.
+//! `cargo xtask check-tokens`: raw design literals check (`tokens.rs`, owned by the app lane).
+//! `cargo xtask check-manifest <file>`: parse a generated plugin manifest with the Rust types.
+//! `cargo xtask check-graph <file>`: parse a graph document with the Rust types.
+
+mod tokens;
+
+use std::{fs, path::{Path, PathBuf}};
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("workspace root").to_path_buf()
+}
+
+fn write_schema(name: &str, schema: schemars::Schema) -> anyhow::Result<()> {
+    let path = root().join("protocol").join(name);
+    fs::create_dir_all(path.parent().expect("protocol dir"))?;
+    fs::write(&path, serde_json::to_string_pretty(&schema)? + "\n")?;
+    println!("wrote {}", path.strip_prefix(root())?.display());
+    Ok(())
+}
+
+fn schema(which: &str) -> anyhow::Result<()> {
+    let (core, workers) = match which {
+        "all" => (true, true),
+        "core" => (true, false),
+        "workers" => (false, true),
+        _ => anyhow::bail!("schema set must be all, core or workers"),
+    };
+    if workers {
+        write_schema("worker.schema.json", leaxer_protocol::worker_schema())?;
+    }
+    if core {
+        write_schema("plugin-manifest.schema.json", schemars::schema_for!(leaxer_types::PluginManifest))?;
+        write_schema("graph.schema.json", schemars::schema_for!(leaxer_graph::GraphDoc))?;
+        write_schema("edit-transaction.schema.json", schemars::schema_for!(leaxer_graph::Transaction))?;
+    }
+    Ok(())
+}
+
+/// Parse a generated `leaxer-plugin.json` with the Rust types (SDK ↔ host agreement).
+fn check_manifest(path: &str) -> anyhow::Result<()> {
+    let m: leaxer_types::PluginManifest = serde_json::from_str(&fs::read_to_string(path)?)?;
+    println!("{} {}: {} node(s), manifest_hash {}", m.name, m.version, m.nodes.len(), m.manifest_hash);
+    Ok(())
+}
+
+/// Parse a graph document with the Rust types and print a summary (format agreement only; typing
+/// and validation belong to `leaxer validate`).
+fn check_graph(path: &str) -> anyhow::Result<()> {
+    let g = leaxer_graph::GraphDoc::from_json(&fs::read_to_string(path)?)?;
+    let links = g.nodes.values().flat_map(|n| n.inputs.values()).filter(|i| matches!(i, leaxer_graph::Input::Link { .. })).count();
+    println!("{}: {} nodes, {} links, {} interface inputs", g.meta.title, g.nodes.len(), links, g.interface.inputs.len());
+    Ok(())
+}
+
+fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["schema"] => schema("all"),
+        ["schema", which] => schema(which),
+        ["check-tokens"] => tokens::check(&root()),
+        ["check-manifest", path] => check_manifest(path),
+        ["check-graph", path] => check_graph(path),
+        _ => anyhow::bail!("usage: cargo xtask <schema [all|core|workers] | check-tokens | check-manifest <file> | check-graph <file>>"),
+    }
+}

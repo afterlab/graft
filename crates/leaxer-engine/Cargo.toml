@@ -1,0 +1,29 @@
+[package]
+name = "leaxer-engine"
+description = "Job queue, scheduler, executor, caches, outputs and manifests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+leaxer-types.workspace = true
+serde_bytes.workspace = true
+leaxer-graph.workspace = true
+leaxer-compile.workspace = true
+leaxer-std.workspace = true
+leaxer-registry.workspace = true
+leaxer-protocol.workspace = true
+leaxer-workers.workspace = true
+tokio.workspace = true
+blake3.workspace = true
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
+schemars.workspace = true
+tracing.workspace = true

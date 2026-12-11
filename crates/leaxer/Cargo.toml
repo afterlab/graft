@@ -1,0 +1,28 @@
+[package]
+name = "leaxer"
+description = "The Leaxer binary: GUI by default, `run`, `mcp` and tool subcommands."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+leaxer-types.workspace = true
+leaxer-graph.workspace = true
+leaxer-core.workspace = true
+leaxer-ui.workspace = true
+leaxer-ipc.workspace = true
+leaxer-mcp.workspace = true
+clap.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[[bin]]
+name = "leaxer"
+path = "src/main.rs"
