@@ -207,7 +207,9 @@ Map elements: `blake3(region key ‖ element index ‖ element key)` (`leaxer_co
 node's key is `blake3(tag ‖ "region" ‖ type ‖ impl hash ‖ canonical(settings) ‖ body digests ‖ inputs)`,
 a body digest covering its node hashes and outputs (implicit maps use the type `leaxer.flow/implicit-map`
 and no impl hash). Side-effect nodes, `cache: none` and every node reading from them have no key (their
-hash is still computed, so region digests cover them). The idempotency key is
+hash is still computed, so region digests cover them). A region node (flow node or lifted implicit map)
+has no key when its body, or a region nested in it, holds a side-effect node, or when an output it hands
+back has no key: a cache hit on the region would skip the effect or replay a non-deterministic value. The idempotency key is
 `blake3(graph id ‖ node path ‖ node hash)`; the hash covers the input keys. Keys never include layout, titles or node ids (moving or renaming keeps the cache warm).
 Editing a node's Python code, bumping a dependency, replacing a model file (new hash) or a random seed
 all change keys. Disk-cached tensors are stored bit-exact (safetensors in the original dtype), so a

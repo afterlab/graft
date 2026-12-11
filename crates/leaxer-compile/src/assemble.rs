@@ -18,9 +18,22 @@ use std::{
 };
 
 /// A built body with the hash of every node (keys are `None` for uncacheable nodes, hashes never are).
+#[derive(Default)]
 pub(crate) struct Built {
     pub body: Body,
     pub hashes: Vec<CacheKey>,
+    /// Whether each node has a key.
+    pub cacheable: Vec<bool>,
+    /// A side-effect node runs in this body (or in a region nested in it).
+    pub effects: bool,
+}
+
+impl Built {
+    /// Whether a region over this body may have a key: no side effect runs inside and every output it
+    /// hands back has a key (a cache hit must neither skip an effect nor replay a `cache: none` value).
+    fn keyable(&self) -> bool {
+        !self.effects && self.body.outputs.iter().all(|o| self.cacheable[o.node])
+    }
 }
 
 /// Values a group body reads from outside: parameter name, the outer value, mapped element-wise.
@@ -33,7 +46,6 @@ struct Level<'b, 'a> {
     flat: &'b Flat,
     t: &'b Typed,
     built: Built,
-    cacheable: Vec<bool>,
     /// Where each flat output lives in this body.
     loc: BTreeMap<(Idx, PortName), (PlanNodeIdx, PortName)>,
     ext: Option<Ext>,
@@ -105,14 +117,14 @@ fn units(flat: &Flat, t: &Typed, g: &Groups) -> Vec<Unit> {
 
 impl<'b, 'a> Level<'b, 'a> {
     fn new(cx: &'b Ctx<'a>, flat: &'b Flat, t: &'b Typed, ext: Option<Ext>) -> Self {
-        Self { cx, flat, t, built: Built { body: Body::default(), hashes: Vec::new() }, cacheable: Vec::new(), loc: BTreeMap::new(), ext }
+        Self { cx, flat, t, built: Built::default(), loc: BTreeMap::new(), ext }
     }
 
     fn push(&mut self, node: PlanNode, hash: CacheKey, cacheable: bool, outs: impl IntoIterator<Item = ((Idx, PortName), PortName)>) -> PlanNodeIdx {
         let idx = self.built.body.nodes.len();
         self.built.body.nodes.push(node);
         self.built.hashes.push(hash);
-        self.cacheable.push(cacheable);
+        self.built.cacheable.push(cacheable);
         for (from, port) in outs {
             self.loc.insert(from, (idx, port));
         }
@@ -124,7 +136,7 @@ impl<'b, 'a> Level<'b, 'a> {
         if let FIn::Link(j, p) = v
             && let Some((n, port)) = self.loc.get(&(*j, p.clone()))
         {
-            return (PlanInput::Link { node: *n, port: port.clone() }, KeyIn::Link(self.built.hashes[*n], port.clone()), self.cacheable[*n]);
+            return (PlanInput::Link { node: *n, port: port.clone() }, KeyIn::Link(self.built.hashes[*n], port.clone()), self.built.cacheable[*n]);
         }
         if let Some(ext) = &mut self.ext {
             let name = match ext.params.iter().find(|(_, f, m)| f == v && *m == mapped) {
@@ -232,6 +244,7 @@ impl<'b, 'a> Level<'b, 'a> {
             ExecTarget::Rust { entry: String::new() }
         });
         let effect = n.spec.effect.as_ref().map(|_| idempotency(&self.cx.doc.id, &n.path, &hash));
+        self.built.effects |= effect.is_some();
         let output_types = self.out_types(i);
         let outs: Vec<_> = output_types.keys().map(|p| ((i, p.clone()), p.clone())).collect();
         let node = PlanNode {
@@ -271,9 +284,11 @@ impl<'b, 'a> Level<'b, 'a> {
             }
         }
         let params = inner.ext.take().map(|e| e.params).unwrap_or_default();
-        let Built { mut body, hashes } = inner.built;
-        body.outputs = outputs;
-        let (mut bindings, mut keys, mut over, mut ok) = (BTreeMap::new(), BTreeMap::new(), Vec::new(), true);
+        inner.built.body.outputs = outputs;
+        let safe = inner.built.keyable();
+        self.built.effects |= inner.built.effects;
+        let Built { body, hashes, .. } = inner.built;
+        let (mut bindings, mut keys, mut over, mut ok) = (BTreeMap::new(), BTreeMap::new(), Vec::new(), safe);
         for (name, v, mapped) in &params {
             let (pi, ki, c) = self.translate(v, false);
             ok &= c;
@@ -325,7 +340,7 @@ impl<'b, 'a> Level<'b, 'a> {
             };
             let Ok((sg, sub)) = flow_body(&n.props, prop, &doc.subgraphs) else { continue };
             let path = if kind == FlowKind::If { format!("{}/{prop}", n.path) } else { n.path.0.clone() };
-            let built = if wanted { pipeline::body(cx, st, &info, &sg, &path) } else { Built { body: Body::default(), hashes: Vec::new() } };
+            let built = if wanted { pipeline::body(cx, st, &info, &sg, &path) } else { Built::default() };
             let params: Vec<PortName> = sub.inputs.iter().map(|p| p.name.clone()).collect();
             compiled.push((built, params));
         }
@@ -334,6 +349,8 @@ impl<'b, 'a> Level<'b, 'a> {
         let params = compiled.first().map(|(_, p)| p.clone()).unwrap_or_default();
         let bindings = inputs.iter().filter(|(p, _)| params.contains(p) && carried(p)).map(|(p, v)| (p.clone(), v.clone())).collect();
         let digests: Vec<CacheKey> = compiled.iter().map(|(b, _)| body_digest(&b.hashes, &outs_of(&b.body))).collect();
+        let safe = compiled.iter().all(|(b, _)| b.keyable());
+        self.built.effects |= compiled.iter().any(|(b, _)| b.effects);
         let mut bodies = compiled.into_iter().map(|(b, _)| b.body);
         let then = bodies.next().unwrap_or_default();
         let (region_kind, settings) = match kind {
@@ -350,7 +367,7 @@ impl<'b, 'a> Level<'b, 'a> {
             }
         };
         let hash = region_key(&n.ty.to_string(), &self.impl_hash(st, i), &settings, &digests, &keys);
-        let cacheable = ok && n.spec.cache != CachePolicy::None;
+        let cacheable = ok && safe && n.spec.cache != CachePolicy::None;
         let r = self.built.body.regions.len();
         self.built.body.regions.push(Region { kind: region_kind, body: then, bindings });
         let output_types = self.out_types(i);
