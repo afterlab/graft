@@ -1,0 +1,200 @@
+//! Worker nodes: wait for the worker in its run queue, describe the inputs, execute, forward progress,
+//! previews and logs, and retry once after an out-of-memory failure in `auto` memory mode.
+
+use super::{convert, Fail, Instance, Outs};
+use crate::{jobs::*, sched::TaskInfo, value::{sub_ident, Ident, Val, Value}};
+use leaxer_compile::{CacheKey, PlanInput, PlanNode};
+use leaxer_graph::{EditOp, Scope, Transaction};
+use leaxer_protocol::*;
+use leaxer_types::*;
+use leaxer_workers::{EnvId, TaskEvent, TaskOutcome};
+use std::{collections::BTreeMap, sync::Arc};
+use tokio::sync::mpsc;
+
+pub(crate) struct Call<'a> {
+    pub env: EnvId,
+    pub entry: &'a str,
+    pub inputs: BTreeMap<PortName, Value>,
+    pub path: &'a str,
+    pub ident: Ident,
+    pub key: Option<CacheKey>,
+    /// Run-time idempotency key of a side-effect node.
+    pub idem: Option<String>,
+    pub depth: u32,
+}
+
+/// The model set of a task: model file hashes the compiler resolved, plus the descriptor keys of the
+/// model handles it reads (fake or real loaders alike).
+fn task_info(inst: &Instance, n: &PlanNode, call: &Call<'_>) -> TaskInfo {
+    let mut models: Vec<String> = n.resources.models.iter().map(|m| m.as_str().to_owned()).collect();
+    let mut descriptors = Vec::new();
+    for (port, v) in &call.inputs {
+        if !n.spec.resources.models.iter().any(|m| m.as_str() == port.base()) {
+            continue;
+        }
+        if let Val::Worker { desc, .. } = &v.v
+            && let ValueRepr::Resident { descriptor: Some(d), .. } = &desc.repr
+            && let Some(key) = d.0.get("key").and_then(|k| k.as_str())
+        {
+            models.push(key.to_owned());
+            descriptors.push(d.clone());
+        }
+    }
+    models.sort();
+    models.dedup();
+    let producers = n
+        .inputs
+        .values()
+        .filter_map(|pi| match pi {
+            PlanInput::Link { node, .. } => Some(inst.display(&inst.body.nodes[*node].path.0)),
+            _ => None,
+        })
+        .collect();
+    TaskInfo {
+        path: call.path.to_owned(),
+        priority: inst.job.state.priority,
+        depth: call.depth,
+        models,
+        descriptors,
+        producers,
+        chain: n.resources.chain,
+        gpu: n.resources.device == Device::Gpu,
+        model_bytes: n.resources.model_bytes,
+        vram_hint_mb: n.resources.vram_hint_mb,
+    }
+}
+
+fn memory_mode(inst: &Instance, inputs: &BTreeMap<PortName, Value>) -> String {
+    match inputs.get(&PortName::new("memory_mode")).and_then(Value::as_const) {
+        Some(ConstValue::String(s)) => s.clone(),
+        _ => inst.job.rt.pool.config.settings.memory_mode.clone(),
+    }
+}
+
+/// After a second out-of-memory failure: set the loader feeding this node (or the node itself) to
+/// `model_offload`, when it is a root node with a `memory_mode` input.
+fn oom_fix(inst: &Instance, n: &PlanNode) -> Option<Transaction> {
+    let port = PortName::new("memory_mode");
+    let candidates = std::iter::once(n).chain(n.inputs.values().filter_map(|pi| match pi {
+        PlanInput::Link { node, .. } => Some(&inst.body.nodes[*node]),
+        _ => None,
+    }));
+    let target = candidates.into_iter().find(|c| !c.path.0.contains('/') && c.spec.inputs.iter().any(|p| p.name == port))?;
+    let to = InPortRef { node: NodeId::new(&target.path.0), port };
+    let label = Some(format!("Set {} memory mode to model_offload", target.spec.title));
+    Some(Transaction { ops: vec![EditOp::SetInput { scope: Scope::Root, to, value: serde_json::json!("model_offload") }], label, coalesce: None })
+}
+
+fn kind_name(k: ErrorKind) -> String {
+    serde_json::to_value(k).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "internal".into())
+}
+
+fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
+    if !n.spec.output_node {
+        return None;
+    }
+    let job = &inst.job;
+    let cfg = &job.rt.config;
+    let dir = if n.spec.id.starts_with("Preview") { &cfg.temp_dir } else { &cfg.outputs_dir };
+    let safe: String = path.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
+    let short = job.id().0.chars().rev().take(8).collect::<String>().chars().rev().collect::<String>();
+    Some(SinkCtx {
+        manifest_json: serde_json::to_string(&*crate::lock(&job.manifest)).unwrap_or_default(),
+        graph_json: job.graph_json.clone(),
+        output_dir: dir.to_string_lossy().into_owned(),
+        filename_prefix: format!("{safe}-{short}"),
+    })
+}
+
+fn forward(inst: Arc<Instance>, path: String, mut rx: mpsc::UnboundedReceiver<TaskEvent>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let job = &inst.job;
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                TaskEvent::Started => job.set_node(&path, NodeRunState::Running { step: 0, total: 0, activity: "started".into() }),
+                TaskEvent::Progress(p) => job.progress(&path, p.step, p.total, p.activity, p.message),
+                TaskEvent::Preview(p) => job.emit(RunEvent::NodePreview { job: job.id().clone(), node: path.clone(), step: p.step, width: p.width, height: p.height, rgb: p.rgb }),
+                TaskEvent::Log(l) => job.log(&l.level, &format!("node:{path}"), l.message),
+            }
+        }
+    })
+}
+
+pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> Result<Outs, Fail> {
+    let job = inst.job.clone();
+    let rt = job.rt.clone();
+    let path = call.path;
+    let sched = rt.scheduler(&call.env);
+    let info = task_info(inst, n, &call);
+    let auto = memory_mode(inst, &call.inputs) == "auto";
+    let mut retried = false;
+    loop {
+        let lease = tokio::select! {
+            l = sched.acquire(info.clone()) => l,
+            _ = job.state.cancel.wait() => return Err(Fail::Cancelled),
+        };
+        let handle = rt.handle(&call.env).await.map_err(|e| Fail::error(path, "worker_crashed", format!("the worker for {} could not start: {e}", n.spec.title)))?;
+        job.note_worker(&call.env, &handle);
+        let mut inputs = BTreeMap::new();
+        for (port, v) in &call.inputs {
+            let ty = convert::port_type(&n.spec, port);
+            inputs.insert(port.clone(), convert::to_desc(&job, v, ty, &call.env, &handle, path).await?);
+        }
+        let task = rt.next_task();
+        let req = Execute {
+            task,
+            job: job.id().0.clone(),
+            node_path: path.to_owned(),
+            node_type: n.ty.to_string(),
+            entry: call.entry.to_owned(),
+            inputs,
+            want: n.output_types.keys().cloned().collect(),
+            cache_key: call.key.map(|k| k.to_string()),
+            preview: PreviewSpec { enabled: true, max_side: 320, min_interval_ms: 250 },
+            hints: ExecHints { oom_retry: retried, ..Default::default() },
+            sink: sink(inst, n, path),
+            effect: call.idem.clone().map(|k| EffectCtx { idempotency_key: k, approved: true }),
+        };
+        let (tx, rx) = mpsc::unbounded_channel();
+        let fwd = forward(inst.clone(), path.to_owned(), rx);
+        crate::lock(&job.state.running).insert(task, handle.clone());
+        if job.state.cancel.is_set() {
+            handle.cancel(task, job.state.cancel.reason().unwrap_or(CancelReason::User)).await;
+        }
+        let outcome = handle.execute(req, tx).await;
+        crate::lock(&job.state.running).remove(&task);
+        let _ = fwd.await;
+        drop(lease);
+        match outcome {
+            Ok(TaskOutcome::Done { outputs, .. }) => {
+                return Ok(outputs.into_iter().map(|(p, d)| {
+                    let id = sub_ident(&call.ident, p.as_str(), 0);
+                    (p, Value::from_worker(&call.env, d, id))
+                }).collect());
+            }
+            Ok(TaskOutcome::Cancelled) => return Err(Fail::Cancelled),
+            Ok(TaskOutcome::Failed(e)) if e.kind == ErrorKind::OutOfMemory && auto && !retried && !job.state.cancel.is_set() => {
+                job.log("warning", path, format!("out of memory ({}); retrying once with a more conservative memory mode", e.message));
+                retried = true;
+            }
+            Ok(TaskOutcome::Failed(e)) => {
+                let mut detail: Vec<String> = e.detail.iter().cloned().collect();
+                if let Some(h) = &e.hint {
+                    detail.push(format!("hint: {h}"));
+                }
+                let mut message = e.message.clone();
+                if e.kind == ErrorKind::OutOfMemory && retried {
+                    message.push_str(" (also after one retry with a more conservative memory mode)");
+                    let fix = oom_fix(inst, n);
+                    detail.push(match &fix {
+                        Some(t) => format!("fix: {}", t.label.clone().unwrap_or_default()),
+                        None => "fix: lower the resolution or batch size, or choose model_offload on the model loader".into(),
+                    });
+                    *crate::lock(&job.state.fix) = fix;
+                }
+                return Err(Fail::Error { node: Some(path.to_owned()), kind: kind_name(e.kind), message, detail: (!detail.is_empty()).then(|| detail.join("\n")) });
+            }
+            Err(e) => return Err(Fail::error(path, "worker_crashed", e.to_string())),
+        }
+    }
+}

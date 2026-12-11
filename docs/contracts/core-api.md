@@ -296,8 +296,50 @@ this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `model
 - **Determinism.** Seeds are resolved and recorded by the core; noise is drawn on the CPU from an
   explicit generator (worker protocol §Noise), so a seed gives the same composition on any GPU.
 
+Runtime details (`crates/leaxer-engine`):
+
+- **Evaluation.** Each body instance (the root, a `Map` element, a `Loop` iteration, an `If` branch, a
+  `Retry` attempt) evaluates a node the first time something reads it, as its own task; a node starts its
+  eager producers together, so independent work meets in the run queue. The cache is consulted before a
+  node's inputs are read, so a hit never touches its upstream. Instance nodes are shown as
+  `n_map[2]/n_x`, `n_loop[0]/n_x`, `n_retry[1]/n_x`, `n_if/then/n_x`; their run-time keys are
+  `element_key(region key, index, node key)` (index: element, iteration, attempt; `If`: 0 then, 1 else).
+  An instance runs its outputs and output nodes that involve no side effect first, then side-effect
+  nodes and their readers; a `Retry` attempt first evaluates only `accept`.
+- **Run queue.** One per worker environment. A task's model set is its resolved model hashes plus the
+  descriptor `key` of every model handle on its `resources.models` ports; "resident" means a
+  `model_state` entry in the `gpu` or `cpu` tier. Each grant is logged (`scheduler`, debug) and a change
+  between two non-empty sets is logged as a swap; the next distinct set's descriptors are prefetched.
+  `RuntimeConfig.run_order = Fifo` turns the scoring off (development comparison).
+- **Jobs.** A job needs the worker slot when it has a worker node, unless every target is a readable
+  memory hit. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
+- **Caches.** Memory: LRU over node entries (`memory_cache_entries`, default 2048); a hit is used only
+  while each resident value is held by the live worker or has a descriptor; evicted values are
+  released, and resident values no cache keeps (keyless nodes, `CacheMode::Off`) are released when the job
+  ends. Disk: only `cache: disk` nodes, under `<cache>/<2 hex>/<key>/` (`entry.json` + one safetensors
+  file per tensor bundle, checked against its SHA-256 on read), least recently used entries evicted
+  beyond `disk_cache_bytes`; a hit is imported into the worker that reads it.
+- **States.** The node that failed is `Failed`; nodes that could not run because of it are `Skipped`;
+  a running node of a cancelled job ends `Failed { message: "cancelled" }`.
+- **Side effects.** Without `approve_effects` an effect node is `Skipped` (log `effect.unapproved`), as
+  is whatever reads it; the job still succeeds. The run-time idempotency key is
+  `blake3(plan idempotency key ‖ instance path ‖ input identity)`, the identity being a digest of the
+  node type and its inputs' identities (fresh for `cache: none` nodes). The ledger
+  (`RuntimeConfig.ledger_path`, JSON lines) replays a recorded effect's constant outputs instead of
+  running it again.
+- **Out of memory.** The retry sends `hints.oom_retry`; a second failure keeps the worker's message,
+  adds a `fix:` line to `ErrorSummary.detail`, and `Runtime::failure_fix` returns the `SetInput`
+  (`memory_mode = model_offload`) for a root node with a `memory_mode` input (the node or its producer).
+
 ## 9. Outputs
 
 `OutputRecord { job, node, port, index, path, mime, bytes, width?, height?, duration_ms?, kind:
 saved|preview, manifest }`. Saved outputs go to the configured outputs directory; previews to a
 session temp directory removed on exit. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
+
+Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
+starts with `Preview` get the session temp folder as their sink. A fresh PNG output that lacks the
+`leaxer.manifest` / `leaxer.graph` chunks gets them embedded by the engine (pixels unchanged); the
+sidecar is written when the job ends, with output hashes, timings and cache counts. A cached output keeps
+its earlier file and sidecar. `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
+them back.

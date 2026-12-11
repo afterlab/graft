@@ -1,20 +1,58 @@
-//! The runtime: queue → compile at head → execute plan → cache → outputs.
+//! The runtime: queue → compile at head → execute plan → cache → outputs (`docs/contracts/core-api.md` §8).
+//! `Runtime::new` must be called inside a tokio runtime: it starts the queue dispatcher and the tasks
+//! that forward worker states and worker logs as `RunEvent`s.
 
-use crate::jobs::*;
-use leaxer_compile::Plan;
+use crate::{
+    cache::{DiskCache, MemoryCache},
+    exec::{JobState, Outs},
+    jobs::*,
+    ledger::{EffectsLedger, LedgerEntry},
+    sched::{LogFn, RunOrder, Scheduler},
+};
+use leaxer_compile::{CacheKey, Plan, SeedState};
+use leaxer_graph::Transaction;
+use leaxer_protocol::{CancelReason, TaskId};
 use leaxer_registry::{ModelRegistry, NodeRegistry};
-use leaxer_workers::WorkerPool;
-use std::{path::PathBuf, sync::Arc};
-use tokio::sync::broadcast;
+use leaxer_std::RustNode;
+use leaxer_types::{PluginManifest, PluginName};
+use leaxer_workers::{EnvId, WorkerError, WorkerHandle, WorkerLifecycle, WorkerPool};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::{Path, PathBuf},
+    sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex},
+};
+use tokio::sync::{broadcast, Notify, Semaphore};
 
 #[derive(Clone, Debug)]
 pub struct RuntimeConfig {
     pub outputs_dir: PathBuf,
+    /// Previews and other session files; removed when the runtime is dropped.
     pub temp_dir: PathBuf,
     pub cache_dir: PathBuf,
     /// Disk cache bound (default 20 GiB).
     pub disk_cache_bytes: u64,
     pub wildcard_dirs: Vec<PathBuf>,
+    /// Memory cache bound in node entries (default 2048).
+    pub memory_cache_entries: usize,
+    /// The effects ledger (JSON lines).
+    pub ledger_path: PathBuf,
+    pub run_order: RunOrder,
+}
+
+impl RuntimeConfig {
+    /// Defaults under a data folder: `<data>/cache`, `<data>/tmp/session-<pid>`, `<data>/effects-ledger.jsonl`.
+    pub fn new(data_dir: &Path, outputs_dir: PathBuf) -> Self {
+        Self {
+            outputs_dir,
+            temp_dir: data_dir.join("tmp").join(format!("session-{}", std::process::id())),
+            cache_dir: data_dir.join("cache"),
+            disk_cache_bytes: 20 << 30,
+            wildcard_dirs: Vec::new(),
+            memory_cache_entries: 2048,
+            ledger_path: data_dir.join("effects-ledger.jsonl"),
+            run_order: RunOrder::Scored,
+        }
+    }
 }
 
 /// A queued unit of work. The core compiles it when it reaches the head of the queue so it sees
@@ -26,6 +64,8 @@ pub struct JobSpec {
     pub priority: i32,
     pub cache: CacheMode,
     pub approve_effects: bool,
+    /// The document's input folder: relative `File` constants and `bank_file`s resolve against it.
+    pub input_dir: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -38,37 +78,285 @@ pub enum CacheMode {
     Off,
 }
 
+type RustNodes = Arc<dyn Fn(&str) -> Option<&'static dyn RustNode> + Send + Sync>;
+
+pub(crate) struct Queued {
+    pub spec: JobSpec,
+    pub state: Arc<JobState>,
+    pub seq: u64,
+}
+
+/// Everything the queue and the executor share.
+pub(crate) struct Inner {
+    pub config: RuntimeConfig,
+    pub nodes: Arc<NodeRegistry>,
+    pub models: Arc<ModelRegistry>,
+    pub pool: Arc<WorkerPool>,
+    pub events: broadcast::Sender<RunEvent>,
+    pub memory: MemoryCache,
+    pub disk: DiskCache,
+    pub ledger: EffectsLedger,
+    pub gpu: Arc<Semaphore>,
+    /// One job with worker nodes runs at a time.
+    pub gpu_jobs: Arc<Semaphore>,
+    pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
+    pub queue: Mutex<Vec<Queued>>,
+    pub queue_wake: Notify,
+    pub seeds: Mutex<Option<Arc<dyn SeedState>>>,
+    scheds: Mutex<HashMap<EnvId, Arc<Scheduler>>>,
+    live: Mutex<HashMap<EnvId, WorkerHandle>>,
+    rust_nodes: Mutex<Option<RustNodes>>,
+    task_seq: AtomicU64,
+    pub job_seq: AtomicU64,
+}
+
+impl Inner {
+    pub fn log(&self, level: &str, source: &str, message: String) {
+        let _ = self.events.send(RunEvent::Log { level: level.into(), source: source.into(), message });
+    }
+
+    pub fn scheduler(self: &Arc<Self>, env: &EnvId) -> Arc<Scheduler> {
+        let mut s = crate::lock(&self.scheds);
+        s.entry(env.clone())
+            .or_insert_with(|| {
+                let me = Arc::downgrade(self);
+                let log: LogFn = Arc::new(move |level, msg| {
+                    if let Some(me) = me.upgrade() {
+                        me.log(level, "scheduler", msg);
+                    }
+                });
+                Scheduler::new(env.clone(), self.config.run_order, self.gpu.clone(), log)
+            })
+            .clone()
+    }
+
+    /// The live worker of an environment, started on demand.
+    pub async fn handle(self: &Arc<Self>, env: &EnvId) -> Result<WorkerHandle, WorkerError> {
+        let h = self.pool.ensure(env).await?;
+        crate::lock(&self.live).insert(env.clone(), h.clone());
+        self.scheduler(env).set_handle(Some(h.clone()));
+        Ok(h)
+    }
+
+    pub fn live_handle(&self, env: &EnvId) -> Option<WorkerHandle> {
+        crate::lock(&self.live).get(env).cloned()
+    }
+
+    fn worker_gone(&self, env: &EnvId) {
+        crate::lock(&self.live).remove(env);
+        if let Some(s) = crate::lock(&self.scheds).get(env) {
+            s.set_handle(None);
+        }
+    }
+
+    pub fn next_task(&self) -> TaskId {
+        self.task_seq.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    pub fn rust_node(&self, entry: &str) -> Option<&'static dyn RustNode> {
+        let ext = crate::lock(&self.rust_nodes).clone();
+        ext.and_then(|f| f(entry)).or_else(|| leaxer_std::node(entry))
+    }
+
+    /// Every worker value of these outputs can still be read.
+    pub fn readable(&self, outs: &Outs) -> bool {
+        let mut res = Vec::new();
+        outs.values().for_each(|v| v.residents(&mut res));
+        let live = crate::lock(&self.live);
+        res.iter().all(|(env, worker, _, rebuildable)| *rebuildable || live.get(env).is_some_and(|h| h.worker_id() == worker))
+    }
+
+    /// Stores outputs in the memory cache and releases what it evicts from the worker.
+    pub fn remember(&self, key: &CacheKey, outs: Arc<Outs>) {
+        let evicted = self.memory.put(key, outs);
+        let mut release: HashMap<EnvId, Vec<u64>> = HashMap::new();
+        for o in evicted {
+            let mut res = Vec::new();
+            o.values().for_each(|v| v.residents(&mut res));
+            for (env, worker, id, _) in res {
+                if self.live_handle(&env).is_some_and(|h| h.worker_id() == worker) {
+                    release.entry(env).or_default().push(id);
+                }
+            }
+        }
+        for (env, ids) in release {
+            if let Some(h) = self.live_handle(&env) {
+                tokio::spawn(async move { h.release(ids).await });
+            }
+        }
+    }
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.config.temp_dir);
+    }
+}
+
 pub struct Runtime {
     pub config: RuntimeConfig,
     pub nodes: Arc<NodeRegistry>,
     pub models: Arc<ModelRegistry>,
     pub workers: Arc<WorkerPool>,
-    events: broadcast::Sender<RunEvent>,
+    inner: Arc<Inner>,
 }
 
 impl Runtime {
     pub fn new(config: RuntimeConfig, nodes: Arc<NodeRegistry>, models: Arc<ModelRegistry>, workers: Arc<WorkerPool>) -> Self {
         let (events, _) = broadcast::channel(4096);
-        Self { config, nodes, models, workers, events }
+        for dir in [&config.outputs_dir, &config.temp_dir, &config.cache_dir] {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let inner = Arc::new(Inner {
+            memory: MemoryCache::new(config.memory_cache_entries),
+            disk: DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes),
+            ledger: EffectsLedger::open(config.ledger_path.clone()),
+            config: config.clone(),
+            nodes: nodes.clone(),
+            models: models.clone(),
+            pool: workers.clone(),
+            events,
+            gpu: Arc::new(Semaphore::new(1)),
+            gpu_jobs: Arc::new(Semaphore::new(1)),
+            jobs: Mutex::default(),
+            queue: Mutex::default(),
+            queue_wake: Notify::new(),
+            seeds: Mutex::default(),
+            scheds: Mutex::default(),
+            live: Mutex::default(),
+            rust_nodes: Mutex::default(),
+            task_seq: AtomicU64::new(0),
+            job_seq: AtomicU64::new(0),
+        });
+        let rt = Self { config, nodes, models, workers, inner };
+        rt.plan_environments();
+        rt.forward_worker_events();
+        tokio::spawn(crate::queue::dispatch(rt.inner.clone()));
+        rt
     }
+
+    /// Plans the worker environments of the registry's Python plugins (again after plugin changes).
+    pub fn plan_environments(&self) {
+        let plugins: Vec<(PluginManifest, PathBuf)> = self
+            .nodes
+            .plugins()
+            .filter(|p| p.manifest.environment.is_some())
+            .filter_map(|p| Some(((*p.manifest).clone(), p.root.clone()?)))
+            .collect();
+        self.workers.envs.plan(&plugins);
+    }
+
+    /// The worker environment of each Python plugin (`CompileOptions.environments`).
+    pub fn environments(&self) -> BTreeMap<PluginName, String> {
+        self.nodes.plugins().filter_map(|p| Some((p.manifest.name.clone(), self.workers.envs.env_of(p.manifest.name.as_str())?.0))).collect()
+    }
+
+    /// The implementation hash of each plugin (`CompileOptions.impl_hashes`).
+    pub fn impl_hashes(&self) -> BTreeMap<PluginName, String> {
+        self.nodes.plugins().map(|p| (p.manifest.name.clone(), p.impl_hash.clone())).collect()
+    }
+
+    fn forward_worker_events(&self) {
+        let mut life = self.workers.subscribe();
+        let me = Arc::downgrade(&self.inner);
+        tokio::spawn(async move {
+            while let Some((env, state)) = life.recv().await {
+                let Some(inner) = me.upgrade() else { break };
+                if matches!(state, WorkerLifecycle::Crashed { .. } | WorkerLifecycle::Stopped | WorkerLifecycle::Disabled) {
+                    inner.worker_gone(&env);
+                }
+                let _ = inner.events.send(RunEvent::WorkerState { env: env.0.clone(), state: state.to_string() });
+            }
+        });
+        let mut logs = self.workers.subscribe_logs();
+        let me = Arc::downgrade(&self.inner);
+        tokio::spawn(async move {
+            while let Some((env, line)) = logs.recv().await {
+                let Some(inner) = me.upgrade() else { break };
+                inner.log("info", &format!("worker:{env}"), line);
+            }
+        });
+    }
+
+    /// Increment seeds are committed to this store when a job starts.
+    pub fn set_seed_state(&self, seeds: Arc<dyn SeedState>) {
+        *crate::lock(&self.inner.seeds) = Some(seeds);
+    }
+
+    /// Extra Rust node implementations, looked up before `leaxer.std` (built-in plugins of the app).
+    pub fn set_rust_nodes(&self, f: impl Fn(&str) -> Option<&'static dyn RustNode> + Send + Sync + 'static) {
+        *crate::lock(&self.inner.rust_nodes) = Some(Arc::new(f));
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<RunEvent> {
-        self.events.subscribe()
+        self.inner.events.subscribe()
     }
+
     pub fn enqueue(&self, job: JobSpec) -> JobId {
-        let _ = job;
-        todo!("core lane: queue + executor")
+        let id = job.job.clone();
+        let state = Arc::new(JobState::new(id.clone(), job.title.clone(), job.priority));
+        crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
+        let seq = self.inner.job_seq.fetch_add(1, Ordering::Relaxed);
+        crate::lock(&self.inner.queue).push(Queued { spec: job, state, seq });
+        let _ = self.inner.events.send(RunEvent::JobQueued { job: id.clone() });
+        self.inner.queue_wake.notify_one();
+        id
     }
+
     /// Queued tasks dropped; running worker tasks get `Cancel` (kill after grace); Rust tasks stop
     /// between items. Produced values stay cached.
     pub fn cancel(&self, job: &JobId) {
-        let _ = job;
-        todo!("core lane")
+        let Some(state) = crate::lock(&self.inner.jobs).get(job).cloned() else { return };
+        state.cancel.cancel(CancelReason::User);
+        state.abort_running(CancelReason::User);
+        let queued = {
+            let mut q = crate::lock(&self.inner.queue);
+            let before = q.len();
+            q.retain(|j| &j.state.id != job);
+            before != q.len()
+        };
+        if queued {
+            crate::queue::finish_unstarted(&self.inner, &state, JobStatus::Cancelled, None);
+        }
     }
+
     pub fn snapshot(&self, job: &JobId) -> Option<JobSnapshot> {
-        let _ = job;
-        todo!("core lane")
+        crate::lock(&self.inner.jobs).get(job).map(|s| s.snapshot())
     }
+
     pub fn jobs(&self) -> Vec<JobSnapshot> {
-        todo!("core lane")
+        crate::lock(&self.inner.jobs).values().map(|s| s.snapshot()).collect()
+    }
+
+    /// Waits until the job has finished and returns its final snapshot.
+    pub async fn wait(&self, job: &JobId) -> Option<JobSnapshot> {
+        let state = crate::lock(&self.inner.jobs).get(job).cloned()?;
+        let mut rx = state.status.subscribe();
+        let _ = rx.wait_for(|s| matches!(s, JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled)).await;
+        Some(state.snapshot())
+    }
+
+    /// The one-click fix offered for a failed job (out of memory: a more conservative memory mode).
+    pub fn failure_fix(&self, job: &JobId) -> Option<Transaction> {
+        crate::lock(&self.inner.jobs).get(job).and_then(|s| crate::lock(&s.fix).clone())
+    }
+
+    /// The run manifest of a finished job.
+    pub fn manifest(&self, job: &JobId) -> Option<crate::RunManifest> {
+        crate::lock(&self.inner.jobs).get(job).and_then(|s| crate::lock(&s.manifest).clone())
+    }
+
+    pub fn ledger(&self) -> Vec<LedgerEntry> {
+        self.inner.ledger.entries()
+    }
+
+    /// (entries, bytes) of the disk cache and the number of memory-cache entries.
+    pub fn cache_usage(&self) -> ((usize, u64), usize) {
+        (self.inner.disk.usage(), self.inner.memory.len())
+    }
+
+    /// Stop every worker (application exit).
+    pub async fn shutdown(&self) {
+        self.workers.shutdown().await;
     }
 }
