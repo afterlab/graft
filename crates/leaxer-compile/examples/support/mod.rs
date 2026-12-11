@@ -32,13 +32,16 @@ pub struct Specs {
     face_detailer: Arc<GraphDoc>,
 }
 
+/// The core catalog fixture, one manifest per catalog section (each file stays small).
+const CORE_FIXTURES: [&str; 3] = ["leaxer-core-loaders.fixture.json", "leaxer-core-conditioning-latent.fixture.json", "leaxer-core-image-mask.fixture.json"];
+
 impl Specs {
     pub fn load() -> Self {
         let builtin = vec![manifest("leaxer-std.fixture.json"), manifest("leaxer-flow.fixture.json")];
         let roots = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins")];
         let registry = NodeRegistry::load(builtin, &roots).expect("plugin roots are readable");
         let mut fixture = Vec::new();
-        for m in [manifest("leaxer-core.fixture.json"), manifest("leaxer-detect.fixture.json")] {
+        for m in CORE_FIXTURES.into_iter().chain(["leaxer-detect.fixture.json"]).map(manifest) {
             fixture.extend(m.nodes.into_iter().map(|s| (m.name.clone(), Arc::new(s))));
         }
         Self { registry, fixture, face_detailer: Arc::new(graph("face_detailer.leaxer.json")) }
