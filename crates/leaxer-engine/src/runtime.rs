@@ -125,7 +125,7 @@ impl Inner {
                         me.log(level, "scheduler", msg);
                     }
                 });
-                Scheduler::new(env.clone(), self.config.run_order, self.gpu.clone(), log)
+                Scheduler::new(env.clone(), self.config.run_order, self.pool.config.settings.ram_budget_bytes, self.gpu.clone(), log)
             })
             .clone()
     }

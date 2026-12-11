@@ -274,8 +274,9 @@ this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `model
   completed results cached so a re-run resumes from the failure point.
 - **Run-queue order (model-swap minimisation)**, best first: (1) chain continuation of the task that
   just finished; (2) all required models already resident per the last `ModelState`; (3) same model
-  set as the current one; (4) depth-first toward an output; (5) job priority, then FIFO. While the GPU
-  is busy, `Prefetch { tier: cpu }` warms the next distinct model set. A FLUX → SDXL graph mapped over
+  set as the current one; (4) depth-first toward an output; (5) job priority, then FIFO. While a task
+  runs, `Prefetch { tier: cpu }` warms the next distinct model set when it fits into the room the `cpu`
+  tier has free; a prefetch never evicts, so it cannot push out the set the running task uses. A FLUX → SDXL graph mapped over
   N prompts runs every FLUX element before one swap to SDXL.
 - **VRAM policy.** Before a GPU task whose estimate (weights from registry sizes + `vram_hint_mb`)
   exceeds free VRAM, send `TrimVram`. One worker holds the GPU lease at a time. `memory_mode = auto`
@@ -308,8 +309,14 @@ Runtime details (`crates/leaxer-engine`):
   nodes and their readers; a `Retry` attempt first evaluates only `accept`.
 - **Run queue.** One per worker environment. A task's model set is its resolved model hashes plus the
   descriptor `key` of every model handle on its `resources.models` ports; "resident" means a
-  `model_state` entry in the `gpu` or `cpu` tier. Each grant is logged (`scheduler`, debug) and a change
-  between two non-empty sets is logged as a swap; the next distinct set's descriptors are prefetched.
+  `model_state` entry with exactly that descriptor key in the `gpu` or `cpu` tier ("all resident" looks
+  at the descriptor keys only: `model_state` names models by loader key, never by file hash). Each grant is
+  logged (`scheduler`, debug) and a change between two non-empty sets is logged as a swap. When a task
+  is granted, the next distinct set's descriptors that are not resident are prefetched if their bytes
+  (from `model_state`, else the descriptor's `bytes`) fit into the free room of the `cpu` tier:
+  `WorkerSettings.ram_budget_bytes` minus the `cpu`-tier entries of the last `model_state`, or the
+  worker's free RAM without a budget. Otherwise (or with an unknown size) no prefetch is sent and the
+  reason is logged once per set.
   `RuntimeConfig.run_order = Fifo` turns the scoring off (development comparison).
 - **Cancel.** Every worker task of a job waits on the job's cancel flag (`Runtime::cancel`, or the first
   failure): a cancel that comes before the task's `Execute` was sent (while it waits in the run queue,

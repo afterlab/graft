@@ -3,8 +3,9 @@
 //! last task belonged to; (2) all required models already resident per the worker's last
 //! `model_state`; (3) the same model set as the current one; (4) deeper in the graph (depth-first toward
 //! an output); (5) job priority, then FIFO. While a task runs, the next distinct model set is warmed
-//! with `prefetch {tier: cpu}`. GPU tasks also hold the single GPU lease and send `trim_vram` first when
-//! their estimate exceeds free VRAM.
+//! with `prefetch {tier: cpu}` when it fits into the room the cpu tier has free (a prefetch never evicts,
+//! so it cannot push out the set the running task uses). GPU tasks also hold the single GPU lease and
+//! send `trim_vram` first when their estimate exceeds free VRAM.
 
 use leaxer_protocol::{Descriptor, ModelCmd, ModelState, Tier};
 use leaxer_workers::{EnvId, WorkerHandle};
@@ -58,11 +59,15 @@ struct State {
     last_done: Option<String>,
     swaps: u64,
     prefetched: BTreeSet<String>,
+    /// Model sets a prefetch was declined for (logged once per set).
+    declined: BTreeSet<Vec<String>>,
 }
 
 pub(crate) struct Scheduler {
     env: EnvId,
     order: RunOrder,
+    /// `WorkerSettings.ram_budget_bytes`: the cpu tier's cap (else the worker's free RAM bounds it).
+    cpu_budget: Option<u64>,
     gpu: Arc<Semaphore>,
     log: LogFn,
     handle: Mutex<Option<WorkerHandle>>,
@@ -88,8 +93,24 @@ impl Drop for Lease {
     }
 }
 
-fn resident(state: Option<&ModelState>, model: &str) -> bool {
-    state.is_some_and(|s| s.entries.iter().any(|e| (e.key == model || e.key.contains(model)) && matches!(e.tier, Tier::Gpu | Tier::Cpu)))
+/// A `model_state` entry with exactly this key in the `gpu` or `cpu` tier.
+fn resident(state: Option<&ModelState>, key: &str) -> bool {
+    state.is_some_and(|s| s.entries.iter().any(|e| e.key == key && matches!(e.tier, Tier::Gpu | Tier::Cpu)))
+}
+
+fn key_of(d: &Descriptor) -> Option<&str> {
+    d.0.get("key").and_then(|k| k.as_str()).filter(|k| !k.is_empty())
+}
+
+/// Whether every model a task reads through a handle is resident. Model file hashes are not compared:
+/// `model_state` names models by their loader key, never by file hash.
+fn all_resident(info: &TaskInfo, ms: Option<&ModelState>) -> bool {
+    let mut keys = info.descriptors.iter().filter_map(key_of).peekable();
+    keys.peek().is_some() && keys.all(|k| resident(ms, k))
+}
+
+fn mib(bytes: u64) -> u64 {
+    bytes >> 20
 }
 
 fn set_text(models: &[String]) -> String {
@@ -97,8 +118,8 @@ fn set_text(models: &[String]) -> String {
 }
 
 impl Scheduler {
-    pub fn new(env: EnvId, order: RunOrder, gpu: Arc<Semaphore>, log: LogFn) -> Arc<Self> {
-        Arc::new(Self { env, order, gpu, log, handle: Mutex::default(), state: Mutex::default() })
+    pub fn new(env: EnvId, order: RunOrder, cpu_budget: Option<u64>, gpu: Arc<Semaphore>, log: LogFn) -> Arc<Self> {
+        Arc::new(Self { env, order, cpu_budget, gpu, log, handle: Mutex::default(), state: Mutex::default() })
     }
 
     /// The worker currently serving this environment (for residency, prefetch and trim).
@@ -115,7 +136,7 @@ impl Scheduler {
         let (tx, rx) = oneshot::channel();
         let gpu = info.gpu;
         let path = info.path.clone();
-        let trim = (info.model_bytes, info.vram_hint_mb, info.models.clone());
+        let trim = (info.model_bytes, info.vram_hint_mb, info.descriptors.iter().filter_map(key_of).map(str::to_owned).collect());
         let seq = {
             let mut st = crate::lock(&self.state);
             st.seq += 1;
@@ -159,9 +180,8 @@ impl Scheduler {
         }
         let i = &w.info;
         let chain = i.chain && st.last_done.as_ref().is_some_and(|d| i.producers.contains(d));
-        let all_resident = !i.models.is_empty() && i.models.iter().all(|m| resident(ms, m));
         let same = !i.models.is_empty() && i.models == st.current;
-        (chain, all_resident, same, i.depth, i.priority, Reverse(w.seq))
+        (chain, all_resident(i, ms), same, i.depth, i.priority, Reverse(w.seq))
     }
 
     fn pick(self: &Arc<Self>) {
@@ -182,6 +202,7 @@ impl Scheduler {
                 if !st.current.is_empty() {
                     st.swaps += 1;
                     st.prefetched.clear();
+                    st.declined.clear();
                     (self.log)("info", format!("env {}: model set swap #{}: {} -> {} (for {})", self.env, st.swaps, set_text(&st.current), set_text(&models), w.info.path));
                 }
                 st.current = models.clone();
@@ -193,12 +214,23 @@ impl Scheduler {
                 .iter()
                 .filter(|o| !o.info.models.is_empty() && o.info.models != models)
                 .max_by_key(|o| self.score(&st, o, ms.as_ref()));
-            let wanted: Vec<Descriptor> = next.map(|n| n.info.descriptors.clone()).unwrap_or_default();
-            for d in wanted {
-                let key = d.0.get("key").and_then(|k| k.as_str()).unwrap_or_default().to_owned();
-                if !key.is_empty() && !resident(ms.as_ref(), &key) && st.prefetched.insert(key.clone()) {
-                    (self.log)("info", format!("env {}: prefetch {key} to cpu while {} runs", self.env, w.info.path));
-                    prefetch.push(d);
+            if let Some(next) = next {
+                let (set, wanted) = (next.info.models.clone(), next.info.descriptors.clone());
+                match self.prefetch_room(ms.as_ref(), &wanted) {
+                    Ok(missing) => {
+                        for d in missing {
+                            let key = key_of(&d).unwrap_or_default().to_owned();
+                            if st.prefetched.insert(key.clone()) {
+                                (self.log)("info", format!("env {}: prefetch {key} to cpu while {} runs", self.env, w.info.path));
+                                prefetch.push(d);
+                            }
+                        }
+                    }
+                    Err(why) => {
+                        if st.declined.insert(set.clone()) {
+                            (self.log)("info", format!("env {}: no prefetch of {} while {} runs: {why}", self.env, set_text(&set), w.info.path));
+                        }
+                    }
                 }
             }
             w.tx.send(()).is_ok()
@@ -222,12 +254,38 @@ impl Scheduler {
         }
     }
 
+    /// The models of the next set that are not resident, when they all fit into the room the cpu tier
+    /// has free right now; otherwise why not. A prefetch never makes room by evicting: the worker's LRU
+    /// could push out the set the running task is about to use (and the swap it saves comes back as two
+    /// reloads). Sizes come from `model_state` (an entry in the `mmap` tier still has its bytes), else
+    /// from the descriptor's `bytes`; an unknown size declines.
+    fn prefetch_room(&self, ms: Option<&ModelState>, wanted: &[Descriptor]) -> Result<Vec<Descriptor>, String> {
+        let ms = ms.ok_or("the worker has not reported model_state yet")?;
+        let missing: Vec<Descriptor> = wanted.iter().filter(|d| key_of(d).is_some_and(|k| !resident(Some(ms), k))).cloned().collect();
+        let mut need = 0;
+        for d in &missing {
+            let key = key_of(d).unwrap_or_default();
+            let known = ms.entries.iter().find(|e| e.key == key).map(|e| e.bytes);
+            need += known.or_else(|| d.0.get("bytes").and_then(|b| b.as_u64())).ok_or_else(|| format!("the size of {key} is unknown"))?;
+        }
+        let used: u64 = ms.entries.iter().filter(|e| e.tier == Tier::Cpu).map(|e| e.bytes).sum();
+        let free = match self.cpu_budget {
+            Some(budget) => budget.saturating_sub(used),
+            None => ms.ram.free,
+        };
+        if need > free {
+            let cap = self.cpu_budget.map_or_else(|| "free RAM".to_owned(), |b| format!("its {} MiB budget", mib(b)));
+            return Err(format!("it needs {} MiB and the cpu tier has {} MiB free ({} MiB in use, {cap}); a prefetch never evicts", mib(need), mib(free), mib(used)));
+        }
+        Ok(missing)
+    }
+
     /// Before a GPU task: free VRAM when the estimate (models not resident + activation hint) does not fit.
-    async fn trim_vram(&self, (model_bytes, hint_mb, models): (u64, Option<u32>, Vec<String>)) {
+    async fn trim_vram(&self, (model_bytes, hint_mb, keys): (u64, Option<u32>, Vec<String>)) {
         let Some(h) = crate::lock(&self.handle).clone() else { return };
         let Some(ms) = h.model_state() else { return };
         let Some(vram) = &ms.vram else { return };
-        let missing = if models.iter().all(|m| resident(Some(&ms), m)) { 0 } else { model_bytes };
+        let missing = if !keys.is_empty() && keys.iter().all(|k| resident(Some(&ms), k)) { 0 } else { model_bytes };
         let need = missing + u64::from(hint_mb.unwrap_or(0)) * (1 << 20);
         if need > vram.free {
             (self.log)("info", format!("env {}: trim_vram to {} MiB free (estimate exceeds {} MiB free)", self.env, need >> 20, vram.free >> 20));
