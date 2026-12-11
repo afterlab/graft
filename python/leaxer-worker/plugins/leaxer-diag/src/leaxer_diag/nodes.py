@@ -212,6 +212,39 @@ def fake_model_use(ctx: lx.Context, *, model):
         return {"label": f"{entry.label}:{entry.module['weights']}:pinned"}
 
 
+def _sha256_of(tensor) -> str:
+    """SHA-256 of a tensor's bytes (contiguous, row-major), without copying them."""
+    import torch
+
+    return hashlib.sha256(memoryview(tensor.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy())).hexdigest()
+
+
+@lx.node(
+    id="TensorSource", title="Tensor source", category=CATEGORY,
+    description="A deterministic float32 image [1, side, side, 3] (CPU generator, seeded) kept resident, with the "
+                "SHA-256 of its bytes. Source of the transfer evidence: the host exports it and compares digests.",
+    inputs=[
+        In("seed", "Int", default=1, min=0, max=2**31),
+        In("side", "Int", default=512, min=1, max=16384),
+    ],
+    outputs=[Out("image", "Image"), Out("sha256", "String"), Out("bytes", "Int")], device="cpu",
+)
+def tensor_source(ctx: lx.Context, *, seed, side):
+    import torch
+
+    tensor = torch.rand((1, side, side, 3), generator=ctx.generator(seed), dtype=torch.float32)
+    return {"image": lx.ImageValue(tensor), "sha256": _sha256_of(tensor), "bytes": tensor.numel() * 4}
+
+
+@lx.node(
+    id="TensorDigest", title="Tensor digest", category=CATEGORY,
+    description="SHA-256 and shape of an image the host imported (the other half of the transfer evidence).",
+    inputs=[In("image", "Image")], outputs=[Out("sha256", "String"), Out("shape", "String")], device="cpu",
+)
+def tensor_digest(ctx: lx.Context, *, image):
+    return {"sha256": _sha256_of(image.tensor), "shape": "x".join(str(d) for d in image.tensor.shape)}
+
+
 @lx.node(
     id="SavePng", title="Save PNG", category=CATEGORY, output_node=True,
     description="Write the first image of a batch as a PNG under the sink's output folder.",

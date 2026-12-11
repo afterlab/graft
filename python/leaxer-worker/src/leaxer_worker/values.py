@@ -47,6 +47,18 @@ class ValueStore:
             self._items[vid] = Resident(value, ty)
             return vid
 
+    def put_at(self, vid: int, value: Any, ty: str) -> None:
+        """Store under an id the host chose (imports; host ids have the top bit set, so none collides)."""
+        with self._lock:
+            self._items[vid] = Resident(value, ty)
+
+    def type_of(self, vid: int) -> str:
+        with self._lock:
+            item = self._items.get(vid)
+        if item is None:
+            raise ValueMissing(f"value {vid} is not resident in this worker (it restarted or was released)")
+        return item.ty
+
     def get(self, vid: int) -> Any:
         with self._lock:
             item = self._items.get(vid)

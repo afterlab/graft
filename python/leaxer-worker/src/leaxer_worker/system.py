@@ -10,10 +10,6 @@ from importlib import metadata
 
 from leaxer_worker import _protocol as p
 
-# What this worker can move values with. W4 adds "shm" and "chunked".
-TRANSFER_MODES: list[str] = ["inline"]
-
-
 def torch_module():
     """The torch module when this environment has it (imported once, here), else None."""
     try:

@@ -81,9 +81,12 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   (`internal`, "not resident") so the host can re-run the producer. A `model_state` frame follows every
   task and every residency change. `model_cmd` is answered by a fresh `model_state` whose `reply_to` is the
   command's `req` (or by `req_error`); `query model_state` and `query memory` likewise. Unprompted frames
-  leave `reply_to` empty, so the host never mistakes a task's trailing state for a command's answer. Not served yet (answered with `req_error unsupported`): `export`, `import`,
-  `prefetch`, `query values` (the protocol has no reply message for a value listing).
-- `hello.transfer` lists only what the worker implements; this runtime reports `["inline"]`.
+  leave `reply_to` empty, so the host never mistakes a task's trailing state for a command's answer. Not served (answered with `req_error unsupported`): `query values` (the protocol has no reply message
+  for a value listing).
+- `hello.transfer` lists what the worker offers: `inline`, `chunked`, `file`, and `shm` when a probe segment can be
+  created. `LEAXER_TRANSFER_DISABLE=shm,chunked,file` (comma list) turns modes off, which is how a host without
+  shared memory is simulated on one machine. `export` / `import` are served on the executor thread, so they wait
+  for a running task; see §4 for what they do.
 - Preview matrices: a plugin may ship `preview_matrices.json` in its root
   (`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b]}}`, output read as 0..1); lookup walks the
   dotted architecture id upwards (`flux1.dev` → `flux1`). Without a matrix a latent previews as its first
@@ -117,18 +120,45 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - Opaque plugin values cross only as tensor bundles via the SDK's `@opaque` registry (`to_bundle` /
   `from_bundle`). No pickle.
 
-## 4. Shared memory
+## 4. Shared memory and transfer
 
-- Segment names: `{shm_prefix}-{worker_id}-{seq}`. Linux/macOS: POSIX `shm_open`; Python side
-  `multiprocessing.shared_memory.SharedMemory(name, create, size, track=False)` so the resource tracker
-  does not unlink a segment the other side still reads. Windows: named file mappings
-  (`CreateFileMappingW` / `OpenFileMappingW` / `MapViewOfFile`); Python's `SharedMemory` uses the same API.
-- **Ownership handshake.** The creator writes, sends the `ShmRef`, and keeps the segment (on Windows,
-  its handle, which keeps the mapping alive) until the reader answers `transfer_done {segment}`; then it
-  unlinks/closes. Segments are recycled from a small per-size-class pool.
-- Layout: tensors contiguous, 64-byte aligned, little-endian, described by `TensorView {name, dtype
-  (safetensors names), shape, offset}`.
-- Fallbacks: `chunked` (frames of ≤ 16 MiB) or `file` when `shm` is not in `hello.transfer` (WSL2).
+A tensor leaves or enters a worker only through `export` / `import` as a **bundle**: named tensors plus JSON
+metadata. Images, masks, latents, conditioning and opaque values have a codec in the worker
+(`transfer/bundles.py`; `meta.value` says which, `meta.format` is 1); models are descriptors and are refused. Opaque
+values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. `export` of a tensor in mode
+`inline` is refused.
+
+- **Layout.** Tensors contiguous in the given order, each starting at a multiple of 64 bytes, little endian,
+  safetensors dtype names (`F64 F32 F16 BF16 I64 I32 I16 I8 U64 U32 U16 U8 BOOL F8_E4M3 F8_E5M2`), described by
+  `TensorView {name, dtype, shape, offset}`. The bundle length is the last tensor's end rounded up to 64. Both sides
+  validate every view they receive before touching memory: known dtype, shape product without overflow, aligned
+  offset, inside the length, unique non-empty names, total ≤ 32 GiB.
+- **Segments.** Names: `{shm_prefix}-{worker_id}-{seq}` (worker-created) and `{shm_prefix}-{worker_id}-h{seq}`
+  (host-created); only letters, digits, `_`, `-`, `.`; a name that does not carry the right prefix is refused.
+  Linux/macOS: POSIX `shm_open` (mode 0600, exclusive create) with the space reserved up front (`posix_fallocate`), so
+  a full tmpfs is a clean error instead of SIGBUS; Python side `multiprocessing.shared_memory.SharedMemory(name,
+  create, size, track=False)` so the resource tracker does not unlink a segment the other side still reads. Windows:
+  named file mappings (`CreateFileMappingW` / `OpenFileMappingW` / `MapViewOfFile`), the calls Python's
+  `SharedMemory` uses; closing the creator's handle is the "unlink".
+- **Ownership handshake.** The creator writes, sends the `ShmRef`, and keeps the segment (on Windows, its handle,
+  which keeps the mapping alive) until the reader answers `transfer_done {segment}`. The reader copies the tensors
+  out first, so a segment is free the moment `transfer_done` is sent. A creator then returns the segment to a pool
+  keyed by size class (quarter steps between powers of two, at least 1 MiB; at most 4 free segments and 2 GiB) or
+  unlinks it when the pool is full; a failed import abandons its segment instead of reusing it.
+- **Export (worker to host)**: `shm` (the `exported` reply carries the `ShmRef`; the host answers `transfer_done`
+  whatever happens), `chunked` (chunk frames of ≤ 16 MiB with stream id = the request's `req`, then the `exported`
+  reply with `chunked {stream, bytes, tensors, meta}`), `file` (a 0600 file in `dirs.temp`, `delete_after: true`; the
+  host accepts only a plain, non-symlink file inside that folder).
+- **Import (host to worker)**: the same three in the other direction; the host picks the value id (top bit set, so it
+  never collides), the worker answers `imported {req, value}` and stores the value under that id. A chunked import
+  sends its chunks (stream id = the `req`) right before the `import`; the worker keeps at most 4 unfinished
+  streams and drops one whose chunks are out of order. Bad input is answered with `req_error`, never a crash.
+- **Choosing a mode.** The host offers shm → chunked → file, limited to `hello.transfer`, and falls through to the
+  next mode when one fails (`WorkerHandle::export_auto` / `import_auto`); `export` / `import` take an explicit mode.
+- **Leftovers.** When a worker exits (crash included) the host unlinks its own segments and, on Linux, removes every
+  `/dev/shm` entry that starts with the worker's prefix; the pool also removes segments of dead hosts (`lx<pid>-…`
+  with no such process) once at start. A worker removes its own pool and bundle files on a clean shutdown.
+- Fallbacks: `chunked` or `file` when `shm` is not in `hello.transfer` (WSL2).
 
 ## 5. Progress, previews, cancel, liveness
 

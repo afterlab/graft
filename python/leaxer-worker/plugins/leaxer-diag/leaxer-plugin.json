@@ -550,6 +550,106 @@
       "comfy": null
     },
     {
+      "id": "TensorSource",
+      "version": "1.0",
+      "title": "Tensor source",
+      "category": "diagnostic",
+      "description": "A deterministic float32 image [1, side, side, 3] (CPU generator, seeded) kept resident, with the SHA-256 of its bytes. Source of the transfer evidence: the host exports it and compares digests.",
+      "inputs": [
+        {
+          "name": "seed",
+          "ty": "Int",
+          "constraints": {
+            "max": 2147483648
+          },
+          "default": 1
+        },
+        {
+          "name": "side",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16384
+          },
+          "default": 512
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "sha256",
+          "ty": "String"
+        },
+        {
+          "name": "bytes",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:tensor_source",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "TensorDigest",
+      "version": "1.0",
+      "title": "Tensor digest",
+      "category": "diagnostic",
+      "description": "SHA-256 and shape of an image the host imported (the other half of the transfer evidence).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sha256",
+          "ty": "String"
+        },
+        {
+          "name": "shape",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:tensor_digest",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
       "id": "SavePng",
       "version": "1.0",
       "title": "Save PNG",
@@ -589,6 +689,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "7efe4fd96ff768b26ce306ae4806d24c9e5a768d0514a21a2fbd05a393a0a3dd",
-  "code_hash": "f974a4c65bd6c3a2a2069163f176f40bbf4a8e351f01151825eda42667d5eda5"
+  "manifest_hash": "995536064a0d44c62a8cedb3e8d4964b1a28202ac7525d9c38ce8296376f1258",
+  "code_hash": "6d7db156cd0e27cdf0c1bc8b3a0c004d981d7389bd842b10b02eb9a4221aa896"
 }

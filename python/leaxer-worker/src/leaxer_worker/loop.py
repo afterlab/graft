@@ -19,6 +19,7 @@ from leaxer_worker.executor import Executor
 from leaxer_worker.io import MAX_FRAME, FrameReader, FrameTooLarge, FrameWriter
 from leaxer_worker.models import ModelManager
 from leaxer_worker.plugins import PluginRefused, PluginSet
+from leaxer_worker.transfer import Transfers, available_modes
 from leaxer_worker.values import ValueStore
 
 _EOF = object()
@@ -43,6 +44,7 @@ class Worker:
         self._store = ValueStore()
         self._executor: Executor | None = None
         self._models: ModelManager | None = None
+        self._transfers: Transfers | None = None
 
     # -- writing --
 
@@ -62,7 +64,7 @@ class Worker:
         self._torch = system.torch_module()
         self.send(p.Hello(protocol=p.PROTOCOL, version=p.PROTOCOL_VERSION, worker_kind="python", sdk_version=system.sdk_version(),
                           pid=os.getpid(), runtime=system.runtime(self._torch), devices=system.devices(self._torch),
-                          transfer=list(system.TRANSFER_MODES), max_frame=MAX_FRAME))
+                          transfer=available_modes(), max_frame=MAX_FRAME))
         threading.Thread(target=self._read_loop, name="leaxer-reader", daemon=True).start()
         try:
             while True:
@@ -74,6 +76,8 @@ class Worker:
                     break
         finally:
             self._exited.set()
+            if self._transfers is not None:
+                self._transfers.close()
         if self._shutdown.is_set():
             self.send(p.WorkerBye())
         return 0
@@ -156,9 +160,30 @@ class Worker:
         elif isinstance(msg, p.HostQuery):
             self._query(msg)
         elif isinstance(msg, (p.HostExport, p.HostImport)):
-            self._req_error(msg.req, "unsupported", f"{p.message_type(msg)} is not available in this worker yet")
-        elif isinstance(msg, (p.Chunk, p.HostTransferDone)):
-            _note(f"ignoring {p.message_type(msg)}: no transfer is in progress")
+            self._transfer(msg)
+        elif isinstance(msg, p.Chunk):
+            self._chunk(msg)
+        elif isinstance(msg, p.HostTransferDone) and self._transfers is not None:
+            self._transfers.transfer_done(msg)
+
+    def _transfer(self, msg: p.HostExport | p.HostImport) -> None:
+        if self._transfers is None:
+            return self._req_error(msg.req, "protocol", f"{p.message_type(msg)} before init")
+        try:
+            if isinstance(msg, p.HostExport):
+                self._transfers.export(msg)
+            else:
+                self._transfers.import_(msg)
+        except Exception as e:  # noqa: BLE001 - a failed transfer answers its request; the worker carries on
+            self.send(p.WorkerReqError(req=msg.req, error=errors.error_info(e)))
+
+    def _chunk(self, msg: p.Chunk) -> None:
+        try:
+            if self._transfers is None:
+                raise RuntimeError("chunk before init")
+            self._transfers.chunk(msg)
+        except Exception as e:  # noqa: BLE001 - the import that follows reports the missing stream
+            _note(f"dropped chunk stream {msg.stream}: {e}")
 
     def _init(self, msg: p.Init) -> None:
         if self._executor is not None:
@@ -178,6 +203,8 @@ class Worker:
             return
         if self._torch is not None and msg.settings.deterministic:
             self._torch.use_deterministic_algorithms(True, warn_only=True)
+        self._transfers = Transfers(send=self.send, store=self._store, torch=self._torch, shm_prefix=msg.shm_prefix,
+                                    worker_id=msg.worker_id, temp_dir=msg.dirs.temp)
         self._models = ModelManager(self._torch, msg.settings.device_index)
         self._models.on_change = self._report_models
         self._executor = Executor(worker_id=msg.worker_id, send=self.send, plugins=plugins, store=self._store,
