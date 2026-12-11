@@ -1,6 +1,7 @@
 //! Sources for the compile demo: the real node registry (generated plugin manifests under
-//! `python/plugins`) layered over fixture manifests for the nodes not declared yet, a fixture model
-//! registry (placeholder names, no files) and a small folder for the primitives the demos use.
+//! `python/plugins`, or the plugin folder given with `--plugins <dir>`) layered over fixture manifests
+//! for the nodes not declared yet, a fixture model registry (placeholder names, no files) and a small
+//! folder for the primitives the demos use.
 
 use leaxer_compile::{Folder, ModelResolver, PlanNode, ResolvedModel};
 use leaxer_graph::{GraphDoc, SpecSource};
@@ -36,9 +37,11 @@ pub struct Specs {
 const CORE_FIXTURES: [&str; 3] = ["leaxer-core-loaders.fixture.json", "leaxer-core-conditioning-latent.fixture.json", "leaxer-core-image-mask.fixture.json"];
 
 impl Specs {
-    pub fn load() -> Self {
-        let builtin = vec![manifest("leaxer-std.fixture.json"), manifest("leaxer-flow.fixture.json")];
-        let roots = vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins")];
+    /// `plugins`: the plugin folder to read generated manifests from (default: this checkout's).
+    pub fn load(plugins: Option<PathBuf>) -> Self {
+        // `leaxer.demo` holds demo-only nodes (a side effect, a `cache: none` node, a viewer).
+        let builtin = vec![manifest("leaxer-std.fixture.json"), manifest("leaxer-flow.fixture.json"), manifest("leaxer-demo.fixture.json")];
+        let roots = vec![plugins.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"))];
         let registry = NodeRegistry::load(builtin, &roots).expect("plugin roots are readable");
         let mut fixture = Vec::new();
         for m in CORE_FIXTURES.into_iter().chain(["leaxer-detect.fixture.json"]).map(manifest) {
@@ -56,7 +59,9 @@ impl Specs {
                 out.push((format!("{p}@{}/{}", s.version, s.id), "fixture"));
             }
         }
-        out.push(("leaxer.detect@1.0/FaceDetailer (subgraph node)".into(), "fixture document"));
+        let fd = NodeTypeRef::Plugin { plugin: PluginName::new("leaxer.detect"), version: NodeVersion { major: 1, minor: 0 }, name: "FaceDetailer".into() };
+        let from = if self.registry.subgraph_node(&fd).is_some() { "registry document" } else { "fixture document" };
+        out.push(("leaxer.detect@1.0/FaceDetailer (subgraph node)".into(), from));
         out
     }
 

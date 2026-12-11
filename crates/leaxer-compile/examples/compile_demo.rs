@@ -4,8 +4,10 @@
 //! generated plugin manifests (fixtures from the node catalog for nodes not declared yet) and prints the
 //! plans; shows that editing one constant changes only the keys downstream of it and that moving a node
 //! changes none; resolves `TextEncodeFlux.max_length = auto` for dev and schnell; refuses a
-//! decoder-only VAE where an encoder is needed; compiles a graph with every region kind; advances
-//! increment seeds.
+//! decoder-only VAE where an encoder is needed (also inside an explicit `Map` body that receives the VAE
+//! as a parameter); compiles a graph with every region kind; advances increment seeds; shows that
+//! side-effect and `cache: none` nodes, everything reading them and every region holding them have no key.
+//! `--plugins <dir>` reads the generated manifests from another plugin folder.
 
 mod support;
 
@@ -140,8 +142,38 @@ fn section(title: &str) {
     println!("\n==== {title}");
 }
 
+/// Every node of a plan with its key (or `uncached`) and idempotency key, region bodies indented.
+fn key_table(plan: &Plan) {
+    fn walk(nodes: &[PlanNode], regions: &[Region], pad: &str) {
+        for n in nodes {
+            let effect = n.effect.as_ref().map_or(String::new(), |e| format!("  effect, idempotency {}", &e.0[..16]));
+            println!("   {pad}{:<32} key {:<12}{effect}", n.path.0, short_key(n));
+            if let ExecTarget::Region(r) = &n.exec {
+                let r = &regions[*r];
+                walk(&r.body.nodes, &r.body.regions, &format!("{pad}| "));
+                if let RegionKind::If { otherwise, .. } = &r.kind {
+                    walk(&otherwise.nodes, &otherwise.regions, &format!("{pad}| else "));
+                }
+            }
+        }
+    }
+    walk(&plan.nodes, &plan.regions, "");
+}
+
+fn diagnostics(r: Result<Plan, leaxer_graph::Diagnostics>) {
+    match r {
+        Ok(_) => println!("   unexpectedly compiled"),
+        Err(d) => d.0.iter().for_each(|x| println!("   {:?} {} at {}: {}", x.severity, x.code, x.node.as_ref().map_or("-", |n| n.as_str()), x.message)),
+    }
+}
+
+fn plugins_arg() -> Option<std::path::PathBuf> {
+    let args: Vec<String> = std::env::args().collect();
+    args.iter().position(|a| a == "--plugins").and_then(|i| args.get(i + 1)).map(Into::into)
+}
+
 fn main() {
-    let specs = Specs::load();
+    let specs = Specs::load(plugins_arg());
     let env = Env { hashes: specs.impl_hashes(), envs: specs.environments(), seeds: JsonSeedState::in_memory(), specs };
 
     section("node specs: generated manifests first, fixtures for what is not declared yet");
@@ -250,4 +282,25 @@ fn main() {
         Ok(_) => println!("   unexpectedly compiled"),
         Err(d) => d.0.iter().for_each(|x| println!("   {:?} {}: {}", x.severity, x.code, x.message)),
     }
+    section("9. side effects: no key for effect and cache: none nodes, their readers and the regions holding them");
+    let fx = env.plan(&graph("effects.leaxer.json"), &[]);
+    key_table(&fx);
+    let again = env.plan(&graph("effects.leaxer.json"), &[]);
+    let same: Vec<&str> = fx.nodes.iter().zip(&again.nodes).filter(|(a, b)| a.effect.is_some() && a.effect == b.effect).map(|(a, _)| a.path.0.as_str()).collect();
+    println!("   idempotency keys stable across compiles: {}", same.join(", "));
+
+    section("10. explicit Map body reading model handles through parameters");
+    let vm = graph("vae_map.leaxer.json");
+    let vp = env.plan(&vm, &[]);
+    let refine = find(&vp, "n_refine");
+    let ExecTarget::Region(r) = &refine.exec else { panic!("n_refine is a region") };
+    for n in &vp.regions[*r].body.nodes {
+        let models: Vec<&str> = n.resources.models.iter().map(|m| &m.as_str()[..8]).collect();
+        println!("   {:<16} resources.models [{}] model_bytes {:.2} GB", n.path.0, models.join(", "), n.resources.model_bytes as f64 / 1e9);
+    }
+    println!("   n_refine key {} (outer inputs and body digest)", short_key(refine));
+    let mut decoder_only = vm.clone();
+    link(&mut decoder_only, "n_refine", "vae", "n_vae:vae");
+    println!("   n_refine.vae <- n_vae (decoder-only VAE file):");
+    diagnostics(env.compile(&decoder_only, &[], 0));
 }
