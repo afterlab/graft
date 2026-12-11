@@ -51,3 +51,16 @@ pub const NODE_BODY_ROLE: ColorRole = ColorRole::Surface;
 
 /// Share of a node row given to the input's label at full and compact level of detail.
 pub const LABEL_SHARE: f32 = 0.34;
+
+/// Socket shapes, each a share of the socket dot's diameter (`Size::NodeSocketDot`, hovered or not).
+pub mod socket {
+    /// Corner radius of a square socket (opaque and file types).
+    pub const SQUARE_RADIUS: f32 = 1.0 / 6.0;
+    /// Stroke of a ring socket …
+    pub const RING_STROKE: f32 = 0.2;
+    /// … and the filled core inside it.
+    pub const RING_CORE: f32 = 0.36;
+    /// Width and depth of the notch cut into the top of a notched circle (seeds).
+    pub const NOTCH_WIDTH: f32 = 0.28;
+    pub const NOTCH_DEPTH: f32 = 0.42;
+}

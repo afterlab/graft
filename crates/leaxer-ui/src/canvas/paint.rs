@@ -2,6 +2,7 @@
 //! and reroute dots. Everything is placed from token geometry through the viewport.
 
 use gpui_kit::*;
+use leaxer_tokens::canvas::socket;
 use leaxer_tokens::{self as tk, ColorRole, Radius, Size, SocketShape, Space, TypeRole};
 
 use super::geometry::{self as geo, row_height, title_band};
@@ -15,15 +16,15 @@ fn scaled(v: f32, zoom: f32) -> Pixels {
 
 /// One painted line of text in a type role at the canvas zoom (skipped when too small to read).
 /// `right` aligns the text's end to `origin.x`. Returns whether anything was painted.
-pub fn text(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole, size_px: f32, origin: Point<Pixels>, ink: Hsla, right: bool) -> bool {
-    if size_px < tk::canvas::MIN_TEXT_PX || s.is_empty() {
+pub fn text(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole, size: Pixels, origin: Point<Pixels>, ink: Hsla, right: bool) -> bool {
+    if size < px(tk::canvas::MIN_TEXT_PX) || s.is_empty() {
         return false;
     }
     let f = tk::font(role);
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
     let run = TextRun { len: s.len(), font, color: ink, background_color: None, underline: None, strikethrough: None };
-    let line = window.text_system().shape_line(s.clone(), px(size_px), &[run], None);
-    let line_height = px(size_px * f.line_height / f.size);
+    let line = window.text_system().shape_line(s.clone(), size, &[run], None);
+    let line_height = size * (f.line_height / f.size);
     let x = if right { origin.x - line.width } else { origin.x };
     line.paint(point(x, origin.y - line_height / 2.0), line_height, TextAlign::Left, None, window, cx).is_ok()
 }
@@ -75,10 +76,10 @@ pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, vp: &Viewport, canvas
         theme::hsla(label.with_alpha(tk::canvas::FRAME_FILL_OPACITY)),
         Some(theme::hsla(label.with_alpha(tk::canvas::FRAME_BORDER_OPACITY))),
     ));
-    let size_px = (tk::font(TypeRole::UiSmallStrong).size * vp.zoom).max(tk::canvas::FRAME_TITLE_MIN_PX);
+    let size = theme::zoomed_font_px(TypeRole::UiSmallStrong, vp.zoom).max(px(tk::canvas::FRAME_TITLE_MIN_PX));
     let pad = scaled(tk::space(Space::S), vp.zoom);
     let at = point(r.origin.x + pad, r.origin.y + scaled(title_band() / 2.0, vp.zoom));
-    text(window, cx, &f.title, TypeRole::UiSmallStrong, size_px, at, theme::hsla(label), false);
+    text(window, cx, &f.title, TypeRole::UiSmallStrong, size, at, theme::hsla(label), false);
 }
 
 /// The card body and title band (every painted level of detail starts with this).
@@ -103,7 +104,7 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
     card(window, r, z, true);
     let s = |p: Point<f32>| vp.to_screen(p, canvas);
     let inset = geo::row_inset();
-    let size_of = |role: TypeRole| tk::font(role).size * z;
+    let size_of = |role: TypeRole| theme::zoomed_font_px(role, z);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
         let title_at = s(point(node.pos.x + tk::space(Space::S), node.pos.y + title_band() / 2.0));
         text(window, cx, &node.title, TypeRole::Ui, size_of(TypeRole::Ui), title_at, theme::color(ColorRole::Foreground), false);
@@ -180,16 +181,17 @@ fn dot(window: &mut Window, c: Point<Pixels>, d: f32, shape: SocketShape, ink: H
     let round = px(d / 2.0);
     match shape {
         SocketShape::Circle => window.paint_quad(rounded(r, round, ink, None)),
-        SocketShape::Square => window.paint_quad(rounded(r, px(d / 6.0), ink, None)),
+        SocketShape::Square => window.paint_quad(rounded(r, px(d * socket::SQUARE_RADIUS), ink, None)),
         SocketShape::Ring => {
-            window.paint_quad(quad(r, Corners::all(round), transparent_black(), Edges::all(px(d / 5.0)), ink, BorderStyle::Solid));
-            let inner = d * 0.36;
+            let stroke = Edges::all(px(d * socket::RING_STROKE));
+            window.paint_quad(quad(r, Corners::all(round), transparent_black(), stroke, ink, BorderStyle::Solid));
+            let inner = d * socket::RING_CORE;
             let ir = Bounds::new(point(c.x - px(inner / 2.0), c.y - px(inner / 2.0)), size(px(inner), px(inner)));
             window.paint_quad(rounded(ir, px(inner / 2.0), ink, None));
         }
         SocketShape::NotchedCircle => {
             window.paint_quad(rounded(r, round, ink, None));
-            let (nw, nh) = (d * 0.28, d * 0.42);
+            let (nw, nh) = (d * socket::NOTCH_WIDTH, d * socket::NOTCH_DEPTH);
             let notch = Bounds::new(point(c.x - px(nw / 2.0), r.origin.y), size(px(nw), px(nh)));
             window.paint_quad(fill(notch, theme::color(tk::canvas::NODE_BODY_ROLE)));
         }
