@@ -2,7 +2,7 @@
 //! compute the output types. Shared by session port types (drawing, snapping), validation and the
 //! compiler, so all three agree.
 
-use crate::{assignable, substitute, ArchId, Bindings, Coercion, Mismatch, NodeSpec, PortName, PortSpec, Type, VarName};
+use crate::{assignable, substitute, ArchId, Bindings, Coercion, Mismatch, NodeSpec, PortName, PortSpec, Type, TypeExpr, VarName};
 use std::collections::BTreeMap;
 
 /// The typing of one node instance.
@@ -89,4 +89,50 @@ pub fn type_node(spec: &NodeSpec, links: &BTreeMap<PortName, Type>, bound: &BTre
         })
         .collect();
     NodeTyping { bindings: env, links, mapped, inputs, outputs, bind_errors }
+}
+
+/// The type a scalar JSON constant has on a port declared as a bare whole-type variable: `3` `Int`,
+/// `2.5` `Float`, text `String`, `true` `Bool`. `None` for null, lists and objects (they never bind).
+pub fn scalar_const_type(v: &serde_json::Value) -> Option<Type> {
+    match v {
+        serde_json::Value::Bool(_) => Some(Type::Bool),
+        serde_json::Value::Number(n) if n.is_i64() || n.is_u64() => Some(Type::Int),
+        serde_json::Value::Number(_) => Some(Type::Float),
+        serde_json::Value::String(_) => Some(Type::String),
+        _ => None,
+    }
+}
+
+/// [`type_node`] for a node instance that also has constants (`consts`: the constant inputs). A
+/// whole-type variable no link binds takes the type of a scalar constant on a port declared as that
+/// bare variable (`Echo.value = 3` binds `T = Int`), within the variable's `one_of`, so the outputs it
+/// feeds are typed. The constants never appear in `links`.
+pub fn type_node_consts(
+    spec: &NodeSpec,
+    links: &BTreeMap<PortName, Type>,
+    consts: &BTreeMap<PortName, serde_json::Value>,
+    bound: &BTreeMap<VarName, ArchId>,
+) -> NodeTyping {
+    let first = type_node(spec, links, bound);
+    let mut env = first.bindings.clone();
+    let mut extra = BTreeMap::new();
+    for (port, value) in consts {
+        let Some(TypeExpr::Var(var)) = spec.input_port(port).map(|p| &p.ty) else { continue };
+        if links.contains_key(port) || first.bindings.types.contains_key(var) {
+            continue;
+        }
+        if let Some(ty) = scalar_const_type(value)
+            && assignable(&ty, &TypeExpr::Var(var.clone()), &mut env).is_ok()
+        {
+            extra.insert(port.clone(), ty);
+        }
+    }
+    if extra.is_empty() {
+        return first;
+    }
+    let mut all = links.clone();
+    all.extend(extra.iter().map(|(p, t)| (p.clone(), t.clone())));
+    let mut typed = type_node(spec, &all, bound);
+    typed.links.retain(|p, _| !extra.contains_key(p));
+    typed
 }

@@ -106,8 +106,9 @@ registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`,
 clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
 (inside a scope and through subgraph calls), `flow.interface`, `interface.bind`, `interface.type`,
 `effect.in_accept` and `migration.applied` (at load). `list.length` (a runtime length check),
-`vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split` and
-`effect.unapproved` belong to the compiler and engine. The edit ops refuse the same problems up front
+`vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split`,
+`effect.unapproved` and `type.unbound` as an error (a link reading an output whose type is still
+unknown, types.md `type_node_consts`) belong to the compiler and engine. The edit ops refuse the same problems up front
 (`EditError`, including `InterfaceType` for `interface.type`); `Applied.diagnostics` lists the warnings
 and errors an edit newly introduced (a re-typed node whose link no longer fits, a required input that
 lost its link), each with its `fix` where one exists.

@@ -100,6 +100,12 @@ Precedence and details (`crates/leaxer-types/src/assign.rs`):
   port), then every link again against the final bindings, so the result does not depend on wiring
   order. It reports per-link coercions or mismatches, whether the node is implicitly mapped, and the
   substituted input and output types (outputs `List<…>` when mapped).
+- `type_node_consts(spec, links, consts, bound)` is what the session, validation and the compiler call:
+  after `type_node`, a whole-type variable that no link binds takes the type of a scalar constant on a
+  port declared as that bare variable (`Echo.value = 3` binds `T = Int`; `2.5` `Float`, text `String`,
+  `true` `Bool`; within the variable's `one_of`), so the outputs it feeds are typed. Null, list and
+  object constants never bind, and constants never appear in `links`. A link that still reads an output
+  of unknown type is a compile error `type.unbound` (it would carry no value).
 
 Whole-type variables may carry a bound in the node spec (`type_params: [{name: "T", kind: {type:
 {one_of: ["Int", "Float", "String"]}}}]`, used by `Compare`); the text form of a port type stays `T`.

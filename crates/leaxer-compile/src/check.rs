@@ -102,6 +102,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
             continue;
         }
         report_typing(&mut st.diags, flat, i, &typing);
+        check_untyped_links(&mut st.diags, flat, &t, i);
         t.typing[i] = Some(typing);
         check_inputs(cx, &mut st.diags, flat, &mut t, i);
         t.outs[i] = t.typing[i].iter().flat_map(|ty| &ty.outputs).filter_map(|(p, ty)| Some((p.clone(), ty.clone()?))).collect();
@@ -127,6 +128,10 @@ fn drop_unknown_ports(diags: &mut Diags, flat: &mut Flat, i: Idx) {
 fn type_one(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> NodeTyping {
     let node = &flat.nodes[i];
     let links = node.inputs.iter().filter_map(|(p, v)| Some((p.clone(), t.src_type(flat, v)?))).collect();
+    let consts = node.inputs.iter().filter_map(|(p, v)| match v {
+        FIn::Const(c) if !c.is_null() => Some((p.clone(), c.clone())),
+        _ => None,
+    });
     let mut bound = BTreeMap::new();
     for tp in &node.spec.type_params {
         let arch = match &tp.bind {
@@ -139,7 +144,21 @@ fn type_one(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> NodeTyping {
         };
         bound.extend(arch.map(|a| (tp.name.clone(), a)));
     }
-    type_node(&node.spec, &links, &bound)
+    type_node_consts(&node.spec, &links, &consts.collect(), &bound)
+}
+
+/// A link that reads an output whose type is still unknown (its producer has a type variable nothing
+/// binds) would carry no value at run time: an error, not a silent `null`.
+fn check_untyped_links(diags: &mut Diags, flat: &Flat, t: &Typed, i: Idx) {
+    let node = &flat.nodes[i];
+    for (port, v) in &node.inputs {
+        let FIn::Link(j, out) = v else { continue };
+        let src = &flat.nodes[*j];
+        if t.typing[*j].is_some() && !t.outs[*j].contains_key(out) && src.spec.outputs.iter().any(|o| &o.name == out) {
+            let msg = format!("{port} reads {}:{out}, whose type is unknown: a type variable of {} is not bound (link or set its input)", src.path, src.spec.title);
+            diags.error("type.unbound", msg, &node.origin, &node.path, Some(port));
+        }
+    }
 }
 
 fn report_typing(diags: &mut Diags, flat: &Flat, i: Idx, typing: &NodeTyping) {
