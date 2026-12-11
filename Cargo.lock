@@ -4174,14 +4174,18 @@ dependencies = [
 name = "leaxer-mcp"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "image",
  "leaxer-core",
- "leaxer-types",
+ "leaxer-engine",
+ "leaxer-ipc",
  "rmcp",
  "schemars",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
