@@ -3,7 +3,11 @@
 //! the process ends.
 
 use super::types::*;
-use crate::{env::EnvId, fanout::Fanout, lock};
+use crate::{
+    env::{EnvId, EnvManager},
+    fanout::Fanout,
+    lock,
+};
 use leaxer_protocol::*;
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
@@ -24,6 +28,8 @@ pub(crate) const STDERR_DETAIL: usize = 20;
 /// Pool-wide parts every connection uses.
 pub(crate) struct Shared {
     pub config: WorkersConfig,
+    /// Told when repeated crashes disable an environment (`EnvState::Disabled`).
+    pub envs: Arc<EnvManager>,
     pub lifecycle: Fanout<(EnvId, WorkerLifecycle)>,
     pub logs: Fanout<(EnvId, String)>,
 }
@@ -572,6 +578,7 @@ impl Conn {
         self.note(&format!("worker pid {} exited ({how})", self.pid));
         if is_crash && lock(&self.stats).record() {
             self.note(&format!("{} crashes within {} s: environment disabled until re-enabled", CrashStats::LIMIT, CrashStats::WINDOW.as_secs()));
+            self.shared.envs.set_disabled(&self.env, true);
             self.shared.lifecycle.send((self.env.clone(), WorkerLifecycle::Disabled));
         }
         self.dead.send_replace(true);

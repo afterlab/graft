@@ -145,7 +145,10 @@ Implemented in `crates/leaxer-workers/src/env` (`EnvManager`):
   `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless downloads were approved (`set_downloads_approved`): a build that
   needs the network fails with `DownloadRequired` (the approval prompt), never fetches silently. `leaxer-env.json`
   records the hash of the generated project, the lock hash (blake3, `EnvInfo.lock_hash`) and the wheel set; an
-  environment built from the same inputs is reused without running uv. Phases and uv output stream as
+  environment built from the same inputs is reused without running uv. `plan` regenerates the project for the
+  recorded wheel set and compares hashes: equal → `Ready` (with the recorded lock hash), different (a plugin's
+  lock, dependencies or sources changed) → `Outdated` (no lock hash); `ensure` and `WorkerPool::ensure` rebuild an
+  outdated environment before a worker uses it, and `ensure` also re-checks the wheel set against the driver. Phases and uv output stream as
   `EnvEvent`s. A resolver failure is `Conflict`.
 - **Locations**: `LEAXER_UV` → `uv` next to the executable → PATH; `LEAXER_PYTHON_ROOT` overrides where
   `leaxer-sdk` / `leaxer-worker` come from; `LEAXER_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse

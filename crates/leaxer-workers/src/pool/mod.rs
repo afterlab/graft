@@ -50,7 +50,7 @@ pub struct WorkerPool {
 
 impl WorkerPool {
     pub fn new(config: WorkersConfig, envs: Arc<EnvManager>) -> Self {
-        let shared = Arc::new(Shared { config: config.clone(), lifecycle: Fanout::default(), logs: Fanout::default() });
+        let shared = Arc::new(Shared { config: config.clone(), envs: envs.clone(), lifecycle: Fanout::default(), logs: Fanout::default() });
         Self { config, envs, shared, slots: Mutex::default(), shm_prefix: format!("lx{}", std::process::id()), seq: AtomicU64::new(0) }
     }
 
@@ -58,8 +58,11 @@ impl WorkerPool {
         lock(&self.slots).entry(env.clone()).or_default().clone()
     }
 
-    /// Start (or reuse) the worker for an environment and wait for `Ready`. Builds the environment
-    /// first if it is missing; waits out the crash backoff; refuses a disabled environment.
+    /// Start (or reuse) the worker for an environment and wait for `Ready`. Before a new worker
+    /// starts, the environment is checked against the current plugin inputs and built or rebuilt
+    /// if it is missing or outdated; waits out the crash backoff; refuses a disabled environment.
+    /// A worker already running keeps its environment: after a re-plan reports `Outdated`, use
+    /// `sync_env` (stops the worker, then rebuilds).
     pub async fn ensure(&self, env: &EnvId) -> Result<WorkerHandle, WorkerError> {
         let slot = self.slot(env);
         let _gate = slot.gate.lock().await;
@@ -68,7 +71,7 @@ impl WorkerPool {
         }
         let backoff = {
             let stats = lock(&slot.stats);
-            if stats.disabled {
+            if stats.disabled || self.envs.info(env).is_some_and(|i| i.state == EnvState::Disabled) {
                 return Err(WorkerError::Disabled);
             }
             stats.backoff()
@@ -85,10 +88,12 @@ impl WorkerPool {
         Ok(WorkerHandle { env: env.clone(), conn })
     }
 
+    /// The environment as the next worker uses it. `EnvManager::ensure` runs every time: it is a
+    /// hash comparison when nothing changed and a rebuild when the plugins' inputs did, so a worker
+    /// never starts in a stale environment and never records an old lock hash.
     async fn env_ready(&self, env: &EnvId) -> Result<EnvInfo, WorkerError> {
         match self.envs.info(env) {
             Some(info) if info.kind != leaxer_types::WorkerKind::Python => Err(WorkerError::Unsupported(info.kind)),
-            Some(info) if matches!(info.state, EnvState::Ready | EnvState::Disabled) => Ok(info),
             Some(_) => Ok(self.envs.ensure(env).await?),
             None => Err(crate::env::EnvError::Unknown(env.clone()).into()),
         }

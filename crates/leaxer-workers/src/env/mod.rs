@@ -70,6 +70,9 @@ pub enum EnvState {
     Missing,
     Syncing,
     Ready,
+    /// Built, but the plugins' manifests or locks changed since: the generated project no longer
+    /// matches what `leaxer-env.json` records. `ensure` (or `WorkerPool::sync_env`) rebuilds it.
+    Outdated,
     /// Three crashes in 60 s; the user re-enables it from the UI.
     Disabled,
     Failed { message: String },
@@ -145,20 +148,43 @@ impl EnvManager {
     }
 
     /// Plan environments for the installed Python plugins (grouping, conflicts split off). An
-    /// environment already built for the same inputs is reported `Ready`.
+    /// environment already built for the same inputs is reported `Ready`; one built from other
+    /// inputs (a plugin's lock or dependencies changed) `Outdated`. A disabled environment stays
+    /// disabled across re-plans.
     pub fn plan(&self, plugins: &[(PluginManifest, PathBuf)]) -> Vec<EnvInfo> {
         let planned = plan::group(plugins, &self.data_dir);
         let mut envs = crate::lock(&self.envs);
+        let disabled: Vec<EnvId> = envs.values().filter(|e| e.state == EnvState::Disabled).map(|e| e.id.clone()).collect();
         envs.clear();
         for mut info in planned {
-            if let Some(built) = read_state(&info.dir).filter(|_| info.python.is_file()) {
-                info.lock_hash = built.lock_hash;
-                info.torch_index = built.torch_index;
-                info.state = EnvState::Ready;
+            self.check_built(&mut info);
+            if info.state == EnvState::Ready && disabled.contains(&info.id) {
+                info.state = EnvState::Disabled;
             }
             envs.insert(info.id.clone(), info);
         }
         envs.values().cloned().collect()
+    }
+
+    /// Compare the environment on disk with the current inputs: `Ready` (with the recorded lock
+    /// hash and wheel set) when the project generated now, for the wheel set it was built with,
+    /// hashes to what `leaxer-env.json` records; `Outdated` when it differs; `Missing` when
+    /// nothing was built. The driver check for the wheel set is left to `ensure` (it is async).
+    fn check_built(&self, info: &mut EnvInfo) {
+        info.lock_hash.clear();
+        info.torch_index = None;
+        let Some(built) = read_state(&info.dir).filter(|_| info.python.is_file()) else {
+            info.state = EnvState::Missing;
+            return;
+        };
+        let current = project::generate(info, &self.python_root, built.torch_index.as_deref()).map(|text| inputs_hash(&text));
+        if current.is_ok_and(|h| h == built.inputs_hash) {
+            info.lock_hash = built.lock_hash;
+            info.torch_index = built.torch_index;
+            info.state = EnvState::Ready;
+        } else {
+            info.state = EnvState::Outdated;
+        }
     }
 
     pub fn info(&self, env: &EnvId) -> Option<EnvInfo> {
@@ -174,20 +200,23 @@ impl EnvManager {
         crate::lock(&self.envs).values().find(|e| e.plugins.iter().any(|p| p.name == plugin)).map(|e| e.id.clone())
     }
 
-    /// Mark an environment disabled (three crashes in 60 s) or back to ready.
+    /// Mark an environment disabled (three crashes in 60 s; the pool calls this), or re-enable it:
+    /// it is then `Ready` or `Outdated` again, whichever the environment on disk is.
     pub fn set_disabled(&self, env: &EnvId, disabled: bool) {
         if let Some(info) = crate::lock(&self.envs).get_mut(env) {
             match (disabled, &info.state) {
-                (true, EnvState::Ready) => info.state = EnvState::Disabled,
-                (false, EnvState::Disabled) => info.state = EnvState::Ready,
+                (true, EnvState::Ready | EnvState::Outdated) => info.state = EnvState::Disabled,
+                (false, EnvState::Disabled) => self.check_built(info),
                 _ => {}
             }
         }
     }
 
     /// Install uv-managed Python if needed, write the aggregate project, `uv lock`, `uv sync --frozen`.
-    /// A no-op when the environment on disk was built from the same inputs. Callers stop the
-    /// environment's worker first (Windows file locks): `WorkerPool::sync_env` does both.
+    /// A no-op when the environment on disk was built from the same inputs (wheel set included), so
+    /// it is cheap enough to call before every worker start. Callers stop the environment's worker
+    /// first (Windows file locks): `WorkerPool::sync_env` does both. A disabled environment stays
+    /// disabled (only `set_disabled(env, false)` lifts that).
     pub async fn ensure(&self, env: &EnvId) -> Result<EnvInfo, EnvError> {
         let info = self.info(env).ok_or_else(|| EnvError::Unknown(env.clone()))?;
         if info.kind != WorkerKind::Python {
@@ -196,12 +225,13 @@ impl EnvManager {
         let _guard = FileLock::acquire(self.data_dir.join("e").join(format!("{}.lock", env.0))).await?;
         let torch_index = project::choose_torch_index(&info.torch_indexes).await;
         let text = project::generate(&info, &self.python_root, torch_index.as_deref())?;
-        let inputs_hash = blake3::hash(text.as_bytes()).to_hex().to_string();
+        let inputs_hash = inputs_hash(&text);
+        let settled = if info.state == EnvState::Disabled { EnvState::Disabled } else { EnvState::Ready };
         if let Some(built) = read_state(&info.dir).filter(|b| b.inputs_hash == inputs_hash && info.python.is_file()) {
             return Ok(self.update(env, |i| {
                 i.lock_hash = built.lock_hash;
                 i.torch_index = built.torch_index;
-                i.state = EnvState::Ready;
+                i.state = settled;
             }));
         }
         self.update(env, |i| i.state = EnvState::Syncing);
@@ -213,7 +243,7 @@ impl EnvManager {
                 Ok(self.update(env, |i| {
                     i.lock_hash = lock_hash;
                     i.torch_index = torch_index;
-                    i.state = EnvState::Ready;
+                    i.state = settled;
                 }))
             }
             Err(e) => {
@@ -294,6 +324,11 @@ fn default_python_root() -> PathBuf {
     root.canonicalize().unwrap_or(root)
 }
 
+/// blake3 of the generated project text: what `leaxer-env.json` records as `inputs_hash`.
+fn inputs_hash(project_text: &str) -> String {
+    blake3::hash(project_text.as_bytes()).to_hex().to_string()
+}
+
 fn read_state(dir: &Path) -> Option<BuiltState> {
     serde_json::from_slice(&std::fs::read(dir.join(STATE_FILE)).ok()?).ok()
 }
@@ -308,7 +343,7 @@ fn write_if_changed(path: &Path, text: &str) -> std::io::Result<()> {
 /// Offline failures become an approval request; resolver failures a group conflict.
 fn classify(env: &EnvId, group: &str, step: &str, f: UvFailure) -> EnvError {
     let t = f.tail.to_ascii_lowercase();
-    if t.contains("offline") || t.contains("network connectivity is disabled") {
+    if t.contains("offline") || t.contains("network connectivity is disabled") || t.contains("network was disabled") {
         EnvError::DownloadRequired { env: env.clone(), step: step.into() }
     } else if t.contains("no solution found") {
         EnvError::Conflict { group: group.into(), detail: f.tail }
