@@ -9,7 +9,7 @@ use leaxer_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{RowCtx, WidgetState, focused, id, stepped};
-use crate::canvas::model::{Value, WidgetKind, format_step};
+use crate::canvas::model::{Value, WidgetKind, format_step, slider_frac};
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
 
@@ -39,7 +39,7 @@ fn field(is_focused: bool) -> Div {
 }
 
 fn slider(row: &RowCtx, min: f64, max: f64, step: f64) -> impl IntoElement {
-    let frac = ((row.value.as_f64() - min) / (max - min)).clamp(0.0, 1.0) as f32;
+    let frac = slider_frac(row.value.as_f64(), min, max);
     let (key, down, tracks) = (row.key, row.actions.slider_down.clone(), row.actions.tracks.clone());
     let handle = rem_size(Size::SliderHandle);
     let track = div()

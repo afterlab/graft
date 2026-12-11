@@ -14,7 +14,7 @@ use super::controls::{Key, RowActions, WidgetCache, WidgetSet, WidgetState};
 use super::element::{CanvasElement, Shared};
 use super::geometry;
 use super::index::GridIndex;
-use super::model::{CanvasGraph, Side, Socket, Value, WidgetKind};
+use super::model::{CanvasGraph, Side, Socket, Value, WidgetKind, slider_value};
 use super::overlay::FrameStats;
 use super::rem_zoom::RemZoom;
 use super::viewport::{Lod, Viewport};
@@ -186,9 +186,7 @@ impl CanvasView {
         let Some(WidgetKind::Slider { min, max, step }) = kind else { return };
         let half = tk::size(Size::SliderHandle) * self.viewport.zoom / 2.0;
         let travel = (f32::from(track.size.width) - 2.0 * half).max(1.0);
-        let frac = (f32::from(at.x - track.origin.x) - half) / travel;
-        let v = min + f64::from(frac.clamp(0.0, 1.0)) * (max - min);
-        let v = ((v / step).round() * step).clamp(min, max);
+        let v = slider_value((f32::from(at.x - track.origin.x) - half) / travel, min, max, step);
         if self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].value != Value::Float(v) {
             self.set_value(key, Value::Float(v), window, cx);
         }

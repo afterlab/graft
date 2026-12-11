@@ -20,7 +20,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::model::{CanvasGraph, SEED_MAX, Value, WidgetKind};
+use super::model::{CanvasGraph, SEED_MAX, Value, WidgetKind, float_range};
 
 /// Which control set node rows use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,7 +98,8 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
     Some(match kind {
         WidgetKind::Slider { min, max, step } => {
             let v = value.as_f64() as f32;
-            WidgetState::Slider(cx.new(|_| SliderState::new().min(*min as f32).max(*max as f32).step(*step as f32).default_value(v)))
+            let (lo, hi) = float_range(*min, *max);
+            WidgetState::Slider(cx.new(|_| SliderState::new().min(lo as f32).max(hi as f32).step(*step as f32).default_value(v)))
         }
         WidgetKind::Select { options } => {
             let items: Vec<SharedString> = options.to_vec();
@@ -125,7 +126,8 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Input(s), WidgetKind::Text) => Value::Text(s.read(cx).value()),
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
-            s.read(cx).value().trim().parse::<f64>().map_or(current.clone(), |v| Value::Float(v.clamp(*min, *max)))
+            let (lo, hi) = float_range(*min, *max);
+            s.read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
         }
         (WidgetState::Input(s), _) => {
             let (lo, hi) = int_range(kind);
@@ -255,8 +257,10 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
 fn int_range(kind: &WidgetKind) -> (i64, i64) {
     match kind {
         WidgetKind::Number { min, max, .. } => {
-            // Fractional bounds may hold no whole number (min 0.5, max 0.7); keep lo <= hi so the
-            // clamps below never panic: such a widget pins to the first whole number above min.
+            // Fractional bounds may hold no whole number (min 0.5, max 0.7) and bounds may come
+            // unordered; keep lo <= hi so the clamps below never panic: such a widget pins to the
+            // first whole number above its minimum.
+            let (min, max) = float_range(*min, *max);
             let lo = min.ceil() as i64;
             (lo, (max.floor() as i64).max(lo))
         }
@@ -268,7 +272,11 @@ fn int_range(kind: &WidgetKind) -> (i64, i64) {
 /// Step a number by `dir` steps within its bounds.
 pub fn stepped(kind: &WidgetKind, value: &Value, dir: f64) -> Value {
     match kind {
-        WidgetKind::Number { min, max, step, integer: false } => Value::Float((value.as_f64() + dir * step).clamp(*min, *max)),
+        WidgetKind::Number { min, max, step, integer: false } => {
+            let (lo, hi) = float_range(*min, *max);
+            let v = value.as_f64() + dir * step;
+            Value::Float(if v.is_finite() { v.clamp(lo, hi) } else { lo.max(0.0).min(hi) })
+        }
         WidgetKind::Number { step, .. } => {
             let (lo, hi) = int_range(kind);
             Value::Int(((value.as_f64() + dir * step).round() as i64).clamp(lo, hi))

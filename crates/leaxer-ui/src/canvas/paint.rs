@@ -6,7 +6,7 @@ use leaxer_tokens::canvas::socket;
 use leaxer_tokens::{self as tk, ColorRole, Radius, Size, SocketShape, Space, TypeRole};
 
 use super::geometry::{self as geo, row_height, title_band};
-use super::model::{CanvasGraph, CanvasNode, Frame, Reroute, Side, Socket, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, Frame, Reroute, Side, Socket, WidgetKind, slider_frac};
 use super::viewport::Viewport;
 use crate::theme;
 
@@ -131,7 +131,7 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
                     let track = Bounds::from_corners(s(point(t0, y - th / 2.0)), s(point(t1, y + th / 2.0)));
                     let full = scaled(tk::radius(Radius::Full), z);
                     window.paint_quad(rounded(track, full, theme::color(ColorRole::Field), None));
-                    let frac = ((row.value.as_f64() - min) / (max - min)).clamp(0.0, 1.0) as f32;
+                    let frac = slider_frac(row.value.as_f64(), *min, *max);
                     let filled = Bounds::new(track.origin, size(track.size.width * frac, track.size.height));
                     window.paint_quad(rounded(filled, full, theme::color(ColorRole::Accent), None));
                     text(window, cx, &value, TypeRole::Value, size_of(TypeRole::Value), s(point(right, y)), value_ink, true);

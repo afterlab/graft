@@ -80,6 +80,31 @@ impl Value {
     }
 }
 
+/// A float widget's bounds with `lo <= hi`, so `f64::clamp` never panics: an unreadable (NaN)
+/// bound is open, and a maximum below the minimum pins the widget to its minimum (`int_range` in
+/// `controls` does the same for whole numbers). `plugin-manifest.md` promises no ordering.
+pub fn float_range(min: f64, max: f64) -> (f64, f64) {
+    let lo = if min.is_nan() { f64::MIN } else { min };
+    let hi = if max.is_nan() { f64::MAX } else { max };
+    (lo, hi.max(lo))
+}
+
+/// Where a value sits on a slider's track, 0..=1 (0 when the bounds leave no travel).
+pub fn slider_frac(value: f64, min: f64, max: f64) -> f32 {
+    let (lo, hi) = float_range(min, max);
+    let frac = (value - lo) / (hi - lo);
+    if frac.is_finite() { frac.clamp(0.0, 1.0) as f32 } else { 0.0 }
+}
+
+/// The slider value at track position `frac` (0..=1), snapped to the step and kept in bounds.
+pub fn slider_value(frac: f32, min: f64, max: f64, step: f64) -> f64 {
+    let (lo, hi) = float_range(min, max);
+    let span = hi - lo;
+    let v = if span.is_finite() { lo + f64::from(frac.clamp(0.0, 1.0)) * span } else { lo.max(0.0).min(hi) };
+    let snapped = if step > 0.0 { (v / step).round() * step } else { v };
+    snapped.clamp(lo, hi)
+}
+
 /// Print a number with as many decimals as its step needs (0.05 → two, 1 → none).
 pub fn format_step(v: f64, step: f64) -> String {
     let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil().clamp(0.0, 4.0) as usize };

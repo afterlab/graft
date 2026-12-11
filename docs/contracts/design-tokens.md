@@ -34,6 +34,8 @@ never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and 
 
 Rem adapters in `theme.rs`: `rem_of(px)`, `rem_size`, `rem_space`, `rem_radius`, `StyledExt::type_role_rem` (a type role in rems) and `zoomed_font_px` (painted text at a zoom: every label, value and frame title the canvas paints below the full level of detail is sized through it). Node cards on the canvas are sized only through these, so a card at zoom z is the zoom-1 card scaled by z; hairlines stay 1 px at every zoom.
 
+Bounds: a widget's manifest `min`/`max` carry no ordering promise; controls order them before clamping (an unreadable bound is open, a maximum below the minimum pins the widget to its minimum; an integer range that holds no whole number pins to the first whole number above its minimum).
+
 Keyboard focus = the control's own border turns Accent (no second ring). Colour is never the only
 carrier of meaning: socket shape and tooltip carry the type; error states add an icon and text.
 
