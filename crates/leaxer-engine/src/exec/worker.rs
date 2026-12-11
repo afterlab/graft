@@ -71,8 +71,9 @@ fn memory_mode(inst: &Instance, inputs: &BTreeMap<PortName, Value>) -> String {
     }
 }
 
-/// After a second out-of-memory failure: set the loader feeding this node (or the node itself) to
-/// `model_offload`, when it is a root node with a `memory_mode` input.
+/// After a second out-of-memory failure: move the loader feeding this node (or the node itself), when
+/// it is a root node with a `memory_mode` input, one mode down: `auto`/`gpu` → `model_offload` →
+/// `sequential_offload`; none once it is already the most conservative.
 fn oom_fix(inst: &Instance, n: &PlanNode) -> Option<Transaction> {
     let port = PortName::new("memory_mode");
     let candidates = std::iter::once(n).chain(n.inputs.values().filter_map(|pi| match pi {
@@ -80,9 +81,14 @@ fn oom_fix(inst: &Instance, n: &PlanNode) -> Option<Transaction> {
         _ => None,
     }));
     let target = candidates.into_iter().find(|c| !c.path.0.contains('/') && c.spec.inputs.iter().any(|p| p.name == port))?;
+    let next = match target.inputs.get(&port) {
+        Some(PlanInput::Const(ConstValue::String(m))) if m == "sequential_offload" => return None,
+        Some(PlanInput::Const(ConstValue::String(m))) if m == "model_offload" => "sequential_offload",
+        _ => "model_offload",
+    };
     let to = InPortRef { node: NodeId::new(&target.path.0), port };
-    let label = Some(format!("Set {} memory mode to model_offload", target.spec.title));
-    Some(Transaction { ops: vec![EditOp::SetInput { scope: Scope::Root, to, value: serde_json::json!("model_offload") }], label, coalesce: None })
+    let label = Some(format!("Set {} memory mode to {next}", target.spec.title));
+    Some(Transaction { ops: vec![EditOp::SetInput { scope: Scope::Root, to, value: serde_json::json!(next) }], label, coalesce: None })
 }
 
 fn kind_name(k: ErrorKind) -> String {
@@ -208,7 +214,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                     let fix = oom_fix(inst, n);
                     detail.push(match &fix {
                         Some(t) => format!("fix: {}", t.label.clone().unwrap_or_default()),
-                        None => "fix: lower the resolution or batch size, or choose model_offload on the model loader".into(),
+                        None => "fix: lower the resolution or batch size, or choose an offloading memory mode on the model loader".into(),
                     });
                     *crate::lock(&job.state.fix) = fix;
                 }

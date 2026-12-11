@@ -348,9 +348,10 @@ Runtime details (`crates/leaxer-engine`):
   (`RuntimeConfig.ledger_path`, JSON lines) replays a recorded effect's constant outputs instead of
   running it again.
 - **Out of memory.** The retry sends `hints.oom_retry`; a second failure keeps the worker's message,
-  sets `ErrorSummary.fix` to the `SetInput` (`memory_mode = model_offload`) for a root node with a
-  `memory_mode` input (the node or its producer), with a `fix:` line naming it in `detail` (a general
-  hint when no such node exists); `Runtime::failure_fix` returns the same transaction.
+  sets `ErrorSummary.fix` to the `SetInput` that moves a root node with a `memory_mode` input (the node
+  or its producer) one mode down (`auto`/`gpu` → `model_offload` → `sequential_offload`; no fix once
+  it is `sequential_offload`), with a `fix:` line naming it in `detail` (a general hint when there is no
+  such fix); `Runtime::failure_fix` returns the same transaction.
 
 ## 9. Outputs
 
