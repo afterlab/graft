@@ -1,0 +1,80 @@
+"""The interface a node sees. Implemented by the worker runtime (`leaxer_worker`); node code only
+depends on this module."""
+
+from __future__ import annotations
+
+import logging
+from contextlib import AbstractContextManager
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Callable, Protocol
+
+if TYPE_CHECKING:
+    import torch
+
+    from leaxer.values import FileValue, ImageValue, LatentValue, ModelFileRef, ModelHandle
+
+
+class ModelEntry(Protocol):
+    key: str
+    label: str
+    tier: str  # gpu | cpu | mmap
+    bytes: int
+    module: Any
+
+
+class ModelManager(Protocol):
+    """LRU with pinning and offload tiers GPU → CPU → mmap."""
+
+    def get(self, key: str, *, load: Callable[[], Any], bytes_hint: int | None = None, label: str = "",
+            arch: str | None = None, offload: str | None = None) -> ModelEntry: ...
+
+    def materialize(self, handle: "ModelHandle") -> ModelEntry: ...
+
+    def use(self, *entries: ModelEntry, device: "torch.device | None" = None) -> AbstractContextManager[None]:
+        """Pin for the duration of a call: make room (offloading LRU unpinned entries), move to the
+        device per the entry's memory mode, unpin on exit."""
+        ...
+
+    def offload(self, key: str, tier: str) -> None: ...
+    def unload(self, key: str) -> None: ...
+    def trim(self, target_free: int) -> None: ...
+
+
+class Context(Protocol):
+    task_id: int
+    node_path: str
+    device: "torch.device"
+    memory_mode: str  # auto | gpu | model_offload | sequential_offload
+    log: logging.Logger
+    models: ModelManager
+
+    def progress(self, step: int, total: int, activity: str = "sample", message: str | None = None) -> None: ...
+    def preview(self, value: "LatentValue | ImageValue | torch.Tensor", *, arch: str | None = None) -> None: ...
+    def check_cancelled(self) -> None:
+        """Raises `leaxer.Cancelled`. Call between sampler steps, tiles and model shards."""
+        ...
+
+    @property
+    def cancelled(self) -> bool: ...
+
+    def step_callback(self, total: int, *, arch: str | None) -> Callable[[int, "torch.Tensor"], None]:
+        """Progress + throttled preview + cancel check, for samplers (step, x0 estimate)."""
+        ...
+
+    def generator(self, seed: int) -> "torch.Generator":
+        """Always a CPU generator, so a seed gives the same composition on any GPU."""
+        ...
+
+    def noise(self, seed: int, shape: tuple[int, ...], *, start_index: int = 0, dtype: "torch.dtype | None" = None) -> "torch.Tensor":
+        """CPU randn from one generator (float32, batch items drawn in order) moved to `device`.
+        `start_index = i` first draws and discards i items' worth, so item i alone equals the i-th
+        slice of the full batch."""
+        ...
+
+    def temp_path(self, suffix: str) -> Path: ...
+    def sink(self) -> dict[str, Any] | None:
+        """Output nodes: manifest_json, graph_json, output_dir, filename_prefix."""
+        ...
+
+    def emit_file(self, path: Path, mime: str, *, meta: dict[str, Any] | None = None) -> "FileValue": ...
+    def resolve_model(self, ref: "ModelFileRef") -> Path: ...

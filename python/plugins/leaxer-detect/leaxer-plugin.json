@@ -1,0 +1,42 @@
+{
+  "manifest_version": 1,
+  "name": "leaxer.detect",
+  "version": "0.1.0",
+  "title": "Leaxer detection",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "leaxer.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [
+    {
+      "kind": "leaxer.detect.detections",
+      "title": "Detections",
+      "description": "Boxes, scores, labels and optional per-instance masks."
+    }
+  ],
+  "nodes": [],
+  "subgraph_nodes": [
+    {
+      "id": "FaceDetailer",
+      "version": "1.0",
+      "file": "subgraphs/face_detailer.leaxer.json"
+    }
+  ],
+  "manifest_hash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "code_hash": "9bdfcd13b91757364dd3f60289f67f0cfb3c763f9863d6bb0d7aabbfdc27ee88"
+}

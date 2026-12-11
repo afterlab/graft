@@ -1,0 +1,24 @@
+[project]
+name = "leaxer-worker"
+version = "0.1.0"
+description = "Leaxer worker process: protocol IO, executor, value store, transfer, model manager."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "leaxer-sdk",
+    "msgpack>=1.1",
+    "numpy>=2.2",
+]
+
+[project.optional-dependencies]
+# Supplied by the plugin environment (the core pack pins the CUDA build); listed for type checking.
+torch = ["torch>=2.9"]
+
+[tool.uv.sources]
+leaxer-sdk = { path = "../leaxer-sdk", editable = true }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/leaxer_worker"]
