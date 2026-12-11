@@ -185,6 +185,21 @@ impl WidgetCache {
         changed
     }
 
+    /// Number and seed fields that are not focused but show text other than their value (typed out
+    /// of range or unreadable), with the text the value prints as, so the field shows what is kept.
+    pub fn stale_fields(&self, graph: &CanvasGraph, window: &Window, cx: &App) -> Vec<(Entity<InputState>, SharedString)> {
+        self.entries
+            .iter()
+            .filter_map(|(key, e)| {
+                let WidgetState::Input(s) = &e.state else { return None };
+                let row = &graph.nodes[key.0 as usize].inputs[key.1 as usize];
+                let kind = row.widget.as_ref().filter(|k| matches!(k, WidgetKind::Number { .. } | WidgetKind::Seed))?;
+                let text = row.value.display(Some(kind));
+                (s.read(cx).value() != text && !focused(&e.state, window, cx)).then(|| (s.clone(), text))
+            })
+            .collect()
+    }
+
     /// Drop the least recently used entities beyond the cache size, never one that holds focus.
     pub fn evict(&mut self, window: &Window, cx: &App) {
         let max = leaxer_tokens::canvas::WIDGET_CACHE_MAX;

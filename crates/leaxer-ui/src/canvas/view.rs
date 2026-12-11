@@ -338,6 +338,9 @@ impl Render for CanvasView {
         for key in changed {
             self.log_value(key);
         }
+        for (field, text) in self.widgets.stale_fields(&self.shared.graph.borrow(), window, cx) {
+            field.update(cx, |s, cx| s.set_value(text, window, cx));
+        }
         let bounds = self.shared.bounds.get();
         if let Some(b) = bounds.filter(|_| self.pending_fit) {
             self.pending_fit = false;
