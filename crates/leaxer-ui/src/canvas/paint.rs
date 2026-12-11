@@ -136,15 +136,22 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
                     text(window, cx, &value, TypeRole::Value, size_of(TypeRole::Value), s(point(right, y)), value_ink, true);
                 }
                 WidgetKind::Toggle => {
-                    let (tw, tt) = (tk::size(Size::ToggleTrackWidth), tk::size(Size::ToggleTrackHeight));
+                    let (tw, tt, kd) = (tk::size(Size::ToggleTrackWidth), tk::size(Size::ToggleTrackHeight), tk::size(Size::ToggleKnob));
                     let on = row.value == super::model::Value::Bool(true);
                     let track = Bounds::from_corners(s(point(right - tw, y - tt / 2.0)), s(point(right, y + tt / 2.0)));
                     let ink = if on { ColorRole::Accent } else { ColorRole::Field };
-                    window.paint_quad(rounded(track, scaled(tk::radius(Radius::Full), z), theme::color(ink), None));
+                    let full = scaled(tk::radius(Radius::Full), z);
+                    window.paint_quad(rounded(track, full, theme::color(ink), None));
+                    let inset = (tt - kd) / 2.0;
+                    let kx = if on { right - inset - kd } else { right - tw + inset };
+                    let knob = Bounds::from_corners(s(point(kx, y - kd / 2.0)), s(point(kx + kd, y + kd / 2.0)));
+                    window.paint_quad(rounded(knob, full, theme::color(ColorRole::Foreground), None));
                 }
                 _ => {
                     window.paint_quad(rounded(field, radius, theme::color(ColorRole::Field), None));
-                    text(window, cx, &value, TypeRole::Value, size_of(TypeRole::Value), s(point(left + pad, y)), value_ink, false);
+                    window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
+                        text(window, cx, &value, TypeRole::Value, size_of(TypeRole::Value), s(point(left + pad, y)), value_ink, false);
+                    });
                 }
             }
         }

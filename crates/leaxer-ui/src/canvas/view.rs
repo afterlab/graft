@@ -194,6 +194,9 @@ impl CanvasView {
     // ----- pointer -----
 
     pub(super) fn on_scroll(&mut self, e: &ScrollEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.options.probe {
+            println!("scroll {:?}", e.delta);
+        }
         match e.delta {
             ScrollDelta::Lines(d) => self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(d.y), canvas),
             ScrollDelta::Pixels(d) if e.modifiers.secondary(cx) => {
@@ -206,11 +209,20 @@ impl CanvasView {
         cx.notify();
     }
 
-    pub(super) fn on_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.focus, cx);
-        // Middle drag pans anywhere; a left drag on empty canvas pans until A3's marquee owns it.
-        if matches!(e.button, MouseButton::Middle | MouseButton::Left) {
+    pub(super) fn on_down(&mut self, e: &MouseDownEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        // Middle drag pans anywhere, over cards too; a left drag pans only from empty canvas (A3's
+        // gesture machine gives it to the marquee). Node hits come from geometry, not hitboxes.
+        let over_node = self.hit(e.position, canvas).node.is_some();
+        let pan = match e.button {
+            MouseButton::Middle => true,
+            MouseButton::Left => !over_node,
+            _ => false,
+        };
+        if pan {
             self.drag = Drag::Pan { last: e.position };
+        }
+        if !over_node {
+            window.focus(&self.focus, cx);
         }
     }
 
@@ -321,6 +333,7 @@ impl CanvasView {
 
 impl Render for CanvasView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let started = Instant::now();
         let changed = self.widgets.sync(&mut self.shared.graph.borrow_mut(), cx);
         for key in changed {
             self.log_value(key);
@@ -351,6 +364,7 @@ impl Render for CanvasView {
             overlay: self.options.overlay,
             animate: self.options.auto_pan,
             frame_log: self.options.frame_log,
+            started,
         };
         div()
             .id("canvas-view")

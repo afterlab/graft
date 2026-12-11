@@ -62,7 +62,6 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
         .border_1()
         .border_color(theme::color(border))
         .overflow_hidden()
-        .block_mouse_except_scroll()
         .text_color(theme::color(ColorRole::Foreground))
         .child(title)
         .children(outputs)

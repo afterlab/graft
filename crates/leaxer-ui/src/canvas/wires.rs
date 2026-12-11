@@ -51,6 +51,13 @@ fn cubic(a: Point<f32>, c1: Point<f32>, c2: Point<f32>, b: Point<f32>, t: f32) -
     point(w0 * a.x + w1 * c1.x + w2 * c2.x + w3 * b.x, w0 * a.y + w1 * c1.y + w2 * c2.y + w3 * b.y)
 }
 
+/// The point halfway along a wire's middle segment (graph units).
+pub fn midpoint(pts: &[Point<f32>]) -> Point<f32> {
+    let i = (pts.len() - 2) / 2;
+    let (c1, c2) = controls(pts[i], pts[i + 1]);
+    cubic(pts[i], c1, c2, pts[i + 1], 0.5)
+}
+
 /// Distance in graph units from `p` to a wire, sampled along each segment.
 pub fn distance(pts: &[Point<f32>], p: Point<f32>) -> f32 {
     let n = tk::canvas::WIRE_HIT_SAMPLES;

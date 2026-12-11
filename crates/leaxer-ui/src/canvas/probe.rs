@@ -7,7 +7,8 @@ use gpui_kit::*;
 use super::controls::WidgetSet;
 use super::fixture::SHOWCASE_ID;
 use super::geometry;
-use super::model::{CanvasGraph, WidgetKind};
+use super::model::{CanvasGraph, Side, WidgetKind};
+use super::wires;
 use super::viewport::{Lod, Viewport};
 
 pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: WidgetSet) {
@@ -39,5 +40,18 @@ pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: Wi
             _ => String::new(),
         };
         println!("probe row={} kind={} x0={} x1={} y={}{track}", row.port.name, kind.name(), r(a.x), r(b.x), r(a.y));
+    }
+    let out = vp.to_screen(geometry::socket_anchor(node, Side::Output, 0), canvas);
+    println!("probe socket=output0 x={} y={}", r(out.x), r(out.y));
+    // A wire whose midpoint is on screen and clear of every node (for the hover check).
+    let vis = vp.visible(canvas);
+    let clear = graph.wires.iter().enumerate().find_map(|(i, w)| {
+        let m = wires::midpoint(&wires::points(graph, w));
+        let free = vis.contains(&m) && !graph.nodes.iter().any(|n| geometry::node_bounds(n).dilate(geometry::row_height()).contains(&m));
+        free.then_some((i, m))
+    });
+    if let Some((i, m)) = clear {
+        let s = vp.to_screen(m, canvas);
+        println!("probe wire={i} x={} y={}", r(s.x), r(s.y));
     }
 }

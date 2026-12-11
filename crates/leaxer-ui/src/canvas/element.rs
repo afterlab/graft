@@ -42,6 +42,8 @@ pub struct CanvasElement {
     pub overlay: bool,
     pub animate: bool,
     pub frame_log: bool,
+    /// When the view began building this frame (cards included): the overlay's "canvas" time.
+    pub started: Instant,
 }
 
 pub struct Prepaint {
@@ -71,7 +73,7 @@ impl Element for CanvasElement {
     }
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> Prepaint {
-        let started = Instant::now();
+        let started = self.started;
         if self.shared.bounds.get() != Some(bounds) {
             // The view chose its cards for other bounds: draw this frame, rebuild for the next.
             self.shared.bounds.set(Some(bounds));
@@ -186,7 +188,7 @@ impl CanvasElement {
         let (view, hb) = (self.view.clone(), hitbox.clone());
         window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble && hb.is_hovered(window) {
-                view.update(cx, |v, cx| v.on_down(e, window, cx));
+                view.update(cx, |v, cx| v.on_down(e, bounds, window, cx));
             }
         });
         let (view, hb) = (self.view.clone(), hitbox.clone());

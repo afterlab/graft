@@ -83,7 +83,7 @@ impl FrameStats {
         let lod = self.lod.map_or("-", Lod::name);
         [
             format!("frame   {iv:5.1} ms avg  {im:5.1} max  {fps:4.0} fps"),
-            format!("canvas  {wv:5.1} ms avg  {wm:5.1} max  (layout + paint)"),
+            format!("canvas  {wv:5.1} ms avg  {wm:5.1} max  (build + layout + paint)"),
             format!("nodes {}/{}  cards {}  wires {}/{}  paths {}", c.nodes, c.nodes_total, c.cards, c.wires, c.wires_total, c.paths),
             format!("zoom {:.2}  lod {lod}  widgets {}", self.zoom, self.widgets),
         ]
