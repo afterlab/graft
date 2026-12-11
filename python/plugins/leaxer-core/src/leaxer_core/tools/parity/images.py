@@ -21,10 +21,17 @@ def to_pil(image: torch.Tensor) -> Image.Image:
     return Image.fromarray(arr)
 
 
-def grid(cells: list[list[Image.Image]], row_labels: list[str], col_labels: list[str], *, cell: int = 384) -> Image.Image:
-    """Rows x columns of thumbnails with labels on the left and on top."""
+def grid(
+    cells: list[list[Image.Image]],
+    row_labels: list[str],
+    col_labels: list[str],
+    *,
+    cell: int = 384,
+    label_width: int | None = None,
+) -> Image.Image:
+    """Rows x columns of thumbnails with labels on the left (`label_width` px wide) and on top."""
     font = ImageFont.load_default(size=max(14, cell // 18))
-    left, top = cell // 2 + 40, 36
+    left, top = label_width or cell // 2 + 40, 36
     rows, cols = len(cells), max(len(r) for r in cells)
     sheet = Image.new("RGB", (left + cols * cell, top + rows * cell), (24, 24, 28))
     draw = ImageDraw.Draw(sheet)
