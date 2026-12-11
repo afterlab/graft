@@ -88,6 +88,9 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
+`node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
+declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called several times resolved
+differently per call; the values are in `plan.seeds`),
 `effect.in_accept` (a `Retry` body's `accept` depends on a side-effect node), `interface.type` (an
 interface input whose type has no constant form, e.g. `Image`), `port.unknown` (a document input or link
 names a port its node type does not have).
@@ -130,6 +133,54 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
 10. **Placement**: Rust nodes run in-process; Python nodes go to the worker of their plugin's
     environment, picking the highest-priority available `ImplSpec` for the platform.
 
+Details (`crates/leaxer-compile`, one module per step; flow bodies run the same steps):
+
+- **Options.** `CompileOptions` carries the targets, interface overrides (`inputs`), `node:port`
+  overrides on root nodes (`set`, CLI `--set`), the seed state and `run_index`, a `ModelResolver`, a
+  `Folder`, the implementation hash of every plugin and the environment of every Python plugin
+  (`environments`, from the supervisor's plan). Older majors are migrated first (`migration.applied`).
+  Errors come back as `Err(Diagnostics)` (warnings included); a plan carries its warnings. A model file
+  the resolver does not know is an error here (`model.missing`), since the run could not load it.
+- **Pruning twice.** Nodes no target reaches are dropped before the type check, so a half-built branch
+  never blocks a run, and again after folding.
+- **Subgraph nodes** come from `SpecSource::subgraph_node` (the registry parses each `subgraph_nodes`
+  document at load). The caller's inputs (else the interface defaults) override the inner inputs the
+  document's `interface` binds; its interface outputs are the call's outputs. A muted or bypassed call is
+  not inlined: a stand-in node with the call's interface as ports takes its place.
+- **Modes.** A muted node is removed, then every node fed only by removed nodes or losing a required
+  input to them; an optional input is simply left out (a muted negative encode drops the sampler's
+  `negative`). A bypassed node's outputs read its first input (spec order) whose type fits without a map;
+  a bypassed output that is read but has no such input is a `type.mismatch`.
+- **Type check** uses `type_node` over the inlined graph (the editor's rule). Capabilities flow from model
+  files through `caps_from` (and through whole-type-variable outputs such as `Switch`); a `Vae` lacking
+  `encoder` is `vae.no_encoder`, any other missing capability `capability.missing`. Model-handle outputs
+  carry the files behind them per handle kind (a LoRA's `clip` carries the text encoders and the LoRA), which
+  gives `ResolvedResources.models` and `model_bytes`.
+- **Implicit maps.** A mapped node becomes a `Map` region; a mapped node whose element-wise inputs all come
+  from one region joins it when every link from the region is element-wise and none of its other inputs
+  depends on the region. The region node is `<first member path>[map]` of type `leaxer.flow@1.0/Map`;
+  outside values become parameters `in<k>` (`over` lists the element-wise ones, the rest are passed whole)
+  and member outputs read outside become `out<k>` (lists).
+- **Flow nodes** take their ports from `leaxer_graph::flow_ports` (body interface; `Map` `over` inputs and
+  outputs become lists, `Loop` `collect_*` outputs lists, `Retry` drops the body's `attempt`, `seed` and
+  `accept` and adds `attempts`). Bodies compile into `Region { kind, body, bindings }` with node paths
+  `n_flow/n_inner` (`n_if/then/n_inner`); `bindings` maps body parameters to outer values. An `If` with a
+  constant `cond` compiles only the chosen body and reads only the inputs it uses, so the other branch's
+  exclusive upstream is pruned.
+- **Seeds.** `plan.seeds` is keyed by node path (`path:port` for a node with several seed inputs). The
+  JSON seed store (`JsonSeedState`) returns the start value the first time (or after the document's start
+  changed) and one past the last committed value afterwards; the engine commits a job's seeds when it
+  starts. `auto` follows the node's arch-typed outputs downstream until a consumer binds the receiving
+  port's variable to a variant (family-level bindings pass through); one variant takes its most specific
+  `arch_defaults` key, none or several the family key. The value is converted to the port type
+  (`512` on a `String` port is `"512"`); an explicit value always wins.
+- **Folding.** `Folder::fold` runs a `pure` Rust node whose inputs are all constant (targets are never
+  folded); `Folder::want` tells which lazy inputs a node with constant eager inputs will read (`Switch`),
+  and the others are dropped.
+- **Plan.** `PlanNode.inputs` lists every input the node reads, spec defaults included, constants
+  interpreted against the port type; `coercions` names the links that need `IntToFloat`, `SeedToInt` or
+  `IntToSeed`; `ty` is the installed version the reference resolved to. `Plan.render()` prints a plan.
+
 ## 6. Cache keys
 
 ```
@@ -147,8 +198,17 @@ impl_hash(plugin) = blake3( plugin version ‖ host-computed hash of the plugin'
 non-negative integers always use the unsigned family and negative ones the signed family; headers use
 the smallest width. Constants are interpreted against the port type before encoding
 (`canonical_const`), so a `Float` port always encodes a float.
-Map elements: `blake3(region key ‖ element index ‖ element key)`. Side-effect nodes and `cache: none`
-have no key. Keys never include layout, titles or node ids (moving or renaming keeps the cache warm).
+Encoding: strings (type id, impl hash, port names) are canonical msgpack strings; each input is
+tagged `0x00` constant, `0x01` link (32-byte upstream key and port) or `0x02` region parameter (its
+name; bodies are keyed independently of the element they run on); `0xff` precedes the model hashes. A
+`ModelFile` constant is encoded as `{kind, sha256}` with the resolved hash (`name:<name>` when unresolved),
+so renaming a file keeps the cache warm.
+Map elements: `blake3(region key ‖ element index ‖ element key)` (`leaxer_compile::element_key`). A region
+node's key is `blake3(tag ‖ "region" ‖ type ‖ impl hash ‖ canonical(settings) ‖ body digests ‖ inputs)`,
+a body digest covering its node hashes and outputs (implicit maps use the type `leaxer.flow/implicit-map`
+and no impl hash). Side-effect nodes, `cache: none` and every node reading from them have no key (their
+hash is still computed, so region digests cover them). The idempotency key is
+`blake3(graph id ‖ node path ‖ node hash)`; the hash covers the input keys. Keys never include layout, titles or node ids (moving or renaming keeps the cache warm).
 Editing a node's Python code, bumping a dependency, replacing a model file (new hash) or a random seed
 all change keys. Disk-cached tensors are stored bit-exact (safetensors in the original dtype), so a
 hit equals a miss.

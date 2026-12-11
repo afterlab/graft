@@ -1,0 +1,106 @@
+//! Step 7: constant folding through the `Folder` hook (`leaxer-std`): a `pure` Rust node whose
+//! inputs are all constant runs now and its outputs become constants. Lazy inputs (`Switch`) whose
+//! selector is constant keep only the selected input (`Folder::want`), so the rest can be pruned.
+
+use crate::check::Typed;
+use crate::flat::{DocRef, FIn, Flat, Idx};
+use leaxer_graph::{flow_body, FlowKind, Input};
+use crate::interp::interpret;
+use crate::prune::Tgt;
+use crate::{Ctx, ExecTarget, PlanInput, PlanNode, ResolvedResources};
+use leaxer_types::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) {
+    let targets: BTreeSet<Idx> = tgts.iter().filter_map(|g| if let Tgt::Node(i) = g { Some(*i) } else { None }).collect();
+    let consumers = flat.consumers();
+    for &i in &t.order {
+        flat.settle(i);
+        if flat.nodes[i].alive {
+            if_branch(cx, flat, i);
+        }
+        let node = &flat.nodes[i];
+        if !node.alive || rust_entry(&node.spec).is_none() {
+            continue;
+        }
+        let lazy: BTreeSet<String> = node.spec.inputs.iter().filter(|p| p.lazy).map(|p| p.name.to_string()).collect();
+        if !lazy.is_empty()
+            && let Some(eager) = constants(flat, t, i, |p| !lazy.contains(p.base()))
+            && let Some(keep) = cx.opts.folder.want(&probe(flat, t, i, &eager), &eager)
+        {
+            flat.nodes[i].inputs.retain(|p, _| !lazy.contains(p.base()) || keep.contains(p));
+        }
+        let node = &flat.nodes[i];
+        if !node.spec.pure || targets.contains(&i) {
+            continue;
+        }
+        let Some(inputs) = constants(flat, t, i, |_| true) else { continue };
+        let Some(outs) = cx.opts.folder.fold(&probe(flat, t, i, &inputs), &inputs) else { continue };
+        if consumers[i].iter().any(|(_, _, out)| !outs.contains_key(out)) {
+            continue;
+        }
+        for (port, v) in outs {
+            let json = serde_json::to_value(&v).expect("constants always serialise");
+            flat.alias.insert((i, port), FIn::Const(json));
+        }
+        flat.nodes[i].alive = false;
+    }
+}
+
+/// An `If` with a constant `cond` reads only what the chosen body reads, so the other branch's
+/// exclusive upstream is pruned.
+fn if_branch(cx: &Ctx<'_>, flat: &mut Flat, i: Idx) {
+    let n = &flat.nodes[i];
+    let (Some(info), Some(FlowKind::If)) = (&n.flow, FlowKind::of(&n.spec)) else { return };
+    let Some(cond) = flat.constant(i, &PortName::new("cond")).and_then(serde_json::Value::as_bool) else { return };
+    let doc = match &info.doc {
+        DocRef::User => cx.doc.clone(),
+        DocRef::Plugin(d) => d.clone(),
+    };
+    let Ok((_, body)) = flow_body(&n.props, if cond { "then" } else { "else" }, &doc.subgraphs) else { return };
+    let from_inputs = body.nodes.values().flat_map(|n| n.inputs.values()).filter_map(|i| match i {
+        Input::Link { from } if from.node.is_subgraph_inputs() => Some(from.port.clone()),
+        _ => None,
+    });
+    let passed = body.outputs.iter().filter(|o| o.from.node.is_subgraph_inputs()).map(|o| o.from.port.clone());
+    let used: BTreeSet<PortName> = from_inputs.chain(passed).collect();
+    flat.nodes[i].inputs.retain(|p, _| p.as_str() == "cond" || used.contains(p));
+}
+
+/// The Rust entry of a node that runs in-process.
+pub(crate) fn rust_entry(spec: &NodeSpec) -> Option<&str> {
+    spec.implementations.iter().find(|s| s.worker == WorkerKind::Rust).map(|s| s.entry.as_str())
+}
+
+/// Every selected input as a typed constant (spec defaults included); `None` if one is a link.
+fn constants(flat: &Flat, t: &Typed, i: Idx, select: impl Fn(&PortName) -> bool) -> Option<BTreeMap<PortName, ConstValue>> {
+    let node = &flat.nodes[i];
+    let mut out = BTreeMap::new();
+    for (port, v) in node.inputs.iter().filter(|(p, _)| select(p)) {
+        let FIn::Const(value) = v else { return None };
+        out.insert(port.clone(), interpret(t.input_type(i, port), value));
+    }
+    for p in node.spec.inputs.iter().filter(|p| p.variadic.is_none() && select(&p.name) && !node.inputs.contains_key(&p.name)) {
+        if let Some(d) = &p.default {
+            out.insert(p.name.clone(), interpret(t.input_type(i, &p.name), d));
+        }
+    }
+    Some(out)
+}
+
+/// The plan node a folder sees: the node as it would run, with constant inputs.
+fn probe(flat: &Flat, t: &Typed, i: Idx, inputs: &BTreeMap<PortName, ConstValue>) -> PlanNode {
+    let node = &flat.nodes[i];
+    PlanNode {
+        path: node.path.clone(),
+        ty: node.ty.clone(),
+        spec: node.spec.clone(),
+        inputs: inputs.iter().map(|(p, v)| (p.clone(), PlanInput::Const(v.clone()))).collect(),
+        coercions: BTreeMap::new(),
+        output_types: t.outs[i].clone(),
+        key: None,
+        exec: ExecTarget::Rust { entry: rust_entry(&node.spec).unwrap_or_default().to_owned() },
+        resources: ResolvedResources::default(),
+        effect: None,
+    }
+}

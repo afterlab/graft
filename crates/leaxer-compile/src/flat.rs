@@ -1,0 +1,177 @@
+//! The flat graph the compiler works on: subgraph calls inlined, nodes addressed by index and named
+//! by path (`n_call/n_inner`). Flow nodes stay single nodes; their bodies compile into regions.
+
+use crate::NodePath;
+use leaxer_graph::{GraphDoc, NodeMode, Scope};
+use leaxer_types::*;
+use serde_json::Value;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
+
+pub(crate) type Idx = usize;
+
+/// One input of a flat node.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum FIn {
+    Const(Value),
+    Link(Idx, PortName),
+    /// A parameter of the region body being compiled.
+    Param(PortName),
+}
+
+/// Where a flat node came from in the user document. `exact` is false for nodes of a plugin's
+/// subgraph node: they report against the calling node.
+#[derive(Clone, Debug)]
+pub(crate) struct Origin {
+    pub scope: Scope,
+    pub node: NodeId,
+    pub exact: bool,
+}
+
+/// The document a node (and its flow bodies) comes from.
+#[derive(Clone)]
+pub(crate) enum DocRef {
+    User,
+    Plugin(Arc<GraphDoc>),
+}
+
+#[derive(Clone)]
+pub(crate) struct FlowInfo {
+    pub doc: DocRef,
+    /// Set inside a plugin subgraph node: body nodes report against the calling node.
+    pub inherited: Option<Origin>,
+}
+
+#[derive(Clone)]
+pub(crate) struct FNode {
+    pub path: NodePath,
+    /// The installed version the document's reference resolved to.
+    pub ty: NodeTypeRef,
+    pub plugin: PluginName,
+    /// For flow nodes the per-instance spec with the ports their bodies imply.
+    pub spec: Arc<NodeSpec>,
+    pub inputs: BTreeMap<PortName, FIn>,
+    pub mode: NodeMode,
+    pub props: BTreeMap<String, Value>,
+    pub origin: Origin,
+    pub flow: Option<FlowInfo>,
+    pub alive: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Flat {
+    pub nodes: Vec<FNode>,
+    /// Region body parameters and their types (empty at the root).
+    pub params: BTreeMap<PortName, Type>,
+    /// Named outputs: the root interface outputs, or a body's outputs.
+    pub outputs: Vec<(PortName, FIn)>,
+    /// Inlined calls by path: what each call output reads.
+    pub calls: BTreeMap<String, BTreeMap<PortName, FIn>>,
+    /// Outputs replaced by another value: bypassed nodes (their passed-through input) and folded
+    /// nodes (a constant).
+    pub alias: BTreeMap<(Idx, PortName), FIn>,
+}
+
+impl Flat {
+    /// The value an input really reads, following bypass and folding aliases.
+    pub fn chase(&self, fin: &FIn) -> FIn {
+        let mut cur = fin.clone();
+        // Aliases always point upstream, so the chain is at most as long as the graph.
+        for _ in 0..=self.nodes.len() {
+            let FIn::Link(i, p) = &cur else { break };
+            match self.alias.get(&(*i, p.clone())) {
+                Some(next) => cur = next.clone(),
+                None => break,
+            }
+        }
+        cur
+    }
+
+    /// Rewrites a node's inputs through [`Self::chase`] and drops links to removed nodes.
+    pub fn settle(&mut self, i: Idx) {
+        let inputs = std::mem::take(&mut self.nodes[i].inputs);
+        let settled = inputs
+            .into_iter()
+            .map(|(p, v)| (p, self.chase(&v)))
+            .filter(|(_, v)| !matches!(v, FIn::Link(j, _) if !self.nodes[*j].alive))
+            .collect();
+        self.nodes[i].inputs = settled;
+    }
+
+    /// Link sources of a node (after aliases), alive ones only.
+    pub fn sources(&self, i: Idx) -> Vec<Idx> {
+        let mut out: Vec<Idx> = self.nodes[i]
+            .inputs
+            .values()
+            .filter_map(|v| match self.chase(v) {
+                FIn::Link(j, _) if self.nodes[j].alive => Some(j),
+                _ => None,
+            })
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// Alive nodes in topological order (sources first, ties by index); `Err` lists the nodes on or
+    /// behind a cycle.
+    pub fn topo(&self) -> Result<Vec<Idx>, Vec<Idx>> {
+        let n = self.nodes.len();
+        let mut indegree = vec![0usize; n];
+        let mut next: Vec<Vec<Idx>> = vec![Vec::new(); n];
+        for i in (0..n).filter(|&i| self.nodes[i].alive) {
+            for j in self.sources(i) {
+                indegree[i] += 1;
+                next[j].push(i);
+            }
+        }
+        let mut ready: BTreeSet<Idx> = (0..n).filter(|&i| self.nodes[i].alive && indegree[i] == 0).collect();
+        let mut order = Vec::new();
+        while let Some(i) = ready.pop_first() {
+            order.push(i);
+            for &c in &next[i] {
+                indegree[c] -= 1;
+                if indegree[c] == 0 {
+                    ready.insert(c);
+                }
+            }
+        }
+        let alive = (0..n).filter(|&i| self.nodes[i].alive).count();
+        if order.len() == alive {
+            Ok(order)
+        } else {
+            let done: BTreeSet<Idx> = order.into_iter().collect();
+            Err((0..n).filter(|i| self.nodes[*i].alive && !done.contains(i)).collect())
+        }
+    }
+
+    /// For every node: `(consumer, consumer input, own output)` over alive consumers.
+    pub fn consumers(&self) -> Vec<Vec<(Idx, PortName, PortName)>> {
+        let mut out = vec![Vec::new(); self.nodes.len()];
+        for (i, n) in self.nodes.iter().enumerate().filter(|(_, n)| n.alive) {
+            for (port, v) in &n.inputs {
+                if let FIn::Link(j, p) = self.chase(v) {
+                    out[j].push((i, port.clone(), p));
+                }
+            }
+        }
+        out
+    }
+
+    /// The constant an input reads: its own value, else the spec default (`None` for links).
+    pub fn constant<'a>(&'a self, i: Idx, port: &PortName) -> Option<&'a Value> {
+        let n = &self.nodes[i];
+        match n.inputs.get(port) {
+            Some(FIn::Const(v)) => Some(v),
+            Some(_) => None,
+            None => n.spec.input_port(port).and_then(|p| p.default.as_ref()),
+        }
+    }
+}
+
+/// `prefix/id`, or `id` at the root.
+pub(crate) fn join(prefix: &str, id: &str) -> String {
+    if prefix.is_empty() { id.to_owned() } else { format!("{prefix}/{id}") }
+}

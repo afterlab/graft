@@ -4081,11 +4081,14 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "leaxer-graph",
+ "leaxer-registry",
  "leaxer-types",
+ "rand 0.9.5",
  "rmp-serde",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tracing",
  "unicode-normalization",
 ]
 

@@ -78,7 +78,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   major runs the spec's declarative migration chain on load (Info diagnostic `migration.applied`,
   document marked dirty, inspector shows "Upgraded from …").
 - **`mode`**: `active` (default, omitted) | `bypass` (each output is fed from the first input of an
-  assignable type; error if none) | `muted` (the node and everything only it feeds are pruned).
+  assignable type, without a map; error if none and the output is read) | `muted` (the node and
+  everything only it feeds are pruned, as is a node that would lose a required input to it; an optional
+  input is left out). Both apply to subgraph calls too (the call is then not inlined).
 - **`props`**: spec-defined non-port settings (flow node bodies).
 - **`interface`** declares the root graph's inputs and outputs for app mode, recipes, MCP recipe tools
   and `leaxer run --input`. Interface input types must have a constant form ([types.md §5](types.md):

@@ -1,14 +1,20 @@
-//! The executable plan handed to the engine.
+//! The executable plan handed to the engine (`docs/contracts/core-api.md` §5).
 
 use crate::CacheKey;
 use leaxer_graph::{Diagnostics, GraphDoc};
 use leaxer_types::*;
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, fmt, sync::Arc};
 
 /// `n_samp`, or `n_call/n_inner` for an inlined subgraph node, `n_map[3]/n_x` inside a region.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 #[serde(transparent)]
 pub struct NodePath(pub String);
+
+impl fmt::Display for NodePath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 pub type PlanNodeIdx = usize;
 pub type RegionIdx = usize;
@@ -20,28 +26,46 @@ pub struct Plan {
     pub nodes: Vec<PlanNode>,
     pub regions: Vec<Region>,
     pub outputs: Vec<PlanOutput>,
-    /// The user graph with overrides applied and every seed fixed (written into manifests).
+    /// The user graph with overrides applied, every seed fixed and every `auto` constant resolved
+    /// (written into manifests).
     pub resolved: GraphDoc,
+    /// Resolved seeds by node path (`path:port` when a node has several seed inputs).
     pub seeds: BTreeMap<NodePath, u64>,
-    /// Warnings only.
+    /// Warnings and infos only (errors fail the compile).
     pub diagnostics: Diagnostics,
+}
+
+/// The nodes of one region body (or of a whole plan): topologically ordered, with the regions their
+/// `ExecTarget::Region` indices point at and the outputs the body hands back.
+#[derive(Clone, Debug, Default)]
+pub struct Body {
+    pub nodes: Vec<PlanNode>,
+    pub regions: Vec<Region>,
+    /// Region bodies: every output carries its name (a body interface output, or `out<k>` of a lifted
+    /// implicit map).
+    pub outputs: Vec<PlanOutput>,
 }
 
 #[derive(Clone, Debug)]
 pub struct PlanNode {
     pub path: NodePath,
+    /// The installed version the node resolved to (`leaxer.core@1.2/Sampler` for a document written
+    /// against 1.0).
     pub ty: NodeTypeRef,
     pub spec: Arc<NodeSpec>,
+    /// Every input the node reads, spec defaults included, constants interpreted against the port type.
     pub inputs: BTreeMap<PortName, PlanInput>,
+    /// Links that need a conversion on the way in (`IntToFloat`, `SeedToInt`, `IntToSeed`).
+    pub coercions: BTreeMap<PortName, Coercion>,
     pub output_types: BTreeMap<PortName, Type>,
-    /// `None` for side-effect nodes and `cache: none`.
+    /// `None` for side-effect nodes, `cache: none` and everything that reads from them.
     pub key: Option<CacheKey>,
     pub exec: ExecTarget,
     pub resources: ResolvedResources,
     pub effect: Option<IdempotencyKey>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum PlanInput {
     Const(ConstValue),
     Link { node: PlanNodeIdx, port: PortName },
@@ -71,20 +95,25 @@ pub struct ResolvedResources {
 #[derive(Clone, Debug)]
 pub struct Region {
     pub kind: RegionKind,
-    pub body: Plan,
-    /// Outer value → body parameter.
+    pub body: Body,
+    /// Body parameter → outer value. A `Map` zips the parameters named in `over` (length 1
+    /// broadcasts) and passes the others whole to every element.
     pub bindings: BTreeMap<PortName, PlanInput>,
 }
 
 #[derive(Clone, Debug)]
 pub enum RegionKind {
     Map { over: Vec<PortName> },
+    /// `count` is an input of the region node; `state_*` parameters are carried between iterations.
     Loop,
-    If,
+    /// `body` is the `then` branch. A constant `cond` leaves only the chosen branch: the other is
+    /// empty and `chosen` says which one runs.
+    If { otherwise: Box<Body>, chosen: Option<bool> },
+    /// The body's `attempt` and `seed` parameters are supplied per attempt (`seed + k`).
     Retry { on_exhausted: Exhausted },
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exhausted {
     Fail,
     Last,
@@ -94,7 +123,7 @@ pub enum Exhausted {
 pub struct PlanOutput {
     pub node: PlanNodeIdx,
     pub port: PortName,
-    /// Interface output name when compiled for `Targets::Interface`.
+    /// Interface output name when compiled for `Targets::Interface`, the output name in region bodies.
     pub name: Option<PortName>,
 }
 
