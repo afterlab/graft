@@ -311,6 +311,10 @@ Runtime details (`crates/leaxer-engine`):
   `model_state` entry in the `gpu` or `cpu` tier. Each grant is logged (`scheduler`, debug) and a change
   between two non-empty sets is logged as a swap; the next distinct set's descriptors are prefetched.
   `RuntimeConfig.run_order = Fifo` turns the scoring off (development comparison).
+- **Cancel.** Every worker task of a job waits on the job's cancel flag (`Runtime::cancel`, or the first
+  failure): a cancel that comes before the task's `Execute` was sent (while it waits in the run queue,
+  while its worker starts, while its inputs move) ends it without starting it; one that comes later
+  sends `Cancel` once the worker connection has registered the task, so it is never dropped.
 - **Jobs.** A job needs the worker slot when it has a worker node, unless every target is a readable
   memory hit. A compile error fails the job with kind `invalid_graph` (errors in `detail`).
 - **Caches.** Memory: LRU over node entries (`memory_cache_entries`, default 2048); a hit is used only

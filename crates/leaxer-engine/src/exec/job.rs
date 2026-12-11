@@ -1,10 +1,11 @@
 //! Per-job state shared by the queue, the executor and `Runtime::snapshot`: status and node states
-//! (mirrored into `RunEvent`s), cancellation, the worker tasks in flight, outputs and statistics.
+//! (mirrored into `RunEvent`s), cancellation (every worker task of the job waits on its flag), outputs
+//! and statistics.
 
 use super::Fail;
 use crate::{jobs::*, manifest::*, runtime::Inner};
 use leaxer_graph::Transaction;
-use leaxer_protocol::{CancelReason, TaskId};
+use leaxer_protocol::CancelReason;
 use leaxer_std::BankSource;
 use leaxer_workers::WorkerHandle;
 use std::{
@@ -66,7 +67,6 @@ pub(crate) struct JobState {
     pub priority: i32,
     pub snap: Mutex<JobSnapshot>,
     pub cancel: Cancel,
-    pub running: Mutex<HashMap<TaskId, WorkerHandle>>,
     /// One-click fix for the failure (out of memory: a more conservative memory mode).
     pub fix: Mutex<Option<Transaction>>,
     started: Mutex<HashMap<String, Instant>>,
@@ -92,7 +92,6 @@ impl JobState {
             priority,
             snap: Mutex::new(snap),
             cancel: Cancel::new(),
-            running: Mutex::default(),
             fix: Mutex::default(),
             started: Mutex::default(),
             status: watch::channel(JobStatus::Queued).0,
@@ -102,14 +101,6 @@ impl JobState {
 
     pub fn snapshot(&self) -> JobSnapshot {
         crate::lock(&self.snap).clone()
-    }
-
-    /// Sends `Cancel` to every worker task of this job still running.
-    pub fn abort_running(&self, reason: CancelReason) {
-        let running: Vec<(TaskId, WorkerHandle)> = crate::lock(&self.running).iter().map(|(t, h)| (*t, h.clone())).collect();
-        for (task, h) in running {
-            tokio::spawn(async move { h.cancel(task, reason).await });
-        }
     }
 }
 
@@ -255,9 +246,8 @@ impl JobCtx {
                     s.error = Some(ErrorSummary { node: node.clone(), kind: kind.clone(), message: message.clone(), detail: detail.clone() });
                 }
                 drop(s);
-                if self.state.cancel.cancel(CancelReason::JobFailed) {
-                    self.state.abort_running(CancelReason::JobFailed);
-                }
+                // Every worker task of the job waits on this flag and sends its own `Cancel`.
+                self.state.cancel.cancel(CancelReason::JobFailed);
             }
             Fail::Skipped => self.set_node(path, NodeRunState::Skipped),
             Fail::Cancelled => {

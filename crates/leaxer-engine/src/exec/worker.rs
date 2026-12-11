@@ -1,13 +1,13 @@
 //! Worker nodes: wait for the worker in its run queue, describe the inputs, execute, forward progress,
 //! previews and logs, and retry once after an out-of-memory failure in `auto` memory mode.
 
-use super::{convert, Fail, Instance, Outs};
+use super::{convert, Fail, Instance, JobCtx, Outs};
 use crate::{jobs::*, sched::TaskInfo, value::{sub_ident, Ident, Val, Value}};
 use leaxer_compile::{CacheKey, PlanInput, PlanNode};
 use leaxer_graph::{EditOp, Scope, Transaction};
 use leaxer_protocol::*;
 use leaxer_types::*;
-use leaxer_workers::{EnvId, TaskEvent, TaskOutcome};
+use leaxer_workers::{EnvId, TaskEvent, TaskOutcome, WorkerError, WorkerHandle};
 use std::{collections::BTreeMap, sync::Arc};
 use tokio::sync::mpsc;
 
@@ -120,6 +120,24 @@ fn forward(inst: Arc<Instance>, path: String, mut rx: mpsc::UnboundedReceiver<Ta
     })
 }
 
+/// Runs one task and sends it `Cancel` when the job is cancelled, also when the cancel came before the
+/// worker connection registered the task (a cancel for a task it does not know yet is dropped there).
+/// `biased` polls `execute` first, and its first poll registers the task before it waits, so the cancel
+/// branch only ever runs for a registered task.
+async fn execute(job: &JobCtx, handle: &WorkerHandle, req: Execute, events: mpsc::UnboundedSender<TaskEvent>) -> Result<TaskOutcome, WorkerError> {
+    let task = req.task;
+    let run = handle.execute(req, events);
+    tokio::pin!(run);
+    tokio::select! {
+        biased;
+        outcome = &mut run => outcome,
+        () = job.state.cancel.wait() => {
+            handle.cancel(task, job.state.cancel.reason().unwrap_or(CancelReason::User)).await;
+            run.await
+        }
+    }
+}
+
 pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> Result<Outs, Fail> {
     let job = inst.job.clone();
     let rt = job.rt.clone();
@@ -137,6 +155,9 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         job.note_worker(&call.env, &handle);
         let mut inputs = BTreeMap::new();
         for (port, v) in &call.inputs {
+            if job.state.cancel.is_set() {
+                return Err(Fail::Cancelled);
+            }
             let ty = convert::port_type(&n.spec, port);
             inputs.insert(port.clone(), convert::to_desc(&job, v, ty, &call.env, &handle, path).await?);
         }
@@ -155,14 +176,13 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             sink: sink(inst, n, path),
             effect: call.idem.clone().map(|k| EffectCtx { idempotency_key: k, approved: true }),
         };
+        // A cancel that came in while the worker started or the inputs moved: the task never starts.
+        if job.state.cancel.is_set() {
+            return Err(Fail::Cancelled);
+        }
         let (tx, rx) = mpsc::unbounded_channel();
         let fwd = forward(inst.clone(), path.to_owned(), rx);
-        crate::lock(&job.state.running).insert(task, handle.clone());
-        if job.state.cancel.is_set() {
-            handle.cancel(task, job.state.cancel.reason().unwrap_or(CancelReason::User)).await;
-        }
-        let outcome = handle.execute(req, tx).await;
-        crate::lock(&job.state.running).remove(&task);
+        let outcome = execute(&job, &handle, req, tx).await;
         let _ = fwd.await;
         drop(lease);
         match outcome {

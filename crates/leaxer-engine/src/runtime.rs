@@ -308,7 +308,6 @@ impl Runtime {
     pub fn cancel(&self, job: &JobId) {
         let Some(state) = crate::lock(&self.inner.jobs).get(job).cloned() else { return };
         state.cancel.cancel(CancelReason::User);
-        state.abort_running(CancelReason::User);
         let queued = {
             let mut q = crate::lock(&self.inner.queue);
             let before = q.len();
