@@ -41,8 +41,26 @@ pub enum ValueRepr {
     /// environment can rebuild it, so it survives restarts and moves between workers without bytes.
     Resident { id: ValueId, worker: String, #[serde(default)] descriptor: Option<Descriptor> },
     Shm(ShmRef),
-    Chunked { stream: u64, bytes: u64 },
-    File { path: String, delete_after: bool },
+    /// A tensor bundle sent as `chunk` frames of this stream (the stream id is the `req` of the export
+    /// or import). The concatenated chunks are the bundle bytes laid out as described by `tensors`.
+    Chunked {
+        stream: u64,
+        bytes: u64,
+        #[serde(default)]
+        tensors: Vec<TensorView>,
+        #[serde(default)]
+        meta: serde_json::Value,
+    },
+    /// A file in a shared folder. With `tensors` it is a tensor bundle (the bundle bytes, laid out as
+    /// described); without, a plain file value.
+    File {
+        path: String,
+        delete_after: bool,
+        #[serde(default)]
+        tensors: Vec<TensorView>,
+        #[serde(default)]
+        meta: serde_json::Value,
+    },
     /// ≤ 1 MiB.
     Bytes {
         #[serde(with = "serde_bytes")]
@@ -54,7 +72,7 @@ pub enum ValueRepr {
 }
 
 /// A tensor bundle in a shared-memory segment. The creator keeps the segment alive until the
-/// reader answers `TransferDone`.
+/// reader answers `TransferDone`. `len` is the bundle length; the segment may be larger (pooled).
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ShmRef {
     pub segment: String,

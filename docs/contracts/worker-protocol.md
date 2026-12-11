@@ -98,8 +98,8 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 | `inline {value}` | scalars, resolved seeds, `ModelRef` (+ host-translated path), `FileRef`, small lists |
 | `resident {id, worker, descriptor?}` | results normally stay in the worker; the host holds the handle |
 | `shm` | tensor bundle in a shared-memory segment (`ShmRef { segment, len, tensors[TensorView], meta }`) |
-| `chunked {stream, bytes}` | `chunk` frames; used where shared memory is unavailable (WSL2) |
-| `file {path, delete_after}` | a file under a shared folder (WSL2 via `path_map`) |
+| `chunked {stream, bytes, tensors, meta}` | the same bundle as `chunk` frames (stream id = the `req` of the export or import); used where shared memory is unavailable (WSL2) |
+| `file {path, delete_after, tensors, meta}` | a plain file under a shared folder (`tensors` empty), or a bundle file (`tensors` set; WSL2 via `path_map`) |
 | `bytes` | ≤ 1 MiB inline |
 | `list {items}` | `List<T>` of descriptors |
 

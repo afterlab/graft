@@ -730,7 +730,7 @@ class RuntimeInfo:
 @dataclass(kw_only=True, slots=True)
 class ShmRef:
     """A tensor bundle in a shared-memory segment. The creator keeps the segment alive until the
-    reader answers `TransferDone`."""
+    reader answers `TransferDone`. `len` is the bundle length; the segment may be larger (pooled)."""
 
     len: int
     # Non-tensor metadata of the bundle (opaque values).
@@ -1498,41 +1498,59 @@ class ValueReprResident:
 
 @dataclass(kw_only=True, slots=True)
 class ValueReprChunked:
+    """A tensor bundle sent as `chunk` frames of this stream (the stream id is the `req` of the export
+    or import). The concatenated chunks are the bundle bytes laid out as described by `tensors`."""
+
     bytes: int
+    meta: Any = None
     stream: int
+    tensors: list[TensorView] = field(default_factory=lambda: _list(TensorView.from_wire)(_json.loads("[]")))
 
     @classmethod
     def from_wire(cls, d: Any) -> ValueReprChunked:
         d = _map_of(d)
         return cls(
             bytes=_field(d, "bytes", _int, "ValueReprChunked"),
+            meta=_field_or(d, "meta", _id, "ValueReprChunked", None),
             stream=_field(d, "stream", _int, "ValueReprChunked"),
+            tensors=_field_or(d, "tensors", _list(TensorView.from_wire), "ValueReprChunked", lambda: _list(TensorView.from_wire)(_json.loads("[]"))),
         )
 
     def to_wire(self) -> dict[str, Any]:
         return {
             "bytes": self.bytes,
+            "meta": self.meta,
             "stream": self.stream,
+            "tensors": _elist(TensorView.to_wire)(self.tensors),
         }
 
 
 @dataclass(kw_only=True, slots=True)
 class ValueReprFile:
+    """A file in a shared folder. With `tensors` it is a tensor bundle (the bundle bytes, laid out as
+    described); without, a plain file value."""
+
     delete_after: bool
+    meta: Any = None
     path: str
+    tensors: list[TensorView] = field(default_factory=lambda: _list(TensorView.from_wire)(_json.loads("[]")))
 
     @classmethod
     def from_wire(cls, d: Any) -> ValueReprFile:
         d = _map_of(d)
         return cls(
             delete_after=_field(d, "delete_after", _bool, "ValueReprFile"),
+            meta=_field_or(d, "meta", _id, "ValueReprFile", None),
             path=_field(d, "path", _str, "ValueReprFile"),
+            tensors=_field_or(d, "tensors", _list(TensorView.from_wire), "ValueReprFile", lambda: _list(TensorView.from_wire)(_json.loads("[]"))),
         )
 
     def to_wire(self) -> dict[str, Any]:
         return {
             "delete_after": self.delete_after,
+            "meta": self.meta,
             "path": self.path,
+            "tensors": _elist(TensorView.to_wire)(self.tensors),
         }
 
 
