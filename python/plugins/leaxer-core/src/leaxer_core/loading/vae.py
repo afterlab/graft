@@ -1,0 +1,128 @@
+"""SD-family VAEs from single files: layout inference, both kinds of "decoder-only" files, decode.
+
+Community "decoder-only" VAEs come in two kinds: files that still carry an encoder next to a
+fine-tuned decoder, and files with no `encoder.*` keys at all. The encoder is usable only when both
+`encoder.*` and `quant_conv.*` are present (the quant conv mixes the encoder's moments; without it
+encoding would run through random weights). Otherwise the encoder side stays on the meta device and
+`VaeLayout.encoder` is false, which is what the registry's `encoder` capability and the compile-time
+`vae.no_encoder` check rely on. Decoding needs only `post_quant_conv` and `decoder.*`.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+import torch
+
+from leaxer_core.configs import load_config
+from leaxer_core.loading.meta import assign_weights, empty_module
+
+_UP_CONV = re.compile(r"^decoder\.up\.(\d+)\.block\.(\d+)\.conv2\.weight$")
+_ENCODER_SIDE = ("encoder.", "quant_conv.")
+
+
+class VaeLayoutError(ValueError):
+    """The keys do not describe an SD-family KL autoencoder."""
+
+
+@dataclass(frozen=True)
+class VaeLayout:
+    latent_channels: int
+    block_out_channels: tuple[int, ...]
+    layers_per_block: int
+    has_encoder_keys: bool
+    has_quant_conv: bool
+
+    @property
+    def encoder(self) -> bool:
+        """Capability `encoder`: the file can encode images (encoder and quant conv present)."""
+        return self.has_encoder_keys and self.has_quant_conv
+
+    @property
+    def kind(self) -> str:
+        if self.encoder:
+            return "full"
+        if self.has_encoder_keys:
+            return "decoder-only (encoder keys without quant_conv)"
+        return "decoder-only (no encoder keys)"
+
+
+def vae_layout(shapes: Mapping[str, tuple[int, ...]]) -> VaeLayout:
+    """Infer the architecture from LDM-named keys (`decoder.up.N.block.M.conv2.weight` etc.)."""
+    if "decoder.conv_in.weight" not in shapes or "post_quant_conv.weight" not in shapes:
+        raise VaeLayoutError("no decoder.conv_in / post_quant_conv: not an SD-family KL autoencoder")
+    widths: dict[int, int] = {}
+    blocks: dict[int, int] = {}
+    for key, shape in shapes.items():
+        m = _UP_CONV.match(key)
+        if m:
+            level, block = int(m.group(1)), int(m.group(2))
+            widths[level] = shape[0]
+            blocks[level] = max(blocks.get(level, 0), block + 1)
+    if not widths or sorted(widths) != list(range(len(widths))):
+        raise VaeLayoutError("decoder up blocks are missing or not contiguous")
+    return VaeLayout(
+        latent_channels=int(shapes["post_quant_conv.weight"][1]),
+        block_out_channels=tuple(widths[i] for i in range(len(widths))),
+        # The decoder has one more resnet per level than the encoder's layers_per_block.
+        layers_per_block=max(blocks.values()) - 1,
+        has_encoder_keys=any(k.startswith("encoder.") for k in shapes),
+        has_quant_conv="quant_conv.weight" in shapes,
+    )
+
+
+def vae_config(layout: VaeLayout, base: tuple[str, ...] = ("sdxl", "vae")) -> dict:
+    """The vendored config with the inferred shape parameters filled in."""
+    config = load_config(*base)
+    n = len(layout.block_out_channels)
+    config.update(
+        latent_channels=layout.latent_channels,
+        block_out_channels=list(layout.block_out_channels),
+        layers_per_block=layout.layers_per_block,
+        down_block_types=["DownEncoderBlock2D"] * n,
+        up_block_types=["UpDecoderBlock2D"] * n,
+    )
+    return config
+
+
+def load_vae(
+    state: Mapping[str, torch.Tensor],
+    *,
+    device: str | torch.device,
+    dtype: torch.dtype,
+    base: tuple[str, ...] = ("sdxl", "vae"),
+):
+    """Build an `AutoencoderKL` from LDM-named tensors (prefix already stripped).
+
+    Returns `(vae, layout)`; when `layout.encoder` is false the encoder side is left on meta.
+    """
+    from diffusers import AutoencoderKL
+    from diffusers.loaders.single_file_utils import convert_ldm_vae_checkpoint
+
+    layout = vae_layout({k: tuple(v.shape) for k, v in state.items()})
+    config = vae_config(layout, base)
+    usable = dict(state) if layout.encoder else {k: v for k, v in state.items() if not k.startswith(_ENCODER_SIDE)}
+    converted = convert_ldm_vae_checkpoint(usable, config)
+    vae = empty_module(lambda: AutoencoderKL.from_config(config))
+    assign_weights(
+        vae,
+        converted,
+        device=device,
+        dtype=dtype,
+        allow_missing=() if layout.encoder else _ENCODER_SIDE,
+    )
+    vae.eval().requires_grad_(False)
+    return vae, layout
+
+
+@torch.inference_mode()
+def decode(vae, samples: torch.Tensor) -> torch.Tensor:
+    """Model-space latents `(z - shift) * scale` -> images in [0, 1], `[B, 3, H, W]` float32 on CPU."""
+    scale = vae.config.scaling_factor
+    shift = getattr(vae.config, "shift_factor", None) or 0.0
+    param = next(p for p in vae.decoder.parameters())
+    z = samples.to(device=param.device, dtype=param.dtype) / scale + shift
+    image = vae.decode(z).sample.float()
+    return ((image + 1.0) / 2.0).clamp(0.0, 1.0).cpu()
