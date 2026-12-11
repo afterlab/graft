@@ -1,0 +1,194 @@
+{
+  "format": "leaxer.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a12",
+  "meta": {
+    "title": "Diagnostics fixture"
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "leaxer.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "missing-model.safetensors",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        }
+      }
+    },
+    "n_enc": {
+      "type": "leaxer.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a lighthouse"
+        }
+      }
+    },
+    "n_el": {
+      "type": "leaxer.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        }
+      }
+    },
+    "n_samp": {
+      "type": "leaxer.core@1.0/Sampler",
+      "title": "Broken sampler",
+      "inputs": {
+        "positive": {
+          "from": "n_enc:conditioning"
+        },
+        "latent": {
+          "from": "n_el:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 7
+          }
+        },
+        "steps": {
+          "value": 500
+        },
+        "sampler": {
+          "value": "nope"
+        }
+      }
+    },
+    "n_samp2": {
+      "type": "leaxer.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_enc:conditioning"
+        },
+        "latent": {
+          "from": "n_el:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 7
+          }
+        }
+      }
+    },
+    "n_dec": {
+      "type": "leaxer.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_enc:conditioning"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_ghost": {
+      "type": "demo.ghost@1.0/Nothing",
+      "inputs": {}
+    },
+    "n_a": {
+      "type": "demo.old@1.0/Sharpen",
+      "inputs": {
+        "image": {
+          "from": "n_b:image"
+        }
+      }
+    },
+    "n_b": {
+      "type": "demo.old@1.0/Sharpen",
+      "inputs": {
+        "image": {
+          "from": "n_a:image"
+        }
+      }
+    },
+    "n_retry1": {
+      "type": "leaxer.flow@1.0/Retry",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1
+          }
+        }
+      }
+    },
+    "n_retry2": {
+      "type": "leaxer.flow@1.0/Retry",
+      "props": {
+        "body": "sg_body"
+      },
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1
+          }
+        }
+      }
+    },
+    "n_odd": {
+      "type": "leaxer.std@1.0/Int",
+      "inputs": {
+        "value": {
+          "value": 3
+        },
+        "extra": {
+          "value": 1
+        }
+      }
+    }
+  },
+  "subgraphs": {
+    "sg_body": {
+      "title": "Retry body",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "accept",
+          "type": "Bool",
+          "from": "n_fx:sent"
+        }
+      ],
+      "nodes": {
+        "n_fx": {
+          "type": "demo.fx@1.0/Notify",
+          "inputs": {
+            "text": {
+              "value": "retrying"
+            }
+          }
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "source",
+        "type": "Image",
+        "bind": [
+          "n_a:image"
+        ]
+      },
+      {
+        "name": "orphan",
+        "type": "String",
+        "bind": [
+          "n_gone:text"
+        ]
+      }
+    ],
+    "outputs": []
+  }
+}

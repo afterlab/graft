@@ -1,0 +1,160 @@
+# Node spec fixtures for the edit demos, written from docs/contracts/node-catalog.md and std-nodes.md
+# (the generated manifests are the final word once the nodes lane commits them).
+#
+#   <plugin>@<version>/<Name>
+#     params NAME:arch[@file(port)|@input(port)][<=bound]   NAME:type
+#     in  name[?]:Type[=default][{a,b,c}][[min..max]][!const][!link][...]   ('?' optional, '...' variadic)
+#     out name:Type
+#     flags: effect <kind> | deprecated <text> | ports_from <props> | migrations <json> | output
+
+leaxer.core@1.0/LoadCheckpoint
+  params A:arch@file(ckpt)
+  in ckpt:ModelFile<checkpoint> prediction:String=auto{auto,eps,v,v_ztsnr} dtype:String=auto{auto,fp16,bf16}
+  out model:Model<A> clip:Clip<A> vae:Vae<A>
+
+leaxer.core@1.0/LoadVAE
+  params A:arch@file(vae)
+  in vae:ModelFile<vae> dtype:String=auto{auto,fp16,bf16,fp32}
+  out vae:Vae<A>
+
+leaxer.core@1.0/LoadLoRA
+  params A:arch
+  in model:Model<A> clip?:Clip<A> lora:ModelFile<lora> strength_model:Float=1[-4..4] strength_clip:Float=1[-4..4]
+  out model:Model<A> clip:Clip<A>
+
+leaxer.core@1.0/LoadUpscaleModel
+  in file:ModelFile<upscale>
+  out upscale_model:Opaque<leaxer.core.upscale_model>
+
+leaxer.core@1.0/ClipSetLastLayer
+  params A:arch
+  in clip:Clip<A> last_layer:Int=-1[-24..-1]
+  out clip:Clip<A>
+
+leaxer.core@1.0/LoadDiffusionModel
+  params A:arch@file(file)
+  in file:ModelFile<diffusion_model> weight_dtype:String=auto{auto,bf16,fp8_e4m3fn,fp8_e5m2} quantize:String=none{none,nf4} memory_mode:String=auto{auto,gpu,model_offload,sequential_offload}
+  out model:Model<A>
+
+leaxer.core@1.0/LoadFluxTextEncoders
+  in clip_l:ModelFile<text_encoder> t5:ModelFile<text_encoder> t5_dtype:String=auto{auto,fp16,fp8_e4m3fn} device:String=auto{auto,gpu,cpu}
+  out clip:Clip<flux1>
+
+leaxer.core@1.0/SetFlowShift
+  params A:arch<=flux1
+  in model:Model<A> mode:String=dynamic{dynamic,fixed} base_shift:Float=0.5 max_shift:Float=1.15 shift:Float=1
+  out model:Model<A>
+
+leaxer.core@1.0/TextEncodeSDXL
+  in clip:Clip<sdxl> text:String width:Int=1024 height:Int=1024 crop_w:Int=0 crop_h:Int=0 target_width:Int=1024 target_height:Int=1024 weighting:String=comfy{comfy,a1111}
+  out conditioning:Conditioning<sdxl>
+
+leaxer.core@1.0/TextEncodeFlux
+  in clip:Clip<flux1> clip_text:String t5_text:String= guidance:Float=3.5 max_length:String=auto{auto,256,512}
+  out conditioning:Conditioning<flux1>
+
+leaxer.core@1.0/EmptyLatent
+  params A:arch@input(arch)
+  in arch:String=sdxl{sdxl,flux1} preset:String=1024x1024 width:Int=1024[64..8192] height:Int=1024[64..8192] batch:Int=1[1..64]
+  out latent:Latent<A>
+
+leaxer.core@1.0/LatentUpscale
+  params A:arch
+  in latent:Latent<A> method:String=bicubic{nearest,bilinear,bicubic,area} mode:String=by_factor{by_factor,to_size} factor:Float=1.5[0.1..8] width:Int=1024 height:Int=1024
+  out latent:Latent<A>
+
+leaxer.core@1.0/Sampler
+  params A:arch
+  in model:Model<A> positive:Conditioning<A> negative?:Conditioning<A> latent:Latent<A> seed:Seed steps:Int=20[1..200] cfg:Float=7[0..30] sampler:String=euler{euler,euler_ancestral,dpmpp_2m,dpmpp_2m_sde,ddim,uni_pc} scheduler:String=normal{normal,karras,simple,sgm_uniform,exponential,beta} denoise:Float=1[0..1] cfg_rescale?:Float=0[0..1]
+  out latent:Latent<A>
+
+leaxer.core@1.0/VAEDecode
+  params A:arch
+  in vae:Vae<A> latent:Latent<A> tiled:Bool=false tile_size:Int=512 overlap:Int=64
+  out image:Image
+
+leaxer.core@1.0/TiledUpscale
+  params A:arch
+  in image:Image model:Model<A> positive:Conditioning<A> negative?:Conditioning<A> vae:Vae<A> upscale_model?:Opaque<leaxer.core.upscale_model> upscale_by:Float=2 tile_width:Int=1024 tile_height:Int=1024 tile_padding:Int=32 mask_blur:Int=8 seam_fix:String=none{none,band,half_tile,half_tile_intersections} seam_fix_denoise:Float=0.3 seam_fix_width:Int=64 seam_fix_padding:Int=16 seed:Seed steps:Int=20 cfg:Float=7 sampler:String=euler{euler,euler_ancestral,dpmpp_2m,dpmpp_2m_sde} scheduler:String=normal{normal,karras,simple} denoise:Float=0.35 tiled_decode:Bool=false
+  out image:Image
+
+leaxer.core@1.0/UpscaleWithModel
+  in upscale_model:Opaque<leaxer.core.upscale_model> image:Image tile:Int=512 overlap:Int=32
+  out image:Image
+
+leaxer.core@1.0/ApplyLUT
+  in image:Image lut:ModelFile<lut> strength:Float=1[0..1]
+  out image:Image
+
+leaxer.core@1.0/SaveImage
+  in images:Image filename_prefix:String=leaxer format:String=png{png,webp,jpeg}
+  out files:List<File<image/*>>
+  output
+
+leaxer.detect@1.0/FaceDetailer
+  params A:arch
+  in image:Image model:Model<A> positive:Conditioning<A> negative?:Conditioning<A> vae:Vae<A> detector:ModelFile<detector> sam?:ModelFile<sam> seed:Seed steps:Int=20 cfg:Float=7 sampler:String=euler{euler,euler_ancestral,dpmpp_2m,dpmpp_2m_sde} scheduler:String=normal{normal,karras,simple} denoise:Float=0.4 padding:Int=32 target_side:Int=1024 feather:Int=16 grow:Int=8 threshold:Float=0.5
+  out image:Image mask:Mask
+
+leaxer.std@1.0/Seed
+  in seed:Seed
+  out seed:Seed
+
+leaxer.std@1.0/Wildcard
+  in text:String seed:Seed
+  out text:String
+
+leaxer.std@1.0/StringTemplate
+  in template:String values:String...
+  out text:String
+
+leaxer.std@1.0/Int
+  in value:Int=0
+  out value:Int
+
+leaxer.std@1.0/Compare
+  params T:type=Int|Float|String
+  in op:String=eq{eq,ne,lt,le,gt,ge} a:T b:T
+  out result:Bool
+
+leaxer.std@1.0/MakeList
+  params T:type
+  in items:T...
+  out list:List<T>
+
+leaxer.flow@1.0/Retry
+  in max_attempts:Int=3[1..20] seed:Seed
+  out attempts:Int
+  ports_from body
+
+# A node with a side effect, to show effect.in_accept.
+demo.fx@1.0/Notify
+  in text:String
+  out sent:Bool
+  effect notify
+
+# A node that is on its way out.
+demo.old@1.0/Sharpen
+  in image:Image
+  out image:Image
+  deprecated use Blur instead
+
+# Version 2 of a node whose version 1 had other names: migrations run when an old document loads.
+demo.pack@2.0/Blur
+  in image:Image size:Int=4[0..64] mode:String=gaussian{gaussian,box} edge:String=clamp{clamp,wrap}
+  out image:Image
+  migrations [{"from":1,"ops":[{"op":"rename_input","from":"radius","to":"size"},{"op":"map_value","input":"mode","map":{"gauss":"gaussian"}},{"op":"add_input","name":"edge","value":"clamp"}]}]
+
+# A minor bump (adds an optional input) and a major bump with a migration, for change_node_version.
+leaxer.std@1.1/Int
+  in value:Int=0 note?:String=
+  out value:Int
+
+demo.pack@1.0/Glow
+  in image:Image radius:Int=2
+  out image:Image
+
+demo.pack@2.0/Glow
+  in image:Image size:Int=2
+  out image:Image
+  migrations [{"from":1,"ops":[{"op":"rename_input","from":"radius","to":"size"}]}]
