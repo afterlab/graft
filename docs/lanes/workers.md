@@ -139,3 +139,27 @@ Open items (not closable in this lane or on this machine)
 - The antivirus-style slow first start is still only simulated (`LEAXER_DIAG_IMPORT_DELAY_S`); a real scan on Windows is H6.
 - `WorkerHandle::export` / `import` still handle inline and bytes values only; shared-memory, chunked and file transfer are W4 (the worker answers `unsupported`).
 - No approval prompt for downloads (`DownloadRequired` is the hook) and no UI to re-enable a disabled environment (`WorkerPool::enable`): K7 and A7.
+
+## W3 second follow-up: disabled state kept through re-plans and rebuilds
+
+Built
+- `EnvManager` keeps disabled environments in their own set, the source of truth for `EnvState::Disabled`. `plan` keeps `Disabled` whatever the disk check finds (`Ready`, `Outdated` or `Missing`; before, only a `Ready` result was kept). Every state update of `ensure` keeps it too: `Syncing`, `Ready` after a successful rebuild and `Failed` after a failed one (the error is still returned and the `failed` phase still sent). Only `set_disabled(env, false)` (`WorkerPool::enable`) removes it and re-checks the disk. `set_disabled(env, true)` now applies from any state, so the pool's crash record and `EnvState` always agree.
+- Supervisor example: `crash-loop` moves to its own module on a scratch copy of the core pack. The scratch-copy (`ScratchCore`), `replan`, `short` and environment-event printer helpers move to `common.rs`, and `outdated` and `env` use them.
+- Contract: `worker-protocol.md` supervisor behaviour says `Disabled` is kept across re-plans and builds (failed ones included) until `enable`, which re-checks the disk.
+
+Evidence (`$LEAXER_EVIDENCE_DIR/W3/`; CPU only, `CUDA_VISIBLE_DEVICES` empty, no GUI, the default `<data>/uvc` cache, downloads not approved)
+- `crash-loop.txt` (replaces the earlier one): three crashes (backoff 1 s, 2 s), then `Disabled`. It stays `Disabled` after (2) a re-plan with unchanged inputs (lock hash 8925b46c…), (3) a re-plan with the venv moved aside (disk: missing, empty lock hash) and (4) a re-plan after the scratch lock moves idna 3.22 → 3.20 (disk: outdated, empty lock hash), with `WorkerPool::ensure` refused. (5) `sync_env` runs python/project/lock, uv fails offline, the result is `Err(DownloadRequired (lock))` and the state is still `Disabled`, `ensure` still refused. (6) After the lock is restored, a re-plan and a no-op `sync_env` give `Ok` with the state still `Disabled` and lock hash 8925b46c…. (7) `enable` → `Ready`, and a new worker runs Echo.
+- `outdated-offline-rerun.txt`: the `outdated` scenario after the helper refactor, run offline: the reuse in step 1 works (Ready, idna 3.22, Echo), then step 2 re-plans to `Outdated` and stops at `uv lock` with `DownloadRequired`, as in `outdated-offline.txt`. The online steps of `outdated` were not re-run, because they need download approval or the machine's shared uv cache.
+- `cargo build --workspace`: exit 0 (only the known `memmap2` unused-dependency warning).
+
+Deviations
+- After a failed rebuild of a disabled environment, `EnvInfo.state` does not carry the failure message (it stays `Disabled`). The failure reaches the caller as the returned `EnvError` and the `failed` `EnvEvent`. The next `ensure` after `enable` reports `Failed` if the rebuild fails again.
+- A failed rebuild leaves the new `pyproject.toml` in the environment folder (this was already so). `leaxer-env.json` still records the old inputs, so the next `ensure` compares against those and rewrites the project when it rebuilds.
+
+Inbox: no open requests addressed to the workers lane. Sent: information notes to core (K7) and app (A7): `EnvState::Disabled` now always matches `WorkerError::Disabled` until `enable`.
+
+Open items (not closable in this lane or on this machine)
+- Windows code (Job Object, `Scripts\python.exe`, `CREATE_NO_WINDOW` + new process group) is still neither compiled nor run. No Windows target is installed, and installing one would write outside the allowed folders. H6.
+- The antivirus-style slow first start is still only simulated (`LEAXER_DIAG_IMPORT_DELAY_S`). A real scan on Windows is H6.
+- `WorkerHandle::export` / `import` still handle only inline and bytes values. Shared-memory, chunked and file transfer are W4 (the worker answers `unsupported`).
+- No approval prompt for downloads (`DownloadRequired` is the hook) and no UI to re-enable a disabled environment (`WorkerPool::enable`): K7 and A7.
