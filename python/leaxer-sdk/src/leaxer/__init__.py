@@ -15,7 +15,7 @@ from leaxer.decl import (
     w,
 )
 from leaxer.opaque_registry import Bundle, opaque, opaque_classes
-from leaxer.errors import Cancelled, Dependency, UserError
+from leaxer.errors import Cancelled, Dependency, ModelLoadError, Unsupported, UserError
 from leaxer.values import (
     CondEntry,
     ConditioningValue,
@@ -46,8 +46,10 @@ __all__ = [
     "ModelEntry",
     "ModelFileRef",
     "ModelHandle",
+    "ModelLoadError",
     "ModelManager",
     "Out",
+    "Unsupported",
     "UserError",
     "arch",
     "comfy",
