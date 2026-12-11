@@ -1,0 +1,369 @@
+//! Document validation: the diagnostics of `docs/contracts/core-api.md` §4 that can be judged from
+//! the document, the node specs and the model registry. Compile-time checks (capabilities, list
+//! lengths, environment chains, effect approval) belong to the compiler and the engine.
+
+use crate::constant::{ConstProblem, check_const};
+use crate::topology::{call_cycle, cyclic_nodes};
+use crate::typer::Typer;
+use crate::*;
+use leaxer_types::*;
+use serde_json::{Value, json};
+
+struct Out(Vec<Diagnostic>);
+
+impl Out {
+    fn push(
+        &mut self,
+        severity: Severity,
+        code: &str,
+        message: String,
+        scope: &Scope,
+        node: Option<&NodeId>,
+        port: Option<&PortName>,
+    ) -> &mut Diagnostic {
+        self.0.push(Diagnostic {
+            severity,
+            code: code.to_owned(),
+            message,
+            scope: scope.clone(),
+            node: node.cloned(),
+            port: port.cloned(),
+            hint: None,
+            fix: None,
+        });
+        self.0.last_mut().expect("just pushed")
+    }
+}
+
+fn fix(label: String, op: EditOp) -> Transaction {
+    Transaction { ops: vec![op], label: Some(label), coalesce: None }
+}
+
+pub(crate) fn validate(doc: &GraphDoc, specs: &dyn SpecSource, models: &dyn ModelTypes) -> Diagnostics {
+    let typer = Typer::new(doc, specs, models);
+    let mut out = Out(Vec::new());
+    for scope in doc.scopes() {
+        for id in cyclic_nodes(doc, &scope) {
+            out.push(Severity::Error, "graph.cycle", format!("{id} is part of a cycle"), &scope, Some(&id), None);
+        }
+        let Some(nodes) = doc.scope_nodes(&scope) else { continue };
+        for (id, node) in nodes.iter() {
+            check_node(&mut out, &typer, &scope, id, node);
+        }
+    }
+    if let Some(cycle) = call_cycle(doc) {
+        for sg in cycle {
+            out.push(Severity::Error, "graph.cycle", format!("subgraph {sg} calls itself"), &Scope::Subgraph(sg), None, None);
+        }
+    }
+    check_subgraph_outputs(&mut out, &typer);
+    check_interface(&mut out, &typer);
+    Diagnostics(out.0)
+}
+
+fn check_node(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &Node) {
+    let Some(spec) = typer.instance_spec(node) else {
+        out.push(Severity::Error, "node.unknown", format!("node type {} is not installed", node.ty), scope, Some(id), None).hint =
+            Some("install the plugin that provides it, or replace the node".to_owned());
+        check_links(out, typer, scope, id, node, None);
+        return;
+    };
+    if let Some(why) = &spec.deprecated {
+        out.push(Severity::Warning, "node.deprecated", format!("{} is deprecated: {why}", spec.title), scope, Some(id), None);
+    }
+    check_links(out, typer, scope, id, node, Some(&spec));
+    let typing = typer.typing(scope, id);
+    if let Some(t) = &typing {
+        for (_, m) in &t.bind_errors {
+            out.push(Severity::Error, "type.arch", m.to_string(), scope, Some(id), None);
+        }
+        if !spec.type_params.is_empty() && t.outputs.iter().any(|(_, ty)| ty.is_none()) {
+            out.push(
+                Severity::Info,
+                "type.unbound",
+                format!("{} has not been given an architecture yet", spec.title),
+                scope,
+                Some(id),
+                None,
+            );
+        }
+    }
+    for (port, input) in &node.inputs {
+        let Some(ps) = spec.input_port(port) else {
+            out.push(Severity::Warning, "port.unknown", format!("{} has no input {port}", spec.title), scope, Some(id), Some(port));
+            continue;
+        };
+        match input {
+            Input::Link { .. } => {
+                if let Some(Err(m)) = typing.as_ref().and_then(|t| t.links.get(port)) {
+                    let code = if matches!(m, Mismatch::Arch { .. }) { "type.arch" } else { "type.mismatch" };
+                    let to = InPortRef { node: id.clone(), port: port.clone() };
+                    out.push(Severity::Error, code, m.to_string(), scope, Some(id), Some(port)).fix =
+                        Some(fix(format!("Disconnect {to}"), EditOp::Disconnect { scope: scope.clone(), to }));
+                }
+                if ps.const_only {
+                    out.push(Severity::Error, "type.mismatch", format!("{port} only accepts a constant"), scope, Some(id), Some(port));
+                }
+            }
+            Input::Const { value } => {
+                let ty =
+                    typing.as_ref().and_then(|t| t.inputs.iter().find(|(n, _)| n.as_str() == port.base()).and_then(|(_, t)| t.clone()));
+                check_constant(out, scope, id, port, ps, ty.as_ref(), value, typer.models());
+            }
+        }
+    }
+    if node.mode != NodeMode::Muted {
+        check_required(out, scope, id, node, &spec);
+    }
+    check_flow(out, typer, scope, id, node, &spec);
+}
+
+/// Every link names an existing source node (or subgraph input) and output port.
+fn check_links(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &Node, _spec: Option<&NodeSpec>) {
+    for (port, input) in &node.inputs {
+        let Input::Link { from } = input else { continue };
+        let exists = if from.node.is_subgraph_inputs() {
+            matches!(scope, Scope::Subgraph(sg) if typer.doc.subgraphs.get(sg).is_some_and(|s| s.inputs.iter().any(|p| p.name == from.port)))
+        } else {
+            match typer.node_spec(scope, &from.node) {
+                Ok((_, s)) => s.outputs.iter().any(|o| o.name == from.port),
+                Err(EditError::UnknownNodeType { .. }) => true,
+                Err(_) => false,
+            }
+        };
+        if !exists {
+            out.push(
+                Severity::Error,
+                "node.unknown",
+                format!("{port} is linked from {from}, which does not exist"),
+                scope,
+                Some(id),
+                Some(port),
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn check_constant(
+    out: &mut Out,
+    scope: &Scope,
+    id: &NodeId,
+    port: &PortName,
+    ps: &PortSpec,
+    ty: Option<&Type>,
+    value: &Value,
+    models: &dyn ModelTypes,
+) {
+    if ps.link_only && !value.is_null() {
+        out.push(Severity::Error, "type.mismatch", format!("{port} only accepts a link"), scope, Some(id), Some(port));
+        return;
+    }
+    match check_const(ty, ps, value) {
+        Ok(()) => {}
+        Err(ConstProblem::Invalid(m)) => {
+            out.push(Severity::Error, "type.mismatch", format!("{port}: {m}"), scope, Some(id), Some(port));
+            return;
+        }
+        Err(ConstProblem::Choice(m)) => {
+            out.push(Severity::Error, "input.choice", format!("{port}: {m}"), scope, Some(id), Some(port));
+            return;
+        }
+        Err(ConstProblem::Range(m)) => {
+            let d = out.push(Severity::Error, "input.range", format!("{port}: {m}"), scope, Some(id), Some(port));
+            let (min, max) = (ps.constraints.min, ps.constraints.max);
+            if let Some(n) = value.as_f64() {
+                let clamped = n.clamp(min.unwrap_or(f64::MIN), max.unwrap_or(f64::MAX));
+                let v = if ty == Some(&Type::Int) { json!(clamped as i64) } else { json!(clamped) };
+                let to = InPortRef { node: id.clone(), port: port.clone() };
+                d.fix = Some(fix(format!("Set {to} to {clamped}"), EditOp::SetInput { scope: scope.clone(), to, value: v }));
+            }
+            return;
+        }
+    }
+    if matches!(ty, Some(Type::ModelFile(_)))
+        && let Ok(m) = serde_json::from_value::<ModelRef>(value.clone())
+    {
+        match models.status(&m) {
+            ModelStatus::Present => {}
+            ModelStatus::Missing => {
+                out.push(Severity::Warning, "model.missing", format!("{} is not installed", m.name), scope, Some(id), Some(port)).hint =
+                    Some("Locate the file or download it".to_owned());
+            }
+            ModelStatus::HashChanged => {
+                out.push(
+                    Severity::Warning,
+                    "model.hash_changed",
+                    format!("{} is a different file than the one this graph was made with", m.name),
+                    scope,
+                    Some(id),
+                    Some(port),
+                );
+            }
+            ModelStatus::Unsupported(why) => {
+                out.push(
+                    Severity::Error,
+                    "model.unsupported",
+                    format!("{} is not a supported model ({why})", m.name),
+                    scope,
+                    Some(id),
+                    Some(port),
+                );
+            }
+        }
+    }
+}
+
+fn check_required(out: &mut Out, scope: &Scope, id: &NodeId, node: &Node, spec: &NodeSpec) {
+    let filled = |name: &str| {
+        node.inputs.iter().filter(|(k, v)| k.base() == name && !matches!(v, Input::Const { value } if value.is_null())).count()
+    };
+    for p in &spec.inputs {
+        if p.optional || p.default.is_some() {
+            continue;
+        }
+        let have = filled(p.name.as_str()) as u32;
+        let need = p.variadic.map_or(1, |v| v.min);
+        if have < need {
+            let what = if p.variadic.is_some() {
+                format!("{} needs at least {need} values", p.name)
+            } else {
+                format!("{} needs a value or a link", p.name)
+            };
+            out.push(Severity::Error, "input.required", what, scope, Some(id), Some(&p.name));
+        }
+    }
+    for group in spec.unmet_groups(|name| filled(name) > 0) {
+        let names: Vec<&str> = group.iter().map(PortName::as_str).collect();
+        out.push(Severity::Error, "input.required", format!("set at least one of {}", names.join(" or ")), scope, Some(id), group.first());
+    }
+}
+
+/// Flow nodes name body subgraphs in their props; a `Retry` body's `accept` must not depend on a
+/// side-effect node.
+fn check_flow(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &Node, spec: &NodeSpec) {
+    let Some(PortsFrom::Subgraph { props }) = &spec.ports_from else { return };
+    let mut bodies = true;
+    for prop in props {
+        let sg = node.props.get(prop).and_then(Value::as_str);
+        if !sg.is_some_and(|s| typer.doc.subgraphs.contains_key(&SubgraphId::new(s))) {
+            bodies = false;
+            out.push(
+                Severity::Error,
+                "flow.interface",
+                format!("{} needs a subgraph in its `{prop}` prop", spec.title),
+                scope,
+                Some(id),
+                None,
+            );
+        }
+    }
+    // The bodies exist: their interfaces must fit the flow node (as the compiler derives its ports).
+    if bodies
+        && let Some(base) = typer.spec(&node.ty)
+        && let Err(why) = flow_ports(&base, &node.props, &typer.doc.subgraphs)
+    {
+        out.push(Severity::Error, "flow.interface", format!("{}: {why}", spec.title), scope, Some(id), None);
+    }
+    if spec.id != "Retry" {
+        return;
+    }
+    let Some(sg) = node.props.get("body").and_then(Value::as_str).and_then(|s| typer.doc.subgraphs.get(&SubgraphId::new(s))) else {
+        return;
+    };
+    let Some(accept) = sg.outputs.iter().find(|o| o.name.as_str() == "accept") else {
+        out.push(Severity::Error, "flow.interface", "the Retry body has no `accept` output".to_owned(), scope, Some(id), None);
+        return;
+    };
+    let mut stack = vec![accept.from.node.clone()];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(n) = stack.pop() {
+        let Some(inner) = sg.nodes.get(&n) else { continue };
+        if !seen.insert(n.clone()) {
+            continue;
+        }
+        if typer.spec(&inner.ty).is_some_and(|s| s.effect.is_some()) {
+            out.push(Severity::Error, "effect.in_accept", format!("accept depends on the side-effect node {n}"), scope, Some(id), None);
+        }
+        stack.extend(inner.inputs.values().filter_map(|i| if let Input::Link { from } = i { Some(from.node.clone()) } else { None }));
+    }
+}
+
+fn check_subgraph_outputs(out: &mut Out, typer: &Typer) {
+    for (sg_id, sg) in &typer.doc.subgraphs {
+        let scope = Scope::Subgraph(sg_id.clone());
+        for o in &sg.outputs {
+            let ok = if o.from.node.is_subgraph_inputs() {
+                sg.inputs.iter().any(|p| p.name == o.from.port)
+            } else {
+                typer.node_spec(&scope, &o.from.node).is_ok_and(|(_, s)| s.outputs.iter().any(|p| p.name == o.from.port))
+            };
+            if !ok {
+                out.push(
+                    Severity::Error,
+                    "interface.bind",
+                    format!("output {} of {} comes from {}, which does not exist", o.name, sg.title, o.from),
+                    &scope,
+                    None,
+                    Some(&o.name),
+                );
+            }
+        }
+    }
+}
+
+fn check_interface(out: &mut Out, typer: &Typer) {
+    let root = Scope::Root;
+    for input in &typer.doc.interface.inputs {
+        let name = &input.port.name;
+        if !input.port.ty.concrete().is_some_and(Type::is_constant_capable) {
+            out.push(
+                Severity::Error,
+                "interface.type",
+                format!("interface input {name} has type {}, which has no constant form", input.port.ty),
+                &root,
+                None,
+                Some(name),
+            )
+            .hint = Some("declare a File input and bind it to a loader's file port".to_owned());
+        }
+        if input.bind.is_empty() {
+            out.push(
+                Severity::Warning,
+                "interface.bind",
+                format!("interface input {name} is not bound to any node input"),
+                &root,
+                None,
+                Some(name),
+            );
+        }
+        for b in &input.bind {
+            let ok = typer.node_spec(&root, &b.node).map_or(true, |(_, s)| s.input_port(&b.port).is_some());
+            if !ok || typer.doc.node(&root, &b.node).is_none() {
+                out.push(
+                    Severity::Error,
+                    "interface.bind",
+                    format!("interface input {name} binds {b}, which does not exist"),
+                    &root,
+                    Some(&b.node),
+                    Some(&b.port),
+                );
+            }
+        }
+    }
+    for o in &typer.doc.interface.outputs {
+        let ok = typer
+            .node_spec(&root, &o.from.node)
+            .map_or(typer.doc.node(&root, &o.from.node).is_some(), |(_, s)| s.outputs.iter().any(|p| p.name == o.from.port));
+        if !ok {
+            out.push(
+                Severity::Error,
+                "interface.bind",
+                format!("interface output {} comes from {}, which does not exist", o.name, o.from),
+                &root,
+                Some(&o.from.node),
+                Some(&o.from.port),
+            );
+        }
+    }
+}

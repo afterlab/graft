@@ -4081,11 +4081,17 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "leaxer-graph",
+ "leaxer-registry",
+ "leaxer-std",
  "leaxer-types",
+ "rand 0.9.5",
  "rmp-serde",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
+ "tracing",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -4140,6 +4146,7 @@ version = "0.1.0"
 dependencies = [
  "imbl",
  "leaxer-types",
+ "regex",
  "schemars",
  "serde",
  "serde_json",
@@ -4181,6 +4188,7 @@ dependencies = [
 name = "leaxer-protocol"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "leaxer-types",
  "rmp-serde",
  "schemars",
@@ -4195,6 +4203,7 @@ dependencies = [
 name = "leaxer-registry"
 version = "0.1.0"
 dependencies = [
+ "blake3",
  "leaxer-graph",
  "leaxer-types",
  "notify",
@@ -4204,17 +4213,22 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+ "toml 0.8.23",
 ]
 
 [[package]]
 name = "leaxer-std"
 version = "0.1.0"
 dependencies = [
+ "leaxer-compile",
+ "leaxer-graph",
+ "leaxer-registry",
  "leaxer-types",
- "rand 0.9.5",
  "rand_chacha 0.9.0",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
 ]
 
@@ -4260,15 +4274,20 @@ dependencies = [
 name = "leaxer-workers"
 version = "0.1.0"
 dependencies = [
- "async-trait",
+ "anyhow",
+ "blake3",
  "leaxer-protocol",
  "leaxer-types",
+ "libc",
  "memmap2",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
  "tokio",
+ "toml 0.8.23",
  "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

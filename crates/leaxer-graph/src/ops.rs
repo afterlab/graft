@@ -1,7 +1,9 @@
 //! Typed edit operations and transactions. JSON shape (MCP `edit_graph`): `{"op": "connect", …}`.
 
-use crate::{Diagnostic, Frame, Fragment, GraphMeta, InterfaceInput, InterfaceOutput, InterfacePort,
-            NodeLayout, NodeMode, Scope, SubgraphOutput, Viewport, Input};
+use crate::{
+    Bank, Diagnostic, Fragment, Frame, GraphMeta, Input, Interface, InterfaceInput, InterfaceOutput, InterfacePort, Node, NodeLayout,
+    NodeMode, Scope, ScopeLayout, SubgraphOutput, Viewport,
+};
 use leaxer_types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -45,13 +47,32 @@ pub enum EditOp {
         props: BTreeMap<String, serde_json::Value>,
     },
     /// `reconnect`: splice links through, like bypass, where types allow.
-    RemoveNodes { scope: Scope, ids: Vec<NodeId>, #[serde(default)] reconnect: bool },
+    RemoveNodes {
+        scope: Scope,
+        ids: Vec<NodeId>,
+        #[serde(default)]
+        reconnect: bool,
+    },
     /// Replaces an existing link on the target. Refused with `TypeMismatch` per `can_connect`.
-    Connect { scope: Scope, from: OutPortRef, to: InPortRef },
+    Connect {
+        scope: Scope,
+        from: OutPortRef,
+        to: InPortRef,
+    },
     /// The input falls back to its constant or default.
-    Disconnect { scope: Scope, to: InPortRef },
-    SetInput { scope: Scope, to: InPortRef, value: serde_json::Value },
-    ResetInput { scope: Scope, to: InPortRef },
+    Disconnect {
+        scope: Scope,
+        to: InPortRef,
+    },
+    SetInput {
+        scope: Scope,
+        to: InPortRef,
+        value: serde_json::Value,
+    },
+    ResetInput {
+        scope: Scope,
+        to: InPortRef,
+    },
     /// Insert a node on an existing link, wiring the best-matching ports (one undo step).
     InsertOnLink {
         scope: Scope,
@@ -62,38 +83,181 @@ pub enum EditOp {
         ty: NodeTypeRef,
         pos: [f32; 2],
     },
-    SetNodeMode { scope: Scope, ids: Vec<NodeId>, mode: NodeMode },
-    SetNodeTitle { scope: Scope, id: NodeId, title: Option<String> },
-    SetNodeProps { scope: Scope, id: NodeId, props: BTreeMap<String, serde_json::Value> },
+    SetNodeMode {
+        scope: Scope,
+        ids: Vec<NodeId>,
+        mode: NodeMode,
+    },
+    SetNodeTitle {
+        scope: Scope,
+        id: NodeId,
+        title: Option<String>,
+    },
+    SetNodeProps {
+        scope: Scope,
+        id: NodeId,
+        props: BTreeMap<String, serde_json::Value>,
+    },
     /// Upgrade with the declared migration chain.
-    ChangeNodeVersion { scope: Scope, id: NodeId, to: NodeTypeRef },
+    ChangeNodeVersion {
+        scope: Scope,
+        id: NodeId,
+        to: NodeTypeRef,
+    },
     /// `values` → adds `values.N`.
-    AddVariadicPort { scope: Scope, id: NodeId, port: PortName },
-    RemoveVariadicPort { scope: Scope, to: InPortRef },
-    MoveNodes { scope: Scope, ids: Vec<NodeId>, delta: [f32; 2] },
-    SetNodeLayout { scope: Scope, id: NodeId, layout: NodeLayout },
-    AddReroute { scope: Scope, #[serde(default)] id: Option<RerouteId>, pos: [f32; 2] },
-    MoveReroutes { scope: Scope, ids: Vec<RerouteId>, delta: [f32; 2] },
-    RemoveReroutes { scope: Scope, ids: Vec<RerouteId> },
-    SetRoute { scope: Scope, to: InPortRef, via: Vec<RerouteId> },
-    AddFrame { scope: Scope, #[serde(default)] id: Option<FrameId>, frame: Frame },
-    UpdateFrame { scope: Scope, id: FrameId, frame: Frame },
-    RemoveFrames { scope: Scope, ids: Vec<FrameId> },
+    AddVariadicPort {
+        scope: Scope,
+        id: NodeId,
+        port: PortName,
+    },
+    RemoveVariadicPort {
+        scope: Scope,
+        to: InPortRef,
+    },
+    MoveNodes {
+        scope: Scope,
+        ids: Vec<NodeId>,
+        delta: [f32; 2],
+    },
+    /// `None` removes the node's layout (it is placed automatically again).
+    SetNodeLayout {
+        scope: Scope,
+        id: NodeId,
+        layout: Option<NodeLayout>,
+    },
+    AddReroute {
+        scope: Scope,
+        #[serde(default)]
+        id: Option<RerouteId>,
+        pos: [f32; 2],
+    },
+    MoveReroutes {
+        scope: Scope,
+        ids: Vec<RerouteId>,
+        delta: [f32; 2],
+    },
+    RemoveReroutes {
+        scope: Scope,
+        ids: Vec<RerouteId>,
+    },
+    SetRoute {
+        scope: Scope,
+        to: InPortRef,
+        via: Vec<RerouteId>,
+    },
+    AddFrame {
+        scope: Scope,
+        #[serde(default)]
+        id: Option<FrameId>,
+        frame: Frame,
+    },
+    UpdateFrame {
+        scope: Scope,
+        id: FrameId,
+        frame: Frame,
+    },
+    RemoveFrames {
+        scope: Scope,
+        ids: Vec<FrameId>,
+    },
     /// Selection → subgraph + one call node ("group").
-    CollapseToSubgraph { scope: Scope, ids: Vec<NodeId>, #[serde(default)] subgraph: Option<SubgraphId>, title: String },
+    CollapseToSubgraph {
+        scope: Scope,
+        ids: Vec<NodeId>,
+        #[serde(default)]
+        subgraph: Option<SubgraphId>,
+        /// Id of the call node that replaces the selection; generated when absent.
+        #[serde(default)]
+        call: Option<NodeId>,
+        title: String,
+    },
     /// Call node → inlined nodes ("ungroup").
-    ExpandSubgraphCall { scope: Scope, id: NodeId },
-    SetSubgraphInterface { id: SubgraphId, inputs: Vec<InterfacePort>, outputs: Vec<SubgraphOutput> },
-    RemoveSubgraph { id: SubgraphId },
-    ExposeInput { input: InterfaceInput },
-    UnexposeInput { name: PortName },
-    ExposeOutput { output: InterfaceOutput },
-    UnexposeOutput { name: PortName },
-    SetMeta { meta: GraphMeta },
+    ExpandSubgraphCall {
+        scope: Scope,
+        id: NodeId,
+        /// Subgraph node id → id in this scope. Ids not listed stay when free, else are generated;
+        /// the applied transaction lists them all, so redo recreates the same ids.
+        #[serde(default)]
+        ids: BTreeMap<NodeId, NodeId>,
+    },
+    SetSubgraphInterface {
+        id: SubgraphId,
+        inputs: Vec<InterfacePort>,
+        outputs: Vec<SubgraphOutput>,
+    },
+    RemoveSubgraph {
+        id: SubgraphId,
+    },
+    ExposeInput {
+        input: InterfaceInput,
+    },
+    UnexposeInput {
+        name: PortName,
+    },
+    ExposeOutput {
+        output: InterfaceOutput,
+    },
+    UnexposeOutput {
+        name: PortName,
+    },
+    SetMeta {
+        meta: GraphMeta,
+    },
     /// Never recorded in history.
-    SetViewport { scope: Scope, viewport: Viewport },
-    /// Ids are remapped on collision; the mapping is returned in `Applied::id_map`.
-    Paste { scope: Scope, fragment: Fragment, at: [f32; 2] },
+    SetViewport {
+        scope: Scope,
+        viewport: Viewport,
+    },
+    /// Ids are remapped on collision; the mapping is returned in `Applied::id_map`. `at` is where the
+    /// fragment's top-left corner lands; `None` keeps the fragment's own coordinates.
+    Paste {
+        scope: Scope,
+        fragment: Fragment,
+        #[serde(default)]
+        at: Option<[f32; 2]>,
+    },
+    /// Plugin requirements of the document (`requires.plugins`).
+    SetRequires {
+        plugins: BTreeMap<String, String>,
+    },
+    /// Adds, replaces (`Some`) or removes (`None`) one embedded or referenced wildcard bank.
+    SetBank {
+        name: String,
+        #[serde(default)]
+        bank: Option<Bank>,
+    },
+    /// The inverse of structural edits: puts the named scopes (and the interface) back exactly as
+    /// they were. Valid anywhere, but meant for undo.
+    Restore {
+        scopes: Vec<ScopeSnapshot>,
+        #[serde(default)]
+        interface: Option<Interface>,
+    },
+}
+
+/// One scope as it was before an edit. `state: None` means the scope (a subgraph) did not exist.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ScopeSnapshot {
+    pub scope: Scope,
+    #[serde(default)]
+    pub state: Option<ScopeContents>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ScopeContents {
+    pub nodes: BTreeMap<NodeId, Node>,
+    #[serde(default)]
+    pub layout: ScopeLayout,
+    /// Title and interface of a subgraph scope; `None` for the root.
+    #[serde(default)]
+    pub header: Option<SubgraphHeader>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct SubgraphHeader {
+    pub title: String,
+    pub inputs: Vec<InterfacePort>,
+    pub outputs: Vec<SubgraphOutput>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -101,7 +265,8 @@ pub struct Applied {
     pub revision: Revision,
     /// What undo replays.
     pub inverse: Transaction,
-    /// Requested or fragment id → actual id (AddNode, Paste, AddFrame, …).
+    /// Requested or fragment id → actual id (AddNode, Paste, AddFrame, …). An op that asked for no id
+    /// is listed as `#<op index>` so the caller can learn the generated one.
     pub id_map: BTreeMap<String, String>,
     pub changes: ChangeSet,
     /// Warnings produced by the edit (e.g. a now-missing required input).
@@ -136,7 +301,7 @@ pub enum EditError {
     UnknownPort { node: NodeId, port: PortName },
     #[error("cannot connect {from} to {to}: {reason}")]
     TypeMismatch { from: OutPortRef, to: InPortRef, found: Type, expected: TypeExpr, reason: Mismatch },
-    #[error("the link would create a cycle through {path:?}")]
+    #[error("the link would create a cycle through {}", .path.iter().map(ToString::to_string).collect::<Vec<_>>().join(" -> "))]
     Cycle { path: Vec<NodeId> },
     #[error("id {id} already exists")]
     DuplicateId { id: String },
@@ -150,4 +315,8 @@ pub enum EditError {
     StaleRevision { expected: Revision, actual: Revision },
     #[error("op {index}: {reason}")]
     InvalidOp { index: usize, reason: String },
+    #[error(
+        "interface input {name} has type {ty}, which has no constant form (interface.type); declare a File input bound to a loader instead"
+    )]
+    InterfaceType { name: PortName, ty: String },
 }

@@ -53,6 +53,45 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 `model_load`, `unsupported`, `worker_crashed`, `protocol`, `internal`; each with a one-sentence
 `message`, optional `detail` (traceback or last stderr lines) and `hint`.
 
+### Worker runtime behaviour (implemented in `leaxer_worker`)
+
+- Two threads. The **reader thread** decodes frames and answers what must not wait for a running node: `ping`
+  (→ `pong {busy}`), `cancel` (sets the task's flag), `shutdown` (cancels everything, the worker sends `bye`
+  and exits after the current call returns) and EOF (cancel everything; if the node does not return within
+  2 s the worker exits on its own). Everything else is queued to the **executor thread** (the main thread,
+  where CUDA work runs), which handles messages in order.
+- fd 0 is also protected: the protocol input is a private duplicate and fd 0 points at the null device, so a
+  node cannot swallow a frame by reading stdin. `faulthandler` writes native crash traces to stderr.
+- A frame that does not decode is consumed whole and never fatal: an `execute` that cannot be decoded is
+  answered with `failed` (kind `protocol`), a request with a `req` id with `req_error`, anything else
+  leaves a stderr line. An oversized frame (payload not consumed) ends the conversation like EOF.
+  `execute` before `init` fails with `protocol`; a second `init` is answered with `init_failed`.
+- `hello` is sent before any plugin is imported (torch is imported first, so `devices` and `runtime.torch`
+  are real); plugin imports happen at `init`, and slow ones are visible as stderr lines
+  (`leaxer_worker: importing plugin <name>`) before `ready`. A plugin whose re-derived manifest hash differs
+  from the host's, whose name differs, or that cannot be imported yields `init_failed` (kinds `dependency`,
+  `internal`), with the hint to rebuild the manifest. Node type ids are `<plugin>@<node version>/<id>`.
+- Error mapping: `leaxer.UserError` → `invalid_input`; `MemoryError` / torch `OutOfMemoryError` →
+  `out_of_memory` (after `gc.collect()` and `torch.cuda.empty_cache()`); `leaxer.Dependency` / `ImportError` →
+  `dependency`; `leaxer.ModelLoadError` → `model_load`; `leaxer.Unsupported` → `unsupported`; `Cancelled` →
+  `cancelled`; anything else → `internal` with `ExcType: message` and the traceback as `detail`. Scalar
+  inputs (`Int`, `Float`, `String`, `Bool`) are checked against the port type before the node runs.
+- Resident outputs get worker-local ids (`resident {id, worker}`); a `ModelHandle` also carries its
+  descriptor. `release` drops ids; an input that names an id the worker no longer holds fails the task
+  (`internal`, "not resident") so the host can re-run the producer. A `model_state` frame follows every
+  task and every residency change. `model_cmd` is answered by a fresh `model_state` whose `reply_to` is the
+  command's `req` (or by `req_error`); `query model_state` and `query memory` likewise. Unprompted frames
+  leave `reply_to` empty, so the host never mistakes a task's trailing state for a command's answer. Not served (answered with `req_error unsupported`): `query values` (the protocol has no reply message
+  for a value listing).
+- `hello.transfer` lists what the worker offers: `inline`, `chunked`, `file`, and `shm` when a probe segment can be
+  created. `LEAXER_TRANSFER_DISABLE=shm,chunked,file` (comma list) turns modes off, which is how a host without
+  shared memory is simulated on one machine. `export` / `import` are served on the executor thread, so they wait
+  for a running task; see §4 for what they do.
+- Preview matrices: a plugin may ship `preview_matrices.json` in its root
+  (`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b]}}`, output read as 0..1); lookup walks the
+  dotted architecture id upwards (`flux1.dev` → `flux1`). Without a matrix a latent previews as its first
+  three channels, normalised.
+
 ## 3. Values
 
 `ValueDesc { ty, repr, meta }`. `repr` is one of:
@@ -62,8 +101,8 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 | `inline {value}` | scalars, resolved seeds, `ModelRef` (+ host-translated path), `FileRef`, small lists |
 | `resident {id, worker, descriptor?}` | results normally stay in the worker; the host holds the handle |
 | `shm` | tensor bundle in a shared-memory segment (`ShmRef { segment, len, tensors[TensorView], meta }`) |
-| `chunked {stream, bytes}` | `chunk` frames; used where shared memory is unavailable (WSL2) |
-| `file {path, delete_after}` | a file under a shared folder (WSL2 via `path_map`) |
+| `chunked {stream, bytes, tensors, meta}` | the same bundle as `chunk` frames (stream id = the `req` of the export or import); used where shared memory is unavailable (WSL2) |
+| `file {path, delete_after, tensors, meta}` | a plain file under a shared folder (`tensors` empty), or a bundle file (`tensors` set; WSL2 via `path_map`) |
 | `bytes` | ≤ 1 MiB inline |
 | `list {items}` | `List<T>` of descriptors |
 
@@ -81,18 +120,45 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - Opaque plugin values cross only as tensor bundles via the SDK's `@opaque` registry (`to_bundle` /
   `from_bundle`). No pickle.
 
-## 4. Shared memory
+## 4. Shared memory and transfer
 
-- Segment names: `{shm_prefix}-{worker_id}-{seq}`. Linux/macOS: POSIX `shm_open`; Python side
-  `multiprocessing.shared_memory.SharedMemory(name, create, size, track=False)` so the resource tracker
-  does not unlink a segment the other side still reads. Windows: named file mappings
-  (`CreateFileMappingW` / `OpenFileMappingW` / `MapViewOfFile`); Python's `SharedMemory` uses the same API.
-- **Ownership handshake.** The creator writes, sends the `ShmRef`, and keeps the segment (on Windows,
-  its handle, which keeps the mapping alive) until the reader answers `transfer_done {segment}`; then it
-  unlinks/closes. Segments are recycled from a small per-size-class pool.
-- Layout: tensors contiguous, 64-byte aligned, little-endian, described by `TensorView {name, dtype
-  (safetensors names), shape, offset}`.
-- Fallbacks: `chunked` (frames of ≤ 16 MiB) or `file` when `shm` is not in `hello.transfer` (WSL2).
+A tensor leaves or enters a worker only through `export` / `import` as a **bundle**: named tensors plus JSON
+metadata. Images, masks, latents, conditioning and opaque values have a codec in the worker
+(`transfer/bundles.py`; `meta.value` says which, `meta.format` is 1); models are descriptors and are refused. Opaque
+values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. `export` of a tensor in mode
+`inline` is refused.
+
+- **Layout.** Tensors contiguous in the given order, each starting at a multiple of 64 bytes, little endian,
+  safetensors dtype names (`F64 F32 F16 BF16 I64 I32 I16 I8 U64 U32 U16 U8 BOOL F8_E4M3 F8_E5M2`), described by
+  `TensorView {name, dtype, shape, offset}`. The bundle length is the last tensor's end rounded up to 64. Both sides
+  validate every view they receive before touching memory: known dtype, shape product without overflow, aligned
+  offset, inside the length, unique non-empty names, total ≤ 32 GiB.
+- **Segments.** Names: `{shm_prefix}-{worker_id}-{seq}` (worker-created) and `{shm_prefix}-{worker_id}-h{seq}`
+  (host-created); only letters, digits, `_`, `-`, `.`; a name that does not carry the right prefix is refused.
+  Linux/macOS: POSIX `shm_open` (mode 0600, exclusive create) with the space reserved up front (`posix_fallocate`), so
+  a full tmpfs is a clean error instead of SIGBUS; Python side `multiprocessing.shared_memory.SharedMemory(name,
+  create, size, track=False)` so the resource tracker does not unlink a segment the other side still reads. Windows:
+  named file mappings (`CreateFileMappingW` / `OpenFileMappingW` / `MapViewOfFile`), the calls Python's
+  `SharedMemory` uses; closing the creator's handle is the "unlink".
+- **Ownership handshake.** The creator writes, sends the `ShmRef`, and keeps the segment (on Windows, its handle,
+  which keeps the mapping alive) until the reader answers `transfer_done {segment}`. The reader copies the tensors
+  out first, so a segment is free the moment `transfer_done` is sent. A creator then returns the segment to a pool
+  keyed by size class (quarter steps between powers of two, at least 1 MiB; at most 4 free segments and 2 GiB) or
+  unlinks it when the pool is full; a failed import abandons its segment instead of reusing it.
+- **Export (worker to host)**: `shm` (the `exported` reply carries the `ShmRef`; the host answers `transfer_done`
+  whatever happens), `chunked` (chunk frames of ≤ 16 MiB with stream id = the request's `req`, then the `exported`
+  reply with `chunked {stream, bytes, tensors, meta}`), `file` (a 0600 file in `dirs.temp`, `delete_after: true`; the
+  host accepts only a plain, non-symlink file inside that folder).
+- **Import (host to worker)**: the same three in the other direction; the host picks the value id (top bit set, so it
+  never collides), the worker answers `imported {req, value}` and stores the value under that id. A chunked import
+  sends its chunks (stream id = the `req`) right before the `import`; the worker keeps at most 4 unfinished
+  streams and drops one whose chunks are out of order. Bad input is answered with `req_error`, never a crash.
+- **Choosing a mode.** The host offers shm → chunked → file, limited to `hello.transfer`, and falls through to the
+  next mode when one fails (`WorkerHandle::export_auto` / `import_auto`); `export` / `import` take an explicit mode.
+- **Leftovers.** When a worker exits (crash included) the host unlinks its own segments and, on Linux, removes every
+  `/dev/shm` entry that starts with the worker's prefix; the pool also removes segments of dead hosts (`lx<pid>-…`
+  with no such process) once at start. A worker removes its own pool and bundle files on a clean shutdown.
+- Fallbacks: `chunked` or `file` when `shm` is not in `hello.transfer` (WSL2).
 
 ## 5. Progress, previews, cancel, liveness
 
@@ -122,11 +188,52 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 - Orphan prevention: Linux `PR_SET_PDEATHSIG`; Windows Job Object with
   `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; every OS: exit on stdin EOF.
 
+### Supervisor behaviour (implemented in `leaxer-workers`, `WorkerPool`)
+
+- **Launch.** `<env python> -I -X utf8 -m leaxer_worker`, working directory the environment folder, the variables
+  of §8 plus `WorkersConfig.extra_env`, with `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `VIRTUAL_ENV` removed.
+  Unix: own process group (a Ctrl+C in the host's terminal does not reach it); Linux: `PR_SET_PDEATHSIG=SIGKILL`,
+  forked from one long-lived spawner thread because the death signal follows the forking thread; Windows: one
+  kill-on-close Job Object per host, `CREATE_NO_WINDOW`. Pipe IO runs on plain threads (writer, frame reader,
+  stderr reader, waiter); the waiter owns the child, so a kill never hits a reused pid.
+- **Start-up has no deadline** by default (`startup_timeout: None`). `worker_state` reports `Starting` with a
+  phase (`launching Python` → `importing the worker runtime` → `initialising` → `importing plugin <name>`, taken
+  from the worker's stderr lines), the elapsed time (re-sent every second) and the last stderr line, so a first
+  start in a fresh environment or under an antivirus scan shows as progress, never as a handshake timeout. A
+  major version mismatch in `hello` is refused with "the environment needs an SDK update"; `init_failed` stops the
+  worker and is returned as an init error (not a crash).
+- **Running.** One worker per environment; `ensure` reuses it (concurrent callers share one start). Task events
+  are routed by task id; `model_cmd` and `query` replies by `req` (`reply_to` on `model_state`). A frame that does
+  not decode is skipped with a log line. Ping every `ping_interval` while a task runs; no pong for
+  `unresponsive_after` → `Unresponsive` (back to `Busy` on the next pong; never killed automatically).
+- **Cancel** sends `cancel`; if the task is still running after `cancel_grace`, the worker is killed and the task
+  reports `cancelled`; other tasks of that worker fail with `worker_crashed`; this is not counted as a crash.
+- **Exit.** Every in-flight task fails with `worker_crashed`: message with the exit code or signal, `detail` = the
+  last 20 stderr lines (the ring keeps 200, `stderr_tail`), unless it had a pending cancel (`cancelled`); pending
+  requests fail the same way. An exit the host did not ask for is a crash: the next `ensure` waits 1 s, 2 s, then
+  5 s after consecutive crashes (reset by a successful task); three crashes within 60 s disable the environment
+  (lifecycle `Disabled` and `EnvState::Disabled` in `EnvManager::status`/`info`, kept across re-plans and environment
+  builds, failed ones included, whatever the environment on disk is; `ensure` refuses) until `enable`, which
+  re-checks the environment on disk. A worker that closes stdout but lives on is killed after 2 s.
+- **Environment check.** Before a new worker starts, `ensure` runs `EnvManager::ensure`: a hash comparison
+  when the plugins' inputs are unchanged, a rebuild when they changed, so a worker never starts in an outdated
+  environment. A running worker keeps its environment; after a re-plan reports `Outdated`, `sync_env` stops it
+  and rebuilds.
+- **Idle and stop.** No task for `idle_timeout` → `shutdown {grace_ms}`, killed if still alive after the grace;
+  the next task starts a new worker. `stop` / `shutdown` do the same on request; `sync_env` stops the worker
+  before rebuilding the environment.
+- stderr lines, worker `log` frames and host notes ("host: …") stream to `subscribe_logs` for the log console.
+
 ## 7. Model manager commands
 
 `model_cmd`: `unload {key}`, `unload_all`, `offload {key, tier: gpu|cpu|mmap}`, `trim_vram {target_free}`
 (offload LRU unpinned models until free ≥ target), `prefetch {descriptor, tier}`. `model_state`:
-entries `{key, label, arch, bytes, tier, pinned, last_used_ms}`, VRAM `{total, free, reserved}`, RAM.
+`reply_to` (the `req` it answers, else empty), entries `{key, label, arch, bytes, tier, pinned, last_used_ms}`, VRAM `{total, free, reserved}`, RAM.
+Commands are served on the executor thread between tasks, except `prefetch`, which loads on a helper thread
+(its `model_state` reply comes when the load is done) so the next model set warms while a task runs. A descriptor
+names its `loader`, `key` and `arch` (see [python-sdk.md §4](python-sdk.md)); `unload` / `unload_all` skip models that
+are in use. `WorkerSettings.ram_budget_bytes` caps the `cpu` tier (excess drops to `mmap`) and `vram_budget_bytes` emulates
+a smaller card.
 
 ## 8. Worker kinds and launch
 
@@ -158,3 +265,11 @@ Rust types derive `schemars::JsonSchema`; `cargo xtask schema` writes `protocol/
 (plus the plugin manifest, graph and edit-transaction schemas). `cargo xtask python-protocol` (workers
 lane) generates `_protocol.py` (dataclasses + encode/decode helpers) from the schema. Both outputs are
 committed; the Rust types are the one place the protocol is defined.
+
+`cargo xtask python-protocol check` fails when `_protocol.py` differs from what the Rust types would
+generate. The generated module is plain dataclasses over dicts (`decode_host_msg` / `encode_host_msg`,
+`decode_worker_msg` / `encode_worker_msg`, `message_type`); msgpack and framing stay in `io.py`. `bin`
+fields (`serde_bytes`) appear in the schema as `{"type": "string", "format": "binary"}` and map to
+`bytes`. An unknown message type raises `UnknownVariant`; an enum with an `unknown` member (error kinds,
+worker kinds) maps unrecognised strings to it. `cargo run -p leaxer-protocol --example roundtrip -- <dir>`
+is the Rust ↔ Python frame round trip.

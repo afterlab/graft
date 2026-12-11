@@ -1,0 +1,757 @@
+{
+  "manifest_version": 1,
+  "name": "leaxer.diag",
+  "version": "0.1.0",
+  "title": "Leaxer diagnostic nodes",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {},
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "diag",
+      "title": "Diagnostic",
+      "latent": {
+        "channels": 4,
+        "downscale": 8
+      }
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "Echo",
+      "version": "1.0",
+      "title": "Echo",
+      "category": "diagnostic",
+      "description": "Return the input unchanged (inline values round trip).",
+      "inputs": [
+        {
+          "name": "value",
+          "ty": "T",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "ty": "T"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "T",
+          "kind": {
+            "type": {
+              "one_of": [
+                "Int",
+                "Float",
+                "String",
+                "Bool"
+              ]
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:echo",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "Sleep",
+      "version": "1.0",
+      "title": "Sleep",
+      "category": "diagnostic",
+      "description": "Sleep in equal slices, reporting progress and checking for cancel between slices.",
+      "inputs": [
+        {
+          "name": "seconds",
+          "ty": "Float",
+          "constraints": {
+            "max": 3600.0
+          },
+          "default": 1.0
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 10000
+          },
+          "default": 10
+        }
+      ],
+      "outputs": [
+        {
+          "name": "elapsed",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:sleep",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "PrintSpam",
+      "version": "1.0",
+      "title": "Print spam",
+      "category": "diagnostic",
+      "description": "Write lines to stdout from Python (print and sys.stdout.write) and from C (puts). The worker's protocol frames must stay intact.",
+      "inputs": [
+        {
+          "name": "lines",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 1000000
+          },
+          "default": 1000
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100000
+          },
+          "default": 80
+        },
+        {
+          "name": "source",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "python",
+              "c",
+              "both"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "both"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "written",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:print_spam",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "Crash",
+      "version": "1.0",
+      "title": "Crash",
+      "category": "diagnostic",
+      "description": "Fail on purpose: a raised exception, a bad input, out of memory, a hard exit, abort, a segmentation fault or SIGKILL (the last four kill the worker process).",
+      "inputs": [
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "exception",
+              "user_error",
+              "dependency",
+              "out_of_memory",
+              "exit",
+              "abort",
+              "segfault",
+              "sigkill"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "exception"
+        },
+        {
+          "name": "after_steps",
+          "ty": "Int",
+          "description": "Report this many progress steps first.",
+          "constraints": {
+            "max": 100000
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "never",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:crash",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "Hang",
+      "version": "1.0",
+      "title": "Hang",
+      "category": "diagnostic",
+      "description": "Ignore cancel and keep running: the host must kill the worker after its grace period.",
+      "inputs": [
+        {
+          "name": "seconds",
+          "ty": "Float",
+          "constraints": {
+            "max": 86400.0
+          },
+          "default": 3600.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "elapsed",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:hang",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ProgressPreview",
+      "version": "1.0",
+      "title": "Progress and preview",
+      "category": "diagnostic",
+      "description": "Emit progress and throttled previews for N steps, then return an image.",
+      "inputs": [
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100000
+          },
+          "default": 40
+        },
+        {
+          "name": "delay_ms",
+          "ty": "Float",
+          "constraints": {
+            "max": 10000.0
+          },
+          "default": 20.0
+        },
+        {
+          "name": "size",
+          "ty": "Int",
+          "constraints": {
+            "min": 8,
+            "max": 2048
+          },
+          "default": 128
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:progress_preview",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "NoiseHash",
+      "version": "1.0",
+      "title": "Noise hash",
+      "category": "diagnostic",
+      "description": "Draw ctx.noise(seed, shape, start_index) and report the SHA-256 of the batch and of each item.",
+      "inputs": [
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 1234
+          }
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 4
+        },
+        {
+          "name": "channels",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 4
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 8,
+            "max": 1024
+          },
+          "default": 128
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 8,
+            "max": 1024
+          },
+          "default": 128
+        },
+        {
+          "name": "start_index",
+          "ty": "Int",
+          "constraints": {
+            "max": 1000
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "hash",
+          "ty": "String"
+        },
+        {
+          "name": "item_hashes",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:noise_hash",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "FakeModelLoad",
+      "version": "1.0",
+      "title": "Fake model load",
+      "category": "diagnostic",
+      "description": "Pretend to load a model of a given size: reports load progress and registers it with the model manager. The descriptor names a loader, so the model can be rebuilt after a restart or a drop to the mmap tier.",
+      "inputs": [
+        {
+          "name": "name",
+          "ty": "String",
+          "constraints": {},
+          "default": "fake-model"
+        },
+        {
+          "name": "size_mb",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 1000000
+          },
+          "default": 512
+        },
+        {
+          "name": "load_ms",
+          "ty": "Int",
+          "constraints": {
+            "max": 600000
+          },
+          "default": 400
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<diag>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:fake_model_load",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "FakeModelUse",
+      "version": "1.0",
+      "title": "Fake model use",
+      "category": "diagnostic",
+      "description": "Use a model produced by FakeModelLoad (a resident value) while it is pinned.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<diag>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "label",
+          "ty": "String"
+        },
+        {
+          "name": "tier",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:fake_model_use",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "FakeModelPressure",
+      "version": "1.0",
+      "title": "Fake model pressure",
+      "category": "diagnostic",
+      "description": "Pin one model, then load more models while it is in use: the model manager must evict others to stay within its budgets and must never touch the pinned one.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<diag>",
+          "constraints": {}
+        },
+        {
+          "name": "others",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 3
+        },
+        {
+          "name": "size_mb",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 1000000
+          },
+          "default": 256
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:fake_model_pressure",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "TensorSource",
+      "version": "1.0",
+      "title": "Tensor source",
+      "category": "diagnostic",
+      "description": "A deterministic float32 image [1, side, side, 3] (CPU generator, seeded) kept resident, with the SHA-256 of its bytes. Source of the transfer evidence: the host exports it and compares digests.",
+      "inputs": [
+        {
+          "name": "seed",
+          "ty": "Int",
+          "constraints": {
+            "max": 2147483648
+          },
+          "default": 1
+        },
+        {
+          "name": "side",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16384
+          },
+          "default": 512
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "sha256",
+          "ty": "String"
+        },
+        {
+          "name": "bytes",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:tensor_source",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "TensorDigest",
+      "version": "1.0",
+      "title": "Tensor digest",
+      "category": "diagnostic",
+      "description": "SHA-256 and shape of an image the host imported (the other half of the transfer evidence).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sha256",
+          "ty": "String"
+        },
+        {
+          "name": "shape",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:tensor_digest",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "SavePng",
+      "version": "1.0",
+      "title": "Save PNG",
+      "category": "diagnostic",
+      "description": "Write the first image of a batch as a PNG under the sink's output folder.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<image/png>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.nodes:save_png",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    }
+  ],
+  "subgraph_nodes": [],
+  "manifest_hash": "4d362446090545fb6f6344a97ff9397821334523db818c567ec9aad949fbdd57",
+  "code_hash": "c1438b51ca6bfcb2aab0d34018f430c1a5eb1f23cde9919de5e92836abd12feb"
+}

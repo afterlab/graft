@@ -26,7 +26,12 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
   status line shows and MCP returns verbatim.
 - **Chaining.** An op may reference ids created by an earlier op of the same transaction (caller-chosen
   ids, or a `Paste` fragment's ids), so an agent can add and wire a chain in one call.
-  `Applied.id_map` maps requested ids to actual ids.
+  `Applied.id_map` maps requested ids to actual ids; an op that asked for none is listed as `#<op index>`
+  (a `collapse_to_subgraph` lists its subgraph as `#<op index>:subgraph`). The transaction stored in
+  history carries every generated id, so redo recreates exactly the same ids.
+- **No-ops.** A transaction that leaves the document unchanged does not bump the revision and is not
+  recorded (setting a slider to the value it has is not an undo step). A transaction of only `SetViewport`
+  ops bumps the revision but is not recorded and does not mark the document dirty.
 - **Optimistic concurrency.** `apply(tx, origin, base)`: when `base` is given and differs from the
   current revision → `StaleRevision { expected, actual }`; MCP passes the revision it read, the UI passes
   `None`.
@@ -46,8 +51,19 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
 `set_node_layout`, `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
 `update_frame`, `remove_frames`, `collapse_to_subgraph` ("group"), `expand_subgraph_call` ("ungroup"),
 `set_subgraph_interface`, `remove_subgraph`, `expose_input`, `unexpose_input`, `expose_output`,
-`unexpose_output`, `set_meta`, `set_viewport`, `paste`. JSON schema:
-`protocol/edit-transaction.schema.json`.
+`unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
+fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
+outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
+back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. Fragments are
+`leaxer.fragment` JSON made by `Session::copy` and carry the subgraphs the nodes call and their layout.
+JSON schema: `protocol/edit-transaction.schema.json`.
+
+Collaborators of a session, supplied by the registry crates: `SpecSource` (exact `spec`, plus `versions`
+so an older minor resolves to the newest installed minor of its major and an older major runs its
+migrations) and `ModelTypes` (`arch_of`, and `status`: present, missing, hash changed, unsupported).
+`Session::port_types`, `can_connect` and `Connect` share one typing function over
+`leaxer_types::type_node`/`connectable`, so a wire preview never disagrees with the commit; `can_connect`
+also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknown ports.
 
 ## 3. Undo, redo, coalescing, selection
 
@@ -57,7 +73,8 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
   origin.
 - **Coalescing**: consecutive transactions with the same `CoalesceKey` (`"set:<node>:<port>:<gesture
   id>"` for slider scrubs and wheel bursts) merge into one history entry until `end_coalescing()` (pointer
-  up / focus out) or a different key arrives. One slider drag = one undo step.
+  up / focus out) or a different key arrives. One slider drag = one undo step. Merging keeps the first entry's inverse and label; a
+  repeated `set_input` on the same port replaces the earlier value, anything else is appended.
 - **Selection** (`Item`: node, reroute, frame, link) lives in the session, outside the document and
   outside undo. Undo restores the selection that existed before the undone transaction (undoing a
   paste selects nothing new, undoing a delete reselects the restored nodes). Agents may set the
@@ -71,8 +88,29 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
+`file.missing` (compile: an input file a `File` constant names cannot be read),
+`fold.failed` (compile: a pure Rust node with constant inputs cannot run, e.g. a wildcard naming an unknown bank or a division by zero; reported only when something still reads the node, so a `Switch` that does not select it hides it),
+`node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
+declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called several times resolved
+differently per call; the values are in `plan.seeds`),
 `effect.in_accept` (a `Retry` body's `accept` depends on a side-effect node), `interface.type` (an
-interface input whose type has no constant form, e.g. `Image`).
+interface input whose type has no constant form, e.g. `Image`), `port.unknown` (a document input or link
+names a port its node type does not have).
+
+The editor types nodes as the compiler does: a flow node (`ports_from`) has the ports
+`leaxer_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
+and a plugin's subgraph node (`FaceDetailer`, served by `SpecSource::subgraph_node`) has its document's
+interface inputs as inputs and its interface outputs, typed by what they read inside the document.
+`Session::validate` raises the codes that can be judged from the document, the node specs and the model
+registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
+clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
+(inside a scope and through subgraph calls), `flow.interface`, `interface.bind`, `interface.type`,
+`effect.in_accept` and `migration.applied` (at load). `list.length` (a runtime length check),
+`vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split` and
+`effect.unapproved` belong to the compiler and engine. The edit ops refuse the same problems up front
+(`EditError`, including `InterfaceType` for `interface.type`); `Applied.diagnostics` lists the warnings
+and errors an edit newly introduced (a re-typed node whose link no longer fits, a required input that
+lost its link), each with its `fix` where one exists.
 `fix` is an optional `Transaction` the UI offers as one click and MCP returns as data (e.g. after an
 out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
 
@@ -101,6 +139,58 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
 10. **Placement**: Rust nodes run in-process; Python nodes go to the worker of their plugin's
     environment, picking the highest-priority available `ImplSpec` for the platform.
 
+Details (`crates/leaxer-compile`, one module per step; flow bodies run the same steps):
+
+- **Options.** `CompileOptions` carries the targets, interface overrides (`inputs`), `node:port`
+  overrides on root nodes (`set`, CLI `--set`), the seed state and `run_index`, a `ModelResolver`, the
+  input files (`files: &dyn InputFiles`; `InputDir::new(<document input folder>)` reads relative paths
+  from that folder and absolute paths as they are, re-hashing a file when its size or modification time
+  changes), a `Folder`, the implementation hash of every plugin and the environment of every Python plugin
+  (`environments`, from the supervisor's plan). Older majors are migrated first (`migration.applied`).
+  Errors come back as `Err(Diagnostics)` (warnings included); a plan carries its warnings. A model file
+  the resolver does not know is an error here (`model.missing`), since the run could not load it.
+- **Pruning twice.** Nodes no target reaches are dropped before the type check, so a half-built branch
+  never blocks a run, and again after folding.
+- **Subgraph nodes** come from `SpecSource::subgraph_node` (the registry parses each `subgraph_nodes`
+  document at load). The caller's inputs (else the interface defaults) override the inner inputs the
+  document's `interface` binds; its interface outputs are the call's outputs. A muted or bypassed call is
+  not inlined: a stand-in node with the call's interface as ports takes its place.
+- **Modes.** A muted node is removed, then every node fed only by removed nodes or losing a required
+  input to them; an optional input is simply left out (a muted negative encode drops the sampler's
+  `negative`). A bypassed node's outputs read its first input (spec order) whose type fits without a map;
+  a bypassed output that is read but has no such input is a `type.mismatch`.
+- **Type check** uses `type_node` over the inlined graph (the editor's rule). Capabilities flow from model
+  files through `caps_from` (and through whole-type-variable outputs such as `Switch`); a `Vae` lacking
+  `encoder` is `vae.no_encoder`, any other missing capability `capability.missing`. Model-handle outputs
+  carry the files behind them per handle kind (a LoRA's `clip` carries the text encoders and the LoRA), which
+  gives `ResolvedResources.models` and `model_bytes`. Inside a flow body a parameter carries the capabilities
+  and model files of the outer value bound to it, so a decoder-only VAE passed into a `Map` body whose
+  `VAEEncode` reads it is `vae.no_encoder` too, and body nodes list the models behind their parameters.
+- **Implicit maps.** A mapped node becomes a `Map` region; a mapped node whose element-wise inputs all come
+  from one region joins it when every link from the region is element-wise and none of its other inputs
+  depends on the region. The region node is `<first member path>[map]` of type `leaxer.flow@1.0/Map`;
+  outside values become parameters `in<k>` (`over` lists the element-wise ones, the rest are passed whole)
+  and member outputs read outside become `out<k>` (lists).
+- **Flow nodes** take their ports from `leaxer_graph::flow_ports` (body interface; `Map` `over` inputs and
+  outputs become lists, `Loop` `collect_*` outputs lists, `Retry` drops the body's `attempt`, `seed` and
+  `accept` and adds `attempts`). Bodies compile into `Region { kind, body, bindings }` with node paths
+  `n_flow/n_inner` (`n_if/then/n_inner`); `bindings` maps body parameters to outer values. An `If` with a
+  constant `cond` compiles only the chosen body and reads only the inputs it uses, so the other branch's
+  exclusive upstream is pruned.
+- **Seeds.** `plan.seeds` is keyed by node path (`path:port` for a node with several seed inputs). The
+  JSON seed store (`JsonSeedState`) returns the start value the first time (or after the document's start
+  changed) and one past the last committed value afterwards; the engine commits a job's seeds when it
+  starts. `auto` follows the node's arch-typed outputs downstream until a consumer binds the receiving
+  port's variable to a variant (family-level bindings pass through); one variant takes its most specific
+  `arch_defaults` key, none or several the family key. The value is converted to the port type
+  (`512` on a `String` port is `"512"`); an explicit value always wins.
+- **Folding.** `Folder::fold` runs a `pure` Rust node whose inputs are all constant (targets are never
+  folded) and answers `Ok(Some(outputs))`, `Ok(None)` (leave it to run time) or `Err(why)` (`fold.failed`); `Folder::want` tells which lazy inputs a node with constant eager inputs will read (`Switch`),
+  and the others are dropped.
+- **Plan.** `PlanNode.inputs` lists every input the node reads, spec defaults included, constants
+  interpreted against the port type; `coercions` names the links that need `IntToFloat`, `SeedToInt` or
+  `IntToSeed`; `ty` is the installed version the reference resolved to. `Plan.render()` prints a plan.
+
 ## 6. Cache keys
 
 ```
@@ -113,9 +203,27 @@ impl_hash(plugin) = blake3( plugin version ‖ host-computed hash of the plugin'
                            ‖ environment lock hash )
 ```
 
-`canonical()` = msgpack with sorted map keys, minimal-width integers, floats as f64, NFC strings.
-Map elements: `blake3(region key ‖ element index ‖ element key)`. Side-effect nodes and `cache: none`
-have no key. Keys never include layout, titles or node ids (moving or renaming keeps the cache warm).
+`canonical()` = msgpack with sorted map keys, minimal-width integers, floats as f64, NFC strings
+(`crates/leaxer-compile/src/key.rs`): map keys are NFC-normalised, then sorted by their UTF-8 bytes;
+non-negative integers always use the unsigned family and negative ones the signed family; headers use
+the smallest width. Constants are interpreted against the port type before encoding
+(`canonical_const`), so a `Float` port always encodes a float.
+Encoding: strings (type id, impl hash, port names) are canonical msgpack strings; each input is
+tagged `0x00` constant, `0x01` link (32-byte upstream key and port) or `0x02` region parameter (its
+name; bodies are keyed independently of the element they run on); `0xff` precedes the model hashes. A
+`ModelFile` constant is encoded as `{kind, sha256}` with the resolved hash (`name:<name>` when unresolved),
+so renaming a file keeps the cache warm. A `File` constant (also inside a list) is encoded as `{path, sha256}`
+with the SHA-256 the compiler reads from the file (`CompileOptions.files`), whatever hash the reference
+carried, so an input edited in place changes its key and everything downstream; the plan's constant carries
+that hash too. A file that cannot be read is `file.missing`.
+Map elements: `blake3(region key ‖ element index ‖ element key)` (`leaxer_compile::element_key`). A region
+node's key is `blake3(tag ‖ "region" ‖ type ‖ impl hash ‖ canonical(settings) ‖ body digests ‖ inputs)`,
+a body digest covering its node hashes and outputs (implicit maps use the type `leaxer.flow/implicit-map`
+and no impl hash). Side-effect nodes, `cache: none` and every node reading from them have no key (their
+hash is still computed, so region digests cover them). A region node (flow node or lifted implicit map)
+has no key when its body, or a region nested in it, holds a side-effect node, or when an output it hands
+back has no key: a cache hit on the region would skip the effect or replay a non-deterministic value. The idempotency key is
+`blake3(graph id ‖ node path ‖ node hash)`; the hash covers the input keys. Keys never include layout, titles or node ids (moving or renaming keeps the cache warm).
 Editing a node's Python code, bumping a dependency, replacing a model file (new hash) or a random seed
 all change keys. Disk-cached tensors are stored bit-exact (safetensors in the original dtype), so a
 hit equals a miss.
