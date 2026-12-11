@@ -25,6 +25,7 @@ dependencies = [
 leaxer-sdk = { path = "../../leaxer-sdk", editable = true }
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+leaxer-worker = { path = "../../leaxer-worker", editable = true }
 
 [[tool.uv.index]]
 name = "pytorch-cu130"
@@ -56,6 +57,11 @@ opaque_types = [
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "leaxer-worker",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/leaxer_core"]
