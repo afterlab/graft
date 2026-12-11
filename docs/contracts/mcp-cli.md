@@ -20,13 +20,30 @@ server, no HTTP, no ports; named pipes on Windows).
   variant per `EngineApi` method), `subscribe`, `handover`. Server: `welcome {version, headless}`,
   `response {id, result}`, `event {EngineEvent}`, `handover {reconnect_after_ms}`. `IpcEngine` implements
   `EngineApi` on top, so `leaxer mcp` and `leaxer run --attach` share code with the in-process path.
+- **Implementation notes (M1).** The first frame (`hello`) is limited to 4 KiB and must arrive within
+  5 s; a wrong token, protocol or major version closes the connection without a reply (the client reports
+  `PermissionDenied`). Later frames are limited to 64 MiB. Requests run concurrently, so a waiting `run`
+  never blocks a `cancel`; `subscribe` starts the event stream (`IpcEngine::subscribe` sends it
+  lazily). A `run` whose origin is not `cli` has its `approvals` cleared by the server. The token is
+  replaced on every serve and removed on release. `<data>/run/engine.info` (pid, headless, label) names the
+  lock holder in error messages, because a held lock file cannot be read on Windows. The Unix socket
+  directory and file are 0700 / 0600; a path over 100 bytes is refused with a hint to shorten
+  `LEAXER_DATA_DIR`. The Windows pipe name hashes the user's domain and name (not the SID) and the DACL
+  is `D:P(A;;GA;;;OW)` (owner rights only).
 - **Ownership and handover.** The engine that serves the socket holds `<data>/engine.lock`. `leaxer mcp`
   connects if the socket answers (attach: edits appear live in the editor through `doc_changed`);
   otherwise it starts a headless `LocalEngine` that takes the lock and serves the same socket. When the
   GUI starts and finds a headless engine, it sends `handover`: the headless engine stops accepting jobs,
   lets running jobs finish (or the user cancels them), saves its open documents to the recovery area,
   releases the lock and switches itself to attach mode; the GUI takes the lock and opens those
-  documents. The MCP session continues against the GUI after a short pause. Fallback if handover proves
+  documents. The MCP session continues against the GUI after a short pause. Mechanics: the GUI calls
+  `handover::request`; the headless server (a `ServeOptions { headless: true, .. }` server) refuses new
+  `run` calls with an explanation, waits for running jobs (cancelling the rest after
+  `handover_job_wait`), writes every dirty or unsaved document to `<data>/recovery/<graph id>.json` plus a
+  `handover.json` list, sends `handover {reconnect_after_ms}` to every client, stops listening, removes the
+  token and releases the lock. `IpcServer::handed_over()` resolves with the report so the headless
+  process can switch to `IpcEngine`; `IpcEngine` re-reads the token and reconnects for up to 30 s (calls in
+  flight at that moment fail with `io`, later calls wait). Fallback if handover proves
   fragile: the GUI refuses to start while a headless engine runs and says how to stop the agent session.
 
 ## 2. MCP server (`leaxer mcp`, rmcp 3.13 over stdio)
