@@ -470,3 +470,86 @@ the compiler reads from their manifests and the FaceDetailer document shape (fix
 - K7: build one `StdFolder` per compile (`BankSource::new(dirs).with_document(&doc.banks).with_input_dir(..)`) and
   show `BankSource::take_warnings()` (changed bank file hash) as compile warnings.
 - Wildcard weights (`2::a`) and bank-name case folding are not part of the contract and are not implemented.
+
+## K6 — runtime: `leaxer-engine` (2026-12-12)
+
+Merged `lane/workers` (W3, W4) first (no conflicts).
+
+**Built** (`crates/leaxer-engine`)
+
+- `runtime.rs` / `queue.rs`: `Runtime` (enqueue, cancel, snapshot, jobs, `wait`, `failure_fix`, `manifest`, `ledger`,
+  `cache_usage`, `environments`/`impl_hashes` for `CompileOptions`, `plan_environments`, `set_seed_state`,
+  `set_rust_nodes`, `shutdown`); the queue compiles a job at the head, commits its seeds when it starts, runs jobs with
+  worker nodes one at a time and Rust-only (or fully memory-cached) jobs at once; worker lifecycle and log lines are
+  forwarded as `worker_state` / `log` events.
+- `exec/`: on-demand evaluation per body instance (`body.rs`), one node with cache lookup before its inputs, effect
+  approval and ledger, caching and output records (`node.rs`), Rust nodes on the blocking pool with worker values as
+  handles and lazy inputs through `want` (`rust.rs`), worker nodes through the run queue with input conversion
+  (model files with host paths, cross-environment export/import, lazy import of disk hits), progress/preview/log
+  forwarding, cancel, one OOM retry with `hints.oom_retry` and a fix (`worker.rs`, `convert.rs`), regions Map (zip,
+  broadcast, concurrent elements), Loop (`state_*` / `collect_*`), If, Retry (accept first, effects only in the
+  accepted attempt, `on_exhausted`) (`regions.rs`), cache stores (`store.rs`), job state and events (`job.rs`).
+- `sched.rs`: per-environment run queue with the contract's scoring (chain continuation, all models resident per
+  `model_state`, same model set, depth, priority/FIFO), swap log, prefetch of the next distinct model set (`tier: cpu`),
+  the single GPU lease and `trim_vram` before GPU tasks whose estimate exceeds free VRAM; `RunOrder::Fifo` for comparison.
+- `cache/`: memory LRU (validity against the live worker, release on eviction) and the disk cache (bit-exact
+  safetensors, SHA-256 checked on read, LRU by bytes); `ledger.rs` (effects ledger, JSON lines); `outputs.rs` (output
+  records, PNG embedding when missing, sidecars, output hashes); `png_meta.rs` (iTXt/zTXt/tEXt reader,
+  `graph_from_png`, `manifest_from_png`, `embed`); `manifest.rs` (sidecar path, RFC 3339 time, app info).
+- Example `examples/runtime_demo/` (`main.rs`, `support.rs`, `graphs.rs`): scenarios cache, png, cancel, kill, swap,
+  retry, oom on the CPU with the diagnostic worker plugin; a demo plugin (Rust) with a side-effect `Notify` node and a
+  `ShowText` viewer.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K6/`; `CUDA_VISIBLE_DEVICES` empty, worker device `cpu`; the environment was built
+in the core lane's data dir with `LEAXER_UV_CACHE_DIR` pointing at the machine's uv cache and downloads approved once)
+
+- `cache.txt` — run 1 computes 7 nodes (TensorSource exported via shm and stored in the disk cache, 787509 bytes);
+  run 2 in the same runtime: all 4 targets cached (hits 4, misses 0), output file SHA-256 identical; run 3 in a fresh
+  runtime and worker pool: TensorSource is a disk hit, imported into the new worker (shm), the worker's TensorDigest of
+  the imported tensor equals TensorSource's own digest (a0a40e1a…), and the PNG pixel SHA-256 equals run 1's.
+- `png.txt` — the SavePng output carries `leaxer.graph` (the 7-node resolved graph) and `leaxer.manifest` (job, seeds,
+  plugins, worker env with python/torch/device `cpu`/lock hash); the sidecar lists the output with the file's SHA-256.
+- `cancel.txt` — Sleep (50 × 200 ms) cancelled at step 10: job `Cancelled` 200 ms later, node `failed: cancelled`; the
+  next run uses the same worker pid.
+- `kill.txt` — `kill -9` of the worker mid-task: job `Failed`, kind `worker_crashed`, last stderr lines in the detail,
+  the reader `Skipped`; the next run restarts the worker after the 1 s backoff (new pid) and succeeds.
+- `swap.txt` — Map over 4 prompts, each element using fake model A and model B (RAM budget 600 MiB, models 400 MiB):
+  scored order runs every A task, prefetches B, then one swap to B (1 swap); FIFO order for comparison: 5 swaps.
+- `retry.txt` — Retry with accept = (worker Echo of attempt ≥ 2) and a side-effect Notify in the body: attempts 0 and 1
+  rejected without the effect, attempt 2 accepted and notified once (ledger entry `n_retry[2]/n_fx`, one line in the
+  notification log); run 2 re-runs every attempt (cache off) and the ledger stops the repeat; run 3 without approval
+  skips the effect and its reader (`effect.unapproved`), the other outputs still shown.
+- `oom.txt` — Crash(out_of_memory): retried once with `oom_retry`, then `Failed` kind `out_of_memory` with the worker's
+  hint and a `fix:` line; `failure_fix` is None here (no loader with `memory_mode` in the graph).
+
+**Deviations from the contracts** (core-api.md §8 "Runtime details" and §9 updated in the same change)
+
+- `RuntimeConfig` gained `memory_cache_entries`, `ledger_path`, `run_order` and `RuntimeConfig::new(data, outputs)`;
+  `JobSpec` gained `input_dir`; `JobId::fresh()`; `Runtime::new` must run inside a tokio runtime.
+  `ErrorSummary`, `JobSnapshot`, `RunEvent`, `OutputRecord` are unchanged (other lanes construct them), so the OOM fix
+  is `Runtime::failure_fix` plus a `fix:` line in `detail`, not a field.
+- Release: values held by a cache are released on eviction; resident values no cache keeps are released when the job
+  ends (not at their last consumer).
+- Disk cache only for `cache: disk` nodes (the manifest field decides); the demo declares the diagnostic TensorSource
+  `cache: disk` in its own spec source because no CPU node declares it.
+- Effects without approval are `Skipped` (not an error); the run-time idempotency key adds the instance path and an
+  input identity digest to the plan key (a map element or an attempt is its own effect).
+- The engine embeds `leaxer.manifest` / `leaxer.graph` into PNG outputs that lack them (the diagnostic SavePng does not
+  write them; core SaveImage does).
+- The "diagnostic effect node" of the evidence is the demo plugin's Rust `Notify`; `leaxer.diag` has no effect node.
+
+**Inbox**: no requests addressed to the core lane since K5. Used the W3/W4 information notes (plan → env_of →
+`WorkerPool::ensure`, lock hash from `EnvManager::info`, `export_auto`/`import_auto`, `model_cmd`, `oom_retry`, worker
+lifecycle `Display` as `worker_state`); status line appended to the inbox.
+
+**Open items**
+
+- Not demonstrated on CPU: GPU lease contention between two environments, `trim_vram` (no VRAM figures without a GPU),
+  chain-continuation scoring (no `chain` node on CPU), cross-environment export/import (one environment here), the
+  `failure_fix` transaction (needs a loader with `memory_mode`), Rust-only jobs running beside a worker job.
+- Compiler (K4 code, core lane): a whole-type variable fed only by a constant (diagnostic `Echo` with a constant
+  `value`) stays unbound, its output has no type, and the reader's link compiles to the constant `null` without a
+  diagnostic. The demo avoids it; it should bind the variable from the constant's type or report `type.unbound` as an error.
+- K7: build `RuntimeConfig::new(<data>, <outputs>)` from config, call `set_seed_state` with the JSON seed store, pass
+  `Runtime::environments()` / `impl_hashes()` into `CompileOptions`, wire `EnvError::DownloadRequired` to an approval,
+  map `failure_fix` into the UI/MCP error, and call `shutdown` on exit.
