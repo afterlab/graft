@@ -244,7 +244,12 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
 /// The whole numbers an integer number or seed accepts (typed or stepped).
 fn int_range(kind: &WidgetKind) -> (i64, i64) {
     match kind {
-        WidgetKind::Number { min, max, .. } => (min.ceil() as i64, max.floor() as i64),
+        WidgetKind::Number { min, max, .. } => {
+            // Fractional bounds may hold no whole number (min 0.5, max 0.7); keep lo <= hi so the
+            // clamps below never panic: such a widget pins to the first whole number above min.
+            let lo = min.ceil() as i64;
+            (lo, (max.floor() as i64).max(lo))
+        }
         WidgetKind::Seed => (0, SEED_MAX),
         _ => (i64::MIN, i64::MAX),
     }
