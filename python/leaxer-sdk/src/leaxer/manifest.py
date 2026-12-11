@@ -1,9 +1,11 @@
-"""Build and check `leaxer-plugin.json` from a plugin's declarations.
+"""Build `leaxer-plugin.json` from a plugin's declarations.
 
 Plugin metadata lives in the plugin's pyproject.toml under [tool.leaxer]:
     name, title, license, sdk, requires {plugin: semver range}, modules (imported to collect
     declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
     opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}].
+
+Consistency checks live in `leaxer.manifest_check`.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import os
 import sys
 import tomllib
 from pathlib import Path
@@ -20,6 +23,11 @@ from leaxer.decl import declarations
 
 MANIFEST_FILE = "leaxer-plugin.json"
 MANIFEST_VERSION = 1
+REQUIRED_TOOL_KEYS = ("name", "title", "modules")
+
+
+class ManifestError(Exception):
+    """The plugin's pyproject or declarations cannot produce a manifest."""
 
 
 def canonical(value: Any) -> bytes:
@@ -39,11 +47,30 @@ def code_hash(src_dir: Path) -> str:
     return h.hexdigest()
 
 
+def read_tool_table(plugin_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The plugin's [project] and [tool.leaxer] tables, with readable errors for what is missing."""
+    path = plugin_dir / "pyproject.toml"
+    if not path.is_file():
+        raise ManifestError(f"{plugin_dir}: no pyproject.toml (is this a plugin directory?)")
+    meta = tomllib.loads(path.read_text(encoding="utf-8"))
+    tool = meta.get("tool", {}).get("leaxer")
+    if tool is None:
+        raise ManifestError(f"{path}: missing the [tool.leaxer] table")
+    missing = [k for k in REQUIRED_TOOL_KEYS if k not in tool]
+    if missing:
+        raise ManifestError(f"{path}: [tool.leaxer] is missing {', '.join(missing)}")
+    if "version" not in meta.get("project", {}):
+        raise ManifestError(f"{path}: [project] has no version")
+    return meta["project"], tool
+
+
 def collect(plugin_dir: Path) -> dict[str, Any]:
-    meta = tomllib.loads((plugin_dir / "pyproject.toml").read_text())
-    tool = meta["tool"]["leaxer"]
+    """Import the plugin's modules by path and return the manifest as a dict."""
+    plugin_dir = plugin_dir.resolve()
+    project, tool = read_tool_table(plugin_dir)
     src = plugin_dir / "src"
-    sys.path.insert(0, str(src))
+    if str(src) not in sys.path:
+        sys.path.insert(0, str(src))
     for module in tool["modules"]:
         importlib.import_module(module)
     prefix = tuple(m.split(".")[0] for m in tool["modules"])
@@ -52,7 +79,7 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
     return {
         "manifest_version": MANIFEST_VERSION,
         "name": tool["name"],
-        "version": meta["project"]["version"],
+        "version": project["version"],
         "title": tool["title"],
         "license": tool.get("license", ""),
         "sdk": tool.get("sdk", ">=0.1, <0.2"),
@@ -73,18 +100,15 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
     }
 
 
-def build(plugin_dir: Path) -> Path:
-    manifest = collect(plugin_dir)
-    out = plugin_dir / MANIFEST_FILE
-    out.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-    return out
+def render(manifest: dict[str, Any]) -> str:
+    return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
 
 
-def check(plugin_dir: Path) -> list[str]:
-    """Import + declaration/manifest consistency, no GPU. Returns problems (empty = ok)."""
-    problems = []
-    current = collect(plugin_dir)
-    written = json.loads((plugin_dir / MANIFEST_FILE).read_text())
-    if written.get("manifest_hash") != current["manifest_hash"]:
-        problems.append("leaxer-plugin.json is stale: run `python -m leaxer build-manifest`")
-    return problems
+def build(plugin_dir: Path, out: Path | None = None) -> Path:
+    """Write the manifest (default: `<plugin dir>/leaxer-plugin.json`) atomically; same input, same bytes."""
+    text = render(collect(plugin_dir))
+    target = out or plugin_dir / MANIFEST_FILE
+    tmp = target.with_name(target.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, target)
+    return target

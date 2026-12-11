@@ -10,12 +10,13 @@ from leaxer.decl import (
     comfy,
     declarations,
     node,
-    opaque,
     seed,
     tvar,
     w,
 )
-from leaxer.errors import Cancelled, Dependency, UserError
+from leaxer.loaders import model_loader
+from leaxer.opaque_registry import Bundle, opaque, opaque_classes
+from leaxer.errors import Cancelled, Dependency, ModelLoadError, Unsupported, UserError
 from leaxer.values import (
     CondEntry,
     ConditioningValue,
@@ -32,6 +33,7 @@ __version__ = "0.1.0"
 __all__ = [
     "SAMPLERS",
     "SCHEDULERS",
+    "Bundle",
     "Cancelled",
     "CondEntry",
     "ConditioningValue",
@@ -45,14 +47,18 @@ __all__ = [
     "ModelEntry",
     "ModelFileRef",
     "ModelHandle",
+    "ModelLoadError",
     "ModelManager",
     "Out",
+    "Unsupported",
     "UserError",
     "arch",
     "comfy",
     "declarations",
+    "model_loader",
     "node",
     "opaque",
+    "opaque_classes",
     "seed",
     "tvar",
     "w",
