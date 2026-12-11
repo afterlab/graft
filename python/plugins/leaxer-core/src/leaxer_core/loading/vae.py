@@ -1,11 +1,17 @@
-"""SD-family VAEs from single files: layout inference, both kinds of "decoder-only" files, decode.
+"""KL autoencoders from single files (SD family and the FLUX AE): layout inference, both kinds of
+"decoder-only" files, decode.
+
+Two architectures share the LDM key layout: SD-family VAEs (4 latent channels) have 1x1 `quant_conv` /
+`post_quant_conv` layers around the latent; the FLUX AE (16 channels) has neither. The latent width is
+read from `decoder.conv_in`, and whether the architecture uses quant convs from `post_quant_conv`.
 
 Community "decoder-only" VAEs come in two kinds: files that still carry an encoder next to a
-fine-tuned decoder, and files with no `encoder.*` keys at all. The encoder is usable only when both
-`encoder.*` and `quant_conv.*` are present (the quant conv mixes the encoder's moments; without it
-encoding would run through random weights). Otherwise the encoder side stays on the meta device and
-`VaeLayout.encoder` is false, which is what the registry's `encoder` capability and the compile-time
-`vae.no_encoder` check rely on. Decoding needs only `post_quant_conv` and `decoder.*`.
+fine-tuned decoder, and files with no `encoder.*` keys at all. In an architecture with quant convs the
+encoder is usable only when both `encoder.*` and `quant_conv.*` are present (the quant conv mixes the
+encoder's moments; without it encoding would run through random weights); without quant convs the
+encoder keys suffice. Otherwise the encoder side stays on the meta device and `VaeLayout.encoder` is
+false, which is what the registry's `encoder` capability and the compile-time `vae.no_encoder` check
+rely on. Decoding needs only `decoder.*` (and `post_quant_conv` where the architecture has one).
 """
 
 from __future__ import annotations
@@ -34,11 +40,13 @@ class VaeLayout:
     layers_per_block: int
     has_encoder_keys: bool
     has_quant_conv: bool
+    has_post_quant_conv: bool = True
 
     @property
     def encoder(self) -> bool:
-        """Capability `encoder`: the file can encode images (encoder and quant conv present)."""
-        return self.has_encoder_keys and self.has_quant_conv
+        """Capability `encoder`: the file can encode images (encoder, plus the quant conv where the
+        architecture has quant convs)."""
+        return self.has_encoder_keys and (self.has_quant_conv or not self.has_post_quant_conv)
 
     @property
     def kind(self) -> str:
@@ -51,8 +59,8 @@ class VaeLayout:
 
 def vae_layout(shapes: Mapping[str, tuple[int, ...]]) -> VaeLayout:
     """Infer the architecture from LDM-named keys (`decoder.up.N.block.M.conv2.weight` etc.)."""
-    if "decoder.conv_in.weight" not in shapes or "post_quant_conv.weight" not in shapes:
-        raise VaeLayoutError("no decoder.conv_in / post_quant_conv: not an SD-family KL autoencoder")
+    if "decoder.conv_in.weight" not in shapes or "decoder.conv_out.weight" not in shapes:
+        raise VaeLayoutError("no decoder.conv_in / decoder.conv_out: not a KL autoencoder in LDM layout")
     widths: dict[int, int] = {}
     blocks: dict[int, int] = {}
     for key, shape in shapes.items():
@@ -64,18 +72,25 @@ def vae_layout(shapes: Mapping[str, tuple[int, ...]]) -> VaeLayout:
     if not widths or sorted(widths) != list(range(len(widths))):
         raise VaeLayoutError("decoder up blocks are missing or not contiguous")
     return VaeLayout(
-        latent_channels=int(shapes["post_quant_conv.weight"][1]),
+        latent_channels=int(shapes["decoder.conv_in.weight"][1]),
         block_out_channels=tuple(widths[i] for i in range(len(widths))),
         # The decoder has one more resnet per level than the encoder's layers_per_block.
         layers_per_block=max(blocks.values()) - 1,
         has_encoder_keys=any(k.startswith("encoder.") for k in shapes),
         has_quant_conv="quant_conv.weight" in shapes,
+        has_post_quant_conv="post_quant_conv.weight" in shapes,
     )
 
 
-def vae_config(layout: VaeLayout, base: tuple[str, ...] = ("sdxl", "vae")) -> dict:
-    """The vendored config with the inferred shape parameters filled in."""
-    config = load_config(*base)
+def default_base(layout: VaeLayout) -> tuple[str, ...]:
+    """Vendored base config for a layout: the FLUX AE (no quant convs) or the SDXL VAE."""
+    return ("flux-ae",) if not layout.has_post_quant_conv else ("sdxl", "vae")
+
+
+def vae_config(layout: VaeLayout, base: tuple[str, ...] | None = None) -> dict:
+    """The vendored config (FLUX AE or SDXL VAE by layout unless `base` names one) with the inferred
+    shape parameters filled in."""
+    config = load_config(*(base or default_base(layout)))
     n = len(layout.block_out_channels)
     config.update(
         latent_channels=layout.latent_channels,
@@ -83,6 +98,8 @@ def vae_config(layout: VaeLayout, base: tuple[str, ...] = ("sdxl", "vae")) -> di
         layers_per_block=layout.layers_per_block,
         down_block_types=["DownEncoderBlock2D"] * n,
         up_block_types=["UpDecoderBlock2D"] * n,
+        use_quant_conv=layout.has_post_quant_conv,
+        use_post_quant_conv=layout.has_post_quant_conv,
     )
     return config
 
@@ -92,7 +109,7 @@ def load_vae(
     *,
     device: str | torch.device,
     dtype: torch.dtype,
-    base: tuple[str, ...] = ("sdxl", "vae"),
+    base: tuple[str, ...] | None = None,
 ):
     """Build an `AutoencoderKL` from LDM-named tensors (prefix already stripped).
 
