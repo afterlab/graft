@@ -2,9 +2,9 @@
 //! layout, so wires, hit-testing and painted levels of detail agree with the widget cards exactly.
 
 use gpui_kit::*;
-use leaxer_tokens::{self as tk, Size, Space};
+use leaxer_tokens::{self as tk, Size, Space, TypeRole};
 
-use super::model::{CanvasNode, Side, Socket};
+use super::model::{CanvasNode, Side, Socket, WidgetKind};
 
 pub fn title_band() -> f32 {
     tk::size(Size::NodeTitleBand)
@@ -60,6 +60,23 @@ pub fn widget_span(node: &CanvasNode) -> (f32, f32) {
     let label = inner * tk::canvas::LABEL_SHARE;
     let left = node.pos.x + row_inset() + label + tk::space(Space::S);
     (left, node.pos.x + node.width - row_inset())
+}
+
+/// The narrowest card whose seed field shows every digit of the largest seed: the digits at the
+/// value font, the input's left padding and caret room, the randomise button and the field's
+/// hairlines must fit the widget area (the row minus insets, label share and label gap).
+pub fn seed_min_width() -> f32 {
+    let f = tk::font(TypeRole::Value);
+    let digits = tk::canvas::SEED_DIGITS as f32 * tk::canvas::MONO_ADVANCE * f.size;
+    let field = digits + 2.0 * tk::space(Space::Xs) + tk::size(Size::NodeStepButton) + 2.0 * tk::size(Size::Hairline);
+    (field + tk::space(Space::S)) / (1.0 - tk::canvas::LABEL_SHARE) + 2.0 * row_inset()
+}
+
+/// The narrowest a node may be: `NodeMinWidth`, and wide enough for a seed field when it has one.
+pub fn min_width(node: &CanvasNode) -> f32 {
+    let base = tk::size(Size::NodeMinWidth);
+    let has_seed = node.inputs.iter().any(|r| matches!(r.widget, Some(WidgetKind::Seed)));
+    if has_seed { base.max(seed_min_width()) } else { base }
 }
 
 /// A slider's track inside the widget area: the value cell sits at its right.

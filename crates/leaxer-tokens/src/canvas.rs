@@ -53,6 +53,12 @@ pub const NODE_BODY_ROLE: ColorRole = ColorRole::Surface;
 /// default card width this leaves a seed field room for all 16 digits of the largest seed.
 pub const LABEL_SHARE: f32 = 0.30;
 
+/// Digits of the largest seed (2^53 - 1 = 9007199254740991): a card with a seed field is never so
+/// narrow that they do not all show.
+pub const SEED_DIGITS: usize = 16;
+/// Advance of one Geist Mono glyph (every glyph, digits included) as a share of the font size.
+pub const MONO_ADVANCE: f32 = 0.6;
+
 /// Socket shapes, each a share of the socket dot's diameter (`Size::NodeSocketDot`, hovered or not).
 pub mod socket {
     /// Corner radius of a square socket (opaque and file types).

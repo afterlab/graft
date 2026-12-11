@@ -177,7 +177,12 @@ pub struct CanvasGraph {
 }
 
 impl CanvasGraph {
-    pub fn new(nodes: Vec<CanvasNode>, wires: Vec<Wire>, reroutes: Vec<Reroute>, frames: Vec<Frame>) -> Self {
+    /// A graph over these parts. Nodes narrower than they may be (`geometry::min_width`: a seed
+    /// field must show all its digits) are widened, so every later geometry call agrees.
+    pub fn new(mut nodes: Vec<CanvasNode>, wires: Vec<Wire>, reroutes: Vec<Reroute>, frames: Vec<Frame>) -> Self {
+        for node in &mut nodes {
+            node.width = node.width.max(super::geometry::min_width(node));
+        }
         let mut linked: Vec<Vec<Option<u32>>> = nodes.iter().map(|n| vec![None; n.inputs.len()]).collect();
         for (i, w) in wires.iter().enumerate() {
             linked[w.to.0 as usize][w.to.1 as usize] = Some(i as u32);
