@@ -72,3 +72,40 @@ Deviations and notes:
 - Inbox: `app.md` had no requests; no requests were sent to other lanes.
 
 Open items: A3 feeds the canvas from the core session (document layout ↔ `CanvasGraph`, ids from `GraphDoc`), adds selection states and the gesture machine; A4 replaces the select trigger's stepping with its option list and adds the remaining widget kinds; the widget-cache eviction path (beyond 400 entities) is implemented but no evidence run exceeded it (≤ 40 cards on screen); wire paths are rebuilt every frame (no caching while the view is still), which the readings above did not require.
+
+## A2 gap closure
+
+A second A2 agent closed the gaps the review of the first A2 pass listed (commits 4ccf6ed..HEAD on lane/app).
+
+Built:
+
+- Keymap (`actions.rs`): canvas bindings without a modifier (F fit, Space and Shift+A add node, Delete, Backspace, Escape) use the new context `ctx::CANVAS_KEYS` = `Canvas && !Input`. GPUI checks `!` against the whole context stack, so they never fire while a gpui-kit `Input` (also the one inside its number input) has focus. Typing "of fifty" into a card's text field used to fit the view on the first 'f', drop the card and lose the rest of the typing; now the letters reach the field. Modified shortcuts are unchanged (the Input context's own Ctrl+A/C/V/X/Z bindings are deeper and win).
+- Painted canvas text is sized through `theme::zoomed_font_px` (the adapter the contract names); `paint::text` takes a `Pixels` size. The socket shape proportions are tokens now: `leaxer_tokens::canvas::socket::{SQUARE_RADIUS, RING_STROKE, RING_CORE, NOTCH_WIDTH, NOTCH_DEPTH}`, documented in `design-tokens.md` in the same commit.
+- The control element-id helper lives once in `canvas/controls/mod.rs` (rem and kit sets share it).
+- Typed integer numbers are clamped to the widget's min/max like the float branch and the step buttons; seeds (typed or stepped) stay within the contract's unsigned 53-bit range (`model::SEED_MAX`). A number or seed field that loses focus while showing other text (out of range, unreadable) is rewritten with the value the canvas keeps.
+- `dev_app`: an unreadable `--zoom` (not a positive number), `--size` or `--widgets` value, or a flag without its value, stops with a usage error (exit code 2) instead of silently using the default.
+- Frame overlay and `--frame-log`: widget-cache entities alive and evicted so far (`entities=N evicted=M`).
+
+Evidence ($LEAXER_EVIDENCE_DIR/A2/, all looked at; window 2000×1200 logical, same nested headless harness as before):
+
+- `canvas-z{0.6,1.0,1.6,2.0}-s{1.0,1.5}-typed.png`, `-interact.png`, `-interact.txt` (re-captured, replacing the earlier files): slider drag, click into the text field, Ctrl+A, then typing "Fit from zoom Z As typed" (capital F, bare f, spaces, Shift+A), then number +, toggle, select and a click back into the field. The .txt has every keystroke's value ending in the full string, e.g. `value n_showcase.text = Fit from zoom 1.6 As typed`, and its only `probe canvas` lines (printed on every view change) are the two start-up lines before any value line: the zoom never changed while typing. The -typed shots show the focused field with the typed text at the card's zoom. `canvas-z{0.6..2.0}-s{1.0,1.5}.png` were re-shot by the same runs.
+- `keys-z1.0-s1.0-{fit,zoomin,reset-overlay}.png` + `.txt` (re-captured): with the canvas focused (no text field), F still fits (zoom 0.10), Ctrl+= zooms in, Ctrl+0 resets and Ctrl+Alt+F shows the overlay.
+- `canvas-z0.3-s{1.0,1.5}.png` (re-captured): compact painted titles, labels, values and frame titles through `zoomed_font_px`; ring, notched and square sockets after the token change.
+- `clamp-z1.0-s1.0-{number-typed,seed-typed,blurred}.png` + `.txt`: typing 250 into the 0..100 number logs 2, 25, then 100; typing seventeen 9s into the seed ends at 9007199254740991; once focus leaves, the fields show 100 and the clamped seed; "+" at the maximum keeps 100.
+- `evict-z0.6-s1.0-{start,band3,band6,band9,end}.png` + `.txt`: a serpentine of real middle-button drag pans over the fixture at zoom 0.6 with the overlay: entities grow to 400 (the cache size), then stay at 400 while evicted counts up to 202; the end shot is back inside the graph with cards rebuilt and the overlay reading "entities 400 (202 evicted)".
+- `pan-auto-release-z{0.15,0.3,0.6,1.0,2.0}-s1.0-{a,b}.png`, `pan-auto-release-z{0.6,1.0}-s1.5-{a,b}.png`, `pan-auto-release-control-empty-z1.0-s1.0-{a,b}.png` + `.txt`: the automatic-pan overlay readings from a release build. Canvas build+layout+paint averaged 2.1–3.0 ms at 0.15–0.6 (worst frame 5.3 ms; up to 448 silhouettes, 40 cards), 1.0–1.2 ms at 1.0 and 0.5–0.6 ms at 2.0. The frame interval is again ≈35 ms in every run, the empty control included (canvas 0.19 ms), so the compositor caps it, not the canvas.
+- `dev-app-flag-errors.txt`: the usage errors for `--zoom abc`, `--zoom -1`, `--widgets fancy`, `--size 20x` and a bare `--zoom` (each exit 2, no window).
+
+Deviations and notes:
+
+- `design-tokens.md` gained the `canvas::socket::*` row text and says that painted text goes through `zoomed_font_px`; no other contract changed. No new dependencies; `Cargo.lock` unchanged. `cargo xtask check-tokens` is clean and `cargo build --workspace` passes.
+- Inbox: `app.md` holds one entry, information from W3 for A7 (sticky `EnvState::Disabled`, no change needed). It was not addressed to A2, so it is left open for A7. No requests were sent to other lanes.
+
+Still open (not closable inside A2):
+
+- Full-LOD rows default to Leaxer's rem-only controls, which is the plan's fallback for this risk. The compare-kit shots show gpui-kit's controls distorting under zoom (px paddings and icons), and A2 cannot change gpui-kit. `--widgets kit` still selects gpui-kit's set.
+- The rem select trigger still steps through options on click (Shift+click goes back). The option-list popup comes with A4's select widget.
+- Card edits stay in the canvas view-model. Routing them through coalesced `SetInput` edits needs the core session (K2), which A3 and A4 wire up.
+- Frame intervals: the nested headless compositor caps them at ≈35 ms in dev and release builds, so only the canvas's own CPU time is a meaningful reading here. Frame pacing on a real output was not measured.
+- Zoom 0.3 (compact LOD) has no interaction evidence because by design it has no widget entities. Interaction is shown at 0.6, 1.0, 1.6 and 2.0 at both scales.
+- The eviction run checked LRU eviction, but not the rule that a focused input is never evicted (no field was focused during that pan).
