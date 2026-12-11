@@ -16,13 +16,8 @@ import math
 import torch
 
 from leaxer_core.configs import load_config
-from leaxer_core.tools.parity.schedule import (
-    ZTSNR_FINAL_ALPHA_BAR,
-    DiscreteSchedule,
-    karras_sigmas,
-    make_sigmas,
-    ztsnr_sigma_max,
-)
+from leaxer_core.sampling.model_sampling import ZTSNR_FINAL_ALPHA_BAR, DiscreteSchedule, ztsnr_sigma_max
+from leaxer_core.sampling.schedulers import karras_sigmas, make_sigmas
 
 
 def formula_sigmas(ztsnr: bool) -> list[float]:

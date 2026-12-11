@@ -16,7 +16,6 @@ Latents are model-space (`(z - shift) * scale`), `[B, 16, H/8, W/8]`; the transf
 
 from __future__ import annotations
 
-import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -24,28 +23,12 @@ from dataclasses import dataclass, field
 import torch
 
 from leaxer_core.flux.text import FluxText
+from leaxer_core.sampling.model_sampling import image_tokens, resolution_mu, time_shift
 from leaxer_core.sampling.samplers import cpu_noise, sample_euler
 
-BASE_TOKENS, MAX_TOKENS = 256, 4096
-BASE_SHIFT, MAX_SHIFT = 0.5, 1.15
+__all__ = ["FluxDenoiser", "flow_sigmas", "image_ids", "image_tokens", "pack", "resolution_mu", "sample_flux", "time_shift", "unpack"]
+
 LATENT_CHANNELS = 16
-
-
-def image_tokens(width: int, height: int) -> int:
-    return (height // 16) * (width // 16)
-
-
-def resolution_mu(width: int, height: int, base_shift: float = BASE_SHIFT, max_shift: float = MAX_SHIFT) -> float:
-    """`mu` for an image size: linear in image tokens through (256, base_shift) and (4096, max_shift)."""
-    slope = (max_shift - base_shift) / (MAX_TOKENS - BASE_TOKENS)
-    return base_shift + slope * (image_tokens(width, height) - BASE_TOKENS)
-
-
-def time_shift(mu: float, t: torch.Tensor) -> torch.Tensor:
-    """`e^mu / (e^mu + (1/t - 1))`, with t = 0 mapped to 0."""
-    t = t.double()
-    shifted = math.exp(mu) / (math.exp(mu) + (1.0 / t.clamp_min(1e-12) - 1.0))
-    return torch.where(t > 0, shifted, torch.zeros_like(t))
 
 
 def flow_sigmas(steps: int, *, mu: float | None, denoise: float = 1.0) -> torch.Tensor:

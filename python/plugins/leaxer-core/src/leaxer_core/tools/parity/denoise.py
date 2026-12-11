@@ -13,7 +13,7 @@ from dataclasses import dataclass
 import torch
 
 from leaxer_core.loading.sdxl import Prediction
-from leaxer_core.tools.parity.schedule import DiscreteSchedule
+from leaxer_core.sampling.model_sampling import DiscreteSchedule
 from leaxer_core.tools.parity.text import SdxlText
 
 
