@@ -9,7 +9,7 @@ from pathlib import Path
 
 import torch
 
-from leaxer_core.loading.state_dict import open_state_dict
+from leaxer_core.loading.state_dict import open_state_dict, select_prefix
 from leaxer_core.loading.vae import VaeLayout, VaeLayoutError, decode, load_vae
 
 PREFIXES = ("first_stage_model.", "vae.", "ae.")
@@ -19,11 +19,7 @@ __all__ = ["decode", "load_flux_ae"]
 
 def load_flux_ae(path: str | Path, *, device: str | torch.device, dtype: torch.dtype = torch.bfloat16):
     """`(vae, layout)` for a FLUX AE file; refuses SD-family VAEs (4 channels, quant convs)."""
-    state = open_state_dict(path)
-    for prefix in PREFIXES:
-        if any(k.startswith(prefix) for k in state):
-            state = {k[len(prefix) :]: v for k, v in state.items() if k.startswith(prefix)}
-            break
+    state = select_prefix(open_state_dict(path), PREFIXES)
     vae, layout = load_vae(state, device=device, dtype=dtype)
     _require_flux(layout)
     return vae, layout

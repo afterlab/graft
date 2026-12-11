@@ -20,9 +20,9 @@ import torch
 from leaxer_core.configs import load_config
 from leaxer_core.loading.meta import empty_module
 from leaxer_core.loading.quant import QuantReport, load_quantized
-from leaxer_core.loading.state_dict import open_state_dict, read_header
+from leaxer_core.loading.state_dict import open_state_dict, read_header, strip_prefixes
 
-PREFIXES = ("model.diffusion_model.", "diffusion_model.")
+PREFIXES = ("model.diffusion_model.", "diffusion_model.")  # full-checkpoint exports
 CONFIGS = {"dev": "flux1-dev", "schnell": "flux1-schnell"}
 _QKV = "double_blocks.0.img_attn.qkv.weight"
 _HIDDEN = 3072
@@ -45,23 +45,10 @@ class FluxFileInfo:
         return f"flux1.{self.variant}"
 
 
-def strip_prefix(keys_or_state):
-    """Drop a known checkpoint prefix (full-checkpoint exports) from every key."""
-    def bare(key: str) -> str:
-        for prefix in PREFIXES:
-            if key.startswith(prefix):
-                return key[len(prefix) :]
-        return key
-
-    if isinstance(keys_or_state, dict):
-        return {bare(k): v for k, v in keys_or_state.items()}
-    return [bare(k) for k in keys_or_state]
-
-
 def inspect_transformer(path: str | Path) -> FluxFileInfo:
     """Header-only facts (variant, storage format, block counts); refuses anything that is not FLUX.1."""
     tensors, _ = read_header(path)
-    table = dict(zip(strip_prefix(list(tensors)), tensors.values(), strict=True))
+    table = strip_prefixes(tensors, PREFIXES)
     qkv = table.get(_QKV)
     if qkv is None or tuple(qkv.shape) != (3 * _HIDDEN, _HIDDEN):
         raise UnsupportedTransformer(
@@ -88,7 +75,7 @@ def load_transformer(
     from diffusers.loaders.single_file_utils import convert_flux_transformer_checkpoint_to_diffusers
 
     info = inspect_transformer(path)
-    state = strip_prefix(open_state_dict(path))
+    state = strip_prefixes(open_state_dict(path), PREFIXES)
     converted = convert_flux_transformer_checkpoint_to_diffusers(state)
     if state:  # the converter pops every key it consumes
         raise UnsupportedTransformer(f"unconverted keys: {sorted(state)[:10]}")

@@ -13,14 +13,17 @@ from __future__ import annotations
 import json
 import os
 import struct
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
 
 import torch
 
 # A safetensors header larger than this is treated as corrupt rather than read into memory.
 _MAX_HEADER_BYTES = 256 * 1024 * 1024
+
+V = TypeVar("V")
 
 
 class WeightsFormatError(ValueError):
@@ -91,14 +94,15 @@ def open_state_dict(
 
 
 def split_by_prefix(
-    state: Mapping[str, torch.Tensor], prefixes: Mapping[str, str], *, strip: bool = True
-) -> tuple[dict[str, dict[str, torch.Tensor]], dict[str, torch.Tensor]]:
+    state: Mapping[str, V], prefixes: Mapping[str, str], *, strip: bool = True
+) -> tuple[dict[str, dict[str, V]], dict[str, V]]:
     """Partition `state` into one dict per named prefix (prefix stripped unless `strip=False`).
 
-    Keys under no prefix are returned separately so callers can report or reject them.
+    Keys under no prefix are returned separately so callers can report or reject them. Values are
+    passed through untouched (tensors, or header entries for header-only callers).
     """
-    parts: dict[str, dict[str, torch.Tensor]] = {name: {} for name in prefixes}
-    rest: dict[str, torch.Tensor] = {}
+    parts: dict[str, dict[str, V]] = {name: {} for name in prefixes}
+    rest: dict[str, V] = {}
     for key, tensor in state.items():
         for name, prefix in prefixes.items():
             if key.startswith(prefix):
@@ -107,6 +111,25 @@ def split_by_prefix(
         else:
             rest[key] = tensor
     return parts, rest
+
+
+def strip_prefixes(state: Mapping[str, V], prefixes: Sequence[str]) -> dict[str, V]:
+    """Every key with the first matching prefix removed; keys under none of them are kept as they are."""
+    parts, rest = split_by_prefix(state, {prefix: prefix for prefix in prefixes})
+    for part in parts.values():
+        rest.update(part)
+    return rest
+
+
+def select_prefix(state: Mapping[str, V], prefixes: Sequence[str]) -> dict[str, V]:
+    """The keys under the first of `prefixes` that occurs in `state`, prefix removed (other keys dropped).
+
+    A file exported without any of the prefixes is returned whole.
+    """
+    for prefix in prefixes:
+        if any(key.startswith(prefix) for key in state):
+            return split_by_prefix(state, {prefix: prefix})[0][prefix]
+    return dict(state)
 
 
 # torch dtype -> safetensors dtype tag.

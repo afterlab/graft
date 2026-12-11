@@ -24,9 +24,9 @@ from pathlib import Path
 import torch
 
 import leaxer_core.loading  # noqa: F401  (offline hub settings)
-from leaxer_core.flux.transformer import inspect_transformer, strip_prefix
+from leaxer_core.flux.transformer import PREFIXES, inspect_transformer
 from leaxer_core.loading.gguf import dequantize
-from leaxer_core.loading.state_dict import open_state_dict, read_header, write_safetensors
+from leaxer_core.loading.state_dict import open_state_dict, read_header, strip_prefixes, write_safetensors
 
 TARGETS = {"bf16": torch.bfloat16, "e5m2": torch.float8_e5m2, "e4m3fn": torch.float8_e4m3fn}
 
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     info = inspect_transformer(args.source)
     print(f"source: FLUX.1 {info.variant}, storage {info.storage}, formats {info.formats}")
     start = time.perf_counter()
-    state = strip_prefix(open_state_dict(args.source))
+    state = strip_prefixes(open_state_dict(args.source), PREFIXES)
     print(f"  read {len(state)} tensors in {time.perf_counter() - start:.0f} s")
     for target in args.to:
         out = convert(args.source, target, out_dir, state)

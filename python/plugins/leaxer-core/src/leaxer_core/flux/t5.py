@@ -27,7 +27,7 @@ import torch
 from leaxer_core.configs import load_config
 from leaxer_core.loading.meta import LoadError, empty_module
 from leaxer_core.loading.quant import QuantReport, load_quantized
-from leaxer_core.loading.state_dict import is_gguf, open_state_dict
+from leaxer_core.loading.state_dict import is_gguf, open_state_dict, strip_prefixes
 
 SAFETENSORS_PREFIXES = ("text_encoders.t5xxl.transformer.", "t5xxl.transformer.", "transformer.")
 _TIED = ("shared.weight", "encoder.embed_tokens.weight")
@@ -119,13 +119,7 @@ def read_t5_state(path: str | Path) -> tuple[dict[str, torch.Tensor], T5KeyRepor
     state = open_state_dict(path)
     if is_gguf(path):
         return map_gguf_names(state)
-    out = {}
-    for key, tensor in state.items():
-        for prefix in SAFETENSORS_PREFIXES:
-            if key.startswith(prefix):
-                key = key[len(prefix) :]
-                break
-        out[key] = tensor
+    out = strip_prefixes(state, SAFETENSORS_PREFIXES)
     report = T5KeyReport(mapped=len(out))
     report.ignored = sorted(k for k in out if k.startswith("decoder.") or k == "lm_head.weight")
     for key in report.ignored:

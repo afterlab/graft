@@ -16,7 +16,7 @@ import torch
 from leaxer_core.conditioning.prompt import parse_prompt
 from leaxer_core.configs import CLIP_BOS, CLIP_EOS, clip_tokenizer, t5_tokenizer
 from leaxer_core.loading.sdxl import build_clip_l
-from leaxer_core.loading.state_dict import open_state_dict
+from leaxer_core.loading.state_dict import open_state_dict, select_prefix
 
 T5_LENGTHS = {"dev": 512, "schnell": 256}
 CLIP_TOKENS = 77
@@ -38,12 +38,7 @@ def plain_text(prompt: str) -> str:
 
 def load_clip_l(path: str | Path, *, device: str | torch.device, dtype: torch.dtype = torch.float16):
     """CLIP-L text model from a standalone file (Hugging Face names, optional export prefix)."""
-    state = open_state_dict(path)
-    for prefix in CLIP_PREFIXES:
-        if any(k.startswith(prefix) for k in state):
-            state = {k[len(prefix) :]: v for k, v in state.items() if k.startswith(prefix)}
-            break
-    return build_clip_l(state, device=device, dtype=dtype)
+    return build_clip_l(select_prefix(open_state_dict(path), CLIP_PREFIXES), device=device, dtype=dtype)
 
 
 @torch.inference_mode()
