@@ -407,3 +407,66 @@ the compiler reads from their manifests and the FaceDetailer document shape (fix
 - K6: plan execution semantics (regions, `element_key`, coercions, committing seeds at job start, `chain.split`).
 - K7: pass `InputDir::new(<document input folder>)` as `CompileOptions.files` and keep one per folder across compiles
   (its size/mtime memo avoids re-hashing large inputs).
+
+## K5 — Rust nodes: `leaxer-std` (2026-12-12)
+
+**Built**
+
+- `leaxer-std`: `std_manifest()` / `flow_manifest()` (specs built in code with `json!`, real `manifest_hash`, so the
+  registry's builtin implementation hash is stable), the node table (`node(entry)`, 15 `std.*` entries; `flow.*`
+  entries belong to the engine's regions), `StdFolder` (`leaxer_compile::Folder`: the same node code the engine runs,
+  fed constants; one per compile, holding the document's banks and the wildcard folders).
+  Modules: `manifest/` (std, flow), `nodes/` (prim, text, choice, math, list), `wildcard.rs` (engine), `banks/`
+  (bank syntax, `BankSource`: document banks first, then folders, with path/symlink/size limits), `rng.rs`
+  (ChaCha8 stream per draw keyed by SHA-256 of (domain, seed, node path, draw); index by rejection sampling so
+  results do not depend on a rand version), `args.rs`, `value.rs`, `fold.rs`.
+- Wildcard engine: `{a|b|c}` (nesting, empty alternatives), `__bank__` with recursion to depth 8, escapes, multi-line
+  entries (`---` blocks), `#` comments, 4096 draws / 1 MiB output limits.
+- RandomChoice (`bank` + `bank_file`, `count`, `unique`), StringTemplate (`{0}` / `{label}` via a new optional `names`
+  port), StringConcat, Switch (lazy; `want` selects `values.<index>`), Math (12 ops, `float` + truncated `int`),
+  Compare (bounded `T`), MakeList / ListIndex / ListLength (route worker handles too).
+- Compiler: `Folder::fold` returns `Result<Option<_>, String>`; an error is `fold.failed` on the node, reported only
+  if the node survives the second prune (a Switch that does not select it hides it) and only when no other error is
+  already reported. `compile_demo` now runs on the real std/flow manifests and `StdFolder`; the hand-written fixtures
+  and `DemoFolder` are gone.
+- Contract change (core-owned): `NodeSpec.require_any` (groups of optional inputs of which one must be set) with
+  `NodeSpec::unmet_groups`, checked by `leaxer-graph` validation and the compiler as `input.required`; schema
+  regenerated. Contract text: plugin-manifest.md, core-api.md (§4 `fold.failed`, §5 folding), std-nodes.md (rewritten:
+  every node's semantics, wildcard grammar, bank syntax and safety, code entry points).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K5/`)
+
+- `std_demo.txt` — `cargo run -p leaxer-std --example std_demo`: (1) both manifests listed with ports, registry loads
+  them with 0 diagnostics; (2) bank parsing of block and line files; (3) the primitives-only graph (18 nodes: Seed,
+  Wildcard over a document bank with multi-line entries, a referenced bank file, folder banks with `---` blocks and
+  nested `{a|b}`/`__bank__`, RandomChoice from inline text + file, StringTemplate with names, Math, Compare, lazy
+  Switch whose unselected input would fail, MakeList/ListIndex) compiled for seeds 1–5: only the 7 viewer nodes remain,
+  their constants printed per seed; seed 1 recompiled gives identical text and key, keys differ per seed;
+  (4) engine: nesting, escapes, uniform distribution (1017/997/986 over 3000 seeds), other node path gives another
+  draw, depth-8 error, unknown bank, unclosed brace, `../` name refused; (5) a symlink out of the folder refused;
+  (6) compile diagnostics: `fold.failed` for the node a Switch selects, division by zero, `input.required` naming
+  bank/bank_file, unique count over entries, changed bank file hash as a warning; (7) `node().run` with handles
+  (Switch, MakeList, ListIndex route them), wildcard at run time, `Cancelled`.
+- `compile_demo-real-std.txt` — compile_demo on the real manifests; every section's diagnostics match
+  `K4/compile_demo-gaps.txt`; the contract example's wildcard and template now fold into the prompt (21 plan nodes
+  instead of 23).
+
+**Deviations from the contracts** (contract text updated in the same commits)
+
+- plugin-manifest.md: new `require_any` (needed for "at least one of bank / bank_file" as `input.required`).
+- core-api.md: `Folder::fold` signature and `fold.failed` (a folding node can fail with a message).
+- std-nodes.md: StringTemplate gained the optional `names` input (the catalog's `{label}` had no source for labels);
+  `Switch` selects by instance name `values.<index>`; Math `int` = truncation, `mod` floored; RandomChoice does not
+  wildcard-expand its entries; `expand_wildcards` takes a fallible bank lookup and `RustCtx` carries a
+  `BankSource` (document banks + folders + input folder) instead of `wildcard_dirs`.
+
+**Inbox**: no requests addressed to the core lane since the K4 gap pass (status line appended to the inbox).
+
+**Open items**
+
+- Not demonstrated: the editor-side `require_any` check (`Session::validate`) has no demo run; the compiler path is shown.
+- Flow nodes have no Rust implementation here by design; K6 executes regions. K6 builds `BankSource` from
+  `RuntimeConfig.wildcard_dirs` and the document's `banks`, and `with_input_dir` from the document's input folder.
+- K7: build one `StdFolder` per compile (`BankSource::new(dirs).with_document(&doc.banks).with_input_dir(..)`) and
+  show `BankSource::take_warnings()` (changed bank file hash) as compile warnings.
+- Wildcard weights (`2::a`) and bank-name case folding are not part of the contract and are not implemented.
