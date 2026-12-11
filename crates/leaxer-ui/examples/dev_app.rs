@@ -8,6 +8,15 @@
 //! - `--demo-events`: with `--no-engine`, feed the bridge a few synthetic engine events.
 //! - `--size WxH`: initial window size in logical px.
 //! - `--data-dir PATH`: where the UI keeps its layout file.
+//!
+//! Canvas (A2 gate):
+//! - `--fixture`: load the synthetic 1,200-node / 1,800-wire fixture into the graph panel.
+//! - `--zoom Z`, `--center NODE_ID`: initial view (default: fit the whole graph).
+//! - `--widgets rem|kit`: node-row controls: Leaxer's rem-only set (default) or gpui-kit's own.
+//! - `--overlay`: show the frame-time overlay (also Ctrl+Alt+F on the canvas).
+//! - `--auto-pan`: pan continuously, to read the overlay while the view moves.
+//! - `--frame-log`: print the overlay readings once a second.
+//! - `--probe`: print screen positions of the showcase node's controls and every value change.
 
 use leaxer_core::EngineEvent;
 use leaxer_engine::RunEvent;
@@ -46,8 +55,26 @@ fn demo_feed() -> async_channel::Receiver<EngineEvent> {
     rx
 }
 
+fn has_flag(name: &str) -> bool {
+    std::env::args().any(|a| a == name)
+}
+
+fn canvas_options() -> leaxer_ui::canvas::CanvasOptions {
+    let defaults = leaxer_ui::canvas::CanvasOptions::default();
+    leaxer_ui::canvas::CanvasOptions {
+        fixture: has_flag("--fixture"),
+        zoom: arg_value("--zoom").and_then(|z| z.parse().ok()),
+        center: arg_value("--center"),
+        widgets: arg_value("--widgets").and_then(|w| leaxer_ui::canvas::WidgetSet::parse(&w)).unwrap_or(defaults.widgets),
+        overlay: has_flag("--overlay"),
+        auto_pan: has_flag("--auto-pan"),
+        frame_log: has_flag("--frame-log"),
+        probe: has_flag("--probe"),
+    }
+}
+
 fn main() {
-    let no_engine = std::env::args().any(|a| a == "--no-engine");
+    let no_engine = has_flag("--no-engine");
     let engine = (!no_engine).then(|| {
         let cwd = std::env::current_dir().expect("working directory");
         let config = leaxer_core::Config::load(&cwd).expect("configuration");
@@ -63,5 +90,6 @@ fn main() {
         events,
         data_dir: arg_value("--data-dir").map(PathBuf::from),
         window_size,
+        canvas: canvas_options(),
     });
 }

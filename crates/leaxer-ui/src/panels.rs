@@ -1,6 +1,6 @@
-//! The six dockable panels. In A1 each is a placeholder with its real identity (name, title, icon,
-//! key context); later packages replace the body, keeping `PanelKind` as the stable id that the
-//! persisted layout refers to.
+//! The six dockable panels. The graph panel is the node canvas (A2); the others are placeholders
+//! with their real identity (name, title, icon, key context) until later packages replace the body,
+//! keeping `PanelKind` as the stable id that the persisted layout refers to.
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, panel_handle};
 use gpui_kit::*;
@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use crate::actions::ctx;
 use crate::bridge::{EngineBridge, Severity};
+use crate::canvas::{CanvasOptions, CanvasView};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 
@@ -249,26 +250,81 @@ impl PlaceholderPanel {
     }
 }
 
+impl EventEmitter<PanelEvent> for CanvasView {}
+
+impl BasePanel for CanvasView {
+    fn panel_name(&self) -> &'static str {
+        PanelKind::Graph.name()
+    }
+
+    fn closable(&self, _: &App) -> bool {
+        false
+    }
+}
+
+impl Panel for CanvasView {
+    fn tab_name(&self, _: &App) -> Option<SharedString> {
+        Some(PanelKind::Graph.title().into())
+    }
+
+    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        PanelKind::Graph.title()
+    }
+
+    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
+        None
+    }
+
+    fn inner_padding(&self, _: &App) -> bool {
+        false
+    }
+
+    /// The graph fills the centre without a title bar.
+    fn title_bar(&self, _: &App) -> bool {
+        false
+    }
+}
+
 /// The six panel entities, built once per window and reused across arrangements.
 #[derive(Clone)]
 pub struct PanelSet {
-    items: Vec<(PanelKind, Entity<PlaceholderPanel>)>,
+    graph: Entity<CanvasView>,
+    others: Vec<(PanelKind, Entity<PlaceholderPanel>)>,
 }
 
 impl PanelSet {
-    pub fn new(bridge: &Entity<EngineBridge>, cx: &mut App) -> Self {
-        let items = PanelKind::ALL
+    pub fn new(bridge: &Entity<EngineBridge>, canvas: CanvasOptions, cx: &mut App) -> Self {
+        let graph = cx.new(|cx| CanvasView::new(canvas, cx));
+        let others = PanelKind::ALL
             .into_iter()
+            .filter(|k| *k != PanelKind::Graph)
             .map(|kind| (kind, cx.new(|cx| PlaceholderPanel::new(kind, bridge.clone(), cx))))
             .collect();
-        Self { items }
+        Self { graph, others }
     }
 
-    pub fn entity(&self, kind: PanelKind) -> Entity<PlaceholderPanel> {
-        self.items.iter().find(|(k, _)| *k == kind).map(|(_, e)| e.clone()).expect("every kind is built")
+    fn placeholder(&self, kind: PanelKind) -> &Entity<PlaceholderPanel> {
+        self.others.iter().find(|(k, _)| *k == kind).map(|(_, e)| e).expect("every kind is built")
+    }
+
+    pub fn entity_id(&self, kind: PanelKind) -> EntityId {
+        match kind {
+            PanelKind::Graph => self.graph.entity_id(),
+            _ => self.placeholder(kind).entity_id(),
+        }
+    }
+
+    pub fn view(&self, kind: PanelKind) -> AnyView {
+        match kind {
+            PanelKind::Graph => self.graph.clone().into(),
+            _ => self.placeholder(kind).clone().into(),
+        }
     }
 
     pub fn handle(&self, kind: PanelKind) -> Arc<dyn gpui_kit::component::dock::BasePanelView> {
-        panel_handle(self.entity(kind))
+        match kind {
+            PanelKind::Graph => panel_handle(self.graph.clone()),
+            _ => panel_handle(self.placeholder(kind).clone()),
+        }
     }
 }

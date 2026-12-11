@@ -34,6 +34,8 @@ pub struct Launch {
     pub data_dir: Option<PathBuf>,
     /// Initial window size in logical px; defaults to the token size.
     pub window_size: Option<(f32, f32)>,
+    /// Node canvas start-up options (fixture, zoom, control set, overlay, evidence probes).
+    pub canvas: canvas::CanvasOptions,
 }
 
 /// Open the main window on `engine` and run the event loop. Blocks until the app quits.
@@ -46,7 +48,7 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas } = launch;
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -70,7 +72,7 @@ pub fn run_with(launch: Launch) {
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
             let bridge = cx.new(|cx| EngineBridge::new(engine, events, cx));
-            cx.new(|cx| Shell::new(bridge, store, window, cx))
+            cx.new(|cx| Shell::new(bridge, store, canvas, window, cx))
         })
         .detach_and_log_err(cx);
     });

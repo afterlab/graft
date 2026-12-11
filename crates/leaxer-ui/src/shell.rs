@@ -11,6 +11,7 @@ use std::rc::Rc;
 use crate::actions::{self, ctx};
 use crate::arrangement;
 use crate::bridge::EngineBridge;
+use crate::canvas::CanvasOptions;
 use crate::chrome::{self, icon_button};
 use crate::icons::{Icon, icon};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore, SavedLayouts};
@@ -38,8 +39,8 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(bridge: Entity<EngineBridge>, store: LayoutStore, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let panels = PanelSet::new(&bridge, cx);
+    pub fn new(bridge: Entity<EngineBridge>, store: LayoutStore, canvas: CanvasOptions, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let panels = PanelSet::new(&bridge, canvas, cx);
         for kind in PanelKind::ALL {
             let set = panels.clone();
             register_panel(cx, kind.name(), move |_, _, _| set.handle(kind));
@@ -155,7 +156,7 @@ impl Shell {
                 self.sheet_tab = kind;
             }
             (_, home) => {
-                let id = PanelId::from(self.panels.entity(kind).entity_id());
+                let id = PanelId::from(self.panels.entity_id(kind));
                 self.area.update(cx, |area, cx| {
                     if let Some(placement) = home.filter(|p| !area.is_dock_open(*p)) {
                         area.toggle_dock(placement, window, cx);
@@ -288,7 +289,7 @@ impl Shell {
                         .child(icon(PanelKind::Models.icon(), tk::Size::Icon, tk::ColorRole::Muted))
                         .child(div().type_role(tk::TypeRole::Title).child(PanelKind::Models.title())),
                 )
-                .child(div().flex_1().min_h_0().child(self.panels.entity(PanelKind::Models))),
+                .child(div().flex_1().min_h_0().child(self.panels.view(PanelKind::Models))),
             Sheet::Right => {
                 let tab = |kind: PanelKind, cx: &mut Context<Self>| {
                     icon_button(kind.name(), kind.icon(), self.sheet_tab == kind, true)
@@ -302,7 +303,7 @@ impl Shell {
                     .child(tab(PanelKind::Inspector, cx))
                     .child(tab(PanelKind::Outputs, cx))
                     .child(div().type_role(tk::TypeRole::Title).child(self.sheet_tab.title()));
-                sheet.child(strip).child(div().flex_1().min_h_0().child(self.panels.entity(self.sheet_tab)))
+                sheet.child(strip).child(div().flex_1().min_h_0().child(self.panels.view(self.sheet_tab)))
             }
         };
         div().absolute().inset_0().child(scrim).child(sheet)
