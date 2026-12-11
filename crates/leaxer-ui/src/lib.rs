@@ -11,6 +11,7 @@ pub mod actions;
 mod arrangement;
 pub mod assets;
 pub mod bridge;
+pub mod canvas;
 mod chrome;
 pub mod icons;
 pub mod layout_store;
