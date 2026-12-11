@@ -49,8 +49,9 @@ pub const WIDGET_CACHE_MAX: usize = 400;
 pub const NODE_TITLE_ROLE: ColorRole = ColorRole::SurfaceRaised;
 pub const NODE_BODY_ROLE: ColorRole = ColorRole::Surface;
 
-/// Share of a node row given to the input's label at full and compact level of detail.
-pub const LABEL_SHARE: f32 = 0.34;
+/// Share of a node row given to the input's label at full and compact level of detail. At the
+/// default card width this leaves a seed field room for all 16 digits of the largest seed.
+pub const LABEL_SHARE: f32 = 0.30;
 
 /// Socket shapes, each a share of the socket dot's diameter (`Size::NodeSocketDot`, hovered or not).
 pub mod socket {

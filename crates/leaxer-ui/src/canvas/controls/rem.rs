@@ -206,8 +206,9 @@ fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl IntoElemen
             .child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Value)))
             .child(step_button(row, Icon::Plus, 1.0))
             .into_any_element(),
+        // The randomise button's own inset spaces the digits, so the input drops its right padding.
         WidgetKind::Seed => frame
-            .child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Value)))
+            .child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Value).pr(Pixels::ZERO)))
             .child(randomize_button(row))
             .into_any_element(),
         _ => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui))).into_any_element(),
