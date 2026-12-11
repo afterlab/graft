@@ -33,3 +33,32 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
 **Open items.**
 - Switching a headless process from its `LocalEngine` to `IpcEngine` once `handed_over()` resolves (so the MCP session continues) is wiring for M3 (`crates/leaxer`) and M2's session object; the primitives are here.
 - Named-pipe squatting by another process of the same user cannot be detected on Windows (the token would be sent to it); same-user processes are trusted by the design. Windows paths need a run on Windows.
+
+## M2 — MCP server (`leaxer-mcp`)
+
+**Built.**
+- `LeaxerMcp` (`handler.rs`): hand-written rmcp 3.13 `ServerHandler` (`list_tools` / `call_tool` / `on_initialized`), generic over `Arc<dyn EngineApi>`; `serve_stdio`. Instructions differ attached vs headless (who decides approvals).
+- All 14 static tools (`tools.rs` definitions with schemas, `statics.rs`, `jobs.rs`, `outputs.rs`); `edit_graph` / `set_selection` schemas embed the schemars schema of `Transaction` / `Item` (same JSON as Rust).
+- `wait.rs`: waiting for jobs with progress notifications (when the client sent a progress token), client cancellation cancels the jobs, approval requests/decisions of this session collected into the result.
+- `outputs.rs`: thumbnails as PNG image blocks (size-limited, off the async threads), everything else by path.
+- `recipes.rs`: `recipe_<slug>` tools from `list_recipes` and published open documents, constant-capable types only, ModelFile enums from the registry, constants converted on call, a watcher that sends `tools/list_changed`.
+- `leaxer-ipc` stub extended (the stub is this lane's): nodes pre-listed as queued, a graph titled "unsafe…" raises a `load_unsafe_model` approval (denied headless with the explanation, approved attached), cancellation stops the simulation, `open_document(path)` loads a graph file, `add_node` / `set_input` / `remove_nodes` edits show up in `get_graph`, models and one recipe are listed.
+- Examples: `crates/leaxer-mcp/examples/mcp_stub_server.rs` (the server over stdio on the stub) and `mcp_session.rs` (spawns it, speaks raw JSON-RPC, prints every line, saves image blocks).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/M2/`):
+- `session-attached.txt`: full stdio transcript. initialize (capabilities with listChanged), tools/list (15 tools), open_graph, malformed edit refused with `ops[0]`, edit_graph with id_map, get_graph showing the nodes, search_nodes, describe_node error as a tool error, set_selection (both forms), validate_graph, run with wait and 10 progress notifications, get_outputs, list_models, a recipe document opened then `notifications/tools/list_changed` and the new `recipe_doc_recipe` tool, `recipe_stub_portrait` called with a seed, model name and file (the stub job title shows the constants the engine received), unknown recipe input refused, an attached approval (progress message "waiting for approval in the Leaxer app", result with the approval approved), client cancellation of a waiting `job_status` (the job ends cancelled).
+- `attached/image-1.png`: the get_outputs image block (32 px thumbnail of the 64 px stub output; looked at, a smooth gradient); `image-2.png`, `image-3.png`: recipe result blocks (64 px, not downscaled).
+- `session-headless.txt`: headless initialize (instructions name both ways to approve), a pickle-model graph denied with the explanation (job failed, `is_error`, approval state denied with reason), and `run` with an `approvals` argument refused as an unknown field.
+
+**Deviations / notes.**
+- Sessions run against the stub engine, as the package asks; the real engine (K7) is wired by M3. The stub's `describe_node` returns an unknown-type error and its graph edits are limited to the three ops above.
+- Contract `mcp-cli.md` §2 gained implementation notes (argument handling, result shapes, progress units, thumbnail limits, recipe conversions). `set_selection` accepts the op name beside `items` or the whole `SelectOp`.
+- `list_recipes` carries no `publish` flag, so every listed recipe with an interface becomes a tool; this relies on the engine listing published recipes only (K7 / core to confirm). Open documents are checked for `meta.recipe.publish` here.
+- Thumbnails are PNG only (the workspace `image` build has just the PNG codec); other image types come by path.
+- Not run: the Windows paths, a real client (only the scripted raw-JSON-RPC client), clippy sweeps.
+
+**Inbox.** No requests were addressed to the mcp lane.
+
+**Open items.**
+- M3: construct `LeaxerMcp` with `IpcEngine` (attached) or `LocalEngine` (headless); after a handover, switch the engine behind the server (`LeaxerMcp.engine` is fixed at construction, so M3 should wrap an engine that re-targets, or restart the server on `handed_over()`).
+- Approval waiting attached relies on the app engine raising `ApprovalRequested` events; verified against the stub only.
