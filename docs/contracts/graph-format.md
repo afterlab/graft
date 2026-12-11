@@ -107,10 +107,17 @@ own nodes; inside, `$in:<name>` refers to an input. A node of type `@sub/<id>` c
 typed ports. Plugins ship subgraph-implemented node types the same way (`FaceDetailer`); the compiler
 inlines both, and "Expand" in the UI copies the body into the document. Recursion is forbidden.
 
+A plugin's subgraph node is a whole graph document: its root `interface` inputs are the node's inputs (an
+input binds the inner node inputs it overrides; a declared `default` applies when the caller leaves the
+input unset, otherwise the inner node keeps its own value), its interface outputs are the node's outputs,
+and interface input types may be any type (`Image`, `Model<A>`), since such a document is only called,
+never run on its own. Inside, `$in` is not used.
+
 ## 4. Structured control flow (`leaxer.flow@1.0`, Rust)
 
 Bodies are subgraphs referenced from `props` (`body`, `then`, `else`). Each node's ports derive from the
-body interface (`ports_from` in its spec), so the UI and type checker see ordinary typed ports.
+body interface (`ports_from` in its spec, derived by `leaxer_graph::flow_ports`), so the UI and type
+checker see ordinary typed ports.
 
 | Node | props | ports | semantics |
 |---|---|---|---|

@@ -1,6 +1,7 @@
 //! What a session needs to know about the installed plugins and the model registry. The registry
 //! crates implement these; tests and demos use fixtures.
 
+use crate::GraphDoc;
 use leaxer_types::*;
 use std::sync::Arc;
 
@@ -16,6 +17,13 @@ pub trait SpecSource: Send + Sync {
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
         let _ = (plugin, name);
         Vec::new()
+    }
+    /// The graph document of a subgraph-implemented node type (`subgraph_nodes` in a manifest, e.g.
+    /// `FaceDetailer`), same major and the highest installed minor at or above the requested one.
+    /// Its root `interface` is the node's ports; the compiler inlines its nodes.
+    fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<GraphDoc>> {
+        let _ = ty;
+        None
     }
 }
 
