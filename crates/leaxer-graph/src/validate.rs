@@ -233,6 +233,10 @@ fn check_required(out: &mut Out, scope: &Scope, id: &NodeId, node: &Node, spec: 
             out.push(Severity::Error, "input.required", what, scope, Some(id), Some(&p.name));
         }
     }
+    for group in spec.unmet_groups(|name| filled(name) > 0) {
+        let names: Vec<&str> = group.iter().map(PortName::as_str).collect();
+        out.push(Severity::Error, "input.required", format!("set at least one of {}", names.join(" or ")), scope, Some(id), group.first());
+    }
 }
 
 /// Flow nodes name body subgraphs in their props; a `Retry` body's `accept` must not depend on a
