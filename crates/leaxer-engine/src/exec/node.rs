@@ -7,33 +7,13 @@ use crate::{
     ledger::LedgerEntry,
     manifest::now_rfc3339,
     outputs,
-    value::{digest, Ident, Value},
+    value::{digest, hex, run_ident, Value},
     CacheMode,
 };
 use leaxer_compile::{ExecTarget, PlanInput, PlanNode};
 use leaxer_types::*;
 use leaxer_workers::EnvId;
 use std::{collections::BTreeMap, sync::Arc, time::Instant};
-
-fn hex(id: &Ident) -> String {
-    id.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// The identity of a node run: its type and its inputs' identities; a `cache: none` node gets a fresh
-/// one every time (its output is not a function of its inputs).
-fn ident_of(n: &PlanNode, inputs: &BTreeMap<PortName, Value>) -> Ident {
-    let ty = n.ty.to_string();
-    let mut parts: Vec<Vec<u8>> = vec![ty.into_bytes()];
-    for (p, v) in inputs {
-        parts.push(p.as_str().as_bytes().to_vec());
-        parts.push(v.id.to_vec());
-    }
-    if n.spec.cache == CachePolicy::None {
-        parts.push(uuid::Uuid::now_v7().as_bytes().to_vec());
-    }
-    let refs: Vec<&[u8]> = parts.iter().map(Vec::as_slice).collect();
-    digest(&refs)
-}
 
 pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail> {
     let job = inst.job.clone();
@@ -98,7 +78,7 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str) -> Re
             inputs.insert(port.clone(), inst.coerced(n, port, pi).await?);
         }
     }
-    let ident = ident_of(n, &inputs);
+    let ident = run_ident(&n.ty.to_string(), &inputs, n.spec.cache == CachePolicy::None);
     let idem = match (&n.effect, n.spec.effect.is_some()) {
         (_, false) => None,
         _ if !job.approve_effects => {

@@ -36,6 +36,25 @@ pub(crate) fn digest(parts: &[&[u8]]) -> Ident {
     *h.finalize().as_bytes()
 }
 
+/// Lower-case hex of an identity digest.
+pub(crate) fn hex(id: &Ident) -> String {
+    id.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The identity of a node or region run: its type and its inputs' identities; `fresh` (a `cache: none`
+/// node, whose output is not a function of its inputs) mixes in a new UUID every time.
+pub(crate) fn run_ident(ty: &str, inputs: &std::collections::BTreeMap<PortName, Value>, fresh: bool) -> Ident {
+    let mut parts: Vec<Vec<u8>> = vec![ty.as_bytes().to_vec()];
+    for (p, v) in inputs {
+        parts.push(p.as_str().as_bytes().to_vec());
+        parts.push(v.id.to_vec());
+    }
+    if fresh {
+        parts.push(uuid::Uuid::now_v7().as_bytes().to_vec());
+    }
+    digest(&parts.iter().map(Vec::as_slice).collect::<Vec<_>>())
+}
+
 /// The identity of item `index` of a list (or of output `tag` of a node).
 pub(crate) fn sub_ident(id: &Ident, tag: &str, index: u64) -> Ident {
     digest(&[id, tag.as_bytes(), &index.to_le_bytes()])

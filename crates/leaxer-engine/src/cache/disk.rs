@@ -4,7 +4,7 @@
 //! bound by evicting the least recently used entries (modification time, refreshed on every hit).
 
 use super::safetensors;
-use crate::value::{const_type, typed_const, Ident, Val, Value};
+use crate::value::{const_type, hex, typed_const, Ident, Val, Value};
 use leaxer_compile::CacheKey;
 use leaxer_protocol::{ValueDesc, ValueMeta};
 use leaxer_types::*;
@@ -49,10 +49,6 @@ pub(crate) struct DiskCache {
     dir: PathBuf,
     limit: u64,
     write: Mutex<()>,
-}
-
-fn hex(id: &Ident) -> String {
-    id.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn unhex(s: &str) -> Option<Ident> {

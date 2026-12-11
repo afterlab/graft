@@ -4,7 +4,7 @@
 //! `seed + k` until `accept` is true and lets side effects run only in the accepted attempt.
 
 use super::{body::{RKind, RegionData}, Fail, Instance, Outs};
-use crate::value::{digest, sub_ident, Value};
+use crate::value::{run_ident, sub_ident, Value};
 use leaxer_compile::{Exhausted, PlanInput, PlanNode};
 use leaxer_types::*;
 use std::{collections::BTreeMap, sync::Arc};
@@ -30,13 +30,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, r: &Arc<RegionData>,
     for (port, pi) in &n.inputs {
         ins.insert(port.clone(), inst.coerced(n, port, pi).await?);
     }
-    let ty = n.ty.to_string();
-    let mut parts: Vec<Vec<u8>> = vec![ty.into_bytes()];
-    for (p, v) in &ins {
-        parts.push(p.as_str().as_bytes().to_vec());
-        parts.push(v.id.to_vec());
-    }
-    let ident = digest(&parts.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    let ident = run_ident(&n.ty.to_string(), &ins, false);
     let params: BTreeMap<PortName, Value> = r.bindings.keys().filter_map(|p| Some((p.clone(), ins.get(p)?.clone()))).collect();
     let cx = Cx { inst, n, r, path, key: inst.key_of(n), ident };
     match &r.kind {
