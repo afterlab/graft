@@ -1,6 +1,7 @@
 //! Actions, key contexts and the default keymap. Every shortcut in the app is one row of
-//! [`bindings`]; panels declare which context they are in with `.key_context(ctx::…)`, so a binding
-//! like Delete reaches the canvas but never a text field. `secondary` is Ctrl on Linux and Windows
+//! [`bindings`]; panels declare which context they are in with `.key_context(ctx::…)`. Node cards put
+//! text fields inside the canvas, so canvas keys without a modifier (F, Space, Shift+A, Delete,
+//! Escape) use [`ctx::CANVAS_KEYS`] and never fire while a text field has focus. `secondary` is Ctrl on Linux and Windows
 //! and Cmd on macOS.
 
 use gpui_kit::*;
@@ -12,6 +13,10 @@ pub mod ctx {
     pub const SHELL: &str = "Shell";
     /// The node canvas: editing shortcuts.
     pub const CANVAS: &str = "Canvas";
+    /// The canvas while no text field in it has focus: for bindings without a modifier, which
+    /// would otherwise take keystrokes from a node card's field. `Input` is the key context of
+    /// gpui-kit's text input (also inside its number input); `!` checks the whole context stack.
+    pub const CANVAS_KEYS: &str = "Canvas && !Input";
     pub const INSPECTOR: &str = "Inspector";
     pub const OUTPUTS: &str = "Outputs";
     pub const QUEUE: &str = "Queue";
@@ -106,18 +111,18 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-c", Some(ctx::CANVAS), "Copy", Copy),
     shortcut!("secondary-v", Some(ctx::CANVAS), "Paste", Paste),
     shortcut!("secondary-d", Some(ctx::CANVAS), "Duplicate", Duplicate),
-    shortcut!("delete", Some(ctx::CANVAS), "Delete", Delete),
-    shortcut!("backspace", Some(ctx::CANVAS), "Delete", Delete),
+    shortcut!("delete", Some(ctx::CANVAS_KEYS), "Delete", Delete),
+    shortcut!("backspace", Some(ctx::CANVAS_KEYS), "Delete", Delete),
     shortcut!("secondary-a", Some(ctx::CANVAS), "Select all", SelectAll),
-    shortcut!("escape", Some(ctx::CANVAS), "Clear selection", ClearSelection),
+    shortcut!("escape", Some(ctx::CANVAS_KEYS), "Clear selection", ClearSelection),
     shortcut!("secondary-g", Some(ctx::CANVAS), "Group", GroupNodes),
     shortcut!("secondary-shift-g", Some(ctx::CANVAS), "Ungroup", UngroupNodes),
-    shortcut!("shift-a", Some(ctx::CANVAS), "Add node", OpenPalette),
-    shortcut!("space", Some(ctx::CANVAS), "Add node", OpenPalette),
+    shortcut!("shift-a", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
+    shortcut!("space", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("secondary-=", Some(ctx::CANVAS), "Zoom in", ZoomIn),
     shortcut!("secondary--", Some(ctx::CANVAS), "Zoom out", ZoomOut),
     shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100 %", ZoomReset),
-    shortcut!("f", Some(ctx::CANVAS), "Fit view", FitView),
+    shortcut!("f", Some(ctx::CANVAS_KEYS), "Fit view", FitView),
     shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
 ];
 
