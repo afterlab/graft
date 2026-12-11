@@ -221,7 +221,12 @@ impl CanvasView {
         if pan {
             self.drag = Drag::Pan { last: e.position };
         }
-        if !over_node {
+        // A middle-button pan leaves focus where it is, so a card field keeps its focus (and its
+        // widget entity, which the cache never evicts while focused) while the view moves away.
+        // Preventing the default also stops the focusable ancestors taking focus on this press.
+        if e.button == MouseButton::Middle {
+            window.prevent_default();
+        } else if !over_node {
             window.focus(&self.focus, cx);
         }
     }
