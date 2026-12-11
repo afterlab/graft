@@ -17,14 +17,33 @@
 //! - `--auto-pan`: pan continuously, to read the overlay while the view moves.
 //! - `--frame-log`: print the overlay readings once a second.
 //! - `--probe`: print screen positions of the showcase node's controls and every value change.
+//!
+//! A flag value that cannot be read (`--zoom abc`, `--widgets fancy`, `--size 20x`) stops with a
+//! usage error (exit code 2) instead of starting with the default.
 
 use leaxer_core::EngineEvent;
 use leaxer_engine::RunEvent;
 use std::path::PathBuf;
 
-fn arg_value(name: &str) -> Option<String> {
+/// Stop with a usage error (exit code 2) instead of starting with a default the user did not ask for.
+fn usage_error(message: &str) -> ! {
+    eprintln!("dev_app: {message}");
+    std::process::exit(2)
+}
+
+/// The value after flag `name`, read by `parse`; a missing or unreadable value is a usage error.
+fn parsed_arg<T>(name: &str, expected: &str, parse: impl Fn(&str) -> Option<T>) -> Option<T> {
     let args: Vec<String> = std::env::args().collect();
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned())
+    let i = args.iter().position(|a| a == name)?;
+    let Some(raw) = args.get(i + 1) else { usage_error(&format!("{name} needs a value: {expected}")) };
+    match parse(raw) {
+        Some(value) => Some(value),
+        None => usage_error(&format!("{name} {raw:?} not understood: expected {expected}")),
+    }
+}
+
+fn arg_value(name: &str) -> Option<String> {
+    parsed_arg(name, "a value", |s| Some(s.to_owned()))
 }
 
 fn demo_feed() -> async_channel::Receiver<EngineEvent> {
@@ -63,9 +82,9 @@ fn canvas_options() -> leaxer_ui::canvas::CanvasOptions {
     let defaults = leaxer_ui::canvas::CanvasOptions::default();
     leaxer_ui::canvas::CanvasOptions {
         fixture: has_flag("--fixture"),
-        zoom: arg_value("--zoom").and_then(|z| z.parse().ok()),
+        zoom: parsed_arg("--zoom", "a positive number such as 1.0", |z| z.parse::<f32>().ok().filter(|z| z.is_finite() && *z > 0.0)),
         center: arg_value("--center"),
-        widgets: arg_value("--widgets").and_then(|w| leaxer_ui::canvas::WidgetSet::parse(&w)).unwrap_or(defaults.widgets),
+        widgets: parsed_arg("--widgets", "rem or kit", leaxer_ui::canvas::WidgetSet::parse).unwrap_or(defaults.widgets),
         overlay: has_flag("--overlay"),
         auto_pan: has_flag("--auto-pan"),
         frame_log: has_flag("--frame-log"),
@@ -80,7 +99,7 @@ fn main() {
         let config = leaxer_core::Config::load(&cwd).expect("configuration");
         leaxer_core::LocalEngine::start(config, false).expect("engine start")
     });
-    let window_size = arg_value("--size").and_then(|s| {
+    let window_size = parsed_arg("--size", "WxH in logical px, such as 2000x1200", |s| {
         let (w, h) = s.split_once('x')?;
         Some((w.parse().ok()?, h.parse().ok()?))
     });
