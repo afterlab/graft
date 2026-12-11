@@ -144,6 +144,7 @@ struct Entry {
 pub struct WidgetCache {
     entries: HashMap<Key, Entry>,
     frame: u64,
+    evicted: u64,
 }
 
 impl WidgetCache {
@@ -153,6 +154,11 @@ impl WidgetCache {
 
     pub fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// Entities evicted since the cache was made.
+    pub fn evicted(&self) -> u64 {
+        self.evicted
     }
 
     /// The widget entity for a row, created on first use.
@@ -215,6 +221,7 @@ impl WidgetCache {
         old.sort_unstable();
         for (_, key) in old.into_iter().take(self.entries.len() - max) {
             self.entries.remove(&key);
+            self.evicted += 1;
         }
     }
 }

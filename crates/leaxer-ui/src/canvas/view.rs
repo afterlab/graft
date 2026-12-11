@@ -327,6 +327,7 @@ impl CanvasView {
         let visible = self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis));
         let cards = visible.map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
+        self.shared.stats.borrow_mut().entities = (self.widgets.len(), self.widgets.evicted());
         cards
     }
 }

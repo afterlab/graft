@@ -30,6 +30,8 @@ pub struct FrameStats {
     pub zoom: f32,
     pub lod: Option<Lod>,
     pub widgets: &'static str,
+    /// Widget entities alive in the cache, and how many were evicted so far.
+    pub entities: (usize, u64),
 }
 
 impl Default for FrameStats {
@@ -43,6 +45,7 @@ impl Default for FrameStats {
             zoom: 1.0,
             lod: None,
             widgets: "",
+            entities: (0, 0),
         }
     }
 }
@@ -85,7 +88,7 @@ impl FrameStats {
             format!("frame   {iv:5.1} ms avg  {im:5.1} max  {fps:4.0} fps"),
             format!("canvas  {wv:5.1} ms avg  {wm:5.1} max  (build + layout + paint)"),
             format!("nodes {}/{}  cards {}  wires {}/{}  paths {}", c.nodes, c.nodes_total, c.cards, c.wires, c.wires_total, c.paths),
-            format!("zoom {:.2}  lod {lod}  widgets {}", self.zoom, self.widgets),
+            format!("zoom {:.2}  lod {lod}  widgets {}  entities {} ({} evicted)", self.zoom, self.widgets, self.entities.0, self.entities.1),
         ]
     }
 
@@ -99,7 +102,7 @@ impl FrameStats {
         let (wv, wm) = avg_max(&self.work);
         let c = self.counts;
         println!(
-            "frame-stats zoom={:.2} lod={} frame_avg_ms={iv:.2} frame_max_ms={im:.2} fps={:.0} canvas_avg_ms={wv:.2} canvas_max_ms={wm:.2} nodes={}/{} cards={} wires={}/{} paths={}",
+            "frame-stats zoom={:.2} lod={} frame_avg_ms={iv:.2} frame_max_ms={im:.2} fps={:.0} canvas_avg_ms={wv:.2} canvas_max_ms={wm:.2} nodes={}/{} cards={} wires={}/{} paths={} entities={} evicted={}",
             self.zoom,
             self.lod.map_or("-", Lod::name),
             if iv > 0.0 { 1000.0 / iv } else { 0.0 },
@@ -108,7 +111,9 @@ impl FrameStats {
             c.cards,
             c.wires,
             c.wires_total,
-            c.paths
+            c.paths,
+            self.entities.0,
+            self.entities.1
         );
     }
 
