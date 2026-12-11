@@ -3,8 +3,9 @@
     python -m leaxer_core.tools.lora_report --ckpt <sdxl-checkpoint.safetensors> <lora.safetensors>...
 
 For each file: adapters found, matches per component (UNet / CLIP-L / CLIP-G), LoCon conv adapters,
-and every unmatched, unsupported or shape-mismatched adapter by name. Exit status 1 if any file has
-an unmatched key, so the gate condition "0 unmatched" is explicit.
+and every unmatched, unsupported or shape-mismatched adapter by name. Exit status 1 if any file's
+report is not clean (`MappingReport.ok`: an unmatched, unsupported or shape-mismatched adapter, or a
+stray key), so the gate condition "0 unmatched" is explicit and agrees with the gate's own check.
 """
 
 from __future__ import annotations
@@ -77,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         _, report = map_adapters({k: v.shape for k, v in tensors.items()}, index, models)
         module = meta.get("ss_network_module", "?")
         print_report(f"[{i}] {Path(path).suffix} file, network module {module}", report)
-        failed += bool(report.unmatched or report.shape_errors or report.stray_keys)
+        failed += not report.ok
     return 1 if failed else 0
 
 
