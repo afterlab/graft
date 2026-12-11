@@ -116,6 +116,11 @@ pub struct NodeSpec {
     pub outputs: Vec<OutPortSpec>,
     #[serde(default)]
     pub type_params: Vec<TypeParam>,
+    /// Groups of inputs of which at least one must be set (a constant or a link), for inputs that
+    /// are individually optional (`RandomChoice`: `bank` or `bank_file`). An unmet group is
+    /// `input.required` naming every port of the group.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub require_any: Vec<Vec<PortName>>,
     /// Flow nodes: ports derived from a body subgraph named in `props`.
     #[serde(default)]
     pub ports_from: Option<PortsFrom>,

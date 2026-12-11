@@ -28,6 +28,11 @@ impl NodeSpec {
         let base = port.base();
         self.inputs.iter().find(|p| p.name.as_str() == base && (p.variadic.is_some() || base == port.as_str()))
     }
+
+    /// The `require_any` groups none of whose ports is set; `is_set` answers for one port name.
+    pub fn unmet_groups<'a>(&'a self, is_set: impl Fn(&str) -> bool + 'a) -> impl Iterator<Item = &'a [PortName]> + 'a {
+        self.require_any.iter().filter(move |g| !g.iter().any(|p| is_set(p.as_str()))).map(Vec::as_slice)
+    }
 }
 
 /// Types one node instance.

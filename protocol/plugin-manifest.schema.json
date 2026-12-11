@@ -603,6 +603,16 @@
           "type": "boolean",
           "default": false
         },
+        "require_any": {
+          "description": "Groups of inputs of which at least one must be set (a constant or a link), for inputs that\nare individually optional (`RandomChoice`: `bank` or `bank_file`). An unmet group is\n`input.required` naming every port of the group.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
         "resources": {
           "$ref": "#/$defs/ResourceSpec",
           "default": {
