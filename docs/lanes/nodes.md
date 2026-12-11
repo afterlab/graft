@@ -175,3 +175,103 @@ tokenizer request.
   bypassed or edited, and the files were not altered or re-encoded. Once a route is recorded, they need one commit,
   unmodified. These two files are the only untracked files on the branch.
 - H2 was not run because no owner-approved reference PNGs were supplied. GGUF in `open_state_dict` is left to N2.
+
+## N2 — FLUX gate (2026-12-12)
+
+**Built** (under `python/plugins/leaxer-core/src/leaxer_core/`, standalone, no SDK):
+
+- `configs/`: `flux1-dev/`, `flux1-schnell/` (diffusers `FluxTransformer2DModel` configs, differing only in
+  `guidance_embeds`), `flux-ae/` (16-channel `AutoencoderKL`, scale 0.3611 / shift 0.1159, no quant convs), all
+  written from the reference implementation's parameters (the hub repositories are gated); `t5-xxl/` (T5 v1.1 XXL
+  `T5EncoderModel` config, tokenizer settings); `LICENSE-Apache-2.0.txt`; README and SOURCE rows.
+  `configs.t5_tokenizer()` loads the T5 tokenizer offline and checks the reference ids for "Hello world". FLUX's
+  CLIP-L reuses N1's `clip-l/` config (same CLIP ViT-L/14 text tower).
+- `loading/gguf.py` + `state_dict.py`: `read_header` / `open_state_dict` read GGUF (quantised tensors stay
+  `GGUFParameter`, plain ones in torch order), closing N1's GGUF deviation; `write_safetensors` streams tensors to
+  a temporary file. Importing `loading` keeps diffusers' hub-fetched GGUF CUDA kernels off by default.
+- `loading/quant.py`: `load_quantized` swaps each linear by its file format (`GGUFLinear` for GGUF blocks,
+  `CastLinear` for fp8 or other non-compute dtypes), upcasts norms, biases and embeddings once to bf16 ("fp8
+  norms/biases upcast"), and fails listing any parameter left unfilled.
+- `loading/vae.py`: latent width from `decoder.conv_in`; autoencoders without quant convs load; the `encoder`
+  capability needs `quant_conv` only where the architecture has quant convs; the FLUX or SDXL config is chosen
+  from the layout.
+- `flux/`: `transformer` (fp8 e4m3fn/e5m2, bf16/fp16, GGUF; one read, diffusers' converter, dev/schnell from
+  `guidance_in.*`), `t5` (fp16 / fp8 / GGUF kept in storage format; llama.cpp key map of node-catalog §4.6 with
+  the without-target / unfilled report; gated FFN class without the cast to `wo`'s storage dtype), `text`
+  (CLIP-L pooled over 77 tokens, T5 padded to 512 dev / 256 schnell without a mask, markup stripped), `ae`,
+  `sampling` (flow schedule with the resolution-dependent shift, schnell unshifted, 2x2 packing and ids, velocity
+  denoiser with distilled guidance, Euler from CPU noise).
+- `tools/`: `convert_flux` (bf16 / e5m2 / e4m3fn copies into `$LEAXER_SCRATCH_DIR/flux`, refuses model roots,
+  the source folder and the repository), `t5_report`, `flux_gate`; `parity/images.grid` takes a label width.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N2/`):
+
+- `convert_flux.log`: the local dev GGUF Q8_0 transformer converted to bf16 (22.17 GiB, 780 bf16 tensors) and fp8
+  e5m2 (11.09 GiB, 314 e5m2 weights, 466 bf16 biases/norms), 0 values clamped, both read back as FLUX.1 dev with
+  19/38 blocks. Appended: output folders inside the model root and inside the repository are refused (exit 1,
+  nothing created).
+- `flux_gate.log` (final run): schedule section (dev sigmas against diffusers' `FlowMatchEulerDiscreteScheduler`
+  max diff 6e-8, mu 1.15 at 1024x1024 and 1.1256 at 1216x832; schnell `[1, 0.75, 0.5, 0.25, 0]`, diff 0); the T5
+  report; per variant load report, resident VRAM, per render s/step, peak VRAM and latent hash; summary:
+
+  | variant | resident VRAM | s/step at 1024x1024 | peak |
+  |---|---|---|---|
+  | dev fp8 e4m3fn | 11.16 GiB | 0.632 | 11.64 GiB |
+  | dev GGUF Q8_0 | 11.97 GiB | 0.684 | 12.51 GiB |
+  | dev GGUF Q4_K_S | 6.38 GiB | 0.794 | 6.97 GiB |
+  | dev bf16 (converted) | 0 (block-level group offload; 22.17 GiB does not fit the free VRAM) | 0.915 | 1.73 GiB |
+  | dev fp8 e5m2 (converted) | 11.16 GiB | 0.630 | 11.64 GiB |
+  | schnell fp8 e4m3fn, 4 steps | 11.15 GiB | 0.592 | 11.61 GiB |
+
+  dev: 20 steps, guidance 3.5, T5 512; schnell: 4 steps, no guidance, T5 256; seed 42. s/step is the mean transformer
+  call (with CUDA sync) excluding the first step. The GGUF Q8_0 run and the bf16 conversion of the same file give
+  bit-identical latents for all three images (two different loaders: `GGUFLinear` vs plain bf16 linears under group
+  offload). All latent hashes are identical to an earlier full gate run in a separate process.
+- `grid-variants.png` (+ 18 single PNGs): rows = the six variants, columns = fox 1024x1024, neon sign 1216x832
+  ("LEAXER" spelled correctly in every row), reading nook 832x1216. All renders are clean and follow the prompt; the
+  dev rows share composition, Q4_K_S and e5m2 differ in small details, schnell differs as expected.
+- `grid-t5.png`: prompt 1 on the dev fp8 transformer with T5 fp16, fp8 and GGUF Q8_0 conditionings: same
+  composition, small detail changes.
+- `t5_report.txt` (standalone run): every T5 file loads with 0 GGUF tensors without a target and 0 unfilled encoder
+  parameters (GGUF: 219 tensors mapped, 168 GGUF linears, 4.83 GiB held; fp8: 4.56 GiB; fp16: 8.87 GiB). Against the
+  fp16 encoder (bf16 compute), prompt 1 / prompt 2: GGUF Q8_0 cosine 0.9798 / 0.9959, lowest real-token cosine
+  0.9964 / 0.9919, max abs diff 3.02 / 2.80 (reference max abs 7.0 / 6.8); fp8 cosine 0.9344 / 0.9745, max abs diff
+  3.53 / 3.85. fp16 in bf16 vs fp32 compute: cosine 0.9995 / 0.9994.
+- `tokenizer-guard.txt`: the guarded commit of the T5 `tokenizer.json` blocked (see open items).
+
+**Deviations**
+
+- fp8 transformers and T5 use `CastLinear` (fp8 storage, bf16 compute per call) instead of diffusers'
+  `apply_layerwise_casting`: its name-based `norm` skip also skips the AdaLN modulation linears (≈ 3.2 B
+  parameters), and it casts biases back to fp8 after every call. GGUF transformers go through the same single path
+  (GGUF reader, diffusers' converter, `GGUFLinear`) instead of `from_single_file`. node-catalog §4.2 / §4.6 were
+  updated in the same commit as the loaders.
+- The row lists `flux/`, `configs/`, `tools/`; N2 also changed `loading/` (GGUF reader N1 left to N2, the shared
+  quant module, FLUX AE layout) and `tools/parity/images.py` (label width). Same lane.
+- The converted bf16 and e5m2 files come from the local dev GGUF Q8_0 file, the most precise local dev source
+  (8-bit blocks with per-block scales, vs 3 mantissa bits in fp8 e4m3fn). fp8 targets keep biases and norm scales
+  in bf16.
+- T5 computes in bf16 for every storage format (fp16 compute overflows in T5 v1.1); the comparison adds an fp32
+  compute reference.
+- `flux/text.py` imports the prompt parser from `tools/parity/prompt.py` until N4 moves it into `conditioning/`.
+
+**Findings**
+
+- T5 is sensitive to weight precision: weight-level relative error is 0.55 % (Q8_0) and 2.7 % (fp8) against fp16,
+  but the encoder output drifts more, mostly on padding positions (real-token cosines stay ≥ 0.99 for Q8_0).
+- Importing bitsandbytes (pulled in by diffusers) on a CPU-only path tries to fetch a kernel from a hub; the
+  offline defaults of `leaxer_core.loading` blocked it. N6 (NF4) should keep the offline defaults.
+- A 16-channel autoencoder without quant convs from another family would match the FLUX AE layout by keys alone;
+  `flux.ae` cannot tell them apart (relevant for K3 detection if such families are added).
+
+**Inbox**: the nodes inbox had no requests. Sent: integration (T5 `tokenizer.json` blocked by the guard, same cause
+as N1's CLIP request), core (VAE `encoder` capability rule for autoencoders without quant convs).
+
+**Open items**
+
+- **Blocking: `configs/t5-xxl/tokenizer/tokenizer.json` is not committed.** Two vocabulary entries match the commit
+  guard's dictionary-word pattern; the guard was not bypassed and the file was not altered. It is untracked in the
+  nodes worktree next to N1's two CLIP files. Until a route is decided, a fresh checkout raises `FileNotFoundError`
+  in `configs.t5_tokenizer()` and FLUX text encoding cannot run from a clean tree.
+- NF4, memory modes (incl. group offloading with GGUF), img2img and inpaint are N6. No FLUX LoRA (N5).
+- No comparison against ComfyUI renders (H1/H2): no owner-approved references.
