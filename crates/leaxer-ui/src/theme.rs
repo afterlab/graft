@@ -31,6 +31,29 @@ pub fn px_radius(r: tk::Radius) -> Pixels {
     px(tk::radius(r))
 }
 
+/// A design-px value as rems of the interface size, so it scales with the canvas zoom (the canvas
+/// sets the rem to `REM_PX × zoom` around its node cards).
+pub fn rem_of(design_px: f32) -> Rems {
+    rems(design_px / tk::REM_PX)
+}
+
+pub fn rem_size(s: tk::Size) -> Rems {
+    rem_of(tk::size(s))
+}
+
+pub fn rem_space(s: tk::Space) -> Rems {
+    rem_of(tk::space(s))
+}
+
+pub fn rem_radius(r: tk::Radius) -> Rems {
+    rem_of(tk::radius(r))
+}
+
+/// Text size of a type role in screen px at a canvas zoom (painted labels).
+pub fn zoomed_font_px(role: tk::TypeRole, zoom: f32) -> Pixels {
+    px(tk::font(role).size * zoom)
+}
+
 /// Logical width of a window as a plain number (tokens are toolkit-free).
 pub fn logical_width(window: &Window) -> f32 {
     f32::from(window.viewport_size().width)
@@ -41,6 +64,12 @@ pub trait StyledExt: Styled + Sized {
     fn type_role(self, role: tk::TypeRole) -> Self {
         let f = tk::font(role);
         self.font_family(f.family).text_size(px(f.size)).font_weight(FontWeight(f32::from(f.weight))).line_height(px(f.line_height))
+    }
+
+    /// A type role in rems: scales with the canvas zoom inside node cards.
+    fn type_role_rem(self, role: tk::TypeRole) -> Self {
+        let f = tk::font(role);
+        self.font_family(f.family).text_size(rem_of(f.size)).font_weight(FontWeight(f32::from(f.weight))).line_height(rem_of(f.line_height))
     }
 
     /// Popup elevation (menus, palette); other elevations follow the same recipe.

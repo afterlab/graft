@@ -21,7 +21,7 @@ never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and 
 | `socket(SocketRole)`, `socket_for(&Type) -> (SocketRole, SocketShape)` | socket palette (§2); `List<T>` → T's colour with the ring shape |
 | `radius(Radius)` | Small 3 (controls, chips, popups), Medium 6 (node cards), Large 12 (dialogs), XLarge 16, Panel 0, Full |
 | `space(Space)` | XXS 2, XS 4, S 8, M 12, L 16, XL 24, XXL 32, plus chrome gaps and paddings |
-| `size(Size)` | control 26, rows 28–32, title bar 34, icons 12/16/20, slider track 4 / handle 12, panel min width 300; canvas: grid 16, node width 240, title band 32, row 28, socket 8 (12 hovered), reroute 10, link hit 12, preview max 320, wire 1 / emphasis 2, drag threshold 4, snap radius 24, minimap 200×140 |
+| `size(Size)` | control 26, rows 28–32, title bar 34, icons 12/16/20, slider track 4 / handle 12, panel min width 300; canvas: grid 16, node width 240, title band 32, row 28, socket 8 (12 hovered), reroute 10, link hit 12, preview max 320, wire 1 / emphasis 2, drag threshold 4, snap radius 24, minimap 200×140; node-row controls 22, step button 16, slider value cell 40, toggle track 28×16 with a 12 knob |
 | `font(TypeRole)` | Ui Inter 12/500, UiSmall 10.5/500, UiSmallStrong 10.5/600, Value Geist Mono 11.5/500 (every number, seed, hash, duration), Title Inter 13/600 |
 | `shadow(Elevation)` | Flat none; Popup 0 0 8 @45 %; Dialog 0 12 40 @60 %; Drag 0 18 48 @55 % |
 | `motion(Motion, reduced)` | Fast 80 ms ease-out (hover, toggles); Pop 140 ms ease-out + 4 px rise (menus, palette); Sweep 1600 ms (indeterminate progress); Highlight 2000 ms (agent edits, "what changed"); `None` for every direct manipulation (pan, zoom, drags, wipes, sliders) |
@@ -29,7 +29,10 @@ never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and 
 | `zoom::{MIN, MAX, LOD_FULL, LOD_COMPACT, WHEEL_STEP}` | 0.1, 2.0, 0.6, 0.3, 1.1 |
 | `breakpoints::{WIDE, MEDIUM}`, `breakpoints::classify(width) -> Breakpoint` | 1600 (all docks open), 1100 (right dock tabs Inspector/Outputs; below: side docks collapse to toggles, right dock becomes an overlay sheet); `Breakpoint::{Wide, Medium, Narrow}` |
 | `dock::{LEFT_WIDTH, RIGHT_WIDTH, BOTTOM_HEIGHT, SHEET_WIDTH}` | default dock extents (300, 380, 220) and the narrow overlay sheet width (380) |
-| `window::*`, `timing::*` | default/min window size; preview interval, toast, recovery debounce, layout-save debounce (600 ms), dev feed interval |
+| `window::*`, `timing::*` | default/min window size; preview interval, toast, recovery debounce, layout-save debounce (600 ms), dev feed interval, frame idle gap (250 ms: longer frame intervals are idle, not frame time), frame-log interval (1 s) |
+| `canvas::*` | grid (major line every 8 cells; minor lines hidden below 10 screen px; Border at 35 % / 80 %), wire handles (half the horizontal distance, at least 40), frame fill 7 % / border 45 % of the label colour, painted text skipped below 3 screen px, frame titles never below 11 screen px, fit margin 48, overlay backdrop SurfaceSunken at 88 %, 120 frames averaged, auto-pan 900 screen px/s, 400 cached widget entities, node title band SurfaceRaised over a Surface body, input label = 34 % of the row |
+
+Rem adapters in `theme.rs`: `rem_of(px)`, `rem_size`, `rem_space`, `rem_radius`, `StyledExt::type_role_rem` (a type role in rems) and `zoomed_font_px` (painted text at a zoom). Node cards on the canvas are sized only through these, so a card at zoom z is the zoom-1 card scaled by z; hairlines stay 1 px at every zoom.
 
 Keyboard focus = the control's own border turns Accent (no second ring). Colour is never the only
 carrier of meaning: socket shape and tooltip carry the type; error states add an icon and text.

@@ -73,6 +73,11 @@ impl Icon {
     }
 }
 
+/// An icon sized in rems (scales with the canvas zoom inside node cards).
+pub fn icon_rem(icon: Icon, size: tk::Size, color: tk::ColorRole) -> Svg {
+    svg().path(icon.path()).size(theme::rem_size(size)).flex_none().text_color(theme::color(color))
+}
+
 /// An icon at a token size in a token colour.
 pub fn icon(icon: Icon, size: tk::Size, color: tk::ColorRole) -> Svg {
     let side = theme::px_size(size);

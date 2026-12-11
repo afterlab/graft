@@ -115,6 +115,15 @@ pub enum Size {
     SnapRadius,
     MinimapWidth,
     MinimapHeight,
+    /// Controls inside a node row (slider, number, select trigger, seed, text).
+    NodeControl,
+    /// Step arrows at both ends of a number field.
+    NodeStepButton,
+    /// Value cell beside a node slider.
+    NodeSliderValue,
+    ToggleTrackWidth,
+    ToggleTrackHeight,
+    ToggleKnob,
 }
 
 pub fn size(s: Size) -> f32 {
@@ -161,6 +170,12 @@ pub fn size(s: Size) -> f32 {
         SnapRadius => 24.0,
         MinimapWidth => 200.0,
         MinimapHeight => 140.0,
+        NodeControl => 22.0,
+        NodeStepButton => 16.0,
+        NodeSliderValue => 40.0,
+        ToggleTrackWidth => 28.0,
+        ToggleTrackHeight => 16.0,
+        ToggleKnob => 12.0,
     }
 }
 
@@ -330,4 +345,8 @@ pub mod timing {
     pub const LAYOUT_SAVE_DEBOUNCE: Duration = Duration::from_millis(600);
     /// Spacing of the synthetic events the dev launcher feeds the engine bridge.
     pub const DEV_FEED_INTERVAL: Duration = Duration::from_millis(150);
+    /// Frame intervals longer than this are idle gaps, not frame times (the overlay ignores them).
+    pub const FRAME_IDLE_GAP: Duration = Duration::from_millis(250);
+    /// How often `--frame-log` prints the overlay readings.
+    pub const FRAME_LOG_INTERVAL: Duration = Duration::from_millis(1000);
 }

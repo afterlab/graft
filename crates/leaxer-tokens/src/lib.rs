@@ -7,6 +7,7 @@
 
 mod palette;
 mod metrics;
+pub mod canvas;
 
 pub use metrics::*;
 pub use palette::*;
