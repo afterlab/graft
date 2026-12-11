@@ -430,3 +430,92 @@ an appended note. The coordinator's call came with the package task.
 - No comparison against ComfyUI renders (H1/H2). There are still no owner-approved reference renders and no permission
   to generate them, and the resident ComfyUI service must not be touched. This stays open for H1/H2 once references
   exist.
+
+## N3 — sampling library and nodes (2026-12-12)
+
+**Built** (`python/plugins/leaxer-core/src/leaxer_core/sampling/`, on lane/workers merged at 4365563):
+
+- `model_sampling.py`: discrete eps / v / v-ztsnr (`DiscreteSchedule`, moved unchanged from `tools/parity/schedule.py`,
+  which is deleted) and flow (`FlowSchedule`, 1000 shifted sigmas at t = (i+1)/1000) with sigma table, index <-> sigma,
+  `c_in`, model time, `to_x0` / `from_x0`, `noised`, start scaling; the FLUX time shift moved here from `flux/sampling.py`
+  (which imports it); `SamplingSpec` reads a model descriptor's `sampling` block (arch defaults when missing).
+- `schedulers.py`: normal, karras, exponential, sgm_uniform, simple, beta; denoise slicing.
+- `space.py` + `samplers.py`: euler, euler_ancestral (rectified-flow re-noising on flow), dpmpp_2m, dpmpp_2m_sde,
+  dpmpp_sde, dpmpp_3m_sde, ddim (= euler), uni_pc (bh2, order 3) in the general alpha/sigma data-prediction form, exact
+  for both spaces; `NoiseSource` (ancestral generator seed + 1, Brownian tree seed). `run_sampler` kept for the N1 gate.
+- `guidance.py` (entries batched by shape, averaged by strength / mask / area; CFG on x0; CFG rescale in the native
+  prediction space), `models.py` (SDXL UNet and FLUX transformer adapters), `run.py` (one run: sigmas, advanced
+  slicing, `ctx.noise` incl. `batch_index`, inpaint blending, previews via `ctx.step_callback`, `ctx.models.use`).
+- `nodes.py`: Sampler, SamplerAdvanced, SetFlowShift; manifest regenerated (`python -m leaxer check` ok, two
+  pre-existing warnings for the not yet registered opaque types).
+- `preview_matrices.json` (plugin root): SDXL 4x3 and FLUX 16x3 + bias, fitted by `tools/fit_preview.py`.
+- Tools: `node_harness` (in-process host: the worker's PluginSet, Executor, ValueStore, ModelManager and TaskContext),
+  `gate_models` (SDXL / FLUX inputs through the N1 / N2 loaders, dev-only model loaders), `fit_preview`,
+  `sampling_gate` + `sampling_gate_flux` + `gate_runner`. leaxer-worker is a dev dependency of the core pack.
+- Contract: `node-catalog.md` 4.3 (the descriptor's `sampling` block) and 4.4 (schedulers, samplers, noise, CFG,
+  entries, inpaint, advanced, preview matrices) now state the implemented rules.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N3/`; every image below was looked at):
+
+- `sampling_gate.log`: the whole gate run (804 s, peak 13.8 GiB). Key results:
+  - Node path = gate paths bit for bit on the same modules: SDXL eps and v-ztsnr euler/normal, dpmpp_2m/karras,
+    dpmpp_2m_sde/karras give the N1 hashes (87ce0b9b…, d8e0e7ae…, 073e6542…; 4f3778c6…, 83b6aff2…, 93d69d99…, the
+    same values as in `N1/sdxl_gate.log`); FLUX schnell euler/simple 4 steps = 08b12602ebe021d5 and dev euler/simple
+    20 steps = bf28ba040d3f2142, the hashes in N2's gate logs.
+  - Noise: `ctx.noise` batch hash identical on the CPU and after the move to CUDA (add80bd4…), item 2 drawn alone
+    equals the batch slice (09d7debf…), FLUX latent noise identical on both devices.
+  - Cache-off re-runs (fresh node calls) identical for euler, dpmpp_2m, uni_pc and dpmpp_2m_sde (SDXL, both models) and
+    euler, uni_pc, dpmpp_2m (schnell); runs with previews on give the same latents as without.
+  - SamplerAdvanced 0->14 (leftover) + 14->28 (no noise) equals one Sampler bit for bit with euler on both SDXL models,
+    and 0->2 + 2->4 on schnell; dpmpp_2m differs (RMS 0.10 / 0.17) because the multistep history restarts at the cut.
+  - Inpaint: latent change in the unmasked half is exactly 0 on both SDXL models.
+  - Flow `simple` equals the reference grid linspace(1, 0) shifted (max diff 0 at 4 steps schnell and 20 steps dev).
+- `grid-eps.png`, `grid-vpred-ztsnr.png`, `grid-flux-schnell.png` (8 samplers x 6 schedulers each, seed fixed;
+  512 px PNG per cell next to them), `grid-flux-schnell-euler.png` (the required euler / euler_ancestral x simple, beta,
+  normal at 384 px). All clean except the cells listed under findings.
+- `previews-*.png`: preview frames (from the worker's Preview messages, shipped matrices) next to the VAE decode:
+  SDXL eps and v-ztsnr dpmpp_2m/karras (28 frames), schnell euler/simple and euler_ancestral/beta (4 frames).
+- `chained-eps.png`, `chained-vpred-ztsnr.png`: first half with leftover noise, chained result, one run.
+- `features-eps.png`, `features-vpred-ztsnr.png`: CFG rescale 0 / 0.5 / 0.7 (visible on v-ztsnr), second prompt,
+  both prompts as two averaged entries, base, img2img denoise 0.5, inpaint of the right half.
+- `flux-dev-shift.png`: dev without SetFlowShift, SetFlowShift dynamic 0.5/1.15 (same latent as the default), fixed
+  mu 0.5 and 2.0 (descriptor key kept).
+- `fit_preview.log`, `preview-fit-sdxl.png`, `preview-fit-flux1.png`: RMSE (0..1) fitted / held out: SDXL 0.065 /
+  0.052, FLUX 0.047 / 0.036; sheets show decode vs preview per render (SDXL previews are less saturated, FLUX close).
+- `worker-load.txt`: `run_node` starts the real worker (CPU), which loads leaxer.core with the three nodes and
+  fails the empty Sampler call cleanly with `invalid_input`.
+- `gaussian-convergence.txt` (+ the scratch script `gaussian-convergence.py`, not committed): every sampler on an
+  analytic Gaussian denoiser in the eps, v-ztsnr and flow spaces; all converge to the data std (0.5) at 400 steps.
+
+**Findings**
+
+- dpmpp_3m_sde with `normal` breaks on both SDXL models and on schnell, dpmpp_2m_sde with `normal` on schnell is
+  noisy: `normal` ends with sigma_min then 0 (eps at 28 steps 0.284, 0.191, 0.029, 0; schnell at 4 steps 0.334, 0.001, 0), a log-SNR step many times
+  the previous ones, and the 2nd / 3rd-order extrapolation amplifies the history. The Gaussian check reproduces it at
+  20 steps and converges at 400, so the formulas are consistent (they follow k-diffusion); inference: tools using the
+  same normal schedule and 3M SDE formulas show the same.
+- On the v-ztsnr checkpoint, uni_pc and dpmpp_3m_sde with `karras` and `exponential` (schedules that spend many steps
+  at sigma in the thousands) render wrong colours or collapse; dpmpp_2m and the first-order samplers are fine there.
+  Not checked against another tool (no ComfyUI comparison, H2).
+- The first SDXL preview frame (x0 at sigma_max) is nearly white; later frames track the render.
+
+**Deviations**
+
+- The node evidence runs through the worker's executor in-process (`tools/node_harness`), not over the protocol with
+  `run_node`: there are no loader or text-encoder nodes yet (N4, N6), so model handles and conditioning are placed
+  in the worker's value store the way earlier nodes' outputs would be. `worker-load.txt` shows the protocol path loads
+  the plugin. N4's hires-fix chain is the first `run_node` chain.
+- The gate registers dev-only model loaders (`leaxer_core.gate.sdxl_unet`, `leaxer_core.gate.flux_transformer`); N4 and
+  N6 register the real ones. The descriptor's `sampling` block and "module = the network" are the contract they must
+  follow (node-catalog 4.3).
+- Inpaint blends at every model call (input and x0) plus once at the end rather than only "after each step"; the
+  contract text was updated to say so. `area` weights a rectangle over the whole latent (the model sees the whole
+  latent, no crop).
+- Not exercised on a real model: plain v-prediction without ztsnr (no such local file), masked / area entries,
+  `batch_index` noise and batches > 1.
+
+**Inbox**: the K3 (VAE encoder rule) and W4 (model manager) entries stay with N4 / N6. K4's manifest fields for the
+sampling nodes are in place (`resources.models: [model]`, `chain: true` on Sampler and SamplerAdvanced, no lazy ports);
+`compile_demo --plugins` was not run (lane/core is not merged into lane/nodes in N3). Notes appended under those entries.
+
+**Open items**: the findings above for H2; compile_demo against the generated manifest once lane/core is merged.
