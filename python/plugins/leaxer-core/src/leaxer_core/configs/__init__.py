@@ -53,3 +53,25 @@ def clip_tokenizer():
     if tok("a photo", add_special_tokens=False)["input_ids"] != [320, 1125]:
         raise RuntimeError("vendored CLIP tokenizer does not reproduce the reference ids for 'a photo'")
     return tok
+
+
+# T5 v1.1 token ids: padding and end of sequence.
+T5_PAD = 0
+T5_EOS = 1
+
+
+@cache
+def t5_tokenizer():
+    """The T5 v1.1 SentencePiece tokenizer (`tokenizers` JSON form); appends `</s>` when encoding."""
+    from transformers import T5TokenizerFast
+
+    folder = config_dir("t5-xxl", "tokenizer")
+    if not (folder / "tokenizer.json").is_file():
+        raise FileNotFoundError(
+            "T5 tokenizer file tokenizer.json is missing from configs/t5-xxl/tokenizer/ "
+            "(the unmodified google/t5-v1_1-xxl tokenizer; see configs/SOURCE.md)"
+        )
+    tok = T5TokenizerFast.from_pretrained(str(folder), local_files_only=True)
+    if tok("Hello world")["input_ids"] != [8774, 296, T5_EOS]:
+        raise RuntimeError("vendored T5 tokenizer does not reproduce the reference ids for 'Hello world'")
+    return tok
