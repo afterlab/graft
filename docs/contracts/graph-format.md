@@ -62,6 +62,13 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
 - **Ids.** `NodeId` = `[a-z][a-z0-9_]{1,31}`, unique per scope. Generated ids are `n_` + 6 base32
   characters; agents may choose readable ids (`n_samp`). Reserved: `$in` (a subgraph's inputs).
   Prefixes: reroutes `r_`, frames `f_`, subgraphs `sg_`.
+  Generated ids use 6 random characters of the lower-case RFC 4648 base32 alphabet (`a–z`, `2–7`),
+  redrawn until unique (`GraphDoc::fresh_node_id`, `fresh_reroute_id`, `fresh_frame_id`,
+  `fresh_subgraph_id`); a caller may pass its own entropy for reproducible ids.
+- **Loading and saving.** `GraphDoc::load` refuses a different `format` tag and a newer `version`.
+  Saving leaves out defaulted fields (empty `meta`, `requires`, `subgraphs`, `interface`,
+  `layout` sections, `constraints`), so a load → save round trip adds nothing and a second save is
+  byte-identical.
 - **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`.
 - **Inputs** are `{ "value": <json> }` (constant) or `{ "from": "<node>:<port>" }` (link). An absent
   input takes the spec default. Every input may be either: there is no widget-versus-socket split.

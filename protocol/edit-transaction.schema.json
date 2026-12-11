@@ -952,12 +952,7 @@
         },
         "layout": {
           "$ref": "#/$defs/ScopeLayout",
-          "default": {
-            "frames": {},
-            "nodes": {},
-            "reroutes": {},
-            "routes": {}
-          }
+          "default": {}
         },
         "nodes": {
           "type": "object",
@@ -1008,8 +1003,7 @@
       "type": "object",
       "properties": {
         "description": {
-          "type": "string",
-          "default": ""
+          "type": "string"
         },
         "recipe": {
           "description": "Present when the graph is published as a recipe (app mode form, MCP recipe tool).",
@@ -1024,14 +1018,12 @@
         },
         "tags": {
           "type": "array",
-          "default": [],
           "items": {
             "type": "string"
           }
         },
         "title": {
-          "type": "string",
-          "default": ""
+          "type": "string"
         }
       },
       "additionalProperties": true
@@ -1072,8 +1064,7 @@
           }
         },
         "constraints": {
-          "$ref": "#/$defs/Constraints",
-          "default": {}
+          "$ref": "#/$defs/Constraints"
         },
         "default": true,
         "group": {
@@ -1136,8 +1127,7 @@
       "type": "object",
       "properties": {
         "constraints": {
-          "$ref": "#/$defs/Constraints",
-          "default": {}
+          "$ref": "#/$defs/Constraints"
         },
         "default": true,
         "group": {
@@ -1295,15 +1285,13 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Frame"
-          },
-          "default": {}
+          }
         },
         "nodes": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/NodeLayout"
-          },
-          "default": {}
+          }
         },
         "reroutes": {
           "type": "object",
@@ -1315,8 +1303,7 @@
             },
             "maxItems": 2,
             "minItems": 2
-          },
-          "default": {}
+          }
         },
         "routes": {
           "description": "A link (identified by its destination) passes through these reroutes in order.",
@@ -1326,8 +1313,7 @@
             "items": {
               "type": "string"
             }
-          },
-          "default": {}
+          }
         },
         "viewport": {
           "anyOf": [

@@ -9,6 +9,11 @@ pub const FORMAT_VERSION: u32 = 1;
 
 pub type NodeMap = imbl::OrdMap<NodeId, Node>;
 
+/// Defaulted fields are left out on save, so a load → save round trip adds nothing.
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct GraphDoc {
     /// Always `"leaxer.graph"`.
@@ -16,22 +21,22 @@ pub struct GraphDoc {
     pub version: u32,
     /// UUIDv7; stable across saves, new on "save as copy".
     pub id: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub meta: GraphMeta,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub requires: Requires,
     #[schemars(with = "BTreeMap<NodeId, Node>")]
     pub nodes: NodeMap,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub subgraphs: BTreeMap<SubgraphId, Subgraph>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub interface: Interface,
     /// Wildcard banks the graph references, so a recipe stays one file: `__name__` resolves here
     /// first, then in the configured wildcard folders. Part of cache keys through the expanded text.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub banks: BTreeMap<String, Bank>,
     /// Ignored by validation, compile and cache keys.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub layout: Layout,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
@@ -39,11 +44,11 @@ pub struct GraphDoc {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct GraphMeta {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub title: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
     /// Present when the graph is published as a recipe (app mode form, MCP recipe tool).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -82,7 +87,7 @@ pub struct RecipeMeta {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Requires {
     /// Plugin name → semver requirement.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub plugins: BTreeMap<String, String>,
 }
 
@@ -135,6 +140,16 @@ pub enum Scope {
     Subgraph(SubgraphId),
 }
 
+impl Scope {
+    pub fn is_root(&self) -> bool {
+        *self == Self::Root
+    }
+    /// The key of this scope in `layout`: `"root"` or the subgraph id.
+    pub fn layout_key(&self) -> String {
+        self.to_string()
+    }
+}
+
 impl fmt::Display for Scope {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -172,7 +187,7 @@ pub struct InterfacePort {
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<WidgetHint>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default")]
     pub constraints: Constraints,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
@@ -218,14 +233,14 @@ pub struct Layout(pub BTreeMap<String, ScopeLayout>);
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ScopeLayout {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub nodes: BTreeMap<NodeId, NodeLayout>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub reroutes: BTreeMap<RerouteId, [f32; 2]>,
     /// A link (identified by its destination) passes through these reroutes in order.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub routes: BTreeMap<String, Vec<RerouteId>>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub frames: BTreeMap<FrameId, Frame>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewport: Option<Viewport>,
@@ -259,21 +274,170 @@ pub struct Viewport {
     pub zoom: f32,
 }
 
-impl GraphDoc {
-    pub fn new(title: impl Into<String>) -> Self {
-        let _ = title.into();
-        todo!("core lane: new document with a UUIDv7 id")
+/// Why a text is not a graph document this build can open.
+#[derive(Debug, thiserror::Error)]
+pub enum DocError {
+    #[error("not a valid graph document: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("not a Leaxer graph (format {0:?}, expected \"leaxer.graph\")")]
+    Format(String),
+    #[error("graph format version {0} is newer than this build supports ({FORMAT_VERSION})")]
+    Version(u32),
+}
+
+/// Lower-case RFC 4648 base32 alphabet used for generated ids.
+const BASE32: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+
+/// Characters after the prefix of a generated id (`n_` + 6 = 30 random bits).
+pub const GENERATED_ID_CHARS: usize = 6;
+
+/// 32 random bits from the random tail of a UUIDv7 (the OS RNG behind `uuid`).
+pub fn random_u32() -> u32 {
+    let b = uuid::Uuid::now_v7().into_bytes();
+    u32::from_le_bytes([b[12], b[13], b[14], b[15]])
+}
+
+/// `prefix` + 6 base32 characters drawn from `entropy`, retried until `taken` says the id is
+/// free. Pass a deterministic `entropy` for reproducible ids (demos, fixtures).
+pub fn fresh_id(prefix: &str, mut entropy: impl FnMut() -> u32, taken: impl Fn(&str) -> bool) -> String {
+    loop {
+        let bits = entropy();
+        let mut id = String::with_capacity(prefix.len() + GENERATED_ID_CHARS);
+        id.push_str(prefix);
+        id.extend((0..GENERATED_ID_CHARS).map(|i| BASE32[(bits >> (5 * i) & 31) as usize] as char));
+        if !taken(&id) {
+            return id;
+        }
     }
+}
+
+impl GraphDoc {
+    /// An empty document with a fresh UUIDv7 id.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            format: FORMAT_TAG.to_owned(),
+            version: FORMAT_VERSION,
+            id: uuid::Uuid::now_v7().to_string(),
+            meta: GraphMeta { title: title.into(), ..GraphMeta::default() },
+            requires: Requires::default(),
+            nodes: NodeMap::new(),
+            subgraphs: BTreeMap::new(),
+            interface: Interface::default(),
+            banks: BTreeMap::new(),
+            layout: Layout::default(),
+            extra: BTreeMap::new(),
+        }
+    }
+    /// Parses without checking the format tag (`cargo xtask check-graph`, fragments).
     pub fn from_json(text: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(text)
     }
+    /// Parses and checks the format tag and version: the entry point for opening documents.
+    pub fn load(text: &str) -> Result<Self, DocError> {
+        let doc = Self::from_json(text)?;
+        if doc.format != FORMAT_TAG {
+            return Err(DocError::Format(doc.format));
+        }
+        if doc.version > FORMAT_VERSION {
+            return Err(DocError::Version(doc.version));
+        }
+        Ok(doc)
+    }
     pub fn to_json_pretty(&self) -> String {
         serde_json::to_string_pretty(self).expect("graph documents always serialise")
+    }
+    /// The same document under a new id ("save as copy").
+    pub fn with_new_id(mut self) -> Self {
+        self.id = uuid::Uuid::now_v7().to_string();
+        self
+    }
+
+    // ---- scopes ----
+
+    /// `root`, then every subgraph in id order.
+    pub fn scopes(&self) -> impl Iterator<Item = Scope> + '_ {
+        std::iter::once(Scope::Root).chain(self.subgraphs.keys().cloned().map(Scope::Subgraph))
+    }
+    pub fn has_scope(&self, scope: &Scope) -> bool {
+        match scope {
+            Scope::Root => true,
+            Scope::Subgraph(id) => self.subgraphs.contains_key(id),
+        }
     }
     pub fn scope_nodes(&self, scope: &Scope) -> Option<&NodeMap> {
         match scope {
             Scope::Root => Some(&self.nodes),
             Scope::Subgraph(id) => self.subgraphs.get(id).map(|s| &s.nodes),
         }
+    }
+    pub fn scope_nodes_mut(&mut self, scope: &Scope) -> Option<&mut NodeMap> {
+        match scope {
+            Scope::Root => Some(&mut self.nodes),
+            Scope::Subgraph(id) => self.subgraphs.get_mut(id).map(|s| &mut s.nodes),
+        }
+    }
+    pub fn node(&self, scope: &Scope, id: &NodeId) -> Option<&Node> {
+        self.scope_nodes(scope)?.get(id)
+    }
+    pub fn node_mut(&mut self, scope: &Scope, id: &NodeId) -> Option<&mut Node> {
+        self.scope_nodes_mut(scope)?.get_mut(id)
+    }
+    /// The layout of a scope, if it has one.
+    pub fn scope_layout(&self, scope: &Scope) -> Option<&ScopeLayout> {
+        self.layout.0.get(&scope.layout_key())
+    }
+    /// The layout of a scope, created empty when missing.
+    pub fn scope_layout_mut(&mut self, scope: &Scope) -> &mut ScopeLayout {
+        self.layout.0.entry(scope.layout_key()).or_default()
+    }
+    /// Every link of a scope as `(destination, source)`, in destination order.
+    pub fn links<'a>(&'a self, scope: &Scope) -> impl Iterator<Item = (InPortRef, &'a OutPortRef)> + 'a {
+        self.scope_nodes(scope).into_iter().flat_map(|nodes| {
+            nodes.iter().flat_map(|(id, n)| {
+                n.inputs.iter().filter_map(move |(port, input)| match input {
+                    Input::Link { from } => Some((InPortRef { node: id.clone(), port: port.clone() }, from)),
+                    Input::Const { .. } => None,
+                })
+            })
+        })
+    }
+    /// The inputs fed by a node's outputs within its scope.
+    pub fn consumers(&self, scope: &Scope, node: &NodeId) -> Vec<(InPortRef, PortName)> {
+        self.links(scope).filter(|(_, from)| &from.node == node).map(|(to, from)| (to, from.port.clone())).collect()
+    }
+    /// Local subgraph calls (`@sub/<id>`) of a scope: `(calling node, subgraph)`.
+    pub fn subgraph_calls<'a>(&'a self, scope: &Scope) -> impl Iterator<Item = (&'a NodeId, &'a SubgraphId)> + 'a {
+        self.scope_nodes(scope).into_iter().flat_map(|nodes| {
+            nodes.iter().filter_map(|(id, n)| match &n.ty {
+                NodeTypeRef::Subgraph(sg) => Some((id, sg)),
+                NodeTypeRef::Plugin { .. } => None,
+            })
+        })
+    }
+
+    // ---- id generation ----
+
+    /// A fresh `n_xxxxxx` id, unique within the scope (and never the reserved `$in`).
+    pub fn fresh_node_id(&self, scope: &Scope) -> NodeId {
+        self.fresh_node_id_with(scope, random_u32)
+    }
+    /// [`Self::fresh_node_id`] with caller-supplied entropy (reproducible ids).
+    pub fn fresh_node_id_with(&self, scope: &Scope, entropy: impl FnMut() -> u32) -> NodeId {
+        let nodes = self.scope_nodes(scope);
+        NodeId::new(fresh_id("n_", entropy, |id| nodes.is_some_and(|n| n.contains_key(&NodeId::new(id)))))
+    }
+    /// A fresh `r_xxxxxx` reroute id, unique within the scope's layout.
+    pub fn fresh_reroute_id(&self, scope: &Scope) -> RerouteId {
+        let layout = self.scope_layout(scope);
+        RerouteId::new(fresh_id("r_", random_u32, |id| layout.is_some_and(|l| l.reroutes.contains_key(&RerouteId::new(id)))))
+    }
+    /// A fresh `f_xxxxxx` frame id, unique within the scope's layout.
+    pub fn fresh_frame_id(&self, scope: &Scope) -> FrameId {
+        let layout = self.scope_layout(scope);
+        FrameId::new(fresh_id("f_", random_u32, |id| layout.is_some_and(|l| l.frames.contains_key(&FrameId::new(id)))))
+    }
+    /// A fresh `sg_xxxxxx` subgraph id, unique in the document.
+    pub fn fresh_subgraph_id(&self) -> SubgraphId {
+        SubgraphId::new(fresh_id("sg_", random_u32, |id| self.subgraphs.contains_key(&SubgraphId::new(id))))
     }
 }
