@@ -24,3 +24,4 @@ tracing.workspace = true
 [dev-dependencies]
 rmp-serde.workspace = true
 leaxer-registry.workspace = true
+leaxer-std.workspace = true

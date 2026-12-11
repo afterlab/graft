@@ -4082,6 +4082,7 @@ dependencies = [
  "blake3",
  "leaxer-graph",
  "leaxer-registry",
+ "leaxer-std",
  "leaxer-types",
  "rand 0.9.5",
  "rmp-serde",
@@ -4218,11 +4219,15 @@ dependencies = [
 name = "leaxer-std"
 version = "0.1.0"
 dependencies = [
+ "leaxer-compile",
+ "leaxer-graph",
+ "leaxer-registry",
  "leaxer-types",
- "rand 0.9.5",
  "rand_chacha 0.9.0",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
 ]
 

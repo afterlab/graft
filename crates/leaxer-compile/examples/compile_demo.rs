@@ -13,10 +13,11 @@ mod support;
 
 use leaxer_compile::*;
 use leaxer_graph::{GraphDoc, Input, Scope, Session};
+use leaxer_std::{BankSource, StdFolder};
 use leaxer_types::*;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
-use support::{contract_example, graph, DemoFolder, Models, Specs};
+use std::{collections::{BTreeMap, BTreeSet}, path::PathBuf};
+use support::{contract_example, graph, Models, Specs};
 
 struct Env {
     specs: Specs,
@@ -46,7 +47,7 @@ impl Env {
             run_index,
             models: &Models,
             files: &self.files,
-            folder: &DemoFolder,
+            folder: &StdFolder::new(BankSource::new(vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/fixtures/banks")]).with_document(&doc.banks)),
             impl_hashes: &self.hashes,
             environments: &self.envs,
         };

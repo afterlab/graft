@@ -1,9 +1,9 @@
 //! Sources for the compile demo: the real node registry (generated plugin manifests under
 //! `python/plugins`, or the plugin folder given with `--plugins <dir>`) layered over fixture manifests
-//! for the nodes not declared yet, a fixture model registry (placeholder names, no files) and a small
-//! folder for the primitives the demos use.
+//! for the nodes not declared yet (the primitives and flow nodes are the real `leaxer-std` manifests) and
+//! a fixture model registry (placeholder names, no files).
 
-use leaxer_compile::{Folder, ModelResolver, PlanNode, ResolvedModel};
+use leaxer_compile::{ModelResolver, ResolvedModel};
 use leaxer_graph::{GraphDoc, SpecSource};
 use leaxer_registry::NodeRegistry;
 use leaxer_types::*;
@@ -40,7 +40,7 @@ impl Specs {
     /// `plugins`: the plugin folder to read generated manifests from (default: this checkout's).
     pub fn load(plugins: Option<PathBuf>) -> Self {
         // `leaxer.demo` holds demo-only nodes (a side effect, a `cache: none` node, a viewer).
-        let builtin = vec![manifest("leaxer-std.fixture.json"), manifest("leaxer-flow.fixture.json"), manifest("leaxer-demo.fixture.json")];
+        let builtin = vec![leaxer_std::std_manifest(), leaxer_std::flow_manifest(), manifest("leaxer-demo.fixture.json")];
         let roots = vec![plugins.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"))];
         let registry = NodeRegistry::load(builtin, &roots).expect("plugin roots are readable");
         let mut fixture = Vec::new();
@@ -134,56 +134,5 @@ impl ModelResolver for Models {
 impl leaxer_graph::ModelTypes for Models {
     fn arch_of(&self, model: &ModelRef) -> Option<ArchId> {
         self.resolve(model).and_then(|m| m.arch)
-    }
-}
-
-/// Folds the primitives the demos use; `leaxer-std` (K5) provides the real folder.
-pub struct DemoFolder;
-
-fn text(v: Option<&ConstValue>) -> Option<String> {
-    match v? {
-        ConstValue::String(s) => Some(s.clone()),
-        _ => None,
-    }
-}
-
-/// Variadic instances `name.N` in index order.
-fn variadic<'a>(inputs: &'a BTreeMap<PortName, ConstValue>, name: &str) -> Vec<&'a ConstValue> {
-    let mut items: Vec<(u32, &ConstValue)> = inputs.iter().filter(|(p, _)| p.base() == name).filter_map(|(p, v)| Some((p.variadic_index()?, v))).collect();
-    items.sort_by_key(|(i, _)| *i);
-    items.into_iter().map(|(_, v)| v).collect()
-}
-
-impl Folder for DemoFolder {
-    fn fold(&self, node: &PlanNode, inputs: &BTreeMap<PortName, ConstValue>) -> Result<Option<BTreeMap<PortName, ConstValue>>, String> {
-        Ok(self.fold_known(node, inputs))
-    }
-
-    fn want(&self, node: &PlanNode, eager: &BTreeMap<PortName, ConstValue>) -> Option<Vec<PortName>> {
-        match (node.spec.id.as_str(), eager.get(&PortName::new("index"))) {
-            ("Switch", Some(ConstValue::Int(i))) => Some(vec![PortName::new(format!("values.{i}"))]),
-            _ => None,
-        }
-    }
-}
-
-impl DemoFolder {
-    fn fold_known(&self, node: &PlanNode, inputs: &BTreeMap<PortName, ConstValue>) -> Option<BTreeMap<PortName, ConstValue>> {
-        let get = |p: &str| inputs.get(&PortName::new(p));
-        let (port, value) = match node.spec.id.as_str() {
-            "Int" | "Float" | "String" | "Bool" => ("value", get("value")?.clone()),
-            "Seed" => ("seed", get("seed")?.clone()),
-            "StringConcat" => {
-                let parts: Option<Vec<String>> = variadic(inputs, "parts").into_iter().map(|v| text(Some(v))).collect();
-                ("text", ConstValue::String(parts?.join(&text(get("separator")).unwrap_or_default())))
-            }
-            "MakeList" => ("list", ConstValue::List(variadic(inputs, "items").into_iter().cloned().collect())),
-            "Switch" => {
-                let ConstValue::Int(i) = get("index")? else { return None };
-                ("value", get(&format!("values.{i}"))?.clone())
-            }
-            _ => return None,
-        };
-        Some(BTreeMap::from([(PortName::new(port), value)]))
     }
 }
