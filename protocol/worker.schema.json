@@ -27,13 +27,8 @@
       "type": "object",
       "properties": {
         "data": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0
-          }
+          "type": "string",
+          "format": "binary"
         },
         "last": {
           "type": "boolean"
@@ -852,6 +847,16 @@
         "ram": {
           "$ref": "#/$defs/MemInfo"
         },
+        "reply_to": {
+          "description": "Set when this frame answers a `model_cmd` or `query` (its `req`); `None` for the frames that\nfollow a task or a residency change.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        },
         "vram": {
           "anyOf": [
             {
@@ -903,13 +908,8 @@
           "minimum": 0
         },
         "rgb": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "format": "uint8",
-            "maximum": 255,
-            "minimum": 0
-          }
+          "type": "string",
+          "format": "binary"
         },
         "step": {
           "type": "integer",
@@ -1055,7 +1055,7 @@
       ]
     },
     "ShmRef": {
-      "description": "A tensor bundle in a shared-memory segment. The creator keeps the segment alive until the\nreader answers `TransferDone`.",
+      "description": "A tensor bundle in a shared-memory segment. The creator keeps the segment alive until the\nreader answers `TransferDone`. `len` is the bundle length; the segment may be larger (pooled).",
       "type": "object",
       "properties": {
         "len": {
@@ -1588,12 +1588,16 @@
           ]
         },
         {
+          "description": "A tensor bundle sent as `chunk` frames of this stream (the stream id is the `req` of the export\nor import). The concatenated chunks are the bundle bytes laid out as described by `tensors`.",
           "type": "object",
           "properties": {
             "bytes": {
               "type": "integer",
               "format": "uint64",
               "minimum": 0
+            },
+            "meta": {
+              "default": null
             },
             "repr": {
               "type": "string",
@@ -1603,6 +1607,13 @@
               "type": "integer",
               "format": "uint64",
               "minimum": 0
+            },
+            "tensors": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TensorView"
+              }
             }
           },
           "required": [
@@ -1612,10 +1623,14 @@
           ]
         },
         {
+          "description": "A file in a shared folder. With `tensors` it is a tensor bundle (the bundle bytes, laid out as\ndescribed); without, a plain file value.",
           "type": "object",
           "properties": {
             "delete_after": {
               "type": "boolean"
+            },
+            "meta": {
+              "default": null
             },
             "path": {
               "type": "string"
@@ -1623,6 +1638,13 @@
             "repr": {
               "type": "string",
               "const": "file"
+            },
+            "tensors": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/TensorView"
+              }
             }
           },
           "required": [
@@ -1636,13 +1658,8 @@
           "type": "object",
           "properties": {
             "data": {
-              "type": "array",
-              "items": {
-                "type": "integer",
-                "format": "uint8",
-                "maximum": 255,
-                "minimum": 0
-              }
+              "type": "string",
+              "format": "binary"
             },
             "repr": {
               "type": "string",
