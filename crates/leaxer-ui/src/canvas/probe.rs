@@ -4,12 +4,26 @@
 
 use gpui_kit::*;
 
-use super::controls::WidgetSet;
+use super::controls::{Key, WidgetCache, WidgetSet};
 use super::fixture::SHOWCASE_ID;
 use super::geometry;
 use super::model::{CanvasGraph, Side, WidgetKind};
 use super::wires;
 use super::viewport::{Lod, Viewport};
+
+/// A row as `node.input` for the probe log.
+fn row_name(graph: &CanvasGraph, key: Key) -> String {
+    let node = &graph.nodes[key.0 as usize];
+    format!("{}.{}", node.id, node.inputs[key.1 as usize].port.name)
+}
+
+/// Prints a focus change between card fields: the newly focused row (or none) and, for the row
+/// that had focus, whether its widget entity is still alive in the cache.
+pub fn focus(graph: &CanvasGraph, now: Option<Key>, before: Option<Key>, cache: &WidgetCache) {
+    let name = |k: Option<Key>| k.map_or_else(|| "none".to_string(), |k| row_name(graph, k));
+    let before = before.map_or_else(String::new, |k| format!(" before={} before_alive={}", row_name(graph, k), cache.contains(k)));
+    println!("probe focus={}{before} entities={} evicted={}", name(now), cache.len(), cache.evicted());
+}
 
 pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: WidgetSet) {
     let r = |v: Pixels| f32::from(v).round() as i32;

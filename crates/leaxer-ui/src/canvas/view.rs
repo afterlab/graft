@@ -80,6 +80,8 @@ pub struct CanvasView {
     pending_fit: bool,
     pan_origin: Option<(Instant, Point<f32>)>,
     probed: Option<(Bounds<Pixels>, Viewport)>,
+    /// The focused card field last printed by `--probe` (outer None: nothing printed yet).
+    probed_focus: Option<Option<Key>>,
 }
 
 impl CanvasView {
@@ -128,6 +130,7 @@ impl CanvasView {
             pending_fit,
             pan_origin: None,
             probed: None,
+            probed_focus: None,
         }
     }
 
@@ -362,6 +365,13 @@ impl Render for CanvasView {
             probe::print(&self.shared.graph.borrow(), &self.viewport, b, self.options.widgets);
         }
         let cards = bounds.map(|b| self.build_cards(b, window, cx)).unwrap_or_default();
+        if self.options.probe {
+            let now = self.widgets.focused_key(window, cx);
+            if self.probed_focus.is_none_or(|before| before != now) {
+                probe::focus(&self.shared.graph.borrow(), now, self.probed_focus.flatten(), &self.widgets);
+                self.probed_focus = Some(now);
+            }
+        }
         let empty = self.is_empty();
         let element = CanvasElement {
             view: cx.entity(),

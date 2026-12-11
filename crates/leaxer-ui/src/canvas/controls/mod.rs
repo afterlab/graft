@@ -176,6 +176,16 @@ impl WidgetCache {
         self.entries.get(&key).map(|e| &e.state)
     }
 
+    /// Whether a row still has its widget entity.
+    pub fn contains(&self, key: Key) -> bool {
+        self.entries.contains_key(&key)
+    }
+
+    /// The row whose widget entity holds focus, if any.
+    pub fn focused_key(&self, window: &Window, cx: &App) -> Option<Key> {
+        self.entries.iter().find(|(_, e)| focused(&e.state, window, cx)).map(|(k, _)| *k)
+    }
+
     /// Copy every widget's value into the model; returns the rows that changed.
     pub fn sync(&self, graph: &mut CanvasGraph, cx: &App) -> Vec<Key> {
         let mut changed = Vec::new();
