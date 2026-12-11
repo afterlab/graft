@@ -1,0 +1,381 @@
+//! `CanvasView`: the graph panel's view. Owns the viewport, the widget cache and pointer state,
+//! builds the full-detail cards for what is on screen and hands everything to `CanvasElement`.
+
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use leaxer_tokens::{self as tk, Size, zoom};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::time::Instant;
+
+use super::card::{self, CardCtx};
+use super::controls::{Key, RowActions, WidgetCache, WidgetSet, WidgetState};
+use super::element::{CanvasElement, Shared};
+use super::geometry;
+use super::index::GridIndex;
+use super::model::{CanvasGraph, Side, Socket, Value, WidgetKind};
+use super::overlay::FrameStats;
+use super::rem_zoom::RemZoom;
+use super::viewport::{Lod, Viewport};
+use super::wires;
+use super::{fixture, probe};
+use crate::actions::{self, ctx};
+
+/// Canvas start-up options (the dev launcher's flags).
+#[derive(Clone, Debug)]
+pub struct CanvasOptions {
+    /// Load the synthetic 1,200-node fixture.
+    pub fixture: bool,
+    pub zoom: Option<f32>,
+    /// Centre the view on this node id.
+    pub center: Option<String>,
+    pub widgets: WidgetSet,
+    pub overlay: bool,
+    /// Pan continuously (overlay readings while the view moves).
+    pub auto_pan: bool,
+    /// Print the overlay readings to stdout once a second.
+    pub frame_log: bool,
+    /// Print screen positions of the showcase node's controls and every value change.
+    pub probe: bool,
+}
+
+impl Default for CanvasOptions {
+    fn default() -> Self {
+        Self {
+            fixture: false,
+            zoom: None,
+            center: None,
+            widgets: WidgetSet::Rem,
+            overlay: false,
+            auto_pan: false,
+            frame_log: false,
+            probe: false,
+        }
+    }
+}
+
+enum Drag {
+    None,
+    Pan { last: Point<Pixels> },
+    Slider { key: Key },
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Hover {
+    node: Option<u32>,
+    socket: Option<Socket>,
+    wire: Option<u32>,
+}
+
+pub struct CanvasView {
+    shared: Shared,
+    viewport: Viewport,
+    options: CanvasOptions,
+    widgets: WidgetCache,
+    actions: RowActions,
+    drag: Drag,
+    hover: Hover,
+    focus: FocusHandle,
+    pending_fit: bool,
+    pan_origin: Option<(Instant, Point<f32>)>,
+    probed: Option<(Bounds<Pixels>, Viewport)>,
+}
+
+impl CanvasView {
+    pub fn new(options: CanvasOptions, cx: &mut Context<Self>) -> Self {
+        let graph = if options.fixture { fixture::build() } else { CanvasGraph::default() };
+        let nodes = GridIndex::build(graph.nodes.iter().map(geometry::node_bounds));
+        let wire_bounds: Vec<Bounds<f32>> = graph.wires.iter().map(|w| wires::bounds(&wires::points(&graph, w))).collect();
+        let wire_index = GridIndex::build(wire_bounds.iter().copied());
+        let mut viewport = Viewport { zoom: options.zoom.unwrap_or(1.0).clamp(zoom::MIN, zoom::MAX), ..Viewport::default() };
+        let centred = options.center.as_deref().and_then(|id| graph.find(id));
+        if let Some(ix) = centred {
+            viewport.center = geometry::node_bounds(&graph.nodes[ix as usize]).center();
+        }
+        let pending_fit = centred.is_none() && options.zoom.is_none() && !graph.is_empty();
+        let mut stats = FrameStats::default();
+        stats.widgets = options.widgets.name();
+        let weak = cx.entity().downgrade();
+        let weak_down = weak.clone();
+        let actions = RowActions {
+            set: Rc::new(move |key, value, window, cx| {
+                weak.update(cx, |v, cx| v.set_value(key, value, window, cx)).ok();
+            }),
+            slider_down: Rc::new(move |key, at, window, cx| {
+                weak_down.update(cx, |v, cx| v.begin_slider(key, at, window, cx)).ok();
+            }),
+            tracks: Rc::new(RefCell::new(HashMap::new())),
+        };
+        let shared = Shared {
+            graph: Rc::new(RefCell::new(graph)),
+            nodes: Rc::new(nodes),
+            wires: Rc::new(wire_index),
+            wire_bounds: Rc::new(wire_bounds),
+            stats: Rc::new(RefCell::new(stats)),
+            bounds: Rc::new(Cell::new(None)),
+            drawn_wires: Rc::new(RefCell::new(Vec::new())),
+        };
+        Self {
+            shared,
+            viewport,
+            options,
+            widgets: WidgetCache::default(),
+            actions,
+            drag: Drag::None,
+            hover: Hover::default(),
+            focus: cx.focus_handle(),
+            pending_fit,
+            pan_origin: None,
+            probed: None,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.shared.graph.borrow().is_empty()
+    }
+
+    fn content_bounds(&self) -> Option<Bounds<f32>> {
+        let graph = self.shared.graph.borrow();
+        graph.nodes.iter().map(geometry::node_bounds).reduce(|a, b| a.union(&b))
+    }
+
+    // ----- values -----
+
+    /// Set a row's value from a control, mirror it into the row's widget entity and log it.
+    fn set_value(&mut self, key: Key, value: Value, window: &mut Window, cx: &mut Context<Self>) {
+        let kind = {
+            let mut graph = self.shared.graph.borrow_mut();
+            let row = &mut graph.nodes[key.0 as usize].inputs[key.1 as usize];
+            row.value = value.clone();
+            row.widget.clone()
+        };
+        match (self.widgets.get(key).cloned(), kind.as_ref()) {
+            (Some(WidgetState::Input(s)), Some(kind)) => {
+                let text = value.display(Some(kind));
+                s.update(cx, |s, cx| s.set_value(text, window, cx));
+            }
+            (Some(WidgetState::Slider(s)), _) => s.update(cx, |s, cx| s.set_value(value.as_f64() as f32, window, cx)),
+            _ => {}
+        }
+        self.log_value(key);
+        cx.notify();
+    }
+
+    fn log_value(&self, key: Key) {
+        if self.options.probe {
+            let graph = self.shared.graph.borrow();
+            let node = &graph.nodes[key.0 as usize];
+            let row = &node.inputs[key.1 as usize];
+            println!("value {}.{} = {}", node.id, row.port.name, row.value.display(row.widget.as_ref()));
+        }
+    }
+
+    fn begin_slider(&mut self, key: Key, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        self.drag = Drag::Slider { key };
+        self.slide(key, at, window, cx);
+    }
+
+    /// Map a pointer x on a slider's track to its value (snapped to the step).
+    fn slide(&mut self, key: Key, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(track) = self.actions.tracks.borrow().get(&key).copied() else { return };
+        let kind = self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].widget.clone();
+        let Some(WidgetKind::Slider { min, max, step }) = kind else { return };
+        let half = tk::size(Size::SliderHandle) * self.viewport.zoom / 2.0;
+        let travel = (f32::from(track.size.width) - 2.0 * half).max(1.0);
+        let frac = (f32::from(at.x - track.origin.x) - half) / travel;
+        let v = min + f64::from(frac.clamp(0.0, 1.0)) * (max - min);
+        let v = ((v / step).round() * step).clamp(min, max);
+        if self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].value != Value::Float(v) {
+            self.set_value(key, Value::Float(v), window, cx);
+        }
+    }
+
+    // ----- pointer -----
+
+    pub(super) fn on_scroll(&mut self, e: &ScrollEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        match e.delta {
+            ScrollDelta::Lines(d) => self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(d.y), canvas),
+            ScrollDelta::Pixels(d) if e.modifiers.secondary(cx) => {
+                let lines = f32::from(d.y) / f32::from(window.line_height());
+                self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(lines), canvas);
+            }
+            ScrollDelta::Pixels(d) => self.viewport.pan_by(d),
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    pub(super) fn on_down(&mut self, e: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        // Middle drag pans anywhere; a left drag on empty canvas pans until A3's marquee owns it.
+        if matches!(e.button, MouseButton::Middle | MouseButton::Left) {
+            self.drag = Drag::Pan { last: e.position };
+        }
+    }
+
+    pub(super) fn on_move(&mut self, e: &MouseMoveEvent, canvas: Bounds<Pixels>, over: bool, window: &mut Window, cx: &mut Context<Self>) {
+        match self.drag {
+            Drag::Pan { last } => {
+                self.viewport.pan_by(e.position - last);
+                self.drag = Drag::Pan { last: e.position };
+                cx.notify();
+            }
+            Drag::Slider { key } => self.slide(key, e.position, window, cx),
+            Drag::None => {
+                let hover = if over { self.hit(e.position, canvas) } else { Hover::default() };
+                if hover != self.hover {
+                    self.hover = hover;
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    pub(super) fn on_up(&mut self, _: &MouseUpEvent, cx: &mut Context<Self>) {
+        if !matches!(self.drag, Drag::None) {
+            self.drag = Drag::None;
+            cx.notify();
+        }
+    }
+
+    /// What the pointer is over: the topmost node, a socket within its hit radius, else a wire.
+    fn hit(&self, at: Point<Pixels>, canvas: Bounds<Pixels>) -> Hover {
+        let graph = self.shared.graph.borrow();
+        let p = self.viewport.to_graph(at, canvas);
+        let reach = tk::size(Size::SnapRadius);
+        let near = Bounds::new(point(p.x - reach, p.y - reach), size(2.0 * reach, 2.0 * reach));
+        let candidates = self.shared.nodes.query(near);
+        let node = candidates.iter().rev().copied().find(|i| geometry::node_bounds(&graph.nodes[*i as usize]).contains(&p));
+        let socket_r = tk::size(Size::NodeSocketHit) / 2.0;
+        let socket = (Lod::for_zoom(self.viewport.zoom) != Lod::Silhouette)
+            .then(|| {
+                candidates.iter().find_map(|&i| {
+                    let n = &graph.nodes[i as usize];
+                    let outs = (0..n.outputs.len()).map(|k| (Side::Output, k));
+                    let ins = (0..n.inputs.len()).map(|k| (Side::Input, k));
+                    outs.chain(ins).find_map(|(side, k)| {
+                        let a = geometry::socket_anchor(n, side, k);
+                        ((a.x - p.x).hypot(a.y - p.y) <= socket_r).then_some(Socket { node: i, side, index: k as u16 })
+                    })
+                })
+            })
+            .flatten();
+        let wire = if node.is_some() || socket.is_some() {
+            None
+        } else {
+            let limit = tk::size(Size::NodeLinkHit) / 2.0 / self.viewport.zoom;
+            self.shared
+                .drawn_wires
+                .borrow()
+                .iter()
+                .map(|&i| (i, wires::distance(&wires::points(&graph, &graph.wires[i as usize]), p)))
+                .filter(|(_, d)| *d <= limit)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(i, _)| i)
+        };
+        Hover { node, socket, wire }
+    }
+
+    // ----- keyboard -----
+
+    fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+        if let Some(b) = self.shared.bounds.get() {
+            self.viewport.zoom_about(b.center(), factor, b);
+            cx.notify();
+        }
+    }
+
+    fn fit(&mut self, cx: &mut Context<Self>) {
+        if let (Some(content), Some(b)) = (self.content_bounds(), self.shared.bounds.get()) {
+            self.viewport = Viewport::fit(content, b);
+            cx.notify();
+        }
+    }
+
+    // ----- frame -----
+
+    /// Advance the automatic pan: a circle around the starting centre at a constant screen speed.
+    fn advance_auto_pan(&mut self) {
+        let (start, origin) = *self.pan_origin.get_or_insert((Instant::now(), self.viewport.center));
+        let radius = tk::size(Size::NodeCardWidth) * 8.0;
+        let angle = start.elapsed().as_secs_f32() * tk::canvas::AUTO_PAN_SPEED / (radius * self.viewport.zoom);
+        self.viewport.center = point(origin.x + radius * (angle.cos() - 1.0), origin.y + radius * angle.sin());
+    }
+
+    fn build_cards(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Vec<(u32, RemZoom)> {
+        if Lod::for_zoom(self.viewport.zoom) != Lod::Full {
+            return Vec::new();
+        }
+        let vis = self.viewport.visible(bounds);
+        let graph = self.shared.graph.clone();
+        let graph = graph.borrow();
+        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node };
+        self.widgets.begin_frame();
+        let visible = self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis));
+        let cards = visible.map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
+        self.widgets.evict(window, cx);
+        cards
+    }
+}
+
+impl Render for CanvasView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let changed = self.widgets.sync(&mut self.shared.graph.borrow_mut(), cx);
+        for key in changed {
+            self.log_value(key);
+        }
+        let bounds = self.shared.bounds.get();
+        if let Some(b) = bounds.filter(|_| self.pending_fit) {
+            self.pending_fit = false;
+            if let Some(content) = self.content_bounds() {
+                self.viewport = Viewport::fit(content, b);
+            }
+        }
+        if self.options.auto_pan {
+            self.advance_auto_pan();
+        }
+        if let Some(b) = bounds.filter(|b| self.options.probe && self.probed != Some((*b, self.viewport))) {
+            self.probed = Some((b, self.viewport));
+            probe::print(&self.shared.graph.borrow(), &self.viewport, b, self.options.widgets);
+        }
+        let cards = bounds.map(|b| self.build_cards(b, window, cx)).unwrap_or_default();
+        let empty = self.is_empty();
+        let element = CanvasElement {
+            view: cx.entity(),
+            shared: self.shared.clone(),
+            viewport: self.viewport,
+            cards,
+            hovered_wire: self.hover.wire,
+            hovered_socket: self.hover.socket,
+            overlay: self.options.overlay,
+            animate: self.options.auto_pan,
+            frame_log: self.options.frame_log,
+        };
+        div()
+            .id("canvas-view")
+            .key_context(ctx::CANVAS)
+            .track_focus(&self.focus)
+            .size_full()
+            .relative()
+            .on_action(cx.listener(|this, _: &actions::ZoomIn, _, cx| this.zoom_by(zoom::WHEEL_STEP * zoom::WHEEL_STEP, cx)))
+            .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_by(1.0 / (zoom::WHEEL_STEP * zoom::WHEEL_STEP), cx)))
+            .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| {
+                let z = this.viewport.zoom;
+                this.zoom_by(1.0 / z, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::FitView, _, cx| this.fit(cx)))
+            .on_action(cx.listener(|this, _: &actions::ToggleFrameOverlay, _, cx| {
+                this.options.overlay = !this.options.overlay;
+                cx.notify();
+            }))
+            .when(!empty, |d| d.child(element))
+            .when(empty, |d| d.child(super::empty_state()))
+    }
+}
+
+impl Focusable for CanvasView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}

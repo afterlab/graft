@@ -1,0 +1,222 @@
+//! Node-row controls at the full level of detail, in two interchangeable sets:
+//!
+//! - `Kit`: gpui-kit's own Slider, NumberInput, Switch, Select and Input, as they come.
+//! - `Rem`: Leaxer-owned rem-only slider, number, toggle, select trigger and seed controls (the A2
+//!   fallback for gpui-kit controls whose px paddings and heights do not follow the canvas zoom);
+//!   text entry stays gpui-kit's `Input`, restyled in rems.
+//!
+//! Widget entities (input, slider and select states) live in [`WidgetCache`], keyed by node and
+//! input, created only for nodes drawn at the full level of detail and evicted least recently used.
+
+pub mod kit;
+pub mod rem;
+
+use gpui_kit::component::input::InputState;
+use gpui_kit::component::select::SelectState;
+use gpui_kit::component::slider::{SliderState, SliderValue};
+use gpui_kit::component::IndexPath;
+use gpui_kit::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use super::model::{CanvasGraph, Value, WidgetKind};
+
+/// Which control set node rows use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WidgetSet {
+    Kit,
+    Rem,
+}
+
+impl WidgetSet {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "kit" => Some(WidgetSet::Kit),
+            "rem" => Some(WidgetSet::Rem),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            WidgetSet::Kit => "gpui-kit",
+            WidgetSet::Rem => "rem",
+        }
+    }
+}
+
+/// (node index, input index).
+pub type Key = (u32, u16);
+
+#[derive(Clone)]
+pub enum WidgetState {
+    Input(Entity<InputState>),
+    Slider(Entity<SliderState>),
+    Select(Entity<SelectState<Vec<SharedString>>>),
+}
+
+/// Callbacks a control uses to change its value; the canvas view supplies them.
+#[derive(Clone)]
+pub struct RowActions {
+    pub set: Rc<dyn Fn(Key, Value, &mut Window, &mut App)>,
+    pub slider_down: Rc<dyn Fn(Key, Point<Pixels>, &mut Window, &mut App)>,
+    /// Slider track bounds from the last prepaint, for drags handled by the canvas.
+    pub tracks: Rc<RefCell<HashMap<Key, Bounds<Pixels>>>>,
+}
+
+/// Everything one row's control needs.
+pub struct RowCtx<'a> {
+    pub key: Key,
+    pub kind: &'a WidgetKind,
+    pub value: &'a Value,
+    pub state: Option<WidgetState>,
+    pub actions: &'a RowActions,
+}
+
+fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
+    match kind {
+        WidgetKind::Text | WidgetKind::Number { .. } | WidgetKind::Seed => true,
+        WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
+        WidgetKind::Toggle => false,
+    }
+}
+
+fn input_text(value: &Value, kind: &WidgetKind) -> SharedString {
+    value.display(Some(kind))
+}
+
+fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window, cx: &mut App) -> Option<WidgetState> {
+    if !needs_state(set, kind) {
+        return None;
+    }
+    Some(match kind {
+        WidgetKind::Slider { min, max, step } => {
+            let v = value.as_f64() as f32;
+            WidgetState::Slider(cx.new(|_| SliderState::new().min(*min as f32).max(*max as f32).step(*step as f32).default_value(v)))
+        }
+        WidgetKind::Select { options } => {
+            let items: Vec<SharedString> = options.to_vec();
+            let selected = match value {
+                Value::Choice(i) => Some(IndexPath::new(*i)),
+                _ => None,
+            };
+            WidgetState::Select(cx.new(|cx| SelectState::new(items, selected, window, cx)))
+        }
+        _ => {
+            let text = input_text(value, kind);
+            WidgetState::Input(cx.new(|cx| InputState::new(window, cx).default_value(text)))
+        }
+    })
+}
+
+/// The value a widget entity currently holds, read back into the canvas model.
+fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Value {
+    match (state, kind) {
+        (WidgetState::Slider(s), _) => match s.read(cx).value() {
+            SliderValue::Single(v) => Value::Float(f64::from(v)),
+            SliderValue::Range(_, v) => Value::Float(f64::from(v)),
+        },
+        (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
+        (WidgetState::Input(s), WidgetKind::Text) => Value::Text(s.read(cx).value()),
+        (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
+            s.read(cx).value().trim().parse::<f64>().map_or(current.clone(), |v| Value::Float(v.clamp(*min, *max)))
+        }
+        (WidgetState::Input(s), _) => s.read(cx).value().trim().parse::<i64>().map_or(current.clone(), Value::Int),
+    }
+}
+
+struct Entry {
+    kind_set: WidgetSet,
+    state: WidgetState,
+    used: u64,
+}
+
+#[derive(Default)]
+pub struct WidgetCache {
+    entries: HashMap<Key, Entry>,
+    frame: u64,
+}
+
+impl WidgetCache {
+    pub fn begin_frame(&mut self) {
+        self.frame += 1;
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// The widget entity for a row, created on first use.
+    pub fn ensure(&mut self, key: Key, set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window, cx: &mut App) -> Option<WidgetState> {
+        if let Some(e) = self.entries.get_mut(&key).filter(|e| e.kind_set == set) {
+            e.used = self.frame;
+            return Some(e.state.clone());
+        }
+        let state = create(set, kind, value, window, cx)?;
+        self.entries.insert(key, Entry { kind_set: set, state: state.clone(), used: self.frame });
+        Some(state)
+    }
+
+    pub fn get(&self, key: Key) -> Option<&WidgetState> {
+        self.entries.get(&key).map(|e| &e.state)
+    }
+
+    /// Copy every widget's value into the model; returns the rows that changed.
+    pub fn sync(&self, graph: &mut CanvasGraph, cx: &App) -> Vec<Key> {
+        let mut changed = Vec::new();
+        for (key, e) in &self.entries {
+            let row = &mut graph.nodes[key.0 as usize].inputs[key.1 as usize];
+            let Some(kind) = row.widget.as_ref() else { continue };
+            let v = read(&e.state, kind, &row.value, cx);
+            if v != row.value {
+                row.value = v;
+                changed.push(*key);
+            }
+        }
+        changed
+    }
+
+    /// Drop the least recently used entities beyond the cache size, never one that holds focus.
+    pub fn evict(&mut self, window: &Window, cx: &App) {
+        let max = leaxer_tokens::canvas::WIDGET_CACHE_MAX;
+        if self.entries.len() <= max {
+            return;
+        }
+        let mut old: Vec<(u64, Key)> = self
+            .entries
+            .iter()
+            .filter(|(_, e)| e.used < self.frame && !focused(&e.state, window, cx))
+            .map(|(k, e)| (e.used, *k))
+            .collect();
+        old.sort_unstable();
+        for (_, key) in old.into_iter().take(self.entries.len() - max) {
+            self.entries.remove(&key);
+        }
+    }
+}
+
+pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
+    match state {
+        WidgetState::Input(s) => s.read(cx).focus_handle(cx).is_focused(window),
+        _ => false,
+    }
+}
+
+/// Build the control for one row in the chosen set.
+pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
+    match set {
+        WidgetSet::Kit => kit::control(row, window, cx),
+        WidgetSet::Rem => rem::control(row, window, cx),
+    }
+}
+
+/// Step a number by `dir` steps within its bounds.
+pub fn stepped(kind: &WidgetKind, value: &Value, dir: f64) -> Value {
+    match kind {
+        WidgetKind::Number { min, max, step, integer: true } => Value::Int((value.as_f64() + dir * step).clamp(*min, *max) as i64),
+        WidgetKind::Number { min, max, step, .. } => Value::Float((value.as_f64() + dir * step).clamp(*min, *max)),
+        WidgetKind::Seed => Value::Int(value.as_f64() as i64 + dir as i64),
+        _ => value.clone(),
+    }
+}

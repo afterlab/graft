@@ -62,6 +62,7 @@ actions!(
         ZoomOut,
         ZoomReset,
         FitView,
+        ToggleFrameOverlay,
     ]
 );
 
@@ -117,6 +118,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary--", Some(ctx::CANVAS), "Zoom out", ZoomOut),
     shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100 %", ZoomReset),
     shortcut!("f", Some(ctx::CANVAS), "Fit view", FitView),
+    shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
 ];
 
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).

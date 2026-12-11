@@ -1,0 +1,197 @@
+//! Painted parts of the canvas: grid, frames, node cards below the full level of detail, sockets
+//! and reroute dots. Everything is placed from token geometry through the viewport.
+
+use gpui_kit::*;
+use leaxer_tokens::{self as tk, ColorRole, Radius, Size, SocketShape, Space, TypeRole};
+
+use super::geometry::{self as geo, row_height, title_band};
+use super::model::{CanvasGraph, CanvasNode, Frame, Reroute, Side, Socket, WidgetKind};
+use super::viewport::Viewport;
+use crate::theme;
+
+fn scaled(v: f32, zoom: f32) -> Pixels {
+    px(v * zoom)
+}
+
+/// One painted line of text in a type role at the canvas zoom (skipped when too small to read).
+/// `right` aligns the text's end to `origin.x`. Returns whether anything was painted.
+pub fn text(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole, size_px: f32, origin: Point<Pixels>, ink: Hsla, right: bool) -> bool {
+    if size_px < tk::canvas::MIN_TEXT_PX || s.is_empty() {
+        return false;
+    }
+    let f = tk::font(role);
+    let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
+    let run = TextRun { len: s.len(), font, color: ink, background_color: None, underline: None, strikethrough: None };
+    let line = window.text_system().shape_line(s.clone(), px(size_px), &[run], None);
+    let line_height = px(size_px * f.line_height / f.size);
+    let x = if right { origin.x - line.width } else { origin.x };
+    line.paint(point(x, origin.y - line_height / 2.0), line_height, TextAlign::Left, None, window, cx).is_ok()
+}
+
+fn rounded(bounds: Bounds<Pixels>, radius: Pixels, bg: Hsla, border: Option<Hsla>) -> PaintQuad {
+    let (width, color) = match border {
+        Some(c) => (px(tk::size(Size::Hairline)), c),
+        None => (Pixels::ZERO, transparent_black()),
+    };
+    quad(bounds, Corners::all(radius), bg, Edges::all(width), color, BorderStyle::Solid)
+}
+
+pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport) {
+    window.paint_quad(fill(canvas, theme::color(ColorRole::Canvas)));
+    let cell = tk::size(Size::NodeGrid);
+    let major = cell * tk::canvas::GRID_MAJOR_EVERY as f32;
+    let min_gap = tk::canvas::GRID_MINOR_MIN_SPACING;
+    let mut step = if cell * vp.zoom >= min_gap { cell } else { major };
+    while step * vp.zoom < min_gap {
+        step *= 2.0;
+    }
+    let vis = vp.visible(canvas);
+    let line = px(tk::size(Size::Hairline));
+    let (minor_ink, major_ink) = (theme::hsla(tk::canvas::grid_minor()), theme::hsla(tk::canvas::grid_major()));
+    let is_major = |v: f32| (v / major).round() * major == v;
+    let mut x = (vis.origin.x / step).floor() * step;
+    while x <= vis.origin.x + vis.size.width {
+        let sx = vp.to_screen(point(x, 0.0), canvas).x;
+        let ink = if is_major(x) { major_ink } else { minor_ink };
+        window.paint_quad(fill(Bounds::new(point(sx, canvas.origin.y), size(line, canvas.size.height)), ink));
+        x += step;
+    }
+    let mut y = (vis.origin.y / step).floor() * step;
+    while y <= vis.origin.y + vis.size.height {
+        let sy = vp.to_screen(point(0.0, y), canvas).y;
+        let ink = if is_major(y) { major_ink } else { minor_ink };
+        window.paint_quad(fill(Bounds::new(point(canvas.origin.x, sy), size(canvas.size.width, line)), ink));
+        y += step;
+    }
+}
+
+pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let r = vp.rect_to_screen(f.bounds, canvas);
+    let label = tk::color(ColorRole::Label(f.label));
+    let radius = scaled(tk::radius(Radius::Medium), vp.zoom);
+    window.paint_quad(rounded(
+        r,
+        radius,
+        theme::hsla(label.with_alpha(tk::canvas::FRAME_FILL_OPACITY)),
+        Some(theme::hsla(label.with_alpha(tk::canvas::FRAME_BORDER_OPACITY))),
+    ));
+    let size_px = (tk::font(TypeRole::UiSmallStrong).size * vp.zoom).max(tk::canvas::FRAME_TITLE_MIN_PX);
+    let pad = scaled(tk::space(Space::S), vp.zoom);
+    let at = point(r.origin.x + pad, r.origin.y + scaled(title_band() / 2.0, vp.zoom));
+    text(window, cx, &f.title, TypeRole::UiSmallStrong, size_px, at, theme::hsla(label), false);
+}
+
+/// The card body and title band (every painted level of detail starts with this).
+fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: bool) {
+    let radius = scaled(tk::radius(Radius::Medium), zoom);
+    let border = border.then(|| theme::color(ColorRole::Border));
+    window.paint_quad(rounded(r, radius, theme::color(tk::canvas::NODE_BODY_ROLE), border));
+    let band = Bounds::new(r.origin, size(r.size.width, scaled(title_band(), zoom).min(r.size.height)));
+    let corners = Corners { top_left: radius, top_right: radius, bottom_left: Pixels::ZERO, bottom_right: Pixels::ZERO };
+    window.paint_quad(quad(band, corners, theme::color(tk::canvas::NODE_TITLE_ROLE), Edges::default(), transparent_black(), BorderStyle::Solid));
+}
+
+pub fn silhouette(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
+    card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, false);
+}
+
+/// A node at the compact level of detail: title, labels and values painted, no widget entities.
+pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let node = &graph.nodes[ix as usize];
+    let z = vp.zoom;
+    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
+    card(window, r, z, true);
+    let s = |p: Point<f32>| vp.to_screen(p, canvas);
+    let inset = geo::row_inset();
+    let size_of = |role: TypeRole| tk::font(role).size * z;
+    window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
+        let title_at = s(point(node.pos.x + tk::space(Space::S), node.pos.y + title_band() / 2.0));
+        text(window, cx, &node.title, TypeRole::Ui, size_of(TypeRole::Ui), title_at, theme::color(ColorRole::Foreground), false);
+        let (muted, value_ink) = (theme::color(ColorRole::Muted), theme::color(ColorRole::Foreground));
+        for (i, port) in node.outputs.iter().enumerate() {
+            let y = geo::row_top(node, i) + row_height() / 2.0;
+            let at = s(point(node.pos.x + node.width - inset, y));
+            text(window, cx, &port.name, TypeRole::UiSmall, size_of(TypeRole::UiSmall), at, muted, true);
+        }
+        let (left, right) = geo::widget_span(node);
+        for (i, row) in node.inputs.iter().enumerate() {
+            let y = geo::row_top(node, geo::input_row(node, i)) + row_height() / 2.0;
+            text(window, cx, &row.port.name, TypeRole::UiSmall, size_of(TypeRole::UiSmall), s(point(node.pos.x + inset, y)), muted, false);
+            let Some(kind) = row.widget.as_ref().filter(|_| graph.input_link(ix, i as u16).is_none()) else { continue };
+            let h = tk::size(Size::NodeControl);
+            let field = Bounds::from_corners(s(point(left, y - h / 2.0)), s(point(right, y + h / 2.0)));
+            let radius = scaled(tk::radius(Radius::Small), z);
+            let value = row.value.display(Some(kind));
+            let pad = tk::space(Space::Xs);
+            match kind {
+                WidgetKind::Slider { min, max, .. } => {
+                    let (t0, t1) = geo::slider_track_span(node);
+                    let th = tk::size(Size::SliderTrack);
+                    let track = Bounds::from_corners(s(point(t0, y - th / 2.0)), s(point(t1, y + th / 2.0)));
+                    let full = scaled(tk::radius(Radius::Full), z);
+                    window.paint_quad(rounded(track, full, theme::color(ColorRole::Field), None));
+                    let frac = ((row.value.as_f64() - min) / (max - min)).clamp(0.0, 1.0) as f32;
+                    let filled = Bounds::new(track.origin, size(track.size.width * frac, track.size.height));
+                    window.paint_quad(rounded(filled, full, theme::color(ColorRole::Accent), None));
+                    text(window, cx, &value, TypeRole::Value, size_of(TypeRole::Value), s(point(right, y)), value_ink, true);
+                }
+                WidgetKind::Toggle => {
+                    let (tw, tt) = (tk::size(Size::ToggleTrackWidth), tk::size(Size::ToggleTrackHeight));
+                    let on = row.value == super::model::Value::Bool(true);
+                    let track = Bounds::from_corners(s(point(right - tw, y - tt / 2.0)), s(point(right, y + tt / 2.0)));
+                    let ink = if on { ColorRole::Accent } else { ColorRole::Field };
+                    window.paint_quad(rounded(track, scaled(tk::radius(Radius::Full), z), theme::color(ink), None));
+                }
+                _ => {
+                    window.paint_quad(rounded(field, radius, theme::color(ColorRole::Field), None));
+                    text(window, cx, &value, TypeRole::Value, size_of(TypeRole::Value), s(point(left + pad, y)), value_ink, false);
+                }
+            }
+        }
+    });
+}
+
+/// The sockets of one node: shape and colour from the socket palette, dimmed when optional and
+/// unconnected, enlarged when hovered.
+pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>) {
+    let node = &graph.nodes[ix as usize];
+    let outputs = node.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, p, graph.output_used(ix, i as u16)));
+    let inputs = node.inputs.iter().enumerate().map(|(i, r)| (Side::Input, i, &r.port, graph.input_link(ix, i as u16).is_some()));
+    for (side, i, port, connected) in outputs.chain(inputs) {
+        let here = Socket { node: ix, side, index: i as u16 };
+        let token = if hovered == Some(here) { Size::NodeSocketDotHover } else { Size::NodeSocketDot };
+        let mut ink = tk::socket(port.role);
+        if port.optional && !connected {
+            ink = ink.with_alpha(tk::UNCONNECTED_OPTIONAL_OPACITY);
+        }
+        dot(window, vp.to_screen(geo::socket_anchor(node, side, i), canvas), tk::size(token) * vp.zoom, port.shape, theme::hsla(ink));
+    }
+}
+
+fn dot(window: &mut Window, c: Point<Pixels>, d: f32, shape: SocketShape, ink: Hsla) {
+    let r = Bounds::new(point(c.x - px(d / 2.0), c.y - px(d / 2.0)), size(px(d), px(d)));
+    let round = px(d / 2.0);
+    match shape {
+        SocketShape::Circle => window.paint_quad(rounded(r, round, ink, None)),
+        SocketShape::Square => window.paint_quad(rounded(r, px(d / 6.0), ink, None)),
+        SocketShape::Ring => {
+            window.paint_quad(quad(r, Corners::all(round), transparent_black(), Edges::all(px(d / 5.0)), ink, BorderStyle::Solid));
+            let inner = d * 0.36;
+            let ir = Bounds::new(point(c.x - px(inner / 2.0), c.y - px(inner / 2.0)), size(px(inner), px(inner)));
+            window.paint_quad(rounded(ir, px(inner / 2.0), ink, None));
+        }
+        SocketShape::NotchedCircle => {
+            window.paint_quad(rounded(r, round, ink, None));
+            let (nw, nh) = (d * 0.28, d * 0.42);
+            let notch = Bounds::new(point(c.x - px(nw / 2.0), r.origin.y), size(px(nw), px(nh)));
+            window.paint_quad(fill(notch, theme::color(tk::canvas::NODE_BODY_ROLE)));
+        }
+    }
+}
+
+pub fn reroute(window: &mut Window, r: &Reroute, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let d = tk::size(Size::NodeRerouteDot) * vp.zoom;
+    let c = vp.to_screen(r.pos, canvas);
+    let b = Bounds::new(point(c.x - px(d / 2.0), c.y - px(d / 2.0)), size(px(d), px(d)));
+    window.paint_quad(rounded(b, px(d / 2.0), theme::hsla(tk::socket(r.role)), Some(theme::color(ColorRole::Canvas))));
+}
