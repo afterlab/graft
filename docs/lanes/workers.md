@@ -111,3 +111,31 @@ Open items
 - W4: transfers behind `export`/`import` (host value ids already use a top-bit id space), `hello.transfer` beyond inline.
 - The approval prompt for downloads and the UI for disabled environments / `enable` belong to K7 and A7; the engine maps `WorkerLifecycle` to `worker_state` in K6.
 - Real antivirus delay is only simulated (`LEAXER_DIAG_IMPORT_DELAY_S`); H6 covers a real first start on Windows.
+
+## W3 follow-up: outdated environments, disabled state
+
+Built
+- `EnvState::Outdated`: `EnvManager::plan` regenerates each built environment's project for the wheel set recorded in `leaxer-env.json` and compares hashes; a changed plugin lock, dependency list or source gives `Outdated` with an empty `lock_hash` (the old one is never reported), unchanged inputs `Ready` with the recorded lock hash. `WorkerPool::ensure` now runs `EnvManager::ensure` before every new worker (a hash comparison when nothing changed), so the documented flow plan → `env_of` → `WorkerPool::ensure` rebuilds instead of starting a worker in the stale venv. A worker that is already running keeps its environment until `sync_env` (stops it, rebuilds).
+- `EnvState::Disabled` is now set: the third crash within 60 s calls `EnvManager::set_disabled(env, true)` from the connection's exit handling; a re-plan keeps the state; `ensure` (environment side) keeps it through a rebuild; `WorkerPool::enable` → `set_disabled(env, false)` re-checks the environment on disk (`Ready` or `Outdated`); `WorkerPool::ensure` also refuses when the environment manager says `Disabled`.
+- uv's offline hint "the network was disabled" is now classified as `DownloadRequired` (it came back as `Conflict` before).
+- Supervisor example: scenario `outdated` (scratch copy of the core pack whose lock moves idna 3.22 → 3.20, then back) and the environment state printed in `crash-loop`.
+- Contracts: `python-sdk.md` §6 (Ready/Outdated rule), `worker-protocol.md` supervisor behaviour (environment check, `EnvState::Disabled`).
+
+Evidence (`$LEAXER_EVIDENCE_DIR/W3/`; CPU only, `CUDA_VISIBLE_DEVICES` empty, no GUI)
+- `outdated.txt`: (1) unchanged inputs: worker starts with no uv phase, `Ready`, lock hash 8925b46c…, idna 3.22; (2) the scratch plugin's lock moves idna to 3.20: re-plan says `Outdated` with no lock hash, the next `WorkerPool::ensure` runs lock ("Updated idna v3.22 -> v3.20") and sync (- idna 3.22, + idna 3.20), the new worker sees lock hash 997bb1c1… and idna 3.20, a re-plan says `Ready` with the new hash; (3) original lock restored while the worker runs: re-plan `Outdated`, `sync_env` stops the worker and rebuilds back to lock hash 8925b46c… and idna 3.22; Echo succeeds after each step. Run with downloads approved (uv needed index metadata it did not have cached).
+- `outdated-offline.txt`: the same change without approval: `Outdated` is detected, the rebuild stops at `uv lock` with `DownloadRequired (lock)` and the old environment is not used.
+- `crash-loop.txt` (re-run): after the third crash `EnvManager state Some(Disabled)`, still `Disabled` after a re-plan, `Ready` after `enable`, then a new worker runs Echo.
+- `build-fe5c1b2.txt`: the intermediate commit fe5c1b2 (environments only, old pool skeleton) exported with `git archive` to a scratch folder and built on its own with `cargo build --workspace`: exit 0 (dead-code warnings for platform helpers the later pool commit uses).
+- `build-final.txt`: `cargo build --workspace` on this branch: exit 0.
+
+Deviations
+- `EnvState` gains `Outdated` (no other crate matches on it). `plan` compares against the recorded wheel set; a driver change that would select another wheel set is caught by `ensure` (async `nvidia-smi`), which now runs before every worker start.
+- Evidence again used `LEAXER_UV_CACHE_DIR` pointing at the machine's existing uv cache; the product default stays `<data>/uvc`.
+
+Inbox: no open requests addressed to the workers lane. Sent: core inbox, an information note for K6/K7 (`Outdated`, take `lock_hash` from `EnvManager::info` after `WorkerPool::ensure`, `sync_env` after a re-plan with a running worker, `EnvState::Disabled`).
+
+Open items (not closable in this lane or on this machine)
+- Windows code (Job Object, `Scripts\python.exe`, `CREATE_NO_WINDOW` + new process group) is still neither compiled nor run: no Windows target is installed and adding one would write outside the allowed folders. H6.
+- The antivirus-style slow first start is still only simulated (`LEAXER_DIAG_IMPORT_DELAY_S`); a real scan on Windows is H6.
+- `WorkerHandle::export` / `import` still handle inline and bytes values only; shared-memory, chunked and file transfer are W4 (the worker answers `unsupported`).
+- No approval prompt for downloads (`DownloadRequired` is the hook) and no UI to re-enable a disabled environment (`WorkerPool::enable`): K7 and A7.
