@@ -168,3 +168,78 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
   `capability.missing`, `chain.split`, `effect.unapproved`: compile/run-time checks in K4, K6, K7.
 - `SpecSource::versions` and `ModelTypes::status` in the real registry: K3. The edit_demo specs stay a
   fixture until the generated manifests declare those nodes.
+
+## K3 — registry (2026-12-12)
+
+**Built** (`leaxer-registry`; the skeleton's two files became `models/`, `nodes/`, `watch.rs`, `error.rs`)
+
+- `nodes/`: `NodeRegistry::load`/`load_with` (built-ins first, then every plugin folder under the roots: a root
+  that is itself a plugin or whose immediate subfolders are); per-plugin checks that disable a plugin with a
+  diagnostic instead of failing the load (manifest version, plugin name, SDK range when the caller supplies the
+  SDK version, `requires` missing or out of range, cascading to dependents); one version per plugin name (highest,
+  earliest on a tie); stale-manifest warning (the host recomputes the sha256 of the canonical JSON of `nodes`);
+  `resolve` (same major, highest minor ≥ requested), exact `SpecSource::spec`, `versions`, `arch` + `archs()` backed
+  by `ArchRegistry::from_manifests` (refusals become diagnostics, the K1 open item), `search` (free text scored by
+  id/title/category/port names/description, `category`, `accepts` via `connectable`, `produces` incl. arch-variable
+  and list outputs, newest version only, deprecated left out, `try_search` reports an unparsable type),
+  `subgraph_nodes` (file existence and path containment); `impl_hash` = blake3(version, source-tree hash, lock
+  hash) with the host's own tree hash (hidden entries, `__pycache__`, `*.pyc`, `uv.lock` excluded, symlinked folders
+  not followed, lock path confined to the plugin) and a built-in variant; `FolderWatcher` (debounced, shared).
+- `models/`: `header.rs` (bounded safetensors reader; GGUF v2/v3 reader that skips tokenizer arrays; both return
+  tensor name → dtype + shape, GGUF shapes reversed to framework order, dominant dtype by parameter count), `detect*.rs`
+  (the §6 table: SDXL checkpoint incl. the 2816-wide `label_emb` check and prediction markers, FLUX transformer dev /
+  schnell / fill / 128-wide variants, SD-family and FLUX VAEs with `decoder`/`encoder` capabilities, CLIP-L, T5-XXL
+  (safetensors and GGUF), LoRA flavours kohya/LoCon/LoHa/LoKr/XLabs/diffusers with architecture from key naming,
+  pickles and `.cube` by folder/extension, fingerprint for everything else), `hint.rs` (ComfyUI folder hints,
+  `ultralytics/bbox|segm` subtype), `walk.rs` (hidden entries skipped, symlink loops guarded), `index.rs` (atomic,
+  owner-only, rule version recorded), `hash.rs` + `registry.rs` (`scan`, `list`, `resolve`, `hash_now` limited to indexed
+  files, `hash_pending` on N threads smallest first with the index persisted per file, `start_hashing` job with cancel,
+  `watch` = debounce → rescan → background hashing → callback, `ModelTypes` impl for `leaxer-graph`).
+- Examples: `scan` (model roots from the dev config), `plugins` (real plugins + synthetic folders), `watch_demo`
+  (synthetic tiny safetensors in a scratch folder).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K3/`)
+
+- `scan-run1.txt` — cold run over both configured roots: 96 files scanned in ~0.3 s, all 96 hashed (about 150 GiB, 79 s,
+  4 threads), every file with kind/arch/prediction/dtype/adapter/capabilities/hash prefix/rule, unsupported reasons,
+  summary by kind, VAE encoder table, and the non-SDXL-in-checkpoint-folder list (the one DiT is listed unsupported with
+  its fingerprint; the v-prediction + ztsnr checkpoint reads `v_ztsnr`, the other `eps`; FLUX dev/schnell fp8 and dev GGUF
+  Q8_0/Q4_K_S, T5 GGUF Q8_0 detected; other-family LoRAs, VAEs and diffusion models unsupported). One SHA-256 was
+  cross-checked against `sha256sum`.
+- `scan-run2.txt` — second run: index loaded with 96 hashes, scan 2 ms, "96 reused, 0 computed, 0.00 s"; the listing is
+  identical to run 1; `hash_now` answers from the cache in microseconds and refuses a path outside the index.
+- `plugins.txt` — the two committed plugins (impl hashes, 8 architectures, the missing subgraph file reported as a
+  warning), searches by text, `accepts` and `produces`, a refused type filter; synthetic folders: cascade of disabled
+  plugins (missing, out of range, dependent), shadowed duplicate, stale manifest warning, version resolution table
+  (1.0/1.1/1.2/1.3/2.0/3.0/0.9 against installed 1.0, 1.2, 2.0), SDK-range disabling, impl hash unchanged on reload and
+  on a `__pycache__` file, changed by a source edit and by a lock change.
+- `watch_demo.txt` — watcher over a scratch flat root: arrivals trigger scan + background hashing; a full VAE, a truly
+  decoder-only VAE (`encoder` absent), a VAE with `encoder.*` but no `quant_conv.*` (`encoder` absent), a 16-channel
+  autoencoder (`encoder` present), a truncated download (listed unsupported, no failure), a replaced file (changed,
+  rehashed, capability follows), a deletion, and hidden/non-model files causing no update.
+
+**Deviations from the contracts** (contract text updated in the same commits)
+
+- `read_safetensors_header` returns a typed `Header` (name → dtype + shape) instead of the raw JSON map, and `detect` takes
+  `(FileFormat, Option<&Header>, &FolderHint)`; the old `header_keys` slice signature could not express shapes.
+- Inbox request from N1 (`quant_conv`): the SD-family `encoder` capability now needs both `encoder.*` and `quant_conv.*`.
+  The 16-channel FLUX autoencoder has no quant conv by design, so its `encoder` needs `encoder.*` only (types.md §6).
+  Both SD-family VAEs found here carry both key sets and read `encoder`; the decoder-only paths are shown on synthetic files.
+- Header wins over folder: a FLUX transformer placed in a `checkpoints` folder is kind `diffusion_model` (not offered as a
+  checkpoint, but usable by LoadDiffusionModel); an unrecognised file there stays kind `checkpoint` and unsupported.
+- New detection facts: text encoders carry `subtype` `clip_l`/`t5xxl`; an SDXL base needs `label_emb` with 2816 inputs (the
+  refiner and UNet-only files are listed unsupported).
+- plugin-manifest.md gained §6 (registry behaviour); the old §6 example is now §7.
+- New dependency `blake3` in `leaxer-registry` (already in the lockfile) and dev-dependency `toml` for the `scan` example.
+
+**Inbox**: handled the N1 request (done as above); the W3 note on the supervisor API needs no change in core files
+(K6/K7 consume `NodeRegistry::plugins()` roots and manifests for `EnvManager::plan`).
+
+**Open items for later packages**
+
+- K4: subgraph-implemented node types (`subgraph_nodes`) are listed and path-checked, but their typed ports come from
+  the document interface when the compiler inlines them; they do not appear in `resolve`/`search` yet. The
+  `FaceDetailer` document does not exist in the detect plugin yet (reported as a warning).
+- K7: the config layer should pass the SDK version to `NodeRegistry::load_with`, the plugin roots to `watch` via
+  `FolderWatcher` (reload on change), and the index path (user data folder) to `ModelRegistry::open`.
+- Windows: file mtimes, symlink handling and the owner-only index mode were written portably but not run there.
