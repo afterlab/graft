@@ -153,3 +153,25 @@ tokenizer request. That inbox still has no coordinator or owner decision.
   unmodified.
 - H2 was not run because no owner-approved reference PNGs were supplied. GGUF in `open_state_dict` is left to N2
   (see the deviation above).
+
+## N1 — tokenizer pass 4 (2026-12-12)
+
+**Built**: nothing new. The only gap was the commit of the CLIP BPE files, and that still needs a decision.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N1/`)
+
+- `tokenizer-guard-pass4.txt`: the SHA-256 values of the untracked `vocab.json` and `merges.txt` are unchanged.
+  A guarded commit of exactly those two files was blocked again (exit 1), and the files were unstaged. The
+  integration inbox still has no DONE or REJECTED mark and no coordinator or owner decision on the N1 requests.
+  `configs.clip_tokenizer()` raises `FileNotFoundError` on a clean `git archive HEAD` checkout. In the worktree,
+  which still has the files, it returns the reference ids `[320, 1125]` for "a photo".
+
+**Inbox**: the nodes inbox had no requests. In the integration inbox, a fourth follow-up was added under N1's
+tokenizer request.
+
+**Open items**
+
+- **Still blocking: `configs/clip-l/tokenizer/vocab.json` and `merges.txt` are not committed.** The guard was not
+  bypassed or edited, and the files were not altered or re-encoded. Once a route is recorded, they need one commit,
+  unmodified. These two files are the only untracked files on the branch.
+- H2 was not run because no owner-approved reference PNGs were supplied. GGUF in `open_state_dict` is left to N2.
