@@ -4,7 +4,7 @@
 
 use leaxer_compile::{compile, CompileOptions, InputDir, JsonSeedState, ModelResolver, ResolvedModel, Targets};
 use leaxer_engine::*;
-use leaxer_graph::{GraphDoc, SpecSource};
+use leaxer_graph::{GraphDoc, LoadReport, ModelTypes, Session, SpecSource};
 use leaxer_registry::{ModelRegistry, NodeRegistry};
 use leaxer_std::{BankSource, NodeError, RValue, RustCtx, RustNode, StdFolder};
 use leaxer_types::*;
@@ -56,6 +56,13 @@ fn demo_manifest() -> PluginManifest {
              "inputs": [{"name": "text", "ty": "String"}], "outputs": [{"name": "receipt", "ty": "String"}],
              "implementations": [{"worker": "rust", "entry": "demo.notify"}],
              "effect": {"kind": "notify", "requires_approval": false}, "resources": {"device": "cpu"}},
+            {"id": "MemorySettings", "version": "1.0", "title": "Memory settings (loader stand-in)", "category": "demo",
+             "description": "Stands in for a model loader's memory_mode input (no diagnostic worker node has one): passes its step count on.",
+             "inputs": [{"name": "memory_mode", "ty": "String", "default": "auto",
+                         "constraints": {"choices": ["auto", "gpu", "model_offload", "sequential_offload"]}, "widget": {"select": {}}},
+                        {"name": "steps", "ty": "Int", "default": 3}],
+             "outputs": [{"name": "steps", "ty": "Int"}],
+             "implementations": [{"worker": "rust", "entry": "demo.memory"}], "pure": false, "resources": {"device": "cpu"}},
             {"id": "ShowText", "version": "1.0", "title": "Show value", "category": "demo",
              "inputs": [{"name": "value", "ty": "T"}], "outputs": [],
              "implementations": [{"worker": "rust", "entry": "demo.show"}],
@@ -101,6 +108,12 @@ fn notify(ctx: &RustCtx<'_>, inputs: &BTreeMap<PortName, RValue>) -> Result<BTre
     Ok([(PortName::new("receipt"), RValue::string(format!("sent {}", text.chars().take(16).collect::<String>())))].into())
 }
 
+fn memory(ctx: &RustCtx<'_>, inputs: &BTreeMap<PortName, RValue>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
+    say(format!("RUST    {} memory_mode = {}", ctx.node_path, text_of(inputs.get(&PortName::new("memory_mode")))));
+    let steps = inputs.get(&PortName::new("steps")).cloned().unwrap_or(RValue::Const(ConstValue::Int(0)));
+    Ok([(PortName::new("steps"), steps)].into())
+}
+
 fn show(ctx: &RustCtx<'_>, inputs: &BTreeMap<PortName, RValue>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
     say(format!("SHOW    {} = {}", ctx.node_path, text_of(inputs.get(&PortName::new("value")))));
     Ok(BTreeMap::new())
@@ -109,7 +122,11 @@ fn show(ctx: &RustCtx<'_>, inputs: &BTreeMap<PortName, RValue>) -> Result<BTreeM
 static DEMO_NODES: LazyLock<Vec<(&'static str, DemoNode)>> = LazyLock::new(|| {
     let m = demo_manifest();
     let spec = |id: &str| m.nodes.iter().find(|n| n.id == id).expect("demo node").clone();
-    vec![("demo.notify", DemoNode { spec: spec("Notify"), run: notify }), ("demo.show", DemoNode { spec: spec("ShowText"), run: show })]
+    vec![
+        ("demo.notify", DemoNode { spec: spec("Notify"), run: notify }),
+        ("demo.memory", DemoNode { spec: spec("MemorySettings"), run: memory }),
+        ("demo.show", DemoNode { spec: spec("ShowText"), run: show }),
+    ]
 });
 
 fn demo_node(entry: &str) -> Option<&'static dyn RustNode> {
@@ -159,6 +176,12 @@ impl ModelResolver for NoModels {
     }
 }
 
+impl ModelTypes for NoModels {
+    fn arch_of(&self, _: &ModelRef) -> Option<ArchId> {
+        None
+    }
+}
+
 fn registry() -> NodeRegistry {
     let root = repo_root();
     let builtin = vec![leaxer_std::std_manifest(), leaxer_std::flow_manifest(), demo_manifest()];
@@ -166,6 +189,7 @@ fn registry() -> NodeRegistry {
     NodeRegistry::load(builtin, &roots).expect("plugin roots are readable")
 }
 
+#[derive(Clone)]
 pub struct Options {
     pub approve_downloads: bool,
     pub run_order: RunOrder,
@@ -241,6 +265,11 @@ impl Demo {
             approve_effects,
             input_dir: Some(input_dir),
         }
+    }
+
+    /// An editing session on a document over the demo's specs (applies fix transactions, shows port types).
+    pub fn session(&self, doc: &GraphDoc) -> (Session, LoadReport) {
+        Session::new(doc.clone(), self.specs.clone(), Arc::new(NoModels))
     }
 
     /// Runs a graph to its end and prints the result.

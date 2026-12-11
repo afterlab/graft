@@ -5,23 +5,25 @@
 //! same output; a fresh runtime then reads the disk cache bit-exact), `png` (the PNG's embedded
 //! graph and manifest, the sidecar), `cancel` (cancel mid-task), `kill` (kill -9 the worker mid-run:
 //! clean failure, the next run restarts it), `swap` (a map over prompts using two model sets: one swap,
-//! then FIFO order for comparison), `retry` (a Retry body with a side-effect node: the effect runs only
-//! for the accepted attempt, the ledger stops a repeat, an unapproved run skips it), `oom` (one
-//! automatic retry after out of memory, then a clean failure).
+//! then FIFO order, with the worker's own model loads counted), `swap-restart` (a prefetch that fits,
+//! after a worker restart), `retry` (a Retry body with a side-effect node: the effect runs only for the
+//! accepted attempt, the ledger stops a repeat, an unapproved run skips it), `oom` (one automatic retry
+//! after out of memory, then a clean failure carrying the fix transaction, applied to the document),
+//! `cancel-start` (cancel while the worker starts), `queue` (a Rust-only job passes two worker jobs),
+//! `release` (map elements release their values), `typing` (constants bind whole-type variables).
 //! Uses `LEAXER_DATA_DIR` (environments, runtime state) and `LEAXER_OUTPUT_DIR`. Run with
 //! `CUDA_VISIBLE_DEVICES=` so torch never creates a CUDA context.
 
 mod graphs;
+mod scenarios;
 mod support;
 
 use leaxer_engine::*;
-use std::{
-    sync::{atomic::{AtomicUsize, Ordering}, Arc},
-    time::Instant,
-};
+use scenarios::worker_pid;
+use std::time::Instant;
 use support::*;
 
-const ALL: [&str; 7] = ["cache", "png", "cancel", "kill", "swap", "retry", "oom"];
+const ALL: [&str; 12] = ["cache", "png", "cancel", "cancel-start", "kill", "queue", "swap", "swap-restart", "release", "retry", "oom", "typing"];
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -41,18 +43,19 @@ async fn main() -> anyhow::Result<()> {
             "cache" => cache(&opts(RunOrder::Scored, None)).await,
             "png" => png(&opts(RunOrder::Scored, None)).await,
             "cancel" => cancel(&opts(RunOrder::Scored, None)).await,
+            "cancel-start" => scenarios::cancel_start(&opts(RunOrder::Scored, None)).await,
             "kill" => kill(&opts(RunOrder::Scored, None)).await,
-            "swap" => swap(approve).await,
+            "queue" => scenarios::queue(&opts(RunOrder::Scored, None)).await,
+            "swap" => scenarios::swap(&opts(RunOrder::Scored, None)).await,
+            "swap-restart" => scenarios::swap_restart(&opts(RunOrder::Scored, None)).await,
+            "release" => scenarios::release(&opts(RunOrder::Scored, None)).await,
             "retry" => retry(&opts(RunOrder::Scored, None)).await,
-            "oom" => oom(&opts(RunOrder::Scored, None)).await,
+            "oom" => scenarios::oom_fix(&opts(RunOrder::Scored, None)).await,
+            "typing" => scenarios::typing(&opts(RunOrder::Scored, None)).await,
             other => anyhow::bail!("unknown scenario {other}"),
         }
     }
     Ok(())
-}
-
-fn again(o: &Options) -> Options {
-    Options { approve_downloads: o.approve_downloads, run_order: o.run_order, ram_budget_mb: o.ram_budget_mb }
 }
 
 /// SHA-256 of a PNG's decoded pixels (the file bytes also hold the run's manifest).
@@ -66,7 +69,7 @@ fn pixel_sha(path: &std::path::Path) -> String {
 }
 
 async fn cache(o: &Options) {
-    let demo = Demo::start(again(o));
+    let demo = Demo::start(o.clone());
     say("--- run 1: everything computed (TensorSource is cache: disk in this demo)");
     let s1 = demo.run(&graphs::cache(), CacheMode::Use, false).await;
     say("--- run 2: the same graph again in the same runtime");
@@ -79,7 +82,7 @@ async fn cache(o: &Options) {
     say(format!("disk cache: {n} entries, {bytes} bytes; memory cache: {mem} entries"));
     demo.stop().await;
     say("--- run 3: a fresh runtime and worker pool (empty memory cache, new worker): TensorSource from disk");
-    let demo = Demo::start(again(o));
+    let demo = Demo::start(o.clone());
     let s3 = demo.run(&graphs::cache(), CacheMode::Use, false).await;
     let (p1, p3) = (s1.outputs.first().map(|o| pixel_sha(&o.path)), s3.outputs.first().map(|o| pixel_sha(&o.path)));
     say(format!("PNG pixel sha256 run 1 {:?}\n                 run 3 {:?} -> identical: {}", p1, p3, p1 == p3));
@@ -88,7 +91,7 @@ async fn cache(o: &Options) {
 }
 
 async fn png(o: &Options) {
-    let demo = Demo::start(again(o));
+    let demo = Demo::start(o.clone());
     let s = demo.run(&graphs::cache(), CacheMode::Refresh, false).await;
     demo.stop().await;
     let Some(out) = s.outputs.first() else {
@@ -111,10 +114,6 @@ async fn png(o: &Options) {
     say(format!("  sidecar output sha256 equals the file: {}", side.outputs.first().map(|e| e.sha256 == file_sha(&out.path)).unwrap_or(false)));
 }
 
-fn worker_pid(rt: &Runtime) -> Option<u32> {
-    rt.workers.workers().into_iter().find_map(|w| w.pid)
-}
-
 /// Waits for a progress event of `job` at or past `step`.
 async fn progress(rx: &mut tokio::sync::broadcast::Receiver<RunEvent>, job: &JobId, step: u32) {
     while let Ok(ev) = rx.recv().await {
@@ -128,7 +127,7 @@ async fn progress(rx: &mut tokio::sync::broadcast::Receiver<RunEvent>, job: &Job
 }
 
 async fn cancel(o: &Options) {
-    let demo = Demo::start(again(o));
+    let demo = Demo::start(o.clone());
     demo.run(&graphs::short("warm up"), CacheMode::Off, false).await;
     let pid = worker_pid(&demo.rt);
     let mut rx = demo.rt.subscribe();
@@ -146,7 +145,7 @@ async fn cancel(o: &Options) {
 }
 
 async fn kill(o: &Options) {
-    let demo = Demo::start(again(o));
+    let demo = Demo::start(o.clone());
     demo.run(&graphs::short("warm up"), CacheMode::Off, false).await;
     let pid = worker_pid(&demo.rt).expect("worker running");
     let mut rx = demo.rt.subscribe();
@@ -163,37 +162,10 @@ async fn kill(o: &Options) {
     demo.stop().await;
 }
 
-/// Counts log lines containing `needle`.
-fn count(rt: &Runtime, needle: &'static str) -> Arc<AtomicUsize> {
-    let n = Arc::new(AtomicUsize::new(0));
-    let (c, mut rx) = (n.clone(), rt.subscribe());
-    tokio::spawn(async move {
-        while let Ok(ev) = rx.recv().await {
-            if let RunEvent::Log { message, .. } = ev
-                && message.contains(needle)
-            {
-                c.fetch_add(1, Ordering::Relaxed);
-            }
-        }
-    });
-    n
-}
-
-async fn swap(approve: bool) {
-    for order in [RunOrder::Scored, RunOrder::Fifo] {
-        say(format!("--- run order {order:?}; worker RAM budget 600 MiB, two 400 MiB fake models (only one fits)"));
-        let demo = Demo::start(Options { approve_downloads: approve, run_order: order, ram_budget_mb: Some(600) });
-        let swaps = count(&demo.rt, "model set swap");
-        demo.run(&graphs::swap(4), CacheMode::Off, false).await;
-        say(format!("DEMO    {order:?}: {} model set swap(s) for 4 elements x 2 model sets", swaps.load(Ordering::Relaxed)));
-        demo.stop().await;
-    }
-}
-
 async fn retry(o: &Options) {
     let _ = std::fs::remove_file(demo_dir().join("effects-ledger.jsonl"));
     let _ = std::fs::remove_file(notify_log());
-    let demo = Demo::start(again(o));
+    let demo = Demo::start(o.clone());
     say("--- run 1: effects approved; accept = (attempt >= 2), computed through a worker Echo");
     demo.run(&graphs::retry(), CacheMode::Off, true).await;
     print_ledger(&demo.rt);
@@ -215,11 +187,4 @@ fn print_ledger(rt: &Runtime) {
     for l in log.lines() {
         say(format!("        {l}"));
     }
-}
-
-async fn oom(o: &Options) {
-    let demo = Demo::start(again(o));
-    let s = demo.run(&graphs::oom(), CacheMode::Off, false).await;
-    say(format!("DEMO    failure fix offered: {:?}", demo.rt.failure_fix(&s.job).map(|t| t.label)));
-    demo.stop().await;
 }

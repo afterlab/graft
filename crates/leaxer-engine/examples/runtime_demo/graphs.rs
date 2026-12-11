@@ -63,16 +63,19 @@ pub fn short(label: &str) -> GraphDoc {
     }), json!({}))
 }
 
+/// A list of constants for `MakeList` (`items.0`, `items.1`, …).
+fn items(values: impl IntoIterator<Item = Value>) -> Value {
+    Value::Object(values.into_iter().enumerate().map(|(i, x)| (format!("items.{i}"), v(x))).collect())
+}
+
 /// Two fake models used by every element of a map: a model set per node, two sets in the graph.
-pub fn swap(prompts: usize) -> GraphDoc {
-    let mut items = serde_json::Map::new();
-    for i in 0..prompts {
-        items.insert(format!("items.{i}"), v(json!(format!("p{i}"))));
-    }
+/// `first` numbers the prompts (another first prompt gives other map elements, same loaders).
+pub fn swap(prompts: usize, first: usize) -> GraphDoc {
+    let items = items((first..first + prompts).map(|i| json!(format!("p{i}"))));
     doc(4, "K6 model sets: a map over prompts using model A and model B", json!({
         "n_a": node(format!("{DIAG}/FakeModelLoad"), json!({"name": v(json!("model-A")), "size_mb": v(json!(400)), "load_ms": v(json!(300))})),
         "n_b": node(format!("{DIAG}/FakeModelLoad"), json!({"name": v(json!("model-B")), "size_mb": v(json!(400)), "load_ms": v(json!(300))})),
-        "n_list": node(format!("{STD}/MakeList"), Value::Object(items)),
+        "n_list": node(format!("{STD}/MakeList"), items),
         "n_map": {"type": "leaxer.flow@1.0/Map", "props": {"body": "sg_pair", "over": ["prompt"]},
                   "inputs": {"prompt": from("n_list:list"), "ma": from("n_a:model"), "mb": from("n_b:model")}},
         "n_show": show("n_map:text"),
@@ -118,10 +121,59 @@ pub fn retry() -> GraphDoc {
     }))
 }
 
-/// A node that runs out of memory every time.
-pub fn oom() -> GraphDoc {
-    doc(6, "K6 out of memory", json!({
-        "n_crash": node(format!("{DIAG}/Crash"), json!({"mode": v(json!("out_of_memory")), "after_steps": v(json!(3))})),
+/// Only Rust nodes: a template folded at compile time and a viewer (runs beside worker jobs).
+pub fn rust_only(label: &str) -> GraphDoc {
+    doc(7, &format!("K6 Rust-only job: {label}"), json!({
+        "n_text": node(format!("{STD}/StringConcat"), json!({"parts.0": v(json!("rust-only job")), "parts.1": v(json!(label)), "separator": v(json!(": "))})),
+        "n_show": show("n_text:text"),
+    }), json!({}))
+}
+
+/// A Map over seeds: each element makes a resident tensor, digests it in the worker and passes out
+/// only the digest (a string), so the element's tensor can be released when the element ends.
+pub fn release_map(elements: u32) -> GraphDoc {
+    doc(8, "K6 release per map element", json!({
+        "n_seeds": node(format!("{STD}/MakeList"), items((1..=elements).map(|s| json!(s)))),
+        "n_map": {"type": "leaxer.flow@1.0/Map", "props": {"body": "sg_digest", "over": ["seed"]},
+                  "inputs": {"seed": from("n_seeds:list")}},
+        "n_show": show("n_map:sha256"),
+    }), json!({
+        "sg_digest": {
+            "title": "Tensor, then its digest",
+            "inputs": [{"name": "seed", "type": "Int"}],
+            "outputs": [{"name": "sha256", "type": "String", "from": "n_digest:sha256"}],
+            "nodes": {
+                "n_src": node(format!("{DIAG}/TensorSource"), json!({"seed": from("$in:seed"), "side": v(json!(64))})),
+                "n_digest": node(format!("{DIAG}/TensorDigest"), json!({"image": from("n_src:image")})),
+            }
+        }
+    }))
+}
+
+/// Out of memory after a node with a `memory_mode` input (the demo's loader stand-in): the failure
+/// carries the `SetInput` that sets it to `model_offload`.
+pub fn oom_fix() -> GraphDoc {
+    doc(9, "K6 out of memory with a memory_mode input upstream", json!({
+        "n_loader": node(format!("{DEMO}/MemorySettings"), json!({"memory_mode": v(json!("auto")), "steps": v(json!(3))})),
+        "n_crash": node(format!("{DIAG}/Crash"), json!({"mode": v(json!("out_of_memory")), "after_steps": from("n_loader:steps")})),
         "n_show": show("n_crash:never"),
+    }), json!({}))
+}
+
+/// Echo with constants only: `T` binds from each constant (Int, String), so the readers get values.
+pub fn typing_const() -> GraphDoc {
+    doc(10, "K6 whole-type variable bound by a constant", json!({
+        "n_echo_int": node(format!("{DIAG}/Echo"), json!({"value": v(json!(41))})),
+        "n_echo_text": node(format!("{DIAG}/Echo"), json!({"value": v(json!("forty-one"))})),
+        "n_show_int": show("n_echo_int:value"),
+        "n_show_text": show("n_echo_text:value"),
+    }), json!({}))
+}
+
+/// Echo with a list constant (lists never bind `T`): the reader's link is a compile error.
+pub fn typing_unbound() -> GraphDoc {
+    doc(11, "K6 whole-type variable left unbound", json!({
+        "n_echo": node(format!("{DIAG}/Echo"), json!({"value": v(json!([1, 2]))})),
+        "n_show": show("n_echo:value"),
     }), json!({}))
 }
