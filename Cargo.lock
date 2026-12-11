@@ -4243,12 +4243,17 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "directories",
  "gpui-kit",
  "image",
  "leaxer-core",
+ "leaxer-engine",
  "leaxer-graph",
  "leaxer-tokens",
  "leaxer-types",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

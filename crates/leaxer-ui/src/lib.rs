@@ -3,29 +3,36 @@
 //! queue, model browser, log console; app mode. See `docs/PLAN.md` lane "app".
 
 use gpui_kit::*;
-use leaxer_core::LocalEngine;
+use leaxer_core::{EngineApi, EngineEvent, LocalEngine};
 use leaxer_tokens as tk;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
+pub mod actions;
+mod arrangement;
+pub mod assets;
+pub mod bridge;
+mod chrome;
+pub mod icons;
+pub mod layout_store;
+pub mod panels;
+mod shell;
 pub mod theme;
+mod theme_map;
 
-/// The root view. The app lane replaces the placeholder with the dock layout.
-pub struct Shell {
-    /// `None` only for the engine-less shell used before the engine lands (A1–A4 evidence).
+pub use bridge::EngineBridge;
+pub use shell::Shell;
+
+/// Everything `run` needs besides the engine.
+#[derive(Default)]
+pub struct Launch {
+    /// The engine, or `None` for the engine-less shell (A1–A4 evidence, before the engine lands).
     pub engine: Option<Arc<LocalEngine>>,
-}
-
-impl Render for Shell {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(theme::color(tk::ColorRole::Background))
-            .text_color(theme::color(tk::ColorRole::Muted))
-            .child("Leaxer")
-    }
+    /// Events for the bridge when there is no engine (a dev feed); ignored when `engine` is set.
+    pub events: Option<async_channel::Receiver<EngineEvent>>,
+    /// Where the UI keeps its files; defaults to `LEAXER_DATA_DIR`, then the platform data dir.
+    pub data_dir: Option<PathBuf>,
+    /// Initial window size in logical px; defaults to the token size.
+    pub window_size: Option<(f32, f32)>,
 }
 
 /// Open the main window on `engine` and run the event loop. Blocks until the app quits.
@@ -34,19 +41,36 @@ impl Render for Shell {
 /// `Some`; until M3 lands the app lane launches through `examples/dev_app.rs`, which builds the engine
 /// itself (or passes `None` with `--no-engine` before K7). The UI never constructs an engine.
 pub fn run(engine: Option<Arc<LocalEngine>>) {
-    gpui_kit::application().with_assets(gpui_kit::assets::Assets).run(|cx: &mut App| {
+    run_with(Launch { engine, ..Launch::default() });
+}
+
+pub fn run_with(launch: Launch) {
+    let Launch { engine, events, data_dir, window_size } = launch;
+    gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
+        if let Err(e) = assets::register_fonts(cx) {
+            tracing::error!("could not register the vendored fonts: {e}");
+        }
         gpui_kit::init(cx);
         theme::apply(cx);
-        let bounds = Bounds::centered(
-            None,
-            size(px(tk::window::DEFAULT_WIDTH), px(tk::window::DEFAULT_HEIGHT)),
-            cx,
-        );
+        actions::install(cx);
+
+        let data_dir = layout_store::resolve_data_dir(data_dir.as_deref().or_else(|| engine.as_ref().map(|e| e.config.data_dir.as_path())));
+        let store = layout_store::LayoutStore::in_data_dir(&data_dir);
+        let events = match &engine {
+            Some(e) => Some(e.subscribe()),
+            None => events,
+        };
+        let (width, height) = window_size.unwrap_or((tk::window::DEFAULT_WIDTH, tk::window::DEFAULT_HEIGHT));
+        let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(tk::window::MIN_WIDTH), px(tk::window::MIN_HEIGHT))),
             ..Default::default()
         };
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Shell { engine })).detach_and_log_err(cx);
+        gpui_kit::open_window(options, cx, move |window, cx| {
+            let bridge = cx.new(|cx| EngineBridge::new(engine, events, cx));
+            cx.new(|cx| Shell::new(bridge, store, window, cx))
+        })
+        .detach_and_log_err(cx);
     });
 }
