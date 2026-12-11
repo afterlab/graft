@@ -106,6 +106,8 @@ prints), `Crash` (exception, user error, dependency, out of memory, exit, abort,
 (ignores cancel), `ProgressPreview` (progress and throttled previews, returns an image), `NoiseHash`
 (SHA-256 of `ctx.noise`, per item), `FakeModelLoad` / `FakeModelUse` (model manager entries and resident
 model values), `SavePng` (output node writing through the sink). Only `NoiseHash` needs torch.
+`LEAXER_DIAG_IMPORT_DELAY_S=<s>` makes importing the plugin sleep silently first (a first import under an
+antivirus scan), to exercise the supervisor's start-up progress.
 
 ## 6. Environments (uv)
 
@@ -119,3 +121,33 @@ editing plugin code never touches the environment. Updates stop the environment'
 (Windows file locks), run under an environment lock file, and are approval-gated when they download.
 Development: each project here is a uv project with its own `uv.lock`
 (`uv lock --project python/plugins/leaxer-core`).
+
+Implemented in `crates/leaxer-workers/src/env` (`EnvManager`):
+
+- **Planning** (`plan`): Python-side plugins are grouped by (worker kind, `group`, Python version). Each plugin's
+  pins are the registry packages of its `uv.lock` reachable from its runtime dependencies (its own optional extras
+  are not followed). A plugin whose pins clash with the environment it would join (same package, other version,
+  overlapping markers) gets an environment of its own and a note naming the clash. `leaxer.*` plugins claim a
+  group first, then the rest by name, so the plan is deterministic and a third-party plugin is the one split off.
+  The environment id is 8 hex of blake3 over kind, group, Python version and plugin names.
+- **Generated project** (`<data>/e/<id>/pyproject.toml`, virtual): dependencies = `leaxer-sdk`, `leaxer-worker`
+  (editable path sources from the bundled or source `python/` folder) + each plugin's `[project].dependencies`;
+  `constraint-dependencies` = the plugins' pins (runtime pins from `leaxer-worker`'s lock fill only names no
+  plugin pinned); plugin path sources made absolute; any index on download.pytorch.org becomes one explicit
+  `pytorch` index for the chosen wheel set; other named indexes are carried over. Built from the same inputs,
+  the core pack's environment locks exactly the core pack's versions.
+- **Wheel set**: `LEAXER_TORCH_INDEX` if set, else the first entry of the plugins' `torch.indexes` that the
+  installed NVIDIA driver supports (`cu130` ≥ 580, `cu128` ≥ 570, …), else `cpu`. Pins from another wheel set
+  are dropped and re-resolved.
+- **Build** (`ensure`): under `<data>/e/<id>.lock` (and `<data>/py.lock` for the Python install): `uv python
+  install --no-bin --no-registry <ver>` (no shims on PATH, no Windows registry entry), `uv lock`, `uv sync
+  --frozen`; uv runs with `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`,
+  `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless downloads were approved (`set_downloads_approved`): a build that
+  needs the network fails with `DownloadRequired` (the approval prompt), never fetches silently. `leaxer-env.json`
+  records the hash of the generated project, the lock hash (blake3, `EnvInfo.lock_hash`) and the wheel set; an
+  environment built from the same inputs is reused without running uv. Phases and uv output stream as
+  `EnvEvent`s. A resolver failure is `Conflict`.
+- **Locations**: `LEAXER_UV` → `uv` next to the executable → PATH; `LEAXER_PYTHON_ROOT` overrides where
+  `leaxer-sdk` / `leaxer-worker` come from; `LEAXER_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
+  an existing uv cache instead of downloading wheels again).
+- Updating an environment stops its worker first: `WorkerPool::sync_env`.

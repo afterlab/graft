@@ -4256,15 +4256,19 @@ dependencies = [
 name = "leaxer-workers"
 version = "0.1.0"
 dependencies = [
- "async-trait",
+ "anyhow",
+ "blake3",
  "leaxer-protocol",
  "leaxer-types",
+ "libc",
  "memmap2",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "toml 0.8.23",
  "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
