@@ -1,0 +1,187 @@
+"""The value store and the translation between wire descriptors (`ValueDesc`) and the Python values
+nodes see. Scalars, resolved seeds, model-file references, file references and small lists travel
+inline; tensors, conditioning, models and opaque objects stay in the worker as resident values and
+the host holds handles. Moving bytes (shared memory, chunks) is the transfer module's job."""
+
+from __future__ import annotations
+
+import re
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import leaxer as lx
+from leaxer import opaque_registry
+
+from leaxer_worker import _protocol as p
+from leaxer_worker.errors import ValueMissing
+
+_ARG = re.compile(r"^(\w+)<(.+)>$")
+
+
+def split_type(ty: str) -> tuple[str, str | None]:
+    """`Latent<sdxl>` → (`Latent`, `sdxl`); `Int` → (`Int`, None)."""
+    m = _ARG.match(ty)
+    return (m.group(1), m.group(2)) if m else (ty, None)
+
+
+@dataclass
+class Resident:
+    value: Any
+    ty: str
+
+
+class ValueStore:
+    """Worker-resident values by id. Thread-safe: the reader thread may answer queries."""
+
+    def __init__(self) -> None:
+        self._items: dict[int, Resident] = {}
+        self._next = 1
+        self._lock = threading.Lock()
+
+    def put(self, value: Any, ty: str) -> int:
+        with self._lock:
+            vid = self._next
+            self._next += 1
+            self._items[vid] = Resident(value, ty)
+            return vid
+
+    def get(self, vid: int) -> Any:
+        with self._lock:
+            item = self._items.get(vid)
+        if item is None:
+            raise ValueMissing(f"value {vid} is not resident in this worker (it restarted or was released)")
+        return item.value
+
+    def release(self, ids: list[int]) -> int:
+        with self._lock:
+            return sum(self._items.pop(i, None) is not None for i in ids)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+
+    def listing(self) -> list[tuple[int, str]]:
+        with self._lock:
+            return [(i, r.ty) for i, r in self._items.items()]
+
+
+# ---- wire → Python ----
+
+
+def _inline(value: Any, ty: str) -> Any:
+    base, arg = split_type(ty)
+    if base == "ModelFile":
+        if not isinstance(value, dict) or not value.get("path"):
+            raise lx.UserError("a model file input arrived without a resolved path")
+        return lx.ModelFileRef(path=Path(value["path"]), sha256=value.get("sha256"), name=value.get("name", ""),
+                               kind=value.get("kind", arg or ""), arch=value.get("arch"))
+    if base == "File":
+        return _file(value, arg)
+    if base == "Seed" and isinstance(value, dict):
+        return int(value["value"])
+    return value
+
+
+def _file(value: Any, mime: str | None) -> lx.FileValue:
+    if not isinstance(value, dict) or not value.get("path"):
+        raise lx.UserError("a file input arrived without a path")
+    return lx.FileValue(path=Path(value["path"]), mime=mime or "application/octet-stream", meta={})
+
+
+def decode(desc: p.ValueDesc, store: ValueStore) -> Any:
+    r = desc.repr
+    if isinstance(r, p.ValueReprInline):
+        return _inline(r.value, desc.ty)
+    if isinstance(r, p.ValueReprResident):
+        return store.get(r.id)
+    if isinstance(r, p.ValueReprBytes):
+        return r.data
+    if isinstance(r, p.ValueReprList):
+        return [decode(item, store) for item in r.items]
+    if isinstance(r, p.ValueReprFile):
+        return lx.FileValue(path=Path(r.path), mime=split_type(desc.ty)[1] or "application/octet-stream")
+    raise lx.Unsupported(f"{type(r).__name__} values are not readable by this worker yet")
+
+
+# ---- Python → wire ----
+
+
+def _shape(t: Any) -> tuple[int, ...]:
+    return tuple(int(n) for n in t.shape)
+
+
+def meta_of(value: Any, ty: str) -> p.ValueMeta:
+    base = split_type(ty)[0]
+    if isinstance(value, lx.ImageValue):
+        b, h, w, c = _shape(value.tensor)
+        return p.ValueMetaImage(batch=b, height=h, width=w, channels=c)
+    if isinstance(value, lx.MaskValue):
+        b, h, w = _shape(value.tensor)
+        return p.ValueMetaMask(batch=b, height=h, width=w)
+    if isinstance(value, lx.LatentValue):
+        b, c, h, w = _shape(value.samples)
+        return p.ValueMetaLatent(arch=value.arch, batch=b, channels=c, height=h, width=w, noise_mask=value.noise_mask is not None)
+    if isinstance(value, lx.ConditioningValue):
+        tokens = int(value.entries[0].cross_attn.shape[1]) if value.entries else 0
+        return p.ValueMetaConditioning(arch=value.arch, entries=len(value.entries), tokens=tokens)
+    if isinstance(value, lx.ModelHandle):
+        d = value.descriptor
+        if base == "Vae":
+            return p.ValueMetaVae(arch=value.arch, can_encode=bool(d.get("can_encode", True)))
+        return p.ValueMetaModel(arch=value.arch, name=str(d.get("name", value.key)), sha256=d.get("sha256"),
+                                patches=len(d.get("patches", [])), prediction=d.get("prediction"))
+    kind = opaque_registry.kind_of(value)
+    if kind:
+        return p.ValueMetaOpaque(kind=kind, summary=type(value).__name__)
+    return p.ValueMetaNone()
+
+
+def _scalar_type(value: Any) -> str | None:
+    for py, name in ((bool, "Bool"), (int, "Int"), (float, "Float"), (str, "String")):
+        if isinstance(value, py):
+            return name
+    return None
+
+
+def _wrap_tensor(value: Any, ty: str) -> Any:
+    """A bare tensor returned for an Image or Mask port is wrapped in its value class."""
+    if hasattr(value, "shape") and hasattr(value, "dtype"):
+        base = split_type(ty)[0]
+        if base == "Image":
+            return lx.ImageValue(value)
+        if base == "Mask":
+            return lx.MaskValue(value)
+    return value
+
+
+def encode(value: Any, ty: str, worker_id: str, store: ValueStore) -> p.ValueDesc:
+    """Describe a node result. `ty` is the port's declared type with type variables resolved."""
+    if isinstance(value, bool) or value is None or isinstance(value, (int, float, str)):
+        return p.ValueDesc(ty=ty, repr=p.ValueReprInline(value=value))
+    if isinstance(value, (list, tuple)):
+        inner = split_type(ty)[1] or "Any"
+        return p.ValueDesc(ty=ty, repr=p.ValueReprList(items=[encode(v, inner, worker_id, store) for v in value]))
+    if isinstance(value, lx.ModelFileRef):
+        body = {"path": str(value.path), "sha256": value.sha256, "name": value.name, "kind": value.kind, "arch": value.arch}
+        return p.ValueDesc(ty=ty, repr=p.ValueReprInline(value=body))
+    if isinstance(value, lx.FileValue):
+        return p.ValueDesc(ty=ty, repr=p.ValueReprFile(path=str(value.path), delete_after=False))
+    if isinstance(value, dict) and _is_json(value):
+        return p.ValueDesc(ty=ty, repr=p.ValueReprInline(value=value))
+    value = _wrap_tensor(value, ty)
+    descriptor = value.descriptor if isinstance(value, lx.ModelHandle) else None
+    vid = store.put(value, ty)
+    return p.ValueDesc(ty=ty, meta=meta_of(value, ty),
+                       repr=p.ValueReprResident(id=vid, worker=worker_id, descriptor=descriptor))
+
+
+def _is_json(v: Any) -> bool:
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return True
+    if isinstance(v, (list, tuple)):
+        return all(_is_json(x) for x in v)
+    if isinstance(v, dict):
+        return all(isinstance(k, str) and _is_json(x) for k, x in v.items())
+    return False

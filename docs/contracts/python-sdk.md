@@ -43,8 +43,10 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   error. The registry (`leaxer.opaque_registry`: `to_bundle(value)`, `from_bundle(kind, tensors, meta)`,
   `kind_of`, `lookup`, `opaque_classes`) validates every bundle: named tensors (anything with `shape` and
   `dtype`) plus plain JSON metadata, nothing else. The worker uses it to export and import opaque values.
-- Errors: raise `lx.UserError` (bad input), `lx.Dependency` (missing optional dependency); never catch
-  `lx.Cancelled`.
+- Errors: raise `lx.UserError` (bad input), `lx.Dependency` (missing optional dependency),
+  `lx.ModelLoadError` (unreadable or mismatching model file), `lx.Unsupported` (valid request this
+  implementation cannot serve); never catch `lx.Cancelled`. The mapping to protocol error kinds is in
+  [worker-protocol.md](worker-protocol.md).
 
 ## 2. Value classes (`leaxer.values`)
 
@@ -71,7 +73,7 @@ Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE sca
 | `progress(step, total, activity="sample", message=None)` | throttled to ≥ 30 ms |
 | `preview(value, arch=None)` | throttled to `min_interval_ms`; latent → RGB via the arch's matrix |
 | `check_cancelled()` / `cancelled` | raises `lx.Cancelled`; call per step, per tile, between load shards |
-| `step_callback(total, arch=...)` | progress + preview + cancel in one callable for samplers |
+| `step_callback(total, arch=...)` | returns `cb(step, x0=None)`, called after finishing step `step` (0-based): reports progress `step + 1` of `total`, a throttled preview of `x0` when given, then checks for cancel |
 | `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
 | `temp_path(suffix)`, `sink()`, `emit_file(path, mime, meta=None)` | output nodes get `sink()` = manifest JSON, graph JSON, output dir, filename prefix |
 | `resolve_model(ref)` | host-resolved path |
@@ -94,7 +96,16 @@ so changing a LoRA strength never reloads the base. Residency changes are report
 | `python -I -X utf8 -m leaxer_worker` | the worker process (the host launches it) |
 | `python -m leaxer build-manifest <plugin dir> [--out FILE]` | write `leaxer-plugin.json` (atomic; same declarations, same bytes) |
 | `python -m leaxer check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.leaxer].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
-| `python -m leaxer_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node (or a small chain file) outside the app with an in-process fake host — how the nodes lane produces real outputs before the engine lands |
+| `python -m leaxer_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `leaxer-plugin.json` — how the nodes lane produces real outputs before the engine lands |
+
+## 5a. Diagnostic plugin (`leaxer.diag`)
+
+`python/leaxer-worker/plugins/leaxer-diag` is an ordinary plugin (own manifest and lock) whose nodes exist to
+exercise the runtime on the CPU: `Echo`, `Sleep` (progress, cancel between slices), `PrintSpam` (Python and C
+prints), `Crash` (exception, user error, dependency, out of memory, exit, abort, segfault, SIGKILL), `Hang`
+(ignores cancel), `ProgressPreview` (progress and throttled previews, returns an image), `NoiseHash`
+(SHA-256 of `ctx.noise`, per item), `FakeModelLoad` / `FakeModelUse` (model manager entries and resident
+model values), `SavePng` (output node writing through the sink). Only `NoiseHash` needs torch.
 
 ## 6. Environments (uv)
 

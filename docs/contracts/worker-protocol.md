@@ -53,6 +53,41 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 `model_load`, `unsupported`, `worker_crashed`, `protocol`, `internal`; each with a one-sentence
 `message`, optional `detail` (traceback or last stderr lines) and `hint`.
 
+### Worker runtime behaviour (implemented in `leaxer_worker`)
+
+- Two threads. The **reader thread** decodes frames and answers what must not wait for a running node: `ping`
+  (→ `pong {busy}`), `cancel` (sets the task's flag), `shutdown` (cancels everything, the worker sends `bye`
+  and exits after the current call returns) and EOF (cancel everything; if the node does not return within
+  2 s the worker exits on its own). Everything else is queued to the **executor thread** (the main thread,
+  where CUDA work runs), which handles messages in order.
+- fd 0 is also protected: the protocol input is a private duplicate and fd 0 points at the null device, so a
+  node cannot swallow a frame by reading stdin. `faulthandler` writes native crash traces to stderr.
+- A frame that does not decode is consumed whole and never fatal: an `execute` that cannot be decoded is
+  answered with `failed` (kind `protocol`), a request with a `req` id with `req_error`, anything else
+  leaves a stderr line. An oversized frame (payload not consumed) ends the conversation like EOF.
+  `execute` before `init` fails with `protocol`; a second `init` is answered with `init_failed`.
+- `hello` is sent before any plugin is imported (torch is imported first, so `devices` and `runtime.torch`
+  are real); plugin imports happen at `init`, and slow ones are visible as stderr lines
+  (`leaxer_worker: importing plugin <name>`) before `ready`. A plugin whose re-derived manifest hash differs
+  from the host's, whose name differs, or that cannot be imported yields `init_failed` (kinds `dependency`,
+  `internal`), with the hint to rebuild the manifest. Node type ids are `<plugin>@<node version>/<id>`.
+- Error mapping: `leaxer.UserError` → `invalid_input`; `MemoryError` / torch `OutOfMemoryError` →
+  `out_of_memory` (after `gc.collect()` and `torch.cuda.empty_cache()`); `leaxer.Dependency` / `ImportError` →
+  `dependency`; `leaxer.ModelLoadError` → `model_load`; `leaxer.Unsupported` → `unsupported`; `Cancelled` →
+  `cancelled`; anything else → `internal` with `ExcType: message` and the traceback as `detail`. Scalar
+  inputs (`Int`, `Float`, `String`, `Bool`) are checked against the port type before the node runs.
+- Resident outputs get worker-local ids (`resident {id, worker}`); a `ModelHandle` also carries its
+  descriptor. `release` drops ids; an input that names an id the worker no longer holds fails the task
+  (`internal`, "not resident") so the host can re-run the producer. A `model_state` frame follows every
+  task and every residency change. `model_cmd` is answered by a fresh `model_state`; `query model_state` and
+  `query memory` likewise. Not served yet (answered with `req_error unsupported`): `export`, `import`,
+  `prefetch`, `query values` (the protocol has no reply message for a value listing).
+- `hello.transfer` lists only what the worker implements; this runtime reports `["inline"]`.
+- Preview matrices: a plugin may ship `preview_matrices.json` in its root
+  (`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b]}}`, output read as 0..1); lookup walks the
+  dotted architecture id upwards (`flux1.dev` → `flux1`). Without a matrix a latent previews as its first
+  three channels, normalised.
+
 ## 3. Values
 
 `ValueDesc { ty, repr, meta }`. `repr` is one of:
