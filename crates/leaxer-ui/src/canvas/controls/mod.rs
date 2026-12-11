@@ -49,6 +49,11 @@ impl WidgetSet {
 /// (node index, input index).
 pub type Key = (u32, u16);
 
+/// The element id of one row's control part (`prefix` names the part: "slider", "step-up", …).
+fn id(prefix: &'static str, key: Key) -> ElementId {
+    ElementId::NamedInteger(prefix.into(), u64::from(key.0) << 16 | u64::from(key.1))
+}
+
 #[derive(Clone)]
 pub enum WidgetState {
     Input(Entity<InputState>),

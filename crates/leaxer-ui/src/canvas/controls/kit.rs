@@ -9,13 +9,9 @@ use gpui_kit::component::Sizable;
 use gpui_kit::*;
 use leaxer_tokens::{Size, Space, TypeRole};
 
-use super::{RowCtx, WidgetState};
+use super::{RowCtx, WidgetState, id};
 use crate::canvas::model::{Value, WidgetKind, format_step};
 use crate::theme::{StyledExt, rem_size, rem_space};
-
-fn id(prefix: &'static str, key: super::Key) -> ElementId {
-    ElementId::NamedInteger(prefix.into(), u64::from(key.0) << 16 | u64::from(key.1))
-}
 
 pub fn control(row: RowCtx, _window: &mut Window, _cx: &mut App) -> AnyElement {
     let cell = div().flex_1().min_w_0().flex().items_center().gap(rem_space(Space::Xs));

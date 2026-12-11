@@ -8,7 +8,7 @@ use gpui_kit::*;
 use leaxer_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{RowCtx, WidgetState, focused, stepped};
+use super::{RowCtx, WidgetState, focused, id, stepped};
 use crate::canvas::model::{Value, WidgetKind, format_step};
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
@@ -20,10 +20,6 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         WidgetKind::Select { options } => select_trigger(&row, options).into_any_element(),
         WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text => text_like(&row, window, cx).into_any_element(),
     }
-}
-
-fn id(prefix: &'static str, key: super::Key) -> ElementId {
-    ElementId::NamedInteger(prefix.into(), u64::from(key.0) << 16 | u64::from(key.1))
 }
 
 /// The shared field frame: control height, field fill, hairline border (Accent while focused).
