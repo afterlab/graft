@@ -69,3 +69,45 @@ Open items
 - W3: supervise this worker (`-I -X utf8 -m leaxer_worker`), restart on EOF, kill after the cancel grace, surface torch-import time as start-up progress; `PluginLoad.manifest_hash` comes from `leaxer-plugin.json`.
 - W4: transfers (`export`/`import`, `hello.transfer`), real tiers in `ModelManager`, rebuilding `resident` values from descriptors after a restart (`ModelManager.materialize` raises `unsupported` for an unknown key today).
 - Node pack: ship `preview_matrices.json` per architecture; `leaxer.diag` declares group `torch` so it can share the core environment.
+
+## W3: supervisor and environments
+
+Built
+- `leaxer-workers/src/env` (`EnvManager`): uv discovery (`LEAXER_UV` → next to the executable → PATH); group planning from manifests (kind, group, Python version; a plugin whose locked pins clash gets its own environment with a note; `leaxer.*` plugins claim a group first); generated virtual project per environment at `<data>/e/<8 hex>` (plugins' direct dependencies + `leaxer-sdk` + `leaxer-worker`, the plugins' locked pins as `constraint-dependencies`, one explicit `pytorch` index for the wheel set the driver supports, overridable with `LEAXER_TORCH_INDEX`); managed Python 3.13 into `<data>/py` with `--no-bin --no-registry`; `uv lock` + `uv sync --frozen` under a per-environment file lock; offline unless downloads are approved (`DownloadRequired` otherwise); `leaxer-env.json` makes an unchanged environment a no-op; progress as `EnvEvent`s.
+- `leaxer-workers/src/pool` (`WorkerPool`, `WorkerHandle`): spawn from one long-lived spawner thread (Linux `PR_SET_PDEATHSIG`, Unix process group, Windows kill-on-close Job Object and no console window); plain threads for writer, frame reader, stderr ring (200 lines) and waiter (owns the child); handshake with protocol check and no start-up deadline, start-up phases + elapsed time re-sent every second as `WorkerLifecycle::Starting`; routing of task events, request replies and `model_state` (`reply_to`); ping while busy and `Unresponsive` without auto-kill; cancel → kill after grace with the task reported `Cancelled`; crash → in-flight tasks fail with `worker_crashed` + exit/signal + last 20 stderr lines, lazy restart with 1/2/5 s backoff, three crashes in 60 s → `Disabled` until `enable`; idle shutdown; `stop`, `sync_env` (stops the worker before an environment update), `shutdown`; lifecycle and log subscriptions; `Display` for `worker_state`.
+- Protocol: `ModelState.reply_to` (set on replies to `model_cmd` / `query`); schema and `_protocol.py` regenerated, worker loop sets it, contract updated, round trip re-run.
+- `leaxer.diag`: `LEAXER_DIAG_IMPORT_DELAY_S` simulates a slow first import (manifest rebuilt; manifest hash unchanged).
+- Example `crates/leaxer-workers/examples/supervisor` (scenarios env, plan, kill, cancel, hang, idle, spam, slow-import, crash-loop, unresponsive, models).
+- Contracts: `worker-protocol.md` (supervisor behaviour section, `reply_to`), `python-sdk.md` §6 (environment implementation) and §5a (import delay).
+
+Evidence (`$LEAXER_EVIDENCE_DIR/W3/`; every run with `CUDA_VISIBLE_DEVICES` empty, hello reports only a `cpu` device; no GUI)
+- `env-no-approval.txt`: fresh data dir without download approval: `uv python install` fails offline and `ensure` returns `DownloadRequired (install Python)`.
+- `env.txt`: with approval: plan (one `torch` environment for leaxer.core + leaxer.diag), managed Python 3.13.18 installed, wheel set cu130 chosen from the driver, lock (87 packages) and sync (82 installed) in 3.5 s, second `ensure` 0.0 s (reused), the generated pyproject, then a worker from that environment: hello (torch 2.14.1+cu130, devices [cpu]), Echo and NoiseHash results.
+- `env-lock-compare.txt`: the environment lock and the core pack lock agree on all 82 shared packages (torch 2.14.1+cu130, diffusers 0.43.0, numpy 2.5.5); the venv's Python is 3.13.18, CUDA unavailable as intended.
+- `plan.txt`: a scratch plugin locking another numpy gets its own environment with the clash note; a native-kind plugin is refused at `ensure` ("declared but not supported").
+- `kill.txt`: kill -9 during a 10 s Sleep → task `FAILED worker_crashed` with "signal 9 (SIGKILL)" and the stderr tail; next `ensure` waits the 1 s backoff and starts a new pid; Echo succeeds.
+- `cancel.txt`: cancel at step 7 of 25 (200 ms steps) acknowledged as `CANCELLED` after 100 ms; the same worker runs the next task.
+- `hang.txt`: Hang ignores cancel; after the 2 s grace the worker is killed, the task reports `CANCELLED`, `Stopped` (not a crash); next `ensure` starts a new worker without backoff.
+- `idle.txt`: idle timeout 3 s → `stopping` → `stopped` (exit 0); the next task starts a new worker.
+- `spam.txt`: PrintSpam 20,000 lines from Python and C → 60,000 log lines received, result intact (`written=20000`), ring holds the last 200, the next task on the same pid succeeds.
+- `slow-import.txt`: the diag plugin sleeps 12 s on import: `starting: importing plugin leaxer.diag (1 s … 12 s)` every second, ready after 12.6 s, no timeout.
+- `crash-loop.txt`: three `Crash exit` tasks: backoff 1 s, then 2 s, third crash → `disabled after repeated crashes`, `ensure` refused, `workers()` shows disabled; `enable` → new worker runs Echo.
+- `unresponsive.txt`: SIGSTOP during a Sleep with 1 s pings → `unresponsive` after 3 s; SIGCONT → `busy`, task completes (never auto-killed).
+- `models.txt`: FakeModelLoad → resident model; `query model_state` and `model_cmd unload_all` resolved by their `reply_to` replies; `prefetch` answered with the worker's `req_error`.
+- `roundtrip/transcript.txt`: protocol round trip after the `reply_to` change, every message equal.
+- `cargo build --workspace` passes.
+
+Deviations
+- Protocol: `ModelState.reply_to` added (contract owned by this lane, same commit as schema and Python).
+- API shape: `WorkerLifecycle::Starting` carries `StartupProgress`; `EnvInfo.plugins` is `Vec<EnvPlugin>` (name, version, root, lock, manifest hash) and `EnvInfo` gains `kind`, `python_version`, `torch_indexes`, `torch_index`, `notes`; `EnvError` gains `DownloadRequired`, `Unknown`, `Unsupported`; `WorkerError` gains `Spawn`, `Init`, `StartupTimeout`, `Stopped`, `Request`; `WorkersConfig` gains `shutdown_grace`, `startup_timeout`, `log_level`, `extra_env` and `new(dirs)`. `EnvManager::ensure` no longer stops the worker itself (it cannot see the pool); `WorkerPool::sync_env` stops then builds.
+- `export` / `import` route requests and handle inline/bytes values only; shm, chunked and file transfer are W4 (the worker still answers `unsupported`). `async-trait` dropped from the crate; `memmap2` stays for W4 (cargo reports it unused until then).
+- Evidence used `LEAXER_UV_CACHE_DIR` pointing at the machine's existing uv cache so the torch wheels were not downloaded again; the product default stays `<data>/uvc`. uv warns that it copies instead of hardlinking (cache and data dir on different filesystems).
+- The wheel set follows the driver (cu130) even in this CPU-only lane, so the environment matches the core pack lock; torch then runs on the CPU because no device is visible.
+
+Inbox: no requests addressed to the workers lane. Sent: core inbox, an information note for K6/K7 on using `EnvManager::plan` / `env_of` / `WorkerPool`, the lifecycle `Display` string, crash and cancel outcomes and `DownloadRequired` as the approval hook.
+
+Open items
+- Windows paths (Job Object, `Scripts\python.exe`, creation flags) are written to the Win32 API but not compiled or run here (no Windows target in this toolchain): H6.
+- W4: transfers behind `export`/`import` (host value ids already use a top-bit id space), `hello.transfer` beyond inline.
+- The approval prompt for downloads and the UI for disabled environments / `enable` belong to K7 and A7; the engine maps `WorkerLifecycle` to `worker_state` in K6.
+- Real antivirus delay is only simulated (`LEAXER_DIAG_IMPORT_DELAY_S`); H6 covers a real first start on Windows.
