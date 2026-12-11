@@ -1,0 +1,109 @@
+# Contract: app IPC, MCP tools, CLI
+
+Code: `crates/leaxer-ipc`, `crates/leaxer-mcp`, `crates/leaxer` (binary). Traces to R§9 (MCP over stdio
+with rmcp, attach to the running app, tool list, recipe tools, approvals, `leaxer run`) and R§4 (no
+server, no HTTP, no ports; named pipes on Windows).
+
+## 1. App IPC (attach)
+
+- **Endpoint.** Linux: `$XDG_RUNTIME_DIR/leaxer/engine.sock` (fallback `<data>/run/engine.sock`, directory
+  mode 0700). When `LEAXER_DATA_DIR` is set explicitly, every OS uses `<data>/run/engine.sock` (Windows:
+  the pipe name adds a hash of the data dir), so isolated instances with their own data dir (several
+  development checkouts, a portable install) never attach to each other. macOS: `<data>/run/engine.sock`. Windows: named pipe
+  `\\.\pipe\leaxer-engine-<hash of user SID>` created with a DACL granting only the current user.
+  Implemented with `interprocess` local sockets. No TCP, no ports.
+- **Token.** The server writes a random 32-byte token to `<data>/run/engine.token` (user-only
+  permissions); clients send it in `hello`. Wrong token → connection closed.
+- **Framing** = the worker protocol framing (u32 LE length + named msgpack). Protocol `"leaxer-ipc"`
+  version `(1, 0)`.
+- **Messages.** Client: `hello {protocol, version, token, client}`, `request {id, call: ApiCall}` (one
+  variant per `EngineApi` method), `subscribe`, `handover`. Server: `welcome {version, headless}`,
+  `response {id, result}`, `event {EngineEvent}`, `handover {reconnect_after_ms}`. `IpcEngine` implements
+  `EngineApi` on top, so `leaxer mcp` and `leaxer run --attach` share code with the in-process path.
+- **Ownership and handover.** The engine that serves the socket holds `<data>/engine.lock`. `leaxer mcp`
+  connects if the socket answers (attach: edits appear live in the editor through `doc_changed`);
+  otherwise it starts a headless `LocalEngine` that takes the lock and serves the same socket. When the
+  GUI starts and finds a headless engine, it sends `handover`: the headless engine stops accepting jobs,
+  lets running jobs finish (or the user cancels them), saves its open documents to the recovery area,
+  releases the lock and switches itself to attach mode; the GUI takes the lock and opens those
+  documents. The MCP session continues against the GUI after a short pause. Fallback if handover proves
+  fragile: the GUI refuses to start while a headless engine runs and says how to stop the agent session.
+
+## 2. MCP server (`leaxer mcp`, rmcp 3.13 over stdio)
+
+A hand-written `ServerHandler` (`list_tools` / `call_tool`) because recipe tools are dynamic. Errors
+meant for the agent are returned as tool results with `is_error` (edit errors and diagnostics verbatim),
+not protocol errors.
+
+| Tool | Input | Result |
+|---|---|---|
+| `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries: full type id, title, category, port signature |
+| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs |
+| `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
+| `open_graph` | `{path?, new_title?, png?}` | `{doc}` |
+| `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked) |
+| `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
+| `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
+| `validate_graph` | `{doc?, graph?}` | `{ok, diagnostics}` |
+| `save_graph` | `{doc?, path?}` | `{path}` |
+| `run` | `{doc?, graph?, inputs?, targets?, count?, wait?: bool}` | `{job_ids}`, or the final status when `wait` |
+| `job_status` | `{job_id, wait?: bool, timeout_s?}` | per-node states, progress, errors, outputs |
+| `cancel_job` | `{job_id}` | `{}` |
+| `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | PNG image content blocks (≤ `max_side`, default 512) + JSON with paths, mime, size, manifest paths (large media by path only) |
+| `list_models` | `{kind?, arch?, query?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed), display path |
+
+- **Progress.** When `run` (with `wait`) or `job_status` (with `wait`) carries a progress token, node
+  progress events are forwarded as MCP progress notifications (`progress`, `total`, `message` = node and
+  activity). Client cancellation of the request cancels the job.
+- **Recipe tools.** Every graph in the recipes folder (and every open document) with
+  `meta.recipe.publish = true` and a non-empty `interface` becomes tool `recipe_<slug>`. Input schema from
+  the interface: `Int`/`Float` → number with min/max, `String` with choices → enum, `Bool`, `Seed` →
+  integer or `"random"`, `File<mime>` → path string, `ModelFile` → enum of matching registry names,
+  `List<…>` → array of those. Interface inputs only use constant-capable types
+  ([types.md §5](types.md)); an image enters a recipe as `File<image/*>` bound to a `LoadImage.file`.
+  Calling it runs the recipe, waits, and returns like `get_outputs`. Folder changes send
+  `notifications/tools/list_changed`.
+- **Approvals.** Downloads, plugin/environment installs, side-effect nodes and loading pickle-based
+  model files (e.g. ultralytics `.pt` detectors that are not weights-only loadable) raise an
+  `ApprovalRequest`. The policy (`crates/leaxer-core/src/approvals.rs`), in order:
+  1. **Remembered approvals** (`<data>/approvals.json`, keyed by kind and the hash of the subject: URL or
+     repo, plugin, environment, `node:effect`, model sha256) are honoured by every engine, attached or
+     headless. Only the app writes them, when the user ticks "remember".
+  2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied).
+  3. **Headless `leaxer run`**: the user's own invocation may grant consent with
+     `--approve <kind>[=<subject>]` (kind = `download`, `install_plugin`, `sync_environment`,
+     `side_effect`, `load_unsafe_model`; subject = the sha256 or file name for models). Grants travel in
+     `RunRequest.approvals`, count only for requests with origin `cli`, last for that invocation and are
+     never persisted. `leaxer env sync` is itself consent for the environment it names.
+  4. **Headless MCP** denies everything not already remembered, with a message naming both ways to
+     approve (the app with "remember", or `leaxer run --approve`). MCP tools have no approval input, and
+     grants carried by an MCP-origin request are ignored: an agent never grants itself consent.
+
+  So a graph with a pickle detector runs headless once its file was approved with "remember" in the app,
+  or from the CLI with `--approve load_unsafe_model=<sha256>`.
+- Agents never get live remote-API calls through Leaxer in the prototype (no such nodes exist).
+
+## 3. CLI (`leaxer`, clap)
+
+```
+leaxer                                        start the GUI
+leaxer run <graph|png> [--input name=value]… [--set node:port=<json>]… [--targets n1,n2]
+                       [--count N] [--out DIR] [--cache use|refresh|off] [--json] [--attach | --headless]
+                       [--approve <kind>[=<subject>]]…
+leaxer validate <graph> [--json]
+leaxer mcp [--attach-only | --headless]
+leaxer nodes list [--json] | leaxer nodes describe <type>
+leaxer models scan | list [--kind K] [--json] | hash <file>
+leaxer env status | sync [<plugin>]
+leaxer graph migrate <in> [-o out] | graph from-png <png> -o <out>
+```
+
+`run` prints one progress line per node on stderr (or JSON-lines `EngineEvent`s on stdout with `--json`)
+and the output paths at the end. Default is attach-if-running, else headless; `--attach` submits to the
+running app's queue (outputs appear in its gallery). Exit codes: 0 success, 1 run failed, 2 validation
+errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 usage error.
+
+Windows console: one GUI-subsystem `leaxer.exe` that attaches to the parent console for subcommands
+(`AttachConsole(ATTACH_PARENT_PROCESS)`) so double-clicking never flashes a console; a separate
+console-subsystem `leaxer-cli.exe` is the installer's option if prompt-return behaviour is a problem
+(open question in PLAN.md).

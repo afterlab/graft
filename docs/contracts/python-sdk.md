@@ -1,0 +1,106 @@
+# Contract: Python SDK surface
+
+Code: `python/leaxer-sdk` (package `leaxer`, no runtime dependencies) and `python/leaxer-worker`
+(package `leaxer_worker`, the process that runs nodes). Traces to R§4 (pure-Python SDK, no PyO3,
+built-in pack uses the public SDK, uv environments), R§6 (model manager, previews, cancel).
+
+## 1. Declaring nodes
+
+```python
+import leaxer as lx
+from leaxer import In, Out
+
+@lx.node(
+    id="Sampler", version="1.0", title="Sampler", category="sampling",
+    type_params={"A": lx.arch()},
+    inputs=[
+        In("model", "Model<A>"), In("positive", "Conditioning<A>"),
+        In("negative", "Conditioning<A>", optional=True), In("latent", "Latent<A>"),
+        In("seed", "Seed", default=lx.seed("random"), widget=lx.w.seed()),
+        In("steps", "Int", default=28, min=1, max=200, widget=lx.w.slider()),
+        In("sampler", "String", default="euler", choices=lx.SAMPLERS),
+    ],
+    outputs=[Out("latent", "Latent<A>")],
+    device="gpu", models=["model"], chain=True, cache="disk",
+)
+def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, sampler) -> dict:
+    ...
+    return {"latent": result}
+```
+
+- The decorator only records a declaration (`leaxer.decl`); importing a plugin has no other side effects.
+  The entry is `<module>:<function>`.
+- Helpers: `lx.arch(bound=None, from_input=…, from_model_file=…)`, `lx.tvar()`, `lx.seed(mode, value)`,
+  `lx.w.<widget>(…)` (the closed widget set), `lx.comfy(class_type, inputs, outputs, widgets)`,
+  `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`, `In(..., variadic=(min, max))`.
+- Inputs arrive as keyword arguments: scalars as `int/float/str/bool`; `Seed` as `int` (resolved);
+  `ModelFile` as `lx.ModelFileRef(path, sha256, name, kind, arch)` (path host-translated and long-path
+  safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in
+  index order. Return a dict keyed by output port name (only `want`ed outputs are required).
+- `@lx.opaque("leaxer.detect.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
+  and `from_bundle(tensors, meta)` — the only way an opaque value crosses a process (no pickle).
+- Errors: raise `lx.UserError` (bad input), `lx.Dependency` (missing optional dependency); never catch
+  `lx.Cancelled`.
+
+## 2. Value classes (`leaxer.values`)
+
+| Class | Fields |
+|---|---|
+| `ImageValue` | `tensor` `[B,H,W,C]` float32 0..1, any device |
+| `MaskValue` | `tensor` `[B,H,W]` float32 0..1 |
+| `LatentValue` | `samples` `[B,C,h,w]` in model space (VAE scale/shift applied), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`? |
+| `ConditioningValue` | `arch`, `entries: [CondEntry(cross_attn [B,T,D], pooled [B,P]?, extras: time_ids / guidance / mask / area / strength)]` |
+| `ModelHandle` | `descriptor`, `key`, `arch` — models, CLIPs, VAEs, upscalers; derive new descriptors, never mutate |
+| `ModelFileRef` | `path`, `sha256`, `name`, `kind`, `arch` |
+| `FileValue` | `path`, `mime`, `meta` |
+
+Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE scale 0.3611, shift
+0.1159, 16 channels. SDXL VAE decodes in bf16 where supported, else fp32 (fp16 overflows).
+
+## 3. Context (`leaxer.context.Context`, implemented by `leaxer_worker`)
+
+`task_id`, `node_path`, `device`, `memory_mode` (`auto | gpu | model_offload | sequential_offload`),
+`log` (forwarded as `log` frames), `models: ModelManager`, and:
+
+| Method | Contract |
+|---|---|
+| `progress(step, total, activity="sample", message=None)` | throttled to ≥ 30 ms |
+| `preview(value, arch=None)` | throttled to `min_interval_ms`; latent → RGB via the arch's matrix |
+| `check_cancelled()` / `cancelled` | raises `lx.Cancelled`; call per step, per tile, between load shards |
+| `step_callback(total, arch=...)` | progress + preview + cancel in one callable for samplers |
+| `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
+| `temp_path(suffix)`, `sink()`, `emit_file(path, mime, meta=None)` | output nodes get `sink()` = manifest JSON, graph JSON, output dir, filename prefix |
+| `resolve_model(ref)` | host-resolved path |
+
+## 4. Model manager (`ctx.models`)
+
+`get(key, load=…, bytes_hint, label, arch, offload)`, `materialize(handle)`, `use(*entries, device)`
+(context manager: pins for the call, makes room by offloading LRU unpinned entries, moves according to
+the entry's memory mode, unpins on exit), `offload(key, tier)`, `unload(key)`, `trim(target_free)`.
+Tiers: `gpu` → `cpu` → `mmap` (drop the CPU copy, reload from the memory-mapped file). Offload
+policies: `whole` (model CPU offload: move the whole module on `use`), `sequential` (block-level group
+offloading with CUDA streams), `none`. Base weights stay resident; LoRA patch sets are applied and
+removed per descriptor (merged into fp16/bf16 weights with CPU backups; side path for fp8/GGUF/NF4),
+so changing a LoRA strength never reloads the base. Residency changes are reported as `model_state`.
+
+## 5. Entry points
+
+| Command | Purpose |
+|---|---|
+| `python -I -X utf8 -m leaxer_worker` | the worker process (the host launches it) |
+| `python -m leaxer build-manifest <plugin dir>` | write `leaxer-plugin.json` |
+| `python -m leaxer check <plugin dir>` | import + declaration/manifest consistency, no GPU |
+| `python -m leaxer_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node (or a small chain file) outside the app with an in-process fake host — how the nodes lane produces real outputs before the engine lands |
+
+## 6. Environments (uv)
+
+The app locates uv (`LEAXER_UV` → bundled next to the executable → `uv` on PATH in development),
+installs uv-managed Python 3.13 into `<data>/py` (`UV_PYTHON_PREFERENCE=only-managed`; system Python is
+never used), and builds one environment per compatible plugin group under the short path
+`<data>/e/<8 hex>/` with `UV_CACHE_DIR=<data>/uvc` (MAX_PATH). The generated environment project's
+dependencies are the union of the group's locked pins plus the SDK and worker, with the PyTorch CUDA
+index as an explicit uv index for `torch*`; `uv lock` then `uv sync --frozen`. Plugins load by path, so
+editing plugin code never touches the environment. Updates stop the environment's worker first
+(Windows file locks), run under an environment lock file, and are approval-gated when they download.
+Development: each project here is a uv project with its own `uv.lock`
+(`uv lock --project python/plugins/leaxer-core`).

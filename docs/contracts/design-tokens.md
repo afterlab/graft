@@ -1,0 +1,65 @@
+# Contract: design-token module
+
+Code: `crates/leaxer-tokens` (values), `crates/leaxer-ui/src/theme.rs` (the one adapter to GPUI and the
+gpui-kit theme bridge). Traces to R§8 (single source for colours, surface ladder, radii, spacing,
+sizes, elevation, type roles, state recipes, motion, socket palette; dark theme; Inter + Geist Mono).
+
+## 1. Shape
+
+`leaxer-tokens` is toolkit-free: it returns plain data (`Rgba` sRGB 0..1, design pixels as `f32`,
+`Duration`s). 1 design px = 1 logical pixel at zoom 1. Only `leaxer-ui/src/theme.rs` converts to GPUI
+types (`Rgba`/`Hsla`, `Pixels`, `Rems`), so a toolkit switch rewrites the adapter and the drawing layer,
+never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and duration literals in
+`crates/leaxer-ui`.
+
+| API | Returns |
+|---|---|
+| `color(ColorRole)` | `Background, Canvas, SurfaceSunken, Surface, SurfaceRaised, Field, Foreground, OnAccent, Muted, Faint, Border, BorderHover, BorderActive, Accent, AccentHover, AccentPressed, Ok, Warn, Error, ViewerCheckerLight/Dark, CanvasBlack/Grey/White, Label(1..=8)` |
+| `SURFACE_LADDER`, `surface(level, State)` | ladder Background → Surface → SurfaceRaised → Field; hover = one step up, pressed = one step down, disabled = 40 % |
+| `selection_wash()`, `disabled_ink(c)`, opacity consts | selected row/header = Accent at 24 % + a 2 px Accent leading edge; marquee fill 15 %; drag ghost 60 %; dim 60 %; unconnected optional socket 40 % |
+| `socket(SocketRole)`, `socket_for(&Type) -> (SocketRole, SocketShape)` | socket palette (§2); `List<T>` → T's colour with the ring shape |
+| `radius(Radius)` | Small 3 (controls, chips, popups), Medium 6 (node cards), Large 12 (dialogs), XLarge 16, Panel 0, Full |
+| `space(Space)` | XXS 2, XS 4, S 8, M 12, L 16, XL 24, XXL 32, plus chrome gaps and paddings |
+| `size(Size)` | control 26, rows 28–32, title bar 34, icons 12/16/20, slider track 4 / handle 12, panel min width 300; canvas: grid 16, node width 240, title band 32, row 28, socket 8 (12 hovered), reroute 10, link hit 12, preview max 320, wire 1 / emphasis 2, drag threshold 4, snap radius 24, minimap 200×140 |
+| `font(TypeRole)` | Ui Inter 12/500, UiSmall 10.5/500, UiSmallStrong 10.5/600, Value Geist Mono 11.5/500 (every number, seed, hash, duration), Title Inter 13/600 |
+| `shadow(Elevation)` | Flat none; Popup 0 0 8 @45 %; Dialog 0 12 40 @60 %; Drag 0 18 48 @55 % |
+| `motion(Motion, reduced)` | Fast 80 ms ease-out (hover, toggles); Pop 140 ms ease-out + 4 px rise (menus, palette); Sweep 1600 ms (indeterminate progress); Highlight 2000 ms (agent edits, "what changed"); `None` for every direct manipulation (pan, zoom, drags, wipes, sliders) |
+| `REM_PX` | 12: the interface text size, which gpui-kit's Root uses as the window rem; the canvas zooms by setting rem = `REM_PX × zoom` inside its element |
+| `zoom::{MIN, MAX, LOD_FULL, LOD_COMPACT, WHEEL_STEP}` | 0.1, 2.0, 0.6, 0.3, 1.1 |
+| `breakpoints::{WIDE, MEDIUM}` | 1600 (all docks open), 1100 (right dock tabs Inspector/Outputs; below: side docks collapse to toggles, right dock becomes an overlay sheet) |
+| `window::*`, `timing::*` | default/min window size; preview interval, toast, recovery debounce |
+
+Keyboard focus = the control's own border turns Accent (no second ring). Colour is never the only
+carrier of meaning: socket shape and tooltip carry the type; error states add an icon and text.
+
+## 2. Socket palette
+
+Hues follow the associations node-graph users already know.
+
+| Type | Colour | Shape |
+|---|---|---|
+| Model | violet `#C87AF0` | circle |
+| Clip | gold `#F0C93C` | circle |
+| Vae | rose `#E0567B` | circle |
+| Conditioning | orange `#F2713C` | circle |
+| Latent | magenta `#E05AD2` | circle |
+| Image | blue `#5A7CF0` | circle |
+| Mask | green `#4CD964` | circle |
+| Int / Seed | cyan `#4AC8D4` | circle / notched circle |
+| Float | yellow-green `#8FD44A` | circle |
+| String | mint `#B4E3AB` | circle |
+| Bool | chartreuse `#C7DC3C` | circle |
+| ModelFile | pale gold `#F5E3A1` | circle |
+| Opaque<…> | steel `#8FC0E3` | square |
+| File<…> | neutral `#C9C9C9` | square |
+| Audio / Video | `#7C5CFF` / `#2FC8A0` | circle |
+| List<T> | T's colour | ring with inner dot |
+
+## 3. Theme bridge and fonts
+
+At start-up `theme::apply(cx)` writes gpui-kit's global `Theme` from tokens: background, foreground,
+border, accent, muted, popover, list, input, scrollbar and danger colours; `font_family` "Inter",
+`mono_font_family` "Geist Mono", `font_size` = `REM_PX`; radii; dark mode only. Inter and Geist Mono are
+vendored under `assets/fonts/` (OFL, licence files alongside) and registered with
+`cx.text_system().add_fonts(...)`, so the platform font never leaks in. Icons: a vendored, pinned subset
+of an MIT icon set under `assets/icons/`, reached through a typed `Icon` enum.

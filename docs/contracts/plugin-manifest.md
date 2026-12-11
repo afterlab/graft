@@ -1,0 +1,95 @@
+# Contract: plugin manifest
+
+Owner: core lane (the code is in `leaxer-types`); the SDK generator (`manifest.py`, workers lane) follows
+it, and new fields reach it as an inbox request. Code: `crates/leaxer-types/src/spec.rs` (`PluginManifest`,
+`NodeSpec`, …); schema
+`protocol/plugin-manifest.schema.json`; Python generator `python/leaxer-sdk/src/leaxer/manifest.py`.
+Traces to R§4 (static manifests, built-in pack is an ordinary plugin, closed widget set, new media
+types, worker kinds) and R§5 (versioned node types with migrations).
+
+## 1. Plugin layout
+
+```
+<plugin>/
+  leaxer-plugin.json   manifest, generated from the Python declarations, committed
+  pyproject.toml       package metadata, pinned dependencies, [tool.leaxer] plugin metadata
+  uv.lock              lockfile for the plugin's dependencies
+  src/<package>/…      node code (loaded by path; the plugin itself is not pip-installed)
+  subgraphs/*.leaxer.json   subgraph-implemented node types
+  src/<package>/configs/…   vendored model configs and tokenizers (core pack), with licences
+```
+
+`python -m leaxer build-manifest <plugin>` writes the manifest; `python -m leaxer check <plugin>` verifies it
+matches the code; `cargo xtask check-manifest <file>` parses it with the Rust types. The app reads
+manifests without starting Python, so listing, searching, type checking, compiling and drawing need
+no worker. Rust plugins (`leaxer.std`, `leaxer.flow`) are described by the same structs, compiled in.
+
+## 2. Manifest fields
+
+| Field | Meaning |
+|---|---|
+| `manifest_version` | `1` |
+| `name` | plugin name, the prefix of node type ids (`leaxer.core`) |
+| `version`, `title`, `license`, `sdk` | semver version; SDK requirement range |
+| `requires` | other plugins this one needs, `{plugin name: semver range}` (`leaxer.detect` → `{"leaxer.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working |
+| `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins with the same `group` share one environment when their dependencies resolve together, else the conflicting plugin gets its own (reported in the UI); one worker per environment |
+| `archs` | `{id, parent?, title, latent?: {channels, downscale}}` |
+| `opaque_types` | `{kind, title, description}` |
+| `nodes` | `NodeSpec`s (§3) |
+| `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost) |
+| `manifest_hash` | sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace), computed by the SDK at build time and again by the worker at start; a mismatch means a stale manifest and the worker refuses the plugin |
+| `code_hash` | sha256 over the source files at build time (informational; the host computes its own source-tree hash for cache keys) |
+
+Both hashes are sha256 and `code_hash` never enters a cache key; the doc comments on
+`PluginManifest` in `spec.rs` say the same (they once said blake3 and "part of every cache key", which
+was wrong).
+
+## 3. Node spec
+
+| Field | Meaning |
+|---|---|
+| `id`, `version` | `Sampler`, `"1.0"`; full id `<plugin>@<major>.<minor>/<id>` |
+| `title`, `category`, `description` | palette, inspector, MCP |
+| `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`) |
+| `outputs[]` | `{name, ty, label, caps_from?}` (`caps_from`: carry the registry capabilities of that model-file input) |
+| `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port}}` |
+| `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
+| `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
+| `resources` | `{device: gpu\|cpu\|any, models: [ports carrying models], vram_hint_mb, chain}`; `chain` marks GPU chain members to co-locate |
+| `cache` | `memory` (default) \| `disk` \| `none` |
+| `pure` | Rust only: may be constant-folded |
+| `effect` | `{kind, requires_approval}`: side-effect node |
+| `output_node` | default compile target (save, preview) |
+| `deprecated`, `migrations` | §5 |
+| `comfy` | ComfyUI import alias (product scope, declared now): `{class_type, inputs: {comfy name: port}, outputs, widgets (widgets_values order; `~name` skips a ComfyUI-only value)}` |
+
+## 4. Widget kinds (closed set; plugins never ship UI code)
+
+`slider {log}`, `number`, `text`, `prompt` (multiline with weight-syntax highlighting), `select`
+(from `constraints.choices`; the default when choices exist), `toggle`, `seed` (value + fixed / random /
+increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: thumbnail + pick/drop),
+`mask_painter {image_port}` (on `File<image/png>`), `curve {channels: master|rgb}` (on `String`),
+`file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
+badges). A port without a widget uses the type's default (number for Int/Float, text for String,
+toggle for Bool, seed for Seed, model picker for ModelFile). New media types are a plugin type + a
+container format + one of the app's viewers; any node may output `File<mime>`, previewed when a viewer
+exists and otherwise opened with the system default app.
+
+## 5. Versioning and migrations
+
+- Minor bumps may only add optional inputs/outputs or widen types; no migration.
+- A new major declares `migrations: [{from: <old major>, ops: [...]}]` with declarative ops:
+  `rename_input`, `rename_output`, `remove_input`, `add_input {value}`, `map_value {input, map}`,
+  `retype {to: "<plugin>@2.0/NewName"}`. Migrations run in Rust on load (no Python), produce an Info
+  diagnostic and mark the document dirty.
+- The plugin implementation hash participates in cache keys; the node version identifies the contract.
+
+## 6. Example (as generated)
+
+The generated `python/plugins/leaxer-core/leaxer-plugin.json` contains the reference `Sampler` spec:
+`type_params: [{name: "A", kind: {arch: {}}}]`, inputs `model: Model<A>`, `positive: Conditioning<A>`,
+optional `negative`, `latent: Latent<A>`, `seed: Seed` (seed widget), `steps` (slider 1–200), `cfg`,
+`sampler` and `scheduler` (select), `denoise`, advanced `cfg_rescale`; output `latent: Latent<A>`;
+`resources: {device: gpu, models: [model], chain: true}`, `cache: disk`, and a `KSampler` ComfyUI alias.
+Because the sampler is generic over `A`, one node serves every family and a FLUX latent can never reach
+an SDXL model; mixed graphs cross families through `Image`.

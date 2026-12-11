@@ -1,0 +1,159 @@
+# Contract: type system, values, model detection
+
+Code: `crates/leaxer-types` (`types.rs`, `value.rs`). Traces to R§4 (model references, widget kinds),
+R§5 (parametric types, lists vs batches), R§7 (model families).
+
+## 1. Types
+
+| Type | Meaning |
+|---|---|
+| `Int`, `Float`, `String`, `Bool` | scalars |
+| `Seed` | a seed spec `{mode, value}`; resolved by the core before execution, recorded in the manifest |
+| `Image` | batch tensor `[B,H,W,C]` float32 0..1, C = 3 or 4 |
+| `Mask` | batch tensor `[B,H,W]` float32 0..1 |
+| `Model<arch>`, `Clip<arch>`, `Vae<arch>` | model handles (descriptors; see worker protocol §Values) |
+| `Conditioning<arch>` | list of conditioning entries |
+| `Latent<arch>` | `[B,C,h,w]` in model space + optional noise mask |
+| `List<T>` | a sequence of separate values (sizes may differ) |
+| `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
+| `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
+| `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
+| `Audio`, `Video` | declared for product scope |
+
+**Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
+`Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<leaxer.detect.detections>`,
+`File<image/*>`, `ModelFile<lora>`, `T`. An identifier that starts with an upper-case ASCII letter
+(other than a built-in scalar name) is a type variable.
+
+`ModelFile<kind>` is an addition to the R§5 list: loaders, the model picker widget, recipe download
+lists and manifests all need one hash-addressed value type for "a model file".
+
+## 2. Architectures
+
+Architecture ids are dotted paths; a descendant is accepted where an ancestor is required
+(`flux1.dev` fits `flux1`). Plugins register them (`ArchSpec`). The core pack registers:
+
+| id | parent | latent | notes |
+|---|---|---|---|
+| `sdxl` | — | 4 ch, /8 | Illustrious/NoobAI-style checkpoints are `sdxl`; prediction type (`eps`, `v`, `v_ztsnr`) is a model attribute, not an arch |
+| `flux1` | — | 16 ch, /8 | text encoders, conditioning and latents are family-level; variant-dependent encoding parameters (T5 length 512 dev / 256 schnell) are `auto` inputs resolved at compile time from the variant the value reaches (`PortSpec.arch_defaults`) |
+| `flux1.dev` | `flux1` | inherits | guidance-distilled (guidance embedder present) |
+| `flux1.schnell` | `flux1` | inherits | timestep-distilled, no shift, no guidance |
+| `flux1.fill`, `flux1.depth`, `flux1.canny`, `flux1.kontext` | `flux1` | inherits | registered for product scope; no prototype loader produces them |
+
+Model attributes that do not change compatibility (prediction type, dtype, quantisation, `dev`
+guidance) travel in the model descriptor and `ValueMeta`, not as type parameters. Where a
+family-level node must still behave per variant, it takes an input whose constant `"auto"` the compiler
+resolves through `PortSpec.arch_defaults` (core-api.md §5, step 6), so typing stays family-level and
+the choice is recorded.
+
+## 3. Assignability and unification
+
+`assignable(src: &Type, dst: &TypeExpr, env: &mut Bindings) -> Result<Coercion, Mismatch>` is the one
+rule behind wire snapping, the `Connect` edit op, validation and the compiler.
+`Session::can_connect` wraps it into `Connectable { Exact | Coerces(c) | Maps | No(reason) }`, which the
+canvas uses to rank snap candidates and to explain refusals.
+
+| src → dst | result |
+|---|---|
+| equal | `Coercion::None` |
+| `X<a>` → `X<b>` (same constructor) | ok iff `a` equals or descends from `b`, else `Mismatch::Arch` ("FLUX model cannot feed an SDXL sampler") |
+| `X<a>` → `X<V: bound>` | ok iff `a` is within `bound` (when given) and on one ancestor chain with `V`'s current binding; `V` binds to the more specific of the two |
+| `Int` → `Float` | `IntToFloat` |
+| `Seed` → `Int` | `SeedToInt` (the resolved seed) |
+| `Int` → `Seed` | `IntToSeed` (a fixed seed) |
+| `File<image/png>` → `File<image/*>` | ok (mime pattern) |
+| `List<T>` → `U` where `T` → `U` | `ImplicitMap`: the node is mapped over the list |
+| `T` → variable `V` | binds `V := T`, or checks the existing binding; a bounded variable (`TypeParamKind::Type { one_of }`) refuses types outside its bound (`Mismatch::Bound`) |
+| anything else | `Mismatch::Kind` with a readable reason |
+
+Whole-type variables may carry a bound in the node spec (`type_params: [{name: "T", kind: {type:
+{one_of: ["Int", "Float", "String"]}}}]`, used by `Compare`); the text form of a port type stays `T`.
+A type expression never contains a union: where a node accepts two different kinds of value it has two
+ports (`RandomChoice.bank` and `bank_file`), and variants of one model kind are registry attributes
+(`ModelFile<detector>` with subtype `bbox`/`segm`).
+
+Bindings are per node instance. Output types substitute bindings. An arch variable that appears only
+in outputs must be bound by a `TypeParam.bind` rule: `from_input(port)` (a constant, e.g.
+`EmptyLatent.arch`) or `from_model_file(port)` (the registry's detected arch of the chosen file).
+A missing file keeps the `arch` cached in its `ModelRef`, so a graph still types offline.
+
+Example (FLUX + LoRA): `LoadLoRA(model: Model<flux1.dev>, clip: Clip<flux1>)` binds `A = flux1.dev`
+(both on one chain), so its outputs are `Model<flux1.dev>` and `Clip<flux1.dev>`; the clip still feeds
+`TextEncodeFlux(clip: Clip<flux1>)` because `flux1.dev` is within `flux1`. A `Latent<flux1>` from
+`EmptyLatent(arch = "flux1")` feeds a sampler whose `A = flux1.dev` for the same reason. An
+`sdxl` and a `flux1` value can never meet on one variable.
+
+## 4. Lists versus batches
+
+`Image`, `Mask` and `Latent` carry a batch dimension inside one value. `List<T>` is a sequence of
+separate values. Conversions are explicit nodes (`BatchToList`, `ListToBatch`). A node fed `List<T>`
+where it declares `T` is implicitly mapped; several list inputs zip (equal lengths, or length 1
+broadcasts); mismatched lengths are a runtime error naming both ports (`list.length`). Mapped outputs
+become `List<…>` (drawn with the ring socket shape).
+
+## 5. Constant values
+
+Documents store constants as plain JSON, interpreted against the port type during validation
+(`1` on a `Float` port is `1.0`).
+
+| Port type / widget | JSON |
+|---|---|
+| `Int`, `Float`, `Bool`, `String` | number / bool / string |
+| `Seed` | `{"mode": "fixed" \| "random" \| "increment", "value": <u53>}` |
+| `ModelFile<kind>` | `ModelRef`: `{"sha256"?, "name", "kind", "arch"?, "size"?, "sources"?: [...]}` |
+| `File<mime>` | `{"path": "<relative to the document's input dir, or absolute>", "sha256"?}` |
+| `String` + `color` widget | `"#RRGGBB"` or `"#RRGGBBAA"` |
+| `String` + `curve` widget | JSON text `{"master": [[x,y],…]}` or with `"r"`, `"g"`, `"b"` channels, points in 0..1 |
+| `File<image/png>` + `mask_painter` widget | the painted mask PNG saved next to the document |
+| `List<T>` | JSON array of T's form |
+
+Types with a row here are **constant-capable**. Only these may be graph interface inputs (app mode,
+recipes, MCP recipe tools, `leaxer run --input`); `Image`, `Mask`, `Latent`, `Conditioning`, model
+handles, `Opaque` and `Audio`/`Video` have no constant form, so validation reports `interface.type` and an
+image input is declared as `File<image/*>` bound to a `LoadImage.file` port.
+
+`ModelRef` resolution: by `sha256` in the registry; if absent (not hashed yet) by `name` within its
+kind, then hash and pin. A name match with a different hash is a warning ("different file than the
+one this graph was made with"). A missing model keeps the graph loadable and typed, with a
+`model.missing` warning and a "Locate" action. Absolute model paths are never written into
+documents or manifests.
+
+## 6. Model detection (registry, header only)
+
+The registry reads only headers: safetensors (8-byte little-endian length + JSON header) and GGUF
+(magic, version, metadata, tensor infos). Pickle formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are never
+parsed; their kind comes from the folder and they are flagged `unsafe_format`. Key prefixes
+`model.diffusion_model.` are optional in the rules below. Every entry records the rule that matched
+(shown as the "why" tooltip in the model browser).
+
+| Detected | Rule |
+|---|---|
+| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `model.diffusion_model.label_emb.*` |
+| v-prediction | marker key `v_pred`; **zero-terminal-SNR** when `ztsnr` is also present |
+| EDM v-prediction | `edm_vpred.sigma_max` (recorded; not a prototype target) |
+| FLUX.1 transformer | `double_blocks.0.img_attn.qkv.weight`; **dev** when `guidance_in.in_layer.weight` exists, else **schnell**; fill/depth by `img_in.weight` input width |
+| weight dtype | header dtypes `F8_E4M3`, `F8_E5M2`, `BF16`, `F16`, `F32`; GGUF tensor types (`Q8_0`, `Q4_K`, …) |
+| SD-family VAE (4 ch) | `decoder.conv_in.weight` shape `[512, 4, 3, 3]`; capability `encoder` only when `encoder.*` keys exist |
+| FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]` |
+| CLIP-L text encoder | `text_model.encoder.layers.*`, hidden 768 |
+| T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder` |
+| LoRA kohya / LoCon / LoHa / LoKr | `lora_unet_*` / `lora_te{1,2}_*` with `.lora_down.weight`; LoCon when 4-D down weights exist; LoHa `hada_w1_a`; LoKr `lokr_w1` |
+| FLUX LoRA | kohya `lora_unet_double_blocks_*`; XLabs `double_blocks.N.processor.*_lora*`; diffusers/ai-toolkit `transformer.transformer_blocks.N.attn.to_q.lora_A.weight` |
+| detector (ultralytics, pickle) | kind `detector` from the folder hint, `subtype` `bbox` or `segm` from the folder (`ultralytics/bbox`, `ultralytics/segm`); one type `ModelFile<detector>`, the subtype is a registry attribute shown as a badge |
+| anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"` |
+
+Two cases that community model folders present and the rules must handle:
+
+- **Non-SDXL files in checkpoint folders.** Community checkpoint folders may contain a UNet-only DiT model of
+  another family (keys like `blocks.N.adaln_modulation_*`). It matches no SDXL rule and is listed as
+  unsupported, never offered as SDXL; loaders refuse it with a clear message.
+- **"Decoder-only" VAEs are of two kinds.** Some community files marketed as decoder-only still carry
+  a full key set (a stock encoder plus a fine-tuned decoder); others truly lack `encoder.*`. The
+  loader handles both; capability `encoder` is set only when encoder keys exist, and
+  `VAEEncode.vae` declares `requires: ["encoder"]`, so wiring a truly decoder-only VAE into an
+  encode is a compile-time error (`vae.no_encoder`) instead of random encoder weights.
+
+Hashing: SHA-256 (interoperable with community hashes) on a background thread, cached by
+`(path, size, mtime)` in the persisted index, so large files are hashed once. A run that needs an
+unhashed file hashes it first (node activity `hash`).

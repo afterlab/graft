@@ -1,0 +1,128 @@
+# Contract: graph document format
+
+Code: `crates/leaxer-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated). Traces to
+R§5 (one format, versioned node types, named ports, constant-or-link inputs, separate layout,
+subgraphs as functions, structured control flow).
+
+One JSON format for the editor, the engine, the CLI and MCP. Extension `.leaxer.json` (plain `.json`
+is accepted). Complete examples:
+
+- [examples/sdxl-vpred-full.leaxer.json](examples/sdxl-vpred-full.leaxer.json): v-pred checkpoint,
+  decoder-only VAE for the final decode, clip skip 2, a kohya LoRA and a LoCon LoRA stacked, wildcard
+  banks + `BREAK` + weighted prompts, hires fix (latent upscale + second pass), face detailer, tiled
+  upscale with an upscale model, LUT, save; published as a recipe with three interface inputs.
+- [examples/flux-dev-gguf-sdxl-detail.leaxer.json](examples/flux-dev-gguf-sdxl-detail.leaxer.json):
+  FLUX.1-dev GGUF Q8_0 base pass at 1024² with a FLUX LoRA, dynamic shift and distilled guidance 3.5
+  → decode → SDXL face-detail pass → model upscale → save. The scheduler swaps FLUX out for SDXL once.
+
+Both parse with the Rust types (`cargo xtask check-graph <file>`).
+
+## 1. Shape
+
+```json
+{
+  "format": "leaxer.graph",
+  "version": 1,
+  "id": "<uuidv7>",
+  "meta": { "title": "…", "description": "…", "tags": [],
+            "recipe": { "slug": "sdxl_portrait", "description": "…", "publish": true } },
+  "requires": { "plugins": { "leaxer.core": "^0.1", "leaxer.std": "^0.1" } },
+  "nodes": {
+    "n_ckpt": { "type": "leaxer.core@1.0/LoadCheckpoint",
+                "inputs": { "ckpt": { "value": { "name": "sdxl-vpred.safetensors", "kind": "checkpoint", "arch": "sdxl" } } } },
+    "n_samp": { "type": "leaxer.core@1.0/Sampler", "title": "Base pass", "mode": "active",
+                "inputs": { "model": { "from": "n_ckpt:model" }, "steps": { "value": 28 } } }
+  },
+  "subgraphs": {
+    "sg_detail": { "title": "Detail pass",
+                   "inputs":  [ { "name": "image", "type": "Image" }, { "name": "denoise", "type": "Float", "default": 0.4 } ],
+                   "outputs": [ { "name": "image", "type": "Image", "from": "n_dec:image" } ],
+                   "nodes": { "n_enc": { "type": "leaxer.core@1.0/VAEEncode", "inputs": { "image": { "from": "$in:image" } } } } }
+  },
+  "interface": {
+    "inputs":  [ { "name": "prompt", "type": "String", "label": "Prompt", "widget": { "prompt": {} },
+                   "group": "Main", "bind": ["n_pos:text"] } ],
+    "outputs": [ { "name": "image", "from": "n_save:images" } ]
+  },
+  "layout": {
+    "root": {
+      "nodes": { "n_ckpt": { "pos": [-640, 0], "width": 288 } },
+      "reroutes": { "r_1": [120, 40] },
+      "routes": { "n_samp:model": ["r_1"] },
+      "frames": { "f_1": { "rect": [-700, -80, 900, 520], "title": "Load", "color": "label3" } },
+      "viewport": { "center": [0, 0], "zoom": 1.0 }
+    },
+    "sg_detail": { "nodes": {} }
+  }
+}
+```
+
+## 2. Rules
+
+- **Ids.** `NodeId` = `[a-z][a-z0-9_]{1,31}`, unique per scope. Generated ids are `n_` + 6 base32
+  characters; agents may choose readable ids (`n_samp`). Reserved: `$in` (a subgraph's inputs).
+  Prefixes: reroutes `r_`, frames `f_`, subgraphs `sg_`.
+- **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`.
+- **Inputs** are `{ "value": <json> }` (constant) or `{ "from": "<node>:<port>" }` (link). An absent
+  input takes the spec default. Every input may be either: there is no widget-versus-socket split.
+  Constants are interpreted against the port type ([types.md §5](types.md)).
+- **Node type reference**: `<plugin>@<major>.<minor>/<Name>`, or `@sub/<subgraph id>` for a local
+  subgraph call. Resolution picks the installed version with the same major and ≥ minor; an older
+  major runs the spec's declarative migration chain on load (Info diagnostic `migration.applied`,
+  document marked dirty, inspector shows "Upgraded from …").
+- **`mode`**: `active` (default, omitted) | `bypass` (each output is fed from the first input of an
+  assignable type; error if none) | `muted` (the node and everything only it feeds are pruned).
+- **`props`**: spec-defined non-port settings (flow node bodies).
+- **`interface`** declares the root graph's inputs and outputs for app mode, recipes, MCP recipe tools
+  and `leaxer run --input`. Interface input types must have a constant form ([types.md §5](types.md):
+  scalars, `Seed`, `ModelFile`, `File`, lists of those); `Image`, `Mask`, `Latent` and model handles
+  cannot be interface inputs (`interface.type`), so an image input is a `File<image/*>` bound to
+  `LoadImage.file`. An interface input *binds* to one or more node inputs whose constants it
+  overrides; the graph stays runnable on its own.
+- **`banks`** (optional) carries the wildcard banks a graph references so a recipe is one file:
+  `{"<name>": {"entries": ["…", "…"]}}` (embedded) or `{"<name>": {"sha256": "…", "name": "poses.txt",
+  "sources": [...]}}` (a reference resolved like a `ModelRef`). `__name__` looks here first, then in the
+  configured wildcard folders. Saving a recipe for sharing embeds the banks it uses.
+- **`layout`** is per scope (`"root"` or a subgraph id) and is ignored by validation, compile, cache
+  keys and graph identity. Coordinates are graph units (logical pixels at zoom 1 with the default rem
+  size). Reroutes are layout only: a link is identified by its destination port and `routes` lists the
+  reroute dots its wire passes through, so a reroute can never change semantics and agents may ignore
+  them. Frames are visual groups (title, label colour token, rectangle; membership by containment when
+  dragged). Functional grouping is a subgraph.
+- **Unknown fields** at the top level and on nodes are preserved on load and save.
+- **Recovery.** The app writes a debounced recovery copy of every dirty document to
+  `<data>/recovery/<graph id>.json`; unsaved recovery files are offered back on start.
+
+## 3. Subgraphs (functions)
+
+A subgraph has a typed interface (`inputs`: `InterfacePort`, `outputs`: name + type + `from`) and its
+own nodes; inside, `$in:<name>` refers to an input. A node of type `@sub/<id>` calls it with ordinary
+typed ports. Plugins ship subgraph-implemented node types the same way (`FaceDetailer`); the compiler
+inlines both, and "Expand" in the UI copies the body into the document. Recursion is forbidden.
+
+## 4. Structured control flow (`leaxer.flow@1.0`, Rust)
+
+Bodies are subgraphs referenced from `props` (`body`, `then`, `else`). Each node's ports derive from the
+body interface (`ports_from` in its spec), so the UI and type checker see ordinary typed ports.
+
+| Node | props | ports | semantics |
+|---|---|---|---|
+| `Map` | `body`, `over: [port…]` | body inputs, `over` ports become `List<T>`; outputs `List<U>` | runs the body per element (zip, length-1 broadcast); elements are independent tasks |
+| `Loop` | `body` | `count: Int` + body inputs; body ports named `state_*` are carried (output `state_x` feeds input `state_x` of the next iteration); outputs `collect_*` are gathered | sequential fold; outputs the final `state_*` and `List<…>` of each `collect_*` |
+| `If` | `then`, `else` | `cond: Bool` + the shared interface of both bodies | only the chosen body and its exclusive upstream are evaluated |
+| `Retry` | `body`, `on_exhausted: fail \| last` | `max_attempts: Int`, `seed: Seed` + body inputs; the body has inputs `attempt: Int`, `seed: Seed` and output `accept: Bool` | attempt k runs with seed + k; stops at the first `accept = true`; outputs the accepted attempt's outputs plus `attempts: Int`; side-effect nodes in the body run only for the accepted attempt ([core-api.md §8](core-api.md)) |
+
+Generate → check → retry: body = sampler chain + a scoring chain (e.g. `Detect → SplitDetections →
+ListLength → Compare`) feeding `accept`. `Switch` (std) selects between values and evaluates only the
+selected input (lazy ports); `If` is for whole sub-computations. A list fed into a single-value port is
+mapped implicitly without a `Map` node.
+
+## 5. Output manifests and PNG embedding
+
+Every output gets a sidecar `<file>.leaxer-manifest.json` (`RunManifest` in `crates/leaxer-engine`):
+resolved graph (interface overrides applied, every seed fixed), seeds by node path, model references
+(name + hash, never absolute paths), plugin versions with manifest and code hashes, worker environment
+(Python, torch, device model, lock hash), output file hashes, timings and cache hit counts. `SaveImage`
+writes two compressed iTXt chunks into PNGs: `leaxer.manifest` and `leaxer.graph`. Dropping a PNG on the
+app (or `DocSource::Png`, or `leaxer graph from-png`) opens the embedded graph as a new document that
+reproduces the image.

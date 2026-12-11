@@ -1,0 +1,289 @@
+# Contract: node catalog (every R§7 node)
+
+Owner: nodes lane. Generated manifests (`python/plugins/*/leaxer-plugin.json`) are the final word on
+ports, defaults and constraints; this catalog fixes the node set, port names and types every lane builds against (example graphs, UI fixtures, MCP docs).
+No LLM or remote-API nodes are part of the prototype.
+
+## 1. Plugins
+
+| Plugin | Runs in | Contents |
+|---|---|---|
+| `leaxer.std` | Rust, in-process | primitives, strings, wildcards, math, compare, lists, switch |
+| `leaxer.flow` | Rust, in-process | Map, Loop, If, Retry |
+| `leaxer.core` | Python worker (`torch` group) | loaders, conditioning, latent, sampling, image, mask primitives (grow, feather, crop, stitch), tiled upscale, FLUX |
+| `leaxer.detect` | Python worker (`torch` group) | Detect (ultralytics bbox/segm), SamSegment, SplitDetections, the `leaxer.detect.detections` opaque type and the FaceDetailer subgraph node; `requires: {"leaxer.core": "^0.1"}` (FaceDetailer calls core nodes). Separate plugin because ultralytics is AGPL-3.0 and detector files are pickles; removing it removes every node that needs detection, and no core node depends on it |
+
+## 2. Nodes
+
+Type ids are `leaxer.std@1.0/…` (Rust primitives), `leaxer.flow@1.0/…` (Rust control flow),
+`leaxer.core@1.0/…` (Python core pack), `leaxer.detect@1.0/…` (Python detect plugin). `A` is an arch
+variable. Defaults and constraints not shown here are fixed by the generated manifests.
+
+**Rust primitives and control flow** (`leaxer.std`, `leaxer.flow`): owned by the core lane, listed in
+[std-nodes.md](std-nodes.md).
+
+**Loaders (Python, core)**
+
+| node | inputs | outputs | notes |
+|---|---|---|---|
+| core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers |
+| core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` |
+| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float` | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon, LoHa, LoKr, FLUX kohya/XLabs/diffusers; chain to stack |
+| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<leaxer.core.upscale_model>` | spandrel |
+| core/ClipSetLastLayer | `clip: Clip<A>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only |
+| core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
+| core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>`, `t5: ModelFile<text_encoder>`, `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
+
+**Conditioning**
+
+| node | inputs | outputs | notes |
+|---|---|---|---|
+| core/TextEncodeSDXL | `clip: Clip<sdxl>`, `text: String (prompt widget)`, `width, height, crop_w, crop_h, target_width, target_height: Int` (default 1024/0), `weighting: comfy\|a1111` | `conditioning: Conditioning<sdxl>` | both encoders, size/crop conditioning, weights, BREAK; negatives are a second encode wired to `negative` |
+| core/TextEncodeFlux | `clip: Clip<flux1>`, `clip_text: String`, `t5_text: String` (empty = same as clip_text), `guidance: Float = 3.5`, `max_length: String = auto` (`auto \| 256 \| 512`, advanced; `arch_defaults: {flux1: 512, flux1.schnell: 256}`) | `conditioning: Conditioning<flux1>` | distilled guidance as an input; ignored by schnell; T5 length rule in §4.5 |
+| core/FluxGuidance | `conditioning: Conditioning<flux1>`, `guidance: Float` | `conditioning` | |
+| core/ConditioningCombine | `items: Conditioning<A>…` | `conditioning: Conditioning<A>` | entries averaged at sampling |
+| core/ConditioningConcat | `to: Conditioning<A>`, `from: Conditioning<A>` | `conditioning` | token-axis concat |
+
+**Latent**
+
+| node | inputs | outputs | notes |
+|---|---|---|---|
+| core/EmptyLatent | `arch: String (sdxl\|flux1)`, `preset: String` (SDXL/FLUX buckets, e.g. 1024×1024, 832×1216, 1216×832, 896×1152, 1344×768, custom), `width, height, batch: Int` | `latent: Latent<A>` | `A := from_input(arch)` |
+| core/LatentUpscale | `latent: Latent<A>`, `method: nearest\|bilinear\|bicubic\|area`, `mode: by_factor\|to_size`, `factor, width, height` | `latent: Latent<A>` | hires-fix building block |
+| core/VAEEncode | `vae: Vae<A>` (`requires: [encoder]`), `image: Image`, `tiled: Bool`, `tile_size: Int` | `latent: Latent<A>` | a truly decoder-only VAE is a compile-time error (`vae.no_encoder`) |
+| core/VAEDecode | `vae: Vae<A>`, `latent: Latent<A>`, `tiled: Bool`, `tile_size, overlap: Int` | `image: Image` | tiling via diffusers `AutoencoderKL.enable_tiling` parameters |
+| core/SetLatentNoiseMask | `latent: Latent<A>`, `mask: Mask` | `latent: Latent<A>` | inpaint |
+| core/LatentBatch | `items: Latent<A>…` | `latent: Latent<A>` | batch concat (resizes to the first) |
+
+**Sampling**
+
+| node | inputs | outputs | notes |
+|---|---|---|---|
+| core/Sampler | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and FLUX flow; CFG rescale |
+| core/SamplerAdvanced | Sampler inputs + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
+| core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
+
+**Image**
+
+| node | inputs | outputs | notes |
+|---|---|---|---|
+| core/LoadImage | `file: File<image/*>` (image widget), `mask_file: File<image/png>` (mask painter, optional) | `image: Image`, `mask: Mask` | mask from alpha or painted mask |
+| core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg` | `files: List<File<image/*>>` | output node; manifest + graph embedded in PNG |
+| core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
+| core/ImageScale | `image: Image`, `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image` | |
+| core/UpscaleWithModel | `upscale_model: Opaque<leaxer.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
+| core/ImageCrop | `image: Image`, `x, y, width, height: Int` | `image: Image` | |
+| core/ImageComposite | `destination: Image`, `source: Image`, `x, y: Int`, `mask: Mask` (opt.), `blend: normal\|multiply\|screen\|overlay\|soft_light\|add\|difference\|lighten\|darken`, `opacity: Float` | `image: Image` | composite/blend |
+| core/ApplyLUT | `image: Image`, `lut: ModelFile<lut>` (`.cube`), `strength: Float` | `image: Image` | |
+| core/ColorAdjust | `image: Image`, `exposure, brightness, contrast, saturation, gamma, hue, temperature, tint: Float`, `curve: String` (Curve widget) | `image: Image` | basic color adjust |
+| core/ImageBatch | `items: Image…` | `image: Image` | |
+| core/BatchToList, ListToBatch | `Image` ↔ `List<Image>` (also Mask, Latent variants via `T`) | | explicit list/batch conversion |
+
+**Masks and detailing**
+
+| node | inputs | outputs | notes |
+|---|---|---|---|
+| detect/Detect | `image: Image`, `model: ModelFile<detector>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<leaxer.detect.detections>`, `mask: Mask` | union mask; the registry's `subtype` (`bbox` \| `segm`) says whether per-instance masks come from the model (segm) or from the boxes (bbox) |
+| detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement |
+| core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | |
+| core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian |
+| detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps |
+| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<leaxer.core.crop>` | |
+| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<leaxer.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK |
+| detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `leaxer.detect` (`subgraphs/face_detailer.leaxer.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops |
+| core/TiledUpscale | `image, model, positive, negative, vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style |
+
+## 3. Sampling, conditioning and parity rules
+
+Parity with established tools is defined operationally (same seed → same CPU noise tensor, same sigma
+tables, same denoiser formulas, same text-encoder layer and padding rules), using public papers and
+MIT/Apache code (k-diffusion, UniPC, diffusers) as references. GPL code is a behavioural reference
+only; nothing is copied. Working notes with the detailed parity rules (marker keys, pinned final
+sigma, schnell schedule, clip-skip equivalence) are in `docs/design/proposal-risk/part-2.md` §7.9.
+
+## 4. Implementation notes (binding where they state behaviour)
+
+### 4.2 Component loading (no pipelines, no network)
+
+Shared loader utilities in `leaxer_core/loading/`:
+
+- `open_state_dict(path)` — safetensors `safe_open` (memory-mapped), or GGUF via the `gguf` reader.
+- **Load each file once and split by prefix.** For an SDXL single-file checkpoint:
+  `model.diffusion_model.*` → UNet, `first_stage_model.*` → VAE, `conditioner.embedders.0.transformer.*` →
+  CLIP-L (already Hugging Face names), `conditioner.embedders.1.model.*` → OpenCLIP bigG.
+- Convert names with diffusers' single-file converters (`convert_ldm_unet_checkpoint`,
+  `convert_ldm_vae_checkpoint`, `convert_open_clip_checkpoint`, `convert_flux_transformer_checkpoint_to_diffusers`
+  — all present in diffusers 0.43.0 `loaders/single_file_utils.py`).
+- Build modules from **vendored configs** (`leaxer_core/configs/{sdxl,flux1-dev,flux1-schnell,flux-ae,
+  clip-l,t5-xxl}/config.json` + tokenizer files) with `from_config()` under meta-device init, then
+  `load_state_dict(assign=True)` so per-tensor dtypes from the file are kept (essential for fp8).
+  We do not call `from_single_file()` for SDXL because it re-reads the whole file per component and,
+  without a local `config=`, fetches configs from the Hub (gated for FLUX). For GGUF transformers
+  we do call `FluxTransformer2DModel.from_single_file(path, config=<vendored dir>, subfolder="transformer",
+  quantization_config=GGUFQuantizationConfig(compute_dtype=bf16))`, which is the supported path for
+  diffusers' GGUF linear layers.
+- dev and schnell configs differ by `guidance_embeds` (true/false); both
+  use 19 double + 38 single blocks, `joint_attention_dim 4096`, `pooled_projection_dim 768`.
+- Latent conventions stored with the arch: SDXL VAE scale 0.13025; FLUX AE `scale 0.3611`,
+  `shift 0.1159`, 16 channels. `LatentValue.samples` is always in model space
+  (`(z - shift) * scale`); VAE nodes own the conversion.
+- SDXL VAE numerics: decode in bf16 where supported, else fp32 (the original SDXL VAE overflows in fp16).
+
+### 4.3 Model descriptors
+
+```json
+{ "loader": "leaxer_core.loaders.sdxl:unet",
+  "file": { "sha256": "…", "path": "<resolved by host>" },
+  "dtype": "fp16", "memory_mode": "auto",
+  "sampling": { "kind": "discrete", "prediction": "v", "ztsnr": true },
+  "patches": [ { "kind": "lora", "file": { "sha256": "…" }, "strength": 0.8, "targets": "unet" } ] }
+```
+
+Keys: `base key = blake3(loader, file hash, dtype, quantisation)` for the weights; `patched key = base
+key + patches + strengths`. The model manager keeps base weights resident and applies/removes patch
+sets (§4.5 below), so switching LoRA strength never reloads the base.
+
+### 4.4 Sampling core (`leaxer_core/sampling/`)
+
+- **Model sampling objects** (k-diffusion denoiser style):
+  - `DiscreteEps/DiscreteV`: sigma table from `scaled_linear` betas (0.00085 → 0.012, 1000 steps);
+    `c_in = 1/√(σ²+1)`; eps: `x0 = x − σ·ε`; v: `x0 = x/(σ²+1) − σ·v/√(σ²+1)`; timestep from σ by log-σ
+    interpolation over the table.
+  - **Zero-terminal-SNR**: rescale `√ᾱ` so the final step has SNR 0 (Lin et al. 2023), clamping the final
+    ᾱ to a tiny ε so σ_max stays finite (≈ 4.5e3); only for v-prediction models flagged `ztsnr`.
+  - `Flow` (FLUX): `x_σ = (1−σ)·x0 + σ·ε`, model predicts velocity, `x0 = x − σ·v`; σ ∈ (0,1]. The
+    diffusers FLUX transformer takes `timestep = σ` and multiplies by 1000 internally, as it does for
+    `guidance` (pass the raw guidance value). Latents are packed 2×2 into tokens with image ids;
+    text ids are zeros.
+  - **Timestep shift (FLUX)**: `σ(t) = e^μ / (e^μ + (1/t − 1))` with `μ = lerp over image tokens: 0.5 at
+    256 → 1.15 at 4096` (tokens = h·w/(16·16) in pixels) for dev; schnell uses no shift — matches the BFL
+    reference (`shift=(name != "flux-schnell")`). `SetFlowShift` overrides base/max shift or fixes μ.
+- **Schedulers** produce σ sequences from the model's σ table: `normal` (uniform in timestep),
+  `sgm_uniform` (uniform over n+1 then drop last), `simple` (strided table), `karras` (ρ = 7),
+  `exponential` (log-uniform), `beta` (`scipy.stats.beta.ppf`, α = β = 0.6, mapped to timesteps); all
+  append 0. `denoise < 1`: build `round(steps/denoise)` steps and keep the last `steps`.
+- **Samplers** (ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral` (rectified-flow
+  re-noising variant for `Flow`), `dpmpp_2m`, `dpmpp_2m_sde`, `dpmpp_sde`, `dpmpp_3m_sde`, `ddim`
+  (deterministic first-order step — the same update as Euler in σ-space for ε-models, kept as a named
+  choice), `uni_pc` (UniPC-bh2, from the paper/official MIT code). All share the signature
+  `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, **opts)`.
+- **Noise**: initial noise `ctx.noise(seed, shape, start_index=0)` — one CPU `torch.Generator`, float32,
+  the batch drawn in order from it; item `i` alone is reproduced by drawing and discarding `i` items first
+  ([worker-protocol.md §9](worker-protocol.md)) (BFL's reference also draws on CPU); ancestral noise from a second CPU
+  generator seeded `seed+1`; SDE samplers use a `torchsde` Brownian tree on CPU seeded from the seed.
+- **CFG**: `u + s·(c − u)`, batched cond/uncond in one forward when memory allows; `cfg == 1` or no
+  negative → single pass (FLUX dev). **CFG rescale** (Lin et al. 2023): rescale the guided prediction to
+  the conditional prediction's std, blend by φ, computed in the model's native prediction space.
+- **Conditioning entries**: multiple entries (`ConditioningCombine`) are evaluated separately and
+  averaged with their strengths (and masks/areas when set).
+- **Inpaint**: with `noise_mask`, after each step `x = m·x + (1−m)·noised(original, σ_next)` (flow:
+  `(1−σ)·x0 + σ·ε`).
+- **Advanced**: `start_step`/`end_step` slice the σ sequence; `add_noise=false` skips initial noise;
+  `return_leftover_noise` returns the latent at `σ_end` instead of denoising to 0.
+- Previews: `ctx.step_callback(total, arch)` converts the current x0 estimate with the arch's linear
+  latent→RGB matrix (4×3 for SDXL, 16×3 for FLUX, plus bias). The pack ships these matrices, fitted by
+  `leaxer_core/tools/fit_preview.py` (least squares between latents and their VAE decodes).
+
+### 4.5 Text encoding, prompt weighting, LoRA
+
+- **Prompt syntax** (`conditioning/prompt.py`): `(text)` ×1.1, `(text:w)` ×w, `[text]` ÷1.1, nesting
+  multiplies, `\(` `\)` `\[` `\]` escape, `BREAK` (upper case, whitespace-separated) forces a new chunk.
+  Tokens are packed into 75-token chunks (+BOS/EOS = 77) per encoder; chunks encode separately and
+  concatenate along the sequence; pooled output comes from the first chunk.
+- **Weighting modes** (`weighting` input): `comfy` (default) — `z_w = z_empty + (z − z_empty)·w` per token;
+  `a1111` — `z·w` then rescale to the unweighted mean.
+- **SDXL**: CLIP-L and bigG hidden states at the configured layer (default penultimate; `ClipSetLastLayer`
+  −1 = last, −2 = penultimate — the common "clip skip 2" setting equals the SDXL default), concatenated
+  to 2048; pooled = bigG projected EOS; `time_ids = [orig_h, orig_w, crop_top, crop_left, target_h, target_w]`.
+- **FLUX**: CLIP-L pooled (77 tokens) + T5-XXL sequence padded to `max_length` tokens: 512 for dev and
+  256 for schnell, as in the reference implementation. T5 runs without an attention mask, so padding
+  tokens take part and the length changes every token's encoding; the length is therefore fixed before
+  encoding and never truncated at sampling. Conditioning stays family-level (`Conditioning<flux1>`), so the
+  encoder cannot see the variant: `max_length = auto` is resolved by the compiler from the variant the
+  conditioning reaches (`PortSpec.arch_defaults`: a `Sampler` bound to `flux1.schnell` → 256, otherwise
+  512; mixed consumers → 512) and recorded in the resolved graph and manifest; an explicit 256/512 always
+  wins (comparison renders against tools that pad dev to 256 set 256). `guidance` stored in the
+  conditioning entry (dev only). Weight syntax applies to the CLIP part; T5 is
+  given the prompt with weight markup stripped.
+- **LoRA engine** (`loras/`):
+  - Key mapping: SDXL kohya keys use LDM module paths (`lora_unet_input_blocks_4_1_…`). The loader
+    builds an exact LDM→diffusers module map by running the diffusers UNet converter over the
+    checkpoint's own key list with sentinel values and reading back where each key went; text encoder
+    keys `lora_te1_*`/`lora_te2_*` map to Hugging Face CLIP module names directly. FLUX: kohya (fused
+    `qkv` → split the up-matrix into q/k/v rows), XLabs and diffusers/ai-toolkit formats via diffusers'
+    converters (`_convert_kohya_flux_lora_to_diffusers`, `_convert_xlabs_flux_lora_to_diffusers`;
+    private API — pinned diffusers version) plus our adapter math.
+  - Adapters: LoRA (`up @ down · α/r`), **LoCon** (conv down `[r, in, k, k]` + up `[out, r, 1, 1]`, optional
+    Tucker `lora_mid`), **LoHa** (`(w1a@w1b) ⊙ (w2a@w2b) · α/r`, optional `t1/t2`), LoKr (Kronecker),
+    DoRA magnitude (`dora_scale`) when present.
+  - Application: for fp16/bf16 base weights, deltas are **merged in place** with the originals backed up
+    on CPU (unmerge = restore); for fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
+    forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for
+    merging. Separate model/clip strengths; any number of LoRAs stack (descriptor patch list order).
+
+### 4.6 FLUX specifics (`leaxer_core/flux/`)
+
+- **Transformer weights**:
+  - bf16 safetensors: meta init + `assign`.
+  - fp8 (e4m3fn, e5m2): load with original dtypes kept; apply diffusers `apply_layerwise_casting`
+    (storage fp8, compute bf16, norms/embeddings skipped). Memory ≈ 12 GB instead of 24 GB.
+  - GGUF (Q8_0, Q4_K_S, Q5_K, Q6_K, …): diffusers GGUF quantiser (`GGUFLinear` with on-the-fly
+    dequantisation; supported types include Q4_K, Q5_K, Q6_K, Q8_0).
+  - NF4 (option `quantize: nf4`): quantise `nn.Linear` weights at load into bitsandbytes 4-bit layers
+    (compute bf16). Primary path `BitsAndBytesConfig(load_in_4bit, nf4)` via the quantizer hook; if that
+    rejects an fp8 source, dequantise per layer to bf16 then quantise (our own replace loop).
+- **Text encoders**: CLIP-L fp16; T5-XXL fp16, fp8 (layerwise casting) or GGUF. transformers can read a
+  T5 GGUF but dequantises everything at load, so for GGUF T5 we build `T5EncoderModel` from the
+  vendored config and swap its `nn.Linear` layers for the same GGUF linear used for the transformer,
+  keeping weights quantised (key map below). `device: auto | gpu | cpu` — `auto` puts T5 on CPU when VRAM is short;
+  encoding results are cached, so a fixed prompt never re-encodes.
+
+- **T5 GGUF key map.** llama.cpp-style T5 GGUF files use llama.cpp tensor names, not Hugging Face
+  `T5EncoderModel` names. The loader renames every tensor with this table before swapping in GGUF linears
+  (`N` = block index 0–23; GGUF dims are stored innermost-first, so shapes are reversed to torch order):
+
+  | GGUF tensor | `T5EncoderModel` parameter |
+  |---|---|
+  | `token_embd.weight` | `shared.weight` (tied: `encoder.embed_tokens.weight`) |
+  | `enc.blk.N.attn_norm.weight` | `encoder.block.N.layer.0.layer_norm.weight` |
+  | `enc.blk.N.attn_q.weight` | `encoder.block.N.layer.0.SelfAttention.q.weight` |
+  | `enc.blk.N.attn_k.weight` | `encoder.block.N.layer.0.SelfAttention.k.weight` |
+  | `enc.blk.N.attn_v.weight` | `encoder.block.N.layer.0.SelfAttention.v.weight` |
+  | `enc.blk.N.attn_o.weight` | `encoder.block.N.layer.0.SelfAttention.o.weight` |
+  | `enc.blk.0.attn_rel_b.weight` | `encoder.block.0.layer.0.SelfAttention.relative_attention_bias.weight` (block 0 only; extra copies in other blocks are ignored and reported) |
+  | `enc.blk.N.ffn_norm.weight` | `encoder.block.N.layer.1.layer_norm.weight` |
+  | `enc.blk.N.ffn_gate.weight` | `encoder.block.N.layer.1.DenseReluDense.wi_0.weight` |
+  | `enc.blk.N.ffn_up.weight` | `encoder.block.N.layer.1.DenseReluDense.wi_1.weight` |
+  | `enc.blk.N.ffn_down.weight` | `encoder.block.N.layer.1.DenseReluDense.wo.weight` |
+  | `enc.output_norm.weight` | `encoder.final_layer_norm.weight` |
+
+  Decoder tensors (`dec.*`) and GGUF tokenizer metadata are ignored (the vendored sentencepiece tokenizer
+  is used). Norms and the relative bias stay unquantised (fp32/fp16); quantised 2-D weights become GGUF
+  linears; a quantised `token_embd` is dequantised once to bf16. Loading fails loudly listing every GGUF
+  tensor without a target and every encoder parameter left unfilled; zero of each is required.
+- **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
+  (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`),
+  encoders on CPU. Interaction of group offloading with GGUF parameters is unverified (the risk list in PLAN.md).
+- **img2img**: VAEEncode → Sampler(denoise < 1) — the σ sequence starts at the shifted σ for that denoise.
+  **Masked inpaint**: SetLatentNoiseMask + the same per-step blending as §4.4 below.
+
+### 4.7 Image, mask and detail implementations
+
+- Resampling: Lanczos via Pillow per frame on CPU (exact Lanczos), bicubic/bilinear/area/nearest via
+  `torch.nn.functional.interpolate` on device.
+- `UpscaleWithModel`: spandrel `ModelLoader().load_from_file()` → `ImageModelDescriptor` (scale,
+  size requirements, tiling hints); tiled inference with overlap and feathered blending; fp16
+  when supported.
+- `ApplyLUT`: `.cube` parser (`LUT_3D_SIZE`, `DOMAIN_MIN/MAX`, 1D LUTs), trilinear lookup via `grid_sample`
+  on a 3-D texture, strength blend.
+- `ColorAdjust`: exposure, brightness, contrast, saturation, gamma, hue, temperature/tint, and an
+  optional RGB/master curve (Curve widget value = control points, evaluated as a monotone cubic).
+- Detection (detect plugin): ultralytics `YOLO(path)`, boxes/scores/labels and segmentation masks;
+  SAM: `segment_anything` `sam_model_registry[variant](checkpoint)` + `SamPredictor` box prompts.
+- Crop-to-mask: bbox of the mask (+padding, square-ish expansion, clamped), resized so the long side is
+  `target_side` (multiple of 8/16 per arch), returns the crop, its mask and a `leaxer.core.crop` opaque
+  (source rect, scale, original size). Stitch: inverse resize, feathered mask, composite onto the base.
+- Tiled upscale: grid of tiles over the upscaled image with `tile_padding` context; each tile is
+  VAE-encoded, sampled at `denoise`, decoded and blended with a `mask_blur` feather; seam fix modes
+  `none`, `band` (re-sample bands along seams), `half_tile` (offset grid), `half_tile_intersections`;
+  progress counts tiles × steps; one node, one worker call (no per-tile graph overhead).

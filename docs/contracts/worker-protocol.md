@@ -1,0 +1,160 @@
+# Contract: worker protocol
+
+Code: `crates/leaxer-protocol` (single definition); generated `protocol/worker.schema.json` and
+`python/leaxer-worker/src/leaxer_worker/_protocol.py`. Traces to R§4 (supervised child processes,
+framed msgpack over stdio, no ports, no PyO3, protocol defined once, worker kinds, Windows shared
+memory), R§6 (progress, previews, cancel, model manager commands).
+
+## 1. Transport and framing
+
+- The worker is a child process; the host owns its stdin, stdout and stderr pipes. Frames travel on
+  stdin (host → worker) and stdout (worker → host). stderr is free-form text captured into the log
+  console (tagged `worker:<env>`), with the last 200 lines kept for crash reports.
+- **Frame** = `u32` little-endian payload length ‖ payload; payload = one msgpack map with named
+  fields (`rmp_serde::to_vec_named`), internally tagged by `"type"`. Default maximum 64 MiB; larger data
+  never goes inline.
+- **Protecting the stream from stray prints.** Before importing anything else the worker duplicates
+  fd 1 to a private descriptor used for frames, points fd 1 at fd 2 (`os.dup2(2, 1)`) and sets
+  `sys.stdout = sys.stderr`. Prints from Python or native libraries land in the log, never in frames.
+  The same code works on Windows (CRT descriptors, binary mode).
+- Identity `"leaxer-worker"`, version `(1, 0)`. A major mismatch makes the host refuse the worker with
+  an actionable error (environment needs an SDK update). Unknown fields are ignored; an unknown
+  message type gets `ReqError` or a log line, never a crash.
+- The worker exits when stdin reaches EOF (orphan safety on every OS).
+
+## 2. Messages
+
+Host → worker (`HostMsg`): `init`, `execute`, `cancel {task, reason: user|job_failed|shutdown}`,
+`release {values}`, `export {req, value, mode}`, `import {req, value, desc}`, `chunk`,
+`transfer_done {segment}`, `model_cmd {req, cmd}`, `query {req, what}`, `ping {nonce}`,
+`shutdown {grace_ms}`.
+
+Worker → host (`WorkerMsg`): `hello` (first frame, unprompted), `ready`, `init_failed`, `started`,
+`progress`, `preview`, `log`, `result {task, outputs, stats}`, `failed {task, error}`, `cancelled`,
+`exported`, `imported`, `chunk`, `transfer_done`, `model_state` (after every task and whenever
+residency changes), `req_error`, `pong {nonce, busy}`, `bye`.
+
+Sequence:
+
+```
+worker: hello {protocol, version, worker_kind, sdk_version, pid, runtime, devices, transfer, max_frame}
+host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash}], settings, dirs,
+              path_map, shm_prefix, log_level}
+worker: ready {nodes, warnings}        (or init_failed: e.g. a plugin's manifest hash is stale)
+host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?}
+worker: started → progress* / preview* / log* → result | failed | cancelled
+worker: model_state
+```
+
+At `init` the worker imports each plugin by path (`sys.path` insertion of `<plugin>/src`), re-derives
+its declarations and refuses a plugin whose manifest hash differs from the one the host sent.
+
+Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `dependency`,
+`model_load`, `unsupported`, `worker_crashed`, `protocol`, `internal`; each with a one-sentence
+`message`, optional `detail` (traceback or last stderr lines) and `hint`.
+
+## 3. Values
+
+`ValueDesc { ty, repr, meta }`. `repr` is one of:
+
+| repr | use |
+|---|---|
+| `inline {value}` | scalars, resolved seeds, `ModelRef` (+ host-translated path), `FileRef`, small lists |
+| `resident {id, worker, descriptor?}` | results normally stay in the worker; the host holds the handle |
+| `shm` | tensor bundle in a shared-memory segment (`ShmRef { segment, len, tensors[TensorView], meta }`) |
+| `chunked {stream, bytes}` | `chunk` frames; used where shared memory is unavailable (WSL2) |
+| `file {path, delete_after}` | a file under a shared folder (WSL2 via `path_map`) |
+| `bytes` | ≤ 1 MiB inline |
+| `list {items}` | `List<T>` of descriptors |
+
+- **Models are descriptors.** `resident` values with a `descriptor` (models, CLIPs, VAEs, upscalers) can be
+  rebuilt by any worker of the same environment, so they survive worker restarts and move without
+  bytes. A descriptor = loader entry + file hashes (+ host-resolved paths) + options + an ordered patch
+  stack (LoRAs with strengths) + sampling settings. Values are never mutated in place: adding a LoRA
+  yields a new descriptor, which keeps cache keys honest.
+- A tensor leaves a worker only through `export`: previews/outputs prefer `shm`; the disk cache exports
+  via `shm` and writes safetensors; a cross-environment edge exports from A and imports into B. The
+  mode per edge is chosen from `hello.transfer`.
+- `ValueMeta` describes values without bytes (image/mask/latent shapes, conditioning entries, model
+  name/hash/patch count/prediction, `vae {arch, can_encode}`, audio/video for product scope, opaque
+  summary) for the inspector, tooltips and MCP.
+- Opaque plugin values cross only as tensor bundles via the SDK's `@opaque` registry (`to_bundle` /
+  `from_bundle`). No pickle.
+
+## 4. Shared memory
+
+- Segment names: `{shm_prefix}-{worker_id}-{seq}`. Linux/macOS: POSIX `shm_open`; Python side
+  `multiprocessing.shared_memory.SharedMemory(name, create, size, track=False)` so the resource tracker
+  does not unlink a segment the other side still reads. Windows: named file mappings
+  (`CreateFileMappingW` / `OpenFileMappingW` / `MapViewOfFile`); Python's `SharedMemory` uses the same API.
+- **Ownership handshake.** The creator writes, sends the `ShmRef`, and keeps the segment (on Windows,
+  its handle, which keeps the mapping alive) until the reader answers `transfer_done {segment}`; then it
+  unlinks/closes. Segments are recycled from a small per-size-class pool.
+- Layout: tensors contiguous, 64-byte aligned, little-endian, described by `TensorView {name, dtype
+  (safetensors names), shape, offset}`.
+- Fallbacks: `chunked` (frames of ≤ 16 MiB) or `file` when `shm` is not in `hello.transfer` (WSL2).
+
+## 5. Progress, previews, cancel, liveness
+
+- `progress` per sampler step, throttled to ≥ 30 ms apart; `activity` ∈ `load | encode | sample | decode |
+  upscale | detect | hash | other`.
+- `preview` at most every `min_interval_ms` (default 250), computed in the worker with a per-arch linear
+  latent → RGB map (4×3 for SDXL, 16×3 for FLUX, plus bias; matrices fitted from real decodes and
+  shipped with the core pack), ≤ `max_side` (default 320), RGB8 inline.
+- **Cancel**: a reader thread decodes frames while the executor thread runs a node. `cancel` sets the
+  task's flag at once; `ctx.check_cancelled()` (every sampler step, between model-load shards, per tile)
+  raises `leaxer.Cancelled` → `cancelled`. No reply within `cancel_grace` (default 5 s) → the host kills
+  the worker; the task still reports cancelled (not a crash); the worker restarts on demand.
+- **Ping** every 10 s while executing; the reader thread answers even when CUDA work holds the executor.
+  No pong for 60 s marks the worker `unresponsive` in the UI (the user may kill it); it is not
+  auto-killed, because legitimate model loads can block for long.
+
+## 6. Crashes, restarts, idle shutdown, orphans
+
+- EOF on stdout or process exit → every in-flight and queued task of that worker fails with
+  `worker_crashed` (exit code or signal + last stderr lines); the job fails cleanly with that message.
+- Resident values of the dead worker are invalidated; descriptor-backed ones stay valid.
+- Restart is lazy (next task for that environment) with backoff 1 s → 2 s → 5 s; three crashes within
+  60 s disable the environment until the user re-enables it.
+- Idle shutdown: no task for `idle_timeout` (default 10 min) → `shutdown {grace_ms: 5000}` → kill if still
+  alive. `model_cmd unload_all` is the cooperative alternative; killing the worker is the fallback
+  unload for uncooperative code.
+- Orphan prevention: Linux `PR_SET_PDEATHSIG`; Windows Job Object with
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; every OS: exit on stdin EOF.
+
+## 7. Model manager commands
+
+`model_cmd`: `unload {key}`, `unload_all`, `offload {key, tier: gpu|cpu|mmap}`, `trim_vram {target_free}`
+(offload LRU unpinned models until free ≥ target), `prefetch {descriptor, tier}`. `model_state`:
+entries `{key, label, arch, bytes, tier, pinned, last_used_ms}`, VRAM `{total, free, reserved}`, RAM.
+
+## 8. Worker kinds and launch
+
+| Kind | Launch | Prototype |
+|---|---|---|
+| `python` | `<env>/bin/python -I -X utf8 -m leaxer_worker` (Windows: `<env>\Scripts\python.exe`) | implemented |
+| `native` | an executable speaking the same protocol | declared; refused at launch with `unsupported` |
+| `wsl2` | `wsl.exe -d <distro> -- <python> -m leaxer_worker`, `path_map` + chunked/file transfer | declared |
+| `comfy_compat` | adapter worker hosting ComfyUI nodes, node set from a scan | declared |
+
+Environment set by the host: `PYTHONNOUSERSITE=1`, `PYTHONUTF8=1`, `HF_HUB_OFFLINE=1`,
+`TRANSFORMERS_OFFLINE=1` (configs are vendored; nothing gated is ever fetched; nodes never download
+silently), `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` (Linux), `LEAXER_WORKER=1`.
+
+## 9. Noise (determinism contract)
+
+Initial noise = `ctx.noise(seed, shape, start_index=0)`: a CPU `torch.Generator` seeded with `seed`,
+float32 `randn`, one generator for the whole batch with items drawn in order (item `i` is the `i`-th
+slice of one `[B, …]` draw), then moved to the device. This is the one rule; there are no per-item seeds.
+To reproduce item `i` alone, the same generator first draws and discards `i` items' worth of values
+(`start_index = i`), so the item equals the slice of the full batch bit for bit. The manifest records
+`seed` and, for a single re-run item, its `batch_index`. Ancestral steps draw from a second CPU
+generator seeded `seed + 1` (same draw-and-discard replay); SDE samplers use a `torchsde` Brownian tree
+on the CPU seeded from the seed.
+
+## 10. Schema generation
+
+Rust types derive `schemars::JsonSchema`; `cargo xtask schema` writes `protocol/worker.schema.json`
+(plus the plugin manifest, graph and edit-transaction schemas). `cargo xtask python-protocol` (workers
+lane) generates `_protocol.py` (dataclasses + encode/decode helpers) from the schema. Both outputs are
+committed; the Rust types are the one place the protocol is defined.
