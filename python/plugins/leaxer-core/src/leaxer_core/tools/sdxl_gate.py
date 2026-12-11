@@ -168,7 +168,7 @@ class Gate:
         self.save(grid([[r.image] + images], [label], ["strength 0 (unmerged)", "LoCon 0.5", "LoCon 1.0"], cell=384), f"{label}-locon")
 
     def vaes(self, rig: SdxlRig, label: str, latent: torch.Tensor) -> None:
-        print("== decoder-only VAEs (one latent, four decoders)")
+        print("== decoder-only VAEs (one latent, three decoders)")
         images, cols = [rig.decode(latent)], ["checkpoint VAE"]
         print(f"  checkpoint VAE: layout {rig.ckpt.vae_layout.kind}, encoder capability {rig.ckpt.vae_layout.encoder}")
         hashes = {}
