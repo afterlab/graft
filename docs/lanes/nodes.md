@@ -39,7 +39,8 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
 - `grid-samplers.png` (+ the six single renders) — eps and v-ztsnr checkpoints x euler/normal, dpmpp_2m/karras,
   dpmpp_2m_sde/karras, 1024², 28 steps, fixed seed; all six follow the prompt and look clean.
 - `sdxl_gate.log` — load times, prediction detected (eps / v_ztsnr), per-render latent hashes, same seed twice
-  identical for all three samplers on both models (also identical across separate processes), CPU noise item
+  identical for all three samplers on both models (one process; the cross-process check is
+  `determinism-second-process.txt`, added by the gap pass below), CPU noise item
   replay equal to the batch item and after the move to the GPU, convergence tables, text checks, LoCon report,
   VAE layouts, peak VRAM 9.1 GiB.
 - `eps-convergence.png`, `vpred-ztsnr-convergence.png` — dpmpp_2m 20, euler 20/40/80/160, dpmpp_2m 160:
@@ -83,3 +84,50 @@ capability rule, marker and SDXL-check facts).
 
 **Open items**: commit the two tokenizer files once the guard decision is made; promote `tools/parity` code into
 the node packages (N3-N5).
+
+## N1 — gap pass (2026-12-12)
+
+**Built**
+
+- `tools/parity/lora.py`: `adapter_kind()` calls a group plain LoRA only when its suffixes are exactly
+  `lora_down.weight`, `lora_up.weight` and optionally `alpha`. `dora_scale` is reported as `dora`, and any
+  other extra suffix as `lora with extra <suffix>`. Both count as unsupported, so the gate refuses to merge
+  such a file. Before this change, a DoRA group was merged as plain LoRA and its scale was dropped (N5 builds
+  on this).
+- `tools/lora_report.py`: the exit status is 1 whenever `MappingReport.ok` is false, which now includes
+  unsupported adapters. It agrees with the check the gate uses.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N1/`)
+
+- `lora_report-gaps.txt`: the six local SDXL LoRAs still give 0 unmatched, 0 unsupported and exit 0 with the
+  stricter kind rule. A synthetic three-group file copied from the LoCon gives exit 0. The same file with
+  `dora_scale` added to one group and an unknown suffix added to another reports `(dora)` and
+  `(lora with extra extra_scale)` as unsupported and exits 1. The synthetic files are in the scratch dir.
+- `determinism-second-process.txt`: each checkpoint was re-rendered in its own fresh process (PIDs printed)
+  with the gate's settings. All six sampler latent hashes match the hashes in `sdxl_gate.log`, which came
+  from the gate's earlier, separate process. Same seed therefore gives identical latents across processes
+  as well as within one. The N1 section above originally stated this without a transcript. It now points
+  here.
+
+**Deviations**
+
+- node-catalog.md §4.2 says `open_state_dict(path)` reads safetensors or GGUF. In N1,
+  `loading/state_dict.py` reads only safetensors and refuses GGUF (and pickles) with
+  `WeightsFormatError`. N1 had no GGUF input. GGUF reading through the `gguf` reader is left explicitly to
+  N2, whose row owns the GGUF transformer and T5 paths. N2 should extend `open_state_dict` (or add the GGUF
+  loader that the error message names) so that §4.2 holds.
+
+**Inbox**: the nodes inbox had no requests. In the integration inbox, a follow-up was added under N1's
+tokenizer request.
+
+**Open items**
+
+- **Still blocking: `configs/clip-l/tokenizer/vocab.json` and `merges.txt` are not committed.** There is no
+  coordinator or owner decision on the guard request in the integration inbox yet. A commit attempt in this
+  pass was blocked by the guard again (two vocabulary entries and several merges). The guard was not bypassed,
+  and the files were not altered or re-encoded to get past it. They are still untracked in the nodes
+  worktree. Once a route is approved they need one commit, unmodified. They are covered by
+  `clip-l/tokenizer/LICENSE` and the `SOURCE.md` row. Until then a fresh checkout raises
+  `FileNotFoundError` in `configs.clip_tokenizer()`, and every CLIP text-encoding path fails from a clean
+  tree.
+- H2 (ComfyUI reference comparison) was not run because no owner-approved reference PNGs were supplied.
