@@ -34,6 +34,12 @@ pub enum Mismatch {
     Unbound { var: String },
     #[error("{var} must be one of {allowed}, found {found}")]
     Bound { var: String, allowed: String, found: String },
+    /// The wire would feed a node from its own output, directly or through other nodes.
+    #[error("the link would create a cycle")]
+    Cycle,
+    /// The wire names a node or port that does not exist, or a port that cannot take a link.
+    #[error("{reason}")]
+    Port { reason: String },
 }
 
 /// Per-node-instance variable bindings built while type checking.

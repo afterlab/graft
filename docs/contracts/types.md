@@ -85,6 +85,8 @@ Precedence and details (`crates/leaxer-types/src/assign.rs`):
   `T = Float`); a `Float` meeting `T = Int` widens the binding to `Float`. A bounded variable
   refuses types outside `one_of` unless they coerce into a member (`Seed` into `Compare` binds
   `T = Int` with `SeedToInt`).
+- `Mismatch::Cycle` and `Mismatch::Port` are added by the session for `can_connect` (a loop; a missing node
+  or port), so snapping and `Connect` give one answer.
 - Architecture conflicts (concrete, bound or binding) are `Mismatch::Arch`, with the expected type
   showing the bound or the current binding (`expected Conditioning<sdxl>, found Conditioning<flux1>`);
   whole-type conflicts are `Mismatch::Binding`, bounds `Mismatch::Bound`. A failed check leaves the
