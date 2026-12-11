@@ -1,0 +1,1633 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Transaction",
+  "type": "object",
+  "properties": {
+    "coalesce": {
+      "description": "Consecutive transactions with the same key merge into one history entry (slider scrubs).",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CoalesceKey"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "label": {
+      "description": "Shown in undo history and toasts: \"Connect ckpt.model → sampler.model\", \"Agent: add hires fix\".",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "ops": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EditOp"
+      }
+    }
+  },
+  "required": [
+    "ops"
+  ],
+  "$defs": {
+    "CoalesceKey": {
+      "description": "`(node, port, gesture id)` for a widget scrub; any string for other gestures.",
+      "type": "string"
+    },
+    "Constraints": {
+      "type": "object",
+      "properties": {
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "multiline": {
+          "type": "boolean"
+        },
+        "regex": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "step": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "CurveChannels": {
+      "type": "string",
+      "enum": [
+        "master",
+        "rgb"
+      ]
+    },
+    "EditOp": {
+      "oneOf": [
+        {
+          "description": "`id` may be chosen by the caller (agents use readable ids); subsequent ops of the same\ntransaction may reference it.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "inputs": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/Input"
+              },
+              "default": {}
+            },
+            "op": {
+              "type": "string",
+              "const": "add_node"
+            },
+            "pos": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "default": null,
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "props": {
+              "type": "object",
+              "additionalProperties": true,
+              "default": {}
+            },
+            "scope": {
+              "type": "string"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "type"
+          ]
+        },
+        {
+          "description": "`reconnect`: splice links through, like bypass, where types allow.",
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "remove_nodes"
+            },
+            "reconnect": {
+              "type": "boolean",
+              "default": false
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids"
+          ]
+        },
+        {
+          "description": "Replaces an existing link on the target. Refused with `TypeMismatch` per `can_connect`.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "connect"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "from",
+            "to"
+          ]
+        },
+        {
+          "description": "The input falls back to its constant or default.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "disconnect"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "to"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "set_input"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "value": true
+          },
+          "required": [
+            "op",
+            "scope",
+            "to",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "reset_input"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "to"
+          ]
+        },
+        {
+          "description": "Insert a node on an existing link, wiring the best-matching ports (one undo step).",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "link": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "insert_on_link"
+            },
+            "pos": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "scope": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "link",
+            "type",
+            "pos"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mode": {
+              "$ref": "#/$defs/NodeMode"
+            },
+            "op": {
+              "type": "string",
+              "const": "set_node_mode"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids",
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "set_node_title"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "set_node_props"
+            },
+            "props": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id",
+            "props"
+          ]
+        },
+        {
+          "description": "Upgrade with the declared migration chain.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "change_node_version"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id",
+            "to"
+          ]
+        },
+        {
+          "description": "`values` → adds `values.N`.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "add_variadic_port"
+            },
+            "port": {
+              "type": "string"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id",
+            "port"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "remove_variadic_port"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "to"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "delta": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "move_nodes"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids",
+            "delta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "layout": {
+              "$ref": "#/$defs/NodeLayout"
+            },
+            "op": {
+              "type": "string",
+              "const": "set_node_layout"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id",
+            "layout"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "op": {
+              "type": "string",
+              "const": "add_reroute"
+            },
+            "pos": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "pos"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "delta": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "move_reroutes"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids",
+            "delta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "remove_reroutes"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "set_route"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "via": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "to",
+            "via"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "op": {
+              "type": "string",
+              "const": "add_frame"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "frame"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "frame": {
+              "$ref": "#/$defs/Frame"
+            },
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "update_frame"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id",
+            "frame"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "remove_frames"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids"
+          ]
+        },
+        {
+          "description": "Selection → subgraph + one call node (\"group\").",
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "collapse_to_subgraph"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "subgraph": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids",
+            "title"
+          ]
+        },
+        {
+          "description": "Call node → inlined nodes (\"ungroup\").",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "expand_subgraph_call"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/InterfacePort"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "set_subgraph_interface"
+            },
+            "outputs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SubgraphOutput"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "id",
+            "inputs",
+            "outputs"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "remove_subgraph"
+            }
+          },
+          "required": [
+            "op",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "input": {
+              "$ref": "#/$defs/InterfaceInput"
+            },
+            "op": {
+              "type": "string",
+              "const": "expose_input"
+            }
+          },
+          "required": [
+            "op",
+            "input"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "unexpose_input"
+            }
+          },
+          "required": [
+            "op",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "expose_output"
+            },
+            "output": {
+              "$ref": "#/$defs/InterfaceOutput"
+            }
+          },
+          "required": [
+            "op",
+            "output"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "unexpose_output"
+            }
+          },
+          "required": [
+            "op",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "meta": {
+              "$ref": "#/$defs/GraphMeta"
+            },
+            "op": {
+              "type": "string",
+              "const": "set_meta"
+            }
+          },
+          "required": [
+            "op",
+            "meta"
+          ]
+        },
+        {
+          "description": "Never recorded in history.",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "set_viewport"
+            },
+            "scope": {
+              "type": "string"
+            },
+            "viewport": {
+              "$ref": "#/$defs/Viewport"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "viewport"
+          ]
+        },
+        {
+          "description": "Ids are remapped on collision; the mapping is returned in `Applied::id_map`.",
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              },
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "fragment": {
+              "$ref": "#/$defs/Fragment"
+            },
+            "op": {
+              "type": "string",
+              "const": "paste"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "fragment",
+            "at"
+          ]
+        }
+      ]
+    },
+    "Fragment": {
+      "description": "Copy/paste payload: nodes, their internal links, layout and the subgraphs they call.",
+      "type": "object",
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "layout": {
+          "$ref": "#/$defs/ScopeLayout",
+          "default": {
+            "frames": {},
+            "nodes": {},
+            "reroutes": {},
+            "routes": {}
+          }
+        },
+        "nodes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Node"
+          }
+        },
+        "subgraphs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Subgraph"
+          },
+          "default": {}
+        }
+      },
+      "required": [
+        "format",
+        "nodes"
+      ]
+    },
+    "Frame": {
+      "type": "object",
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "rect": {
+          "description": "x, y, width, height.",
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 4,
+          "minItems": 4
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rect",
+        "title",
+        "color"
+      ]
+    },
+    "GraphMeta": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "recipe": {
+          "description": "Present when the graph is published as a recipe (app mode form, MCP recipe tool).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RecipeMeta"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "title": {
+          "type": "string",
+          "default": ""
+        }
+      },
+      "additionalProperties": true
+    },
+    "Input": {
+      "description": "`{ \"from\": \"n_ckpt:model\" }` or `{ \"value\": <json> }`. Every input may be either.",
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "value": true
+          },
+          "required": [
+            "value"
+          ]
+        }
+      ]
+    },
+    "InterfaceInput": {
+      "description": "Overrides the constants of every bound node input; the graph stays runnable on its own.",
+      "type": "object",
+      "properties": {
+        "bind": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "constraints": {
+          "$ref": "#/$defs/Constraints",
+          "default": {}
+        },
+        "default": true,
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "widget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WidgetHint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "bind"
+      ]
+    },
+    "InterfaceOutput": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "from"
+      ]
+    },
+    "InterfacePort": {
+      "type": "object",
+      "properties": {
+        "constraints": {
+          "$ref": "#/$defs/Constraints",
+          "default": {}
+        },
+        "default": true,
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "widget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WidgetHint"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "Node": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Input"
+          },
+          "default": {}
+        },
+        "mode": {
+          "$ref": "#/$defs/NodeMode"
+        },
+        "props": {
+          "description": "Spec-defined non-port settings (flow bodies: `body`, `then`, `else`, `over`).",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true,
+      "required": [
+        "type"
+      ]
+    },
+    "NodeLayout": {
+      "type": "object",
+      "properties": {
+        "collapsed": {
+          "type": "boolean"
+        },
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pos": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "rows": {
+          "description": "Per-port row heights for resizable rows (prompts, previews).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "format": "float"
+          }
+        },
+        "width": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        }
+      },
+      "required": [
+        "pos"
+      ]
+    },
+    "NodeMode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "active"
+          ]
+        },
+        {
+          "description": "Each output is fed from the first input of an assignable type.",
+          "type": "string",
+          "const": "bypass"
+        },
+        {
+          "description": "The node and everything only it feeds are pruned.",
+          "type": "string",
+          "const": "muted"
+        }
+      ]
+    },
+    "RecipeMeta": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "publish": {
+          "type": "boolean",
+          "default": false
+        },
+        "slug": {
+          "description": "`[a-z0-9_]+`; the MCP tool is `recipe_<slug>`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "slug"
+      ]
+    },
+    "ScopeLayout": {
+      "type": "object",
+      "properties": {
+        "frames": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Frame"
+          },
+          "default": {}
+        },
+        "nodes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/NodeLayout"
+          },
+          "default": {}
+        },
+        "reroutes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "maxItems": 2,
+            "minItems": 2
+          },
+          "default": {}
+        },
+        "routes": {
+          "description": "A link (identified by its destination) passes through these reroutes in order.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "default": {}
+        },
+        "viewport": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Viewport"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Subgraph": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InterfacePort"
+          }
+        },
+        "nodes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Node"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubgraphOutput"
+          }
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "inputs",
+        "outputs",
+        "nodes"
+      ]
+    },
+    "SubgraphOutput": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "from"
+      ]
+    },
+    "Viewport": {
+      "type": "object",
+      "properties": {
+        "center": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "format": "float"
+          },
+          "maxItems": 2,
+          "minItems": 2
+        },
+        "zoom": {
+          "type": "number",
+          "format": "float"
+        }
+      },
+      "required": [
+        "center",
+        "zoom"
+      ]
+    },
+    "WidgetHint": {
+      "description": "The closed set of app-provided widgets. Plugins choose; they never ship UI code.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "slider": {
+              "type": "object",
+              "properties": {
+                "log": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "slider"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "number"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "prompt"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "select": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "select"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "toggle": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "toggle"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "seed": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "seed"
+          ]
+        },
+        {
+          "description": "On a `String` port: `#RRGGBB` or `#RRGGBBAA`.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "object",
+              "properties": {
+                "alpha": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "color"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "image"
+          ]
+        },
+        {
+          "description": "On a `File<image/png>` port: the painted mask is saved as a PNG next to the document.",
+          "type": "object",
+          "properties": {
+            "mask_painter": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mask_painter"
+          ]
+        },
+        {
+          "description": "On a `String` port: JSON `{\"master\": [[x,y],…], \"r\": …}` control points in 0..1.",
+          "type": "object",
+          "properties": {
+            "curve": {
+              "type": "object",
+              "properties": {
+                "channels": {
+                  "$ref": "#/$defs/CurveChannels",
+                  "default": "master"
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "curve"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "object",
+              "properties": {
+                "extensions": {
+                  "type": "array",
+                  "default": [],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "object",
+              "properties": {
+                "arch": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "model"
+          ]
+        }
+      ]
+    }
+  }
+}

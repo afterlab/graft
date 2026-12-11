@@ -1,0 +1,1201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PluginManifest",
+  "type": "object",
+  "properties": {
+    "archs": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ArchSpec"
+      }
+    },
+    "code_hash": {
+      "description": "sha256 over the plugin's source files at build time. Informational only: cache keys use the\nhost's own source-tree hash (`impl_hash`, `docs/contracts/core-api.md` §6), never this field.",
+      "type": "string",
+      "default": ""
+    },
+    "environment": {
+      "description": "`None` for Rust (built-in) plugins.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/EnvironmentSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "license": {
+      "type": "string"
+    },
+    "manifest_hash": {
+      "description": "sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace), computed by the SDK at\nbuild time and again by the worker at start; a mismatch means a stale manifest and the worker\nrefuses the plugin.",
+      "type": "string"
+    },
+    "manifest_version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "name": {
+      "description": "Prefix of node type ids: `leaxer.core`.",
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/NodeSpec"
+      }
+    },
+    "opaque_types": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/OpaqueTypeSpec"
+      }
+    },
+    "requires": {
+      "description": "Other plugins this one needs: plugin name → semver range (`{\"leaxer.core\": \"^0.1\"}`). The\nregistry disables a plugin whose requirements are missing or out of range, with a diagnostic;\n`leaxer.detect` requires `leaxer.core` because its subgraph nodes call core nodes.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "sdk": {
+      "description": "Required SDK version range.",
+      "type": "string"
+    },
+    "subgraph_nodes": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SubgraphNodeSpec"
+      }
+    },
+    "title": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "manifest_version",
+    "name",
+    "version",
+    "title",
+    "license",
+    "sdk",
+    "nodes",
+    "manifest_hash"
+  ],
+  "$defs": {
+    "ArchSpec": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "latent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LatentSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ]
+    },
+    "BindRule": {
+      "description": "How an output-only variable gets bound.",
+      "oneOf": [
+        {
+          "description": "From a constant string input (`EmptyLatent.arch`).",
+          "type": "object",
+          "properties": {
+            "from_input": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from_input"
+          ]
+        },
+        {
+          "description": "From the registry's detected architecture of a `ModelFile` input.",
+          "type": "object",
+          "properties": {
+            "from_model_file": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from_model_file"
+          ]
+        }
+      ]
+    },
+    "CachePolicy": {
+      "type": "string",
+      "enum": [
+        "memory",
+        "disk",
+        "none"
+      ]
+    },
+    "ComfyAlias": {
+      "type": "object",
+      "properties": {
+        "class_type": {
+          "type": "string"
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "outputs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "widgets": {
+          "description": "`widgets_values` order; `~name` marks a ComfyUI-only value that is skipped.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "class_type"
+      ]
+    },
+    "Constraints": {
+      "type": "object",
+      "properties": {
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "multiline": {
+          "type": "boolean"
+        },
+        "regex": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "step": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      }
+    },
+    "CurveChannels": {
+      "type": "string",
+      "enum": [
+        "master",
+        "rgb"
+      ]
+    },
+    "Device": {
+      "type": "string",
+      "enum": [
+        "gpu",
+        "cpu",
+        "any"
+      ]
+    },
+    "EffectSpec": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "requires_approval": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "requires_approval"
+      ]
+    },
+    "EnvironmentSpec": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "description": "Plugins with the same group may share one environment (one worker per environment).",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/WorkerKind"
+        },
+        "launch": {
+          "description": "Native exe / WSL distro hints (product scope).",
+          "default": null
+        },
+        "lock": {
+          "description": "Relative path of the lockfile.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "python": {
+          "description": "`\"3.13\"`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "torch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TorchSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "kind",
+        "group"
+      ]
+    },
+    "ImplSpec": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "description": "`leaxer_core.sampling.nodes:sampler` | Rust fn id | native op name.",
+          "type": "string"
+        },
+        "platforms": {
+          "description": "Empty = all platforms.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Platform"
+          }
+        },
+        "priority": {
+          "type": "integer",
+          "format": "int32",
+          "default": 0
+        },
+        "worker": {
+          "$ref": "#/$defs/WorkerKind"
+        }
+      },
+      "required": [
+        "worker",
+        "entry"
+      ]
+    },
+    "LatentSpec": {
+      "type": "object",
+      "properties": {
+        "channels": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "downscale": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "channels",
+        "downscale"
+      ]
+    },
+    "Migration": {
+      "description": "Declarative migration from an older major. Runs in Rust on load (no Python).",
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        },
+        "ops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MigrationOp"
+          }
+        }
+      },
+      "required": [
+        "from",
+        "ops"
+      ]
+    },
+    "MigrationOp": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "rename_input"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "from",
+            "to"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "rename_output"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "from",
+            "to"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "remove_input"
+            }
+          },
+          "required": [
+            "op",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "add_input"
+            },
+            "value": true
+          },
+          "required": [
+            "op",
+            "name",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "string"
+            },
+            "map": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "op": {
+              "type": "string",
+              "const": "map_value"
+            }
+          },
+          "required": [
+            "op",
+            "input",
+            "map"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "retype"
+            },
+            "to": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "to"
+          ]
+        }
+      ]
+    },
+    "NodeSpec": {
+      "type": "object",
+      "properties": {
+        "cache": {
+          "$ref": "#/$defs/CachePolicy",
+          "default": "memory"
+        },
+        "category": {
+          "type": "string"
+        },
+        "comfy": {
+          "description": "ComfyUI import mapping (product scope, declared now).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ComfyAlias"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "deprecated": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "id": {
+          "description": "`Sampler`; the full id is `<plugin>@<major>.<minor>/<id>`.",
+          "type": "string"
+        },
+        "implementations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImplSpec"
+          }
+        },
+        "inputs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PortSpec"
+          }
+        },
+        "migrations": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Migration"
+          }
+        },
+        "output_node": {
+          "description": "A default compile target (save, preview).",
+          "type": "boolean",
+          "default": false
+        },
+        "outputs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/OutPortSpec"
+          }
+        },
+        "ports_from": {
+          "description": "Flow nodes: ports derived from a body subgraph named in `props`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PortsFrom"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pure": {
+          "description": "Rust only: may be constant-folded.",
+          "type": "boolean",
+          "default": false
+        },
+        "resources": {
+          "$ref": "#/$defs/ResourceSpec",
+          "default": {
+            "chain": false,
+            "device": "any",
+            "models": [],
+            "vram_hint_mb": null
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "type_params": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TypeParam"
+          }
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "title",
+        "category",
+        "implementations"
+      ]
+    },
+    "OpaqueTypeSpec": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string",
+          "default": ""
+        },
+        "kind": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "title"
+      ]
+    },
+    "OutPortSpec": {
+      "type": "object",
+      "properties": {
+        "caps_from": {
+          "description": "This output carries the registry capabilities of the model file on that input\n(a decoder-only VAE file yields a `Vae` without `encoder`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "name": {
+          "type": "string"
+        },
+        "ty": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "ty"
+      ]
+    },
+    "Platform": {
+      "type": "string",
+      "enum": [
+        "windows",
+        "linux",
+        "macos"
+      ]
+    },
+    "PortSpec": {
+      "type": "object",
+      "properties": {
+        "advanced": {
+          "description": "Collapsed under \"Advanced\" in nodes and the inspector.",
+          "type": "boolean",
+          "default": false
+        },
+        "arch_defaults": {
+          "description": "Values for the constant `\"auto\"`, keyed by arch id. The compiler follows this node's arch-typed\noutputs downstream to the nodes that bind that variable to a model's arch (e.g. a `Sampler` with\n`A = flux1.schnell`); when every reached binding agrees it takes the most specific key the arch is\nwithin, otherwise the family key. The chosen value is written into the resolved graph like a\nseed, so it is part of the cache key and the manifest. `TextEncodeFlux.max_length`:\n`{\"flux1\": 512, \"flux1.schnell\": 256}`.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "const_only": {
+          "type": "boolean",
+          "default": false
+        },
+        "constraints": {
+          "$ref": "#/$defs/Constraints",
+          "default": {}
+        },
+        "default": {
+          "default": null
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "lazy": {
+          "description": "Evaluated only when the implementation asks (Switch, If).",
+          "type": "boolean",
+          "default": false
+        },
+        "link_only": {
+          "type": "boolean",
+          "default": false
+        },
+        "name": {
+          "type": "string"
+        },
+        "optional": {
+          "type": "boolean",
+          "default": false
+        },
+        "requires": {
+          "description": "Capabilities the incoming value must have (e.g. `encoder` on `VAEEncode.vae`). Checked at\ncompile time against capabilities propagated from model files (`OutPortSpec.caps_from`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ty": {
+          "type": "string"
+        },
+        "variadic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Variadic"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "widget": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WidgetHint"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "ty"
+      ]
+    },
+    "PortsFrom": {
+      "oneOf": [
+        {
+          "description": "Ports come from the interface of the subgraph(s) named by these props (`body`, `then`, `else`).",
+          "type": "object",
+          "properties": {
+            "subgraph": {
+              "type": "object",
+              "properties": {
+                "props": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "props"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "subgraph"
+          ]
+        }
+      ]
+    },
+    "ResourceSpec": {
+      "type": "object",
+      "properties": {
+        "chain": {
+          "description": "GPU chain member: co-locate with its producers.",
+          "type": "boolean",
+          "default": false
+        },
+        "device": {
+          "$ref": "#/$defs/Device",
+          "default": "any"
+        },
+        "models": {
+          "description": "Inputs carrying Model/Clip/Vae/ModelFile values (drive scheduling and swap minimisation).",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "vram_hint_mb": {
+          "description": "Activations beyond model weights.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        }
+      }
+    },
+    "SubgraphNodeSpec": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "Relative path of a graph document whose `interface` becomes the node's ports.",
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "file"
+      ]
+    },
+    "TorchSpec": {
+      "type": "object",
+      "properties": {
+        "indexes": {
+          "description": "`cu130`, `cu128`, `cpu`, `rocm…`; chosen from the driver at environment creation.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "indexes"
+      ]
+    },
+    "TypeParam": {
+      "type": "object",
+      "properties": {
+        "bind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BindRule"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "$ref": "#/$defs/TypeParamKind"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ]
+    },
+    "TypeParamKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "arch": {
+              "type": "object",
+              "properties": {
+                "bound": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "arch"
+          ]
+        },
+        {
+          "description": "A whole-type variable (`T`). `one_of` bounds what it may bind to (empty = any type), e.g.\n`Compare` declares `one_of: [Int, Float, String]`; binding outside it is `Mismatch::Bound`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "object",
+              "properties": {
+                "one_of": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "Variadic": {
+      "type": "object",
+      "properties": {
+        "max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "min": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "min"
+      ]
+    },
+    "WidgetHint": {
+      "description": "The closed set of app-provided widgets. Plugins choose; they never ship UI code.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "slider": {
+              "type": "object",
+              "properties": {
+                "log": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "slider"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "number": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "number"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "prompt"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "select": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "select"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "toggle": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "toggle"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "seed": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "seed"
+          ]
+        },
+        {
+          "description": "On a `String` port: `#RRGGBB` or `#RRGGBBAA`.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "object",
+              "properties": {
+                "alpha": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "color"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "image": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "image"
+          ]
+        },
+        {
+          "description": "On a `File<image/png>` port: the painted mask is saved as a PNG next to the document.",
+          "type": "object",
+          "properties": {
+            "mask_painter": {
+              "type": "object",
+              "properties": {
+                "image_port": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mask_painter"
+          ]
+        },
+        {
+          "description": "On a `String` port: JSON `{\"master\": [[x,y],…], \"r\": …}` control points in 0..1.",
+          "type": "object",
+          "properties": {
+            "curve": {
+              "type": "object",
+              "properties": {
+                "channels": {
+                  "$ref": "#/$defs/CurveChannels",
+                  "default": "master"
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "curve"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "object",
+              "properties": {
+                "extensions": {
+                  "type": "array",
+                  "default": [],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "object",
+              "properties": {
+                "arch": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "model"
+          ]
+        }
+      ]
+    },
+    "WorkerKind": {
+      "type": "string",
+      "enum": [
+        "rust",
+        "python",
+        "native",
+        "wsl2",
+        "comfy_compat",
+        "unknown"
+      ]
+    }
+  }
+}

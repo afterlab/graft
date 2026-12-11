@@ -1,0 +1,2084 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "LeaxerWorkerProtocol",
+  "type": "object",
+  "properties": {
+    "host_to_worker": {
+      "$ref": "#/$defs/HostMsg"
+    },
+    "worker_to_host": {
+      "$ref": "#/$defs/WorkerMsg"
+    }
+  },
+  "required": [
+    "host_to_worker",
+    "worker_to_host"
+  ],
+  "$defs": {
+    "CancelReason": {
+      "type": "string",
+      "enum": [
+        "user",
+        "job_failed",
+        "shutdown"
+      ]
+    },
+    "Chunk": {
+      "type": "object",
+      "properties": {
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          }
+        },
+        "last": {
+          "type": "boolean"
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "stream": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "stream",
+        "seq",
+        "last",
+        "data"
+      ]
+    },
+    "Descriptor": {
+      "description": "How to rematerialise a model: loader entry + file hashes + options + patch stack."
+    },
+    "DeviceInfo": {
+      "type": "object",
+      "properties": {
+        "capability": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "kind": {
+          "description": "`cuda` | `rocm` | `mps` | `cpu`.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "total_bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "index",
+        "kind",
+        "name",
+        "total_bytes"
+      ]
+    },
+    "EffectCtx": {
+      "type": "object",
+      "properties": {
+        "approved": {
+          "type": "boolean"
+        },
+        "idempotency_key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "idempotency_key",
+        "approved"
+      ]
+    },
+    "ErrorInfo": {
+      "type": "object",
+      "properties": {
+        "detail": {
+          "description": "Traceback or last stderr lines.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "hint": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "kind": {
+          "$ref": "#/$defs/ErrorKind"
+        },
+        "message": {
+          "description": "One sentence for the node badge / MCP.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "message"
+      ]
+    },
+    "ErrorKind": {
+      "type": "string",
+      "enum": [
+        "invalid_input",
+        "out_of_memory",
+        "cancelled",
+        "dependency",
+        "model_load",
+        "unsupported",
+        "worker_crashed",
+        "protocol",
+        "internal",
+        "unknown"
+      ]
+    },
+    "ExecHints": {
+      "type": "object",
+      "properties": {
+        "device_index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "default": null,
+          "minimum": 0
+        },
+        "dtype": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "memory_mode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "oom_retry": {
+          "description": "Set by the host's one automatic retry after `OutOfMemory` in auto mode.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "Execute": {
+      "type": "object",
+      "properties": {
+        "cache_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "effect": {
+          "description": "Side-effect nodes only.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EffectCtx"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "entry": {
+          "description": "Implementation entry from the manifest: `leaxer_core.sampling.nodes:sampler`.",
+          "type": "string"
+        },
+        "hints": {
+          "$ref": "#/$defs/ExecHints",
+          "default": {
+            "device_index": null,
+            "dtype": null,
+            "memory_mode": null,
+            "oom_retry": false
+          }
+        },
+        "inputs": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ValueDesc"
+          }
+        },
+        "job": {
+          "type": "string"
+        },
+        "node_path": {
+          "type": "string"
+        },
+        "node_type": {
+          "description": "Full node type id.",
+          "type": "string"
+        },
+        "preview": {
+          "$ref": "#/$defs/PreviewSpec"
+        },
+        "sink": {
+          "description": "Output nodes: manifest and graph JSON to embed, output dir, filename prefix.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SinkCtx"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "want": {
+          "description": "Outputs consumed downstream (others may be skipped).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "task",
+        "job",
+        "node_path",
+        "node_type",
+        "entry",
+        "inputs",
+        "want",
+        "preview"
+      ]
+    },
+    "Hello": {
+      "type": "object",
+      "properties": {
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeviceInfo"
+          }
+        },
+        "max_frame": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "pid": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "runtime": {
+          "$ref": "#/$defs/RuntimeInfo"
+        },
+        "sdk_version": {
+          "type": "string"
+        },
+        "transfer": {
+          "description": "What this worker can do; the host picks the transfer mode per edge.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TransferMode"
+          }
+        },
+        "version": {
+          "type": "array",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            },
+            {
+              "type": "integer",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0
+            }
+          ]
+        },
+        "worker_kind": {
+          "$ref": "#/$defs/WorkerKind"
+        }
+      },
+      "required": [
+        "protocol",
+        "version",
+        "worker_kind",
+        "sdk_version",
+        "pid",
+        "runtime",
+        "devices",
+        "transfer",
+        "max_frame"
+      ]
+    },
+    "HostMsg": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "init"
+            }
+          },
+          "$ref": "#/$defs/Init",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "execute"
+            }
+          },
+          "$ref": "#/$defs/Execute",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "$ref": "#/$defs/CancelReason"
+            },
+            "task": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "cancel"
+            }
+          },
+          "required": [
+            "type",
+            "task",
+            "reason"
+          ]
+        },
+        {
+          "description": "Drop worker-resident values.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "release"
+            },
+            "values": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+              }
+            }
+          },
+          "required": [
+            "type",
+            "values"
+          ]
+        },
+        {
+          "description": "Materialise a value for the host (previews, outputs, disk cache, cross-environment edges).",
+          "type": "object",
+          "properties": {
+            "mode": {
+              "$ref": "#/$defs/TransferMode"
+            },
+            "req": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "export"
+            },
+            "value": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "req",
+            "value",
+            "mode"
+          ]
+        },
+        {
+          "description": "A host-provided value (shm / chunks / file).",
+          "type": "object",
+          "properties": {
+            "desc": {
+              "$ref": "#/$defs/ValueDesc"
+            },
+            "req": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "import"
+            },
+            "value": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "req",
+            "value",
+            "desc"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chunk"
+            }
+          },
+          "$ref": "#/$defs/Chunk",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The host finished reading a worker-created shm segment; the worker may unlink it.",
+          "type": "object",
+          "properties": {
+            "segment": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "transfer_done"
+            }
+          },
+          "required": [
+            "type",
+            "segment"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "$ref": "#/$defs/ModelCmd"
+            },
+            "req": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "model_cmd"
+            }
+          },
+          "required": [
+            "type",
+            "req",
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "req": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "query"
+            },
+            "what": {
+              "$ref": "#/$defs/QueryKind"
+            }
+          },
+          "required": [
+            "type",
+            "req",
+            "what"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "nonce": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "ping"
+            }
+          },
+          "required": [
+            "type",
+            "nonce"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "grace_ms": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "shutdown"
+            }
+          },
+          "required": [
+            "type",
+            "grace_ms"
+          ]
+        }
+      ]
+    },
+    "Init": {
+      "type": "object",
+      "properties": {
+        "dirs": {
+          "$ref": "#/$defs/WorkerDirs"
+        },
+        "env_id": {
+          "type": "string"
+        },
+        "log_level": {
+          "type": "string"
+        },
+        "path_map": {
+          "description": "Host prefix ↔ worker prefix (WSL2: `C:\\` ↔ `/mnt/c`); empty natively.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "plugins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PluginLoad"
+          }
+        },
+        "settings": {
+          "$ref": "#/$defs/WorkerSettings"
+        },
+        "shm_prefix": {
+          "description": "Segment name prefix, unique per app instance.",
+          "type": "string"
+        },
+        "worker_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "worker_id",
+        "env_id",
+        "plugins",
+        "settings",
+        "dirs",
+        "shm_prefix",
+        "log_level"
+      ]
+    },
+    "LogLine": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "string"
+        },
+        "logger": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "message": {
+          "type": "string"
+        },
+        "task": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "level",
+        "message"
+      ]
+    },
+    "MemInfo": {
+      "type": "object",
+      "properties": {
+        "free": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "reserved": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "total",
+        "free"
+      ]
+    },
+    "ModelCmd": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "unload"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "cmd",
+            "key"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "unload_all"
+            }
+          },
+          "required": [
+            "cmd"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "offload"
+            },
+            "key": {
+              "type": "string"
+            },
+            "tier": {
+              "$ref": "#/$defs/Tier"
+            }
+          },
+          "required": [
+            "cmd",
+            "key",
+            "tier"
+          ]
+        },
+        {
+          "description": "Offload LRU unpinned models until free ≥ target.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "trim_vram"
+            },
+            "target_free": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "cmd",
+            "target_free"
+          ]
+        },
+        {
+          "description": "Warm the next model set into CPU RAM while the GPU is busy.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "prefetch"
+            },
+            "descriptor": {
+              "$ref": "#/$defs/Descriptor"
+            },
+            "tier": {
+              "$ref": "#/$defs/Tier"
+            }
+          },
+          "required": [
+            "cmd",
+            "descriptor",
+            "tier"
+          ]
+        }
+      ]
+    },
+    "ModelEntryState": {
+      "type": "object",
+      "properties": {
+        "arch": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "last_used_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "tier": {
+          "$ref": "#/$defs/Tier"
+        }
+      },
+      "required": [
+        "key",
+        "label",
+        "bytes",
+        "tier",
+        "pinned",
+        "last_used_ms"
+      ]
+    },
+    "ModelState": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelEntryState"
+          }
+        },
+        "ram": {
+          "$ref": "#/$defs/MemInfo"
+        },
+        "vram": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MemInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "entries",
+        "ram"
+      ]
+    },
+    "PluginLoad": {
+      "type": "object",
+      "properties": {
+        "manifest_hash": {
+          "description": "The worker refuses a plugin whose re-derived declarations hash differently.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "root": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "root",
+        "manifest_hash"
+      ]
+    },
+    "Preview": {
+      "description": "Cheap latent→RGB preview, RGB8, ≤ `max_side`, at most every `min_interval_ms`.",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "rgb": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0
+          }
+        },
+        "step": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "task",
+        "step",
+        "width",
+        "height",
+        "rgb"
+      ]
+    },
+    "PreviewSpec": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "max_side": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "min_interval_ms": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "enabled",
+        "max_side",
+        "min_interval_ms"
+      ]
+    },
+    "Progress": {
+      "type": "object",
+      "properties": {
+        "activity": {
+          "description": "`load` | `encode` | `sample` | `decode` | `upscale` | `detect` | `hash` | `other`.",
+          "type": "string"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "step": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "task": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "task",
+        "step",
+        "total",
+        "activity"
+      ]
+    },
+    "QueryKind": {
+      "type": "string",
+      "enum": [
+        "model_state",
+        "memory",
+        "values"
+      ]
+    },
+    "Ready": {
+      "type": "object",
+      "properties": {
+        "nodes": {
+          "description": "Full node type ids this worker serves.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "nodes"
+      ]
+    },
+    "RuntimeInfo": {
+      "type": "object",
+      "properties": {
+        "cuda": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "platform": {
+          "type": "string"
+        },
+        "python": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "torch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "platform"
+      ]
+    },
+    "ShmRef": {
+      "description": "A tensor bundle in a shared-memory segment. The creator keeps the segment alive until the\nreader answers `TransferDone`.",
+      "type": "object",
+      "properties": {
+        "len": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "meta": {
+          "description": "Non-tensor metadata of the bundle (opaque values).",
+          "default": null
+        },
+        "segment": {
+          "type": "string"
+        },
+        "tensors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TensorView"
+          }
+        }
+      },
+      "required": [
+        "segment",
+        "len",
+        "tensors"
+      ]
+    },
+    "SinkCtx": {
+      "type": "object",
+      "properties": {
+        "filename_prefix": {
+          "type": "string"
+        },
+        "graph_json": {
+          "type": "string"
+        },
+        "manifest_json": {
+          "type": "string"
+        },
+        "output_dir": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "manifest_json",
+        "graph_json",
+        "output_dir",
+        "filename_prefix"
+      ]
+    },
+    "TaskStats": {
+      "type": "object",
+      "properties": {
+        "memory_mode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "peak_vram_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "ms"
+      ]
+    },
+    "TensorView": {
+      "description": "Contiguous, 64-byte aligned, little-endian.",
+      "type": "object",
+      "properties": {
+        "dtype": {
+          "description": "safetensors dtype names: `F32`, `F16`, `BF16`, `U8`, `F8_E4M3`, …",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "name",
+        "dtype",
+        "shape",
+        "offset"
+      ]
+    },
+    "Tier": {
+      "type": "string",
+      "enum": [
+        "gpu",
+        "cpu",
+        "mmap"
+      ]
+    },
+    "TransferMode": {
+      "type": "string",
+      "enum": [
+        "inline",
+        "chunked",
+        "shm",
+        "file"
+      ]
+    },
+    "ValueDesc": {
+      "type": "object",
+      "properties": {
+        "meta": {
+          "$ref": "#/$defs/ValueMeta",
+          "default": {
+            "meta": "none"
+          }
+        },
+        "repr": {
+          "$ref": "#/$defs/ValueRepr"
+        },
+        "ty": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "ty",
+        "repr"
+      ]
+    },
+    "ValueMeta": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "meta": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "required": [
+            "meta"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "batch": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "channels": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "meta": {
+              "type": "string",
+              "const": "image"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "meta",
+            "batch",
+            "height",
+            "width",
+            "channels"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "batch": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "meta": {
+              "type": "string",
+              "const": "mask"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "meta",
+            "batch",
+            "height",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "arch": {
+              "type": "string"
+            },
+            "batch": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "channels": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "meta": {
+              "type": "string",
+              "const": "latent"
+            },
+            "noise_mask": {
+              "type": "boolean"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "meta",
+            "arch",
+            "batch",
+            "channels",
+            "height",
+            "width",
+            "noise_mask"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "arch": {
+              "type": "string"
+            },
+            "entries": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "meta": {
+              "type": "string",
+              "const": "conditioning"
+            },
+            "tokens": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "meta",
+            "arch",
+            "entries",
+            "tokens"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "arch": {
+              "type": "string"
+            },
+            "meta": {
+              "type": "string",
+              "const": "model"
+            },
+            "name": {
+              "type": "string"
+            },
+            "patches": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "prediction": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "sha256": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "meta",
+            "arch",
+            "name",
+            "patches"
+          ]
+        },
+        {
+          "description": "`can_encode = false` for decoder-only VAEs.",
+          "type": "object",
+          "properties": {
+            "arch": {
+              "type": "string"
+            },
+            "can_encode": {
+              "type": "boolean"
+            },
+            "meta": {
+              "type": "string",
+              "const": "vae"
+            }
+          },
+          "required": [
+            "meta",
+            "arch",
+            "can_encode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "meta": {
+              "type": "string",
+              "const": "audio"
+            },
+            "sample_rate": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "samples": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "meta",
+            "sample_rate",
+            "channels",
+            "samples"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "audio": {
+              "type": "boolean"
+            },
+            "fps": {
+              "type": "number",
+              "format": "float"
+            },
+            "frames": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "meta": {
+              "type": "string",
+              "const": "video"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "meta",
+            "fps",
+            "frames",
+            "width",
+            "height",
+            "audio"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "meta": {
+              "type": "string",
+              "const": "opaque"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "meta",
+            "kind",
+            "summary"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "meta": {
+              "type": "string",
+              "const": "other"
+            },
+            "value": true
+          },
+          "required": [
+            "meta",
+            "value"
+          ]
+        }
+      ]
+    },
+    "ValueRepr": {
+      "oneOf": [
+        {
+          "description": "Int/Float/String/Bool/resolved Seed/ModelRef(+host path)/FileRef/small lists, as JSON.",
+          "type": "object",
+          "properties": {
+            "repr": {
+              "type": "string",
+              "const": "inline"
+            },
+            "value": true
+          },
+          "required": [
+            "repr",
+            "value"
+          ]
+        },
+        {
+          "description": "Lives in a worker. With a descriptor (models, clips, VAEs, upscalers) any worker of the same\nenvironment can rebuild it, so it survives restarts and moves between workers without bytes.",
+          "type": "object",
+          "properties": {
+            "descriptor": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Descriptor"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "repr": {
+              "type": "string",
+              "const": "resident"
+            },
+            "worker": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "repr",
+            "id",
+            "worker"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "repr": {
+              "type": "string",
+              "const": "shm"
+            }
+          },
+          "$ref": "#/$defs/ShmRef",
+          "required": [
+            "repr"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "bytes": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "repr": {
+              "type": "string",
+              "const": "chunked"
+            },
+            "stream": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "repr",
+            "stream",
+            "bytes"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "delete_after": {
+              "type": "boolean"
+            },
+            "path": {
+              "type": "string"
+            },
+            "repr": {
+              "type": "string",
+              "const": "file"
+            }
+          },
+          "required": [
+            "repr",
+            "path",
+            "delete_after"
+          ]
+        },
+        {
+          "description": "≤ 1 MiB.",
+          "type": "object",
+          "properties": {
+            "data": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0
+              }
+            },
+            "repr": {
+              "type": "string",
+              "const": "bytes"
+            }
+          },
+          "required": [
+            "repr",
+            "data"
+          ]
+        },
+        {
+          "description": "`List<T>` of descriptors.",
+          "type": "object",
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ValueDesc"
+              }
+            },
+            "repr": {
+              "type": "string",
+              "const": "list"
+            }
+          },
+          "required": [
+            "repr",
+            "items"
+          ]
+        }
+      ]
+    },
+    "WorkerDirs": {
+      "type": "object",
+      "properties": {
+        "cache": {
+          "type": "string"
+        },
+        "outputs": {
+          "type": "string"
+        },
+        "temp": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "temp",
+        "cache",
+        "outputs"
+      ]
+    },
+    "WorkerKind": {
+      "type": "string",
+      "enum": [
+        "rust",
+        "python",
+        "native",
+        "wsl2",
+        "comfy_compat",
+        "unknown"
+      ]
+    },
+    "WorkerMsg": {
+      "oneOf": [
+        {
+          "description": "First frame, unprompted.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "hello"
+            }
+          },
+          "$ref": "#/$defs/Hello",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ready"
+            }
+          },
+          "$ref": "#/$defs/Ready",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorInfo"
+            },
+            "type": {
+              "type": "string",
+              "const": "init_failed"
+            }
+          },
+          "required": [
+            "type",
+            "error"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "started"
+            }
+          },
+          "required": [
+            "type",
+            "task"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "progress"
+            }
+          },
+          "$ref": "#/$defs/Progress",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "preview"
+            }
+          },
+          "$ref": "#/$defs/Preview",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "log"
+            }
+          },
+          "$ref": "#/$defs/LogLine",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outputs": {
+              "type": "object",
+              "additionalProperties": {
+                "$ref": "#/$defs/ValueDesc"
+              }
+            },
+            "stats": {
+              "$ref": "#/$defs/TaskStats"
+            },
+            "task": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "result"
+            }
+          },
+          "required": [
+            "type",
+            "task",
+            "outputs",
+            "stats"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorInfo"
+            },
+            "task": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "failed"
+            }
+          },
+          "required": [
+            "type",
+            "task",
+            "error"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "cancelled"
+            }
+          },
+          "required": [
+            "type",
+            "task"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "desc": {
+              "$ref": "#/$defs/ValueDesc"
+            },
+            "req": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "exported"
+            }
+          },
+          "required": [
+            "type",
+            "req",
+            "desc"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "req": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "imported"
+            },
+            "value": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "req",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "chunk"
+            }
+          },
+          "$ref": "#/$defs/Chunk",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "The worker finished reading a host-created shm segment.",
+          "type": "object",
+          "properties": {
+            "segment": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "transfer_done"
+            }
+          },
+          "required": [
+            "type",
+            "segment"
+          ]
+        },
+        {
+          "description": "After every task and whenever residency changes.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "model_state"
+            }
+          },
+          "$ref": "#/$defs/ModelState",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "error": {
+              "$ref": "#/$defs/ErrorInfo"
+            },
+            "req": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "req_error"
+            }
+          },
+          "required": [
+            "type",
+            "req",
+            "error"
+          ]
+        },
+        {
+          "description": "Answered by the reader thread even while the executor is busy.",
+          "type": "object",
+          "properties": {
+            "busy": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            },
+            "nonce": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "pong"
+            }
+          },
+          "required": [
+            "type",
+            "nonce"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "bye"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "WorkerSettings": {
+      "type": "object",
+      "properties": {
+        "attention": {
+          "description": "`sdpa` (default).",
+          "type": "string"
+        },
+        "deterministic": {
+          "type": "boolean"
+        },
+        "device_index": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "memory_mode": {
+          "description": "`auto` | `gpu` | `model_offload` | `sequential_offload`.",
+          "type": "string"
+        },
+        "preview_method": {
+          "description": "`latent_rgb` (cheap linear map) | `none`.",
+          "type": "string"
+        },
+        "ram_budget_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        },
+        "vram_budget_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "device_index",
+        "memory_mode",
+        "attention",
+        "deterministic",
+        "preview_method"
+      ]
+    }
+  }
+}
