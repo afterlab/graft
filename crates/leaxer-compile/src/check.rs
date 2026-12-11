@@ -200,6 +200,11 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
             at(diags, "input.required", what, &p.name);
         }
     }
+    let set = |name: &str| node.inputs.iter().any(|(k, v)| k.base() == name && !matches!(v, FIn::Const(Value::Null)));
+    for group in node.spec.unmet_groups(set) {
+        let names: Vec<&str> = group.iter().map(PortName::as_str).collect();
+        at(diags, "input.required", format!("set at least one of {}", names.join(" or ")), &group[0]);
+    }
 }
 
 /// The input-file references a constant of a `File` (or `List<File>`) port holds.

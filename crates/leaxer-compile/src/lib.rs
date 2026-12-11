@@ -70,8 +70,9 @@ pub struct ResolvedModel {
 
 /// Pure Rust nodes the compiler may fold (implemented by `leaxer-std`).
 pub trait Folder: Send + Sync {
-    /// The node's outputs for these constant inputs, or `None` to leave it to run time.
-    fn fold(&self, node: &PlanNode, inputs: &BTreeMap<PortName, ConstValue>) -> Option<BTreeMap<PortName, ConstValue>>;
+    /// The node's outputs for these constant inputs, `Ok(None)` to leave it to run time, or why the
+    /// node cannot run with these inputs (reported as `fold.failed` on the node).
+    fn fold(&self, node: &PlanNode, inputs: &BTreeMap<PortName, ConstValue>) -> Result<Option<BTreeMap<PortName, ConstValue>>, String>;
     /// For nodes with lazy inputs: given the constant eager inputs, the lazy inputs that will be read
     /// (the rest are pruned). `None` keeps them all.
     fn want(&self, node: &PlanNode, eager: &BTreeMap<PortName, ConstValue>) -> Option<Vec<PortName>> {
@@ -84,8 +85,8 @@ pub trait Folder: Send + Sync {
 pub struct NoFolding;
 
 impl Folder for NoFolding {
-    fn fold(&self, _: &PlanNode, _: &BTreeMap<PortName, ConstValue>) -> Option<BTreeMap<PortName, ConstValue>> {
-        None
+    fn fold(&self, _: &PlanNode, _: &BTreeMap<PortName, ConstValue>) -> Result<Option<BTreeMap<PortName, ConstValue>>, String> {
+        Ok(None)
     }
 }
 

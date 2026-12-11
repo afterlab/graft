@@ -7,11 +7,15 @@ use crate::flat::{DocRef, FIn, Flat, Idx};
 use leaxer_graph::{flow_body, FlowKind, Input};
 use crate::interp::interpret;
 use crate::prune::Tgt;
-use crate::{Ctx, ExecTarget, PlanInput, PlanNode, ResolvedResources};
+use crate::{Ctx, ExecTarget, PlanInput, State, PlanNode, ResolvedResources};
 use leaxer_types::*;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) {
+/// A node the folder could not run: reported by [`report`] only if something still reads it.
+pub(crate) type Failure = (Idx, String);
+
+pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) -> Vec<Failure> {
+    let mut failures = Vec::new();
     let targets: BTreeSet<Idx> = tgts.iter().filter_map(|g| if let Tgt::Node(i) = g { Some(*i) } else { None }).collect();
     let consumers = flat.consumers();
     for &i in &t.order {
@@ -35,7 +39,14 @@ pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) {
             continue;
         }
         let Some(inputs) = constants(flat, t, i, |_| true) else { continue };
-        let Some(outs) = cx.opts.folder.fold(&probe(flat, t, i, &inputs), &inputs) else { continue };
+        let outs = match cx.opts.folder.fold(&probe(flat, t, i, &inputs), &inputs) {
+            Ok(Some(outs)) => outs,
+            Ok(None) => continue,
+            Err(why) => {
+                failures.push((i, why));
+                continue;
+            }
+        };
         if consumers[i].iter().any(|(_, _, out)| !outs.contains_key(out)) {
             continue;
         }
@@ -44,6 +55,19 @@ pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) {
             flat.alias.insert((i, port), FIn::Const(json));
         }
         flat.nodes[i].alive = false;
+    }
+    failures
+}
+
+/// Reports the failures of nodes that survived pruning: a `Switch` that does not select a node's
+/// output never reads it, so that node's failure is no error of the graph.
+pub(crate) fn report(st: &mut State, flat: &Flat, failures: Vec<Failure>) {
+    if st.diags.has_errors() {
+        return; // a node with a missing input fails to run for that reason; one error is enough
+    }
+    for (i, why) in failures.into_iter().filter(|(i, _)| flat.nodes[*i].alive) {
+        let node = &flat.nodes[i];
+        st.diags.error("fold.failed", why, &node.origin, &node.path, None);
     }
 }
 

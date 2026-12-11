@@ -89,6 +89,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
 `file.missing` (compile: an input file a `File` constant names cannot be read),
+`fold.failed` (compile: a pure Rust node with constant inputs cannot run, e.g. a wildcard naming an unknown bank or a division by zero; reported only when something still reads the node, so a `Switch` that does not select it hides it),
 `node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
 declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called several times resolved
 differently per call; the values are in `plan.seeds`),
@@ -184,7 +185,7 @@ Details (`crates/leaxer-compile`, one module per step; flow bodies run the same 
   `arch_defaults` key, none or several the family key. The value is converted to the port type
   (`512` on a `String` port is `"512"`); an explicit value always wins.
 - **Folding.** `Folder::fold` runs a `pure` Rust node whose inputs are all constant (targets are never
-  folded); `Folder::want` tells which lazy inputs a node with constant eager inputs will read (`Switch`),
+  folded) and answers `Ok(Some(outputs))`, `Ok(None)` (leave it to run time) or `Err(why)` (`fold.failed`); `Folder::want` tells which lazy inputs a node with constant eager inputs will read (`Switch`),
   and the others are dropped.
 - **Plan.** `PlanNode.inputs` lists every input the node reads, spec defaults included, constants
   interpreted against the port type; `coercions` names the links that need `IntToFloat`, `SeedToInt` or

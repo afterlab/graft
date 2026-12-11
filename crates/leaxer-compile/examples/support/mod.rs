@@ -155,7 +155,20 @@ fn variadic<'a>(inputs: &'a BTreeMap<PortName, ConstValue>, name: &str) -> Vec<&
 }
 
 impl Folder for DemoFolder {
-    fn fold(&self, node: &PlanNode, inputs: &BTreeMap<PortName, ConstValue>) -> Option<BTreeMap<PortName, ConstValue>> {
+    fn fold(&self, node: &PlanNode, inputs: &BTreeMap<PortName, ConstValue>) -> Result<Option<BTreeMap<PortName, ConstValue>>, String> {
+        Ok(self.fold_known(node, inputs))
+    }
+
+    fn want(&self, node: &PlanNode, eager: &BTreeMap<PortName, ConstValue>) -> Option<Vec<PortName>> {
+        match (node.spec.id.as_str(), eager.get(&PortName::new("index"))) {
+            ("Switch", Some(ConstValue::Int(i))) => Some(vec![PortName::new(format!("values.{i}"))]),
+            _ => None,
+        }
+    }
+}
+
+impl DemoFolder {
+    fn fold_known(&self, node: &PlanNode, inputs: &BTreeMap<PortName, ConstValue>) -> Option<BTreeMap<PortName, ConstValue>> {
         let get = |p: &str| inputs.get(&PortName::new(p));
         let (port, value) = match node.spec.id.as_str() {
             "Int" | "Float" | "String" | "Bool" => ("value", get("value")?.clone()),
@@ -172,12 +185,5 @@ impl Folder for DemoFolder {
             _ => return None,
         };
         Some(BTreeMap::from([(PortName::new(port), value)]))
-    }
-
-    fn want(&self, node: &PlanNode, eager: &BTreeMap<PortName, ConstValue>) -> Option<Vec<PortName>> {
-        match (node.spec.id.as_str(), eager.get(&PortName::new("index"))) {
-            ("Switch", Some(ConstValue::Int(i))) => Some(vec![PortName::new(format!("values.{i}"))]),
-            _ => None,
-        }
     }
 }

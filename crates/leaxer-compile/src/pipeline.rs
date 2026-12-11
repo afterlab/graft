@@ -12,8 +12,9 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) ->
     prune::keep_reachable(&mut flat, tgts);
     let typed = check::run(cx, st, &mut flat);
     seeds::resolve(cx, st, &mut flat, &typed);
-    fold::run(cx, &mut flat, &typed, tgts);
+    let failed = fold::run(cx, &mut flat, &typed, tgts);
     prune::keep_reachable(&mut flat, tgts);
+    fold::report(st, &flat, failed);
     let groups = maps::group(&flat, &typed);
     assemble::build(cx, st, &flat, &typed, &groups, tgts)
 }
