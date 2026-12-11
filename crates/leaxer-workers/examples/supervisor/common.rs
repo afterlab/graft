@@ -58,8 +58,13 @@ pub fn config(data: &Path) -> WorkersConfig {
 
 /// A pool over the planned environments, with transcript printers for lifecycle and log lines.
 pub fn pool(config: WorkersConfig) -> (Arc<WorkerPool>, EnvId) {
+    pool_with(config, &plugins())
+}
+
+/// `pool` over the given plugins; the environment returned is the one serving `leaxer.diag`.
+pub fn pool_with(config: WorkersConfig, plugins: &[(PluginManifest, PathBuf)]) -> (Arc<WorkerPool>, EnvId) {
     let envs = Arc::new(EnvManager::new(UvLocator::from_env(), data_dir()));
-    let planned = envs.plan(&plugins());
+    let planned = envs.plan(plugins);
     let env = envs.env_of("leaxer.diag").expect("diag plugin planned");
     let info = planned.iter().find(|e| e.id == env).expect("planned env");
     say(format!("environment {env}: group {} plugins [{}] state {:?}", info.group, info.plugins.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(", "), info.state));
@@ -160,6 +165,28 @@ pub fn describe(outcome: &Result<TaskOutcome, WorkerError>) -> String {
         Ok(TaskOutcome::Cancelled) => "CANCELLED".into(),
         Err(e) => format!("ERROR {e}"),
     }
+}
+
+/// A folder under `LEAXER_SCRATCH_DIR` (else the system temp dir) for scratch plugins.
+pub fn scratch(name: &str) -> PathBuf {
+    std::env::var_os("LEAXER_SCRATCH_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join(name)
+}
+
+/// Copy a plugin folder (sources, manifest, lock), skipping bytecode caches.
+pub fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type()?.is_dir() {
+            if entry.file_name() != "__pycache__" {
+                copy_dir(&src, &dst)?;
+            }
+        } else {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
 }
 
 /// `kill -<sig> <pid>` (the demo plays the user, the OOM killer or a debugger).

@@ -4,11 +4,13 @@
 //! and model commands matched to their replies.
 //!
 //! `cargo run -p leaxer-workers --example supervisor -- <scenario> [--approve-downloads]`
-//! Scenarios: env, plan, kill, cancel, hang, idle, spam, slow-import, crash-loop, unresponsive, models.
+//! Scenarios: env, plan, outdated, kill, cancel, hang, idle, spam, slow-import, crash-loop, unresponsive,
+//! models.
 //! Uses `LEAXER_DATA_DIR` for the environment (else a temp folder). Run with
 //! `CUDA_VISIBLE_DEVICES=` so torch never creates a CUDA context.
 
 mod common;
+mod outdated;
 
 use common::*;
 use leaxer_protocol::*;
@@ -34,6 +36,7 @@ async fn main() -> anyhow::Result<()> {
         "unresponsive" => unresponsive().await,
         "models" => models().await,
         "plan" => plan().await,
+        "outdated" => outdated::scenario(approve).await,
         other => anyhow::bail!("unknown scenario {other}"),
     }
 }
@@ -212,9 +215,14 @@ async fn crash_loop() -> anyhow::Result<()> {
             Err(e) => say(format!("round {round}: ensure refused: {e}")),
         }
     }
+    let env_state = |label: &str| say(format!("{label}: EnvManager state {:?}", pool.envs.info(&env).map(|i| i.state)));
     say(format!("workers(): {:?}", pool.workers().iter().map(|w| w.state.to_string()).collect::<Vec<_>>()));
+    env_state("after the third crash");
+    pool.envs.plan(&plugins());
+    env_state("after a re-plan");
     say("user re-enables the environment");
     pool.enable(&env);
+    env_state("after enable");
     let handle = pool.ensure(&env).await?;
     run(&handle, exec(10, "Echo", &[("value", "String", json!("enabled again"))])).await?;
     pool.shutdown().await;
