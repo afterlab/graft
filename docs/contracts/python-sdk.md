@@ -38,7 +38,11 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in
   index order. Return a dict keyed by output port name (only `want`ed outputs are required).
 - `@lx.opaque("leaxer.detect.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
-  and `from_bundle(tensors, meta)` — the only way an opaque value crosses a process (no pickle).
+  and `from_bundle(tensors, meta)` — the only way an opaque value crosses a process (no pickle). The
+  kind is dotted lowercase and namespaced by the plugin; registering it twice for different classes is an
+  error. The registry (`leaxer.opaque_registry`: `to_bundle(value)`, `from_bundle(kind, tensors, meta)`,
+  `kind_of`, `lookup`, `opaque_classes`) validates every bundle: named tensors (anything with `shape` and
+  `dtype`) plus plain JSON metadata, nothing else. The worker uses it to export and import opaque values.
 - Errors: raise `lx.UserError` (bad input), `lx.Dependency` (missing optional dependency); never catch
   `lx.Cancelled`.
 
@@ -88,8 +92,8 @@ so changing a LoRA strength never reloads the base. Residency changes are report
 | Command | Purpose |
 |---|---|
 | `python -I -X utf8 -m leaxer_worker` | the worker process (the host launches it) |
-| `python -m leaxer build-manifest <plugin dir>` | write `leaxer-plugin.json` |
-| `python -m leaxer check <plugin dir>` | import + declaration/manifest consistency, no GPU |
+| `python -m leaxer build-manifest <plugin dir> [--out FILE]` | write `leaxer-plugin.json` (atomic; same declarations, same bytes) |
+| `python -m leaxer check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.leaxer].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
 | `python -m leaxer_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node (or a small chain file) outside the app with an in-process fake host — how the nodes lane produces real outputs before the engine lands |
 
 ## 6. Environments (uv)

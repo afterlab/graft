@@ -20,7 +20,6 @@ SAMPLERS = [
 SCHEDULERS = ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta"]
 
 _REGISTRY: list[dict[str, Any]] = []
-_OPAQUE: dict[str, type] = {}
 
 
 def _drop_empty(d: dict[str, Any]) -> dict[str, Any]:
@@ -233,20 +232,6 @@ def node(
     return wrap
 
 
-def opaque(kind: str) -> Callable[[type], type]:
-    """Register a class as an `Opaque<kind>` value. It must provide `to_bundle()` and
-    `from_bundle(tensors, meta)`; this is the only way it crosses a process boundary (no pickle)."""
-
-    def wrap(cls: type) -> type:
-        _OPAQUE[kind] = cls
-        return cls
-
-    return wrap
-
-
 def declarations() -> list[Declaration]:
     return [Declaration(spec=d["spec"], fn=d["fn"]) for d in _REGISTRY]
 
-
-def opaque_classes() -> dict[str, type]:
-    return dict(_OPAQUE)
