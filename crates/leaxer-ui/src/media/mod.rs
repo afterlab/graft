@@ -4,6 +4,8 @@
 
 pub mod audio;
 pub mod clock;
+pub mod compare;
+pub mod event;
 pub mod ffmpeg;
 pub mod kind;
 pub mod pool;
@@ -13,6 +15,8 @@ pub mod video;
 pub(crate) mod widgets;
 
 pub use clock::PlaybackClock;
+pub use compare::{CompareMedia, CompareMode, CompareView};
+pub use event::MediaEvent;
 pub use ffmpeg::{FfmpegPaths, MediaConfig, ffmpeg};
 pub use kind::{MediaKind, MediaSource, kind_for};
 pub use still::{StillLayout, StillViewer};

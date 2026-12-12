@@ -66,6 +66,35 @@ fn tint_mask(luma: &image::GrayImage) -> RgbaImage {
 
 /// Decode `path` for `kind`, scaled to fit `side`. Dimensions and memory are bounded.
 pub fn decode(path: &Path, kind: MediaKind, side: u32) -> Result<Decoded, String> {
+    decode_to(path, kind, |(w, h)| {
+        (w.max(h) > side).then(|| {
+            let f = side as f32 / w.max(h) as f32;
+            scaled((w, h), f)
+        })
+    })
+}
+
+/// The size of `original` scaled by `fraction`, at least one pixel each way.
+pub fn scaled((w, h): (u32, u32), fraction: f32) -> (u32, u32) {
+    (
+        ((w as f32 * fraction).round() as u32).max(1),
+        ((h as f32 * fraction).round() as u32).max(1),
+    )
+}
+
+/// The size a picture of `dims` has when its file is decoded for a comparison with another picture: both
+/// scaled by the same fraction, so the larger side of the pair fits `FULL_SIDE` and they stay aligned.
+pub fn shared_fraction(a: (u32, u32), b: (u32, u32)) -> f32 {
+    let largest = a.0.max(a.1).max(b.0).max(b.1).max(1);
+    (FULL_SIDE as f32 / largest as f32).min(1.0)
+}
+
+/// Decode `path`; `target` maps the file's own size to the size to scale to (`None` keeps it).
+pub fn decode_to(
+    path: &Path,
+    kind: MediaKind,
+    target: impl FnOnce((u32, u32)) -> Option<(u32, u32)>,
+) -> Result<Decoded, String> {
     let length = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if length > MAX_FILE_BYTES {
         return Err("the file is larger than the viewer accepts".into());
@@ -82,10 +111,9 @@ pub fn decode(path: &Path, kind: MediaKind, side: u32) -> Result<Decoded, String
         .decode()
         .map_err(|e| e.to_string())?;
     let original = (decoded.width(), decoded.height());
-    let decoded = if original.0.max(original.1) > side {
-        decoded.resize(side, side, FilterType::Triangle)
-    } else {
-        decoded
+    let decoded = match target(original) {
+        Some((w, h)) => decoded.resize_exact(w, h, FilterType::Triangle),
+        None => decoded,
     };
     let mut bgra = if kind == MediaKind::Mask {
         tint_mask(&decoded.into_luma8())

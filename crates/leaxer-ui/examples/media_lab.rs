@@ -10,6 +10,9 @@
 //!   or value summary by extension; the suffix sets the role or the value-summary mime), in a node card and a
 //!   dock panel. `--list A,B,C` (same syntax per item): one list viewer pair with a strip. `--lod full|compact|silhouette`
 //!   sets the level of detail of the still viewers.
+//! - `--compare A,B`: an image compare (AM4), a node card and a dock panel; a side may be several files joined
+//!   with `+` (a batch, paired by index). `--compare-video A,B`: a video compare on one transport. `--mode
+//!   wipe|side|diff|onion` sets the starting mode (video: wipe or side), `--wipe F` the divider (0..1).
 //! - `--poster PNG`: a poster written by a producer (`meta.poster`); default: frame 0 of the clip.
 //! - `--budget N`: N node-body players instead of the node + dock pair (budget evidence).
 //! - `--autoplay`: every player starts playing once its clip is probed or decoded.
@@ -30,7 +33,7 @@ use leaxer_ui::canvas::viewport::Lod;
 use leaxer_ui::media::audio::{AudioLayout, AudioPlayer};
 use leaxer_ui::media::kind::VALUE_MIME;
 use leaxer_ui::media::video::{self, PlayerLayout, VideoPlayer, VideoSource, budget};
-use leaxer_ui::media::{MediaSource, StillLayout, StillViewer};
+use leaxer_ui::media::{CompareMode, CompareView, MediaSource, StillLayout, StillViewer};
 use leaxer_ui::theme::{self, StyledExt};
 use leaxer_ui::{actions, assets};
 
@@ -79,6 +82,7 @@ enum Player {
     Video(Entity<VideoPlayer>),
     Audio(Entity<AudioPlayer>),
     Still(Entity<StillViewer>),
+    Compare(Entity<CompareView>),
 }
 
 struct Slot {
@@ -119,6 +123,14 @@ impl Slot {
                 serde_json::json!({ "name": name, "items": v.len(), "selected": v.selected(), "visible": v.visible(), "textures": { "full": v.held_textures().0, "poster": v.held_textures().1 },
                     "preferred_height": round2(f64::from(v.preferred_height(if dock { StillLayout::dock() } else { StillLayout::node_body() }.width))) })
             }),
+            Player::Compare(view) => view.update(cx, |v, cx| {
+                let width = if dock { PlayerLayout::dock() } else { PlayerLayout::node_body() }.width;
+                let video = v.video_readout(cx);
+                serde_json::json!({ "name": name, "mode": v.mode().input_value(), "wipe": round2(f64::from(v.wipe_position())),
+                    "opacity": round2(f64::from(v.opacity())), "gain": v.gain().label(), "textures": v.held_textures(), "pair": v.selected(),
+                    "visible": v.visible(), "preferred_height": round2(f64::from(v.preferred_height(width))),
+                    "video": video.map(|(t, a, b, playing)| serde_json::json!({ "time_s": round2(t), "frame_a": a, "frame_b": b, "playing": playing })) })
+            }),
             Player::Audio(player) => player.update(cx, |p, _| {
                 let sink = p.delivery();
                 serde_json::json!({
@@ -136,6 +148,7 @@ impl Slot {
             Player::Video(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
             Player::Audio(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
             Player::Still(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
+            Player::Compare(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
         }
     }
 
@@ -144,6 +157,7 @@ impl Slot {
             Player::Video(p) => p.clone().into_any_element(),
             Player::Audio(p) => p.clone().into_any_element(),
             Player::Still(p) => p.clone().into_any_element(),
+            Player::Compare(p) => p.clone().into_any_element(),
         }
     }
 }
@@ -173,6 +187,7 @@ impl Lab {
         source: Option<VideoSource>,
         audio: Vec<PathBuf>,
         stills: Vec<(String, Vec<MediaSource>)>,
+        compares: Vec<Compare>,
         players: usize,
         budget_mode: bool,
         window: &mut Window,
@@ -252,6 +267,46 @@ impl Lab {
                 slots.push(Slot {
                     name: format!("{name} {kind}"),
                     player: Player::Still(viewer),
+                    dock,
+                    shown: true,
+                });
+            }
+        }
+        let start_mode = parsed("--mode", "wipe, side, diff or onion", |s| match s {
+            "wipe" => Some(CompareMode::Wipe),
+            "side" => Some(CompareMode::SideBySide),
+            "diff" => Some(CompareMode::Difference),
+            "onion" => Some(CompareMode::Onion),
+            _ => None,
+        })
+        .unwrap_or(CompareMode::Wipe);
+        let start_wipe = parsed("--wipe", "a fraction from 0 to 1", |s| s.parse::<f32>().ok().filter(|f| (0.0..=1.0).contains(f)));
+        for compare in compares {
+            for (kind, layout, dock) in [
+                ("node", PlayerLayout::node_body(), false),
+                ("dock", PlayerLayout::dock(), true),
+            ] {
+                let compare = compare.clone();
+                let view = cx.new(|cx| {
+                    let mut v = CompareView::new(layout, cx);
+                    v.set_lod(lod, cx);
+                    match compare {
+                        Compare::Images(a, b) => v.set_images(a, b, start_mode, cx),
+                        Compare::Videos(a, b) => {
+                            v.set_videos(a, b, start_mode, cx);
+                            if autoplay {
+                                v.play(cx);
+                            }
+                        }
+                    }
+                    if let Some(f) = start_wipe {
+                        v.set_wipe(f, cx);
+                    }
+                    v
+                });
+                slots.push(Slot {
+                    name: format!("compare {kind}"),
+                    player: Player::Compare(view),
                     dock,
                     shown: true,
                 });
@@ -359,7 +414,9 @@ impl Lab {
                     .flex_1()
                     .type_role(tk::TypeRole::UiSmallStrong)
                     .text_color(theme::color(tk::ColorRole::Foreground))
-                    .child(if matches!(slot.player, Player::Audio(_)) {
+                    .child(if matches!(slot.player, Player::Compare(_)) {
+                        "Compare".to_owned()
+                    } else if matches!(slot.player, Player::Audio(_)) {
                         "Preview Audio".to_owned()
                     } else if matches!(slot.player, Player::Still(_)) {
                         format!("Preview ({})", slot.name)
@@ -493,6 +550,33 @@ fn still_args() -> Vec<(String, Vec<MediaSource>)> {
     out
 }
 
+/// A compare to show: two image lists (batches paired by index) or two clips.
+#[derive(Clone)]
+enum Compare {
+    Images(Vec<MediaSource>, Vec<MediaSource>),
+    Videos(VideoSource, VideoSource),
+}
+
+/// Every `--compare A,B` and `--compare-video A,B`.
+fn compare_args() -> Vec<Compare> {
+    let side = |s: &str| s.split('+').map(|p| MediaSource::from_path(PathBuf::from(p))).collect::<Vec<_>>();
+    let mut out = Vec::new();
+    for w in args().windows(2) {
+        let (Some((a, b)), true) = (w[1].split_once(','), w[0].starts_with("--compare")) else {
+            continue;
+        };
+        out.push(match w[0].as_str() {
+            "--compare" => Compare::Images(side(a), side(b)),
+            "--compare-video" => Compare::Videos(
+                VideoSource { path: PathBuf::from(a), poster: None },
+                VideoSource { path: PathBuf::from(b), poster: None },
+            ),
+            _ => continue,
+        });
+    }
+    out
+}
+
 fn main() {
     let audio: Vec<PathBuf> = args()
         .windows(2)
@@ -507,8 +591,9 @@ fn main() {
         poster: value("--poster").map(PathBuf::from),
     });
     let stills = still_args();
-    if source.is_none() && audio.is_empty() && stills.is_empty() {
-        usage_error("--clip FILE, --audio FILE, --still FILE or --list A,B is required");
+    let compares = compare_args();
+    if source.is_none() && audio.is_empty() && stills.is_empty() && compares.is_empty() {
+        usage_error("--clip FILE, --audio FILE, --still FILE or --list A,B, --compare A,B or --compare-video A,B is required");
     }
     let budget_players: Option<usize> = parsed("--budget", "a player count from 1 to 16", |s| {
         s.parse().ok().filter(|n| (1..=16).contains(n))
@@ -540,6 +625,7 @@ fn main() {
                         source,
                         audio,
                         stills,
+                        compares,
                         players,
                         budget_players.is_some(),
                         window,
