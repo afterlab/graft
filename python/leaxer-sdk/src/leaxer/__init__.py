@@ -1,6 +1,6 @@
 """Leaxer plugin SDK. Contract: docs/contracts/python-sdk.md."""
 
-from leaxer.context import Context, ModelEntry, ModelManager
+from leaxer.context import Context, EffectInfo, ModelEntry, ModelManager
 from leaxer.decl import (
     SAMPLERS,
     SCHEDULERS,
@@ -39,6 +39,7 @@ __all__ = [
     "ConditioningValue",
     "Context",
     "Dependency",
+    "EffectInfo",
     "FileValue",
     "ImageValue",
     "In",

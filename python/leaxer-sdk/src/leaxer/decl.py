@@ -22,8 +22,14 @@ SCHEDULERS = ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta"
 _REGISTRY: list[dict[str, Any]] = []
 
 
+def _is_empty(v: Any) -> bool:
+    """None, False and empty containers are "not set". Compared by identity and type: `0 == False` in
+    Python, but a zero `min`, `max`, `step` or default is a real value and must stay."""
+    return v is None or v is False or (isinstance(v, (list, dict)) and not v)
+
+
 def _drop_empty(d: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in d.items() if v not in (None, [], {}, False) or k in ("default",)}
+    return {k: v for k, v in d.items() if not _is_empty(v) or k == "default"}
 
 
 @dataclass

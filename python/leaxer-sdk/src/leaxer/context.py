@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Protocol
 
@@ -12,6 +13,15 @@ if TYPE_CHECKING:
     import torch
 
     from leaxer.values import FileValue, ImageValue, LatentValue, ModelFileRef, ModelHandle
+
+
+@dataclass(frozen=True)
+class EffectInfo:
+    """What the host tells a side-effect node (`Execute.effect`): whether the user approved running it, and the
+    idempotency key it must use for anything it writes or sends, so a repeated run does the effect once."""
+
+    approved: bool
+    idempotency_key: str
 
 
 class ModelEntry(Protocol):
@@ -47,6 +57,8 @@ class Context(Protocol):
     node_path: str
     device: "torch.device"
     memory_mode: str  # auto | gpu | model_offload | sequential_offload
+    oom_retry: bool  # the host's one retry after an out-of-memory failure (auto mode goes one step more conservative)
+    effect: EffectInfo | None  # set only for side-effect nodes
     log: logging.Logger
     models: ModelManager
 

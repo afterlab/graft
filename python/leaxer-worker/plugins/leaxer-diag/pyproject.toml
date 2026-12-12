@@ -19,7 +19,7 @@ leaxer-sdk = { path = "../../../leaxer-sdk", editable = true }
 name = "leaxer.diag"
 title = "Leaxer diagnostic nodes"
 sdk = ">=0.1, <0.2"
-modules = ["leaxer_diag.nodes"]
+modules = ["leaxer_diag.nodes", "leaxer_diag.faults"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
 archs = [{ id = "diag", title = "Diagnostic", latent = { channels = 4, downscale = 8 } }]
 
