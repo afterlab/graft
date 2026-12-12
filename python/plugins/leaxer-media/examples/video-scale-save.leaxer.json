@@ -1,0 +1,122 @@
+{
+  "format": "leaxer.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a21",
+  "meta": {
+    "title": "Video: scale every frame, keep the sound",
+    "description": "Loads a clip, scales each frame to half size and saves it as mp4 with the source audio. The clip path is a placeholder: pick a file on the Load video node.",
+    "tags": [
+      "media",
+      "video",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "leaxer.core": "^0.1",
+      "leaxer.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_video": {
+      "type": "leaxer.media@1.0/LoadVideo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.mp4"
+          }
+        },
+        "frame_count": {
+          "value": 48
+        },
+        "every_nth": {
+          "value": 1
+        }
+      }
+    },
+    "n_scale": {
+      "type": "leaxer.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_video:frames"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 0.5
+        },
+        "method": {
+          "value": "lanczos"
+        }
+      }
+    },
+    "n_save": {
+      "type": "leaxer.media@1.0/SaveVideo",
+      "inputs": {
+        "frames": {
+          "from": "n_scale:image"
+        },
+        "fps": {
+          "from": "n_video:fps"
+        },
+        "audio": {
+          "from": "n_video:audio"
+        },
+        "filename_prefix": {
+          "value": "scaled"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_prev": {
+      "type": "leaxer.media@1.0/PreviewVideo",
+      "inputs": {
+        "frames": {
+          "from": "n_scale:image"
+        },
+        "fps": {
+          "from": "n_video:fps"
+        },
+        "audio": {
+          "from": "n_video:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_video": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            760,
+            0
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            760,
+            300
+          ]
+        }
+      }
+    }
+  }
+}
