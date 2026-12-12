@@ -7,7 +7,7 @@
 
 Every step is a real node on the in-process worker host: LoadCheckpoint, TextEncodeSDXL, LoadImage, Canny, DepthMap,
 ApplyControlNet, EmptyLatent, Sampler, LatentUpscale, VAEDecode, TiledUpscale and the FaceDetailer file node by node.
-Until lane nodes lands the sampler hook, `seam_shim` stands in for it (printed at the start). The face section
+The controls act through the core sampler's extension hook (`graft_core.sampling.extensions`). The face section
 needs the detect plugin importable (its environment on PYTHONPATH).
 """
 
@@ -43,7 +43,7 @@ class Gate(MaskAndMemory):
             self.h.core.set_vram_budget(int(float(a.vram_cap_gib) * GIB))
         self.c, self.p = self.h.core, self.h.control
         self.say = self.h.say
-        self.say(f"sampler hook: {'gate stand-in (seam_shim; lane nodes has not landed the hook)' if self.h.shim else 'graft_core.sampling.extensions'}")
+        self.say("sampler hook: graft_core.sampling.extensions")
         self.tap = HintTap()
         self.results: dict[str, torch.Tensor] = {}
         self.sheet: list = []

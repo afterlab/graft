@@ -7,7 +7,7 @@
         [--vit-l <clip-vision-vit-l/model.safetensors>] [--flux-ip <ipadapter-flux.safetensors>] [--only base,sweep,...]
 
 Every step is a real node on the in-process worker host: LoadCheckpoint, TextEncodeSDXL, LoadImage, Canny, ApplyIPAdapter,
-ApplyControlNet, EmptyLatent, Sampler, VAEDecode. Until lane nodes lands the sampler hook, `seam_shim` stands in for it.
+ApplyControlNet, EmptyLatent, Sampler, VAEDecode, through the core sampler's extension hook.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ class Gate:
         self.h = Hosts(self.out)
         self.c, self.p = self.h.core, self.h.control
         self.say = self.h.say
-        self.say(f"sampler hook: {'gate stand-in (seam_shim; lane nodes has not landed the hook)' if self.h.shim else 'graft_core.sampling.extensions'}")
+        self.say("sampler hook: graft_core.sampling.extensions")
         self.results: dict[str, torch.Tensor] = {}
         self.sheet: list = []
 

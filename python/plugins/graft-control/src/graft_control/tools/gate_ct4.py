@@ -8,8 +8,7 @@
         --pose-det <dwpose-detector.onnx> --pose-model <dwpose-pose.onnx> --photo <photo.jpg> --out <dir> [--only base,xlabs,...]
 
 Every step is a real node: LoadDiffusionModel, LoadFluxTextEncoders, TextEncodeFlux, LoadVAE, LoadImage, Canny, DepthMap,
-OpenPose, ApplyControlNet, EmptyLatent, Sampler, VAEDecode. Until lane nodes lands the sampler hook, `seam_shim` stands
-in for it (printed at the start).
+OpenPose, ApplyControlNet, EmptyLatent, Sampler, VAEDecode, through the core sampler's extension hook.
 """
 
 from __future__ import annotations
@@ -41,7 +40,7 @@ class Gate:
         self.h = Hosts(self.out)
         self.c, self.p, self.say = self.h.core, self.h.control, self.h.say
         self.timer = CallTimer()
-        self.say(f"sampler hook: {'gate stand-in (seam_shim; lane nodes has not landed the hook)' if self.h.shim else 'graft_core.sampling.extensions'}")
+        self.say("sampler hook: graft_core.sampling.extensions")
         self.say(f"VRAM used by other processes at start: {others_vram_gib():.2f} GiB; steps {a.steps}, {a.size}x{a.size}, seed {SEED}")
         self.results: dict[str, torch.Tensor] = {}
         self.latents: dict[str, str] = {}

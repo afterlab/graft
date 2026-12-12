@@ -17,7 +17,6 @@ import torch
 from PIL import Image
 
 from graft_control import hint as hints
-from graft_control.tools import seam_shim
 from graft_core.image.gate_host import SinkHost, sheet
 from graft_core.image.tensors import to_pil
 from graft_core.tools.gate_runner import PLUGIN_ROOT as CORE_ROOT
@@ -41,8 +40,7 @@ class Hosts:
 
     def __init__(self, out: Path):
         self.out = out
-        self.core = SinkHost(CORE_ROOT)  # first: the manifest hash check depends on the order node modules are imported
-        self.shim = seam_shim.install()
+        self.core = SinkHost(CORE_ROOT)
         self.control = SinkHost(CONTROL_ROOT)
         self.lines: list[str] = []
 
@@ -131,8 +129,9 @@ def labelled_sheet(cells: list[tuple[Image.Image, str]], columns: int, cell: int
 
 
 def detailer_run(core: SinkHost, detect: SinkHost, regions: bool):
-    """The shipped FaceDetailer file, node by node; with `regions`, every Sampler call of the face list runs with
-    its detection's crop as the region (the `CropToMask.crop -> Sampler.region` link of contract section 8)."""
+    """The shipped FaceDetailer file, node by node: its `CropToMask.crop -> Sampler.region` link gives every Sampler call
+    of the face list its detection's crop as the region (contract section 8); without `regions` the link is dropped, so
+    the whole-frame control map is squeezed into the crop (the comparison)."""
     from graft_detect.gate_graph import GraphRun
 
     manifests = {"graft.core": json.loads((CORE_ROOT / "graft-plugin.json").read_text()),
@@ -142,15 +141,15 @@ def detailer_run(core: SinkHost, detect: SinkHost, regions: bool):
         sampled = 0
 
         def call(self, host: Any, spec: dict, args: dict) -> dict:
-            if spec["id"] != "Sampler" or not regions:
+            if spec["id"] != "Sampler":
                 return super().call(host, spec, args)
-            crop_node = next(n for n, d in self.doc["nodes"].items() if d["type"].endswith("/CropToMask"))
-            c = self.values[crop_node]["crop"][self.sampled]
             self.sampled += 1
-            region = seam_shim.Region(c.x, c.y, c.width, c.height, c.image_width, c.image_height)
-            self.log.append(f"Sampler call {self.sampled}: region {region}")
-            with seam_shim.region_scope(region):
-                return super().call(host, spec, args)
+            if not regions:
+                args = {k: v for k, v in args.items() if k != "region"}
+            c = args.get("region", (None,))[0]
+            self.log.append(f"Sampler call {self.sampled}: region " + ("none" if c is None else f"{c.width}x{c.height}+{c.x}+{c.y} of "
+                                                                                                 f"{c.image_width}x{c.image_height}"))
+            return super().call(host, spec, args)
 
     return DetailerRun(DETECT_ROOT / "subgraphs" / "face_detailer.graft.json", {"graft.core": core, "graft.detect": detect},
                        manifests, "sdxl")
