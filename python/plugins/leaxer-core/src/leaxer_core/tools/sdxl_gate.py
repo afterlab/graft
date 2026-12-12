@@ -21,13 +21,14 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from leaxer_core.configs import clip_tokenizer, load_config
-from leaxer_core.loading.keymap import trace_ldm_unet
+from leaxer_core.configs import clip_tokenizer
 from leaxer_core.loading.state_dict import open_state_dict, read_header
 from leaxer_core.loading.vae import load_vae
 from leaxer_core.sampling.samplers import cpu_noise
 from leaxer_core.tools.parity.images import grid, rms, tensor_hash
-from leaxer_core.tools.parity.lora import build_index, map_adapters, merge, unmerge
+from leaxer_core.loras.apply import Patch, PatchState, apply_patch, restore
+from leaxer_core.loras.mapping import plan_file
+from leaxer_core.loras.targets import TargetIndex, clip_indexes, model_index
 from leaxer_core.tools.parity.rig import SdxlRig
 from leaxer_core.conditioning.sdxl_text import tokenize_prompt
 from leaxer_core.tools.lora_report import print_report
@@ -143,25 +144,22 @@ class Gate:
             print(f"  render {name:17s} latent {r.latent_hash}")
         self.save(grid([images], [label], list(cases), cell=320), f"{label}-text")
 
-    def locon(self, rig: SdxlRig, label: str, cfg: float, pos, neg, base_hash: str) -> None:
-        path = self.args.locon
-        print("== LoCon through the traced key map")
-        tensors_info, meta = read_header(path)
-        traced = trace_ldm_unet(rig.ckpt.unet_ldm_shapes, load_config("sdxl", "unet"))
-        index = build_index(traced, rig.models)
-        matches, report = map_adapters({k: v.shape for k, v in tensors_info.items()}, index, rig.models)
-        print_report(f"  LoCon file (network module {meta.get('ss_network_module', '?')})", report)
+    def locon(self, rig: SdxlRig, label: str, cfg: float, pos, neg, base_hash: str, ckpt: str) -> None:
+        print("== LoCon through the traced key map (leaxer_core.loras)")
+        index = TargetIndex("sdxl", {"model": model_index("sdxl", ckpt), **clip_indexes("sdxl")})
+        tensors = open_state_dict(self.args.locon)
+        planned, report = plan_file(tensors, read_header(self.args.locon)[1], index, ("model", "te1", "te2"))
+        print_report("  LoCon file", report)
         if not report.ok:
             raise SystemExit("LoCon mapping is not clean; refusing to render")
-        tensors = open_state_dict(path)
-        images = []
+        images, state = [], PatchState()
         for strength in (0.5, 1.0):
-            backups = merge(rig.models, tensors, matches, strength_model=strength, strength_clip=strength)
+            merged, _ = apply_patch(state, rig.models, Patch(("locon", strength, False), planned, strength))
             p, n = rig.encode(PROMPT), rig.encode(NEGATIVE)
             r = rig.render(p, n, sampler="dpmpp_2m", scheduler="karras", **self.kw(cfg))
-            print(f"  strength {strength}: {len(backups)} weights merged, latent {r.latent_hash}")
+            print(f"  strength {strength}: {merged} weights merged, latent {r.latent_hash}")
             images.append(r.image)
-            unmerge(backups)
+            restore(state, rig.models)
         r = rig.render(pos, neg, sampler="dpmpp_2m", scheduler="karras", **self.kw(cfg))
         restored = "identical" if r.latent_hash == base_hash else "DIFFERENT"
         print(f"  after unmerge: latent {r.latent_hash} vs base {base_hash} -> {restored}")
@@ -199,7 +197,7 @@ class Gate:
         if extra:
             self.text(rig, label, cfg, neg)
         else:
-            self.locon(rig, label, cfg, pos, neg, first["dpmpp_2m"].latent_hash)
+            self.locon(rig, label, cfg, pos, neg, first["dpmpp_2m"].latent_hash, path)
             self.vaes(rig, label, first["dpmpp_2m"].latent)
         print(f"  peak VRAM {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB")
         rig.close()
