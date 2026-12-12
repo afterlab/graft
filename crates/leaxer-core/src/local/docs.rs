@@ -1,0 +1,196 @@
+//! Documents: one `Session` per open document, and the one write path (`edit`).
+
+use super::LocalEngine;
+use crate::{
+    util::{io_err, lock, other, short_id, write_atomic},
+    CoreError, DocId, DocInfo, DocSource, EngineEvent, Result,
+};
+use leaxer_graph::{Applied, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection, Session, SpecSource, Transaction};
+use std::{collections::BTreeMap, path::{Path, PathBuf}, sync::Arc};
+
+#[derive(Default)]
+pub(crate) struct DocTable {
+    pub docs: BTreeMap<DocId, DocEntry>,
+    pub active: Option<DocId>,
+}
+
+pub(crate) struct DocEntry {
+    pub session: Session,
+    /// Where "save" goes for a document that has no path yet (a restored recovery file remembers the
+    /// path its document had).
+    pub suggested_path: Option<PathBuf>,
+    /// Restored from a recovery file and not saved since: counts as unsaved.
+    pub recovered: bool,
+    /// The revision last written to the recovery folder.
+    pub recovery_rev: Option<Revision>,
+}
+
+impl DocEntry {
+    pub fn unsaved(&self) -> bool {
+        self.session.is_dirty() || self.recovered
+    }
+
+    pub fn title(&self) -> String {
+        let doc = self.session.snapshot();
+        if !doc.meta.title.is_empty() {
+            return doc.meta.title.clone();
+        }
+        self.session.path().or(self.suggested_path.as_ref()).and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Untitled".into())
+    }
+
+    pub fn info(&self, id: &DocId, active: bool) -> DocInfo {
+        DocInfo { doc: id.clone(), title: self.title(), path: self.session.path().cloned(), revision: self.session.revision(), dirty: self.unsaved(), active }
+    }
+}
+
+impl LocalEngine {
+    pub(crate) fn specs(&self) -> Arc<dyn SpecSource> {
+        self.nodes.clone()
+    }
+
+    pub(crate) fn model_types(&self) -> Arc<dyn ModelTypes> {
+        self.models.clone()
+    }
+
+    pub(crate) fn new_session(&self, graph: GraphDoc) -> (Session, leaxer_graph::LoadReport) {
+        Session::new(graph, self.specs(), self.model_types())
+    }
+
+    /// Registers a session as an open document; it becomes the active one.
+    pub(crate) fn insert_doc(&self, session: Session, suggested_path: Option<PathBuf>, recovered: bool) -> DocId {
+        let id = DocId(short_id('d'));
+        {
+            let mut t = lock(&self.docs);
+            t.docs.insert(id.clone(), DocEntry { session, suggested_path, recovered, recovery_rev: None });
+            t.active = Some(id.clone());
+        }
+        self.hub.publish(EngineEvent::DocOpened { doc: id.clone() });
+        id
+    }
+
+    pub(crate) fn open(&self, src: DocSource) -> Result<DocId> {
+        let (graph, path) = match src {
+            DocSource::New { title } => (GraphDoc::new(title), None),
+            DocSource::Json { graph } => (graph, None),
+            DocSource::Path { path } => {
+                let path = std::path::absolute(&path).map_err(|e| io_err(path.display(), e))?;
+                if let Some(open) = self.find_open(&path) {
+                    lock(&self.docs).active = Some(open.clone());
+                    return Ok(open);
+                }
+                (read_graph(&path)?, Some(path))
+            }
+            DocSource::Png { path } => {
+                let text = leaxer_engine::png_meta::graph_from_png(&path).map_err(|e| io_err(path.display(), e))?;
+                let text = text.ok_or_else(|| other(format!("{} carries no Leaxer graph", path.display())))?;
+                (GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))?.with_new_id(), None)
+            }
+        };
+        let (mut session, _report) = self.new_session(graph);
+        if let Some(path) = path {
+            session.mark_saved(path);
+        }
+        Ok(self.insert_doc(session, None, false))
+    }
+
+    fn find_open(&self, path: &Path) -> Option<DocId> {
+        lock(&self.docs).docs.iter().find(|(_, e)| e.session.path().is_some_and(|p| p == path)).map(|(id, _)| id.clone())
+    }
+
+    pub(crate) fn save(&self, doc: &DocId, path: Option<PathBuf>) -> Result<PathBuf> {
+        let mut t = lock(&self.docs);
+        let entry = t.docs.get_mut(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        let target = path
+            .or_else(|| entry.session.path().cloned())
+            .or_else(|| entry.suggested_path.clone())
+            .ok_or_else(|| other("this document has no file yet; give a path to save it"))?;
+        let target = std::path::absolute(&target).map_err(|e| io_err(target.display(), e))?;
+        write_atomic(&target, entry.session.snapshot().to_json_pretty().as_bytes()).map_err(|e| io_err(target.display(), e))?;
+        entry.session.mark_saved(target.clone());
+        entry.recovered = false;
+        entry.recovery_rev = None;
+        entry.suggested_path = None;
+        self.remove_recovery_file(doc);
+        Ok(target)
+    }
+
+    /// Closes a document (the caller checked for unsaved changes) and removes its recovery file.
+    pub fn close_document(&self, doc: &DocId) -> Result<()> {
+        {
+            let mut t = lock(&self.docs);
+            t.docs.remove(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+            if t.active.as_ref() == Some(doc) {
+                t.active = t.docs.keys().next_back().cloned();
+            }
+        }
+        self.remove_recovery_file(doc);
+        self.hub.publish(EngineEvent::DocClosed { doc: doc.clone() });
+        Ok(())
+    }
+
+    /// The document the user is looking at (the MCP default target).
+    pub fn set_active_document(&self, doc: &DocId) -> Result<()> {
+        let mut t = lock(&self.docs);
+        if !t.docs.contains_key(doc) {
+            return Err(CoreError::UnknownDocument { doc: doc.clone() });
+        }
+        t.active = Some(doc.clone());
+        Ok(())
+    }
+
+    pub fn active_document(&self) -> Option<DocId> {
+        lock(&self.docs).active.clone()
+    }
+
+    pub(crate) fn list_docs(&self) -> Vec<DocInfo> {
+        let t = lock(&self.docs);
+        t.docs.iter().map(|(id, e)| e.info(id, t.active.as_ref() == Some(id))).collect()
+    }
+
+    /// The current revision of an open document (0 for an unknown one).
+    pub fn graph_revision(&self, doc: &DocId) -> Revision {
+        self.with_session(doc, |s| s.revision()).unwrap_or(0)
+    }
+
+    pub(crate) fn graph_of(&self, doc: &DocId) -> Result<(Revision, GraphDoc)> {
+        self.with_session(doc, |s| (s.revision(), (*s.snapshot()).clone())).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })
+    }
+
+    /// The only write path: applies the transaction and announces the change to every client.
+    pub(crate) fn edit(&self, doc: &DocId, tx: Transaction, base: Option<Revision>, origin: Origin) -> Result<Applied> {
+        let asked = tx.label.clone();
+        let mut t = lock(&self.docs);
+        let entry = t.docs.get_mut(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        let before = entry.session.revision();
+        let applied = entry.session.apply(tx, origin.clone(), base).map_err(|edit| CoreError::Edit { edit })?;
+        if applied.revision != before {
+            let label = asked.or_else(|| entry.session.history().undo.last().map(|e| e.label.clone()));
+            self.hub.publish(EngineEvent::DocChanged { doc: doc.clone(), revision: applied.revision, origin, label, changes: applied.changes.clone() });
+        }
+        Ok(applied)
+    }
+
+    /// Undo (`redo = false`) or redo; the new revision carries origin `Undo` / `Redo`.
+    pub(crate) fn step_history(&self, doc: &DocId, redo: bool) -> Result<Option<Revision>> {
+        let mut t = lock(&self.docs);
+        let entry = t.docs.get_mut(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        let history = entry.session.history();
+        let label = if redo { history.redo.last() } else { history.undo.last() }.map(|e| e.label.clone());
+        let applied = if redo { entry.session.redo(Origin::Redo) } else { entry.session.undo(Origin::Undo) };
+        let Some(applied) = applied else { return Ok(None) };
+        let (origin, label) = if redo { (Origin::Redo, label) } else { (Origin::Undo, label.map(|l| format!("Undo {l}"))) };
+        self.hub.publish(EngineEvent::DocChanged { doc: doc.clone(), revision: applied.revision, origin, label, changes: applied.changes });
+        Ok(Some(applied.revision))
+    }
+
+    pub(crate) fn select(&self, doc: &DocId, op: SelectOp) -> Result<Selection> {
+        let selection = self.with_session(doc, |s| s.select(op).clone()).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        self.hub.publish(EngineEvent::SelectionChanged { doc: doc.clone() });
+        Ok(selection)
+    }
+}
+
+pub(crate) fn read_graph(path: &Path) -> Result<GraphDoc> {
+    let text = std::fs::read_to_string(path).map_err(|e| io_err(path.display(), e))?;
+    GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))
+}

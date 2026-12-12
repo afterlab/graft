@@ -5,14 +5,22 @@
 pub mod api;
 pub mod approvals;
 pub mod config;
+pub mod credentials;
 pub mod events;
+pub mod hub;
 pub mod local;
+pub mod policy;
+pub mod remembered;
+mod util;
 
 pub use api::*;
 pub use approvals::*;
 pub use config::*;
+pub use credentials::{CredentialError, CredentialStore};
 pub use events::*;
 pub use local::*;
+pub use policy::{headless_decision, RunConsent};
+pub use remembered::{subject_hash, RememberedStore};
 
 pub use leaxer_engine::{CacheMode, JobId, JobSnapshot, JobStatus, NodeRunState, OutputKind, OutputRecord};
 pub use leaxer_graph as graph;
