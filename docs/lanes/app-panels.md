@@ -1,7 +1,7 @@
 # Lane app-panels — notes
 
 Owned by the app-panels lane (see [PLAN.md](../PLAN.md) §3): the output viewer/gallery (A6) and the
-model browser, log console, app mode, approval dialogs and start screen (A7), each as its own module in
+model browser, log console, the interface and recipe dialog, approval dialogs and start screen (A7), each as its own module in
 `crates/leaxer-ui`. Lane app owns the tokens, canvas, node widgets, inspector, run state and queue.
 Each package agent appends one section: what was built, evidence under `$LEAXER_EVIDENCE_DIR/<package>/`,
 deviations, inbox requests handled, open items.
@@ -45,22 +45,22 @@ Deviations and notes:
 
 Inbox: `app-panels.md` held no requests. Sent: `app.md` (consume `ViewerEvent`; viewer tokens).
 
-Open items: consumers of `ViewerEvent` (A3/A7/A8, first-light); live runs end to end (checked in A7/A8 and first-light); the model-browser, log, app-mode, approvals and start screen belong to A7.
+Open items: consumers of `ViewerEvent` (A3/A7/A8, first-light); live runs end to end (checked in A7/A8 and first-light); the model-browser, log, interface dialog, approvals and start screen belong to A7.
 
-## A7: models, log, app mode, approvals, start screen
+## A7: models, log, interface dialog, approvals, start screen
 
-Built (`crates/leaxer-ui/src/{models,logs,appmode,approvals,start}/`, every file under 700 lines; example `panels_app`):
+Built (`crates/leaxer-ui/src/{models,logs,interface,approvals,start}/`, every file under 700 lines; example `panels_app`):
 
 - `models/`: the model browser over the engine's model registry: kind filter chips, search, badges (architecture, prediction type, precision, adapter, unsupported, pickle), the matched detection rule as a tooltip ("why"), a hashing progress strip (smallest files first, polled while files wait), a details pane (header metadata, sha256, copy hash, reveal, add loader) and drag-to-create-loader (`LoaderRequest`, `ModelDrag`). Under the no-sidebar layout it appears in two shapes, both wrappers over the same `ModelsPanel` entity:
   - **Models dialog** (`dialog.rs`): a floating, non-modal window (status bar "Models" or Ctrl+5; Escape or the close button closes it). It has no scrim so a row can be dragged out of it onto the canvas.
   - **Loader picker popover** (`ModelsPanel::picker`, `picker_popover`, `Shell::show_model_picker(kind, current, at, ..)`): one model kind, search, badges, why tooltip, hashing strip, the current value highlighted, no details or drag; a click picks (`ModelsEvent::Picked`) and closes, an outside click or Escape closes. Closing returns focus to the shell.
 - `logs/`: the Log tab in the bottom dock: level toggles (debug off by default), worker/source tag chips with counts, search, pause, copy, auto-follow.
 - `approvals/`: modal dialog per request (download, install plugin, sync environment, side effect, load unsafe model) showing who asked (this app, the CLI, or the named MCP client), "remember" checkbox, Deny/Approve, keyboard (left/right/tab/enter/escape), a status bar entry for waiting requests and the remembered approvals list with Forget.
-- `start/`: start screen with the template cards (model slots filled from the registry), recent graphs, New graph / Open / Close; opening a graph hands it to the engine as the active document and enters app mode when it declares inputs.
-- `appmode/`: the form from the graph interface (groups, text, prompt, select, slider, number, toggle, seed with fixed/random/increment, model slots), Run (starts a job on the engine), live status, and the outputs viewer (the A6 viewer) beside the form (below it at narrow widths).
+- `start/`: start screen with the template cards (model slots filled from the registry), recent graphs, New graph / Open / Close; opening a graph shows it on the canvas (`CanvasView::open_document`) and hands it to the engine as the active document. There is no app mode: the graph is always the node graph.
+- `interface/`: the interface and recipe dialog (Ctrl+8, status bar "Interface"; the Graph menu entry comes with the menu bar in A8): lists the exposed inputs and outputs with Remove, lists the inputs and outputs of the selected nodes with Expose, and edits `meta.recipe` (slug, description, publish) with Update and Remove recipe. Every change is one undoable edit on the canvas session (`canvas/interface.rs`).
 - Shared files, additive: `lib.rs` (mods, `Launch.models_dialog/model_picker`), `shell.rs`, `panels.rs`, `actions.rs`, `arrangement.rs`, `layout_store.rs` (layout version 2), `bridge.rs`.
 - No-sidebar layout, the parts that were mine: the Models side panel and the left dock are gone (`arrangement.rs`), Outputs moved to the bottom dock (Queue, Outputs, Log), `ToggleLeftDock` and its shortcut removed, the narrow left sheet removed, `PanelKind::Models` is no longer docked (its name stays registered so old persisted layouts do not break; the layout version bump discards them anyway).
-- `examples/panels_app.rs`: `--models`, `--picker KIND`, `--start`, `--app-mode`, `--template N`, `--graph FILE`, `--approval KIND [--origin ui|mcp:NAME|cli] [--approval-after N]`, `--no-engine --feed log|approval`, `--check-templates`.
+- `examples/panels_app.rs`: `--models`, `--picker KIND`, `--start`, `--interface`, `--template N`, `--graph FILE`, `--approval KIND [--origin ui|mcp:NAME|cli] [--approval-after N]`, `--no-engine --feed log|approval`, `--check-templates`.
 
 Evidence ($LEAXER_EVIDENCE_DIR/A7/, all looked at; nested headless compositor under the display lock, pointer from the virtual-pointer client, keys from `wtype`; real engine with the real model folders for the models shots; the earlier single-layout shots were deleted and re-shot in the no-sidebar layout):
 
@@ -69,8 +69,7 @@ Evidence ($LEAXER_EVIDENCE_DIR/A7/, all looked at; nested headless compositor un
 - `picker-open/-search/-picked-closed/-picked-log-2000-s1.0.png`, `picker-900-s1.0.png`: the checkpoint picker, a typed search, a click on a row (popover closes), and the log line "model picked: ... (checkpoint)" reached with Ctrl+6 afterwards (this exposed a focus bug, fixed: focus returns to the shell when an overlay closes). 900 px shows the lora picker.
 - `log-tab-2000/900`, `log-debug-on-*`, `log-level-filter-*`, `log-worker-tag-filter-*`, `log-search-*`: the Log tab in the bottom dock on a synthetic event feed (all levels, several sources).
 - `approval-pending/-remember-checked/-approved/-remembered-list/-download-2000`, `approval-download-900`, `approval-denied-mcp-2000`: a download approval, ticking "remember", approving, the remembered list; an MCP-origin plugin approval denied ("the MCP client ..."). The requests came from a real `request_approval` call on the engine.
-- `start-screen-2000-s1.0/-s1.5/900`, `template-opened-app-mode-2000/900`: the start screen at both scales and widths; a template opened into app mode with the checkpoint slot filled from the real registry.
-- `appmode-form-2000/900`, `appmode-edited-2000`, `appmode-run-done-2000`: the form for a std-nodes-only graph, an edited value, and a run started from the Run button that ends with "Finished: 0 outputs." (that graph only produces values; see open items).
+- `start-screen-2000-s1.0/-s1.5/900`: the start screen at both scales and widths.
 
 Deviations and notes:
 
@@ -84,13 +83,13 @@ Inbox: `app-panels.md` held the no-sidebar and title-bar decisions: the Models p
 
 Open items: (1) canvas integration of the picker: a loader node's model field calls `Shell::show_model_picker` (or mounts `ModelsPanel::picker` + `picker_popover`) and applies `ModelsEvent::Picked(entry)` as a `SetInput`; dropping a `ModelDrag` on the canvas must create the loader from `LoaderRequest` (today it is logged); (2) the Window menu item for Models and the menu row (A8); (3) app mode lists value outputs only as chips: showing them needs `RunEvent::NodeOutputs` (core lane) and file outputs go to the Outputs viewer; (4) `ViewerEvent` consumers (A6 item) are still open.
 
-## A7 gap pass: loader drop and picker, file output in app mode, Escape
+## A7 gap pass: loader drop and picker, file output, Escape
 
 Gaps closed (all five from the review):
 
 1. **Drag to create a loader.** Dropping a `ModelDrag` on the window now adds the loader node: `PanelSet::add_loader` calls the new `CanvasView::add_loader` (`canvas/loader.rs`, a new file in the canvas module with one `mod` line; the canvas has no other public edit API) which applies `LoaderRequest::transaction` at the pointer as one undoable edit and selects the node. The Models "Add loader" button goes through the same function (canvas centre). The bridge log says what happened (added, or the refusal).
 2. **Loader picker has an effect.** `ModelsEvent::Picked` now calls `PanelSet::model_picked`, which turns the entry into a `LoaderRequest` and `CanvasView::set_loader_model` sets the model on the selected loader node of the same type (one `SetInput`, undoable). A new action `PickLoaderModel` (Ctrl+7, "Choose the model of the selected loader node") opens the picker for the selected loader's model kind; with no single loader selected it logs a warning. Still UNMET: the picker is not mounted on the model field inside the node card itself (a click on the field opening the popover). The card widgets belong to the app lane; the exact request is in app.md (open the picker from the loader field and apply `ModelsEvent::Picked` through `CanvasView::set_loader_model`).
-3. **App mode run with a file output.** A CPU graph (`examples/fixtures/save-image.leaxer.json`: LoadImage then SaveImage, interface input "File name prefix", interface output "Saved image") ran from the Run button in app mode on the real engine and the core Python worker (CPU only, CUDA hidden). The saved PNG appears in the app mode Outputs viewer, selected, with its thumbnail and the full image. This exposed a viewer bug, fixed: the engine's record can carry the port's wildcard type (`image/*`), so the gallery never decoded the file and showed a placeholder; `load_item` now falls back to the file name's type when the record's is not concrete. The first run also showed the "Set up a Python environment" approval dialog for real (the copied environment counted as outdated).
+3. **Run with a file output (the app-mode form this ran from was removed later, see the removal pass; the viewer fix stands).** A CPU graph (`examples/fixtures/save-image.leaxer.json`: LoadImage then SaveImage, interface input "File name prefix", interface output "Saved image") ran from the Run button in app mode on the real engine and the core Python worker (CPU only, CUDA hidden). The saved PNG appears in the app mode Outputs viewer, selected, with its thumbnail and the full image. This exposed a viewer bug, fixed: the engine's record can carry the port's wildcard type (`image/*`), so the gallery never decoded the file and showed a placeholder; `load_item` now falls back to the file name's type when the record's is not concrete. The first run also showed the "Set up a Python environment" approval dialog for real (the copied environment counted as outdated).
 4. **Escape.** New headless gpui tests (`src/shell_tests.rs`, `gpui-kit/test-support` as a dev dependency) send Escape through the real keymap and focus path of a Shell in a test window, plus the `CloseOverlay` action: Models dialog, loader picker (and picker before dialog), start screen, approval dialog (Deny). They found a real bug: the shell-level Escape binding consumed the key before the start screen and approval dialog key handlers saw it, so Escape never dismissed either. `CloseOverlay` now closes the topmost overlay in order: approval (denies; or closes the remembered list), start screen, picker, Models dialog (`ApprovalCenter::dismiss`). 5 tests pass.
 5. **Build.** `cargo build --workspace` passes with a worktree-local target directory. With the shared target directory it failed again in this pass (leaxer-graph "cannot find function type_node_consts", plus "waiting for file lock" from parallel lanes): artifacts of another worktree's older leaxer-types are picked up. An environment problem, not an A7 bug; re-check in the integrating environment with a clean or per-worktree target.
 
@@ -99,9 +98,6 @@ Evidence ($LEAXER_EVIDENCE_DIR/A7/, all looked at; nested headless sway harness,
 - `fix-drop-created-loader.png`: a checkpoint row dragged from the Models dialog onto the canvas; a "Load checkpoint" node exists at the drop point, selected, its ckpt field holding the file.
 - `fix-picker-open-on-loader.png`: Ctrl+7 with that node selected opens the checkpoint picker beside it.
 - `fix-picker-picked-set-on-node.png`: a click on a different checkpoint row closes the picker and the node's ckpt field now shows that file (was the first one).
-- `fix-appmode-file-form.png`: app mode form for the save-image graph (prefix field, "Saved image" output chip, Run).
-- `fix-appmode-file-running.png`: Run clicked; the real approval dialog for the Python environment (with the button focus on Deny).
-- `fix-appmode-file-output-thumb.png`: after the run, "Finished: 1 output.", the saved PNG selected in the viewer at fit, two thumbnails (the earlier output of the first run is rescanned from the output folder), file info line 1024x1024, Restore graph and Open with system app.
 - Unit evidence: `cargo test -p leaxer-ui --lib shell_tests`: 5 passed.
 
 Deviations and notes:
@@ -113,3 +109,35 @@ Deviations and notes:
 Inbox: `app-panels.md` now holds an owner decision "no app mode (binding)": remove the app-mode UI (form view, toggle, menu items) and keep `interface`, Publish Recipe and recipes, the interface/recipe editor moving to a Graph menu dialog. It arrived after this pass started and this pass's scope was the five review gaps, so it is NOT handled here: the `appmode/` module, `ToggleAppMode`, the app-mode entry from the start screen/templates and its status/title bar buttons are still present and need a dedicated removal package. Sent: `app.md` (loader field mounting; new `canvas/loader.rs`).
 
 Open items: (1) remove app mode per the owner decision above; (2) picker on the loader node's own model field (app lane); (3) `NodeOutputs` consumers after merging lane/core.
+
+
+## A7 removal pass: no app mode, loader field picker, core seams
+
+Owner decision "no app mode (binding)": Leaxer is node-only. A fifth A7 agent closed the review gaps below. The earlier sections above are history; where they mention app mode, this pass supersedes them.
+
+Built:
+
+1. **App mode deleted, not hidden.** The `appmode/` module (form, fields, run state, widgets), `ToggleAppMode` and its shortcut, the "App mode" title bar button, `Launch.app_mode`, `Shell::show_app_mode`/`set_app_mode`, the start-screen and template entry into app mode, `OutputsPanel::select_front` (only app mode used it) and the `--app-mode` launcher flag are gone. Opening a graph from the start screen or a template calls `CanvasView::open_document` (`canvas/open.rs`: fresh session, root scope, controls rebuilt, view fitted) and shows the Graph panel; the engine still gets the document as the active one. The document's `interface` section and recipes are untouched.
+2. **Interface and recipe dialog** (`interface/`, `canvas/interface.rs`): see the module list above. Reachable with Ctrl+8, the status bar "Interface" entry and `panels_app --interface`; the Graph menu entry waits for the menu bar (A8). Escape closes it (`CloseOverlay`, after approval, start screen and picker).
+3. **Loader picker on the model field.** A click on the model field of a loader node (a select row of type `ModelFile<..>` on a loader node type) no longer opens the one-option list: `CanvasView::open_model_picker` (`canvas/loader.rs`, called first from `toggle_menu`) selects the node and emits `CanvasEvent::PickModel { kind, current, at }`; the shell opens `show_model_picker` below the field with the current file highlighted, and `ModelsEvent::Picked` goes through `PanelSet::model_picked` to `CanvasView::set_loader_model` (one undoable `SetInput`). A three-line hook in the app lane's `select_menu.rs` plus a new event type; `app.md` has the note. Ctrl+7 still works.
+4. **Core seams** (lane/app and lane/core merged): `bridge.rs` has a `RunEvent::NodeOutputs` arm (a debug log line per output node); the Outputs viewer uses `NodeOutputs` for live rows, de-duplicated against `JobFinished` by (job, file). `models/view.rs` has `FileFormat::Onnx` ("onnx"). `viewer_app.rs` sets `OutputRecord.meta`.
+5. **Non-PNG records** (`viewer/route.rs`): every non-PNG record goes to the media slot of the viewer by MIME kind (video, audio, text, JSON, typed value, other). Text, JSON and value outputs show their first lines in the slot and in the gallery thumbnail (a bounded 8 KB read, off the UI thread); video and audio show the record's facts (size, duration, frame rate, sample rate, channels, codec from `OutputRecord.meta`). "Open with system app" stays on all of them.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A7/, nested headless sway harness under the display lock, all looked at; the app-mode shots `appmode-*`, `template-opened-app-mode-*`, `fix-appmode-*` were deleted):
+
+- `start-before-template-2000-s1.0.png`, `template-opened-graph-2000-s1.0.png`: the start screen (no app-mode entry, title bar without the App mode button), then a click on the SDXL template: the node graph is on the canvas.
+- `loader-field-picker-open-2000-s1.0.png`: a click on the Checkpoint node's ckpt field in that template opens the model picker under the field, current file highlighted, node selected. `loader-field-picked-2000-s1.0.png`: a click on another row closes the picker and the ckpt field now reads that file.
+- `interface-dialog-2000-s1.0.png`: the dialog on the save-image graph (one exposed input and output). `interface-select-save-2000-s1.0.png`: the Save node selected, its free inputs listed under "Expose from selection". `interface-exposed-quality-2000-s1.0.png`: Expose on "quality" moved it into Inputs. `interface-recipe-published-2000-s1.0.png`: slug typed, Publish recipe clicked, the chip reads "published as recipe_..." and the buttons become Update recipe and Remove recipe (the key-injection harness lost the first typed character, so the slug reads "ave_png"; the dialog stored what the field held).
+- `media-text-selected-1400-s1.0.png`, `media-video-selected-1400-s1.0.png`: the viewer with a text file selected (its lines in the slot) and a video file selected (media card, no player yet); the gallery shows the JSON and text previews and the MP4 tile.
+
+Deviations and notes:
+
+- **MediaViewer does not exist yet.** The control request names `leaxer_ui::media::{MediaViewer, kind_for, CompareMode, CompareMedia}`; lane/app-media has the video and audio players but no `MediaViewer`, `kind_for` or compare elements (AM3 to AM5 are open). A trial merge of it conflicted in `lib.rs` and `Cargo.toml` and would have pulled in the audio output dependencies for nothing, so it was aborted. The routing seam is in place (`viewer/route.rs`: kind by MIME, the media slot, facts, text preview); video/audio playback, onion skin, A/B video compare and compare-node pairs stay for the package that owns `MediaViewer` (AM5 and the next app-panels package, X1, per the control note). They are not claimed as done.
+- The canvas does not follow engine documents yet (the A8 tabs own that); `open_document` is the seam. A graph opened from the start screen is shown on the canvas and opened in the engine, but canvas edits are not synced to the engine document (unchanged from before).
+- Escape on the start screen and the approval dialog is evidenced by the headless gpui tests only (`wtype` Escape does not reach the nested compositor's client); accepted as a harness limit.
+- `docs/PLAN.md` still names app mode in the A7 row, requirement row 8 and X1 ("app mode run"); that is the coordinator's file and is stale against the owner decision.
+- `cargo build --workspace` passes after touching the shared-target crates (the stale-rlib environment problem noted before).
+
+Inbox: `app-panels.md`: "no app mode (binding)" DONE; the K8 note (OutputRecord.meta, FileFormat::Onnx, RunEvent::NodeOutputs) DONE; the control/media Outputs-tab request is PARTLY done (kind routing, text/JSON previews, system-app fallback), its MediaViewer, onion-skin and compare parts are open until `MediaViewer` exists. Sent: `app.md` (canvas hook for the picker, `open_document`, `canvas/interface.rs`).
+
+Open items: (1) MediaViewer playback, onion skin and compare pairs in the Outputs tab (needs lane/app-media AM3 to AM5); (2) Graph menu entry for the interface dialog and Window menu entry for Models (A8 menu row); (3) canvas to engine document sync and tabs (A8).
