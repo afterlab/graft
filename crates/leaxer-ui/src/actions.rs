@@ -181,6 +181,24 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
 ];
 
+/// A keymap string ("secondary-shift-z") as a menu shows it ("Ctrl+Shift+Z").
+pub fn keys_text(keys: &str) -> String {
+    let part = |p: &str| match p {
+        "secondary" if cfg!(target_os = "macos") => "Cmd".to_owned(),
+        "secondary" => "Ctrl".to_owned(),
+        other => {
+            let mut c = other.chars();
+            c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+        }
+    };
+    keys.split('-').map(part).collect::<Vec<_>>().join("+")
+}
+
+/// The first shortcut bound to `action`, as a menu shows it.
+pub fn action_shortcut(action: &dyn Action) -> Option<String> {
+    SHORTCUTS.iter().find(|s| (s.action)().partial_eq(action)).map(|s| keys_text(s.keys))
+}
+
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).
 pub fn bindings(cx: &App) -> Vec<KeyBinding> {
     SHORTCUTS

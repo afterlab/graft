@@ -34,7 +34,7 @@ pub struct Shell {
     save_generation: u64,
     focus: FocusHandle,
     /// The menu bar of the top row.
-    pub(crate) menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
+    pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
     /// The overflow list of workflow tabs is open.
     pub(crate) tab_list_open: bool,
     /// The jobs the Run button started (Cancel stops them).
@@ -83,6 +83,7 @@ impl Shell {
             cx.observe(&area, |_, _, cx| cx.notify()),
             cx.observe(&bridge, |_, _, cx| cx.notify()),
         ];
+        let menu_bar = cx.new(|cx| crate::menubar::MenuBar::new(panels.graph().clone(), cx));
         let mut shell = Self {
             bridge,
             area,
@@ -92,7 +93,7 @@ impl Shell {
             breakpoint: tk::breakpoints::classify(theme::logical_width(window)),
             save_generation: 0,
             focus: cx.focus_handle(),
-            menu_bar: crate::titlebar::menu_bar(cx),
+            menu_bar,
             tab_list_open: false,
             jobs: Vec::new(),
             interface: None,

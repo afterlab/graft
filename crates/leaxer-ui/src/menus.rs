@@ -1,6 +1,6 @@
 //! The menu bar's content: File, Edit, View, Graph, Window and Help, each item one action of the
 //! keymap (the menus show the shortcuts bound to their actions). Installed once at start-up; the
-//! menu row renders them (`titlebar`).
+//! menu bar (`menubar`) draws them.
 
 use gpui_kit::*;
 
@@ -15,14 +15,10 @@ fn menu(name: &'static str, items: Vec<MenuItem>) -> Menu {
 }
 
 pub fn install(cx: &mut App) {
-    let menus = menus();
-    cx.set_menus(menus);
-    // The menu bar element reads the menus from the component library's global state.
-    let owned = cx.get_menus().unwrap_or_default();
-    gpui_kit::base::GlobalState::global_mut(cx).set_app_menus(owned);
+    cx.set_menus(menus());
 }
 
-fn menus() -> Vec<Menu> {
+pub(crate) fn menus() -> Vec<Menu> {
     let sep = MenuItem::separator;
     vec![
         menu(

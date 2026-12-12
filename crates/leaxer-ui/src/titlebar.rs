@@ -4,7 +4,6 @@
 //! close button; "+" opens a blank workflow, middle-click closes, tabs drag to reorder, an overflow
 //! menu lists every tab, and Ctrl+Tab, Ctrl+W and Ctrl+T work from the keymap.
 
-use gpui_kit::component::menu::AppMenuBar;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -41,11 +40,6 @@ impl Render for TabGhost {
             .type_role(tk::TypeRole::Ui)
             .child(self.0.clone())
     }
-}
-
-/// The menu bar entity, built once the menus are installed.
-pub fn menu_bar(cx: &mut App) -> Entity<AppMenuBar> {
-    AppMenuBar::new(cx)
 }
 
 impl Shell {

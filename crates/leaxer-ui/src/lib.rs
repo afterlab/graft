@@ -23,6 +23,8 @@ pub mod panels;
 mod rt;
 mod docops;
 mod interface;
+mod menu;
+mod menubar;
 mod menus;
 mod shell;
 mod titlebar;

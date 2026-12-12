@@ -9,7 +9,7 @@ use gpui_kit::*;
 use leaxer_graph::{NodeMode, SelectOp};
 use leaxer_tokens as tk;
 
-use super::context_menu::{ContextMenu, Mark};
+use super::context_menu::ContextMenu;
 use super::controls::Key;
 use super::hit::Hit;
 use super::menu_tree::CatTree;
@@ -17,6 +17,7 @@ use super::project::is_fixed;
 use super::view::CanvasView;
 use super::wires::WireStyle;
 use crate::actions::SHORTCUTS;
+use crate::menu::{Mark, Nav, Stack};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
@@ -112,16 +113,7 @@ impl Command {
             Command::Lock(_) => "Lock".to_owned(),
             other => other.label(),
         };
-        let keys = SHORTCUTS.iter().find(|s| s.label == label)?.keys;
-        let part = |p: &str| match p {
-            "secondary" if cfg!(target_os = "macos") => "Cmd".to_owned(),
-            "secondary" => "Ctrl".to_owned(),
-            other => {
-                let mut c = other.chars();
-                c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
-            }
-        };
-        Some(keys.split('-').map(part).collect::<Vec<_>>().join("+"))
+        Some(crate::actions::keys_text(SHORTCUTS.iter().find(|s| s.label == label)?.keys))
     }
 
     /// Opens a submenu beside the menu instead of running.
@@ -158,7 +150,7 @@ impl CanvasView {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let win = window.viewport_size();
-        let mut menu = ContextMenu { at, levels: Vec::new(), tree, focus, window: win, last: at, pending: None, seq: 0 };
+        let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree };
         let root = self.layout_level(items, at, None, false, win, &menu.tree);
         menu.levels.push(root);
         self.context = Some(menu);
@@ -242,30 +234,13 @@ impl CanvasView {
     pub(super) fn context_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.context.as_mut() else { return };
         let depth = menu.levels.len() - 1;
-        match e.keystroke.key.as_str() {
-            "up" => menu.levels[depth].step(-1),
-            "down" => menu.levels[depth].step(1),
-            "right" => {
-                if let Some(row) = menu.levels[depth].highlight.filter(|r| menu.levels[depth].items[*r].opens_submenu()) {
-                    self.open_submenu(depth, row, true, cx);
-                }
-            }
-            "left" if depth > 0 => {
-                menu.levels.truncate(depth);
-                menu.pending = None;
-                self.log_menu();
-            }
-            "enter" | "space" => {
-                if let Some(row) = menu.levels[depth].highlight {
-                    self.run_row(depth, row, window, cx);
-                }
-            }
-            "escape" if depth > 0 => {
-                menu.levels.truncate(depth);
-                self.log_menu();
-            }
-            "escape" => self.close_context(window, cx),
-            _ => return,
+        match menu.stack.nav(e.keystroke.key.as_str()) {
+            Nav::Pass => return,
+            Nav::Open(row) => self.open_submenu(depth, row, true, cx),
+            Nav::Run(row) => self.run_row(depth, row, window, cx),
+            Nav::Close => self.close_context(window, cx),
+            Nav::Moved => self.log_menu(),
+            Nav::Side(_) => {}
         }
         cx.stop_propagation();
         cx.notify();
@@ -333,6 +308,23 @@ impl CanvasView {
         let Some(entry) = self.editor.catalog().entries().get(ix).cloned() else { return };
         let graph_at = self.viewport.to_graph(at, canvas);
         self.add_from_palette(&entry, graph_at, None, cx);
+    }
+
+    /// Whether the menu bar's item for `action` is a checked toggle: `None§ for a plain command.
+    pub fn menu_checked(&self, action: &dyn Action) -> Option<bool> {
+        use crate::actions as a;
+        let is = |other: &dyn Action| action.partial_eq(other);
+        let wire = |style: WireStyle| self.settings.wire_style == style;
+        match () {
+            _ if is(&a::ToggleSnap) => Some(self.settings.snap_to_grid),
+            _ if is(&a::ToggleGrid) => Some(self.settings.show_grid),
+            _ if is(&a::ToggleMinimap) => Some(self.settings.minimap),
+            _ if is(&a::ToggleHistory) => Some(self.history_open),
+            _ if is(&a::WireStyleSpline) => Some(wire(WireStyle::Spline)),
+            _ if is(&a::WireStyleAngled) => Some(wire(WireStyle::Angled)),
+            _ if is(&a::WireStyleStraight) => Some(wire(WireStyle::Straight)),
+            _ => None,
+        }
     }
 
     pub(super) fn mark(&self, cmd: Command) -> Mark {
