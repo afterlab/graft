@@ -20,7 +20,7 @@ fn cell(text: Option<&str>, ink: tk::ColorRole) -> Div {
 
 fn label_cell(text: &str) -> Div {
     div()
-        .w(theme::px_size(tk::Size::PropertiesLabelWidth) * 1.6)
+        .w(theme::px_size(tk::Size::ViewerLabelColumn))
         .flex_none()
         .type_role(tk::TypeRole::Value)
         .text_color(theme::color(tk::ColorRole::Muted))
@@ -43,7 +43,7 @@ fn row() -> Div {
 }
 
 fn title_row(columns: &[&str]) -> Div {
-    let mut head = row().type_role(tk::TypeRole::UiSmallStrong).text_color(theme::color(tk::ColorRole::Muted)).child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth) * 1.6).flex_none());
+    let mut head = row().type_role(tk::TypeRole::UiSmallStrong).text_color(theme::color(tk::ColorRole::Muted)).child(div().w(theme::px_size(tk::Size::ViewerLabelColumn)).flex_none());
     for name in columns {
         head = head.child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child((*name).to_owned()));
     }

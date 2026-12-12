@@ -115,6 +115,14 @@ pub const SELECTION_WASH_OPACITY: f32 = 0.24;
 pub const MARQUEE_FILL_OPACITY: f32 = 0.15;
 pub const GHOST_OPACITY: f32 = 0.60;
 pub const DIM_OPACITY: f32 = 0.60;
+/// The scrim behind a dialog.
+pub const SCRIM_OPACITY: f32 = 0.45;
+/// The theme overlay (popover backdrops).
+pub const OVERLAY_OPACITY: f32 = 0.60;
+/// Selected text.
+pub const TEXT_SELECTION_OPACITY: f32 = 0.35;
+/// A scrollbar thumb.
+pub const SCROLLBAR_THUMB_OPACITY: f32 = 0.70;
 pub const UNCONNECTED_OPTIONAL_OPACITY: f32 = 0.40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

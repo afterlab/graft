@@ -137,7 +137,7 @@ impl Render for InterfaceDialog {
             .child(section("Recipe"))
             .child(recipe)
             .when(v.inputs.is_empty() && v.outputs.is_empty(), |d| d.child(div().pt(theme::px_space(tk::Space::S)).type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("A recipe needs at least one exposed output.")));
-        div().absolute().inset_0().flex().items_center().justify_center().bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(0.45))).occlude().child(panel)
+        div().absolute().inset_0().flex().items_center().justify_center().bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY))).occlude().child(panel)
     }
 }
 

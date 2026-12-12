@@ -65,7 +65,7 @@ impl OutputsPanel {
             Some(text) => div()
                 .id("media-text")
                 .w_full()
-                .max_h(theme::px_size(tk::Size::PanelMinWidth) * 2.0)
+                .max_h(theme::px_size(tk::Size::ViewerMetaMax))
                 .overflow_y_scroll()
                 .p(theme::px_space(tk::Space::S))
                 .rounded(theme::px_radius(tk::Radius::Small))

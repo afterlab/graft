@@ -137,6 +137,40 @@ pub enum Size {
     ToggleTrackWidth,
     ToggleTrackHeight,
     ToggleKnob,
+    /// Label column of a context-menu detail row.
+    ContextLabelColumn,
+    /// Widest category tail beside a palette result.
+    PaletteTailMax,
+    /// Level column of a log line.
+    LogLevelColumn,
+    /// A template card on the start screen.
+    StartCardWidth,
+    /// Widest content column of the start screen.
+    StartContentMax,
+    /// Label column of the viewer metadata tables.
+    ViewerLabelColumn,
+    /// Tallest metadata block in the viewer before it scrolls.
+    ViewerMetaMax,
+    /// The Models dialog.
+    ModelsDialogWidth,
+    /// Width of the model details sheet.
+    ModelsDetailWidth,
+    /// Height of the model details sheet.
+    ModelsDetailHeight,
+    /// Hash column of a model row.
+    ModelsHashColumn,
+    /// A row of the model list (name and details).
+    ModelsRow,
+    /// The progress bar of the status bar.
+    StatusProgressWidth,
+    /// Height of the status-bar progress bar.
+    StatusProgressHeight,
+    /// Status column of the queue.
+    QueueStatusColumn,
+    /// Node column of the queue timeline.
+    QueueNodeColumn,
+    /// State column of the queue timeline.
+    QueueStateColumn,
 }
 
 pub fn size(s: Size) -> f32 {
@@ -196,6 +230,23 @@ pub fn size(s: Size) -> f32 {
         ToggleTrackWidth => 28.0,
         ToggleTrackHeight => 16.0,
         ToggleKnob => 12.0,
+        ContextLabelColumn => 45.0,
+        PaletteTailMax => 120.0,
+        LogLevelColumn => 43.2,
+        StartCardWidth => 270.0,
+        StartContentMax => 1200.0,
+        ViewerLabelColumn => 153.6,
+        ViewerMetaMax => 600.0,
+        ModelsDialogWidth => 570.0,
+        ModelsDetailWidth => 450.0,
+        ModelsDetailHeight => 480.0,
+        ModelsHashColumn => 57.6,
+        ModelsRow => 51.2,
+        StatusProgressWidth => 80.0,
+        StatusProgressHeight => 3.0,
+        QueueStatusColumn => 60.0,
+        QueueNodeColumn => 180.0,
+        QueueStateColumn => 240.0,
     }
 }
 

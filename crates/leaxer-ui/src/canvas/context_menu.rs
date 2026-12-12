@@ -130,7 +130,7 @@ impl CanvasView {
         let ins = ports(&mut spec.inputs.iter().map(|p| format!("{}: {}", p.name, p.ty)));
         let outs = ports(&mut spec.outputs.iter().map(|p| format!("{}: {}", p.name, p.ty)));
         let line = |label: &'static str, text: String| {
-            div().flex().gap(px_space(Space::S)).type_role(TypeRole::UiSmall).child(div().w(px_size(Size::PanelMinWidth) * 0.15).flex_none().text_color(theme::color(ColorRole::Muted)).child(label)).child(div().flex_1().min_w_0().child(text))
+            div().flex().gap(px_space(Space::S)).type_role(TypeRole::UiSmall).child(div().w(px_size(Size::ContextLabelColumn)).flex_none().text_color(theme::color(ColorRole::Muted)).child(label)).child(div().flex_1().min_w_0().child(text))
         };
         let body = div()
             .id("canvas-entry-card")

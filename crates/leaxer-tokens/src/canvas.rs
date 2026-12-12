@@ -18,6 +18,8 @@ pub fn grid_major() -> Rgba {
 }
 
 pub const GRID_MINOR_ALPHA: f32 = 0.30;
+/// Height of one column of the synthetic fixture layout and radius of the dev auto-pan circle (graph units).
+pub const LAYOUT_COLUMN_SPAN: f32 = 2176.0;
 pub const GRID_MAJOR_ALPHA: f32 = 0.55;
 /// Dot diameter at zoom 1 (screen px), its scaling with the zoom and its limits.
 pub const GRID_DOT: f32 = 1.6;

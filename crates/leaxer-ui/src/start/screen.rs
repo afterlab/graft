@@ -112,7 +112,7 @@ impl StartScreen {
         let tags = t.tags.iter().fold(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xxs)), |d, tag| d.child(chip(tag.clone(), tk::ColorRole::Muted)));
         div()
             .id(("template", ix))
-            .w(theme::px_size(tk::Size::PanelMinWidth) * 0.9)
+            .w(theme::px_size(tk::Size::StartCardWidth))
             .flex_none()
             .flex()
             .flex_col()
@@ -167,7 +167,7 @@ impl Render for StartScreen {
         let body = div()
             .id("start-body")
             .w_full()
-            .max_w(theme::px_size(tk::Size::PanelMinWidth) * 4.0)
+            .max_w(theme::px_size(tk::Size::StartContentMax))
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))

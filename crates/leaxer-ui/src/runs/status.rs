@@ -22,8 +22,8 @@ pub fn running_segment(r: &Running, title: &str, waiting: usize, on_click: impl 
     let accent = theme::color(act::phase_role(ActivityPhase::Running));
     let frac = if r.total > 0 { (r.step as f32 / r.total as f32).clamp(0.0, 1.0) } else { 0.0 };
     let bar = div()
-        .w(px_size(Size::NodeSliderValue) * 2.0)
-        .h(px_size(Size::ProgressTrack) / 2.0)
+        .w(px_size(Size::StatusProgressWidth))
+        .h(px_size(Size::StatusProgressHeight))
         .rounded(px_radius(Radius::Small))
         .bg(accent.opacity(act::PROGRESS_TRACK_ALPHA))
         .child(div().h_full().w(relative(frac)).rounded(px_radius(Radius::Small)).bg(accent));

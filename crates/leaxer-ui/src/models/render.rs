@@ -104,7 +104,7 @@ impl ModelsPanel {
             .gap(theme::px_space(tk::Space::S))
             .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(ink)).child(row.leaf.clone()))
             .child(div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(human_bytes(row.entry.size)))
-            .child(div().w(theme::px_size(tk::Size::ValueCellMin) * 0.8).flex_none().flex().justify_end().child(hash));
+            .child(div().w(theme::px_size(tk::Size::ModelsHashColumn)).flex_none().flex().justify_end().child(hash));
         let bottom = div()
             .w_full()
             .flex()
@@ -126,7 +126,7 @@ impl ModelsPanel {
         let mut base = div()
             .id(("model-row", ix))
             .w_full()
-            .h(theme::px_size(tk::Size::ListRow) * 1.6)
+            .h(theme::px_size(tk::Size::ModelsRow))
             .px(theme::px_space(tk::Space::S))
             .flex()
             .flex_col()

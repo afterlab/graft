@@ -411,7 +411,7 @@ impl CanvasView {
     /// Advance the automatic pan: a circle around the starting centre at a constant screen speed.
     fn advance_auto_pan(&mut self) {
         let (start, origin) = *self.pan_origin.get_or_insert((Instant::now(), self.viewport.center));
-        let radius = tk::size(Size::NodeCardWidth) * 8.0;
+        let radius = tk::canvas::LAYOUT_COLUMN_SPAN;
         let angle = start.elapsed().as_secs_f32() * tk::canvas::AUTO_PAN_SPEED / (radius * self.viewport.zoom);
         self.viewport.center = point(origin.x + radius * (angle.cos() - 1.0), origin.y + radius * angle.sin());
     }

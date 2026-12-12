@@ -1,7 +1,8 @@
 //! `cargo xtask check-tokens` (owned by the app lane; A8 runs it clean). R§8: no raw design values
 //! outside `crates/leaxer-tokens`. Every `.rs` file under `crates/leaxer-ui` gets all rules; the
 //! binary `crates/leaxer` (window start-up, GUI glue) gets the colour and size rules (its CLI timeouts
-//! are not design values). Comment lines are skipped; a zero size (`px(0.)`) is allowed. Timings in the
+//! are not design values). Opacities (`with_alpha(0.4)`, `.opacity(0.4)`) and token multiples
+//! (`size(X) * 1.5`) are design values too: they get their own token. Comment lines are skipped; a zero size (`px(0.)`) is allowed. Timings in the
 //! UI that are not motion tokens (debounce, frame coalescing) also come from `leaxer-tokens`.
 
 use regex::Regex;
@@ -19,6 +20,8 @@ fn rules() -> Vec<Rule> {
         rule("hex colour", r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b", false),
         rule("0x colour", r"\b0x[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b", false),
         rule("colour constructor", r"\b(?:rgb|rgba|hsl|hsla)\s*\(\s*(?:0x|-?[0-9.])", false),
+        rule("alpha literal", r"\b(?:with_alpha|opacity)\(\s*(?:0\.0*[1-9]|[1-9])", true),
+        rule("token multiplier", r"(?:Size::\w+\)|\bsize\(\s*\w+\s*\))\s*\*\s*[0-9]", true),
         rule("duration", r"\bDuration::(?:from_[a-z0-9_]+|new)\s*\(", true),
     ]
 }

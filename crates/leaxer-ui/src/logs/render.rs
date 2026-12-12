@@ -76,7 +76,7 @@ impl LogPanel {
             .type_role(tk::TypeRole::Value)
             .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .child(div().flex_none().text_color(theme::color(tk::ColorRole::Faint)).child(clock(line.at)))
-            .child(div().w(theme::px_size(tk::Size::ValueCellMin) * 0.6).flex_none().text_color(theme::color(level_ink(line.severity))).child(level_name(line.severity)))
+            .child(div().w(theme::px_size(tk::Size::LogLevelColumn)).flex_none().text_color(theme::color(level_ink(line.severity))).child(level_name(line.severity)))
             .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth)).flex_none().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(source_ink(&line.source))).child(line.source.clone()))
             .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(message_ink(line.severity))).child(line.message.clone()))
     }

@@ -176,7 +176,7 @@ impl QueuePanel {
             .child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).child(title))
             .child(muted(counts))
             .child(muted(time))
-            .child(div().w(px_size(Size::NodeSliderValue) * 1.5).type_role(TypeRole::Ui).text_color(theme::color(act::phase_role(job_phase(job.status)))).child(status_word(job.status)))
+            .child(div().w(px_size(Size::QueueStatusColumn)).type_role(TypeRole::Ui).text_color(theme::color(act::phase_role(job_phase(job.status)))).child(status_word(job.status)))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.open = if this.open.as_ref() == Some(&id) { None } else { Some(id.clone()) };
                 cx.notify();
@@ -211,9 +211,9 @@ impl QueuePanel {
             .cursor_pointer()
             .hover(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Hover))))
             .child(chip(phase))
-            .child(div().w(px_size(Size::PanelMinWidth) * 0.6).truncate().type_role(TypeRole::Ui).child(self.title_of(&job.id, &n.node, cx)))
+            .child(div().w(px_size(Size::QueueNodeColumn)).truncate().type_role(TypeRole::Ui).child(self.title_of(&job.id, &n.node, cx)))
             .child(bar)
-            .child(div().w(px_size(Size::PanelMinWidth) * 0.8).truncate().type_role(TypeRole::Value).text_color(colour).child(state_text(&n.state)))
+            .child(div().w(px_size(Size::QueueStateColumn)).truncate().type_role(TypeRole::Value).text_color(colour).child(state_text(&n.state)))
             .on_click(cx.listener(move |this, _, _, cx| this.reveal(job_id.clone(), path.clone(), cx)))
     }
 }
