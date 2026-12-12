@@ -33,6 +33,8 @@ pub struct RunBlock {
     /// What the status line offers beside the message: Download or Locate for a model that is not installed,
     /// Install for a node of a plugin that is not installed.
     pub action: Option<BlockAction>,
+    /// The workflow and its revision when Run was refused: the line goes once either changes.
+    pub stamp: (u64, graft_graph::Revision),
 }
 
 #[derive(Clone, Debug)]
@@ -68,7 +70,12 @@ impl CanvasView {
             cx.notify();
         }
         let action = self.block_action(first, &path);
-        Some(RunBlock { text: text.into(), path, details, action })
+        Some(RunBlock { text: text.into(), path, details, action, stamp: (self.editor.uid(), self.editor.revision()) })
+    }
+
+    /// The refused Run still describes the workflow on screen: same tab, no edit since.
+    pub fn block_current(&self, block: &RunBlock) -> bool {
+        block.stamp == (self.editor.uid(), self.editor.revision())
     }
 
     /// The action that fixes the first error, when it is a missing model or a missing plugin's node.

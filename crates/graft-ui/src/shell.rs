@@ -523,6 +523,10 @@ impl Shell {
     fn blocked_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         use crate::canvas::BlockAction;
         let block = self.blocked.as_ref()?;
+        // An edit (the missing link made, an undo) or another tab makes the line stale.
+        if !self.panels.graph().read(cx).block_current(block) {
+            return None;
+        }
         let path = block.path.clone();
         let graph = self.panels.graph().clone();
         let link = |id: &'static str, label: &'static str| {
