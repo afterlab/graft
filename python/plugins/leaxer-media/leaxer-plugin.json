@@ -1,0 +1,562 @@
+{
+  "manifest_version": 1,
+  "name": "leaxer.media",
+  "version": "0.1.0",
+  "title": "Leaxer media",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "leaxer.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "LoadAudio",
+      "version": "1.0",
+      "title": "Load audio",
+      "category": "media",
+      "description": "Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one (or the sound of a video file) becomes a FLAC in the session temp folder.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>",
+          "widget": {
+            "file": {
+              "extensions": [
+                "wav",
+                "flac",
+                "mp3",
+                "ogg",
+                "opus",
+                "m4a",
+                "aac",
+                "wma",
+                "mka"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Start in seconds.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Length in seconds; 0 = to the end.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "ty": "File<audio/*>"
+        },
+        {
+          "name": "sample_rate",
+          "ty": "Int"
+        },
+        {
+          "name": "channels",
+          "ty": "Int"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_media.audio_nodes:load_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "SaveAudio",
+      "version": "1.0",
+      "title": "Save audio",
+      "category": "media",
+      "description": "Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100).",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "leaxer"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "flac",
+              "wav",
+              "mp3",
+              "opus"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "flac"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "mp3 and opus only.",
+          "constraints": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "default": 80
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_media.audio_nodes:save_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "PreviewAudio",
+      "version": "1.0",
+      "title": "Preview audio",
+      "category": "media",
+      "description": "Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is transcoded to FLAC so the app can decode it.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_media.audio_nodes:preview_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "LoadVideo",
+      "version": "1.0",
+      "title": "Load video",
+      "category": "media",
+      "description": "Decode a video file (ffmpeg) into a batch of frames. The frame range (start, count, every nth frame) and a resize are applied while decoding; fps is the source fps divided by every_nth (or the forced fps). The audio output is the matching time range as FLAC, or a silent track of the same length when the file has no audio (has_audio is false). A batch above the memory budget is refused with a message naming every_nth, frame_count and resize.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>",
+          "widget": {
+            "file": {
+              "extensions": [
+                "mp4",
+                "m4v",
+                "mov",
+                "webm",
+                "mkv",
+                "avi",
+                "gif",
+                "mpg",
+                "mpeg",
+                "ts"
+              ]
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "start_frame",
+          "ty": "Int",
+          "description": "First source frame to keep.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int",
+          "description": "Frames to keep after every_nth; 0 = to the end.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "every_nth",
+          "ty": "Int",
+          "description": "Keep one frame out of this many (the output fps is divided by it).",
+          "constraints": {
+            "min": 1,
+            "step": 1
+          },
+          "default": 1
+        },
+        {
+          "name": "resize",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "to_width",
+              "to_height",
+              "to_size"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Target width for to_width / to_size (0 on to_size keeps the aspect).",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Target height for to_height / to_size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "force_fps",
+          "ty": "Float",
+          "description": "Resample to this frame rate before the range is cut; 0 = the source rate.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames",
+          "ty": "Image"
+        },
+        {
+          "name": "fps",
+          "ty": "Float"
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
+        },
+        {
+          "name": "audio",
+          "ty": "File<audio/*>"
+        },
+        {
+          "name": "has_audio",
+          "ty": "Bool"
+        },
+        {
+          "name": "source",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_media.video_nodes:load_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "SaveVideo",
+      "version": "1.0",
+      "title": "Save video",
+      "category": "media",
+      "description": "Encode the frames to `<prefix>_NNNNN.mp4` or `.webm` in the output folder (ffmpeg: H.264 yuv420p with fast start, or VP9; H.265 and AV1 when the build has them). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. An audio track is muxed (AAC in mp4, Opus in webm) and cut to the video length.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "max": 1000.0
+          },
+          "default": 24.0
+        },
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "leaxer"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "mp4",
+              "webm"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "mp4"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "100 is visually lossless, 0 the smallest file.",
+          "constraints": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "default": 80
+        },
+        {
+          "name": "codec",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "h264",
+              "h265",
+              "vp9",
+              "av1"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "pixel_format",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "yuv420p",
+              "yuv444p"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "yuv420p"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_media.video_nodes:save_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "PreviewVideo",
+      "version": "1.0",
+      "title": "Preview video",
+      "category": "media",
+      "description": "Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a poster frame, so the viewer can play them without saving to the output folder.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "max": 1000.0
+          },
+          "default": 24.0
+        },
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_media.video_nodes:preview_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    }
+  ],
+  "subgraph_nodes": [],
+  "manifest_hash": "f8e6502bb3be9098f5adf869f81676c6a58cbdb2c4a0b2a30b00f382397a7009",
+  "code_hash": "13e1231dd7f1b08c7e5c7140e88399df82488933963efd200ac9900c1f8af4fc"
+}
