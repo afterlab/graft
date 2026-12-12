@@ -279,7 +279,7 @@ impl Render for MenuBar {
                 .when(open_top == Some(i), |d| d.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
                 .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
                 .child(name.clone())
-                .child(canvas(move |b, _, _| bounds.borrow_mut()[i] = b, |_, _, _, _| {}).absolute().size_full())
+                .child(canvas(move |b, _, _| bounds.borrow_mut()[i] = b, |_, _, _, _| {}).absolute().inset_0())
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if this.open.as_ref().is_some_and(|o| o.top == i) {
                         this.close(window, cx);

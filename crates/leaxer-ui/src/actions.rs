@@ -193,7 +193,13 @@ pub fn keys_text(keys: &str) -> String {
             c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
         }
     };
-    keys.split('-').map(part).collect::<Vec<_>>().join("+")
+    // The key itself may be "-" ("secondary--"): split off the modifiers, the rest is the key.
+    let (mods, key) = match keys.strip_suffix('-') {
+        Some(head) if head.is_empty() => ("", "-"),
+        Some(head) => (head.strip_suffix('-').unwrap_or(head), "-"),
+        None => keys.rsplit_once('-').unwrap_or(("", keys)),
+    };
+    mods.split('-').filter(|m| !m.is_empty()).chain(std::iter::once(key)).map(part).collect::<Vec<_>>().join("+")
 }
 
 /// The first shortcut bound to `action`, as a menu shows it.
