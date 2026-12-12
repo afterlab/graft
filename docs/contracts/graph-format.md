@@ -46,7 +46,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   },
   "layout": {
     "root": {
-      "nodes": { "n_ckpt": { "pos": [-640, 0], "width": 288 } },
+      "nodes": { "n_ckpt": { "pos": [-640, 0], "width": 288, "color": "label4", "locked": true } },
       "reroutes": { "r_1": [120, 40] },
       "routes": { "n_samp:model": ["r_1"] },
       "frames": { "f_1": { "rect": [-700, -80, 900, 520], "title": "Load", "color": "label3" } },
@@ -62,6 +62,13 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
 - **Ids.** `NodeId` = `[a-z][a-z0-9_]{1,31}`, unique per scope. Generated ids are `n_` + 6 base32
   characters; agents may choose readable ids (`n_samp`). Reserved: `$in` (a subgraph's inputs).
   Prefixes: reroutes `r_`, frames `f_`, subgraphs `sg_`.
+  Generated ids use 6 random characters of the lower-case RFC 4648 base32 alphabet (`a–z`, `2–7`),
+  redrawn until unique (`GraphDoc::fresh_node_id`, `fresh_reroute_id`, `fresh_frame_id`,
+  `fresh_subgraph_id`); a caller may pass its own entropy for reproducible ids.
+- **Loading and saving.** `GraphDoc::load` refuses a different `format` tag and a newer `version`.
+  Saving leaves out defaulted fields (empty `meta`, `requires`, `subgraphs`, `interface`,
+  `layout` sections, `constraints`), so a load → save round trip adds nothing and a second save is
+  byte-identical.
 - **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`.
 - **Inputs** are `{ "value": <json> }` (constant) or `{ "from": "<node>:<port>" }` (link). An absent
   input takes the spec default. Every input may be either: there is no widget-versus-socket split.
@@ -71,7 +78,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   major runs the spec's declarative migration chain on load (Info diagnostic `migration.applied`,
   document marked dirty, inspector shows "Upgraded from …").
 - **`mode`**: `active` (default, omitted) | `bypass` (each output is fed from the first input of an
-  assignable type; error if none) | `muted` (the node and everything only it feeds are pruned).
+  assignable type, without a map; error if none and the output is read) | `muted` (the node and
+  everything only it feeds are pruned, as is a node that would lose a required input to it; an optional
+  input is left out). Both apply to subgraph calls too (the call is then not inlined).
 - **`props`**: spec-defined non-port settings (flow node bodies).
 - **`interface`** declares the root graph's inputs and outputs for app mode, recipes, MCP recipe tools
   and `leaxer run --input`. Interface input types must have a constant form ([types.md §5](types.md):
@@ -87,7 +96,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   keys and graph identity. Coordinates are graph units (logical pixels at zoom 1 with the default rem
   size). Reroutes are layout only: a link is identified by its destination port and `routes` lists the
   reroute dots its wire passes through, so a reroute can never change semantics and agents may ignore
-  them. Frames are visual groups (title, label colour token, rectangle; membership by containment when
+  them. A node's layout may carry `collapsed`, `color` (a label-colour token such as `label3`, or
+  `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
+  [core-api.md §2](core-api.md)); the engine ignores all three. Locks written by interim builds into
+  `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
+  (`leaxer_graph::migrate_layout`, document marked dirty). Frames are visual groups (title, label colour token, rectangle; membership by containment when
   dragged). Functional grouping is a subgraph.
 - **Unknown fields** at the top level and on nodes are preserved on load and save.
 - **Recovery.** The app writes a debounced recovery copy of every dirty document to
@@ -100,10 +113,17 @@ own nodes; inside, `$in:<name>` refers to an input. A node of type `@sub/<id>` c
 typed ports. Plugins ship subgraph-implemented node types the same way (`FaceDetailer`); the compiler
 inlines both, and "Expand" in the UI copies the body into the document. Recursion is forbidden.
 
+A plugin's subgraph node is a whole graph document: its root `interface` inputs are the node's inputs (an
+input binds the inner node inputs it overrides; a declared `default` applies when the caller leaves the
+input unset, otherwise the inner node keeps its own value), its interface outputs are the node's outputs,
+and interface input types may be any type (`Image`, `Model<A>`), since such a document is only called,
+never run on its own. Inside, `$in` is not used.
+
 ## 4. Structured control flow (`leaxer.flow@1.0`, Rust)
 
 Bodies are subgraphs referenced from `props` (`body`, `then`, `else`). Each node's ports derive from the
-body interface (`ports_from` in its spec), so the UI and type checker see ordinary typed ports.
+body interface (`ports_from` in its spec, derived by `leaxer_graph::flow_ports`), so the UI and type
+checker see ordinary typed ports.
 
 | Node | props | ports | semantics |
 |---|---|---|---|

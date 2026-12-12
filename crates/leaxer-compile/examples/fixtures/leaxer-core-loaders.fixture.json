@@ -1,0 +1,392 @@
+{
+ "manifest_version": 1,
+ "name": "leaxer.core",
+ "version": "0.1.0",
+ "title": "Core loaders nodes not yet declared by the generated manifest (fixture from node-catalog.md)",
+ "license": "",
+ "sdk": ">=0.1, <0.2",
+ "environment": {
+  "kind": "python",
+  "python": "3.13",
+  "group": "torch",
+  "lock": "uv.lock"
+ },
+ "manifest_hash": "fixture",
+ "code_hash": "",
+ "nodes": [
+  {
+   "id": "LoadCheckpoint",
+   "version": "1.0",
+   "title": "Load checkpoint",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "ckpt",
+     "ty": "ModelFile<checkpoint>"
+    },
+    {
+     "name": "prediction",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "eps",
+       "v",
+       "v_ztsnr"
+      ]
+     }
+    },
+    {
+     "name": "dtype",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "fp16",
+       "bf16"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    },
+    {
+     "name": "clip",
+     "ty": "Clip<A>"
+    },
+    {
+     "name": "vae",
+     "ty": "Vae<A>",
+     "caps_from": "ckpt"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.loaders.nodes:load_checkpoint"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     },
+     "bind": {
+      "from_model_file": "ckpt"
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "ckpt"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadVAE",
+   "version": "1.0",
+   "title": "Load VAE",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "vae",
+     "ty": "ModelFile<vae>"
+    },
+    {
+     "name": "dtype",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "fp16",
+       "bf16",
+       "fp32"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "vae",
+     "ty": "Vae<A>",
+     "caps_from": "vae"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.loaders.nodes:load_vae"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     },
+     "bind": {
+      "from_model_file": "vae"
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "vae"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadLoRA",
+   "version": "1.0",
+   "title": "Load LoRA",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    },
+    {
+     "name": "clip",
+     "ty": "Clip<A>",
+     "optional": true
+    },
+    {
+     "name": "lora",
+     "ty": "ModelFile<lora>"
+    },
+    {
+     "name": "strength_model",
+     "ty": "Float",
+     "default": 1,
+     "constraints": {
+      "min": -4,
+      "max": 4
+     }
+    },
+    {
+     "name": "strength_clip",
+     "ty": "Float",
+     "default": 1,
+     "constraints": {
+      "min": -4,
+      "max": 4
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    },
+    {
+     "name": "clip",
+     "ty": "Clip<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.loras.nodes:load_lora"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "model",
+     "clip",
+     "lora"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadUpscaleModel",
+   "version": "1.0",
+   "title": "Load upscale model",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "file",
+     "ty": "ModelFile<upscale>"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "upscale_model",
+     "ty": "Opaque<leaxer.core.upscale_model>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.image.upscale:load"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "file"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadDiffusionModel",
+   "version": "1.0",
+   "title": "Load diffusion model",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "file",
+     "ty": "ModelFile<diffusion_model>"
+    },
+    {
+     "name": "weight_dtype",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "bf16",
+       "fp8_e4m3fn",
+       "fp8_e5m2"
+      ]
+     }
+    },
+    {
+     "name": "quantize",
+     "ty": "String",
+     "default": "none",
+     "constraints": {
+      "choices": [
+       "none",
+       "nf4"
+      ]
+     }
+    },
+    {
+     "name": "memory_mode",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "gpu",
+       "model_offload",
+       "sequential_offload"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.flux.nodes:load_diffusion_model"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     },
+     "bind": {
+      "from_model_file": "file"
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "file"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "LoadFluxTextEncoders",
+   "version": "1.0",
+   "title": "Load FLUX text encoders",
+   "category": "loaders",
+   "inputs": [
+    {
+     "name": "clip_l",
+     "ty": "ModelFile<text_encoder>"
+    },
+    {
+     "name": "t5",
+     "ty": "ModelFile<text_encoder>"
+    },
+    {
+     "name": "t5_dtype",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "fp16",
+       "fp8_e4m3fn"
+      ]
+     }
+    },
+    {
+     "name": "device",
+     "ty": "String",
+     "default": "auto",
+     "constraints": {
+      "choices": [
+       "auto",
+       "gpu",
+       "cpu"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<flux1>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "leaxer_core.flux.nodes:load_text_encoders"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "clip_l",
+     "t5"
+    ],
+    "chain": true
+   }
+  }
+ ]
+}

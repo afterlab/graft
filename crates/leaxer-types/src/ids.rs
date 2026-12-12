@@ -27,6 +27,54 @@ string_id!(
     /// Type variable name in a node spec (`A`, `T`).
     VarName
 );
+
+/// `[a-z][a-z0-9_]*` with at least `min` and at most `max` characters.
+fn is_ident(s: &str, min: usize, max: usize) -> bool {
+    (min..=max).contains(&s.len())
+        && s.starts_with(|c: char| c.is_ascii_lowercase())
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
+/// Ids of nodes, reroutes, frames and subgraphs share one rule: `[a-z][a-z0-9_]{1,31}`.
+pub const MAX_ID_LEN: usize = 32;
+
+impl NodeId {
+    /// The reserved source node of a subgraph's inputs: `$in:<name>`.
+    pub const SUBGRAPH_INPUTS: &'static str = "$in";
+
+    /// `[a-z][a-z0-9_]{1,31}`.
+    pub fn is_valid(s: &str) -> bool {
+        is_ident(s, 2, MAX_ID_LEN)
+    }
+    /// True for `$in`, the subgraph input pseudo-node.
+    pub fn is_subgraph_inputs(&self) -> bool {
+        self.as_str() == Self::SUBGRAPH_INPUTS
+    }
+}
+
+impl PortName {
+    /// `[a-z][a-z0-9_]*`, or a variadic instance `name.N`.
+    pub fn is_valid(s: &str) -> bool {
+        let (base, idx) = match s.split_once('.') {
+            Some((b, i)) => (b, Some(i)),
+            None => (s, None),
+        };
+        is_ident(base, 1, usize::MAX) && idx.is_none_or(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
+    }
+    /// The spec port name: `values` for `values.2`.
+    pub fn base(&self) -> &str {
+        self.as_str().split_once('.').map_or(self.as_str(), |(b, _)| b)
+    }
+    /// `2` for `values.2`.
+    pub fn variadic_index(&self) -> Option<u32> {
+        self.as_str().split_once('.').and_then(|(_, i)| i.parse().ok())
+    }
+}
+
+/// A prefixed layout or subgraph id (`r_`, `f_`, `sg_`) that also satisfies the node id rule.
+pub fn is_prefixed_id(s: &str, prefix: &str) -> bool {
+    s.starts_with(prefix) && s.len() > prefix.len() && is_ident(s, 2, MAX_ID_LEN)
+}
 string_id!(
     /// Plugin name, the prefix of node type ids: `leaxer.core`, `leaxer.std`.
     PluginName
