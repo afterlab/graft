@@ -17,7 +17,9 @@ pub enum CanvasEvent {
     /// An error band's "Show in log".
     ShowLog,
     /// A model input was clicked: open the picker for this kind of file at a window position.
-    PickModel { target: InputTarget, kind: String, current: Option<String>, at: Point<Pixels> },
+    PickModel { target: InputTarget, kind: String, folder: bool, current: Option<String>, at: Point<Pixels> },
+    /// An issue band's "Download": a missing model a plugin declares (plugin name, model id).
+    DownloadModel { plugin: String, model: String },
     /// A mask input was clicked: open the painter on this image (when the node has one).
     PaintMask { target: InputTarget, image: Option<PathBuf> },
     /// The open workflows, their order, titles or unsaved marks changed (the tab row redraws).

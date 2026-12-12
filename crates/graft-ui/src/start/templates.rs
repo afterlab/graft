@@ -111,6 +111,7 @@ fn fill_models(node: &mut Node, models: &[ModelEntry]) {
                 kind: model.detected.kind.clone(),
                 arch: model.detected.arch.clone(),
                 size: Some(model.size),
+                folder: model.is_folder(),
                 sources: Vec::new(),
             };
             if let Ok(v) = serde_json::to_value(reference) {

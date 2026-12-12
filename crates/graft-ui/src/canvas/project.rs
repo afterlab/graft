@@ -177,11 +177,11 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         spec.map(|s| s.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(s.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()).unwrap_or_default()
     };
     for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
-        let Diagnostic { severity, message, node, port, fix, code, .. } = d;
+        let Diagnostic { severity, message, node, port, fix, code, download, .. } = d;
         let Some(node) = node else { continue };
         let message = crate::display::message(&message, &ports_of(&node));
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
-        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, locate: (code == "model.missing").then_some(super::model::Locate::Model) });
+        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, locate: (code == "model.missing").then_some(super::model::Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())) });
     }
     for list in by_node.values_mut() {
         list.sort_by_key(|i| !i.error);

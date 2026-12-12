@@ -121,7 +121,10 @@ fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
     let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
     let key = |n: u64| ElementId::NamedInteger("issue".into(), (u64::from(ix) << 8) | n);
     let (act_log, act_fix) = (actions.act.clone(), actions.act.clone());
-    let act_locate = actions.act.clone();
+    let (act_locate, act_download) = (actions.act.clone(), actions.act.clone());
+    let download = node.issues.iter().position(|i| i.download.is_some()).map(|n| {
+        button(key(3), "Download…".into(), true).on_click(move |_, window, cx| act_download(RowAct::Download(ix, n), window, cx))
+    });
     let locate = node.issues.iter().position(|i| i.locate.is_some()).map(|n| {
         button(key(2), "Locate\u{2026}".into(), first.fix.is_none()).on_click(move |_, window, cx| act_locate(RowAct::Locate(ix, n), window, cx))
     });
@@ -154,6 +157,7 @@ fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
                 .flex()
                 .gap(rem_space(Space::Xs))
                 .children(fix)
+                .children(download)
                 .children(locate)
                 .child(button(key(1), "Show in log".into(), false).on_click(move |_, window, cx| act_log(RowAct::ShowLog, window, cx))),
         )

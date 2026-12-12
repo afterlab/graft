@@ -38,6 +38,11 @@ impl ApprovalCenter {
         for (label, value) in text.lines {
             body = body.child(key_value(label, value));
         }
+        if let Some(url) = text.link.clone() {
+            body = body.child(
+                div().flex().child(text_button("approval-open-link", "Open the licence and terms page".to_owned(), false, true).on_click(move |_, _, cx| cx.open_url(&url))),
+            );
+        }
         body = body.child(div().text_color(theme::color(tk::ColorRole::Warn)).child(text.risk));
         let remember = self.remember;
         let check = div()

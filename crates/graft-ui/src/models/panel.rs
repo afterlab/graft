@@ -21,6 +21,8 @@ pub enum ModelsEvent {
     AddLoader(Arc<LoaderRequest>),
     /// Picker mode: the user chose this file for the loader input.
     Picked(graft_registry::ModelEntry),
+    /// "Download" on a model a plugin declares (plugin name, model id).
+    Download { plugin: String, model: String },
     /// The dialog or popover asks to be closed (Escape, the close button, a pick).
     Closed,
 }
@@ -30,7 +32,7 @@ pub enum ModelsEvent {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mode {
     Browser,
-    Picker { kind: String, current: Option<String> },
+    Picker { kind: String, current: Option<String>, folder: bool },
 }
 
 pub struct ModelsPanel {
@@ -41,6 +43,8 @@ pub struct ModelsPanel {
     pub(super) bridge: Entity<EngineBridge>,
     pub(super) registry: Option<Arc<ModelRegistry>>,
     pub(super) rows: Vec<Row>,
+    /// Models plugins declare that are not installed yet (offered with "Download").
+    pub(super) declared: Vec<graft_core::DeclaredModelInfo>,
     /// Indices into `rows` that pass the filters.
     pub(super) visible: Vec<usize>,
     /// Kinds present, with how many files each has.
@@ -76,6 +80,7 @@ impl ModelsPanel {
             bridge,
             registry,
             rows: Vec::new(),
+            declared: Vec::new(),
             visible: Vec::new(),
             kinds: Vec::new(),
             kind: None,
@@ -94,11 +99,12 @@ impl ModelsPanel {
     }
 
     /// The compact picker for one model kind; `current` is the name now set on the loader input.
-    pub fn picker(bridge: Entity<EngineBridge>, kind: impl Into<String>, current: Option<String>, cx: &mut Context<Self>) -> Self {
+    /// `folder`: the input is a `ModelDir<kind>` and takes model folders only.
+    pub fn picker(bridge: Entity<EngineBridge>, kind: impl Into<String>, current: Option<String>, folder: bool, cx: &mut Context<Self>) -> Self {
         let mut panel = Self::new(bridge, cx);
         let kind = kind.into();
         panel.kind = Some(kind.clone());
-        panel.mode = Mode::Picker { kind, current };
+        panel.mode = Mode::Picker { kind, current, folder };
         panel.refilter();
         panel
     }
@@ -154,6 +160,7 @@ impl ModelsPanel {
             }
         }
         self.rows = rows;
+        self.declared = self.bridge.read(cx).engine().map(|e| e.declared_models()).unwrap_or_default().into_iter().filter(|d| d.installed.is_none()).collect();
         if self.kind.as_ref().is_some_and(|k| !self.kinds.iter().any(|(name, _)| name == k)) {
             self.kind = None;
         }
@@ -190,7 +197,11 @@ impl ModelsPanel {
         self.visible = (0..self.rows.len())
             .filter(|&i| {
                 let row = &self.rows[i];
-                self.kind.as_ref().is_none_or(|k| *k == row.kind) && (query.is_empty() || query.split_whitespace().all(|w| row.search.contains(w)))
+                let shape = match &self.mode {
+                    Mode::Picker { folder, .. } => row.entry.is_folder() == *folder,
+                    Mode::Browser => true,
+                };
+                shape && self.kind.as_ref().is_none_or(|k| *k == row.kind) && (query.is_empty() || query.split_whitespace().all(|w| row.search.contains(w)))
             })
             .collect();
     }

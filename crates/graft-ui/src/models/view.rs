@@ -71,6 +71,7 @@ fn format_label(f: FileFormat) -> &'static str {
         FileFormat::Cube => "cube",
         FileFormat::Onnx => "ONNX",
         FileFormat::Other => "other",
+        FileFormat::Folder => "folder",
     }
 }
 
@@ -109,6 +110,12 @@ impl Row {
         }
         if entry.format == FileFormat::Pickle {
             badges.push(Badge::new("pickle", tk::ColorRole::Warn));
+        }
+        if let Some(f) = &entry.folder {
+            badges.push(Badge::new(format!("folder · {} files", f.files), tk::ColorRole::Muted));
+            if let Some(config) = &f.config {
+                badges.push(Badge::new(config.clone(), tk::ColorRole::Muted));
+            }
         }
         let (folder, leaf) = match entry.name.rsplit_once('/') {
             Some((f, l)) => (f.to_owned(), l.to_owned()),

@@ -132,7 +132,12 @@ pub fn run_with(launch: Launch) {
                     shell.export_workflow(cx);
                 }
                 if let Some(kind) = model_picker {
-                    shell.show_model_picker(&kind, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
+                    // `dir:<kind>` opens the picker of a ModelDir<kind> input (model folders).
+                    let (kind, folder) = match kind.strip_prefix("dir:") {
+                        Some(k) => (k.to_owned(), true),
+                        None => (kind, false),
+                    };
+                    shell.show_model_picker(&kind, folder, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
                 }
                 shell
             })

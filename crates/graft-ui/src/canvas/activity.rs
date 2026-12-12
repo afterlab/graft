@@ -93,7 +93,7 @@ impl CanvasView {
         for (path, failure) in self.runs.failures() {
             let Some(node) = runpaths::locate(&prefixes, ids.iter().map(String::as_str), path) else { continue };
             let list = issues.entry(node.to_owned()).or_default();
-            list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone(), locate: None });
+            list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone(), locate: None, download: None });
         }
         issues
     }

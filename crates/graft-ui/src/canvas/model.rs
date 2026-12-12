@@ -95,8 +95,9 @@ pub enum WidgetKind {
     Mask { image_port: Option<SharedString> },
     /// Control points on a plot; `rgb` adds the three colour channels to the master curve.
     Curve { rgb: bool },
-    /// A model reference: a trigger that opens the model picker for this kind of model file.
-    Model { kind: SharedString },
+    /// A model reference: a trigger that opens the model picker for this kind of model file (or, with
+    /// `folder`, of model folder: a `ModelDir<kind>` input).
+    Model { kind: SharedString, folder: bool },
 }
 
 impl WidgetKind {
@@ -260,6 +261,8 @@ pub struct Issue {
     pub fix: Option<(SharedString, Rc<graft_graph::Transaction>)>,
     /// "Locate": the input holds a file or a model that cannot be found.
     pub locate: Option<Locate>,
+    /// "Download": the missing model is one a plugin declares (plugin name, model id).
+    pub download: Option<(SharedString, SharedString)>,
 }
 
 /// What a Locate action does for a missing input.

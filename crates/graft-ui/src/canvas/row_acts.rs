@@ -33,6 +33,13 @@ impl CanvasView {
             RowAct::Fix(ix, n) => self.apply_fix(ix, n, cx),
             RowAct::Locate(ix, n) => self.locate(ix, n, window, cx),
             RowAct::ShowLog => cx.emit(CanvasEvent::ShowLog),
+            RowAct::Download(ix, n) => {
+                let what = self.shared.graph.borrow().nodes.get(ix as usize).and_then(|node| node.issues.get(n)).and_then(|i| i.download.clone());
+                if let Some((plugin, model)) = what {
+                    self.log(format_args!("download {plugin}/{model}"));
+                    cx.emit(CanvasEvent::DownloadModel { plugin: plugin.to_string(), model: model.to_string() });
+                }
+            }
             RowAct::PickModel(key, at) => self.request_model(key, at, cx),
             RowAct::PickFile(key) => self.pick_file(key, cx),
             RowAct::PaintMask(key) => self.request_mask(key, cx),
@@ -73,13 +80,13 @@ impl CanvasView {
 
     pub(super) fn request_model(&mut self, key: Key, at: Point<Pixels>, cx: &mut Context<Self>) {
         let (Some(target), Some(row)) = (self.target_of(key), self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).cloned()) else { return };
-        let Some(WidgetKind::Model { kind }) = row.widget else { return };
+        let Some(WidgetKind::Model { kind, folder }) = row.widget else { return };
         let current = match &row.value {
             Value::Text(t) if !t.is_empty() => Some(t.to_string()),
             _ => None,
         };
         self.log(format_args!("model picker {}.{} kind={kind}", target.node, target.port));
-        cx.emit(CanvasEvent::PickModel { target, kind: kind.to_string(), current, at });
+        cx.emit(CanvasEvent::PickModel { target, kind: kind.to_string(), folder, current, at });
     }
 
     fn request_mask(&mut self, key: Key, cx: &mut Context<Self>) {
@@ -128,6 +135,7 @@ impl CanvasView {
             kind: entry.detected.kind.clone(),
             arch: entry.detected.arch.clone(),
             size: Some(entry.size),
+            folder: entry.is_folder(),
             sources: Vec::new(),
         };
         let Ok(value) = serde_json::to_value(&model) else { return };

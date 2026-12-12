@@ -74,6 +74,8 @@ pub enum RowAct {
     Fix(u32, usize),
     /// Locate the file or model a node's issue is about (node, issue index).
     Locate(u32, usize),
+    /// Download the declared model a node's issue is about (node, issue index).
+    Download(u32, usize),
     /// Show the log panel.
     ShowLog,
     /// Open the model picker for a model input, anchored at a window position.

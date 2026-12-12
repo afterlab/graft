@@ -49,6 +49,8 @@ pub struct EngineBridge {
     /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
     board: RunBoard,
     connected: bool,
+    /// Declared model downloads asked for from this app, with their progress.
+    downloads: crate::models::DownloadBoard,
     _task: Task<()>,
 }
 
@@ -84,6 +86,7 @@ impl EngineBridge {
             jobs_finished: 0,
             board: RunBoard::default(),
             connected,
+            downloads: Default::default(),
             _task: task,
         };
         let status = if connected { "attached to the engine event stream" } else { "no engine attached" };
@@ -97,6 +100,56 @@ impl EngineBridge {
 
     pub fn board(&self) -> &RunBoard {
         &self.board
+    }
+
+    pub fn downloads(&self) -> &crate::models::DownloadBoard {
+        &self.downloads
+    }
+
+    /// Downloads a model a plugin declares: the engine asks for consent (the approval dialog shows the
+    /// size, source and licence), then progress arrives as events and fills the downloads card.
+    pub fn download_model(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine.clone() else {
+            self.push_log(Severity::Warn, "models", "no engine is attached: nothing can be downloaded");
+            cx.notify();
+            return;
+        };
+        if self.downloads.is_running(plugin, model) {
+            return;
+        }
+        let title = engine.declared_models().into_iter().find(|d| d.plugin == plugin && d.model.id == model).map_or_else(|| model.to_owned(), |d| d.model.title);
+        self.downloads.requested(plugin, model, &title);
+        self.push_log(Severity::Info, "models", format!("download of {plugin}/{model} asked for"));
+        let req = graft_core::ModelDownloadRequest { plugin: plugin.into(), model: Some(model.into()), origin: graft_core::graph::Origin::Ui, approvals: Vec::new() };
+        let (plugin, model) = (plugin.to_owned(), model.to_owned());
+        crate::rt::call(cx, async move { graft_core::EngineApi::download_models(&*engine, req).await }, move |bridge: &mut Self, answer, cx| {
+            let result = match answer {
+                Ok(report) => match report.outcomes.iter().find_map(|o| o.error.clone()) {
+                    Some(e) => Err(e.message),
+                    None => Ok(report.outcomes.iter().any(|o| o.path.is_some())),
+                },
+                Err(e) => Err(e.to_string()),
+            };
+            match &result {
+                Ok(_) => bridge.push_log(Severity::Info, "models", format!("{plugin}/{model} is installed")),
+                Err(e) => bridge.push_log(Severity::Warn, "models", format!("{plugin}/{model} was not downloaded: {e}")),
+            }
+            bridge.downloads.outcome(&plugin, &model, result);
+            cx.notify();
+        });
+        cx.notify();
+    }
+
+    pub fn cancel_download(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
+        if let Some(engine) = self.engine.clone() {
+            let (p, m) = (plugin.to_owned(), model.to_owned());
+            crate::rt::call(cx, async move { graft_core::EngineApi::cancel_model_download(&*engine, p, m).await }, |_: &mut Self, _, _| {});
+        }
+    }
+
+    pub fn dismiss_download(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
+        self.downloads.dismiss(plugin, model);
+        cx.notify();
     }
 
     /// Name the jobs a Run started after the graph they run.
@@ -166,6 +219,12 @@ impl EngineBridge {
             }
             EngineEvent::ApprovalResolved { id, .. } => {
                 self.push_log(Severity::Info, "approval", format!("resolved {id}"));
+            }
+            EngineEvent::ModelDownload { progress } => {
+                if let Some(m) = &progress.message {
+                    self.push_log(Severity::Info, "models", format!("{}: {m}", progress.title));
+                }
+                self.downloads.apply(progress);
             }
             // The status bar reads the memory picture from the forwarded event.
             EngineEvent::SelectionChanged { .. } | EngineEvent::Memory { .. } => {}

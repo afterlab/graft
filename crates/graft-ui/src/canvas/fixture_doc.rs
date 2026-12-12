@@ -56,7 +56,7 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::File { extensions, .. } => (json!({"file": {"extensions": extensions.to_vec()}}), json!({})),
         WidgetKind::Mask { .. } => (json!({"mask_painter": {}}), json!({})),
         WidgetKind::Curve { rgb } => (json!({"curve": {"channels": if *rgb { "rgb" } else { "master" }}}), json!({})),
-        WidgetKind::Model { kind } => (json!({"model": {"kind": kind.as_ref()}}), json!({})),
+        WidgetKind::Model { kind, .. } => (json!({"model": {"kind": kind.as_ref()}}), json!({})),
     }
 }
 

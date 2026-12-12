@@ -28,8 +28,8 @@ fn choices(items: &[String]) -> WidgetKind {
 }
 
 /// A model input shows a trigger that opens the model picker for its kind of file.
-fn model(kind: &str) -> WidgetKind {
-    WidgetKind::Model { kind: SharedString::from(kind.to_owned()) }
+fn model(kind: &str, folder: bool) -> WidgetKind {
+    WidgetKind::Model { kind: SharedString::from(kind.to_owned()), folder }
 }
 
 /// The widget an unlinked input shows, or `None` for link-only and non-constant types.
@@ -49,7 +49,7 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         WidgetHint::Select {} => choices(&c.choices),
         WidgetHint::Toggle {} => WidgetKind::Toggle,
         WidgetHint::Seed {} => WidgetKind::Seed,
-        WidgetHint::Model { kind, .. } => model(kind.as_str()),
+        WidgetHint::Model { kind, .. } => model(kind.as_str(), matches!(ty, Some(Type::ModelDir(_)))),
         WidgetHint::Prompt {} => WidgetKind::Prompt,
         WidgetHint::Color { alpha } => WidgetKind::Color { alpha: *alpha },
         WidgetHint::Image {} => WidgetKind::File { kind: FileKind::Image, extensions: extensions(&[]) },
@@ -76,7 +76,8 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         Type::File(mime) => WidgetKind::File { kind: FileKind::of_mime(&mime.to_string()), extensions: extensions(&[]) },
         Type::Bool => WidgetKind::Toggle,
         Type::Seed => WidgetKind::Seed,
-        Type::ModelFile(kind) => model(&kind.to_string()),
+        Type::ModelFile(kind) => model(&kind.to_string(), false),
+        Type::ModelDir(kind) => model(&kind.to_string(), true),
         _ => return None,
     })
 }
