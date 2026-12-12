@@ -122,7 +122,8 @@ impl CanvasView {
     /// The hover card of a node in the "Add Node" cascade: its description and ports.
     fn entry_card(&self, level: &Level<Command>, entry: usize) -> Option<AnyElement> {
         let menu = self.context.as_ref()?;
-        let spec = &self.editor.catalog().entries().get(entry)?.spec;
+        let entries = self.editor.catalog().entries();
+        let spec = &entries.get(entry)?.spec;
         let w = px_size(Size::PanelMinWidth);
         let right = level.origin.x + level.size.width + overlap();
         let x = if right + w <= menu.window.width - margin() { right } else { (level.origin.x - w - overlap()).max(margin()) };

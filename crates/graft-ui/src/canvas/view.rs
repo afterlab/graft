@@ -222,10 +222,8 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
     } else {
         GraphDoc::new("Untitled")
     };
-    let catalog = Catalog::load(extra, &options.plugins).unwrap_or_else(|e| {
-        problems.push(e);
-        Catalog::load(Vec::new(), &[]).expect("the built-in catalog loads")
-    });
+    let (catalog, problem) = Catalog::open(extra, &options.plugins, engine);
+    problems.extend(problem);
     let catalog = Arc::new(catalog);
     let editor = match engine {
         Some(engine) => Editor::in_engine(engine, doc, None, catalog),
