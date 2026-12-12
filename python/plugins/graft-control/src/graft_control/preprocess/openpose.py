@@ -30,7 +30,8 @@ def analyse(det, pos, frame: np.ndarray, height: int, width: int, *, body: bool,
     id="OpenPose",
     version="1.0",
     title="OpenPose (DWPose)",
-    category="control/preprocess",
+    category="control/preprocessors",
+    keywords=["DWPreprocessor", "OpenposePreprocessor", "dwpose", "pose", "skeleton"],
     description="Whole-body pose map for ControlNets: DWPose keypoints drawn in the OpenPose colours (body, hands, face). "
                 "Also returns the keypoints as OpenPose JSON. Runs on onnxruntime: the CPU unless its CUDA provider is installed.",
     inputs=[
@@ -42,19 +43,20 @@ def analyse(det, pos, frame: np.ndarray, height: int, width: int, *, body: bool,
         In("face", "Bool", default=True, description="Draw the face points."),
         c.resolution_input(),
         c.device_input("auto uses onnxruntime's CUDA provider when it is installed, else the CPU."),
+        lx.residency_input(),
     ],
     outputs=[Out("map", "Image"), Out("keypoints", "String")],
     device="cpu",
 )
-def open_pose(ctx: lx.Context, *, image, detector, pose, body, hands, face, resolution, device) -> dict:
+def open_pose(ctx: lx.Context, *, image, detector, pose, body, hands, face, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)
     if device not in c.DEVICES:
         raise lx.UserError(f"device must be one of {c.DEVICES}, got {device!r}")
     provider = session.provider_for(device)
     ctx.log.info("DWPose runs on %s", provider)
     frames = c.frames_u8(image)
-    det = c.manager_entry(ctx, detector, DETECTOR_TAG, lambda p: session.build(p, provider), extra=provider)
-    pos = c.manager_entry(ctx, pose, POSE_TAG, lambda p: session.build(p, provider), extra=provider)
+    det = c.manager_entry(ctx, detector, DETECTOR_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
+    pos = c.manager_entry(ctx, pose, POSE_TAG, lambda p: session.build(p, provider), extra=provider, residency=residency)
     maps, docs = [], []
     with ctx.models.use(det, pos, device=None):
         for i, frame in enumerate(frames):

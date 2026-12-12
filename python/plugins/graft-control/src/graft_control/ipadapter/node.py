@@ -48,7 +48,8 @@ def _check_encoder(proj: dict, vision: dict) -> None:
     id="ApplyIPAdapter",
     version="1.0",
     title="Apply IP-Adapter",
-    category="control",
+    category="conditioning/ip-adapter",
+    keywords=["IPAdapter", "IPAdapterAdvanced", "IPAdapterApply", "ip adapter", "reference image", "image prompt"],
     description="Prompt with reference images through an IP-Adapter: the positive side gets the image tokens, the negative the "
                 "uncond tokens. Weight types steer where the reference acts (style_transfer, composition, ...). Chain to stack.",
     type_params={"A": lx.arch(from_model_file="ipadapter")},
@@ -57,8 +58,8 @@ def _check_encoder(proj: dict, vision: dict) -> None:
         In("negative", "Conditioning<A>", optional=True,
            description="Receives the uncond image tokens. A negative that bypasses this node runs without image attention "
                        "(a stronger effect)."),
-        In("ipadapter", "ModelFile<ipadapter>", widget=lx.w.model("ipadapter")),
-        In("clip_vision", "ModelFile<clip_vision>", widget=lx.w.model("clip_vision"),
+        In("ipadapter", "ModelFile<ipadapter>", label="IP-Adapter", widget=lx.w.model("ipadapter")),
+        In("clip_vision", "ModelFile<clip_vision>", label="CLIP Vision", widget=lx.w.model("clip_vision"),
            description="The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter."),
         In("images", "Image", description="One or more reference images (a batch)."),
         In("image_weights", "String", default="", advanced=True,
@@ -79,6 +80,7 @@ def _check_encoder(proj: dict, vision: dict) -> None:
            description="How a reference meets the encoder's square input: center crop, pad, or stretch."),
         In("noise", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
            description="Noise in the uncond image instead of zeros."),
+        lx.residency_input(),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>")],
     device="gpu",
@@ -86,7 +88,7 @@ def _check_encoder(proj: dict, vision: dict) -> None:
 )
 def apply_ipadapter(ctx: lx.Context, *, positive, negative, ipadapter: lx.ModelFileRef, clip_vision: lx.ModelFileRef, images,
                     image_weights, combine, weight, weight_type, weight_composition, start_percent, end_percent, attn_mask, crop,
-                    noise) -> dict:
+                    noise, residency: str = "auto") -> dict:
     if not extension.REGISTERED:
         raise lx.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
                              "an IP-Adapter would be ignored, so it is refused")
@@ -98,13 +100,15 @@ def apply_ipadapter(ctx: lx.Context, *, positive, negative, ipadapter: lx.ModelF
     ip_path = ctx.resolve_model(ipadapter)
     # the per-layer projections run in the network's compute dtype (the family default: fp16 SDXL UNet, bf16 FLUX)
     proj_d, layers_d = ipadapter_descriptors(ip_path, sha256=ipadapter.sha256, proj_dtype=run_dtype, name=ipadapter.name or ip_path.name)
+    proj_d, layers_d = lx.with_residency(proj_d, residency), lx.with_residency(layers_d, residency)
     flux = layers_d["family"] == FLUX_XLABS
     if positive.arch != layers_d["arch"]:
         raise lx.UserError(f"an {layers_d['arch']} IP-Adapter cannot guide {positive.arch} conditioning")
     if flux and weight_type not in FLUX_WEIGHT_TYPES:
         raise lx.UserError(f"weight_type {weight_type!r} is an SDXL block selection; the FLUX adapter takes {list(FLUX_WEIGHT_TYPES)}")
     cv_path = ctx.resolve_model(clip_vision)
-    vision_d = clip_vision_descriptor(cv_path, sha256=clip_vision.sha256, dtype=run_dtype, name=clip_vision.name or cv_path.name)
+    vision_d = lx.with_residency(clip_vision_descriptor(cv_path, sha256=clip_vision.sha256, dtype=run_dtype, name=clip_vision.name or cv_path.name),
+                                 residency)
     _check_encoder(proj_d, vision_d)
     frames = rgb_of(images).detach().to("cpu", torch.float32)
     weights = ref.parse_weights(image_weights, frames.shape[0])

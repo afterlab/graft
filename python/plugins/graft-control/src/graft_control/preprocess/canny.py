@@ -41,7 +41,8 @@ def canny_map(frames: np.ndarray, low: int, high: int, resolution: int) -> np.nd
     id="Canny",
     version="1.0",
     title="Canny edges",
-    category="control/preprocess",
+    category="control/preprocessors",
+    keywords=["CannyEdgePreprocessor", "canny", "edges"],
     description="Canny edge map for ControlNets: white edges on black, same size as the input. Resolution is the short "
                 "side the detector runs at (0 = input size); the map is resized back to the input size. Runs on the CPU.",
     inputs=[

@@ -45,7 +45,8 @@ def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, de
     id="Lineart",
     version="1.0",
     title="Line art",
-    category="control/preprocess",
+    category="control/preprocessors",
+    keywords=["LineArtPreprocessor", "lineart", "line art", "anime lineart"],
     description="Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black "
                 "unless invert is off. Weights are read as plain tensors; a file that needs code to load is refused.",
     inputs=[
@@ -54,15 +55,16 @@ def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, de
         In("invert", "Bool", default=True, description="White lines on black (the ControlNet convention); off = dark lines on white."),
         c.resolution_input(),
         c.device_input(),
+        lx.residency_input(),
     ],
     outputs=[Out("map", "Image")],
     device="gpu",
 )
-def lineart(ctx: lx.Context, *, image, model, invert, resolution, device) -> dict:
+def lineart(ctx: lx.Context, *, image, model, invert, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)
     dev = c.torch_device(ctx, device)
     frames = c.frames_u8(image)
-    entry = c.manager_entry(ctx, model, TAG, build)
+    entry = c.manager_entry(ctx, model, TAG, build, residency=residency)
     with ctx.models.use(entry, device=dev), torch.inference_mode():
         lines = lineart_frames(entry.module, frames, resolution, dev, bool(invert), ctx)
     return {"map": c.map_value(lines)}

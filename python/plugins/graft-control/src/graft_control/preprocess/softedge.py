@@ -56,7 +56,8 @@ def hed_edge(net: torch.nn.Module, frame: np.ndarray, device: torch.device, safe
     id="SoftEdge",
     version="1.0",
     title="Soft edges (HED)",
-    category="control/preprocess",
+    category="control/preprocessors",
+    keywords=["HEDPreprocessor", "hed", "pidinet", "soft edge"],
     description="HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the "
                 "reference preprocessor. Weights are read as plain tensors; a file that needs code to load is refused.",
     inputs=[
@@ -65,15 +66,16 @@ def hed_edge(net: torch.nn.Module, frame: np.ndarray, device: torch.device, safe
         In("safe", "Bool", default=True, description="Quantise and blur the edges (fewer noisy fine edges)."),
         c.resolution_input(),
         c.device_input(),
+        lx.residency_input(),
     ],
     outputs=[Out("map", "Image")],
     device="gpu",
 )
-def soft_edge(ctx: lx.Context, *, image, model, safe, resolution, device) -> dict:
+def soft_edge(ctx: lx.Context, *, image, model, safe, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)
     dev = c.torch_device(ctx, device)
     frames = c.frames_u8(image)
-    entry = c.manager_entry(ctx, model, TAG, build)
+    entry = c.manager_entry(ctx, model, TAG, build, residency=residency)
     with ctx.models.use(entry, device=dev), torch.inference_mode():
         edges = c.per_frame(frames, resolution, lambda f: hed_edge(entry.module, f, dev, bool(safe)), ctx=ctx, activity="hed")
     return {"map": c.map_value(edges)}
