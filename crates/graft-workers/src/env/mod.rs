@@ -4,10 +4,18 @@
 //! Creating or updating an environment runs under a file lock; uv runs offline unless downloads
 //! were approved, so nothing is fetched behind the user's back.
 
+mod disk;
+mod failure;
+mod fetch;
 mod plan;
+mod progress;
 mod project;
+mod setup;
+mod sizes;
 mod uv;
+pub mod uv_pin;
 
+pub use setup::{FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState, torch_set_label};
 pub use uv::UvLocator;
 
 use crate::fanout::Fanout;
@@ -17,8 +25,9 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
+    time::Duration,
 };
 use tokio::sync::mpsc;
 use uv::{FileLock, Uv, UvFailure};
@@ -93,6 +102,9 @@ pub struct EnvEvent {
 pub enum EnvError {
     #[error("uv not found; set GRAFT_UV or install uv")]
     UvMissing,
+    /// A download or install failed in a way the user can act on (offline, proxy, disk full).
+    #[error("{0}")]
+    Setup(SetupFailure),
     #[error("uv failed: {0}")]
     Uv(String),
     #[error("dependency conflict in group {group}: {detail}")]
@@ -131,12 +143,21 @@ pub struct EnvManager {
     /// Locked after `envs` when both are needed, never the other way round.
     disabled: Mutex<BTreeSet<EnvId>>,
     events: Fanout<EnvEvent>,
+    /// Structured setup progress (the setup screen, `graft env sync`).
+    progress: Fanout<SetupProgress>,
+    /// Setups running now: downloads are allowed while any is.
+    setup_active: AtomicUsize,
+    /// One uv download at a time in this process (a file lock covers other processes).
+    uv_fetch: tokio::sync::Mutex<()>,
 }
+
+/// Attempts of a uv step that failed on the network; each continues from uv's cache.
+const NET_ATTEMPTS: u32 = 4;
 
 impl EnvManager {
     pub fn new(uv: UvLocator, data_dir: PathBuf) -> Self {
         let cache_dir = graft_types::legacy::env_var_os("GRAFT_UV_CACHE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("uvc"));
-        Self { uv, python_root: default_python_root(), cache_dir, data_dir, downloads: AtomicBool::new(false), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default() }
+        Self { uv, python_root: default_python_root(), cache_dir, data_dir, downloads: AtomicBool::new(false), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default(), progress: Fanout::default(), setup_active: AtomicUsize::new(0), uv_fetch: tokio::sync::Mutex::new(()) }
     }
 
     pub fn with_python_root(mut self, root: PathBuf) -> Self {
@@ -272,17 +293,33 @@ impl EnvManager {
 
     async fn build(&self, info: &EnvInfo, project_text: &str, torch_index: Option<&str>) -> Result<String, EnvError> {
         let env = &info.id;
-        let uv = Uv { exe: self.uv.locate()?, vars: self.uv_vars(&info.python_version) };
-        let on_line = |line: &str| self.events.send(EnvEvent { env: env.clone(), phase: "uv".into(), line: Some(line.to_string()) });
-        let fail = |step: &str, f: UvFailure| classify(env, &info.group, step, f);
+        let track = progress::Tracker::new(self, env.clone());
+        let result = self.build_steps(info, project_text, torch_index, &track).await;
+        match &result {
+            Ok(_) => track.finished(),
+            Err(e) => track.failed(&self.to_failure(EnvError::Uv(e.to_string())).title),
+        }
+        result
+    }
+
+    async fn build_steps(&self, info: &EnvInfo, project_text: &str, torch_index: Option<&str>, track: &progress::Tracker<'_>) -> Result<String, EnvError> {
+        let env = &info.id;
+        let uv = Uv { exe: self.uv_exe(env).await?, vars: self.uv_vars(&info.python_version) };
+        let on_line = |line: &str| {
+            self.events.send(EnvEvent { env: env.clone(), phase: "uv".into(), line: Some(line.to_string()) });
+            track.line(line);
+        };
 
         self.phase(env, "python");
+        track.phase(progress::Phase::Python);
         {
             let _py = FileLock::acquire(self.data_dir.join("py.lock")).await?;
             std::fs::create_dir_all(self.data_dir.join("py"))?;
             // No shims on PATH, no Windows registry entry: the managed Python stays private to Graft.
-            uv.run(&["python", "install", "--no-bin", "--no-registry", &info.python_version], &self.data_dir, &on_line).await.map_err(|f| fail("install Python", f))?;
+            let args = ["python", "install", "--no-bin", "--no-registry", &info.python_version];
+            self.run_retrying(&uv, &args, &self.data_dir, &on_line, track, info, "install Python").await?;
         }
+        track.python_done();
 
         self.phase(env, "project");
         std::fs::create_dir_all(&info.dir)?;
@@ -292,14 +329,42 @@ impl EnvManager {
         }
 
         self.phase(env, "lock");
-        uv.run(&["lock"], &info.dir, &on_line).await.map_err(|f| fail("lock", f))?;
+        track.phase(progress::Phase::Lock);
+        self.run_retrying(&uv, &["lock"], &info.dir, &on_line, track, info, "lock").await?;
+        track.locked(&info.dir.join("uv.lock"), &info.dir, &info.python_version).await;
         self.phase(env, "sync");
-        uv.run(&["sync", "--frozen"], &info.dir, &on_line).await.map_err(|f| fail("sync", f))?;
+        track.phase(progress::Phase::Sync);
+        self.run_retrying(&uv, &["sync", "--frozen"], &info.dir, &on_line, track, info, "sync").await?;
         if !info.python.is_file() {
             return Err(EnvError::Uv(format!("uv sync finished but {} is missing", info.python.display())));
         }
         let lock = std::fs::read(info.dir.join("uv.lock"))?;
         Ok(blake3::hash(&lock).to_hex().to_string())
+    }
+
+    /// Run a uv step; when it fails on the network (and downloads are allowed) wait and run it
+    /// again: uv keeps every package it finished in its cache, so the retry continues from there.
+    #[allow(clippy::too_many_arguments)]
+    async fn run_retrying(&self, uv: &Uv, args: &[&str], cwd: &Path, on_line: &(dyn Fn(&str) + Sync), track: &progress::Tracker<'_>, info: &EnvInfo, step: &str) -> Result<(), EnvError> {
+        let mut attempt = 1;
+        loop {
+            match uv.run(args, cwd, on_line).await {
+                Ok(()) => return Ok(()),
+                Err(f) => {
+                    let err = classify(&info.id, &info.group, step, f, &self.data_dir);
+                    let transient = matches!(&err, EnvError::Setup(s) if s.kind.is_transient());
+                    if !transient || attempt >= NET_ATTEMPTS || !self.downloads_allowed() {
+                        return Err(err);
+                    }
+                    let wait = Duration::from_secs([5, 15, 30][(attempt as usize - 1).min(2)]);
+                    let note = format!("Connection lost during {step}; retrying in {} s (attempt {} of {NET_ATTEMPTS}). Finished downloads are kept.", wait.as_secs(), attempt + 1);
+                    on_line(&note);
+                    track.notice(&note);
+                    tokio::time::sleep(wait).await;
+                    attempt += 1;
+                }
+            }
+        }
     }
 
     fn uv_vars(&self, python_version: &str) -> Vec<(String, String)> {
@@ -312,7 +377,7 @@ impl EnvManager {
             ("UV_NO_CONFIG".into(), "1".into()),
             ("UV_NO_PROGRESS".into(), "1".into()),
         ];
-        if !self.downloads.load(Ordering::SeqCst) {
+        if !self.downloads_allowed() {
             vars.push(("UV_OFFLINE".into(), "1".into()));
         }
         vars
@@ -358,14 +423,18 @@ fn write_if_changed(path: &Path, text: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Offline failures become an approval request; resolver failures a group conflict.
-fn classify(env: &EnvId, group: &str, step: &str, f: UvFailure) -> EnvError {
+/// Offline failures (downloads not allowed) become an approval request; resolver failures a group
+/// conflict; network, disk and certificate trouble a [`SetupFailure`] the user can act on.
+fn classify(env: &EnvId, group: &str, step: &str, f: UvFailure, data_dir: &Path) -> EnvError {
     let t = f.tail.to_ascii_lowercase();
     if t.contains("offline") || t.contains("network connectivity is disabled") || t.contains("network was disabled") {
-        EnvError::DownloadRequired { env: env.clone(), step: step.into() }
-    } else if t.contains("no solution found") {
-        EnvError::Conflict { group: group.into(), detail: f.tail }
-    } else {
-        EnvError::Uv(f.tail)
+        return EnvError::DownloadRequired { env: env.clone(), step: step.into() };
+    }
+    if t.contains("no solution found") {
+        return EnvError::Conflict { group: group.into(), detail: f.tail };
+    }
+    match failure::classify(failure::error_part(&f.tail)) {
+        FailureKind::Other | FailureKind::Conflict => EnvError::Uv(f.tail),
+        kind => EnvError::Setup(failure::failure(kind, f.tail, data_dir)),
     }
 }

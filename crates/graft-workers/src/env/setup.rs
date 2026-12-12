@@ -1,0 +1,360 @@
+//! First-run setup of the Python side: what will be downloaded (uv when none is found, the managed
+//! Python, PyTorch for this machine's GPU, the plugins' dependencies) with sizes and a disk check
+//! ([`EnvManager::setup_plan`]), and the setup itself ([`EnvManager::setup`]) with structured
+//! per-step progress ([`SetupProgress`], read from uv's output). The app's setup screen and
+//! `graft env sync` both drive these.
+
+use super::{EnvError, EnvId, EnvInfo, EnvManager, EnvState, fetch, project, sizes, uv_pin};
+pub use super::failure::{FailureKind, SetupFailure};
+use super::failure;
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+
+/// A setup step, the same across environments (sizes are summed).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepKey {
+    Uv,
+    Python,
+    Torch,
+    Packages,
+    Install,
+}
+
+impl StepKey {
+    pub const ALL: [StepKey; 5] = [Self::Uv, Self::Python, Self::Torch, Self::Packages, Self::Install];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StepState {
+    Waiting,
+    Running,
+    Done,
+    /// Nothing to do (already present).
+    Skipped,
+    Failed,
+}
+
+/// One line of the setup screen before it starts.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct PlanStep {
+    pub key: StepKey,
+    pub title: String,
+    pub detail: String,
+    /// Bytes to download.
+    pub bytes: u64,
+    /// `false` when some size is an estimate.
+    pub exact: bool,
+    pub packages: usize,
+    /// `false`: already present, nothing to do.
+    pub needed: bool,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct SetupPlan {
+    pub steps: Vec<PlanStep>,
+    pub envs: Vec<EnvId>,
+    pub download_bytes: u64,
+    /// Space the downloads and the unpacked environment need (a safe over-estimate).
+    pub disk_needed: u64,
+    pub disk_free: Option<u64>,
+    pub disk_path: PathBuf,
+    pub notes: Vec<String>,
+}
+
+impl SetupPlan {
+    /// Nothing to download or build.
+    pub fn is_ready(&self) -> bool {
+        self.envs.is_empty() && !self.steps.iter().any(|s| s.needed)
+    }
+
+    pub fn disk_ok(&self) -> bool {
+        self.disk_free.is_none_or(|free| free >= self.disk_needed)
+    }
+
+    pub fn step(&self, key: StepKey) -> Option<&PlanStep> {
+        self.steps.iter().find(|s| s.key == key)
+    }
+}
+
+/// Live state of one step.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SetupProgress {
+    pub env: Option<EnvId>,
+    pub step: StepKey,
+    pub state: StepState,
+    pub done: u64,
+    pub total: u64,
+    /// `false` while the total is an estimate.
+    pub exact: bool,
+    /// What happens now (`Downloading torch (529 MiB)`, a retry notice).
+    pub current: Option<String>,
+}
+
+/// Unpacked wheels take about twice their download (measured on the PyTorch environments); uv's
+/// cache holds one unpacked copy and every environment another.
+const UNPACK_FACTOR: u64 = 2;
+const DISK_MARGIN: u64 = 2 << 30;
+
+/// Human label of a PyTorch wheel set (`cu130` → `CUDA 13.0`).
+pub fn torch_set_label(set: &str) -> String {
+    match set.strip_prefix("cu") {
+        Some(d) if d.len() >= 3 => format!("CUDA {}.{}", &d[..d.len() - 1], &d[d.len() - 1..]),
+        _ if set == "cpu" => "CPU only".into(),
+        _ => set.to_string(),
+    }
+}
+
+impl EnvManager {
+    pub(crate) fn bin_dir(&self) -> PathBuf {
+        self.data_dir.join("bin")
+    }
+
+    /// Downloads are allowed: approved by the policy, or a setup is running.
+    pub(crate) fn downloads_allowed(&self) -> bool {
+        self.downloads.load(Ordering::SeqCst) || self.setup_active.load(Ordering::SeqCst) > 0
+    }
+
+    pub fn subscribe_progress(&self) -> tokio::sync::mpsc::UnboundedReceiver<SetupProgress> {
+        self.progress.subscribe()
+    }
+
+    pub(crate) fn report(&self, p: SetupProgress) {
+        self.progress.send(p);
+    }
+
+    /// A uv that is already here: `GRAFT_UV`, bundled, on PATH, or fetched before.
+    pub fn find_uv(&self) -> Option<PathBuf> {
+        self.uv.locate().ok().or_else(|| fetch::fetched(&self.bin_dir()))
+    }
+
+    /// The uv to run: found, else the pinned release downloaded into `<data>/bin` (when downloads
+    /// are allowed). An explicit `GRAFT_UV` that does not exist is an error, never replaced.
+    pub(crate) async fn uv_exe(&self, env: &EnvId) -> Result<PathBuf, EnvError> {
+        match self.uv.locate() {
+            Ok(p) => return Ok(p),
+            Err(e) if self.uv.explicit.is_some() => return Err(e),
+            Err(_) => {}
+        }
+        let bin = self.bin_dir();
+        if let Some(p) = fetch::fetched(&bin) {
+            return Ok(p);
+        }
+        if !self.downloads_allowed() {
+            return fetch::any_fetched(&bin).ok_or_else(|| EnvError::DownloadRequired { env: env.clone(), step: "download uv".into() });
+        }
+        let _one = self.uv_fetch.lock().await;
+        let _cross_process = super::uv::FileLock::acquire(bin.join("uv.lock")).await?;
+        if let Some(p) = fetch::fetched(&bin) {
+            return Ok(p);
+        }
+        let size = uv_pin::this_platform().map_or(0, |a| a.size);
+        let step = |state, done, current: Option<String>| SetupProgress { env: Some(env.clone()), step: StepKey::Uv, state, done, total: size, exact: true, current };
+        self.report(step(StepState::Running, 0, Some(format!("Downloading uv {}", uv_pin::UV_VERSION))));
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Result<u64, String>>();
+        let dir = bin.clone();
+        let mut job = tokio::task::spawn_blocking(move || {
+            let (p, n) = (tx.clone(), tx);
+            fetch::fetch_uv(&dir, &move |done, _| drop(p.send(Ok(done))), &move |line| drop(n.send(Err(line.to_string()))))
+        });
+        let result = loop {
+            tokio::select! {
+                msg = rx.recv() => match msg {
+                    Some(Ok(done)) => self.report(step(StepState::Running, done, Some(format!("Downloading uv {}", uv_pin::UV_VERSION)))),
+                    Some(Err(line)) => {
+                        self.events.send(super::EnvEvent { env: env.clone(), phase: "uv".into(), line: Some(line.clone()) });
+                        self.report(step(StepState::Running, 0, Some(line)));
+                    }
+                    None => {}
+                },
+                res = &mut job => break res.map_err(|e| EnvError::Uv(e.to_string()))?,
+            }
+        };
+        match result {
+            Ok(exe) => {
+                self.report(step(StepState::Done, size, Some(format!("uv {} verified", uv_pin::UV_VERSION))));
+                Ok(exe)
+            }
+            Err(f) => {
+                self.report(step(StepState::Failed, 0, Some(f.title.clone())));
+                Err(EnvError::Setup(f))
+            }
+        }
+    }
+
+    /// What a setup of every environment that is not ready would download, with sizes and the disk
+    /// check. `probe` measures wheels the locks list without a size (one HEAD request each).
+    pub async fn setup_plan(&self, probe: bool) -> SetupPlan {
+        let envs: Vec<EnvInfo> = self.status().into_iter().filter(|e| e.kind == graft_types::WorkerKind::Python && !matches!(e.state, EnvState::Ready | EnvState::Disabled)).collect();
+        let mut steps = Vec::new();
+        let mut notes = Vec::new();
+        let uv_needed = self.find_uv().is_none() && !envs.is_empty();
+        let archive = uv_pin::this_platform();
+        steps.push(PlanStep {
+            key: StepKey::Uv,
+            title: format!("uv {} (package manager)", uv_pin::UV_VERSION),
+            detail: if uv_needed { "Downloaded once into Graft's data folder and checked against a built-in sha256".into() } else { "Already available".into() },
+            bytes: if uv_needed { archive.map_or(0, |a| a.size) } else { 0 },
+            exact: true,
+            packages: 0,
+            needed: uv_needed,
+        });
+        let py_dir = self.data_dir.join("py");
+        let versions: std::collections::BTreeSet<String> = envs.iter().map(|e| e.python_version.clone()).collect();
+        let missing_py: Vec<&String> = versions.iter().filter(|v| !sizes::python_installed(&py_dir, v)).collect();
+        steps.push(PlanStep {
+            key: StepKey::Python,
+            title: format!("Python {} (private copy)", versions.iter().cloned().collect::<Vec<_>>().join(", ")),
+            detail: "Managed by Graft in its own folder; a Python on this system is never used or changed".into(),
+            bytes: sizes::PYTHON_ESTIMATE * missing_py.len() as u64,
+            exact: false,
+            packages: 0,
+            needed: !missing_py.is_empty(),
+        });
+
+        let (mut torch, mut deps): (Vec<sizes::Package>, Vec<sizes::Package>) = (Vec::new(), Vec::new());
+        let mut torch_title = String::from("PyTorch");
+        let mut cuda = false;
+        let mut plugins: Vec<String> = Vec::new();
+        // uv's cache downloads a wheel once for every environment that installs it.
+        let mut downloading: std::collections::BTreeSet<(String, String)> = std::collections::BTreeSet::new();
+        let mut installs: Vec<(String, String, bool)> = Vec::new();
+        let cache = self.cache_dir.clone();
+        let cached = tokio::task::spawn_blocking(move || sizes::cached(&cache)).await.unwrap_or_default();
+        for env in &envs {
+            let set = project::choose_torch_index(&env.torch_indexes).await;
+            cuda |= set.as_deref().is_some_and(|s| s.starts_with("cu"));
+            let installed = sizes::installed(&env.dir, &env.python_version);
+            let mut seen = std::collections::BTreeSet::new();
+            let locks = env.plugins.iter().map(|p| p.lock.clone()).chain(["graft-sdk", "graft-worker"].iter().map(|r| self.python_root.join(r).join("uv.lock")));
+            for lock in locks {
+                for mut p in sizes::lock_packages(&lock, &env.python_version) {
+                    if !seen.insert(p.name.clone()) || installed.contains(&(p.name.clone(), p.version.clone())) {
+                        continue;
+                    }
+                    // A pin from another wheel set is re-resolved: its size is only an estimate.
+                    if p.torch_index && set.as_deref().is_some_and(|s| !p.version.ends_with(&format!("+{s}"))) {
+                        if set.as_deref() == Some("cpu") && (p.name.starts_with("nvidia-") || p.name == "triton") {
+                            continue;
+                        }
+                        p.bytes = None;
+                        p.url = None;
+                    }
+                    if p.name == "torch" {
+                        torch_title = format!("PyTorch {}", p.version.split('+').next().unwrap_or(&p.version));
+                        if let Some(s) = &set {
+                            torch_title.push_str(&format!(" ({} build, {s})", torch_set_label(s)));
+                        }
+                    }
+                    installs.push((p.name.clone(), p.version.clone(), p.torch_index));
+                    if cached.contains(&(p.name.clone(), p.version.clone())) || !downloading.insert((p.name.clone(), p.version.clone())) {
+                        continue;
+                    }
+                    if sizes::is_torch(&p.name) { torch.push(p) } else { deps.push(p) }
+                }
+            }
+            plugins.extend(env.plugins.iter().map(|p| p.name.clone()));
+            notes.extend(env.notes.iter().cloned());
+        }
+        let measured = tokio::task::spawn_blocking(move || {
+            let a = sizes::fill_sizes(&mut torch, probe, cuda);
+            let b = sizes::fill_sizes(&mut deps, probe, cuda);
+            (torch, a, deps, b)
+        })
+        .await;
+        let Ok((torch, torch_exact, deps, deps_exact)) = measured else {
+            notes.push("sizes could not be measured".into());
+            return self.empty_plan(notes);
+        };
+        let sum = |v: &[sizes::Package]| v.iter().map(|p| p.bytes.unwrap_or(0)).sum::<u64>();
+        let torch_detail = if cuda { "GPU build matched to this machine's NVIDIA driver, with its CUDA libraries" } else { "No supported NVIDIA driver found: the CPU build" };
+        steps.push(PlanStep { key: StepKey::Torch, title: torch_title, detail: format!("{torch_detail} ({} packages)", torch.len()), bytes: sum(&torch), exact: torch_exact, packages: torch.len(), needed: !torch.is_empty() });
+        plugins.sort();
+        plugins.dedup();
+        steps.push(PlanStep {
+            key: StepKey::Packages,
+            title: "Plugin dependencies".into(),
+            detail: format!("{} packages for {}", deps.len(), if plugins.is_empty() { "the worker".into() } else { plugins.join(", ") }),
+            bytes: sum(&deps),
+            exact: deps_exact,
+            packages: deps.len(),
+            needed: !deps.is_empty(),
+        });
+        let download: u64 = steps.iter().filter(|s| s.needed).map(|s| s.bytes).sum();
+        steps.push(PlanStep {
+            key: StepKey::Install,
+            title: "Install into a private environment".into(),
+            detail: format!("{} environment{} under {}", envs.len(), if envs.len() == 1 { "" } else { "s" }, self.data_dir.join("e").display()),
+            bytes: 0,
+            exact: true,
+            packages: 0,
+            needed: !envs.is_empty(),
+        });
+        // Every environment unpacks its own copy of what it installs, next to uv's unpacked cache.
+        let by_name: std::collections::BTreeMap<(&str, &str), u64> = torch.iter().chain(&deps).map(|p| ((p.name.as_str(), p.version.as_str()), p.bytes.unwrap_or(0))).collect();
+        let installed_bytes: u64 = installs.iter().map(|(n, v, _)| by_name.get(&(n.as_str(), v.as_str())).copied().unwrap_or(0)).sum();
+        let disk_needed = if envs.is_empty() { 0 } else { (download + installed_bytes) * UNPACK_FACTOR + DISK_MARGIN };
+        SetupPlan {
+            steps,
+            envs: envs.iter().map(|e| e.id.clone()).collect(),
+            download_bytes: download,
+            disk_needed,
+            disk_free: super::disk::free_bytes(&self.data_dir),
+            disk_path: self.data_dir.clone(),
+            notes,
+        }
+    }
+
+    fn empty_plan(&self, notes: Vec<String>) -> SetupPlan {
+        SetupPlan { steps: Vec::new(), envs: Vec::new(), download_bytes: 0, disk_needed: 0, disk_free: super::disk::free_bytes(&self.data_dir), disk_path: self.data_dir.clone(), notes }
+    }
+
+    /// Build every environment that is not ready (or `only` those): disk check, uv, then each
+    /// environment. Downloads are allowed while it runs; network failures are retried by the steps.
+    pub async fn setup(&self, only: Option<&[EnvId]>) -> Result<Vec<EnvInfo>, SetupFailure> {
+        self.setup_active.fetch_add(1, Ordering::SeqCst);
+        struct Release<'a>(&'a std::sync::atomic::AtomicUsize);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        let _release = Release(&self.setup_active);
+        let plan = self.setup_plan(false).await;
+        if !plan.disk_ok() {
+            let free = plan.disk_free.unwrap_or(0);
+            let detail = format!("needs about {} GB free on {}, {} GB free", gb(plan.disk_needed), plan.disk_path.display(), gb(free));
+            return Err(failure::failure(FailureKind::DiskFull, detail, &self.data_dir));
+        }
+        let targets: Vec<EnvId> = match only {
+            Some(ids) => ids.to_vec(),
+            None => plan.envs.clone(),
+        };
+        let Some(first) = targets.first() else { return Ok(Vec::new()) };
+        if self.find_uv().is_some() {
+            self.report(SetupProgress { env: None, step: StepKey::Uv, state: StepState::Skipped, done: 0, total: 0, exact: true, current: None });
+        }
+        self.uv_exe(first).await.map_err(|e| self.to_failure(e))?;
+        let mut built = Vec::new();
+        for env in &targets {
+            built.push(self.ensure(env).await.map_err(|e| self.to_failure(e))?);
+        }
+        Ok(built)
+    }
+
+    pub(crate) fn to_failure(&self, e: EnvError) -> SetupFailure {
+        match e {
+            EnvError::Setup(f) => f,
+            EnvError::Conflict { detail, .. } => failure::failure(FailureKind::Conflict, detail, &self.data_dir),
+            other => {
+                let text = other.to_string();
+                failure::failure(failure::classify(failure::error_part(&text)), text, &self.data_dir)
+            }
+        }
+    }
+}
+
+fn gb(bytes: u64) -> String {
+    format!("{:.1}", bytes as f64 / 1e9)
+}

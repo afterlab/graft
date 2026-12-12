@@ -10,6 +10,7 @@ use std::{
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 
 /// Where uv comes from: `GRAFT_UV` → bundled next to the executable → `uv` on PATH (development).
+/// When none is found, the manager downloads the pinned release into `<data>/bin` (`uv_pin`).
 #[derive(Clone, Debug, Default)]
 pub struct UvLocator {
     pub explicit: Option<PathBuf>,
@@ -53,7 +54,8 @@ impl Uv {
         let mut cmd = tokio::process::Command::new(&self.exe);
         cmd.args(args).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         // An activated venv or a user-level project override must never redirect Graft's install.
-        for var in ["VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "CONDA_PREFIX", "PYTHONHOME", "PYTHONPATH"] {
+        // A user's uv settings must never point Graft at a system Python either.
+        for var in ["VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "CONDA_PREFIX", "PYTHONHOME", "PYTHONPATH", "UV_SYSTEM_PYTHON", "UV_BREAK_SYSTEM_PACKAGES", "UV_PYTHON_INSTALL_REGISTRY", "UV_PYTHON_BIN_DIR"] {
             cmd.env_remove(var);
         }
         cmd.envs(self.vars.iter().map(|(k, v)| (k.as_str(), v.as_str())));
