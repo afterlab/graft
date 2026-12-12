@@ -57,6 +57,9 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         WidgetHint::Curve { channels } => WidgetKind::Curve { rgb: matches!(channels, CurveChannels::Rgb) },
         WidgetHint::File { extensions: ext } => WidgetKind::File { kind: FileKind::of_extensions(ext), extensions: extensions(ext) },
         WidgetHint::Text {} => WidgetKind::Text,
+        WidgetHint::Video {} => WidgetKind::File { kind: FileKind::Video, extensions: extensions(&[]) },
+        WidgetHint::Audio {} => WidgetKind::File { kind: FileKind::Audio, extensions: extensions(&[]) },
+        WidgetHint::TextFile { extensions: ext } => WidgetKind::File { kind: FileKind::Text, extensions: extensions(ext) },
     });
     if by_hint.is_some() {
         return by_hint;

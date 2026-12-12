@@ -182,7 +182,8 @@ impl EngineBridge {
             RunEvent::JobQueued { .. }
             | RunEvent::NodeState { .. }
             | RunEvent::NodeProgress { .. }
-            | RunEvent::NodePreview { .. } => {}
+            | RunEvent::NodePreview { .. }
+            | RunEvent::NodeOutputs { .. } => {}
         }
     }
 }
