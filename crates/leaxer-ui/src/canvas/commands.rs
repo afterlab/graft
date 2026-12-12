@@ -11,15 +11,12 @@ use std::collections::BTreeMap;
 use super::commit::in_ref;
 use super::geometry;
 use super::hit::Hit;
+use super::labels::{self, plural};
 use super::palette::PendingLink;
 use super::project::is_fixed;
 use super::view::CanvasView;
 use super::viewport::Viewport;
 use super::wires;
-
-fn plural(n: usize, one: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
-}
 
 impl CanvasView {
     /// Selected nodes of the current scope, in document id order.
@@ -34,6 +31,11 @@ impl CanvasView {
                 _ => None,
             })
             .collect()
+    }
+
+    /// One selected node by its title, several by count, for history labels.
+    fn named(&self, ids: &[NodeId]) -> String {
+        labels::nodes(&self.shared.graph.borrow(), ids)
     }
 
     /// Where pasted and added nodes go: the pointer when it is over the canvas, else its centre.
@@ -63,9 +65,9 @@ impl CanvasView {
     }
 
     pub(super) fn cut(&mut self, cx: &mut Context<Self>) {
-        let n = self.selected_nodes().len();
+        let name = self.named(&self.selected_nodes());
         if self.copy(cx) {
-            self.delete(false, &format!("Cut {}", plural(n, "node")), cx);
+            self.delete(false, &format!("Cut {name}"), cx);
         }
     }
 
@@ -94,7 +96,7 @@ impl CanvasView {
         drop(graph);
         let step = 2.0 * tk::size(Size::NodeGrid);
         let at = origin.map_or([0.0, 0.0], |o| [o.x + step, o.y + step]);
-        self.paste_fragment(fragment, at, format!("Duplicate {}", plural(ids.len(), "node")), cx);
+        self.paste_fragment(fragment, at, format!("Duplicate {}", self.named(&ids)), cx);
     }
 
     fn paste_fragment(&mut self, fragment: Fragment, at: [f32; 2], label: String, cx: &mut Context<Self>) {
@@ -124,7 +126,7 @@ impl CanvasView {
         let mut ops = Vec::new();
         let mut parts = Vec::new();
         if !nodes.is_empty() {
-            parts.push(plural(nodes.len(), "node"));
+            parts.push(self.named(&nodes));
             ops.push(EditOp::RemoveNodes { scope: scope.clone(), ids: nodes, reconnect });
         }
         if !reroutes.is_empty() {
@@ -179,7 +181,7 @@ impl CanvasView {
             (false, NodeMode::Bypass) => (mode, "Bypass"),
             (false, _) => (mode, "Mute"),
         };
-        let label = format!("{verb} {}", plural(ids.len(), "node"));
+        let label = format!("{verb} {}", self.named(&ids));
         self.transact(Transaction { ops: vec![EditOp::SetNodeMode { scope, ids, mode }], label: Some(label), coalesce: None }, cx);
     }
 
@@ -192,7 +194,7 @@ impl CanvasView {
         let scope = self.editor.scope().clone();
         let doc = self.editor.doc();
         let (call, subgraph): (NodeId, SubgraphId) = (doc.fresh_node_id(&scope), doc.fresh_subgraph_id());
-        let label = format!("Group {}", plural(ids.len(), "node"));
+        let label = format!("Group {}", self.named(&ids));
         let op = EditOp::CollapseToSubgraph { scope: scope.clone(), ids, subgraph: Some(subgraph), call: Some(call.clone()), title: "Group".into() };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Node(scope, call)]), cx);
@@ -236,7 +238,7 @@ impl CanvasView {
         let scope = self.editor.scope().clone();
         let id: FrameId = self.editor.doc().fresh_frame_id(&scope);
         let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")) };
-        let label = format!("Frame {}", plural(ids.len(), "node"));
+        let label = format!("Frame {}", self.named(&ids));
         let op = EditOp::AddFrame { scope: scope.clone(), id: Some(id.clone()), frame };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Frame(scope, id)]), cx);
@@ -248,6 +250,7 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let Some(wire) = graph.wires.get(w as usize) else { return };
         let to = in_ref(&graph, wire.to.0, wire.to.1);
+        let label = format!("Add reroute on link to {}", labels::input(&graph, &to));
         let pts = wires::points(&graph, wire);
         let segment = (0..pts.len() - 1).min_by(|&a, &b| wires::distance(&pts[a..a + 2], p).total_cmp(&wires::distance(&pts[b..b + 2], p))).unwrap_or(0);
         let mut via: Vec<RerouteId> = wire.route.iter().map(|r| RerouteId::new(graph.reroutes[*r as usize].id.as_ref())).collect();
@@ -256,7 +259,6 @@ impl CanvasView {
         let id = self.editor.doc().fresh_reroute_id(&scope);
         via.insert(segment.min(via.len()), id.clone());
         let ops = vec![EditOp::AddReroute { scope: scope.clone(), id: Some(id.clone()), pos: [p.x, p.y] }, EditOp::SetRoute { scope: scope.clone(), to: to.clone(), via }];
-        let label = format!("Add reroute on link to {to}");
         if self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Reroute(scope, id)]), cx);
         }
@@ -266,8 +268,8 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let Some(wire) = graph.wires.get(w as usize) else { return };
         let to = in_ref(&graph, wire.to.0, wire.to.1);
+        let label = format!("Delete link to {}", labels::input(&graph, &to));
         drop(graph);
-        let label = format!("Delete link to {to}");
         self.transact(Transaction { ops: vec![EditOp::Disconnect { scope: self.editor.scope().clone(), to }], label: Some(label), coalesce: None }, cx);
     }
 

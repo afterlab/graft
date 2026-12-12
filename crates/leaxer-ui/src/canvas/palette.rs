@@ -12,6 +12,7 @@ use leaxer_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeR
 use leaxer_types::*;
 use std::collections::BTreeMap;
 
+use super::labels;
 use super::view::CanvasView;
 use crate::editor::Entry;
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
@@ -189,26 +190,29 @@ impl CanvasView {
             props: BTreeMap::new(),
         };
         let first_input = || entry.spec.inputs.iter().find(|p| !p.const_only).map(|p| p.name.clone());
+        let graph = self.shared.graph.clone();
+        let graph = graph.borrow();
         let (ops, label) = match link {
             None => (vec![add], format!("Add {title}")),
             Some(PendingLink::OnLink(link, _)) => {
                 let op = EditOp::InsertOnLink { scope: scope.clone(), link: link.clone(), id: Some(id.clone()), ty: entry.ty.clone(), pos: [x, at.y] };
-                (vec![op], format!("Insert {title} on link to {link}"))
+                (vec![op], format!("Insert {title} on link to {}", labels::input(&graph, &link)))
             }
             Some(PendingLink::FromOutput(from, ty)) => {
                 let Some(port) = ty.as_ref().map_or_else(first_input, |t| accepts(&entry.spec, t).map(|(_, p)| p)) else { return };
+                let label = format!("Add {title} and connect from {}", labels::output(&graph, &from));
                 let to = InPortRef { node: id.clone(), port };
-                let label = format!("Add {title} and connect {from} → {to}");
                 (vec![add, EditOp::Connect { scope: scope.clone(), from, to }], label)
             }
             Some(PendingLink::FromInput(to, ty)) => {
                 let out = ty.as_ref().and_then(|t| producing(&entry.spec, t)).or_else(|| entry.spec.outputs.first().map(|o| o.name.clone()));
                 let Some(port) = out else { return };
+                let label = format!("Add {title} and connect to {}", labels::input(&graph, &to));
                 let from = OutPortRef { node: id.clone(), port };
-                let label = format!("Add {title} and connect {from} → {to}");
                 (vec![add, EditOp::Connect { scope: scope.clone(), from, to }], label)
             }
         };
+        drop(graph);
         if self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Node(scope, id)]), cx);
         }

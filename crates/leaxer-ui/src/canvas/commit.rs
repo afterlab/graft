@@ -16,6 +16,7 @@ use super::controls::Key;
 use super::geometry;
 use super::gesture::Gesture;
 use super::index::GridIndex;
+use super::labels;
 use super::model::{CanvasGraph, Side, Socket, Value, WidgetKind, slider_value};
 use super::project::{self, OUTPUTS_ID, is_fixed};
 use super::values;
@@ -278,6 +279,7 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let Some(kind) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.widget.clone()) else { return };
         let to = in_ref(&graph, key.0, key.1);
+        let label = labels::edit(&graph, &to);
         self.log(format_args!("value {}.{} = {}", to.node, to.port, value.display(Some(&kind))));
         drop(graph);
         let doc = self.editor.doc();
@@ -297,7 +299,6 @@ impl CanvasView {
             };
             CoalesceKey(format!("{to}#{id}"))
         });
-        let label = format!("Edit {}.{}", to.node, to.port);
         let tx = Transaction { ops: vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value: json }], label: Some(label), coalesce };
         if self.transact(tx, cx).is_none() {
             self.refused = Some((key, value));

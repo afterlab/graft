@@ -10,7 +10,7 @@
 //! | `model` | what the canvas draws (graph units) |
 //! | `project`, `values` | the session's document as the view-model; widget values ⇄ JSON constants |
 //! | `hit`, `gesture`, `finish` | hit priority, the gesture state machine, what each gesture commits |
-//! | `commit`, `commands` | the write path (transactions, selection, widget values) and editing commands |
+//! | `commit`, `commands`, `labels` | the write path (transactions, selection, widget values), editing commands, history labels |
 //! | `palette`, `context`, `panes`, `decor` | add-node palette, context menus, tabs/history/notice, editing paint |
 //! | `geometry` | node, row and socket positions from tokens |
 //! | `viewport` | pan/zoom transform and level-of-detail bands |
@@ -37,6 +37,7 @@ pub mod geometry;
 mod gesture;
 mod hit;
 mod index;
+mod labels;
 pub mod model;
 mod overlay;
 mod paint;
