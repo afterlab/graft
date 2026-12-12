@@ -553,3 +553,71 @@ lifecycle `Display` as `worker_state`); status line appended to the inbox.
 - K7: build `RuntimeConfig::new(<data>, <outputs>)` from config, call `set_seed_state` with the JSON seed store, pass
   `Runtime::environments()` / `impl_hashes()` into `CompileOptions`, wire `EnvError::DownloadRequired` to an approval,
   map `failure_fix` into the UI/MCP error, and call `shutdown` on exit.
+
+## K6 gap pass — runtime fixes and evidence (2026-12-12)
+
+Merged `lane/workers` (W5: `leaxer.diag` `EffectWrite`, `FakeMemoryModelLoad` / `FakeMemoryModelUse`, `ctx.effect`,
+`ctx.oom_retry`). This section supersedes the K6 lines above where they differ (release, the effect node of the
+evidence, `failure_fix`, the open items).
+
+**Gaps and where they are closed**
+
+- Cancel lost during worker start-up or input transfer: c87f682 (cancel flag checked before each input and right before
+  `Execute`; `Execute` runs in a biased select with the flag, so the `Cancel` always reaches a registered task;
+  `abort_running` gone) and 3421c2b (the worker start runs in its own task: a cancel ends the worker task at once and
+  the start goes on for the next task; values imported for a task are released when the job ends).
+- Head-of-line blocking in the job queue: 44279b4 (the dispatcher polls the slot's acquire once, keeping FIFO order, and
+  hands the wait to the job's task).
+- Prefetch against swap minimisation: ecb97e2 (a prefetch is sent only when the missing models fit into the cpu tier's
+  free room from `model_state` and the RAM budget; it never evicts; residency by exact key).
+- Release at the last consumer vs the contract: b8b80e6 (values no cache keeps are released when their body instance
+  ends; the Executor bullet and the Caches paragraph of core-api.md §8 state the same behaviour).
+- `failure_fix` never exercised: 55c5c44 (`ErrorSummary.fix`), b9e29ac (one mode down), 4d61fc0 (the memory mode of a
+  node is that of the loader feeding it, so the auto retry runs for a model-using node; a non-auto failure carries the
+  fix too), evidence with the diagnostic loader below.
+- Effect-node evidence: e67ba6f (the run-time idempotency key no longer includes the fresh nonce of a `cache: none`
+  node's run identity: with `EffectWrite`, which is `cache: none`, every run had a new key and the ledger never stopped
+  a repeat), 65feff5 (`retry-diag`). No inbox request was needed: W5 delivered the nodes.
+- DRY / robustness: 84f24b1 (`hex`, `run_ident` once in `value.rs`), ecb97e2 (`resident()` compares keys exactly).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K6/`, all re-run on this branch after the merge; `CUDA_VISIBLE_DEVICES` empty;
+`first-pass/` keeps the first K6 run)
+
+- `retry-diag.txt` — Retry with `leaxer.diag` `EffectWrite` in the body: attempts 0 and 1 rejected and the effect node
+  never scheduled for them; attempt 2 accepted, the worker gets `Execute.effect` (`approved`, key 97419ab4…), writes one
+  file, ledger entry `n_retry[2]/n_fx`; run 2 (cache off, every attempt re-runs): same key, "already ran … not repeated",
+  still one file; run 3 unapproved: `effect.unapproved`, the effect node and its readers skipped.
+- `retry.txt` — the same with the demo's Rust `Notify` (one notification line over three runs).
+- `oom-diag.txt` — `FakeMemoryModelLoad` (1536 MiB) → `FakeMemoryModelUse` on a 1024 MiB pretend card: `auto`: out of
+  memory in gpu, the one retry (`oom_retry`) fits in model_offload (768 of 1024 MiB), job `Succeeded`; `gpu`: fails
+  `out_of_memory` with `ErrorSummary.fix` = `Runtime::failure_fix` = `SetInput n_load:memory_mode = "model_offload"`,
+  applied through an editing session (revision 1), the fixed document runs `Succeeded` and offers no fix.
+- `oom.txt` — the diagnostic `Crash` behind the demo's loader stand-in: retried, fix applied, next fix one mode lower.
+- `swap.txt` — Scored: 1 scheduler swap, worker loads 2 first + 1 reload = 3, prefetch declined once (200 MiB free of
+  the 600 MiB budget, never evicts); FIFO: 5 swaps, 2 + 5 reloads = 7 loads. Worker reloads equal scheduler swaps.
+- `swap-restart.txt` — after a worker restart the prefetch fits and is sent: 1 swap, 0 reloads.
+- `queue.txt` — job 1 (Sleep 3 s) and job 2 (Sleep 1 s) need the worker, job 3 is Rust only: job 3 finishes at once
+  while job 1 runs and job 2 is queued; job 2 starts when job 1 ends.
+- `cancel-start.txt` — cancel while the worker starts: job `Cancelled` 0 ms after the cancel, the worker comes up and
+  runs the next job. `cancel.txt` — cancel mid-step: `Cancelled` at once, same worker pid.
+- `kill.txt`, `cache.txt`, `png.txt`, `release.txt` (one release per map element), `typing.txt` — as in the first
+  pass, re-run.
+- `bounds-before.txt` / `bounds-after.txt` — `cargo run -p leaxer-graph --example bounds_demo`: before 0e1e812 the
+  swapped range panics ("min > max"); after it, three `input.range` errors, a clamp fix only for the max-only and
+  ordered ranges.
+
+**Deviations**
+
+- The committed leaxer.core manifest (nodes lane) is stale after leaxer-sdk 6ac93e9, so any worker that loads it refuses
+  to start. The evidence ran with a locally regenerated copy of that file (`python -m leaxer build-manifest`), restored
+  afterwards and never committed; request sent to the nodes lane. Until it lands, `runtime_demo` fails at worker start.
+
+**Inbox**: A3's "validation panics on unordered bounds" DONE in 0e1e812 (status line appended). Sent to nodes:
+regenerate the leaxer.core manifest.
+
+**Open items**
+
+- Not demonstrable on CPU (unchanged): GPU lease contention between two environments, `trim_vram`, chain-continuation
+  scoring, cross-environment export/import.
+- K7 items as listed in the K6 section.
+
