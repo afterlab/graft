@@ -166,6 +166,7 @@ impl StubEngine {
             width: Some(w),
             height: Some(h),
             duration_ms: None,
+            meta: serde_json::json!({"mime": "image/png", "width": w, "height": h}),
             kind: OutputKind::Saved,
         })
     }
