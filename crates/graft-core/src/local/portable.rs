@@ -137,6 +137,7 @@ impl LocalEngine {
                 scope: site.scope.clone(),
                 node: Some(site.to.node.clone()),
                 port: Some(site.to.port.clone()),
+                port_label: None,
                 hint: Some(hint.to_owned()),
                 fix: None,
             };

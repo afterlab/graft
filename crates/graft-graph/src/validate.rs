@@ -28,6 +28,7 @@ impl Out {
             scope: scope.clone(),
             node: node.cloned(),
             port: port.cloned(),
+            port_label: None,
             hint: None,
             fix: None,
         });
@@ -58,7 +59,9 @@ pub(crate) fn validate(doc: &GraphDoc, specs: &dyn SpecSource, models: &dyn Mode
     }
     check_subgraph_outputs(&mut out, &typer);
     check_interface(&mut out, &typer);
-    Diagnostics(out.0)
+    let mut diagnostics = Diagnostics(out.0);
+    diagnostics.label_ports(doc, specs);
+    diagnostics
 }
 
 fn check_node(out: &mut Out, typer: &Typer, scope: &Scope, id: &NodeId, node: &Node) {

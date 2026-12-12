@@ -161,6 +161,7 @@ impl LocalEngine {
                     scope: Scope::Root,
                     node: None,
                     port: None,
+                    port_label: None,
                     hint: None,
                     fix: None,
                 }])),

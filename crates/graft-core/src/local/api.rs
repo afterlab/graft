@@ -61,6 +61,7 @@ impl EngineApi for LocalEngine {
                 let mut d = self.with_session(&doc, |s| s.validate()).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
                 let (_, graph) = self.graph_of(&doc)?;
                 d.0.extend(self.file_diagnostics(&graph, self.doc_dir(&doc).as_deref()));
+                d.label_ports(&graph, &*self.specs());
                 Ok(d)
             }
             GraphSource::Graph { graph } => Ok(self.new_session(graph).1.diagnostics),

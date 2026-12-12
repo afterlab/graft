@@ -67,6 +67,11 @@ not protocol errors.
 | `job_status` | `{job_id, wait?: bool, timeout_s?}` | per-node states, progress, errors, outputs |
 | `cancel_job` | `{job_id}` | `{}` |
 | `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | PNG image content blocks (≤ `max_side`, default 512) + JSON with paths, mime, size, manifest paths (large media by path only) |
+| `close_document` | `{doc?}` | `{closed}`; not saved (call `save_graph` first); the newest remaining document becomes active |
+| `set_active_document` | `{doc?}` | `{active}`: the document the user is looking at and the default target of every tool |
+| `export_workflow` | `{doc?, path}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes}`; `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing |
+| `list_plugins` | `{}` | `PluginInfo[]` (core-api.md §7) |
+| `reload_plugins` | `{plugins?: string[], regenerate?: bool}` | `ReloadReport`: what changed, manifests rebuilt, workers stopped, problems per plugin. Open documents see the new node specs at once (`describe_node`, `search_nodes`, `validate_graph`); the tool list is unchanged |
 | `list_models` | `{kind?, arch?, query?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed), display path |
 
 - **Progress.** When `run` (with `wait`) or `job_status` (with `wait`) carries a progress token, node
@@ -120,7 +125,15 @@ graft nodes list [--json] | graft nodes describe <type>
 graft models scan | list [--kind K] [--json] | hash <file>
 graft env status | sync [<plugin>]
 graft graph migrate <in> [-o out] | graph from-png <png> -o <out>
+graft graph export <graph|png> <out.zip|folder>      portable bundle: the graph and every input file it names
+graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path
+graft plugin new <name> [--dir D] [--no-build]       scaffold a plugin that runs as is (name: acme.hello)
+graft plugin add <git URL | git repo path | folder> [--link]
+graft plugin list [--json] | update <name> | remove <name>
+graft plugin reload [<plugin>…] [--no-regenerate] [--json]
 ```
+
+Plugins. Without `GRAFT_PLUGIN_DIRS` the built-in packs are found next to the executable (`plugins`, `../share/graft/plugins`) or in the checkout (`python/plugins` above the executable or the working directory; a development build also knows the checkout it was built in); the user's plugins live in `<data>/plugins` (`plugin add` installs there, `plugin list` shows built-in, pack and installed plugins with source, environment and problems). `plugin new` writes `pyproject.toml`, `src/<pkg>/nodes.py` (an example node), `example.graft.json`, a README and `graft-plugin.json`, then builds the plugin's own environment (naming the plugin is the consent to what that downloads) and its manifest; `--no-build` skips both. Every plugin command goes through the engine that serves the data directory (the app, `graft mcp`, or an in-process one), so `plugin reload` updates the running engine and its open documents. A `.zip` bundle given to `graph import` is unpacked next to itself unless `--into` names a folder; `graft run` / `validate` read relative input files (`inputs/…`) next to the graph file, so an imported bundle runs from any directory.
 
 `run` prints one progress line per node on stderr (or JSON-lines `EngineEvent`s on stdout with `--json`)
 and the output paths at the end. Default is attach-if-running, else headless; `--attach` submits to the
