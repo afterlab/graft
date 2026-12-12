@@ -43,6 +43,20 @@ pub fn read_manifest_checked(root: &Path) -> Result<(PluginManifest, bool), Regi
 
 fn nodes_hash(nodes: &serde_json::Value) -> String {
     use sha2::{Digest, Sha256};
-    // serde_json maps are ordered by key, and `to_string` writes no whitespace.
-    format!("{:x}", Sha256::digest(nodes.to_string().as_bytes()))
+    // The SDK hashes the JSON with sorted keys and no whitespace. serde_json keeps insertion order
+    // when any crate in the build enables `preserve_order` (the GUI toolkit does), so sort here.
+    format!("{:x}", Sha256::digest(sorted(nodes).to_string().as_bytes()))
+}
+
+fn sorted(value: &serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            Value::Object(keys.into_iter().map(|k| (k.clone(), sorted(&map[k]))).collect())
+        }
+        Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
+        other => other.clone(),
+    }
 }
