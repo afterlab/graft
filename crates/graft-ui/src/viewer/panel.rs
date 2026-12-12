@@ -284,7 +284,10 @@ impl OutputsPanel {
         let newest = self.newest.as_ref().is_some_and(|p| self.items.iter().any(|i| i.id == id && i.path == *p));
         if after == After::Open {
             self.select_a(id, cx);
-            self.restore_graph(id, cx);
+            // Only a PNG can carry the graph that made it; a clip, a sound or a text file just opens.
+            if self.item(id).is_some_and(|i| i.mime == "image/png") {
+                self.restore_graph(id, cx);
+            }
         } else if after == After::Paint {
             self.select_a(id, cx);
             self.set_mode(ViewMode::Mask, cx);
