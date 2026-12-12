@@ -87,6 +87,25 @@ pub fn category(path: &str) -> String {
     path.split(['>', '/']).map(str::trim).filter(|s| !s.is_empty()).map(category_segment).collect::<Vec<_>>().join(" / ")
 }
 
+/// A category path as display labels, preferring the labels the node's own spec gives for the path prefixes and
+/// segments (`NodeSpec::category_labels`) over the title-cased id.
+pub fn category_of(spec: &graft_types::NodeSpec) -> String {
+    let mut prefix = String::new();
+    spec.category
+        .split(['>', '/'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|seg| {
+            if !prefix.is_empty() {
+                prefix.push('/');
+            }
+            prefix.push_str(seg);
+            spec.category_label(&prefix).map(str::to_owned).unwrap_or_else(|| category_segment(seg))
+        })
+        .collect::<Vec<_>>()
+        .join(" / ")
+}
+
 /// A diagnostic message with the port ids it names written as display labels (`source needs a value or a
 /// link` reads "Source needs a value or a link"). Only whole words that are a port of the node change.
 pub fn message(text: &str, ports: &[(String, Option<String>)]) -> String {

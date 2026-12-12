@@ -35,12 +35,18 @@ impl CatTree {
         let mut tree = Self { cats: vec![Cat::default()] };
         for ix in allowed {
             let mut at = 0;
+            let mut prefix = String::new();
             for seg in path_of(&entries[ix].spec.category) {
+                if !prefix.is_empty() {
+                    prefix.push('/');
+                }
+                prefix.push_str(&seg);
                 let found = tree.cats[at].children.iter().copied().find(|&c| tree.cats[c].name.as_ref() == seg);
                 at = match found {
                     Some(c) => c,
                     None => {
-                        tree.cats.push(Cat { label: crate::display::category_segment(&seg).into(), name: seg.into(), ..Cat::default() });
+                        let label = entries[ix].spec.category_label(&prefix).map(str::to_owned).unwrap_or_else(|| crate::display::category_segment(&seg));
+                        tree.cats.push(Cat { label: label.into(), name: seg.into(), ..Cat::default() });
                         let id = tree.cats.len() - 1;
                         tree.cats[at].children.push(id);
                         id

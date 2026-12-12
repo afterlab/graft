@@ -1,0 +1,2368 @@
+{
+  "manifest_version": 1,
+  "name": "graft.utils",
+  "version": "0.1.0",
+  "title": "Graft utilities",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "graft.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "Blend",
+      "version": "1.0",
+      "title": "Blend images",
+      "category": "image/blend",
+      "description": "Blend image B over image A with a blend mode and an opacity (8-bit Pillow blend modes). B is resized to A with Lanczos when the sizes differ; a batch of one repeats against a longer batch.",
+      "inputs": [
+        {
+          "name": "image_a",
+          "ty": "Image",
+          "label": "image A",
+          "constraints": {}
+        },
+        {
+          "name": "image_b",
+          "ty": "Image",
+          "label": "image B",
+          "constraints": {}
+        },
+        {
+          "name": "blend_mode",
+          "ty": "String",
+          "label": "blend mode",
+          "constraints": {
+            "choices": [
+              "normal",
+              "multiply",
+              "screen",
+              "add",
+              "subtract",
+              "difference",
+              "lighten",
+              "darken"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "normal"
+        },
+        {
+          "name": "opacity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.blend_nodes:blend",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and color"
+      }
+    },
+    {
+      "id": "Blur",
+      "version": "1.0",
+      "title": "Blur",
+      "category": "image/effects",
+      "description": "Gaussian or box blur with a radius in pixels (0 leaves the image unchanged).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "blur_type",
+          "ty": "String",
+          "label": "blur type",
+          "constraints": {
+            "choices": [
+              "gaussian",
+              "box"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "gaussian"
+        },
+        {
+          "name": "radius",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 5.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:blur",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "ChromaticAberration",
+      "version": "1.0",
+      "title": "Chromatic aberration",
+      "category": "image/effects",
+      "description": "Shift the red channel by (strength, angle) and the blue channel the opposite way. Offsets are whole pixels and the channels wrap around the edge.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 50.0,
+            "step": 0.1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 5.0
+        },
+        {
+          "name": "angle",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 360.0,
+            "step": 1.0
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:chromatic_aberration",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "ColorFilter",
+      "version": "1.0",
+      "title": "Color filter",
+      "category": "image/effects",
+      "description": "Sepia, grayscale or hard black-and-white (threshold 128), mixed with the original by intensity.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "filter_type",
+          "ty": "String",
+          "label": "filter type",
+          "constraints": {
+            "choices": [
+              "none",
+              "sepia",
+              "grayscale",
+              "black_and_white"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "sepia"
+        },
+        {
+          "name": "intensity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:color_filter",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "ColorRamp",
+      "version": "1.0",
+      "title": "Color ramp",
+      "category": "image/blend",
+      "description": "Map the brightness (mean of R, G and B) of the image onto a two-colour ramp. Intensity mixes the mapped result with the original.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "preset",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "cool_to_warm",
+              "blue_to_yellow",
+              "purple_to_orange",
+              "grayscale"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "cool_to_warm"
+        },
+        {
+          "name": "intensity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.blend_nodes:color_ramp",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and color"
+      }
+    },
+    {
+      "id": "CompressAndSave",
+      "version": "1.0",
+      "title": "Compress and save",
+      "category": "image/io",
+      "description": "Save every image of the batch to the output folder as `<filename>_NNNNN.<ext>` in JPEG, PNG or WebP. Quality is 1-100: JPEG and WebP quality (WebP is lossless from 95), for PNG it sets the compression effort (100 = fastest and largest, the pixels are never changed). PNG files embed the run manifest and graph like Save image. Reports every file with its size.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "filename",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "jpeg",
+              "png",
+              "webp"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "jpeg"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 100,
+            "step": 1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 90
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<image/*>>"
+        },
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.io_nodes:compress_and_save",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Save and compress"
+      }
+    },
+    {
+      "id": "ConcatenateString",
+      "version": "1.0",
+      "title": "Concatenate string",
+      "category": "text/combine",
+      "description": "Join the connected strings with a delimiter. Empty strings are skipped; no input gives an empty string.",
+      "inputs": [
+        {
+          "name": "delimiter",
+          "ty": "String",
+          "description": "Placed between the joined texts.",
+          "constraints": {},
+          "default": " "
+        },
+        {
+          "name": "texts",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "variadic": {
+            "min": 1,
+            "max": 10
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "concatenated string"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.text_nodes:concatenate_string",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "text": "Text",
+        "text/combine": "Combine",
+        "text/io": "Load",
+        "text/select": "Select"
+      }
+    },
+    {
+      "id": "Crop",
+      "version": "1.0",
+      "title": "Crop",
+      "category": "image/transform",
+      "description": "Cut a rectangle out of the image. The box is clamped to the image; from_center treats x and y as the centre of the box. A box with no pixels inside the image is an error.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Transformed with the image and returned as the mask output.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "y",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 512
+        },
+        {
+          "name": "from_center",
+          "ty": "Bool",
+          "label": "from center",
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.transform_nodes:crop",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "DynamicString",
+      "version": "1.0",
+      "title": "Dynamic string",
+      "category": "text/select",
+      "description": "Pick one line of a multi-line list. The seed decides which: the same seed gives the same line, so the run is cached and reproducible. Use the seed widget's modes: fixed (always the same line), random (a new line each run) or increment (a different line on each run of the graph). Blank lines are ignored.",
+      "inputs": [
+        {
+          "name": "text_list",
+          "ty": "String",
+          "label": "text list",
+          "description": "One option per line.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "ducks\ndogs\ncats\nwhales"
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "selected string"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.text_nodes:dynamic_string",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "text": "Text",
+        "text/combine": "Combine",
+        "text/io": "Load",
+        "text/select": "Select"
+      }
+    },
+    {
+      "id": "EdgeEnhance",
+      "version": "1.0",
+      "title": "Edge enhance",
+      "category": "image/effects",
+      "description": "Edge enhance, edge enhance more, or find edges (an edge map).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "edge_enhance",
+              "edge_enhance_more",
+              "find_edges"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "edge_enhance"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:edge_enhance",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "Flip",
+      "version": "1.0",
+      "title": "Flip",
+      "category": "image/transform",
+      "description": "Mirror the image horizontally, vertically or both.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Transformed with the image and returned as the mask output.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "direction",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "horizontal",
+              "vertical",
+              "both"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "horizontal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.transform_nodes:flip",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "Glare",
+      "version": "1.0",
+      "title": "Glare",
+      "category": "image/effects",
+      "description": "Glow: keep the pixels brighter than the threshold (mean of R, G, B), blur them with a Gaussian of blur_radius and add the result to the image scaled by intensity.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "intensity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "threshold",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.7
+        },
+        {
+          "name": "blur_radius",
+          "ty": "Float",
+          "constraints": {
+            "min": 1.0,
+            "max": 50.0,
+            "step": 0.5
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 15.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:glare",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "Grain",
+      "version": "1.0",
+      "title": "Grain",
+      "category": "image/effects",
+      "description": "Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per channel. The noise comes from the seed, so a run is reproducible.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "intensity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.1
+        },
+        {
+          "name": "grain_type",
+          "ty": "String",
+          "label": "grain type",
+          "constraints": {
+            "choices": [
+              "gaussian",
+              "uniform"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "gaussian"
+        },
+        {
+          "name": "monochrome",
+          "ty": "Bool",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "fixed",
+            "value": 0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:grain",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "Invert",
+      "version": "1.0",
+      "title": "Invert",
+      "category": "image/effects",
+      "description": "Invert the colours (negative).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:invert",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "LoadTextFile",
+      "version": "1.0",
+      "title": "Load text",
+      "category": "text/io",
+      "description": "Read a text file (txt, md, csv, json) and output its contents as one string. UTF-8 first, Latin-1 as a fallback.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<text/*>",
+          "constraints": {
+            "extensions": [
+              "txt",
+              "md",
+              "csv",
+              "json"
+            ]
+          },
+          "widget": {
+            "text_file": {
+              "extensions": [
+                "txt",
+                "md",
+                "csv",
+                "json"
+              ]
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "text content"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.text_nodes:load_text_file",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "text": "Text",
+        "text/combine": "Combine",
+        "text/io": "Load",
+        "text/select": "Select"
+      }
+    },
+    {
+      "id": "Pixelate",
+      "version": "1.0",
+      "title": "Pixelate",
+      "category": "image/effects",
+      "description": "Shrink to 1/pixel_size of the size with nearest sampling and scale back up (nearest: hard blocks, bilinear: soft blocks).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "pixel_size",
+          "ty": "Int",
+          "label": "pixel size",
+          "constraints": {
+            "min": 1,
+            "max": 100,
+            "step": 1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 10
+        },
+        {
+          "name": "sampling",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "nearest",
+              "bilinear"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "nearest"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:pixelate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "Posterize",
+      "version": "1.0",
+      "title": "Posterize",
+      "category": "image/effects",
+      "description": "Keep only the top N bits of every channel (1 to 8).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "bits",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 8,
+            "step": 1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:posterize",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "RandomLineFromFile",
+      "version": "1.0",
+      "title": "Random line from file",
+      "category": "text/select",
+      "description": "Pick one non-blank line of a text file. The same seed always gives the same line of the same file (Python's random.Random(seed).choice over the stripped, non-empty lines).",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<text/*>",
+          "constraints": {
+            "extensions": [
+              "txt",
+              "md",
+              "csv",
+              "json"
+            ]
+          },
+          "widget": {
+            "text_file": {
+              "extensions": [
+                "txt",
+                "md",
+                "csv",
+                "json"
+              ]
+            }
+          }
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "random line"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.text_nodes:random_line_from_file",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "text": "Text",
+        "text/combine": "Combine",
+        "text/io": "Load",
+        "text/select": "Select"
+      }
+    },
+    {
+      "id": "Rotate",
+      "version": "1.0",
+      "title": "Rotate",
+      "category": "image/transform",
+      "description": "Rotate counter-clockwise by an angle in degrees around the centre. The corners are filled black; expand grows the canvas so nothing is cut off.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Transformed with the image and returned as the mask output.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "angle",
+          "ty": "Float",
+          "constraints": {
+            "min": -360.0,
+            "max": 360.0,
+            "step": 0.1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "expand",
+          "ty": "Bool",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "resample",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "nearest",
+              "bilinear",
+              "bicubic"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bilinear"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.transform_nodes:rotate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "RoundRobin",
+      "version": "1.0",
+      "title": "Round robin",
+      "category": "text/select",
+      "description": "Walk through a list, giving every item the same number of runs before moving to the next. Graft runs are cached and deterministic, so the position is not kept in a hidden counter: it is the seed's value. Set the seed to increment mode starting at 0 and the item advances with every run of the graph (run n gives item (n // images_per_item) mod item count, and wraps around after the last item); fixed mode pins one position. batch_count_needed is items x images_per_item, the number of runs for one full pass.",
+      "inputs": [
+        {
+          "name": "text_list",
+          "ty": "String",
+          "label": "text list",
+          "description": "One item per line.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "Item A\nItem B\nItem C"
+        },
+        {
+          "name": "images_per_item",
+          "ty": "Int",
+          "label": "images per item",
+          "constraints": {
+            "min": 1,
+            "max": 1000,
+            "step": 1
+          },
+          "default": 32
+        },
+        {
+          "name": "position",
+          "ty": "Seed",
+          "label": "position",
+          "description": "Run counter. Use increment mode so every run takes the next step.",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "increment",
+            "value": 0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "selected_item",
+          "ty": "String",
+          "label": "selected item"
+        },
+        {
+          "name": "progress_info",
+          "ty": "String",
+          "label": "progress info"
+        },
+        {
+          "name": "batch_count_needed",
+          "ty": "Int",
+          "label": "batch count needed"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.text_nodes:round_robin",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "text": "Text",
+        "text/combine": "Combine",
+        "text/io": "Load",
+        "text/select": "Select"
+      }
+    },
+    {
+      "id": "Scale",
+      "version": "1.0",
+      "title": "Scale",
+      "category": "image/transform",
+      "description": "Resize by a factor (scale_x, scale_y), by a percentage (scale_x and scale_y are percent) or to exact dimensions. Only the settings of the chosen method are used.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Transformed with the image and returned as the mask output.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "scale_method",
+          "ty": "String",
+          "label": "scale method",
+          "constraints": {
+            "choices": [
+              "factor",
+              "dimensions",
+              "percentage"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "factor"
+        },
+        {
+          "name": "scale_x",
+          "ty": "Float",
+          "label": "scale x",
+          "constraints": {
+            "min": 0.01,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "scale_y",
+          "ty": "Float",
+          "label": "scale y",
+          "constraints": {
+            "min": 0.01,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 512
+        },
+        {
+          "name": "resampling",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "nearest",
+              "bilinear",
+              "bicubic",
+              "lanczos"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "lanczos"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.transform_nodes:scale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "Sharpen",
+      "version": "1.0",
+      "title": "Sharpen",
+      "category": "image/effects",
+      "description": "A fixed sharpen kernel, or an unsharp mask with radius, percent and threshold.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "sharpen",
+              "unsharp_mask"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "sharpen"
+        },
+        {
+          "name": "radius",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 2.0
+        },
+        {
+          "name": "percent",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 500,
+            "step": 1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 150
+        },
+        {
+          "name": "threshold",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 255,
+            "step": 1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 3
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:sharpen",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "SimpleColorAdjust",
+      "version": "1.0",
+      "title": "Color adjust",
+      "category": "image/blend",
+      "description": "Brightness, contrast, saturation and sharpness as Pillow enhancement factors: 1.0 leaves the image unchanged, 0 is black / grey / flat / blurred, 2 doubles the effect.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "brightness",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "contrast",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "saturation",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "sharpness",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.blend_nodes:color_adjust",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and color"
+      }
+    },
+    {
+      "id": "SimpleLevels",
+      "version": "1.0",
+      "title": "Levels",
+      "category": "image/blend",
+      "description": "Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, then x ** (1 / gamma).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "black_point",
+          "ty": "Float",
+          "label": "black point",
+          "constraints": {
+            "min": 0.0,
+            "max": 0.99,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "white_point",
+          "ty": "Float",
+          "label": "white point",
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "gamma",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.1,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.blend_nodes:levels",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and color"
+      }
+    },
+    {
+      "id": "SplitToning",
+      "version": "1.0",
+      "title": "Split toning",
+      "category": "image/blend",
+      "description": "Tint the highlights and the shadows with different colours. Pixels whose luminance is above the balance are highlights, the rest are shadows; intensity is how far each pixel moves to its tint.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "highlight_color",
+          "ty": "String",
+          "label": "highlight color",
+          "constraints": {
+            "choices": [
+              "warm",
+              "cool",
+              "yellow",
+              "blue",
+              "red",
+              "green"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "warm"
+        },
+        {
+          "name": "shadow_color",
+          "ty": "String",
+          "label": "shadow color",
+          "constraints": {
+            "choices": [
+              "warm",
+              "cool",
+              "yellow",
+              "blue",
+              "red",
+              "green"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "cool"
+        },
+        {
+          "name": "intensity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.3
+        },
+        {
+          "name": "balance",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.blend_nodes:split_toning",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and color"
+      }
+    },
+    {
+      "id": "TagSelector",
+      "version": "1.0",
+      "title": "Tag selector",
+      "category": "text/select",
+      "description": "Look a key up in a table of sections. Presets are written as `[Key]` followed by its text (the lines of a section are joined with commas), or as `Key: text` lines when there are no sections. Matching ignores case and surrounding spaces; a key that is not found gives the default value.",
+      "inputs": [
+        {
+          "name": "trigger_word",
+          "ty": "String",
+          "label": "trigger word",
+          "description": "The key to look up.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "presets",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "text": {}
+          },
+          "default": "[Superman]\nmovie, superhero, dc, comic, blue, red\n\n[Batman]\ndark, knight, gotham, rich, black\n\n[Wonder Woman]\namazon, warrior, princess, tiara"
+        },
+        {
+          "name": "default_value",
+          "ty": "String",
+          "label": "default value",
+          "description": "Returned when the key is not found.",
+          "optional": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "label": "selected tags"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.text_nodes:tag_selector",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "text": "Text",
+        "text/combine": "Combine",
+        "text/io": "Load",
+        "text/select": "Select"
+      }
+    },
+    {
+      "id": "Transform",
+      "version": "1.0",
+      "title": "Transform",
+      "category": "image/transform",
+      "description": "Scale about the image size (Lanczos), rotate around the centre (bicubic, same canvas) and translate on a same-size black canvas, in that order.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Transformed with the image and returned as the mask output.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "angle",
+          "ty": "Float",
+          "constraints": {
+            "min": -360.0,
+            "max": 360.0,
+            "step": 0.1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "scale",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "translate_x",
+          "ty": "Int",
+          "label": "translate x",
+          "constraints": {
+            "min": -8192,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "translate_y",
+          "ty": "Int",
+          "label": "translate y",
+          "constraints": {
+            "min": -8192,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.transform_nodes:transform",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "Translate",
+      "version": "1.0",
+      "title": "Translate",
+      "category": "image/transform",
+      "description": "Move the image by (x_offset, y_offset) pixels on a same-size black canvas; what moves off the edge is cut.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Transformed with the image and returned as the mask output.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "x_offset",
+          "ty": "Int",
+          "label": "x offset",
+          "constraints": {
+            "min": -8192,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "y_offset",
+          "ty": "Int",
+          "label": "y offset",
+          "constraints": {
+            "min": -8192,
+            "max": 8192,
+            "step": 1
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.transform_nodes:translate",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
+      }
+    },
+    {
+      "id": "Vignette",
+      "version": "1.0",
+      "title": "Vignette",
+      "category": "image/effects",
+      "description": "Darken towards the corners. Distance from the centre is normalised to the corner; the darkening starts at radius and reaches full intensity softness later.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "intensity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "radius",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.8
+        },
+        {
+          "name": "softness",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.effect_nodes:vignette",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "image": "Image",
+    "image/blend": "Blend and color",
+    "image/effects": "Effects",
+    "image/io": "Save and compress",
+    "image/transform": "Transform",
+    "text": "Text",
+    "text/combine": "Combine",
+    "text/io": "Load",
+    "text/select": "Select"
+  },
+  "manifest_hash": "a850b6af676a887d7750025a17802da308dc9ade0086ab29920ee558ca578840",
+  "code_hash": "2773e06bca8de8ce86bdcf53dc60eaee29d535831e8bfd3d610c9acfc67e7f8a"
+}

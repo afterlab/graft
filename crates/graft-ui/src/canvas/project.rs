@@ -119,7 +119,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         width: tk::size(Size::NodeCardWidth),
         outputs,
         inputs,
-        category: crate::display::category(&spec.as_ref().map(|s| s.category.clone()).unwrap_or_default()).into(),
+        category: spec.as_ref().map(|s| crate::display::category_of(s)).unwrap_or_default().into(),
         summary: spec.as_ref().map(|s| s.description.clone()).unwrap_or_default().into(),
         type_id: node.ty.to_string().into(),
         output: spec.as_ref().is_some_and(|s| s.output_node),

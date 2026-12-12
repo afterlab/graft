@@ -1,0 +1,47 @@
+[project]
+name = "graft-utils-nodes"
+version = "0.1.0"
+description = "Graft utility nodes: text helpers, image blend and colour, effects, transforms and compress-and-save."
+license = "MIT"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "numpy>=2.2",
+    "pillow>=11",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.utils"
+title = "Graft utilities"
+sdk = ">=0.1, <0.2"
+# Modules imported to collect node declarations (python -m graft build-manifest .).
+modules = ["graft_utils.nodes"]
+# Shares the core pack's environment group; the nodes use the core pack's image helpers and numbering.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+category_labels = { "text" = "Text", "text/combine" = "Combine", "text/select" = "Select", "text/io" = "Load", "image" = "Image", "image/blend" = "Blend and color", "image/effects" = "Effects", "image/transform" = "Transform", "image/io" = "Save and compress" }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_utils"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]
