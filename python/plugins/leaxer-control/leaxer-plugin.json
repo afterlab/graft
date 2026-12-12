@@ -1,0 +1,117 @@
+{
+  "manifest_version": 1,
+  "name": "leaxer.control",
+  "version": "0.1.0",
+  "title": "Leaxer control",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {
+    "leaxer.core": "^0.1"
+  },
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "Canny",
+      "version": "1.0",
+      "title": "Canny edges",
+      "category": "control/preprocess",
+      "description": "Canny edge map for ControlNets: white edges on black, same size as the input. Resolution is the short side the detector runs at (0 = input size); the map is resized back to the input size. Runs on the CPU.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "low",
+          "ty": "Int",
+          "description": "Lower hysteresis threshold.",
+          "constraints": {
+            "min": 0,
+            "max": 255
+          },
+          "default": 100
+        },
+        {
+          "name": "high",
+          "ty": "Int",
+          "description": "Upper hysteresis threshold.",
+          "constraints": {
+            "min": 0,
+            "max": 255
+          },
+          "default": 200
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the detector runs at; 0 = input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "Canny always runs on the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_control.preprocess.canny:canny",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    }
+  ],
+  "subgraph_nodes": [],
+  "manifest_hash": "d090fd7cd9405551dbebd0dbec14a655eb64ae5123afa559c536843c1b363efa",
+  "code_hash": "27acd70f237521948d362b8c340c202e7099c82de3973cdd5ae952995e0ae940"
+}
