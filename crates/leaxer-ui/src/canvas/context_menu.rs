@@ -127,8 +127,8 @@ impl CanvasView {
         let right = level.origin.x + level.size.width + overlap();
         let x = if right + w <= menu.window.width - margin() { right } else { (level.origin.x - w - overlap()).max(margin()) };
         let ports = |list: &mut dyn Iterator<Item = String>| list.collect::<Vec<_>>().join(", ");
-        let ins = ports(&mut spec.inputs.iter().map(|p| format!("{}: {}", p.name, p.ty)));
-        let outs = ports(&mut spec.outputs.iter().map(|p| format!("{}: {}", p.name, p.ty)));
+        let ins = ports(&mut spec.inputs.iter().map(|p| format!("{}: {}", crate::display::port(p.name.as_str(), p.label.as_deref()), p.ty)));
+        let outs = ports(&mut spec.outputs.iter().map(|p| format!("{}: {}", crate::display::port(p.name.as_str(), p.label.as_deref()), p.ty)));
         let line = |label: &'static str, text: String| {
             div().flex().gap(px_space(Space::S)).type_role(TypeRole::UiSmall).child(div().w(px_size(Size::ContextLabelColumn)).flex_none().text_color(theme::color(ColorRole::Muted)).child(label)).child(div().flex_1().min_w_0().child(text))
         };

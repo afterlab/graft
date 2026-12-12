@@ -134,7 +134,7 @@ pub const WEIGHT_DOWN: crate::ColorRole = crate::ColorRole::Muted;
 
 /// Share of a node row given to the input's label at full and compact level of detail. At the
 /// default card width this leaves a seed field room for all 16 digits of the largest seed.
-pub const LABEL_SHARE: f32 = 0.34;
+pub const LABEL_SHARE: f32 = 0.40;
 
 /// Digits of the largest seed (2^53 - 1 = 9007199254740991): a card with a seed field is never so
 /// narrow that they do not all show.

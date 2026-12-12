@@ -10,8 +10,8 @@ use super::ui::tag;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 
-/// Thumbnails are drawn this much larger than the token thumbnail size in a wide panel.
-const THUMB_SCALE: f32 = 1.5;
+/// Thumbnails are drawn this much larger than the token thumbnail size in a wide panel (1.0: the dock is short, the stage needs the room).
+const THUMB_SCALE: f32 = 1.0;
 /// The gallery grows to this many rows of thumbnails, then scrolls.
 const MAX_ROWS: f32 = 2.0;
 

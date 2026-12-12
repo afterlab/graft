@@ -48,7 +48,7 @@ impl LogPanel {
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
                     .child(levels)
-                    .child(div().flex_1().min_w_0().child(Input::new(&search).small().prefix(icon(Icon::Search, tk::Size::IconSmall, tk::ColorRole::Faint))))
+                    .child(div().flex_1().min_w_0().h(theme::px_size(tk::Size::Control)).child(Input::new(&search).h_full().prefix(icon(Icon::Search, tk::Size::IconSmall, tk::ColorRole::Faint))))
                     .child(
                         icon_text_button("log-follow", if self.follow { Icon::Pause } else { Icon::Play }, if self.follow { "Pause" } else { "Follow" }, true)
                             .on_click(cx.listener(|this, _, _, cx| {
