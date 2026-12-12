@@ -110,7 +110,9 @@ names a port its node type does not have).
 The editor types nodes as the compiler does: a flow node (`ports_from`) has the ports
 `leaxer_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
 and a plugin's subgraph node (`FaceDetailer`, served by `SpecSource::subgraph_node`) has its document's
-interface inputs as inputs and its interface outputs, typed by what they read inside the document.
+interface inputs as inputs and its interface outputs, typed by what they read inside the document (an input
+without a default whose bound inner ports may all stay unset is optional, as the compiler treats it;
+`leaxer_graph::resolve_spec` gives that spec, and `describe_node` returns it).
 `Session::validate` raises the codes that can be judged from the document, the node specs and the model
 registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
 clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
@@ -377,7 +379,10 @@ Runtime details (`crates/leaxer-engine`):
 
 `OutputRecord { job, node, port, index, path, mime, bytes, width?, height?, duration_ms?, kind:
 saved|preview, manifest, meta }`. `mime` is the concrete type: a worker's `FileValue.meta.mime` wins over
-the declared pattern (`File<video/*>` → `video/mp4`), a Rust node's file takes its port's mime; `width`,
+the declared pattern (`File<video/*>` → `video/mp4`), then a concrete declared type (a Rust node's file
+takes its port's mime), then the type the file's extension names inside the declared family (png,
+jpg/jpeg, webp, gif, mp4, webm, wav, flac, mp3: `File<image/*>` + `.png` → `image/png`), else
+`application/octet-stream`; `width`,
 `height` and `duration_ms` come from the file metadata (PNG dimensions are read when it has none), and
 `meta` is the whole metadata object (`null` when none; control-media.md §5.1). When an output node
 finishes, cache hits included, `node_outputs {job, node, outputs}` announces its records before
@@ -385,9 +390,11 @@ finishes, cache hits included, `node_outputs {job, node, outputs}` announces its
 session temp directory removed on exit. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
 
 Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
-starts with `Preview` get the session temp folder as their sink. A fresh PNG output that lacks the
-`leaxer.manifest` / `leaxer.graph` chunks gets them embedded by the engine (pixels unchanged); the
-sidecar is written when the job ends, with output hashes, timings and cache counts. A cached output keeps
+starts with `Preview` get the session temp folder as their sink. When the job ends, every fresh PNG output
+gets the finished manifest (outputs, timings, cache counts) and the graph as its `leaxer.manifest` /
+`leaxer.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
+job ran; a file cannot carry its own hash, so that embedded copy lists fresh PNG outputs with an empty
+`sha256`. Then the sidecars are written with every output hash (taken after embedding). A cached output keeps
 its earlier file and sidecar. `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
 them back.
 

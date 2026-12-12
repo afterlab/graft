@@ -17,7 +17,9 @@ impl EngineApi for LocalEngine {
     }
 
     async fn describe_node(&self, ty: NodeTypeRef) -> Result<NodeSpec> {
-        self.nodes.resolve(&ty).map(|s| (*s).clone()).ok_or(CoreError::UnknownNodeType { ty: ty.to_string() })
+        // A plugin's subgraph node (FaceDetailer) is described by its document's interface.
+        let spec = self.nodes.resolve(&ty).or_else(|| leaxer_graph::resolve_spec(&*self.nodes, &*self.models, &ty));
+        spec.map(|s| (*s).clone()).ok_or(CoreError::UnknownNodeType { ty: ty.to_string() })
     }
 
     async fn list_documents(&self) -> Result<Vec<DocInfo>> {
