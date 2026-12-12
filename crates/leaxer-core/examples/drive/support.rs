@@ -81,6 +81,10 @@ fn print_run(run: leaxer_engine::RunEvent) {
         NodeProgress { .. } => {}
         NodePreview { node, step, width, height, .. } => say(format!("event preview {node} step {step} {width}x{height}")),
         WorkerState { env, state } => say(format!("event worker {env}: {state}")),
+        NodeOutputs { node, outputs, .. } => say(format!(
+            "event node_outputs {node}: {}",
+            outputs.iter().map(|o| format!("{}:{} {} {} bytes meta {}", o.port, o.index, o.mime, o.bytes, o.meta)).collect::<Vec<_>>().join("; ")
+        )),
         Log { level, source, message } if !source.starts_with("worker:") => say(format!("log {level} {source}: {}", message.chars().take(140).collect::<String>())),
         Log { .. } => {}
     }

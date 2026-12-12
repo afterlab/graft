@@ -17,12 +17,12 @@ pub fn layers() {
     std::fs::create_dir_all(&dir).unwrap();
     let (user, dev) = (dir.join("user.toml"), dir.join("dev.toml"));
     std::fs::write(&user, "data_dir = \"/user/data\"\n[workers]\nmemory_mode = \"model_offload\"\nidle_timeout = 120\n[[models.roots]]\npath = \"/user/models\"\n").unwrap();
-    std::fs::write(&dev, "data_dir = \"/dev/data\"\n[cache]\ndisk_gb = 5\n[[models.roots]]\npath = \"/dev/models\"\nlayout = \"flat\"\n").unwrap();
+    std::fs::write(&dev, "data_dir = \"/dev/data\"\n[cache]\ndisk_gb = 5\n[media]\nffmpeg = \"/opt/ffmpeg/bin/ffmpeg\"\n[[models.roots]]\npath = \"/dev/models\"\nlayout = \"flat\"\n").unwrap();
     let env: BTreeMap<String, std::ffi::OsString> =
         [("LEAXER_OUTPUT_DIR", "/env/outputs"), ("LEAXER_MODEL_DIRS", "/dev/models:/env/extra-models")].into_iter().map(|(k, v)| (k.to_owned(), v.into())).collect();
     say("defaults: memory_mode auto, idle 600 s, disk cache 20 GiB, no model roots");
     say("user file: data_dir /user/data, memory_mode model_offload, idle 120 s, model root /user/models");
-    say("dev file:  data_dir /dev/data, disk_gb 5, model root /dev/models (flat)");
+    say("dev file:  data_dir /dev/data, disk_gb 5, [media] ffmpeg, model root /dev/models (flat)");
     say("env:       LEAXER_OUTPUT_DIR /env/outputs, LEAXER_MODEL_DIRS /dev/models:/env/extra-models");
     let (cfg, applied) = Config::load_from(&Layers { user_file: Some(user), dev_file: Some(dev), env }).expect("layers");
     for line in applied {
@@ -32,6 +32,9 @@ pub fn layers() {
     say(format!("        outputs_dir {} (env beats defaults)", cfg.outputs_dir.display()));
     say(format!("        workers memory_mode {} idle {} s (user, untouched by dev)", cfg.workers.memory_mode, cfg.workers.idle_timeout.as_secs()));
     say(format!("        cache disk_gb {} memory_entries {}", cfg.cache.disk_gb, cfg.cache.memory_entries));
+    say(format!("        media ffmpeg {:?} ffprobe {:?}", cfg.media.ffmpeg, cfg.media.ffprobe));
+    let host = |var: &str| (var == "LEAXER_FFPROBE").then(|| std::ffi::OsString::from("/usr/local/bin/ffprobe"));
+    say(format!("        worker env (ffprobe only in the host environment): {:?}", cfg.media.worker_env(host)));
     for r in &cfg.models.roots {
         say(format!("        model root {} layout {:?} (env list replaces the files' lists, a known root keeps its layout)", r.path.display(), r.layout));
     }

@@ -15,6 +15,13 @@ use std::{
 
 type TypingKey = (Scope, NodeId);
 
+/// The spec a plugin node type resolves to as the editor sees it: an installed spec (newest compatible
+/// minor), or for a plugin's subgraph node (`FaceDetailer`) the spec its document's interface implies.
+pub fn resolve_spec(specs: &dyn SpecSource, models: &dyn ModelTypes, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
+    let empty = GraphDoc::new("");
+    Typer::new(&empty, specs, models).spec(ty)
+}
+
 /// Types one document snapshot. Results are cached, so build a new `Typer` after every change.
 pub(crate) struct Typer<'a> {
     pub doc: &'a GraphDoc,
@@ -93,7 +100,23 @@ impl<'a> Typer<'a> {
                 Some(json!({"name": o.name, "ty": ty, "label": o.label}))
             })
             .collect();
-        let inputs: Vec<PortSpec> = pdoc.interface.inputs.iter().map(|i| port(&i.port, i.port.ty.clone())).collect();
+        // An input without a default is optional when every inner port it binds may stay unset
+        // (`FaceDetailer.sam`, `negative`): the compiler then leaves those ports out.
+        let inputs: Vec<PortSpec> = pdoc
+            .interface
+            .inputs
+            .iter()
+            .map(|i| {
+                let mut p = port(&i.port, i.port.ty.clone());
+                let may_stay_unset = |b: &InPortRef| {
+                    inner.node_spec(&Scope::Root, &b.node).ok().and_then(|(_, s)| s.input_port(&b.port).map(|ps| ps.optional || ps.default.is_some()))
+                };
+                if i.port.default.is_none() && !i.bind.is_empty() && i.bind.iter().all(|b| may_stay_unset(b) == Some(true)) {
+                    p.optional = true;
+                }
+                p
+            })
+            .collect();
         let title = if pdoc.meta.title.is_empty() { name.to_owned() } else { pdoc.meta.title.clone() };
         serde_json::from_value(json!({"id": name, "version": version, "title": title, "category": "subgraph",
                                       "inputs": inputs, "outputs": outputs, "implementations": []}))

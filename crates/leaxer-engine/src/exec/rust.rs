@@ -31,6 +31,15 @@ fn from_rvalue(r: RValue, table: &[Value], id: Ident) -> Value {
     }
 }
 
+/// The `ValueMeta` JSON of a worker or host value (nothing for constants).
+fn value_meta(v: &Value) -> Option<serde_json::Value> {
+    match &v.v {
+        Val::Worker { desc, .. } => serde_json::to_value(&desc.meta).ok(),
+        Val::Host(h) => serde_json::to_value(&h.meta).ok(),
+        Val::Const(_) | Val::List(_) => None,
+    }
+}
+
 pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, entry: &str, mut inputs: BTreeMap<PortName, Value>, path: &str, ident: Ident) -> Result<Outs, Fail> {
     let job = inst.job.clone();
     let node = job.rt.rust_node(entry).ok_or_else(|| Fail::error(path, "unsupported", format!("no Rust implementation for {entry}")))?;
@@ -47,11 +56,14 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, entry: &str, mut inp
     }
     let mut table = Vec::new();
     let rin: BTreeMap<PortName, RValue> = inputs.iter().map(|(p, v)| (p.clone(), to_rvalue(v, &mut table))).collect();
-    let (job2, path2) = (job.clone(), path.to_owned());
+    let (job2, path2, handles) = (job.clone(), path.to_owned(), table.clone());
     let res = tokio::task::spawn_blocking(move || {
         let st = job2.state.clone();
         let cancelled = move || st.cancel.is_set();
-        let ctx = RustCtx { node_path: &path2, banks: &job2.banks, cancelled: &cancelled };
+        let describe = move |h: HandleId| handles.get(h.0 as usize).and_then(value_meta);
+        let mut ctx = RustCtx::new(&path2, &job2.banks, &cancelled);
+        ctx.temp_dir = Some(&job2.rt.config.temp_dir);
+        ctx.describe = Some(&describe);
         node.run(&ctx, rin)
     })
     .await

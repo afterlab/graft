@@ -60,6 +60,8 @@ class NodeHost:
         self.nodes = {n.spec["id"]: n for n in self.plugins.by_entry.values()}
         self.store = ValueStore()
         self.store.worker_id = WORKER_ID
+        if torch.cuda.is_available():
+            torch.zeros(1, device=f"cuda:{device_index}")  # the executor resets CUDA's peak statistics before a node runs, which needs a live context
         self.models = ModelManager(torch, device_index)
         scratch = Path(tempfile.mkdtemp(prefix="leaxer-gate-"))
         settings = p.WorkerSettings(device_index=device_index, memory_mode=memory_mode, attention="sdpa", deterministic=False,
@@ -98,6 +100,8 @@ class NodeHost:
                 descs[name] = value
             elif isinstance(value, tuple):
                 descs[name] = self.resident(*value)
+            elif isinstance(value, list) and value and isinstance(value[0], tuple):  # a variadic port: one item per instance
+                descs[name] = p.ValueDesc(ty=f"List<{value[0][1]}>", repr=p.ValueReprList(items=[self.resident(*v) for v in value]))
             else:
                 ty = ports[name]["ty"]
                 descs[name] = p.ValueDesc(ty=ty if ty in SCALARS else "Any", repr=p.ValueReprInline(value=value))

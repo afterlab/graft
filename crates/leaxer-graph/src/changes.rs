@@ -19,6 +19,10 @@ fn signatures(doc: &GraphDoc, specs: &dyn SpecSource, models: &dyn ModelTypes) -
     out
 }
 
+fn links_of(doc: &GraphDoc, scope: &Scope) -> std::collections::BTreeSet<(InPortRef, OutPortRef)> {
+    doc.links(scope).map(|(to, from)| (to, from.clone())).collect()
+}
+
 pub(crate) fn diff(before: &GraphDoc, after: &GraphDoc, specs: &dyn SpecSource, models: &dyn ModelTypes) -> ChangeSet {
     let mut c = ChangeSet::default();
     let empty = ScopeLayout::default();
@@ -45,6 +49,9 @@ pub(crate) fn diff(before: &GraphDoc, after: &GraphDoc, specs: &dyn SpecSource, 
                 c.nodes_removed.push((scope.clone(), id.clone()));
             }
         }
+        let (lb, la) = (links_of(before, scope), links_of(after, scope));
+        c.links_added.extend(la.difference(&lb).map(|(to, from)| (scope.clone(), to.clone(), from.clone())));
+        c.links_removed.extend(lb.difference(&la).map(|(to, from)| (scope.clone(), to.clone(), from.clone())));
         if before.scope_layout(scope).unwrap_or(&empty) != after.scope_layout(scope).unwrap_or(&empty) {
             c.layout_changed.push(scope.clone());
         }

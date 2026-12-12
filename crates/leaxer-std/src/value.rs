@@ -45,6 +45,18 @@ pub struct RustCtx<'a> {
     /// Wildcard banks: the document's `banks` section, then the configured folders.
     pub banks: &'a BankSource,
     pub cancelled: &'a (dyn Fn() -> bool + Sync),
+    /// The session's temporary folder, where preview nodes write their files (`None` while folding).
+    pub temp_dir: Option<&'a std::path::Path>,
+    /// The `ValueMeta` JSON of a worker value behind a handle (shapes, arch, model summary), so a
+    /// node can describe a value without pulling its bytes to the host.
+    pub describe: Option<&'a (dyn Fn(HandleId) -> Option<serde_json::Value> + Sync)>,
+}
+
+impl<'a> RustCtx<'a> {
+    /// A context without a temporary folder or value descriptions (folding, demos).
+    pub fn new(node_path: &'a str, banks: &'a BankSource, cancelled: &'a (dyn Fn() -> bool + Sync)) -> Self {
+        Self { node_path, banks, cancelled, temp_dir: None, describe: None }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

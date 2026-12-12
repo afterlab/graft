@@ -26,6 +26,17 @@ fn primitive(id: &str, ty: &str, default: Value, widget: Value) -> Value {
     node(id, id, "primitives", &format!("A constant {ty}."), &format!("std.{}", id.to_lowercase()), vec![with(port, widget)], vec![output("value", ty)])
 }
 
+/// A Rust output node that writes one preview file: not pure (it writes), never folded.
+fn preview(id: &str, title: &str, description: &str, entry: &str, port: Value, file: &str, generic: bool) -> Value {
+    let mut n = node(id, title, "preview", description, entry, vec![port], vec![output("file", file)]);
+    n["pure"] = json!(false);
+    n["output_node"] = json!(true);
+    if generic {
+        n["type_params"] = json!([type_var(None)]);
+    }
+    n
+}
+
 pub(super) fn nodes() -> Vec<Value> {
     vec![
         primitive("Int", "Int", json!(0), json!({"widget": {"number": {}}})),
@@ -114,6 +125,12 @@ pub(super) fn nodes() -> Vec<Value> {
             n["type_params"] = json!([type_var(None)]);
             n
         },
+        preview("PreviewText", "Preview text", "Shows the text inline and in Outputs (a session-temp text file).", "std.preview_text", input("text", "String"), "File<text/plain>", false),
+        preview(
+            "PreviewAny", "Preview value",
+            "Shows any value inline and in Outputs: constants as JSON, worker values (images, models, …) by their metadata, never their bytes.",
+            "std.preview_any", input("value", "T"), "File<application/vnd.leaxer.value+json>", true,
+        ),
         {
             let mut n = node("ListLength", "List length", "lists", "The number of items.", "std.list_length", vec![input("list", "List<T>")], vec![output("length", "Int")]);
             n["type_params"] = json!([type_var(None)]);

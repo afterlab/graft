@@ -1,5 +1,5 @@
 //! PNG metadata: reading the `leaxer.manifest` / `leaxer.graph` iTXt chunks (drop-to-restore,
-//! `leaxer graph from-png`) and embedding them into a PNG output that lacks them.
+//! `leaxer graph from-png`) and embedding them into PNG outputs (the finished run manifest, at job end).
 
 use crate::manifest::{PNG_KEY_GRAPH, PNG_KEY_MANIFEST};
 use std::{

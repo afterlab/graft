@@ -37,9 +37,9 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
   `None`.
 - **Validation per op**: ports exist, `can_connect`, no cycles (subgraph calls included), constants
   parse and satisfy constraints, `const_only`/`link_only`, interface binds point at existing ports.
-- **Change sets.** `Applied.changes: ChangeSet` lists added/removed nodes, changed inputs, changed
-  layout scopes, re-typed nodes (an arch variable resolved), changed subgraphs, interface and meta
-  flags. The UI invalidates only what changed; MCP returns it.
+- **Change sets.** `Applied.changes: ChangeSet` lists added/removed nodes, changed inputs, links
+  added and removed (`links_added` / `links_removed`: `(scope, destination, source)`), changed layout
+  scopes, re-typed nodes (an arch variable resolved), changed subgraphs, interface and meta flags. The UI invalidates only what changed; MCP returns it.
 - **Gestures commit once.** Node/reroute/frame drags, resizes and wire drags are transient UI state;
   one `MoveNodes` / `Connect` is committed on release. Esc discards the gesture; nothing reaches the
   document, so there is nothing to undo. `SetViewport` is never recorded in history.
@@ -48,13 +48,21 @@ Edit operations (`EditOp`, JSON `{"op": "<snake_case>", …}`; full list in `ops
 `remove_nodes` (`reconnect` splices through like bypass), `connect` (replaces an existing link on the
 target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_mode`, `set_node_title`,
 `set_node_props`, `change_node_version`, `add_variadic_port`, `remove_variadic_port`, `move_nodes`,
-`set_node_layout`, `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
+`set_node_layout`, `set_node_color` (label token or `#RRGGBB`, `null` clears), `set_node_locked`,
+`dissolve_nodes` (remove and feed each consumer from the producer of the node's first linked input that
+fits it, the bypass rule; one undo step, the new links are in `links_added`), `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
 `update_frame`, `remove_frames`, `collapse_to_subgraph` ("group"), `expand_subgraph_call` ("ungroup"),
 `set_subgraph_interface`, `remove_subgraph`, `expose_input`, `unexpose_input`, `expose_output`,
 `unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
 fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
 outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
-back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. Fragments are
+back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. `set_node_title` is
+"rename". A **locked** node (`NodeLayout.locked`) refuses `move_nodes`, `remove_nodes`, `dissolve_nodes`
+and a `set_node_layout` that keeps it locked at another position, with `EditError::Locked` ("node … is
+locked; unlock it before moving or deleting it (node.locked)"); colour, title, mode, inputs and grouping
+stay editable. Undo and redo replay without the lock check (they restore recorded states).
+`collapse_to_subgraph` names each interface input after the inner port it feeds and each output after
+the inner port it reads (`clip`, `conditioning`), with `_2`, `_3` only on a clash. Fragments are
 `leaxer.fragment` JSON made by `Session::copy` and carry the subgraphs the nodes call and their layout.
 JSON schema: `protocol/edit-transaction.schema.json`.
 
@@ -74,7 +82,9 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 - **Coalescing**: consecutive transactions with the same `CoalesceKey` (`"set:<node>:<port>:<gesture
   id>"` for slider scrubs and wheel bursts) merge into one history entry until `end_coalescing()` (pointer
   up / focus out) or a different key arrives. One slider drag = one undo step. Merging keeps the first entry's inverse and label; a
-  repeated `set_input` on the same port replaces the earlier value, anything else is appended.
+  repeated setter on the same target (`set_input` on one port; `set_node_color`, `set_node_locked`,
+  `set_node_title` or `set_node_layout` on the same nodes; `update_frame` on one frame) replaces the
+  earlier value (a colour-picker scrub is one entry), anything else is appended.
 - **Selection** (`Item`: node, reroute, frame, link) lives in the session, outside the document and
   outside undo. Undo restores the selection that existed before the undone transaction (undoing a
   paste selects nothing new, undoing a delete reselects the restored nodes). Agents may set the
@@ -88,7 +98,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
-`file.missing` (compile: an input file a `File` constant names cannot be read),
+`file.missing` (an input file a `File` constant names cannot be found: compile, and `validate` of an open document with a Locate `fix` when a copy is in its input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`),
 `fold.failed` (compile: a pure Rust node with constant inputs cannot run, e.g. a wildcard naming an unknown bank or a division by zero; reported only when something still reads the node, so a `Switch` that does not select it hides it),
 `node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
 declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called several times resolved
@@ -100,7 +110,9 @@ names a port its node type does not have).
 The editor types nodes as the compiler does: a flow node (`ports_from`) has the ports
 `leaxer_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
 and a plugin's subgraph node (`FaceDetailer`, served by `SpecSource::subgraph_node`) has its document's
-interface inputs as inputs and its interface outputs, typed by what they read inside the document.
+interface inputs as inputs and its interface outputs, typed by what they read inside the document (an input
+without a default whose bound inner ports may all stay unset is optional, as the compiler treats it;
+`leaxer_graph::resolve_spec` gives that spec, and `describe_node` returns it).
 `Session::validate` raises the codes that can be judged from the document, the node specs and the model
 registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
 clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
@@ -235,7 +247,10 @@ hit equals a miss.
 |---|---|
 | `search_nodes(NodeQuery)` | fuzzy over title/id/category; `accepts` / `produces` filter by type (palette, MCP) |
 | `describe_node(NodeTypeRef)` | full `NodeSpec` |
-| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png` |
+| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle; saving makes input files portable (graph-format.md §2) |
+| `close_document(doc)`, `set_active_document(doc)` | several documents (tabs) are open at once, each with its own history; closing the active one activates the newest remaining |
+| `locate_file(doc, FileTarget, file, origin) -> Applied` | Locate for `file.missing`: points a `File` input (`scope`, `to`, list `index`) at a picked file |
+| `export_workflow(doc, target) -> BundleReport`, `import_workflow(bundle, dest?) -> DocId` | portable bundles (`.zip` or folder) with every input file |
 | `get_graph(doc) -> (Revision, GraphDoc)` | |
 | `edit_graph(doc, Transaction, base, origin) -> Applied` | the only write path |
 | `set_selection(doc, SelectOp, origin) -> Selection` | outside undo; emits `selection_changed` |
@@ -247,7 +262,7 @@ hit equals a miss.
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
-`LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
+The last five methods were added after the first implementations; their default bodies answer "not supported by this engine connection" until an implementation forwards them. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
 (`with_session`, `registry()`, `models()`) so drawing never awaits. `IpcEngine` (`leaxer-ipc`) implements
 it over the app socket. The engine owns a tokio multi-thread runtime; the UI bridges events into GPUI
 through an `async-channel` drained by a `cx.spawn` task (progress/preview events coalesced to one
@@ -257,7 +272,8 @@ repaint per frame).
 this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `models_changed`,
 `recipes_changed`, `approval_requested`, `approval_resolved`. `RunEvent`: `job_queued`, `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Skipped}`, `node_progress {step, total, activity}`,
-`node_preview {RGB8 ≤ 512 px}`, `job_finished {status, outputs, error}`, `worker_state`, `log`.
+`node_preview {RGB8 ≤ 512 px}`, `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
+{status, outputs, error}`, `worker_state`, `log`.
 
 ## 8. Execution
 
@@ -362,13 +378,23 @@ Runtime details (`crates/leaxer-engine`):
 ## 9. Outputs
 
 `OutputRecord { job, node, port, index, path, mime, bytes, width?, height?, duration_ms?, kind:
-saved|preview, manifest }`. Saved outputs go to the configured outputs directory; previews to a
+saved|preview, manifest, meta }`. `mime` is the concrete type: a worker's `FileValue.meta.mime` wins over
+the declared pattern (`File<video/*>` → `video/mp4`), then a concrete declared type (a Rust node's file
+takes its port's mime), then the type the file's extension names inside the declared family (png,
+jpg/jpeg, webp, gif, mp4, webm, wav, flac, mp3: `File<image/*>` + `.png` → `image/png`), else
+`application/octet-stream`; `width`,
+`height` and `duration_ms` come from the file metadata (PNG dimensions are read when it has none), and
+`meta` is the whole metadata object (`null` when none; control-media.md §5.1). When an output node
+finishes, cache hits included, `node_outputs {job, node, outputs}` announces its records before
+`job_finished`, so inline previews update at once. Saved outputs go to the configured outputs directory; previews to a
 session temp directory removed on exit. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
 
 Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
-starts with `Preview` get the session temp folder as their sink. A fresh PNG output that lacks the
-`leaxer.manifest` / `leaxer.graph` chunks gets them embedded by the engine (pixels unchanged); the
-sidecar is written when the job ends, with output hashes, timings and cache counts. A cached output keeps
+starts with `Preview` get the session temp folder as their sink. When the job ends, every fresh PNG output
+gets the finished manifest (outputs, timings, cache counts) and the graph as its `leaxer.manifest` /
+`leaxer.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
+job ran; a file cannot carry its own hash, so that embedded copy lists fresh PNG outputs with an empty
+`sha256`. Then the sidecars are written with every output hash (taken after embedding). A cached output keeps
 its earlier file and sidecar. `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
 them back.
 
@@ -387,12 +413,16 @@ Code: `crates/leaxer-core/src/local/`. Transcripts: `cargo run -p leaxer-core --
   `LEAXER_DATA_DIR`, `LEAXER_OUTPUT_DIR`, `LEAXER_UV`, `LEAXER_PLUGIN_DIRS`, `LEAXER_MODEL_DIRS` (the list
   replaces the roots; a root the files already name keeps its layout). A file that does not parse is an
   error. Extra keys: `[workers] ram_budget_mb / vram_budget_mb`, `[cache] disk_gb / memory_entries`,
-  `[recovery] interval_secs`.
+  `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
+  them as `LEAXER_FFMPEG` / `LEAXER_FFPROBE`, falling back to the host's own variables).
 - **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open
   returns the open document; a PNG's graph opens as a copy under a new id. `with_session` gives the UI
-  synchronous access.
+  synchronous access. Several documents stay open at once (`list_documents` marks the active one); each has
+  its own session, revision and undo history. `save` first collects input files (portable inputs); `validate`
+  of an open document adds `file.missing` / `file.hash_changed`; `locate_input`, `export_bundle` and
+  `import_bundle` are the facade's names for the Locate and bundle methods.
 - **Runs.** `run` resolves the source (open document, inline graph or recipe), compiles once to refuse a bad
   graph before queueing (`CoreError::Invalid` with the compile diagnostics), asks for the approvals the plan
   needs, then queues `count` jobs; each job compiles again at the head of the queue (every run uses

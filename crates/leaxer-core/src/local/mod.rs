@@ -6,12 +6,15 @@
 
 mod api;
 mod approve;
+mod bundle;
 mod docs;
 mod recipes;
 mod recovery;
 mod resolver;
+mod portable;
 mod run;
 
+pub use portable::{file_name, store_path, FileTarget, INPUTS_DIR};
 pub use recovery::RecoveryInfo;
 
 use crate::{
@@ -53,6 +56,8 @@ pub struct LocalEngine {
     pub(crate) consents: Arc<Mutex<HashMap<JobId, RunConsent>>>,
     pub(crate) recipes: Arc<recipes::RecipeBook>,
     pub(crate) credentials: CredentialStore,
+    /// Content hashes of input files, cached by (size, mtime).
+    pub(crate) file_hashes: leaxer_compile::InputDir,
     /// Jobs running under an approved environment build that may download.
     pub(crate) download_leases: Arc<AtomicUsize>,
     /// Folder watchers (recipes, models); dropping the engine stops them.
@@ -109,6 +114,7 @@ impl LocalEngine {
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
             download_leases: Arc::default(),
+            file_hashes: leaxer_compile::InputDir::new(std::path::PathBuf::new()),
             watchers: Mutex::default(),
             owned: Mutex::new(Some(owned)),
             headless,
@@ -298,6 +304,7 @@ fn workers_config(config: &Config) -> crate::anyhow_like::Result<WorkersConfig> 
     wc.settings.device_index = config.workers.device_index;
     wc.settings.ram_budget_bytes = config.workers.ram_budget_mb.map(|mb| mb << 20);
     wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
+    wc.extra_env.extend(config.media.worker_env(|var| std::env::var_os(var)));
     Ok(wc)
 }
 

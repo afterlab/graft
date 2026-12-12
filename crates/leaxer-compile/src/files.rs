@@ -32,8 +32,7 @@ impl InputDir {
     }
 
     pub fn path_of(&self, file: &FileRef) -> PathBuf {
-        let p = Path::new(&file.path);
-        if p.is_absolute() { p.to_owned() } else { self.root.join(p) }
+        file.resolve_in(&self.root)
     }
 }
 
@@ -58,7 +57,8 @@ impl InputFiles for InputDir {
     }
 }
 
-fn hash(path: &Path) -> std::io::Result<Sha256> {
+/// The SHA-256 of a file, lower-case hex.
+pub fn hash(path: &Path) -> std::io::Result<Sha256> {
     let mut f = File::open(path)?;
     let mut hasher = Hasher::new();
     let mut buf = vec![0u8; 1 << 20];

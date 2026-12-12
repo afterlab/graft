@@ -3,14 +3,14 @@
 //! run, an `unsupported` reason. Every answer names the rule that matched.
 
 use super::{
-    detect_adapter::detect_adapter, detect_text::detect_text_encoder, fingerprint::fingerprint, hint::FolderHint, Detected,
+    detect_adapter::detect_adapter, detect_control::detect_control, detect_text::detect_text_encoder, fingerprint::fingerprint, hint::FolderHint, Detected,
     FileFormat, Header, TensorMeta,
 };
 use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub const DETECT_VERSION: u32 = 4;
+pub const DETECT_VERSION: u32 = 5;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &["", "model.diffusion_model.", "diffusion_model.", "transformer."];
@@ -24,7 +24,8 @@ pub(super) fn find<'a>(h: &'a Header, prefixes: &[&'static str], name: &str) -> 
 /// Detection for a file whose header was read, or for formats that are never parsed.
 pub fn detect(format: FileFormat, header: Option<&Header>, hint: &FolderHint) -> Detected {
     let Some(h) = header else { return detect_unparsed(format, hint) };
-    let mut d = sdxl_checkpoint(h)
+    let mut d = detect_control(h)
+        .or_else(|| sdxl_checkpoint(h))
         .or_else(|| other_checkpoint(h))
         .or_else(|| flux_transformer(h))
         .or_else(|| vae(h))
@@ -52,9 +53,13 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
             let rule = "pickle: kind from the folder (the file is never parsed)";
             let d = Detected::new(kind.as_str(), rule);
             match kind.as_str() {
-                "detector" | "sam" | "upscale" => d,
-                _ => d.unsupported("pickle file outside the detector, SAM and upscale folders (never parsed)"),
+                "detector" | "sam" | "upscale" | "annotator" => d,
+                _ => d.unsupported("pickle file outside the detector, SAM, upscale and annotator folders (never parsed)"),
             }
+        }
+        FileFormat::Onnx => {
+            let d = Detected::new(kind.as_str(), "ONNX graph: kind from the folder (never parsed; run by onnxruntime)");
+            if kind == "annotator" { d } else { d.unsupported("ONNX file outside the annotators folder") }
         }
         _ => Detected::new(kind, "no header rule for this file type").unsupported("unrecognised file type"),
     };

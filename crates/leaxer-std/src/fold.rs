@@ -38,7 +38,7 @@ impl Folder for StdFolder {
             return Ok(None);
         }
         let path = node.path.to_string();
-        let ctx = RustCtx { node_path: &path, banks: &self.banks, cancelled: &|| false };
+        let ctx = RustCtx::new(&path, &self.banks, &|| false);
         let outputs = imp.run(&ctx, values(inputs)).map_err(|e| format!("{}: {e}", node.spec.title))?;
         outputs.into_iter().map(|(p, v)| v.to_const().map(|c| (p, c))).collect::<Option<BTreeMap<_, _>>>().map(Some).ok_or_else(|| format!("{} produced a value that is not a constant", node.spec.title))
     }
