@@ -336,6 +336,8 @@ pub enum EditError {
     Locked { scope: Scope, id: NodeId },
     #[error("{color:?} is not a node colour (a label token such as label3, or #RRGGBB)")]
     InvalidColor { color: String },
+    #[error("node {id}: {reason}")]
+    InvalidSize { id: NodeId, reason: String },
     #[error("id {id} already exists")]
     DuplicateId { id: String },
     #[error("invalid value for {to}: {reason}")]

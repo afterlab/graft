@@ -1517,6 +1517,14 @@
             "null"
           ]
         },
+        "height": {
+          "description": "The height of a node sized by hand. Only nodes that show media in their body (previews,\ncompares, loaders with a preview) keep one; other nodes follow their content.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
+        },
         "locked": {
           "description": "A locked node refuses `move_nodes`, `remove_nodes` and `dissolve_nodes` until unlocked.",
           "type": "boolean"

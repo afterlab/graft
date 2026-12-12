@@ -261,6 +261,10 @@ pub struct NodeLayout {
     pub pos: [f32; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<f32>,
+    /// The height of a node sized by hand. Only nodes that show media in their body (previews,
+    /// compares, loaders with a preview) keep one; other nodes follow their content.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<f32>,
     /// Per-port row heights for resizable rows (prompts, previews).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub rows: BTreeMap<PortName, f32>,

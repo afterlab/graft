@@ -56,7 +56,8 @@ fits it, the bypass rule; one undo step, the new links are in `links_added`), `a
 `unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
 fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
 outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
-back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. `set_node_title` is
+back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout; a `width` or `height` that is not a positive
+number is refused with `EditError::InvalidSize` (a node resize in the UI is one `set_node_layout`). `set_node_title` is
 "rename". A **locked** node (`NodeLayout.locked`) refuses `move_nodes`, `remove_nodes`, `dissolve_nodes`
 and a `set_node_layout` that keeps it locked at another position, with `EditError::Locked` ("node … is
 locked; unlock it before moving or deleting it (node.locked)"); colour, title, mode, inputs and grouping
