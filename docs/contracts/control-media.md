@@ -159,8 +159,18 @@ input by `noise` x a fixed-seed Gaussian image in normalised space (both kinds e
 projected, scaled by its `image_weights` entry, then `concat` joins the tokens (the uncond side repeats per reference),
 `average` divides the weighted sum by the count, `norm_average` by the weight sum. `attn_mask` keeps its first mask when given
 a batch. An encoder whose width does not fit the adapter (e.g. ViT-L for an SDXL adapter) is a `UserError` naming
-`clip_vision`; a FLUX adapter file is detected and refused as `Unsupported` until the FLUX path (CT6) lands. The node runs
-on the GPU (`device: gpu`), declares `models: [ipadapter, clip_vision]`, and refuses to run without the sampler hook.
+`clip_vision`. The node runs on the GPU (`device: gpu`), declares `models: [ipadapter, clip_vision]`, and refuses to run
+without the sampler hook.
+
+As built (CT6, FLUX.1): `flux_xlabs` files (XLabs v2 layout, verified from the release's shapes) give the same two entries: the
+projection is the base `ImageProj` read from `ip_adapter_proj_model.*` (ViT-L/14 `image_embeds` 768 -> 16 tokens x 4096, the T5
+width), the layers are `double_blocks.<n>.processor.ip_adapter_double_stream_{k,v}_proj` (4096 -> 3072 with biases, one per double
+block, bf16, the transformer's compute dtype). The release has no single-stream projections; a file with
+`single_blocks.*.processor.*` tensors is refused as `Unsupported`. Encoding, crop, uncond (zero image embeds, or the noise input),
+`image_weights` and `combine` are the SDXL base path's. `weight_type` takes `linear`, `ease_in`, `ease_out`, `ease_in_out` and
+`reverse_in_out` along the 19 double blocks (the SDXL block selections are a `UserError` naming `weight_type`); a ViT-H encoder is
+a `UserError` naming `clip_vision` (image embedding width 768 needed); an SDXL adapter on FLUX conditioning, or the reverse, is
+refused by the arch check.
 
 ### 4.4 Previews and loaders (`leaxer.media`, `leaxer.std`)
 
@@ -329,6 +339,16 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   an adapter slot (same file, same position in the entry's list) run in one attention; rows without it get nothing. The mask
   is cut to `region` and resized (stretch, bilinear with antialiasing) to each layer's token grid. `kwargs` returns `{}`, so it
   merges with ControlNet residuals; a run whose adapters all have weight 0 builds no extension.)
+  (as built, CT6, FLUX.1: the processor of every double block (`transformer_blocks.<i>.attn`) is wrapped; the block's own processor
+  runs unchanged, then `w_block * attn(norm_q(to_q(x)), k_ip, v_ip) * mask` on the image stream (query after its RMS norm, before
+  RoPE; no output projection) is returned as the block's third attention output, which diffusers' `FluxTransformerBlock` adds to
+  the image stream after the feed-forward. This is the XLabs formula and diffusers 0.43's `FluxIPAdapterAttnProcessor` (bit-identical
+  in the CT6 differential); that class is not used as it is because it keeps the adapter weights inside the transformer, recomputes
+  the joint attention and has no per-row batching, per-block weights or masks. Adapter layer i = double block i; single blocks are
+  untouched. Per-block weights are applied in float32 as the references do. The mask is cut to `region` and resized to the packed
+  token grid (`h/2 x w/2`, row-major as `pack`); it bounds where the image attention is injected, but the joint attention of later
+  blocks carries the effect into the unmasked part, so on FLUX a mask localises far less than on SDXL. Works with fp8 and GGUF bases
+  (the block's own `to_q` / `norm_q` are called), every memory mode, and a FLUX ControlNet in the same run.)
 - Low VRAM: control and adapter weights are model-manager entries (fp16/bf16, fp8 cast-on-call option)
   that follow the sampler's memory mode (`model_offload` moves them with the network; sequential offload
   applies the same block-level group offloading); annotators and the vision encoder run before sampling

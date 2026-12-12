@@ -631,3 +631,102 @@ CT2-CT4, a portrait photo, and an anime render as the second reference; sampler 
 read as the adapter (trained on SDXL base) meeting a far-tuned model, not checked on an SDXL base checkpoint (none present). The
 region path of the mask (tiles, detailer crops) and hires passes with an adapter were not rendered; emulated smaller cards not run;
 `weak_output`, `weak_middle`, `strong_middle`, `ease_out`, `ease_in_out`, `reverse_in_out` computed but not rendered; bf16 UNets not run.
+
+
+## CT6 — IP-Adapter for FLUX.1 (2026-12-12)
+
+**Built** (`python/plugins/leaxer-control`; lane/control was up to date; lane/nodes is still at e9d83b0 without the section 8 hook,
+so the gate runs on `seam_shim`):
+
+- `loaders/ipadapter.py`: `flux_xlabs` detection tightened to `double_blocks.0.processor.ip_adapter_double_stream_k_proj.weight` +
+  `ip_adapter_proj_model.proj.weight`; the v2 layout verified from the release's shapes: projection = base `ImageProj` (`proj` 768 ->
+  16 x 4096, `norm` 4096), 19 double-block k/v projections 4096 -> 3072 with biases, no single-stream tensors (a file with
+  `single_blocks.*.processor.*` is refused as `Unsupported`). Same two entries as SDXL (projection runs in the node; layers bf16 load with
+  the transformer); `IpLayer` takes an optional bias; layers dtype defaults per family (fp16 SDXL, bf16 FLUX).
+- `ipadapter/flux_attention.py`: `FluxIpProcessor` wraps each double block's own processor (text and image attention unchanged) and
+  returns `w_block * attn(norm_q(to_q(x)), k_ip, v_ip) * mask` as the block's third attention output, which diffusers'
+  `FluxTransformerBlock` adds to the image stream after the feed-forward (the XLabs formula); `check_fit` (19 layers, 3072 / 4096
+  widths). diffusers 0.43's `FluxIPAdapterAttnProcessor` has the same math (bit-identical below) but is not used as a class: it keeps
+  the adapter weights inside the transformer (they would join the base's placement / offload hooks instead of being their own
+  entries), recomputes the joint attention, and has no per-row batching, per-block weights or masks.
+- `ipadapter/attention.py`: the per-call plan (`IpRun`) is shared; `attend()` is the family-neutral image attention (SDXL adds
+  `to_out`, FLUX returns it as is); per-block weights are now applied in float32 as both references do; `install` takes the processor class.
+- `ipadapter/weights.py`: `flux_blocks` (19 double blocks, kind `double`) and `FLUX_WEIGHT_TYPES` (linear, ease_in, ease_out,
+  ease_in_out, reverse_in_out; same formulas along the block index). `ipadapter/extension.py`: the factory accepts `flux_xlabs` on
+  `flux1*` models (families checked per arch); install dispatches SDXL / FLUX. `ipadapter/node.py`: FLUX path (ViT-L/14
+  `image_embeds`, zero-embeds uncond, encoder width check naming the FLUX release, FLUX weight types only).
+- `tools/gate_ct6.py` + `tools/gate_ct6_diff.py`: the gate (sections base, sweep, types, multi, mask, control, window, refuse, leak, diff,
+  modes, gguf). Run from the plugin folder: `flock "$LEAXER_GPU_LOCK" .venv/bin/python -m leaxer_control.tools.gate_ct6 --dev
+  <flux1-dev-fp8.safetensors> --gguf <flux1-dev-Q8_0.gguf> --clip-l <clip_l.safetensors> --t5 <t5xxl-fp8.safetensors> --ae
+  <ae.safetensors> --ip <ipadapter-flux.safetensors> --encoder <clip-vision-vit-l/model.safetensors> --vit-h
+  <clip-vision-vit-h/model.safetensors> --canny-cn <controlnet-flux-xlabs-canny.safetensors> --style <reference 1> --portrait
+  <reference 2> --photo <photo> --out <dir>`.
+- Contract: 4.3 and 8 "as built (CT6)" notes (the CT5 sentence about refusing FLUX files removed). Manifest regenerated (8 nodes,
+  manifest_hash 13237fce9b98: ApplyIPAdapter descriptions); `cargo xtask check-manifest` ok; `cargo build --workspace` passes.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/CT6/`; every sheet and image named here opened and looked at; FLUX dev fp8 file, T5 fp8,
+1024x1024, euler / simple 20 steps, guidance 3.5, seed 20261212, no CFG; reference 1 = the anime render of CT2-CT5 (white hair, red
+kimono), reference 2 = the portrait photo, the street photo for the canny map; sampler hook = the gate stand-in, the console says so):
+
+- `gate-console.log` / `gate_ct6.log`: the whole run with node log lines (adapter, encoder, tokens, window; install / restore with
+  active calls and 19 layer applications per call), latent hashes, ms, median ms per network call, peak VRAM; `host-before.txt`: free RAM / VRAM.
+- `input-style.png`, `input-portrait.png`, `input-photo.png`, `map-canny.png`: inputs as loaded and the Canny map.
+- `render-plain.png`: baseline (latent 370a5dcc954ac78f, 655 ms per step, 11.64 GiB).
+- `render-ip-w{0,0.5,1}.png`, `sweep.png`: weight 0 = IDENTICAL to the baseline hash (no extension built); 0.5 keeps the woman and
+  dresses her in a red robe; 1 takes white hair, an anime-like face, a red robe with a gold head ornament (and a fake signature, a
+  trait of this adapter). With the adapter: 664-686 ms per step, 13.36 GiB.
+- `render-type-{ease_in,ease_out,ease_in_out,reverse_in_out}.png`, `types.png`: all milder than linear 1 (the woman stays, the red
+  garment and its pattern vary); ease_in keeps the plain face with a red jacket, ease_out a red floral robe.
+- `render-portrait-only.png`, `render-multi-{concat,average,norm_average}.png`, `multi.png`: reference 2 alone gives a dark coat and a
+  medal-like pendant; two references: concat 32 tokens, average / norm_average 16; the mixes combine reference 1's red robe with
+  reference 2's dark cap and badge (concat strongest, norm_average 0.3 / 0.7 with the least hat).
+- `render-pair-plain.png`, `render-pair-full-{1,0.6}.png`, `render-mask-{left,right}-{1,0.6}.png`, `mask.png`: two-women prompt.
+  Weight 1 unmasked collapses to one anime woman; masked left vs right give different pictures (left: photographic, pearl hair
+  ornaments; right: anime faces) but BOTH women change in every masked render (mean abs diff left / right half: weight 1 left mask
+  54.7 / 43.0, right mask 48.8 / 59.1; weight 0.6: 32.6 / 33.7 and 31.5 / 34.6). See gaps.
+- `render-bus-plain.png`, `render-control-only.png`, `render-bus-ip.png`, `render-control-ip.png`, `control-ip.png`: XLabs canny 0.7
+  (0-0.6) keeps the photo's bus, figures and balconies; the adapter alone turns the man into a white-haired figure in a red jacket;
+  both in one run keep the canny layout with a red bus and red ground (entries carry 1 control + 1 adapter; 14.82 GiB, 691 ms per step).
+- `render-window-{0-0.5,0.5-1}.png`, `window.png`: 0-0.5 is nearly the 0-1 picture (FLUX fixes the composition early); 0.5-1 is
+  nearly the plain render with small changes.
+- Refusals (log): the ViT-H encoder (clip_vision, image embedding width 768 needed), weight_type style_transfer on FLUX.
+- `render-plain-after.png`: plain after every adapter render: IDENTICAL to the baseline; transformer processors back to
+  FluxAttnProcessor only (0 FluxIpProcessor left).
+- Differential (log, `diff` section, against diffusers 0.43): projection fp32 exact (0); vision loader vs `from_pretrained` exact, with
+  preparation vs `CLIPImageProcessor` cosine 0.99941; one whole double block (random weights, release layer 0, fp32) image and text
+  streams exact (0) against an adapter effect of 16; the real transformer (512x512, bf16, all 19 layers) ours vs the reference
+  processors exact (0) at linear and at ease_in per-block weights (effect max 0.85, mean 0.089); mask: the block's image attention is
+  zero on 480 of the 512 right-half tokens (the other 32 are the boundary column of the resized mask), but one whole transformer call
+  changes the left and right halves almost equally (7.1e-2 / 6.7e-2); after restore the output is IDENTICAL.
+- Memory modes (log; reference 1 at 0.7, every model on the CPU first; peak VRAM / median ms per step / sampler s / host peak RSS):
+  gpu 13.22 GiB / 649 / 14.0 / 16.7 GiB; model_offload 13.22 / 650 / 16.0 / 17.1; sequential_offload 1.74 / 884 / 21.2 / 34.3 GiB
+  (17.4 GiB pinned host memory). Latents IDENTICAL in all modes.
+- `gguf-render-{plain,ip-w1,control-ip}.png`, `fp8-vs-gguf.png`: Q8_0 base: plain differs from fp8 (12.1/255, a similar picture), the
+  adapter pins it closer (6.6/255), adapter + canny 8.0/255; peaks 13.17 / 14.06 / 15.66 GiB; `gguf-render-plain-after.png` IDENTICAL to
+  the Q8_0 plain.
+- `sdxl-regression/` (CT5 gate `--only sweep,types,refuse,leak` after the refactor): baseline, weight 0 / 0.5 / 1, style_transfer,
+  composition, style_and_composition and strong_style_transfer hashes equal CT5's; ease_in and weak_input changed (weights now applied in
+  float32: 3.9 and 6.8/255, the same pictures, `ct5-vs-now-ease_in-weak_input.png`); the FLUX file on SDXL conditioning is now refused by
+  the arch check; plain after = baseline.
+- `contact-sheet.png`: inputs and every render, labelled. `manifest-check.txt`: build-manifest, check, check-manifest, cargo build.
+
+**Deviations**
+- No sampler hook (lane nodes): every render ran through `seam_shim`; nothing ran through `run_node` or `leaxer run`.
+- diffusers' `FluxIPAdapterAttnProcessor` is matched bit for bit but not used as a class (reasons above).
+- No ComfyUI differential: the XLabs IP-Adapter is not in the ComfyUI reference tree (it lives in a separate custom node); diffusers
+  is the reference.
+- Per-block weights are applied in float32 (both references do); SDXL ease / weak type renders moved by a few /255 (above).
+- The first full run's `diff` section ran out of VRAM after the GGUF section (base, a ControlNet and the adapter still resident); the
+  section now runs before `modes` / `gguf`, and the evidence is the second full run (all earlier hashes reproduced).
+
+**Inbox**: `control.md` had only the K8 note (already in contract section 3). Sent: nodes (the FLUX adapter relies on diffusers'
+`FluxTransformerBlock` adding a third attention output; keep it if the FLUX forward is replaced), integration (the dev environment's
+cargo wrapper runs flock on the shell builtin `command`, which flock cannot execute; CT6 built under the build lock with the cargo binary).
+
+**Open items**: the real hook (nodes), then this gate unchanged on it; CT7 graphs (FLUX union + IP-Adapter).
+
+**Honest gaps**: the attention mask does not localise the reference on FLUX: injection is restricted to the masked tokens (checked),
+but the joint attention of later blocks spreads the effect over the whole image, so both people change in every masked render; no
+remedy implemented (attention-level regional masking would be new design). Region crops (tiles, detailer) and hires passes with the
+FLUX adapter not rendered; `crop` pad / stretch and uncond noise only exercised on SDXL (shared code); a negative / CFG row with the
+FLUX adapter not rendered (FLUX dev ran without CFG); emulated smaller cards not run; schnell not run.
