@@ -1655,9 +1655,1331 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null
+    },
+    {
+      "id": "ImageScale",
+      "version": "1.0",
+      "title": "Scale image",
+      "category": "image",
+      "description": "Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the box and trims the overflow.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "to_size",
+              "by_factor"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "by_factor"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "factor",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.05,
+            "max": 16.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "lanczos",
+              "bicubic",
+              "bilinear",
+              "area",
+              "nearest"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "lanczos"
+        },
+        {
+          "name": "crop",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "center"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.scale:image_scale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageScale",
+        "inputs": {
+          "upscale_method": "method"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": [
+          "method",
+          "width",
+          "height",
+          "crop"
+        ]
+      }
+    },
+    {
+      "id": "ImageBatch",
+      "version": "1.0",
+      "title": "Image batch",
+      "category": "image",
+      "description": "Join images and batches into one batch, in input order. Images of another size are resized to the first.",
+      "inputs": [
+        {
+          "name": "items",
+          "ty": "Image",
+          "variadic": {
+            "min": 1,
+            "max": null
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.batch:image_batch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageBatch",
+        "inputs": {
+          "image1": "items"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": []
+      }
+    },
+    {
+      "id": "BatchToList",
+      "version": "1.0",
+      "title": "Batch to list",
+      "category": "image",
+      "description": "Turn a batch (images, masks or latents) into a list with one item per batch entry, so downstream nodes run once per entry.",
+      "inputs": [
+        {
+          "name": "batch",
+          "ty": "T",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "ty": "List<T>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "T",
+          "kind": {
+            "type": {
+              "one_of": [
+                "Image",
+                "Mask",
+                "Latent<sdxl>",
+                "Latent<flux1>"
+              ]
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.batch:batch_to_list",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ListToBatch",
+      "version": "1.0",
+      "title": "List to batch",
+      "category": "image",
+      "description": "Join a list of images, masks or latents into one batch, in list order (sizes follow the first item).",
+      "inputs": [
+        {
+          "name": "items",
+          "ty": "List<T>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "batch",
+          "ty": "T"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "T",
+          "kind": {
+            "type": {
+              "one_of": [
+                "Image",
+                "Mask",
+                "Latent<sdxl>",
+                "Latent<flux1>"
+              ]
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.batch:list_to_batch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ColorAdjust",
+      "version": "1.0",
+      "title": "Adjust colors",
+      "category": "image",
+      "description": "Basic colour correction. Exposure is in stops, hue in degrees; temperature (warm +) and tint (magenta +) scale red/blue and green; contrast pivots on mid grey; saturation works on Rec. 709 luma. The optional curve is a master tone curve (control points, evaluated as a monotone cubic).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "exposure",
+          "ty": "Float",
+          "constraints": {
+            "min": -5.0,
+            "max": 5.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "brightness",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "contrast",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "saturation",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "gamma",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.1,
+            "max": 5.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "hue",
+          "ty": "Float",
+          "constraints": {
+            "min": -180.0,
+            "max": 180.0,
+            "step": 1.0
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "tint",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "curve",
+          "ty": "String",
+          "description": "Curve control points as JSON; empty = no curve.",
+          "widget": {
+            "curve": {
+              "channels": "rgb"
+            }
+          },
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.color:color_adjust",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ImageComposite",
+      "version": "1.0",
+      "title": "Composite images",
+      "category": "image",
+      "description": "Place a source image on a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). The source may reach past the edges.",
+      "inputs": [
+        {
+          "name": "destination",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "source",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Int",
+          "constraints": {
+            "min": -16384,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "y",
+          "ty": "Int",
+          "constraints": {
+            "min": -16384,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "blend",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "multiply",
+              "screen",
+              "overlay",
+              "soft_light",
+              "add",
+              "difference",
+              "lighten",
+              "darken"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "normal"
+        },
+        {
+          "name": "opacity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.composite:image_composite",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageCompositeMasked",
+        "inputs": {
+          "destination": "destination",
+          "source": "source"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": [
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "id": "ImageCrop",
+      "version": "1.0",
+      "title": "Crop image",
+      "category": "image",
+      "description": "Cut a rectangle out of an image. The rectangle must start inside the image; a width or height that runs past the edge is trimmed to it.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "y",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.crop:image_crop",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageCrop",
+        "inputs": {},
+        "outputs": [
+          "image"
+        ],
+        "widgets": [
+          "width",
+          "height",
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "id": "LoadImage",
+      "version": "1.0",
+      "title": "Load image",
+      "category": "image",
+      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected), otherwise from the image's transparency (transparent = selected), otherwise it is empty.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/*>",
+          "widget": {
+            "image": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "mask_file",
+          "ty": "File<image/png>",
+          "optional": true,
+          "widget": {
+            "mask_painter": {
+              "image_port": "file"
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.load:load_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "LoadImage",
+        "inputs": {
+          "image": "file"
+        },
+        "outputs": [
+          "image",
+          "mask"
+        ],
+        "widgets": [
+          "file",
+          "~upload"
+        ]
+      }
+    },
+    {
+      "id": "ApplyLUT",
+      "version": "1.0",
+      "title": "Apply LUT",
+      "category": "image",
+      "description": "Apply a .cube colour lookup table (3-D with trilinear interpolation, or 1-D) and blend it in by strength.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "lut",
+          "ty": "ModelFile<lut>",
+          "widget": {
+            "model": {
+              "kind": "lut",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.lut:apply_lut_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "SaveImage",
+      "version": "1.0",
+      "title": "Save image",
+      "category": "image",
+      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the run manifest and the graph (iTXt chunks leaxer.manifest and leaxer.graph); webp and jpeg carry no embedded workflow, only the sidecar manifest the app writes.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "leaxer"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "png",
+              "webp",
+              "jpeg"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "png"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "webp and jpeg quality (100 = lossless webp).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "default": 95
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<image/*>>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.save:save_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "images": "images"
+        },
+        "outputs": [],
+        "widgets": [
+          "filename_prefix"
+        ]
+      }
+    },
+    {
+      "id": "PreviewImage",
+      "version": "1.0",
+      "title": "Preview image",
+      "category": "image",
+      "description": "Show images in the viewer without saving them to the output folder (temporary PNG files, no embedded graph).",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<image/png>>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.save:preview_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "PreviewImage",
+        "inputs": {
+          "images": "images"
+        },
+        "outputs": [],
+        "widgets": []
+      }
+    },
+    {
+      "id": "LoadUpscaleModel",
+      "version": "1.0",
+      "title": "Load upscale model",
+      "category": "loaders",
+      "description": "Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). Only plain weights are read; files that need arbitrary code to load are refused.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<upscale>",
+          "widget": {
+            "model": {
+              "kind": "upscale",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "upscale_model",
+          "ty": "Opaque<leaxer.core.upscale_model>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.upscale:load_upscale_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "UpscaleModelLoader",
+        "inputs": {
+          "model_name": "file"
+        },
+        "outputs": [
+          "upscale_model"
+        ],
+        "widgets": [
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "UpscaleWithModel",
+      "version": "1.0",
+      "title": "Upscale with model",
+      "category": "image",
+      "description": "Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile of 0 runs the whole image at once; an out-of-memory error halves the tile and retries.",
+      "inputs": [
+        {
+          "name": "upscale_model",
+          "ty": "Opaque<leaxer.core.upscale_model>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "tile",
+          "ty": "Int",
+          "description": "Tile side in input pixels; 0 = no tiling.",
+          "constraints": {
+            "min": 0,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "overlap",
+          "ty": "Int",
+          "description": "Overlap between tiles, in input pixels.",
+          "constraints": {
+            "min": 0,
+            "max": 512,
+            "step": 8
+          },
+          "default": 32
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.upscale:upscale_with_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageUpscaleWithModel",
+        "inputs": {
+          "upscale_model": "upscale_model"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": []
+      }
+    },
+    {
+      "id": "TiledUpscale",
+      "version": "1.0",
+      "title": "Tiled upscale",
+      "category": "image",
+      "description": "Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered mask. Seam fix modes re-render the tile boundaries afterwards: band (a strip along each seam), half_tile (tiles centred on the seams), half_tile_intersections (plus tiles on the crossings). Tile k uses seed + k.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "upscale_model",
+          "ty": "Opaque<leaxer.core.upscale_model>",
+          "description": "Upscales first (then Lanczos to the exact size); without it the image is scaled with Lanczos.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "upscale_by",
+          "ty": "Float",
+          "constraints": {
+            "min": 1.0,
+            "max": 8.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "tile_width",
+          "ty": "Int",
+          "constraints": {
+            "min": 256,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "tile_height",
+          "ty": "Int",
+          "constraints": {
+            "min": 256,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "tile_padding",
+          "ty": "Int",
+          "description": "Context rendered around every tile.",
+          "constraints": {
+            "min": 0,
+            "max": 512,
+            "step": 8
+          },
+          "default": 32
+        },
+        {
+          "name": "mask_blur",
+          "ty": "Int",
+          "description": "Feather width of the paste (capped at the padding).",
+          "constraints": {
+            "min": 0,
+            "max": 128
+          },
+          "default": 8
+        },
+        {
+          "name": "seam_fix",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "band",
+              "half_tile",
+              "half_tile_intersections"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "seam_fix_denoise",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.35
+        },
+        {
+          "name": "seam_fix_width",
+          "ty": "Int",
+          "description": "Strip width of the band mode.",
+          "constraints": {
+            "min": 8,
+            "max": 512,
+            "step": 8
+          },
+          "default": 64
+        },
+        {
+          "name": "seam_fix_padding",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 512,
+            "step": 8
+          },
+          "default": 32
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 20
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 6.0
+        },
+        {
+          "name": "sampler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "euler",
+              "euler_ancestral",
+              "dpmpp_2m",
+              "dpmpp_2m_sde",
+              "dpmpp_sde",
+              "dpmpp_3m_sde",
+              "ddim",
+              "uni_pc"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dpmpp_2m"
+        },
+        {
+          "name": "scheduler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "karras",
+              "exponential",
+              "sgm_uniform",
+              "simple",
+              "beta"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "karras"
+        },
+        {
+          "name": "denoise",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.35
+        },
+        {
+          "name": "tiled_decode",
+          "ty": "Bool",
+          "description": "Decode each tile with the VAE's own tiling (less memory).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.tiled.nodes:tiled_upscale_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "b5502dd741b7e909836bc16ea5e6774760ebf6b043f861b4609cbb94727f2052",
-  "code_hash": "be33d184fbaeffa676645ceee2a2770eabf7f435e407d11c823168e3044ea177"
+  "manifest_hash": "812f01bb163049d178c676eb5f3596a5c55734cecf195f83af77df1dd8e042b7",
+  "code_hash": "8a6b089f3e5449789f492fe9b4c56fa10b2be8c47c40f07bc06657e2f8c46a13"
 }
