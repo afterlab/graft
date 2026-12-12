@@ -199,6 +199,10 @@ pub struct NodeSpec {
     /// `"io": "I/O"`); the app title-cases whatever has no label here.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub category_labels: BTreeMap<String, String>,
+    /// Extra search words: synonyms and the names other tools use for this node ("KSampler" for Sampler).
+    /// Node search and the palette match them like a title; `comfy.class_type` is searched too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keywords: Vec<String>,
 }
 
 impl NodeSpec {

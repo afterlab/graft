@@ -67,7 +67,9 @@ impl Catalog {
             spec: spec.clone(),
         };
         let mut newest: BTreeMap<(PluginName, String), Entry> = BTreeMap::new();
-        let all = self.registry.latest_nodes().map(|(p, s)| (p.clone(), s.clone())).chain(self.extra.iter().cloned());
+        // A plugin's subgraph nodes (FaceDetailer) sit in the tree beside the nodes of its manifest.
+        let subgraphs = self.registry.subgraph_specs(&NoModels);
+        let all = self.registry.latest_nodes().map(|(p, s)| (p.clone(), s.clone())).chain(subgraphs).chain(self.extra.iter().cloned());
         for (plugin, spec) in all {
             if spec.deprecated.is_some() {
                 continue;
@@ -94,6 +96,15 @@ impl Catalog {
             .into_iter()
             .filter(|s| s.version.major == version.major && s.version.minor >= version.minor)
             .max_by_key(|s| s.version.minor)
+    }
+}
+
+/// Subgraph node specs are typed from their document's interface; none of their ports reads a model file.
+struct NoModels;
+
+impl ModelTypes for NoModels {
+    fn arch_of(&self, _: &ModelRef) -> Option<ArchId> {
+        None
     }
 }
 

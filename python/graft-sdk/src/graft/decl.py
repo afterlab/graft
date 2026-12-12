@@ -242,10 +242,12 @@ def node(
     comfy: dict[str, Any] | None = None,
     view: dict[str, Any] | None = None,
     category_labels: dict[str, str] | None = None,
+    keywords: list[str] | None = None,
 ) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
     """Declare a Python node. The entry is `<module>:<function name>`. `view` comes from `views`
     (`views.compare(...)`); `category_labels` gives display labels for this node's category path or its
-    segments (the plugin-wide table in `[tool.graft].category_labels` is merged in by the manifest builder)."""
+    segments (the plugin-wide table in `[tool.graft].category_labels` is merged in by the manifest builder);
+    `keywords` are extra search words (synonyms and the names other tools use, e.g. "KSampler")."""
 
     def wrap(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
         spec = {
@@ -269,6 +271,8 @@ def node(
         }
         if view:
             spec["view"] = view
+        if keywords:
+            spec["keywords"] = sorted({k.strip() for k in keywords if k.strip()}, key=lambda k: (k.lower(), k))
         if category_labels:
             spec["category_labels"] = dict(sorted(category_labels.items()))
         _REGISTRY.append({"spec": spec, "fn": fn})
