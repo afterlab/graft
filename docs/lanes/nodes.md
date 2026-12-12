@@ -519,3 +519,69 @@ sampling nodes are in place (`resources.models: [model]`, `chain: true` on Sampl
 `compile_demo --plugins` was not run (lane/core is not merged into lane/nodes in N3). Notes appended under those entries.
 
 **Open items**: the findings above for H2; compile_demo against the generated manifest once lane/core is merged.
+
+## N3 — gap pass (2026-12-12)
+
+**Built**
+
+- `uni_pc` is now UniPC-bh1 (B(h) = -h) by default, bh2 kept as `variant="bh2"` in the library; a final sigma of 0 is
+  solved as 1e-3 with the result divided by its alpha, and the schedule is built one step longer with the second-to-last
+  sigma dropped (`DISCARD_PENULTIMATE` in `samplers.py`, `make_sigmas(discard_penultimate=...)`, used by `run.py`).
+  This is the algorithm ComfyUI runs as `uni_pc`, so the KSampler alias (sampler_name passed through) now keeps its
+  meaning; names outside the eight stay invalid choices (2f0ed84).
+- SetFlowShift declares `models: [model]` (K4: every port that carries a model); the earlier N3 note claimed this
+  while the manifest had only `device: cpu` (8de2b57).
+- lane/workers merged again (7c1ede7, W5); leaxer.core manifest rebuilt with the zero-keeping SDK: min 0 is back on
+  cfg, denoise, cfg_rescale, start_step and end_step (8de2b57). leaxer.detect rebuilt: unchanged (declares no nodes yet).
+- node-catalog 4.4: uni_pc text, the agreement with ComfyUI's sampler code, and the pairs that render badly by
+  construction (792dd9f).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N3/gap-pass/` and `gap-pass2/`; scratch scripts copied to `gap-pass/scripts/`,
+not committed; ComfyUI's read-only sources imported in-process with stubs for unrelated modules; every image looked at):
+
+- `diff_analytic.log` (CPU): Leaxer's samplers vs ComfyUI's functions on an analytic Gaussian denoiser with the same
+  sigmas and noise source. eps and v-ztsnr, 28 steps: euler, euler_ancestral, ddim 0; dpmpp_2m, dpmpp_2m_sde,
+  dpmpp_3m_sde <= 8e-16; dpmpp_sde ~5e-8; uni_pc (now bh1 + discard) <= 3e-5 (ComfyUI computes it in float32). Schedules
+  vs `KSampler.calculate_sigmas`, incl. the uni_pc drop: identical lengths, <= 1e-6 relative on eps and v-ztsnr. Flow:
+  euler/ddim/euler_ancestral equal; the multistep and SDE samplers differ (1e-4 .. 4e-1) because Leaxer's general
+  alpha/sigma form is exact for flow and ComfyUI's is the sigma-space form, and schnell schedules differ (Leaxer no
+  shift as BFL, ComfyUI shift 1.0 on a 10000-entry table) — documented, by design.
+- `diff_replay.log` (GPU, both SDXL checkpoints and schnell): Leaxer's Sampler node runs live and records every
+  denoiser call; ComfyUI's sampler then runs on the same sigmas and noise with the recorded x0. SDXL: every call's input
+  matches Leaxer's within 3.2e-7 relative (uni_pc 5.5e-6) for dpmpp_3m_sde/normal, karras, exponential, dpmpp_2m/karras
+  and uni_pc x 6 schedulers; final latents identical (uni_pc within 1.9e-5). Leaxer latent hashes equal the N3 grid's
+  for the unchanged cells (5f56aa48…, 1c8660fb…, e188bd43…, 6d3ec6ef…, d8e0e7ae…, 83b6aff2…). Perturb: a 1e-6 change of
+  the initial latent moves Leaxer's own final latent by 2.7e-2 .. 7.6e-1 RMS: that, not the formulas, is why two live
+  runs (`diff_models.log`) differ by 3e-2 .. 7e-1. schnell: inputs differ 0.6-10 % (flow formulas, by design), euler/simple
+  identical (08b12602…, the N2 hash).
+- `diff_models.log`, `diff-eps.png`, `diff-vpred-ztsnr.png`, `diff-flux-schnell.png`, per-cell `*-leaxer.png` /
+  `*-reference.png`: the same node run twice on the real models, once with ComfyUI's sampler function swapped in (same
+  denoiser, sigmas, initial / Brownian noise). The broken cells look the same with ComfyUI's code: dpmpp_3m_sde/normal
+  (confetti noise) on eps, v-ztsnr and schnell, dpmpp_2m_sde/normal noisy on schnell (also with ComfyUI's own schnell
+  sigmas), dpmpp_3m_sde/karras green blob and /exponential magenta on v-ztsnr.
+- `grid-uni_pc.png`: uni_pc (bh1 + discard) x 6 schedulers on eps, v-ztsnr and schnell, all coherent; on v-ztsnr karras
+  and exponential no longer collapse (exponential keeps a blue tint in the hair ends and a washed background, the same
+  in ComfyUI's code, see `diff-vpred-ztsnr.png`).
+- `gap-pass2/compile_demo_plugins.log`: compile_demo built from an export of lane/core fb297c2 with CARGO_TARGET_DIR in
+  the scratch dir and run with `--plugins` on an export of this branch's python/plugins at 8de2b57. Sampler,
+  SamplerAdvanced and SetFlowShift come from the registry, the rest of leaxer.core / leaxer.detect from the lane/core
+  fixtures; every demo graph compiles, the only errors are the demo's deliberate negative cases; SetFlowShift resolves
+  to Cpu with its model handles, the samplers to Gpu, chain.
+
+**Findings (explanation of the broken cells)**: dpmpp_3m_sde, dpmpp_2m_sde and the normal scheduler match ComfyUI's code
+formula for formula (analytic check, replay inputs within 3e-7); the cells render the same with ComfyUI's code and the
+same denoiser. Cause: `normal` ends with sigma_min then 0, a log-SNR step many times the previous ones, which the 2nd /
+3rd-order SDE extrapolation amplifies; on v-ztsnr, karras and exponential spend many steps at sigma in the thousands.
+They stay selectable (imported graphs keep working); node-catalog 4.4 lists them. The earlier v-ztsnr uni_pc collapse
+came from the bh2 variant without the sigma drop; with ComfyUI's algorithm the cells are coherent.
+
+**Deviations**: none new. The flow-model differences from ComfyUI's code are deliberate (exact flow formulas, BFL
+schnell schedule) and now stated in the contract.
+
+**Inbox**: K4 gap pass DONE (compile_demo --plugins run, the earlier "lane/core not merged" reason withdrawn as
+invalid); W5 DONE (manifests rebuilt); the SetFlowShift note corrected by adding the model port. Request for the
+`_drop_empty` zero bug appended to the workers inbox for the record (already fixed there by 6ac93e9). K3 and W4 entries
+remain for N4 / N6.
+
+**Open items**: none for N3.
+
