@@ -49,6 +49,10 @@ pub struct Launch {
     pub start_screen: bool,
     /// Open in app mode (the form over the open graph's interface).
     pub app_mode: bool,
+    /// Open the Models dialog at launch.
+    pub models_dialog: bool,
+    /// Open the loader picker for this model kind at launch (a dev preset for the screenshots).
+    pub model_picker: Option<String>,
 }
 
 /// Open the main window on `engine` and run the event loop. Blocks until the app quits.
@@ -61,7 +65,7 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas, start_screen, app_mode } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas, start_screen, app_mode, models_dialog, model_picker } = launch;
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -93,6 +97,12 @@ pub fn run_with(launch: Launch) {
                 }
                 if app_mode {
                     shell.show_app_mode(cx);
+                }
+                if models_dialog {
+                    shell.show_models(true, window, cx);
+                }
+                if let Some(kind) = model_picker {
+                    shell.show_model_picker(&kind, None, gpui_kit::point(gpui_kit::px(420.0), gpui_kit::px(160.0)), window, cx);
                 }
                 shell
             })

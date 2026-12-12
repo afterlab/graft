@@ -4,6 +4,7 @@
 //! `cargo run -p leaxer-ui --example panels_app -- [options]`
 //!
 //! - `--no-engine`: no engine; `--feed log|approval` sends synthetic events instead.
+//! - `--models`: open the Models dialog. `--picker KIND`: open the loader picker for one model kind.
 //! - `--start`: open the start screen at launch. `--app-mode`: open in app mode.
 //! - `--template N`: open the Nth template (0 = first) as the engine's active document before the
 //!   window opens (model slots are filled from the engine's model registry), `--graph FILE` opens a file.
@@ -191,6 +192,8 @@ fn main() {
         window_size,
         start_screen: flag("--start"),
         app_mode: flag("--app-mode"),
+        models_dialog: flag("--models"),
+        model_picker: value("--picker"),
         ..Default::default()
     });
 }

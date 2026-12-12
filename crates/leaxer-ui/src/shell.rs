@@ -18,6 +18,7 @@ use crate::chrome::{self, icon_button};
 use crate::icons::{Icon, icon};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore, SavedLayouts};
 use crate::panels::{PanelKind, PanelSet};
+use crate::models::{ModelsEvent, ModelsPanel, models_dialog, picker_popover};
 use crate::start::{RecentStore, StartEvent, StartScreen};
 use crate::theme::{self, StyledExt};
 use crate::widgets::text_button;
@@ -26,7 +27,6 @@ use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sheet {
-    Left,
     Right,
 }
 
@@ -48,6 +48,11 @@ pub struct Shell {
     start: Entity<StartScreen>,
     start_open: bool,
     doc_title: String,
+    /// The floating Models dialog.
+    models_open: bool,
+    /// The loader picker popover: its panel and the window position it opens at.
+    picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
+    _picker_subscription: Option<Subscription>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -76,6 +81,11 @@ impl Shell {
                 StartEvent::Dismissed => this.set_start(false, cx),
             }),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
+            cx.subscribe_in(panels.models(), window, |this, _, event: &ModelsEvent, window, cx| {
+                if matches!(event, ModelsEvent::Closed) {
+                    this.show_models(false, window, cx);
+                }
+            }),
             cx.subscribe(&area, |this, _, _: &DockEvent, cx| this.schedule_save(cx)),
             cx.subscribe(&area, |this, _, _: &DockToggleEvent, cx| this.schedule_save(cx)),
             cx.observe(&area, |_, _, cx| cx.notify()),
@@ -98,6 +108,9 @@ impl Shell {
             start,
             start_open: false,
             doc_title: "Untitled graph".to_owned(),
+            models_open: false,
+            picker: None,
+            _picker_subscription: None,
             _subscriptions: subscriptions,
         };
         shell.install(shell.breakpoint, window, cx);
@@ -167,7 +180,6 @@ impl Shell {
 
     fn toggle(&mut self, placement: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
         let sheet = match (self.breakpoint, placement) {
-            (Breakpoint::Narrow, DockPlacement::Left) => Some(Sheet::Left),
             (Breakpoint::Narrow, DockPlacement::Right) => Some(Sheet::Right),
             _ => None,
         };
@@ -182,7 +194,6 @@ impl Shell {
     fn show_panel(&mut self, kind: PanelKind, window: &mut Window, cx: &mut Context<Self>) {
         let narrow = self.breakpoint == Breakpoint::Narrow;
         match (narrow, kind.home()) {
-            (true, Some(DockPlacement::Left)) => self.sheet = Some(Sheet::Left),
             (true, Some(DockPlacement::Right)) => {
                 self.sheet = Some(Sheet::Right);
                 self.sheet_tab = kind;
@@ -197,6 +208,45 @@ impl Shell {
                 });
             }
         }
+        cx.notify();
+    }
+
+    /// Open (or close) the Models dialog, a floating window you can drag a model out of.
+    pub fn show_models(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.models_open = open;
+        if open {
+            self.panels.models().update(cx, |panel, cx| panel.request_focus(cx));
+        } else {
+            // The dialog's focus handle goes away with it: put focus back so shortcuts keep working.
+            window.focus(&self.focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// Open the model picker for one loader kind at a window position. The canvas calls this from a
+    /// loader node's model field; the choice comes back as a `ModelsEvent::Picked` note on the log.
+    pub fn show_model_picker(&mut self, kind: &str, current: Option<String>, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let bridge = self.bridge.clone();
+        let kind = kind.to_owned();
+        let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, current, cx));
+        self._picker_subscription = Some(cx.subscribe_in(&panel, window, |this, _, event: &ModelsEvent, window, cx| match event {
+            ModelsEvent::Picked(entry) => {
+                let text = format!("model picked: {} ({})", entry.name, entry.detected.kind);
+                tracing::info!("{text}");
+                this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Info, "models", text, cx));
+            }
+            ModelsEvent::Closed => this.close_picker(window, cx),
+            ModelsEvent::AddLoader(_) => {}
+        }));
+        let focus = panel.read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+        self.picker = Some((panel, at));
+        cx.notify();
+    }
+
+    fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker = None;
+        window.focus(&self.focus, cx);
         cx.notify();
     }
 
@@ -313,15 +363,25 @@ impl Render for Shell {
                 this.panels.drop_files(paths.paths(), cx);
             }))
             .on_action(cx.listener(|this, _: &actions::Quit, _, cx| this.quit(cx)))
-            .on_action(cx.listener(|this, _: &actions::ToggleLeftDock, w, cx| this.toggle(DockPlacement::Left, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleRightDock, w, cx| this.toggle(DockPlacement::Right, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| this.toggle(DockPlacement::Bottom, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
+                // The loader picker first, else the Models dialog.
+                if this.picker.is_some() {
+                    this.close_picker(window, cx);
+                } else {
+                    this.show_models(false, window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| this.show_panel(PanelKind::Graph, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| this.show_panel(PanelKind::Outputs, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowInspector, w, cx| this.show_panel(PanelKind::Inspector, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowQueue, w, cx| this.show_panel(PanelKind::Queue, w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ShowModels, w, cx| this.show_panel(PanelKind::Models, w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ShowModels, w, cx| {
+                let open = !this.models_open;
+                this.show_models(open, w, cx);
+            }))
             .on_action(cx.listener(|this, _: &actions::ShowLog, w, cx| this.show_panel(PanelKind::Log, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleAppMode, _, cx| {
                 let on = !this.app_mode;
@@ -334,6 +394,18 @@ impl Render for Shell {
             .child(self.render_title_bar(narrow, cx))
             .child(content)
             .child(self.render_status_bar(window, cx))
+            .children(self.models_open.then(|| {
+                let weak = cx.entity().downgrade();
+                models_dialog(self.panels.models(), move |w, cx| {
+                    weak.update(cx, |this, cx| this.show_models(false, w, cx)).ok();
+                })
+            }))
+            .children(self.picker.as_ref().map(|(panel, at)| {
+                let weak = cx.entity().downgrade();
+                picker_popover(panel, *at, move |window, cx| {
+                    weak.update(cx, |this, cx| this.close_picker(window, cx)).ok();
+                })
+            }))
             .child(self.approvals.clone())
     }
 }
@@ -368,8 +440,7 @@ impl Shell {
                 this.set_app_mode(on, cx);
             })))
             .child(icon_button("run", Icon::Play, false, has_engine))
-            .child(self.dock_button("toggle-left", Icon::DockLeft, DockPlacement::Left, Sheet::Left, cx))
-            .child(self.dock_button("toggle-bottom", Icon::DockBottom, DockPlacement::Bottom, Sheet::Left, cx))
+            .child(self.dock_button("toggle-bottom", Icon::DockBottom, DockPlacement::Bottom, Sheet::Right, cx))
             .child(self.dock_button("toggle-right", Icon::DockRight, DockPlacement::Right, Sheet::Right, cx))
     }
 
@@ -393,6 +464,16 @@ impl Shell {
             .child(chrome::status_text(engine))
             .child(chrome::status_text(format!("{} events", bridge.events_seen())))
             .child(div().flex_1())
+            .child(
+                div()
+                    .id("models-badge")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        let open = !this.models_open;
+                        this.show_models(open, w, cx);
+                    }))
+                    .child(chrome::status_text("Models")),
+            )
             .child(self.approvals_badge(cx))
             .child(chrome::status_text(format!("{layout} layout, {width} px")))
     }
@@ -422,14 +503,6 @@ impl Shell {
             }));
         let sheet = chrome::sheet(side == Sheet::Right);
         let sheet = match side {
-            Sheet::Left => sheet
-                .child(
-                    chrome::bar(true)
-                        .h(chrome::title_bar_height())
-                        .child(icon(PanelKind::Models.icon(), tk::Size::Icon, tk::ColorRole::Muted))
-                        .child(div().type_role(tk::TypeRole::Title).child(PanelKind::Models.title())),
-                )
-                .child(div().flex_1().min_h_0().child(self.panels.view(PanelKind::Models))),
             Sheet::Right => {
                 let tab = |kind: PanelKind, cx: &mut Context<Self>| {
                     icon_button(kind.name(), kind.icon(), self.sheet_tab == kind, true)
@@ -441,7 +514,6 @@ impl Shell {
                 let strip = chrome::bar(true)
                     .h(chrome::title_bar_height())
                     .child(tab(PanelKind::Inspector, cx))
-                    .child(tab(PanelKind::Outputs, cx))
                     .child(div().type_role(tk::TypeRole::Title).child(self.sheet_tab.title()));
                 sheet.child(strip).child(div().flex_1().min_h_0().child(self.panels.view(self.sheet_tab)))
             }

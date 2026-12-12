@@ -18,6 +18,11 @@ use crate::widgets::{chip, human_bytes, icon_text_button, message, progress_bar,
 impl ModelsPanel {
     fn render_header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let search = self.search_state(window, cx);
+        if self.is_picker() {
+            return div().flex_none().p(theme::px_space(tk::Space::S)).border_b_1().border_color(theme::color(tk::ColorRole::Border)).child(
+                Input::new(&search).small().prefix(icon(Icon::Search, tk::Size::IconSmall, tk::ColorRole::Faint)),
+            );
+        }
         let mut kinds = div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xxs)).child(
             text_button("kind-all", format!("All {}", self.rows.len()), self.kind.is_none(), true)
                 .on_click(cx.listener(|this, _, _, cx| this.set_kind(None, cx))),
@@ -79,7 +84,10 @@ impl ModelsPanel {
 
     fn render_row(&self, ix: usize, cx: &mut Context<Self>) -> Stateful<Div> {
         let row: &Row = &self.rows[self.visible[ix]];
-        let selected = self.selected.as_ref() == Some(&row.entry.path);
+        let selected = match &self.mode {
+            super::panel::Mode::Picker { current, .. } => current.as_deref() == Some(row.entry.name.as_str()),
+            super::panel::Mode::Browser => self.selected.as_ref() == Some(&row.entry.path),
+        };
         let dim = row.unsupported();
         let ink = if dim { tk::ColorRole::Faint } else { tk::ColorRole::Foreground };
         let why: SharedString = row.why().into();
@@ -129,10 +137,16 @@ impl ModelsPanel {
             .bg(if selected { theme::hsla(tk::selection_wash()) } else { gpui_kit::transparent_black() })
             .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
-            .on_click(cx.listener(move |this, _, _, cx| this.select(path.clone(), cx)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.is_picker() {
+                    this.pick(&path, cx);
+                } else {
+                    this.select(path.clone(), cx);
+                }
+            }))
             .child(top)
             .child(bottom);
-        if let Some(request) = LoaderRequest::for_entry(&row.entry).map(Arc::new) {
+        if let Some(request) = LoaderRequest::for_entry(&row.entry).map(Arc::new).filter(|_| !self.is_picker()) {
             let label = row.leaf.clone();
             base = base.on_drag(ModelDrag(request), move |_, _, _, cx| cx.new(|_| DragGhost { label: label.clone() }));
         }
@@ -142,6 +156,10 @@ impl ModelsPanel {
 
 impl Render for ModelsPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.focus_pending) && !self.is_picker() {
+            let focus = self.focus.clone();
+            cx.defer_in(window, move |_, window, cx| window.focus(&focus, cx));
+        }
         let header = self.render_header(window, cx);
         let hashing = self.render_hashing();
         let body: AnyElement = if self.registry.is_none() {
@@ -159,7 +177,7 @@ impl Render for ModelsPanel {
             .min_h_0()
             .into_any_element()
         };
-        let details = self.selected_row().cloned().map(|row| self.render_details(&row, cx));
+        let details = self.selected_row().cloned().filter(|_| !self.is_picker()).map(|row| self.render_details(&row, cx));
         let notice = self.notice.clone().map(|text| {
             div()
                 .flex_none()
@@ -173,6 +191,15 @@ impl Render for ModelsPanel {
             .id("models-panel")
             .key_context(ctx::MODELS)
             .track_focus(&self.focus)
+            .capture_action(cx.listener(|_, _: &gpui_kit::component::input::Escape, _, cx| {
+                cx.emit(super::panel::ModelsEvent::Closed);
+                cx.stop_propagation();
+            }))
+            .capture_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {                if event.keystroke.key == "escape" {
+                    cx.emit(super::panel::ModelsEvent::Closed);
+                    cx.stop_propagation();
+                }
+            }))
             .size_full()
             .flex()
             .flex_col()

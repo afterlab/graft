@@ -76,11 +76,12 @@ impl PanelKind {
 
     /// The dock that holds this panel in the docked arrangements (the graph is the centre).
     pub fn home(self) -> Option<gpui_kit::component::dock::DockPlacement> {
-        use gpui_kit::component::dock::DockPlacement::{Bottom, Left, Right};
+        use gpui_kit::component::dock::DockPlacement::{Bottom, Right};
         match self {
             PanelKind::Graph => None,
-            PanelKind::Models => Some(Left),
-            PanelKind::Inspector | PanelKind::Outputs => Some(Right),
+            PanelKind::Models => None,
+            PanelKind::Inspector => Some(Right),
+            PanelKind::Outputs => Some(Bottom),
             PanelKind::Queue | PanelKind::Log => Some(Bottom),
         }
     }
@@ -287,6 +288,7 @@ impl PanelSet {
         let note_bridge = bridge.clone();
         cx.subscribe(&models, move |_, event: &ModelsEvent, cx| match event {
             ModelsEvent::AddLoader(request) => Self::loader_requested(&note_bridge, request, "the Add loader button", cx),
+            ModelsEvent::Picked(_) | ModelsEvent::Closed => {}
         })
         .detach();
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
@@ -318,6 +320,10 @@ impl PanelSet {
             PanelKind::Log => self.log.entity_id(),
             _ => self.placeholder(kind).entity_id(),
         }
+    }
+
+    pub fn models(&self) -> &Entity<ModelsPanel> {
+        &self.models
     }
 
     pub fn view(&self, kind: PanelKind) -> AnyView {

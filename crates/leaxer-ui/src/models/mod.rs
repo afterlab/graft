@@ -13,5 +13,8 @@ mod render;
 mod view;
 
 pub use loader::{LoaderRequest, ModelDrag, loader_for};
-pub use panel::{ModelsEvent, ModelsPanel};
+mod dialog;
+
+pub use dialog::{models_dialog, picker_popover};
+pub use panel::{Mode, ModelsEvent, ModelsPanel};
 pub use view::{Badge, Row, arch_label};

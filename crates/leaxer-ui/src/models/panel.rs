@@ -19,10 +19,25 @@ use crate::rt;
 pub enum ModelsEvent {
     /// "Add loader" (or a row dropped on the canvas): add this loader node to the open graph.
     AddLoader(Arc<LoaderRequest>),
+    /// Picker mode: the user chose this file for the loader input.
+    Picked(leaxer_registry::ModelEntry),
+    /// The dialog or popover asks to be closed (Escape, the close button, a pick).
+    Closed,
+}
+
+/// How the panel is used: the full browser (dock or dialog) or the compact picker popover that
+/// loader nodes open for one model kind.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mode {
+    Browser,
+    Picker { kind: String, current: Option<String> },
 }
 
 pub struct ModelsPanel {
     pub(super) focus: FocusHandle,
+    pub(super) mode: Mode,
+    /// Take keyboard focus on the next render (the dialog opened; its element is not built yet).
+    pub(super) focus_pending: bool,
     pub(super) bridge: Entity<EngineBridge>,
     pub(super) registry: Option<Arc<ModelRegistry>>,
     pub(super) rows: Vec<Row>,
@@ -56,6 +71,8 @@ impl ModelsPanel {
         })];
         let mut panel = Self {
             focus: cx.focus_handle(),
+            mode: Mode::Browser,
+            focus_pending: false,
             bridge,
             registry,
             rows: Vec::new(),
@@ -76,12 +93,42 @@ impl ModelsPanel {
         panel
     }
 
+    /// The compact picker for one model kind; `current` is the name now set on the loader input.
+    pub fn picker(bridge: Entity<EngineBridge>, kind: impl Into<String>, current: Option<String>, cx: &mut Context<Self>) -> Self {
+        let mut panel = Self::new(bridge, cx);
+        let kind = kind.into();
+        panel.kind = Some(kind.clone());
+        panel.mode = Mode::Picker { kind, current };
+        panel.refilter();
+        panel
+    }
+
+    /// Ask for keyboard focus once the panel has been drawn (so Escape reaches it).
+    pub fn request_focus(&mut self, cx: &mut Context<Self>) {
+        self.focus_pending = true;
+        cx.notify();
+    }
+
+    pub(super) fn is_picker(&self) -> bool {
+        matches!(self.mode, Mode::Picker { .. })
+    }
+
+    pub(super) fn pick(&mut self, path: &std::path::Path, cx: &mut Context<Self>) {
+        if let Some(row) = self.rows.iter().find(|r| r.entry.path == path) {
+            cx.emit(ModelsEvent::Picked(row.entry.clone()));
+            cx.emit(ModelsEvent::Closed);
+        }
+    }
+
     /// The search field, made on first render (it needs a window).
     pub(super) fn search_state(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
         if let Some(state) = &self.search {
             return state.clone();
         }
         let state = cx.new(|cx| InputState::new(window, cx).placeholder("Search models"));
+        if self.is_picker() {
+            state.update(cx, |s, cx| s.focus(window, cx));
+        }
         self.subscriptions.push(cx.subscribe_in(&state, window, |this, state, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
                 this.query = state.read(cx).value().to_string().to_lowercase();
