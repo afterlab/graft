@@ -51,7 +51,7 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
 `set_node_layout`, `set_node_color` (label token or `#RRGGBB`, `null` clears), `set_node_locked`,
 `dissolve_nodes` (remove and feed each consumer from the producer of the node's first linked input that
 fits it, the bypass rule; one undo step, the new links are in `links_added`), `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
-`update_frame`, `remove_frames`, `collapse_to_subgraph` ("group"), `expand_subgraph_call` ("ungroup"),
+`update_frame`, `remove_frames`, `collapse_to_subgraph` ("Convert to Subgraph"), `expand_subgraph_call` ("Unpack Subgraph"),
 `set_subgraph_interface`, `remove_subgraph`, `expose_input`, `unexpose_input`, `expose_output`,
 `unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
 fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from

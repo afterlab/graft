@@ -41,7 +41,7 @@ hashes, download sources) with automatic model download. ComfyUI workflow import
 - No server, no HTTP, no web frontend, no listening ports. One native binary; the UI calls the core
   crate directly.
 - The core library owns the graph document, typed edit operations (add node, connect, set input, move,
-  delete, group, …), undo/redo, validation and selection. The UI and the MCP server edit graphs only
+  delete, convert to subgraph, …), undo/redo, validation and selection. The UI and the MCP server edit graphs only
   through these operations; the UI layer only draws and turns input into edit operations.
 - Python workers are child processes owned and supervised by the app: framed msgpack over stdio (or a
   local pipe), no ports; spawned on demand, idle shutdown to free VRAM, crash → restart with the job
@@ -219,7 +219,7 @@ kept resident between runs).
   hover/selection states, node drop shadows, marquee selection, multi-select drag, wire dragging that
   snaps only to type-compatible ports, Esc cancels gestures, one explicit gesture state machine (drag
   widget vs drag node vs pan vs marquee), undo/redo, copy/paste, delete, an add-node search palette,
-  reroute points, frames/groups, viewport culling for 1000+ nodes, live preview thumbnails and media in
+  reroute points, frames and subgraphs, viewport culling for 1000+ nodes, live preview thumbnails and media in
   nodes, per-node progress and error states, and no layout shift when a node is hovered at compact zoom.
 - Node header: title on the left, category (display label) right-aligned and muted. Port labels show
   display labels (VAE, CLIP, CFG, LoRA, IP-Adapter).

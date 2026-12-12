@@ -44,13 +44,13 @@ pub(super) fn collapse(
     w.scope_ok(scope)?;
     let set: BTreeSet<NodeId> = ids.iter().cloned().collect();
     if set.is_empty() {
-        return Err(w.bad("select at least one node to group"));
+        return Err(w.bad("select at least one node to convert to a subgraph"));
     }
     for id in &set {
         w.node(scope, id)?;
     }
     if let Some(n) = interface_uses(w, scope, &set) {
-        return Err(w.bad(format!("{n} is exposed by the graph interface; unexpose it before grouping")));
+        return Err(w.bad(format!("{n} is exposed by the graph interface; unexpose it before converting it to a subgraph")));
     }
 
     // Boundary: one subgraph input per distinct outside source, one output per used inner port.
@@ -59,7 +59,7 @@ pub(super) fn collapse(
     {
         let typer = w.typer();
         let unresolved =
-            |r: &OutPortRef| w.bad(format!("the type of {r} is not resolved yet, so the group cannot be typed; connect its inputs first"));
+            |r: &OutPortRef| w.bad(format!("the type of {r} is not resolved yet, so the subgraph cannot be typed; connect its inputs first"));
         for id in &set {
             for (port, input) in w.doc.node(scope, id).into_iter().flat_map(|n| n.inputs.iter()) {
                 let Input::Link { from } = input else { continue };
@@ -227,7 +227,7 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
     let NodeTypeRef::Subgraph(sg_id) = &call.ty else { return Err(w.bad(format!("{id} is not a subgraph call"))) };
     let sg = w.doc.subgraphs.get(sg_id).cloned().ok_or_else(|| EditError::UnknownScope { scope: Scope::Subgraph(sg_id.clone()) })?;
     if let Some(n) = interface_uses(w, scope, &BTreeSet::from([id.clone()])) {
-        return Err(w.bad(format!("{n} is exposed by the graph interface; unexpose it before ungrouping")));
+        return Err(w.bad(format!("{n} is exposed by the graph interface; unexpose it before unpacking the subgraph")));
     }
     let undo = w.snapshot(std::slice::from_ref(scope), false);
     let consumers = w.doc.consumers(scope, id);
