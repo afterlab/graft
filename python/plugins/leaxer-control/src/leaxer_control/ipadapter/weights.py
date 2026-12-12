@@ -10,6 +10,8 @@ IP-Adapter and InstantStyle descriptions:
   along the transformer index `t` of `n`: ease_in `0.05 + 0.95 (1 - t/n)`, ease_out `0.05 + 0.95 t/n`,
   ease_in_out `0.05 + 0.95 (1 - |t - n/2| / (n/2))`, reverse_in_out `0.05 + 0.95 |t - n/2| / (n/2)`;
 - `weak_input` / `weak_middle` / `weak_output`: x0.2 in the down / mid / up blocks; `strong_middle`: x0.2 outside the mid block;
+- FLUX.1 (`flux_blocks`): every double block of the transformer is one block (`transformer_blocks.<i>`, kind `double`,
+  index i of 19); only `FLUX_WEIGHT_TYPES` (linear and the eased types) apply there;
 - InstantStyle (SDXL): the style transformer is `up_blocks.0.attentions.1`, the layout (composition) transformer is
   `down_blocks.2.attentions.1`. `style_transfer` = the style transformer only; `composition` = the layout transformer
   only; `strong_style_transfer` = every transformer except the layout one; `style_and_composition` = the style
@@ -24,6 +26,7 @@ from dataclasses import dataclass
 WEIGHT_TYPES = ("linear", "ease_in", "ease_out", "ease_in_out", "reverse_in_out", "weak_input", "weak_output", "weak_middle",
                 "strong_middle", "style_transfer", "composition", "strong_style_transfer", "style_and_composition")
 STYLE, LAYOUT = "up_blocks.0.attentions.1", "down_blocks.2.attentions.1"
+FLUX_WEIGHT_TYPES = ("linear", "ease_in", "ease_out", "ease_in_out", "reverse_in_out")
 _NAME = re.compile(r"^(down_blocks|mid_block|up_blocks)(?:\.(\d+))?\.attentions\.(\d+)\.")
 _KIND = {"down_blocks": "input", "mid_block": "middle", "up_blocks": "output"}
 _ORDER = {"down_blocks": 0, "mid_block": 1, "up_blocks": 2}
@@ -52,6 +55,11 @@ def blocks_of(processor_names: list[str]) -> list[Block]:
     order = sorted({(key, prefix) for prefix, _, key in parsed})
     index = {prefix: i for i, (_, prefix) in enumerate(order)}
     return [Block(prefix, _KIND[group], index[prefix], len(order)) for prefix, group, _ in parsed]
+
+
+def flux_blocks(count: int) -> list[Block]:
+    """The blocks of a FLUX.1 transformer's `count` double blocks, in forward order."""
+    return [Block(f"transformer_blocks.{i}", "double", i, count) for i in range(count)]
 
 
 def factor(weight_type: str, weight: float, weight_composition: float, block: Block) -> float:
