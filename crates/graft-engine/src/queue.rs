@@ -67,6 +67,14 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
                 continue;
             }
         };
+        // Every node the job will run is listed from the start, so job snapshots (and progress totals
+        // built from them) cover the whole job rather than only the nodes reached so far.
+        {
+            let mut snap = crate::lock(&state.snap);
+            for n in &plan.nodes {
+                snap.nodes.entry(n.path.0.clone()).or_insert(NodeRunState::Queued);
+            }
+        }
         // Committed now, so the next job compiled (possibly before this one starts) sees them.
         if let Some(seeds) = crate::lock(&inner.seeds).clone() {
             seeds.commit(&plan.graph_id, &plan.seeds);
@@ -248,6 +256,13 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
         _ => JobStatus::Succeeded,
     };
     *crate::lock(&state.manifest) = Some(crate::lock(&job.manifest).clone());
+    if status == JobStatus::Succeeded {
+        // A node still waiting when the run succeeded was not needed: what it feeds came from the cache.
+        let waiting: Vec<String> = crate::lock(&state.snap).nodes.iter().filter(|(_, s)| matches!(s, NodeRunState::Queued)).map(|(p, _)| p.clone()).collect();
+        for path in waiting {
+            job.set_node(&path, NodeRunState::Cached);
+        }
+    }
     {
         let mut s = crate::lock(&state.snap);
         s.outputs = records.clone();
