@@ -30,10 +30,9 @@ fn constant(job: &JobCtx, c: &ConstValue, ty: Option<Type>, path: &str) -> Resul
             inline(Type::ModelFile(m.kind.clone()), body)
         }
         ConstValue::File(f) => {
-            let p = Path::new(&f.path);
             let abs = match &job.input_dir {
-                Some(dir) if p.is_relative() => dir.join(p),
-                _ => p.to_path_buf(),
+                Some(dir) => f.resolve_in(dir),
+                None => Path::new(&f.path).to_path_buf(),
             };
             let ty = if matches!(ty, Type::File(_)) { ty } else { Type::File(Mime::new("application/octet-stream")) };
             inline(ty, json!({"path": abs, "sha256": f.sha256}))

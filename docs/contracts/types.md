@@ -142,7 +142,7 @@ Documents store constants as plain JSON, interpreted against the port type durin
 | `Int`, `Float`, `Bool`, `String` | number / bool / string |
 | `Seed` | `{"mode": "fixed" \| "random" \| "increment", "value": <u53>}` |
 | `ModelFile<kind>` | `ModelRef`: `{"sha256"?, "name", "kind", "arch"?, "size"?, "sources"?: [...]}` |
-| `File<mime>` | `{"path": "<relative to the document's input dir, or absolute>", "sha256"?}` |
+| `File<mime>` | `{"path": "<relative to the document's folder, '/' separators>", "sha256"?}`; never absolute in a saved document ([graph-format.md §2](graph-format.md), portable inputs) |
 | `String` + `color` widget | `"#RRGGBB"` or `"#RRGGBBAA"` |
 | `String` + `curve` widget | JSON text `{"master": [[x,y],…]}` or with `"r"`, `"g"`, `"b"` channels, points in 0..1 |
 | `File<image/png>` + `mask_painter` widget | the painted mask PNG saved next to the document |

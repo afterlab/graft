@@ -32,6 +32,8 @@ tracing.workspace = true
 uuid.workspace = true
 blake3.workspace = true
 # OS keychain: the Secret Service on Linux, Credential Manager on Windows, Keychain on macOS.
+# Portable workflow bundles (.zip): pure-Rust deflate only.
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 keyring = { version = "3.6", default-features = false, features = ["sync-secret-service", "crypto-rust", "windows-native", "apple-native"] }
 
 [dev-dependencies]

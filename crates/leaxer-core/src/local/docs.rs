@@ -72,6 +72,7 @@ impl LocalEngine {
         let (graph, path) = match src {
             DocSource::New { title } => (GraphDoc::new(title), None),
             DocSource::Json { graph } => (graph, None),
+            DocSource::Path { path } if crate::bundle::is_zip(&path) => return self.import_bundle(&path, None),
             DocSource::Path { path } => {
                 let path = std::path::absolute(&path).map_err(|e| io_err(path.display(), e))?;
                 if let Some(open) = self.find_open(&path) {
@@ -97,14 +98,31 @@ impl LocalEngine {
         lock(&self.docs).docs.iter().find(|(_, e)| e.session.path().is_some_and(|p| p == path)).map(|(id, _)| id.clone())
     }
 
+    /// Saves atomically. Input files first become portable: each is stored relative to the target's
+    /// folder (copied into its input store when it lives elsewhere), as one "Collect input files" edit.
     pub(crate) fn save(&self, doc: &DocId, path: Option<PathBuf>) -> Result<PathBuf> {
+        let (target, graph, revision, old_dir) = {
+            let t = lock(&self.docs);
+            let entry = t.docs.get(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+            let target = path
+                .or_else(|| entry.session.path().cloned())
+                .or_else(|| entry.suggested_path.clone())
+                .ok_or_else(|| other("this document has no file yet; give a path to save it"))?;
+            let old_dir = entry.session.path().and_then(|p| p.parent()).map(PathBuf::from);
+            (target, entry.session.snapshot(), entry.session.revision(), old_dir)
+        };
+        let target = std::path::absolute(&target).map_err(|e| io_err(target.display(), e))?;
+        let doc_dir = target.parent().map(PathBuf::from).unwrap_or_default();
+        let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old_dir.as_deref())?;
+        for site in &missing {
+            tracing::warn!("saving {}: input {} ({}) is missing", target.display(), site.file.path, site.label());
+        }
+        if !changes.is_empty() {
+            let tx = Transaction { ops: leaxer_graph::rewrite_ops(&graph, &changes), label: Some("Collect input files".into()), coalesce: None };
+            self.edit(doc, tx, Some(revision), Origin::System)?;
+        }
         let mut t = lock(&self.docs);
         let entry = t.docs.get_mut(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
-        let target = path
-            .or_else(|| entry.session.path().cloned())
-            .or_else(|| entry.suggested_path.clone())
-            .ok_or_else(|| other("this document has no file yet; give a path to save it"))?;
-        let target = std::path::absolute(&target).map_err(|e| io_err(target.display(), e))?;
         write_atomic(&target, entry.session.snapshot().to_json_pretty().as_bytes()).map_err(|e| io_err(target.display(), e))?;
         entry.session.mark_saved(target.clone());
         entry.recovered = false;

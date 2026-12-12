@@ -102,6 +102,29 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
   (`leaxer_graph::migrate_layout`, document marked dirty). Frames are visual groups (title, label colour token, rectangle; membership by containment when
   dragged). Functional grouping is a subgraph.
+- **Portable inputs** (Linux ↔ Windows unchanged). `File` constants in a saved document are relative to
+  the document's folder, with `/` separators and their `sha256`; an absolute path exists only in
+  memory (a file just picked in an unsaved document). Saving makes every input portable as one
+  "Collect input files" edit (origin `system`): a file inside the document's folder is stored by its
+  relative path, any other file is copied into the content-addressed store next to the document,
+  `inputs/<first 16 hex digits of its sha256>/<file name>` (one copy however often it is used; two
+  files of one name never collide). Paths keep their case and are compared as strings, never by OS
+  case rules; a `\` written by an older Windows build is read as `/`. On open, paths resolve against
+  the document's folder (documents without a folder: the engine's `<data>/inputs`). A file that cannot
+  be found is `file.missing` (warning, hint "Locate the file"; its `fix` points the input at a copy
+  found in the input store by hash or by name); a file whose content no longer matches its `sha256` is
+  `file.hash_changed`. Locate (`EngineApi::locate_file`) points the input at a picked file, copied
+  into the store at once when the document has a folder. Models are never copied: they stay
+  `ModelRef` hash references.
+- **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `leaxer graph export`):
+  the document plus every input file, as a `.zip` (conventionally `<name>.leaxer.zip`) or a new folder,
+  laid out exactly like a saved document folder: `workflow.leaxer.json` and `inputs/<hash>/<name>`.
+  Export refuses a document with a missing input (`file.missing`); a zip is written under a
+  temporary name and renamed. Opening a bundle (`import_workflow`, or `open_document` on a `.zip`)
+  unpacks a zip into a new folder next to it (or a chosen one) and opens it; a folder bundle opens in
+  place. Unpacking accepts only `workflow.leaxer.json` and `inputs/…` entries with portable names
+  (no absolute paths, no `..`), at most 100,000 entries and 64 GiB, and checks this before writing.
+  Model files are never bundled.
 - **Unknown fields** at the top level and on nodes are preserved on load and save.
 - **Recovery.** The app writes a debounced recovery copy of every dirty document to
   `<data>/recovery/<graph id>.json`; unsaved recovery files are offered back on start.

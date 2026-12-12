@@ -6,14 +6,17 @@
 //! `run` (a primitives graph, then a diagnostic-worker graph twice with events printed), `oom` (an out-of-memory failure, its one-click fix applied to the open document), `recovery`
 //! (autosave file, a "crash", restore), `recipes` (the recipes folder and its watcher), `approvals`
 //! (the headless policy through real runs and direct requests), `keychain` (store, read back, delete a
-//! dummy secret). Uses `LEAXER_DATA_DIR` and `LEAXER_OUTPUT_DIR`; run with `CUDA_VISIBLE_DEVICES=`.
+//! dummy secret), `tabs` (several open documents, each with its own history; active; close),
+//! `portable` (inputs stored relative on save, a moved folder, `file.missing` and Locate), `bundle`
+//! (export and import of a workflow with its inputs, zip and folder; refusals). Uses `LEAXER_DATA_DIR` and `LEAXER_OUTPUT_DIR`; run with `CUDA_VISIBLE_DEVICES=`.
 
+mod files;
 mod scenarios;
 mod support;
 
 use support::say;
 
-const ALL: [&str; 9] = ["config", "sdxl", "docs", "run", "oom", "recovery", "recipes", "approvals", "keychain"];
+const ALL: [&str; 12] = ["config", "sdxl", "docs", "tabs", "portable", "bundle", "run", "oom", "recovery", "recipes", "approvals", "keychain"];
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -27,6 +30,9 @@ async fn main() -> anyhow::Result<()> {
             "config" => scenarios::layers(),
             "sdxl" => scenarios::sdxl().await,
             "docs" => scenarios::docs().await,
+            "tabs" => files::tabs().await,
+            "portable" => files::portable().await,
+            "bundle" => files::bundle().await,
             "run" => scenarios::run().await,
             "oom" => scenarios::oom().await,
             "recovery" => scenarios::recovery().await,

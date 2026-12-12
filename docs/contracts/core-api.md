@@ -98,7 +98,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
-`file.missing` (compile: an input file a `File` constant names cannot be read),
+`file.missing` (an input file a `File` constant names cannot be found: compile, and `validate` of an open document with a Locate `fix` when a copy is in its input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`),
 `fold.failed` (compile: a pure Rust node with constant inputs cannot run, e.g. a wildcard naming an unknown bank or a division by zero; reported only when something still reads the node, so a `Switch` that does not select it hides it),
 `node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
 declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called several times resolved
@@ -245,7 +245,10 @@ hit equals a miss.
 |---|---|
 | `search_nodes(NodeQuery)` | fuzzy over title/id/category; `accepts` / `produces` filter by type (palette, MCP) |
 | `describe_node(NodeTypeRef)` | full `NodeSpec` |
-| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png` |
+| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle; saving makes input files portable (graph-format.md §2) |
+| `close_document(doc)`, `set_active_document(doc)` | several documents (tabs) are open at once, each with its own history; closing the active one activates the newest remaining |
+| `locate_file(doc, FileTarget, file, origin) -> Applied` | Locate for `file.missing`: points a `File` input (`scope`, `to`, list `index`) at a picked file |
+| `export_workflow(doc, target) -> BundleReport`, `import_workflow(bundle, dest?) -> DocId` | portable bundles (`.zip` or folder) with every input file |
 | `get_graph(doc) -> (Revision, GraphDoc)` | |
 | `edit_graph(doc, Transaction, base, origin) -> Applied` | the only write path |
 | `set_selection(doc, SelectOp, origin) -> Selection` | outside undo; emits `selection_changed` |
@@ -257,7 +260,7 @@ hit equals a miss.
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
-`LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
+The last five methods were added after the first implementations; their default bodies answer "not supported by this engine connection" until an implementation forwards them. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
 (`with_session`, `registry()`, `models()`) so drawing never awaits. `IpcEngine` (`leaxer-ipc`) implements
 it over the app socket. The engine owns a tokio multi-thread runtime; the UI bridges events into GPUI
 through an `async-channel` drained by a `cx.spawn` task (progress/preview events coalesced to one
@@ -402,7 +405,10 @@ Code: `crates/leaxer-core/src/local/`. Transcripts: `cargo run -p leaxer-core --
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open
   returns the open document; a PNG's graph opens as a copy under a new id. `with_session` gives the UI
-  synchronous access.
+  synchronous access. Several documents stay open at once (`list_documents` marks the active one); each has
+  its own session, revision and undo history. `save` first collects input files (portable inputs); `validate`
+  of an open document adds `file.missing` / `file.hash_changed`; `locate_input`, `export_bundle` and
+  `import_bundle` are the facade's names for the Locate and bundle methods.
 - **Runs.** `run` resolves the source (open document, inline graph or recipe), compiles once to refuse a bad
   graph before queueing (`CoreError::Invalid` with the compile diagnostics), asks for the approvals the plan
   needs, then queues `count` jobs; each job compiles again at the head of the queue (every run uses
