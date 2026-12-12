@@ -43,10 +43,7 @@ impl CanvasView {
         let Some(ix) = self.shared.graph.borrow().find(id.as_str()) else { return };
         let title = self.shared.graph.borrow().nodes[ix as usize].title.clone();
         let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
-        input.update(cx, |s, cx| {
-            s.focus(window, cx);
-            s.select_all(window, cx);
-        });
+        focus_all(&input, window, cx);
         self.log(format_args!("rename open {id}"));
         self.rename = Some(Rename { target: RenameTarget::Node(id.clone()), input });
         cx.notify();
@@ -57,10 +54,7 @@ impl CanvasView {
         let Some((id, title)) = self.shared.graph.borrow().frames.get(f as usize).map(|fr| (FrameId::new(fr.id.as_ref()), fr.title.clone())) else { return };
         self.select(graft_graph::SelectOp::Set(vec![graft_graph::Item::Frame(self.editor.scope().clone(), id.clone())]), cx);
         let input = cx.new(|cx| InputState::new(window, cx).default_value(title));
-        input.update(cx, |s, cx| {
-            s.focus(window, cx);
-            s.select_all(window, cx);
-        });
+        focus_all(&input, window, cx);
         self.log(format_args!("rename open frame {id}"));
         self.rename = Some(Rename { target: RenameTarget::Frame(id), input });
         cx.notify();
@@ -117,17 +111,18 @@ impl CanvasView {
         let zoom = self.viewport.zoom;
         let pad = tk::space(Space::S);
         let edge = tk::size(tk::Size::Hairline);
-        let band = super::geometry::title_band() - 2.0 * edge;
-        let (origin, width, role, ink, min_px) = match &r.target {
+        let band = super::geometry::title_band();
+        // A card's header starts inside its border; a frame's title is centred in its band.
+        let (origin, width, height, role, ink, min_px) = match &r.target {
             RenameTarget::Node(id) => {
                 let n = &graph.nodes[graph.find(id.as_str())? as usize];
                 let split = if n.category.is_empty() { n.width } else { n.width * (1.0 - tk::canvas::CATEGORY_SHARE) };
-                (point(n.pos.x + pad, n.pos.y + edge), split - 2.0 * pad, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
+                (point(n.pos.x + edge + pad, n.pos.y + edge), split - 2.0 * pad, band, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
             }
             RenameTarget::Frame(id) => {
                 let f = graph.frames.iter().find(|f| f.id.as_ref() == id.as_str())?;
                 let label = theme::hsla(tk::color(ColorRole::Label(f.label)));
-                (f.bounds.origin + point(pad, edge), f.bounds.size.width - 2.0 * pad, TypeRole::UiSmallStrong, label, tk::canvas::FRAME_TITLE_MIN_PX)
+                (f.bounds.origin + point(pad, edge), f.bounds.size.width - 2.0 * pad, band - 2.0 * edge, TypeRole::UiSmallStrong, label, tk::canvas::FRAME_TITLE_MIN_PX)
             }
         };
         let at = self.viewport.to_screen(origin, canvas) - canvas.origin;
@@ -135,7 +130,7 @@ impl CanvasView {
         let text = px((font.size * zoom).max(min_px));
         // The painted title's line box: its size times the role's line-height ratio.
         let line = text * (font.line_height / font.size);
-        Some((at, size(px(width * zoom), px(band * zoom)), role, text, line, ink))
+        Some((at, size(px(width * zoom), px(height * zoom)), role, text, line, ink))
     }
 
     /// The field: no fill and no border of its own (only the caret and the selection show), in
@@ -182,4 +177,12 @@ impl CanvasView {
                 .into_any_element(),
         )
     }
+}
+
+/// Focuses the field with its whole text selected. The selection is made once the field has been
+/// laid out (the frame after it opens), so the highlight shows from the start.
+fn focus_all(input: &Entity<InputState>, window: &mut Window, cx: &mut App) {
+    input.update(cx, |s, cx| s.focus(window, cx));
+    let input = input.clone();
+    window.on_next_frame(move |window, cx| input.update(cx, |s, cx| s.select_all(window, cx)));
 }
