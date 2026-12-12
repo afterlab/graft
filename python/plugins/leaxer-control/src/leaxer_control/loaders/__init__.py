@@ -9,9 +9,14 @@ from typing import Any
 import leaxer as lx
 import torch
 
+from leaxer_control.loaders.clip_vision import LOADER as CLIP_VISION_LOADER
+from leaxer_control.loaders.clip_vision import clip_vision_descriptor, detect_clip_vision, load_clip_vision
 from leaxer_control.loaders.controlnet import LOADER as CONTROLNET_LOADER
 from leaxer_control.loaders.controlnet import compute_dtype, controlnet_descriptor, detect_controlnet, load_controlnet
 from leaxer_control.loaders.flux_controlnet import LOADER as FLUX_CONTROLNET_LOADER
+from leaxer_control.loaders.ipadapter import LAYERS_LOADER as IP_LAYERS_LOADER
+from leaxer_control.loaders.ipadapter import PROJ_LOADER as IP_PROJ_LOADER
+from leaxer_control.loaders.ipadapter import detect_ipadapter, ipadapter_descriptors, load_ip_layers, load_ip_projection
 from leaxer_control.loaders.flux_controlnet import (
     DTYPES as FLUX_DTYPES,
     detect_flux_controlnet,
@@ -38,5 +43,7 @@ def compute_of(descriptor: dict[str, Any]) -> torch.dtype:
     return compute_dtype(descriptor["dtype"])
 
 
-__all__ = ["CONTROLNET_LOADER", "FLUX_CONTROLNET_LOADER", "compute_of", "controlnet_descriptor", "describe_controlnet",
-           "detect_controlnet", "detect_flux_controlnet", "flux_controlnet_descriptor", "load_controlnet", "load_flux_controlnet"]
+__all__ = ["CLIP_VISION_LOADER", "CONTROLNET_LOADER", "FLUX_CONTROLNET_LOADER", "IP_LAYERS_LOADER", "IP_PROJ_LOADER", "clip_vision_descriptor",
+           "compute_of", "controlnet_descriptor", "describe_controlnet", "detect_clip_vision", "detect_controlnet", "detect_flux_controlnet",
+           "detect_ipadapter", "flux_controlnet_descriptor", "ipadapter_descriptors", "load_clip_vision", "load_controlnet",
+           "load_flux_controlnet", "load_ip_layers", "load_ip_projection"]
