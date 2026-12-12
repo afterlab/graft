@@ -6,9 +6,17 @@
     "title": "Face detailer",
     "description": "Find every face, redraw each one at a higher resolution with an inpainting pass and paste it back. Ships with the detect plugin as the FaceDetailer node.",
     "tags": [
-      "detail",
+      "FaceDetailer",
+      "face detail",
+      "adetailer",
+      "detailer",
+      "fix faces",
       "faces"
-    ]
+    ],
+    "category": "detail",
+    "category_labels": {
+      "detail": "Detail and Restore"
+    }
   },
   "requires": {
     "plugins": {

@@ -9,7 +9,7 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size, Space};
 
 use super::controls::{self, RowAct, RowActions, RowCtx, WidgetCache, WidgetSet, rich};
 use super::geometry;
-use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, Value, WidgetKind};
 use super::paint::{border_role, fills};
 use super::rows;
 use crate::icons::{Icon, icon_rem};
@@ -58,20 +58,6 @@ fn label(text: SharedString, width: Option<Rems>) -> Div {
     }
 }
 
-/// What feeds a linked input, in place of its control.
-fn linked_chip(input: &InputRow) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(rem_space(Space::Xs))
-        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
-        .text_color(theme::color(ColorRole::Faint))
-        .child(icon_rem(Icon::Plug, Size::IconSmall, ColorRole::Faint))
-        .child(div().min_w_0().truncate().child(input.source.clone().unwrap_or_default()))
-}
-
 fn fold_row(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
     let act = actions.act.clone();
     let hidden = node.slots.hidden;
@@ -112,10 +98,11 @@ fn button(id: ElementId, text: SharedString, primary: bool) -> Stateful<Div> {
         .child(text)
 }
 
-/// The error band: the first issue's message, its one-click fix and "Show in log".
+/// The error band: the first banded issue's message, its one-click fix and "Show in log". Missing
+/// required inputs and run failures never come here (a socket ring, a title accent).
 fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
-    let first = &node.issues[0];
-    let more = node.issues.len() - 1;
+    let Some((at, first, count)) = node.band() else { return div().into_any_element() };
+    let more = count - 1;
     let (glyph, ink) = if first.error { (Icon::ErrorCircle, ColorRole::Error) } else { (Icon::Warning, ColorRole::Warn) };
     let message: SharedString = if more > 0 { format!("{} (+{more} more)", first.message).into() } else { first.message.clone() };
     let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
@@ -129,7 +116,7 @@ fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
         button(key(2), "Locate\u{2026}".into(), first.fix.is_none()).on_click(move |_, window, cx| act_locate(RowAct::Locate(ix, n), window, cx))
     });
     let fix = first.fix.as_ref().map(|(text, _)| {
-        button(key(0), text.clone(), true).on_click(move |_, window, cx| act_fix(RowAct::Fix(ix, 0), window, cx))
+        button(key(0), text.clone(), true).on_click(move |_, window, cx| act_fix(RowAct::Fix(ix, at), window, cx))
     });
     div()
         .h(rem_of(rows::issue_height()))
@@ -224,9 +211,14 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
             .into_any_element();
     }
     let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
-    let name = label(input.port.label.clone(), Some(label_width));
+    // A linked row shows only socket and label: the label takes the width the control would have.
+    let name = if input.linked {
+        label(input.port.label.clone(), None).flex_1()
+    } else {
+        label(input.port.label.clone(), Some(label_width))
+    };
     let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).relative().children(marker).child(name);
-    let first = if input.linked { first.child(linked_chip(input)) } else { first.children(control.map(|(_, e)| e)) };
+    let first = first.children(control.map(|(_, e)| e));
     let frame = frame.child(first);
     if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }
 }

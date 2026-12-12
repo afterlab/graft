@@ -28,7 +28,7 @@
       "id": "CompareImages",
       "version": "1.0",
       "title": "Compare images",
-      "category": "media/compare",
+      "category": "preview/compare",
       "description": "Show image batch A against image batch B in a compare viewer (wipe, side by side, difference or onion skin). The batches are paired by index and the shorter one repeats its last image. B is not resized: the viewer aligns both at the top left and reports a size difference.",
       "inputs": [
         {
@@ -93,13 +93,24 @@
           "media": "image",
           "mode_input": "mode"
         }
+      },
+      "keywords": [
+        "ab compare",
+        "before after",
+        "image comparer",
+        "side by side",
+        "wipe"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare",
+        "preview/compare": "Compare"
       }
     },
     {
       "id": "CompareVideos",
       "version": "1.0",
       "title": "Compare videos",
-      "category": "media/compare",
+      "category": "preview/compare",
       "description": "Encode two frame batches as preview videos (as Preview video does) and show them in a compare viewer (wipe or side by side), played in sync by time. fps_b of 0 uses fps for B; each side may carry its own audio.",
       "inputs": [
         {
@@ -115,6 +126,7 @@
         {
           "name": "fps",
           "ty": "Float",
+          "label": "FPS",
           "constraints": {
             "min": 0.01,
             "max": 1000.0
@@ -124,6 +136,7 @@
         {
           "name": "fps_b",
           "ty": "Float",
+          "label": "FPS B",
           "description": "Frame rate of B; 0 = same as fps.",
           "constraints": {
             "min": 0.0,
@@ -193,13 +206,22 @@
           "media": "video",
           "mode_input": "mode"
         }
+      },
+      "keywords": [
+        "ab compare video",
+        "before after video",
+        "video comparer"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare",
+        "preview/compare": "Compare"
       }
     },
     {
       "id": "LoadAudio",
       "version": "1.0",
       "title": "Load audio",
-      "category": "media",
+      "category": "audio",
       "description": "Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one (or the sound of a video file) becomes a FLAC in the session temp folder.",
       "inputs": [
         {
@@ -266,13 +288,21 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "audio file",
+        "import audio",
+        "sound"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
     },
     {
       "id": "LoadText",
       "version": "1.0",
       "title": "Load text",
-      "category": "media",
+      "category": "text/load",
       "description": "Read a text file (txt, md, json, csv) and/or pasted text. The text output is the file's text, then the pasted text after a newline; at least one of the two must be given. The lines output splits it into lines, dropping comment lines (starting with the comment prefix) and, when skip_empty is on, blank lines.",
       "inputs": [
         {
@@ -366,13 +396,22 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "import text",
+        "read text",
+        "text file"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "text/load": "Load"
+      }
     },
     {
       "id": "LoadVideo",
       "version": "1.0",
       "title": "Load video",
-      "category": "media",
+      "category": "video",
       "description": "Decode a video file (ffmpeg) into a batch of frames. The frame range (start, count, every nth frame) and a resize are applied while decoding; fps is the source fps divided by every_nth (or the forced fps). The audio output is the matching time range as FLAC, or a silent track of the same length when the file has no audio (has_audio is false). A batch above the memory budget is refused with a message naming every_nth, frame_count and resize.",
       "inputs": [
         {
@@ -454,6 +493,7 @@
         {
           "name": "force_fps",
           "ty": "Float",
+          "label": "Force FPS",
           "description": "Resample to this frame rate before the range is cut; 0 = the source rate.",
           "advanced": true,
           "constraints": {
@@ -470,7 +510,8 @@
         },
         {
           "name": "fps",
-          "ty": "Float"
+          "ty": "Float",
+          "label": "FPS"
         },
         {
           "name": "frame_count",
@@ -518,13 +559,23 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "load video",
+        "movie",
+        "mp4",
+        "VHS_LoadVideo",
+        "video file"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
     },
     {
       "id": "PreviewAudio",
       "version": "1.0",
       "title": "Preview audio",
-      "category": "media",
+      "category": "preview",
       "description": "Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is transcoded to FLAC so the app can decode it.",
       "inputs": [
         {
@@ -556,13 +607,20 @@
       "output_node": true,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "listen",
+        "play audio"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
     },
     {
       "id": "PreviewLatent",
       "version": "1.0",
       "title": "Preview latent",
-      "category": "media",
+      "category": "preview",
       "description": "A fast approximate picture of a latent, with no VAE: the architecture's latent-to-RGB map (the core pack's fitted preview maps), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. An architecture without a map shows structure only.",
       "inputs": [
         {
@@ -604,13 +662,20 @@
       "output_node": true,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "LatentPreview",
+        "show latent"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
     },
     {
       "id": "PreviewMask",
       "version": "1.0",
       "title": "Preview mask",
-      "category": "media",
+      "category": "preview",
       "description": "Show a mask as an 8-bit grayscale PNG (white = 1), or, in overlay mode, as the image with the mask tinted on top (the colour's alpha scales the tint). Masks of a different size than the image are resized to it; a batch of one repeats.",
       "inputs": [
         {
@@ -675,13 +740,21 @@
       "output_node": true,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "MaskPreview",
+        "show mask",
+        "view mask"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
     },
     {
       "id": "PreviewVideo",
       "version": "1.0",
       "title": "Preview video",
-      "category": "media",
+      "category": "preview",
       "description": "Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a poster frame, so the viewer can play them without saving to the output folder.",
       "inputs": [
         {
@@ -692,6 +765,7 @@
         {
           "name": "fps",
           "ty": "Float",
+          "label": "FPS",
           "constraints": {
             "min": 0.01,
             "max": 1000.0
@@ -728,13 +802,20 @@
       "output_node": true,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "play video",
+        "video preview"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
+      }
     },
     {
       "id": "SaveAudio",
       "version": "1.0",
       "title": "Save audio",
-      "category": "media",
+      "category": "audio",
       "description": "Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100).",
       "inputs": [
         {
@@ -800,13 +881,21 @@
       "output_node": true,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "export audio",
+        "wav",
+        "write audio"
+      ],
+      "category_labels": {
+        "audio": "Audio"
+      }
     },
     {
       "id": "SaveVideo",
       "version": "1.0",
       "title": "Save video",
-      "category": "media",
+      "category": "video",
       "description": "Encode the frames to `<prefix>_NNNNN.mp4` or `.webm` in the output folder (ffmpeg: H.264 yuv420p with fast start, or VP9; H.265 and AV1 when the build has them). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. An audio track is muxed (AAC in mp4, Opus in webm) and cut to the video length.",
       "inputs": [
         {
@@ -817,6 +906,7 @@
         {
           "name": "fps",
           "ty": "Float",
+          "label": "FPS",
           "constraints": {
             "min": 0.01,
             "max": 1000.0
@@ -918,10 +1008,28 @@
       "output_node": true,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "export video",
+        "mp4",
+        "VHS_VideoCombine",
+        "video combine",
+        "write video"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "1105d5f11d74f5af077bb487ade411ba6080c44bd3774c54bfeaefe31510f271",
-  "code_hash": "7b1c67cb34597f79d0229b0536baded0cc2f17109de334f2f44f9c71c1cb3827"
+  "category_labels": {
+    "audio": "Audio",
+    "preview": "Preview and Compare",
+    "preview/compare": "Compare",
+    "text": "Text and Prompts",
+    "text/load": "Load",
+    "video": "Video"
+  },
+  "manifest_hash": "47bf8af26343f85d9bd9c64745b966ae7d1a299e84a45debdb75696eae69e10e",
+  "code_hash": "b2afc9cf9b30faf205b81ec2d612b66df3fd8adbbe125a89803303ac2482bd93"
 }

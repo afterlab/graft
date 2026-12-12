@@ -12,7 +12,8 @@
 //! | `hit`, `gesture`, `finish` | hit priority, the gesture state machine, what each gesture commits |
 //! | `commit`, `commands`, `labels` | the write path (transactions, selection, widget values), editing commands, history labels |
 //! | `palette`, `context`, `panes`, `decor` | add-node palette, context menus, tabs/history/notice, editing paint |
-//! | `node_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve) and the rename field |
+//! | `node_commands`, `frame_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve), frame menu commands (fit, select contents, lock, convert, remove, delete with contents, colour) and the rename field |
+//! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
 //! | `geometry` | node, row and socket positions from tokens |
@@ -29,6 +30,7 @@
 
 mod activity;
 mod agent;
+mod blocked;
 mod activity_edge;
 mod activity_paint;
 mod card;
@@ -45,6 +47,7 @@ mod decor;
 mod element;
 mod events;
 mod finish;
+mod frame_commands;
 pub mod fixture;
 pub mod fixture_doc;
 pub mod geometry;
@@ -90,6 +93,7 @@ mod workflows;
 mod zoom_controls;
 
 pub use activity::ActiveNode;
+pub use blocked::RunBlock;
 pub use jobs::RunTicket;
 pub use runinfo::duration_text;
 pub use controls::WidgetSet;

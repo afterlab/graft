@@ -165,6 +165,18 @@ impl NodeRegistry {
         self.nodes.iter().filter_map(|((p, _), v)| v.last().map(|s| (p, s)))
     }
 
+    /// The node specs of every plugin subgraph node (`FaceDetailer`): what its document's interface implies, placed
+    /// by the document's meta. `models` types the ports that read model files.
+    pub fn subgraph_specs(&self, models: &dyn graft_graph::ModelTypes) -> Vec<(PluginName, Arc<NodeSpec>)> {
+        self.subgraph_nodes
+            .iter()
+            .filter_map(|s| {
+                let ty = NodeTypeRef::Plugin { plugin: s.plugin.clone(), version: s.version, name: s.id.clone() };
+                graft_graph::resolve_spec(self, models, &ty).map(|spec| (s.plugin.clone(), spec))
+            })
+            .collect()
+    }
+
     pub fn search(&self, q: &NodeQuery) -> Vec<NodeSummary> {
         self.try_search(q).unwrap_or_default()
     }

@@ -1,0 +1,91 @@
+//! A Run refused because a node the outputs need lacks an input (or has another error): one concise
+//! line for the status bar ("Sampler: Latent is not connected"), a click on it pans to the node, the
+//! offending socket pulses briefly, every diagnostic goes to the Log. Nodes that feed no output are
+//! pruned by the compiler and never reach this.
+
+use gpui_kit::*;
+use graft_graph::{Diagnostic, Diagnostics, Scope, Severity};
+use std::time::Instant;
+
+use super::model::{Side, Socket};
+use super::project;
+use super::runpaths;
+use super::view::CanvasView;
+
+/// The socket a refused Run points at: its node and input in a scope, and when it started pulsing.
+#[derive(Clone, Debug)]
+pub struct Pulse {
+    scope: Scope,
+    node: String,
+    port: String,
+    since: Instant,
+}
+
+/// What the status bar shows for a refused Run.
+#[derive(Clone, Debug)]
+pub struct RunBlock {
+    /// "Sampler: Latent is not connected" (plus "(+2 more)" when there are more errors).
+    pub text: SharedString,
+    /// The engine path of the node (a click pans to it).
+    pub path: String,
+    /// Every error, one line each, for the Log.
+    pub details: Vec<String>,
+}
+
+impl CanvasView {
+    /// The engine refused a Run with these diagnostics: the status line for the first error that names
+    /// a node, and the socket pulse when it names an input.
+    pub fn run_blocked(&mut self, diagnostics: &Diagnostics, cx: &mut Context<Self>) -> Option<RunBlock> {
+        let errors: Vec<&Diagnostic> = diagnostics.0.iter().filter(|d| d.severity == Severity::Error).collect();
+        let doc = self.editor.doc();
+        let line = |d: &Diagnostic| -> Option<(String, String)> {
+            let node = d.node.as_ref()?;
+            let prefix = runpaths::scope_prefixes(&doc, &d.scope).into_iter().next().unwrap_or_default();
+            let path = if prefix.is_empty() { node.to_string() } else { format!("{prefix}/{node}") };
+            let title = runpaths::title_of(&doc, self.editor.catalog(), &path).unwrap_or_else(|| node.to_string());
+            let missing = (d.code == project::MISSING_CODE).then(|| d.port.as_ref().and_then(|p| project::missing_message(&self.editor, &doc, &d.scope, node, p.as_str()))).flatten();
+            let ports = self.port_names(&d.scope, node);
+            let message = missing.unwrap_or_else(|| crate::display::message(&d.message, &ports));
+            Some((path, format!("{title}: {message}")))
+        };
+        let details: Vec<String> = errors.iter().map(|d| line(d).map_or_else(|| d.message.clone(), |(_, text)| text)).collect();
+        let first = errors.iter().find(|d| d.node.is_some())?;
+        let (path, text) = line(first)?;
+        let more = errors.len() - 1;
+        let text = if more > 0 { format!("{text} (+{more} more)") } else { text };
+        if let (Some(node), Some(port)) = (first.node.as_ref(), first.port.as_ref()) {
+            self.pulse = Some(Pulse { scope: first.scope.clone(), node: node.to_string(), port: port.to_string(), since: Instant::now() });
+            cx.notify();
+        }
+        Some(RunBlock { text: text.into(), path, details })
+    }
+
+    /// The status line was clicked: pan to the node and pulse its socket again.
+    pub fn show_blocked(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.reveal_node(path, cx);
+        if let Some(p) = self.pulse.as_mut() {
+            p.since = Instant::now();
+        }
+        cx.notify();
+    }
+
+    /// The socket pulsing now and how far its pulse has gone (0 to 1), when it is in the scope on screen.
+    pub(super) fn socket_pulse(&self) -> Option<(Socket, f32)> {
+        let p = self.pulse.as_ref().filter(|p| &p.scope == self.editor.scope())?;
+        let t = p.since.elapsed().as_secs_f32() / graft_tokens::activity::MISSING_PULSE.as_secs_f32();
+        if t >= 1.0 {
+            return None;
+        }
+        let graph = self.shared.graph.borrow();
+        let ix = graph.find(&p.node)?;
+        let index = graph.nodes[ix as usize].inputs.iter().position(|r| r.port.name.as_ref() == p.port)?;
+        Some((Socket { node: ix, side: Side::Input, index: index as u16 }, t))
+    }
+
+    /// Port ids and labels of a node, for messages that name a port.
+    fn port_names(&self, scope: &Scope, id: &graft_types::NodeId) -> Vec<(String, Option<String>)> {
+        let doc = self.editor.doc();
+        let spec = doc.scope_nodes(scope).and_then(|nodes| nodes.get(id)).and_then(|n| self.editor.instance_spec(&doc, n));
+        spec.map(|s| s.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(s.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()).unwrap_or_default()
+    }
+}

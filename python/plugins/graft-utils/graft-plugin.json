@@ -104,9 +104,18 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "blend",
+        "ImageBlend",
+        "layer blend",
+        "mix",
+        "multiply",
+        "overlay",
+        "screen"
+      ],
       "category_labels": {
         "image": "Image",
-        "image/blend": "Blend and color"
+        "image/blend": "Blend and Composite"
       }
     },
     {
@@ -176,6 +185,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "gaussian blur",
+        "ImageBlur",
+        "soften"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -248,6 +262,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "aberration",
+        "lens fringe",
+        "rgb split"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -322,6 +341,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "color overlay",
+        "colour filter",
+        "tint"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -331,7 +355,7 @@
       "id": "ColorRamp",
       "version": "1.0",
       "title": "Color ramp",
-      "category": "image/blend",
+      "category": "image/adjust",
       "description": "Map the brightness (mean of R, G and B) of the image onto a two-colour ramp. Intensity mixes the mapped result with the original.",
       "inputs": [
         {
@@ -395,9 +419,13 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "color gradient",
+        "gradient map"
+      ],
       "category_labels": {
         "image": "Image",
-        "image/blend": "Blend and color"
+        "image/adjust": "Adjust"
       }
     },
     {
@@ -478,9 +506,16 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "jpeg",
+        "quality",
+        "save compressed",
+        "SaveImage",
+        "webp"
+      ],
       "category_labels": {
         "image": "Image",
-        "image/io": "Save and compress"
+        "image/io": "Load and Save"
       }
     },
     {
@@ -534,11 +569,14 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "append text",
+        "join text",
+        "StringConcatenate"
+      ],
       "category_labels": {
-        "text": "Text",
-        "text/combine": "Combine",
-        "text/io": "Load",
-        "text/select": "Select"
+        "text": "Text and Prompts",
+        "text/combine": "Combine"
       }
     },
     {
@@ -636,6 +674,10 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "crop",
+        "trim"
+      ],
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
@@ -696,11 +738,14 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "dynamic prompt",
+        "prompt variants",
+        "random text"
+      ],
       "category_labels": {
-        "text": "Text",
-        "text/combine": "Combine",
-        "text/io": "Load",
-        "text/select": "Select"
+        "text": "Text and Prompts",
+        "text/select": "Select and Random"
       }
     },
     {
@@ -755,6 +800,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "detail enhance",
+        "edge enhance",
+        "outline"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -823,6 +873,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "flip horizontal",
+        "ImageFlip",
+        "mirror"
+      ],
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
@@ -910,6 +965,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "glow",
+        "halation",
+        "star glare"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -1000,6 +1060,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "film grain",
+        "ImageAddNoise",
+        "noise"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -1042,6 +1107,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "ImageInvert",
+        "invert colors",
+        "negative"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -1051,7 +1121,7 @@
       "id": "LoadTextFile",
       "version": "1.0",
       "title": "Load text",
-      "category": "text/io",
+      "category": "text/load",
       "description": "Read a text file (txt, md, csv, json) and output its contents as one string. UTF-8 first, Latin-1 as a fallback.",
       "inputs": [
         {
@@ -1102,11 +1172,14 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "load text",
+        "prompt file",
+        "read file"
+      ],
       "category_labels": {
-        "text": "Text",
-        "text/combine": "Combine",
-        "text/io": "Load",
-        "text/select": "Select"
+        "text": "Text and Prompts",
+        "text/load": "Load"
       }
     },
     {
@@ -1176,6 +1249,10 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "mosaic",
+        "pixel art"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -1233,6 +1310,10 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "poster",
+        "reduce colors"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -1305,11 +1386,14 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "line picker",
+        "random prompt",
+        "wildcard file"
+      ],
       "category_labels": {
-        "text": "Text",
-        "text/combine": "Combine",
-        "text/io": "Load",
-        "text/select": "Select"
+        "text": "Text and Prompts",
+        "text/select": "Select and Random"
       }
     },
     {
@@ -1396,6 +1480,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "ImageRotate",
+        "rotate image",
+        "turn"
+      ],
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
@@ -1479,11 +1568,14 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "cycle",
+        "rotate list",
+        "sequence"
+      ],
       "category_labels": {
-        "text": "Text",
-        "text/combine": "Combine",
-        "text/io": "Load",
-        "text/select": "Select"
+        "text": "Text and Prompts",
+        "text/select": "Select and Random"
       }
     },
     {
@@ -1608,6 +1700,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "ImageScale",
+        "resize",
+        "zoom"
+      ],
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
@@ -1709,6 +1806,10 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "ImageSharpen",
+        "unsharp mask"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -1718,7 +1819,7 @@
       "id": "SimpleColorAdjust",
       "version": "1.0",
       "title": "Color adjust",
-      "category": "image/blend",
+      "category": "image/adjust",
       "description": "Brightness, contrast, saturation and sharpness as Pillow enhancement factors: 1.0 leaves the image unchanged, 0 is black / grey / flat / blurred, 2 doubles the effect.",
       "inputs": [
         {
@@ -1811,16 +1912,21 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "brightness contrast",
+        "color correct",
+        "saturation"
+      ],
       "category_labels": {
         "image": "Image",
-        "image/blend": "Blend and color"
+        "image/adjust": "Adjust"
       }
     },
     {
       "id": "SimpleLevels",
       "version": "1.0",
       "title": "Levels",
-      "category": "image/blend",
+      "category": "image/adjust",
       "description": "Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, then x ** (1 / gamma).",
       "inputs": [
         {
@@ -1900,16 +2006,22 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "black point",
+        "gamma",
+        "levels",
+        "white point"
+      ],
       "category_labels": {
         "image": "Image",
-        "image/blend": "Blend and color"
+        "image/adjust": "Adjust"
       }
     },
     {
       "id": "SplitToning",
       "version": "1.0",
       "title": "Split toning",
-      "category": "image/blend",
+      "category": "image/adjust",
       "description": "Tint the highlights and the shadows with different colours. Pixels whose luminance is above the balance are highlights, the rest are shadows; intensity is how far each pixel moves to its tint.",
       "inputs": [
         {
@@ -2010,9 +2122,14 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "color grade",
+        "shadows highlights tint",
+        "toning"
+      ],
       "category_labels": {
         "image": "Image",
-        "image/blend": "Blend and color"
+        "image/adjust": "Adjust"
       }
     },
     {
@@ -2076,11 +2193,14 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "key text",
+        "section",
+        "tag"
+      ],
       "category_labels": {
-        "text": "Text",
-        "text/combine": "Combine",
-        "text/io": "Load",
-        "text/select": "Select"
+        "text": "Text and Prompts",
+        "text/select": "Select and Random"
       }
     },
     {
@@ -2183,6 +2303,11 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "affine",
+        "scale rotate translate",
+        "warp"
+      ],
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
@@ -2258,6 +2383,12 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "move",
+        "offset",
+        "pan",
+        "shift image"
+      ],
       "category_labels": {
         "image": "Image",
         "image/transform": "Transform"
@@ -2345,6 +2476,10 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null,
+      "keywords": [
+        "darken edges",
+        "lens vignette"
+      ],
       "category_labels": {
         "image": "Image",
         "image/effects": "Effects"
@@ -2354,15 +2489,16 @@
   "subgraph_nodes": [],
   "category_labels": {
     "image": "Image",
-    "image/blend": "Blend and color",
+    "image/adjust": "Adjust",
+    "image/blend": "Blend and Composite",
     "image/effects": "Effects",
-    "image/io": "Save and compress",
+    "image/io": "Load and Save",
     "image/transform": "Transform",
-    "text": "Text",
+    "text": "Text and Prompts",
     "text/combine": "Combine",
-    "text/io": "Load",
-    "text/select": "Select"
+    "text/load": "Load",
+    "text/select": "Select and Random"
   },
-  "manifest_hash": "a850b6af676a887d7750025a17802da308dc9ade0086ab29920ee558ca578840",
-  "code_hash": "2773e06bca8de8ce86bdcf53dc60eaee29d535831e8bfd3d610c9acfc67e7f8a"
+  "manifest_hash": "0f679845f46969647afb12bc7bb729c693c1a7612be8dcdf08ce132d9008836d",
+  "code_hash": "957c7f1d7b920e2110ebbaa66b52c600ddf6f892addf4c1bf7fa2d7d30c8d148"
 }

@@ -3,9 +3,9 @@
 //! with scoped paths (`n_call/n_inner`). Flow nodes stay single nodes with their derived ports.
 
 use crate::diags::Diags;
-use crate::flat::{join, DocRef, FIn, FNode, Flat, FlowInfo, Origin};
+use crate::flat::{join, Deferred, DocRef, FIn, FNode, Flat, FlowInfo, Origin};
 use crate::{Ctx, NodePath};
-use graft_graph::{flow_ports, GraphDoc, Input, InterfacePort, NodeMode, Scope, SpecSource, Subgraph};
+use graft_graph::{flow_ports, GraphDoc, Input, InterfacePort, NodeMode, Scope, Severity, SpecSource, Subgraph};
 use graft_types::*;
 use serde_json::json;
 use std::{
@@ -41,15 +41,15 @@ pub(crate) fn resolve_spec(specs: &dyn SpecSource, ty: &NodeTypeRef) -> Option<A
 
 struct Inliner<'c, 'a> {
     cx: &'c Ctx<'a>,
-    diags: &'c mut Diags,
     flat: Flat,
     /// Scopes being inlined, to refuse recursion.
     stack: Vec<String>,
 }
 
-/// The root scope of the (overridden) user document.
-pub(crate) fn root(cx: &Ctx<'_>, diags: &mut Diags) -> Flat {
-    let mut inl = Inliner { cx, diags, flat: Flat::default(), stack: Vec::new() };
+/// The root scope of the (overridden) user document. Its diagnostics wait in `Flat::deferred` until
+/// pruning knows which nodes a target needs.
+pub(crate) fn root(cx: &Ctx<'_>) -> Flat {
+    let mut inl = Inliner { cx, flat: Flat::default(), stack: Vec::new() };
     let doc = DocRef::User;
     let entries = inl.scope(&doc, &Scope::Root, "", &BTreeMap::new(), &BTreeMap::new(), None);
     let outputs = cx.doc.interface.outputs.iter().filter_map(|o| Some((o.name.clone(), read(&entries, &BTreeMap::new(), &o.from)?))).collect();
@@ -58,8 +58,8 @@ pub(crate) fn root(cx: &Ctx<'_>, diags: &mut Diags) -> Flat {
 }
 
 /// A flow node's body subgraph `sg`, its inputs as region parameters.
-pub(crate) fn body(cx: &Ctx<'_>, diags: &mut Diags, info: &FlowInfo, sg: &SubgraphId, path: &str) -> Flat {
-    let mut inl = Inliner { cx, diags, flat: Flat::default(), stack: Vec::new() };
+pub(crate) fn body(cx: &Ctx<'_>, info: &FlowInfo, sg: &SubgraphId, path: &str) -> Flat {
+    let mut inl = Inliner { cx, flat: Flat::default(), stack: Vec::new() };
     let doc = info.doc.clone();
     let owned = inl.doc(&doc);
     let Some(sub) = owned.subgraphs.get(sg) else { return inl.flat };
@@ -83,6 +83,16 @@ fn read(entries: &BTreeMap<NodeId, Entry>, params: &BTreeMap<PortName, FIn>, fro
 }
 
 impl Inliner<'_, '_> {
+    /// A diagnostic held until pruning (`prune::report_needed`). `failed` is set for a node that could
+    /// not be inlined: whether it counts as needed by itself.
+    #[allow(clippy::too_many_arguments)]
+    fn defer(&mut self, severity: Severity, code: &str, message: String, origin: &Origin, path: &NodePath, port: Option<&PortName>, failed: Option<bool>) {
+        let mut one = Diags::default();
+        one.at(severity, code, message, origin, path, port);
+        let diag = one.0.pop().expect("just pushed");
+        self.flat.deferred.push(Deferred { path: path.clone(), failed, diag });
+    }
+
     fn doc(&self, doc: &DocRef) -> Arc<GraphDoc> {
         match doc {
             DocRef::User => self.cx.doc.clone(),
@@ -117,7 +127,7 @@ impl Inliner<'_, '_> {
         let mut entries = BTreeMap::new();
         if self.stack.contains(&guard) {
             if let Some(o) = inherited {
-                self.diags.error("graph.cycle", format!("{scope} calls itself"), o, &NodePath(prefix.to_owned()), None);
+                self.defer(Severity::Error, "graph.cycle", format!("{scope} calls itself"), o, &NodePath(prefix.to_owned()), None, Some(true));
             }
             return entries;
         }
@@ -127,9 +137,18 @@ impl Inliner<'_, '_> {
             return entries;
         };
         let (order, cyclic) = scope_order(nodes);
+        // Nodes that could not be inlined, so links that read them can be traced to their readers.
+        let mut failed: BTreeMap<NodeId, NodePath> = BTreeMap::new();
         for id in cyclic {
             let origin = inherited.cloned().unwrap_or_else(|| Origin { scope: scope.clone(), node: id.clone(), exact: true });
-            self.diags.error("graph.cycle", format!("{id} is part of a cycle"), &origin, &NodePath(join(prefix, id.as_str())), None);
+            let path = NodePath(join(prefix, id.as_str()));
+            // A cycle matters to a run when it holds an output or side-effect node, or a node a target reads.
+            let target = match self.resolve(&owned, &nodes[&id].ty) {
+                Resolved::Spec(_, spec) => spec.output_node || spec.effect.is_some(),
+                _ => true,
+            };
+            self.defer(Severity::Error, "graph.cycle", format!("{id} is part of a cycle"), &origin, &path, None, Some(target));
+            failed.insert(id, path);
         }
         for id in order {
             let node = &nodes[&id];
@@ -139,7 +158,12 @@ impl Inliner<'_, '_> {
             for (port, input) in &node.inputs {
                 let value = match input {
                     Input::Const { value } => Some(FIn::Const(value.clone())),
-                    Input::Link { from } => read(&entries, params, from),
+                    Input::Link { from } => {
+                        if let Some(source) = failed.get(&from.node) {
+                            self.flat.dangling.push((path.clone(), source.clone()));
+                        }
+                        read(&entries, params, from)
+                    }
                 };
                 inputs.extend(value.map(|v| (port.clone(), v)));
             }
@@ -148,18 +172,26 @@ impl Inliner<'_, '_> {
             }
             let entry = match self.resolve(&owned, &node.ty) {
                 Resolved::Unknown => {
-                    self.diags.error("node.unknown", format!("node type {} is not installed", node.ty), &origin, &path, None);
+                    // Its type is unknown, so it may be an output node: needed unless nothing reads it.
+                    let read = nodes.values().any(|n| n.inputs.values().any(|i| matches!(i, Input::Link { from } if from.node == id)));
+                    self.defer(Severity::Error, "node.unknown", format!("node type {} is not installed", node.ty), &origin, &path, None, Some(!read));
+                    failed.insert(id.clone(), path);
                     continue;
                 }
-                Resolved::Spec(plugin, spec) => self.node(doc, &owned, node, plugin, spec, inputs, path, origin, inherited),
+                Resolved::Spec(plugin, spec) => self.node(doc, &owned, node, plugin, spec, inputs, path.clone(), origin, inherited),
                 Resolved::Local(sg) => {
                     let sub = &owned.subgraphs[&sg];
-                    self.call(doc, node, sub, &sg, inputs, path, origin, inherited)
+                    self.call(doc, node, sub, &sg, inputs, path.clone(), origin, inherited)
                 }
-                Resolved::Plugin(pdoc) => self.plugin_call(node, pdoc, inputs, path, origin),
+                Resolved::Plugin(pdoc) => self.plugin_call(node, pdoc, inputs, path.clone(), origin),
             };
-            if let Some(e) = entry {
-                entries.insert(id.clone(), e);
+            match entry {
+                Some(e) => {
+                    entries.insert(id.clone(), e);
+                }
+                None => {
+                    failed.insert(id.clone(), path);
+                }
             }
         }
         self.stack.pop();
@@ -185,7 +217,8 @@ impl Inliner<'_, '_> {
             match flow_ports(&spec, &node.props, &owned.subgraphs) {
                 Ok(derived) => spec = Arc::new(derived),
                 Err(why) => {
-                    self.diags.error("flow.interface", format!("{} {why}", spec.title), &origin, &path, None);
+                    let target = spec.output_node || spec.effect.is_some();
+                    self.defer(Severity::Error, "flow.interface", format!("{} {why}", spec.title), &origin, &path, None, Some(target));
                     return None;
                 }
             }
@@ -279,7 +312,7 @@ impl Inliner<'_, '_> {
 
     fn warn_unknown(&mut self, inputs: &BTreeMap<PortName, FIn>, ports: &[InterfacePort], origin: &Origin, path: &NodePath) {
         for p in inputs.keys().filter(|p| !ports.iter().any(|i| &i.name == *p)) {
-            self.diags.warn("port.unknown", format!("{path} has no input {p}"), origin, path, Some(p));
+            self.defer(Severity::Warning, "port.unknown", format!("{path} has no input {p}"), origin, path, Some(p), None);
         }
     }
 }

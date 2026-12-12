@@ -64,6 +64,7 @@ def feather_mask(mask: torch.Tensor, radius: int) -> torch.Tensor:
     version="1.0",
     title="Grow mask",
     category="mask",
+    keywords=["GrowMask", "expand mask", "dilate", "erode", "shrink mask"],
     description="Grow a mask by a number of pixels, or shrink it with a negative number. Tapered rounds the corners "
                 "(an octagonal footprint); otherwise the footprint is a square.",
     inputs=[
@@ -87,6 +88,7 @@ def mask_grow(ctx: lx.Context, *, mask, pixels, tapered) -> dict:
     version="1.0",
     title="Feather mask",
     category="mask",
+    keywords=["FeatherMask", "blur mask", "soften mask"],
     description="Soften the edge of a mask with a Gaussian blur; the radius is in pixels (sigma = radius / 2).",
     inputs=[In("mask", "Mask"), In("radius", "Int", default=8, min=0, max=MAX_PIXELS)],
     outputs=[Out("mask", "Mask")],

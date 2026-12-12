@@ -35,7 +35,8 @@ def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.Condition
     id="ApplyControlNet",
     version="1.0",
     title="Apply ControlNet",
-    category="control",
+    category="conditioning/controlnet",
+    keywords=["ControlNetApply", "ControlNetApplyAdvanced", "controlnet", "control net"],
     description="Guide sampling with a ControlNet and a control map. Chain the node to stack controls; the same "
                 "conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
     type_params={"A": lx.arch(from_model_file="control_net")},
@@ -43,7 +44,7 @@ def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.Condition
         In("positive", "Conditioning<A>"),
         In("negative", "Conditioning<A>", optional=True,
            description="Receives the same control (the reference behaviour); leave unwired for FLUX without CFG."),
-        In("control_net", "ModelFile<controlnet>", widget=lx.w.model("controlnet")),
+        In("control_net", "ModelFile<controlnet>", label="ControlNet", widget=lx.w.model("controlnet")),
         In("image", "Image", description="The control map in frame space (from a preprocessor or a pre-made map)."),
         In("strength", "Float", default=1.0, min=0.0, max=2.0, step=0.01, widget=lx.w.slider()),
         In("start_percent", "Float", default=0.0, min=0.0, max=1.0, step=0.01,
@@ -52,7 +53,7 @@ def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.Condition
         In("control_type", "String", default="auto", choices=CONTROL_TYPES,
            description="Union ControlNets with types or modes only: what the map is (auto is an error for them); ignored by "
                        "single-type models and by FLUX union models without a mode embedder."),
-        In("vae", "Vae<A>", optional=True, description="Needed by FLUX ControlNets in the diffusers layout (the map is VAE-encoded "
+        In("vae", "Vae<A>", label="VAE", optional=True, description="Needed by FLUX ControlNets in the diffusers layout (the map is VAE-encoded "
                                                          "at the sampling size); unused otherwise."),
         In("mask", "Mask", optional=True, advanced=True, description="Where the control applies (frame space)."),
         In("resize", "String", default="crop", choices=list(RESIZE_MODES), advanced=True,
@@ -60,6 +61,7 @@ def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.Condition
         In("dtype", "String", default="auto", choices=list(CHOICES), advanced=True,
            description="ControlNet weights: auto = fp16 (SDXL) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and "
                        "casts them per call."),
+        lx.residency_input(),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>")],
     device="cpu",
@@ -67,13 +69,14 @@ def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.Condition
     comfy=lx.comfy("ControlNetApplyAdvanced", widgets=["strength", "start_percent", "end_percent"], outputs=["positive", "negative"]),
 )
 def apply_controlnet(ctx: lx.Context, *, positive, negative, control_net: lx.ModelFileRef, image, strength, start_percent,
-                     end_percent, control_type, vae, mask, resize, dtype) -> dict:
+                     end_percent, control_type, vae, mask, resize, dtype, residency: str = "auto") -> dict:
     if not sampling.REGISTERED:
         raise lx.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
                              "a control would be ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     path = ctx.resolve_model(control_net)
     descriptor = describe_controlnet(path, sha256=control_net.sha256, dtype=dtype, name=control_net.name or path.name)
+    descriptor = lx.with_residency(descriptor, residency)
     if positive.arch != descriptor["arch"]:
         raise lx.UserError(f"an {descriptor['arch']} ControlNet cannot guide {positive.arch} conditioning")
     vae_desc = None

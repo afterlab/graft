@@ -11,6 +11,9 @@ pub struct StillLayout {
     pub width: f32,
     pub max_height: f32,
     pub dock: bool,
+    /// The viewer's whole height when its node was sized by hand: the selected item takes what the
+    /// caption and the strip leave, a picture letterboxed in it. `None`: heights follow the files.
+    pub fill: Option<f32>,
 }
 
 impl StillLayout {
@@ -20,6 +23,7 @@ impl StillLayout {
             width: tk::size(tk::Size::NodeCardWidth) - tk::space(tk::Space::S) * 2.0,
             max_height: tk::size(tk::Size::NodePreviewMax),
             dock: false,
+            fill: None,
         }
     }
 
@@ -29,6 +33,7 @@ impl StillLayout {
             width: crate::media::dock_width() - tk::space(tk::Space::M) * 2.0,
             max_height: f32::MAX,
             dock: true,
+            fill: None,
         }
     }
 

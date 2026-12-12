@@ -56,7 +56,8 @@ fits it, the bypass rule; one undo step, the new links are in `links_added`), `a
 `unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
 fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
 outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
-back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. `set_node_title` is
+back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout; a `width` or `height` that is not a positive
+number is refused with `EditError::InvalidSize` (a node resize in the UI is one `set_node_layout`). `set_node_title` is
 "rename". A **locked** node (`NodeLayout.locked`) refuses `move_nodes`, `remove_nodes`, `dissolve_nodes`
 and a `set_node_layout` that keeps it locked at another position, with `EditError::Locked` ("node … is
 locked; unlock it before moving or deleting it (node.locked)"); colour, title, mode, inputs and grouping
@@ -146,7 +147,8 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
    (`TextEncodeFlux.max_length`), recorded in `plan.resolved` as well.
 7. **Constant folding**: `pure` Rust nodes with all-constant inputs run now; links to them become
    constants. Folding sees resolved seeds, so wildcards fold per run.
-8. **Prune** to nodes reachable backwards from targets (default: every `output_node`); lazy inputs of
+8. **Prune** to nodes reachable backwards from targets (default: every `output_node` and every node with
+   an `effect`); lazy inputs of
    `Switch`/`If` with constant selectors prune the unselected side.
 9. **Cache keys** (§6), topologically.
 10. **Placement**: Rust nodes run in-process; Python nodes go to the worker of their plugin's
@@ -162,8 +164,13 @@ Details (`crates/graft-compile`, one module per step; flow bodies run the same s
   (`environments`, from the supervisor's plan). Older majors are migrated first (`migration.applied`).
   Errors come back as `Err(Diagnostics)` (warnings included); a plan carries its warnings. A model file
   the resolver does not know is an error here (`model.missing`), since the run could not load it.
-- **Pruning twice.** Nodes no target reaches are dropped before the type check, so a half-built branch
-  never blocks a run, and again after folding.
+- **Pruning twice.** Nodes no target reaches are dropped before the type check, so a half-built or
+  unused branch never blocks a run, and again after folding. A pruned node is not run, not checked and
+  reports nothing: the diagnostics of inlining (`node.unknown`, `graph.cycle`, `flow.interface`,
+  `port.unknown`) wait until pruning and are kept only for needed nodes (a node that could not be
+  inlined is needed when a needed node reads it, when it is an output or side-effect node, or when its
+  type is unknown and nothing reads it). The editor's document validation still reports every node; the
+  app shows a missing required input there as a calm socket ring, never as an error band.
 - **Subgraph nodes** come from `SpecSource::subgraph_node` (the registry parses each `subgraph_nodes`
   document at load). The caller's inputs (else the interface defaults) override the inner inputs the
   document's `interface` binds; its interface outputs are the call's outputs. A muted or bypassed call is

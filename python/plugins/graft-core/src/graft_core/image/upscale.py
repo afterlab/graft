@@ -77,8 +77,8 @@ class UpscaleModel:
     """An image upscaling network: its weights (a plain state dict) and a name. It crosses processes as that
     tensor bundle; the network itself is built (and kept by the model manager) on first use."""
 
-    def __init__(self, state: dict[str, torch.Tensor], name: str, sha256: str):
-        self.state, self.name, self.sha256 = state, name, sha256
+    def __init__(self, state: dict[str, torch.Tensor], name: str, sha256: str, residency: str = "auto"):
+        self.state, self.name, self.sha256, self.residency = state, name, sha256, lx.residency_of(residency)
         self._probe: dict[str, Any] | None = None
 
     @property
@@ -99,29 +99,30 @@ class UpscaleModel:
         return Upscaler(descriptor.eval())
 
     def to_bundle(self) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
-        return dict(self.state), {"name": self.name, "sha256": self.sha256}
+        return dict(self.state), {"name": self.name, "sha256": self.sha256, "residency": self.residency}
 
     @classmethod
     def from_bundle(cls, tensors: dict[str, torch.Tensor], meta: dict[str, Any]) -> "UpscaleModel":
-        return cls(dict(tensors), str(meta.get("name", "")), str(meta.get("sha256", "")))
+        return cls(dict(tensors), str(meta.get("name", "")), str(meta.get("sha256", "")), str(meta.get("residency", "auto")))
 
 
 @lx.node(
     id="LoadUpscaleModel",
     version="1.0",
     title="Load upscale model",
-    category="loaders",
+    category="loaders/upscale-model",
+    keywords=["UpscaleModelLoader", "esrgan", "real-esrgan", "swinir", "upscaler loader"],
     description="Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). "
                 "Only plain weights are read; files that need arbitrary code to load are refused.",
-    inputs=[In("file", "ModelFile<upscale>", widget=lx.w.model("upscale"))],
+    inputs=[In("file", "ModelFile<upscale>", widget=lx.w.model("upscale")), lx.residency_input()],
     outputs=[Out("upscale_model", "Opaque<graft.core.upscale_model>")],
     device="cpu",
     cache="memory",
     comfy=lx.comfy("UpscaleModelLoader", inputs={"model_name": "file"}, outputs=["upscale_model"], widgets=["file"]),
 )
-def load_upscale_model(ctx: lx.Context, *, file) -> dict:
+def load_upscale_model(ctx: lx.Context, *, file, residency: str = "auto") -> dict:
     path = Path(ctx.resolve_model(file))
-    model = UpscaleModel(read_state_dict(path), file.name or path.name, file.sha256 or file_sha256(path))
+    model = UpscaleModel(read_state_dict(path), file.name or path.name, file.sha256 or file_sha256(path), residency)
     model.build()  # fail now, not at first use, when the architecture is unsupported
     ctx.log.info("upscale model %s (%d tensors)", model.name, len(model.state))
     return {"upscale_model": model}
@@ -182,11 +183,19 @@ def tile_count(h: int, w: int, tile: int, overlap: int) -> int:
     return len(_starts(h, tile, stride)) * len(_starts(w, tile, stride))
 
 
+def release_after_use(ctx: lx.Context, model: UpscaleModel) -> None:
+    """An upscale model loaded with residency `unload_after_use` leaves the worker once the node that ran it is done
+    (the model is an opaque value, not a handle, so the engine cannot name its entry)."""
+    if model.residency == "unload_after_use":
+        ctx.models.unload(model.key)
+        ctx.log.info("residency unload_after_use: unloaded %s", model.name)
+
+
 def upscale_image(ctx: lx.Context, model: UpscaleModel, image: torch.Tensor, tile: int, overlap: int, *, progress: bool = True) -> torch.Tensor:
     """Upscale `[B, H, W, 3]` by the model's scale; on an out-of-memory error the tile halves (down to 64) and the
     frame is retried."""
     device = compute_device(ctx)
-    entry = ctx.models.get(model.key, load=model.build, label=model.name, arch="upscale")
+    entry = ctx.models.get(model.key, load=model.build, label=model.name, arch="upscale", residency=model.residency)
     b, h, w, _ = image.shape
     check_side(w * entry.module.scale, h * entry.module.scale, "the upscaled image")
     size = tile
@@ -223,7 +232,8 @@ def upscale_image(ctx: lx.Context, model: UpscaleModel, image: torch.Tensor, til
     id="UpscaleWithModel",
     version="1.0",
     title="Upscale with model",
-    category="image",
+    category="image/upscale",
+    keywords=["ImageUpscaleWithModel", "upscale image using model", "esrgan"],
     description="Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile of 0 "
                 "runs the whole image at once; an out-of-memory error halves the tile and retries.",
     inputs=[
@@ -239,4 +249,5 @@ def upscale_image(ctx: lx.Context, model: UpscaleModel, image: torch.Tensor, til
 )
 def upscale_with_model(ctx: lx.Context, *, upscale_model, image, tile, overlap) -> dict:
     out = upscale_image(ctx, upscale_model, rgb_of(image), tile, overlap)
+    release_after_use(ctx, upscale_model)
     return {"image": lx.ImageValue(out)}

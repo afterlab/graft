@@ -28,7 +28,7 @@
       "id": "ApplyControlNet",
       "version": "1.0",
       "title": "Apply ControlNet",
-      "category": "control",
+      "category": "conditioning/controlnet",
       "description": "Guide sampling with a ControlNet and a control map. Chain the node to stack controls; the same conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
       "inputs": [
         {
@@ -46,6 +46,7 @@
         {
           "name": "control_net",
           "ty": "ModelFile<controlnet>",
+          "label": "ControlNet",
           "widget": {
             "model": {
               "kind": "controlnet",
@@ -123,6 +124,7 @@
         {
           "name": "vae",
           "ty": "Vae<A>",
+          "label": "VAE",
           "description": "Needed by FLUX ControlNets in the diffusers layout (the map is VAE-encoded at the sampling size); unused otherwise.",
           "optional": true,
           "constraints": {}
@@ -164,6 +166,23 @@
               "bf16",
               "fp32",
               "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
             ]
           },
           "widget": {
@@ -226,13 +245,23 @@
           "start_percent",
           "end_percent"
         ]
+      },
+      "keywords": [
+        "control net",
+        "controlnet",
+        "ControlNetApply",
+        "ControlNetApplyAdvanced"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/controlnet": "ControlNet"
       }
     },
     {
       "id": "ApplyIPAdapter",
       "version": "1.0",
       "title": "Apply IP-Adapter",
-      "category": "control",
+      "category": "conditioning/ip-adapter",
       "description": "Prompt with reference images through an IP-Adapter: the positive side gets the image tokens, the negative the uncond tokens. Weight types steer where the reference acts (style_transfer, composition, ...). Chain to stack.",
       "inputs": [
         {
@@ -250,6 +279,7 @@
         {
           "name": "ipadapter",
           "ty": "ModelFile<ipadapter>",
+          "label": "IP-Adapter",
           "widget": {
             "model": {
               "kind": "ipadapter",
@@ -261,6 +291,7 @@
         {
           "name": "clip_vision",
           "ty": "ModelFile<clip_vision>",
+          "label": "CLIP Vision",
           "description": "The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter.",
           "widget": {
             "model": {
@@ -409,6 +440,23 @@
             "step": 0.01
           },
           "default": 0.0
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -454,13 +502,25 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "image prompt",
+        "ip adapter",
+        "IPAdapter",
+        "IPAdapterAdvanced",
+        "IPAdapterApply",
+        "reference image"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/ip-adapter": "IP-Adapter"
+      }
     },
     {
       "id": "Canny",
       "version": "1.0",
       "title": "Canny edges",
-      "category": "control/preprocess",
+      "category": "control/preprocessors",
       "description": "Canny edge map for ControlNets: white edges on black, same size as the input. Resolution is the short side the detector runs at (0 = input size); the map is resized back to the input size. Runs on the CPU.",
       "inputs": [
         {
@@ -540,13 +600,22 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "canny",
+        "CannyEdgePreprocessor",
+        "edges"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
     },
     {
       "id": "DepthMap",
       "version": "1.0",
       "title": "Depth map",
-      "category": "control/preprocess",
+      "category": "control/preprocessors",
       "description": "Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Needs the annotator in Hugging Face layout (config.json next to model.safetensors).",
       "inputs": [
         {
@@ -593,6 +662,23 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -618,13 +704,24 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "depth",
+        "depth anything",
+        "DepthAnythingPreprocessor",
+        "midas",
+        "zoe"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
     },
     {
       "id": "Lineart",
       "version": "1.0",
       "title": "Line art",
-      "category": "control/preprocess",
+      "category": "control/preprocessors",
       "description": "Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. Weights are read as plain tensors; a file that needs code to load is refused.",
       "inputs": [
         {
@@ -678,6 +775,23 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -703,13 +817,23 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "anime lineart",
+        "line art",
+        "lineart",
+        "LineArtPreprocessor"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
     },
     {
       "id": "OpenPose",
       "version": "1.0",
       "title": "OpenPose (DWPose)",
-      "category": "control/preprocess",
+      "category": "control/preprocessors",
       "description": "Whole-body pose map for ControlNets: DWPose keypoints drawn in the OpenPose colours (body, hands, face). Also returns the keypoints as OpenPose JSON. Runs on onnxruntime: the CPU unless its CUDA provider is installed.",
       "inputs": [
         {
@@ -789,6 +913,23 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -818,13 +959,24 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "dwpose",
+        "DWPreprocessor",
+        "OpenposePreprocessor",
+        "pose",
+        "skeleton"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
     },
     {
       "id": "SoftEdge",
       "version": "1.0",
       "title": "Soft edges (HED)",
-      "category": "control/preprocess",
+      "category": "control/preprocessors",
       "description": "HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. Weights are read as plain tensors; a file that needs code to load is refused.",
       "inputs": [
         {
@@ -878,6 +1030,23 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -903,13 +1072,23 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "hed",
+        "HEDPreprocessor",
+        "pidinet",
+        "soft edge"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
     },
     {
       "id": "TileResample",
       "version": "1.0",
       "title": "Tile resample",
-      "category": "control/preprocess",
+      "category": "control/preprocessors",
       "description": "The control image of a tile ControlNet: the image scaled down by `downscale` and back up, then blurred by `blur` (sigma in pixels at the working resolution). With the defaults the map is the image itself. Runs on the CPU.",
       "inputs": [
         {
@@ -991,10 +1170,26 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "blur tile",
+        "tile",
+        "TilePreprocessor"
+      ],
+      "category_labels": {
+        "control": "Control",
+        "control/preprocessors": "Preprocessors"
+      }
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "83e4856913d1d6abe808255faf09f293cea3b26c17ac1118d69771fcd5d48330",
-  "code_hash": "a6d43ed326743b5b877dcf4b1d60251e9b7fe962bf77325a0bd4a25738c551b4"
+  "category_labels": {
+    "conditioning": "Conditioning",
+    "conditioning/controlnet": "ControlNet",
+    "conditioning/ip-adapter": "IP-Adapter",
+    "control": "Control",
+    "control/preprocessors": "Preprocessors"
+  },
+  "manifest_hash": "0a9636224a3614a742f475a9b34a4391276113c201f9dbe2d6fdb504839acd74",
+  "code_hash": "41e24db4716d65f6998520936bc71277732e4f97f2051caa0e5846ca2c333a0f"
 }

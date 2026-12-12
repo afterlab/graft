@@ -38,6 +38,8 @@ pub struct Shell {
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
     /// The jobs the Run button started (Cancel stops them).
     pub(crate) jobs: Vec<graft_engine::JobId>,
+    /// The last Run the engine refused: one status-bar line (a click pans to the node).
+    pub(crate) blocked: Option<crate::canvas::RunBlock>,
     /// The interface and recipe dialog, while open.
     pub(crate) interface: Option<Entity<crate::interface::InterfaceDialog>>,
     /// The settings dialog, while open.
@@ -98,6 +100,7 @@ impl Shell {
             focus: cx.focus_handle(),
             menu_bar,
             jobs: Vec::new(),
+            blocked: None,
             interface: None,
             settings: None,
             approvals,
@@ -437,6 +440,7 @@ impl Shell {
             .child(chrome::status_text(engine))
             .child(chrome::status_text(format!("{} events", bridge.events_seen())))
             .children(self.run_segment(cx))
+            .children(self.blocked_segment())
             .child(div().flex_1())
             .child(
                 div()
@@ -466,6 +470,26 @@ impl Shell {
         let (node, job) = (running.node.clone(), running.job.clone());
         let graph = self.panels.graph().clone();
         Some(runs::running_segment(&running, &title, waiting, move |_, _, cx| graph.update(cx, |c, cx| c.reveal_job_node(&job, &node, cx))).into_any_element())
+    }
+
+    /// A refused Run: "Sampler: Latent is not connected" in the error colour; a click pans to the node
+    /// and pulses its socket.
+    fn blocked_segment(&self) -> Option<AnyElement> {
+        let block = self.blocked.as_ref()?;
+        let path = block.path.clone();
+        let graph = self.panels.graph().clone();
+        Some(
+            div()
+                .id("run-blocked")
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xs))
+                .cursor_pointer()
+                .child(icon(Icon::ErrorCircle, tk::Size::IconSmall, tk::ColorRole::Error))
+                .child(chrome::status_text(block.text.clone()).text_color(theme::color(tk::ColorRole::Foreground)))
+                .on_click(move |_, _, cx| graph.update(cx, |c, cx| c.show_blocked(&path, cx)))
+                .into_any_element(),
+        )
     }
 
     /// "Approvals" in the status bar: a warning count while requests wait, otherwise the entry to the

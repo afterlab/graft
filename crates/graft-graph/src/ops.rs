@@ -182,7 +182,7 @@ pub enum EditOp {
         scope: Scope,
         ids: Vec<FrameId>,
     },
-    /// Selection → subgraph + one call node ("group").
+    /// Selection → subgraph + one call node ("Convert to Subgraph").
     CollapseToSubgraph {
         scope: Scope,
         ids: Vec<NodeId>,
@@ -193,7 +193,7 @@ pub enum EditOp {
         call: Option<NodeId>,
         title: String,
     },
-    /// Call node → inlined nodes ("ungroup").
+    /// Call node → inlined nodes ("Unpack Subgraph").
     ExpandSubgraphCall {
         scope: Scope,
         id: NodeId,
@@ -336,6 +336,8 @@ pub enum EditError {
     Locked { scope: Scope, id: NodeId },
     #[error("{color:?} is not a node colour (a label token such as label3, or #RRGGBB)")]
     InvalidColor { color: String },
+    #[error("node {id}: {reason}")]
+    InvalidSize { id: NodeId, reason: String },
     #[error("id {id} already exists")]
     DuplicateId { id: String },
     #[error("invalid value for {to}: {reason}")]

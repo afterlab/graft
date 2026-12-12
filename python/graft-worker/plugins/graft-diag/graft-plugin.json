@@ -35,7 +35,7 @@
       "id": "Crash",
       "version": "1.0",
       "title": "Crash",
-      "category": "diagnostic",
+      "category": "diagnostics/faults",
       "description": "Fail on purpose: a raised exception, a bad input, out of memory, a hard exit, abort, a segmentation fault or SIGKILL (the last four kill the worker process).",
       "inputs": [
         {
@@ -92,13 +92,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/faults": "Faults and Timing"
+      }
     },
     {
       "id": "Echo",
       "version": "1.0",
       "title": "Echo",
-      "category": "diagnostic",
+      "category": "diagnostics/probes",
       "description": "Return the input unchanged (inline values round trip).",
       "inputs": [
         {
@@ -145,13 +149,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/probes": "Probes"
+      }
     },
     {
       "id": "EffectWrite",
       "version": "1.0",
       "title": "Effect write",
-      "category": "diagnostic",
+      "category": "diagnostics/probes",
       "description": "A side-effect node that writes a small text file named after its idempotency key (under the sink's output folder, or the worker's temp folder). It refuses to run when the host did not approve the effect, and a second run with the same key does nothing and reports performed = false.",
       "inputs": [
         {
@@ -199,13 +207,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/probes": "Probes"
+      }
     },
     {
       "id": "FakeMemoryModelLoad",
       "version": "1.0",
       "title": "Fake memory model load",
-      "category": "diagnostic",
+      "category": "diagnostics/models",
       "description": "Register a fake model of a given size and carry the chosen memory mode in its descriptor. FakeMemoryModelUse reads it, so a fix that sets `memory_mode` here changes whether the use succeeds.",
       "inputs": [
         {
@@ -263,13 +275,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/models": "Fake Models"
+      }
     },
     {
       "id": "FakeMemoryModelUse",
       "version": "1.0",
       "title": "Fake memory model use",
-      "category": "diagnostic",
+      "category": "diagnostics/models",
       "description": "Pretend to run a model on a card of card_mb MiB. In the loader's memory mode the model needs a share of its size on the card; when that does not fit it raises an out-of-memory error, as a real node would.",
       "inputs": [
         {
@@ -313,13 +329,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/models": "Fake Models"
+      }
     },
     {
       "id": "FakeModelLoad",
       "version": "1.0",
       "title": "Fake model load",
-      "category": "diagnostic",
+      "category": "diagnostics/models",
       "description": "Pretend to load a model of a given size: reports load progress and registers it with the model manager. The descriptor names a loader, so the model can be rebuilt after a restart or a drop to the mmap tier.",
       "inputs": [
         {
@@ -370,13 +390,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/models": "Fake Models"
+      }
     },
     {
       "id": "FakeModelPressure",
       "version": "1.0",
       "title": "Fake model pressure",
-      "category": "diagnostic",
+      "category": "diagnostics/models",
       "description": "Pin one model, then load more models while it is in use: the model manager must evict others to stay within its budgets and must never touch the pinned one.",
       "inputs": [
         {
@@ -429,13 +453,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/models": "Fake Models"
+      }
     },
     {
       "id": "FakeModelUse",
       "version": "1.0",
       "title": "Fake model use",
-      "category": "diagnostic",
+      "category": "diagnostics/models",
       "description": "Use a model produced by FakeModelLoad (a resident value) while it is pinned.",
       "inputs": [
         {
@@ -474,13 +502,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/models": "Fake Models"
+      }
     },
     {
       "id": "Hang",
       "version": "1.0",
       "title": "Hang",
-      "category": "diagnostic",
+      "category": "diagnostics/faults",
       "description": "Ignore cancel and keep running: the host must kill the worker after its grace period.",
       "inputs": [
         {
@@ -516,13 +548,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/faults": "Faults and Timing"
+      }
     },
     {
       "id": "NoiseHash",
       "version": "1.0",
       "title": "Noise hash",
-      "category": "diagnostic",
+      "category": "diagnostics/probes",
       "description": "Draw ctx.noise(seed, shape, start_index) and report the SHA-256 of the batch and of each item.",
       "inputs": [
         {
@@ -607,13 +643,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/probes": "Probes"
+      }
     },
     {
       "id": "PrintSpam",
       "version": "1.0",
       "title": "Print spam",
-      "category": "diagnostic",
+      "category": "diagnostics/faults",
       "description": "Write lines to stdout from Python (print and sys.stdout.write) and from C (puts). The worker's protocol frames must stay intact.",
       "inputs": [
         {
@@ -673,13 +713,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/faults": "Faults and Timing"
+      }
     },
     {
       "id": "ProgressPreview",
       "version": "1.0",
       "title": "Progress and preview",
-      "category": "diagnostic",
+      "category": "diagnostics/probes",
       "description": "Emit progress and throttled previews for N steps, then return an image.",
       "inputs": [
         {
@@ -733,13 +777,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/probes": "Probes"
+      }
     },
     {
       "id": "SavePng",
       "version": "1.0",
       "title": "Save PNG",
-      "category": "diagnostic",
+      "category": "diagnostics/probes",
       "description": "Write the first image of a batch as a PNG under the sink's output folder.",
       "inputs": [
         {
@@ -771,13 +819,17 @@
       "output_node": true,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/probes": "Probes"
+      }
     },
     {
       "id": "Sleep",
       "version": "1.0",
       "title": "Sleep",
-      "category": "diagnostic",
+      "category": "diagnostics/faults",
       "description": "Sleep in equal slices, reporting progress and checking for cancel between slices.",
       "inputs": [
         {
@@ -822,13 +874,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/faults": "Faults and Timing"
+      }
     },
     {
       "id": "TensorDigest",
       "version": "1.0",
       "title": "Tensor digest",
-      "category": "diagnostic",
+      "category": "diagnostics/probes",
       "description": "SHA-256 and shape of an image the host imported (the other half of the transfer evidence).",
       "inputs": [
         {
@@ -864,13 +920,17 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/probes": "Probes"
+      }
     },
     {
       "id": "TensorSource",
       "version": "1.0",
       "title": "Tensor source",
-      "category": "diagnostic",
+      "category": "diagnostics/probes",
       "description": "A deterministic float32 image [1, side, side, 3] (CPU generator, seeded) kept resident, with the SHA-256 of its bytes. Source of the transfer evidence: the host exports it and compares digests.",
       "inputs": [
         {
@@ -923,10 +983,20 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "category_labels": {
+        "diagnostics": "Diagnostics",
+        "diagnostics/probes": "Probes"
+      }
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "d23ec82cc93e6056622f55ce0be0e82fa0c123b8d5dc61be8734219620af4d81",
-  "code_hash": "1477b7c7dcc61559cf518c61f4b519a7229cdfad1bc333e1d91efd030fdf6c27"
+  "category_labels": {
+    "diagnostics": "Diagnostics",
+    "diagnostics/faults": "Faults and Timing",
+    "diagnostics/models": "Fake Models",
+    "diagnostics/probes": "Probes"
+  },
+  "manifest_hash": "acd6695992789137d1cf923c53d7f08a1a87f57133da5400151c859ae7b4dd5b",
+  "code_hash": "cf38aa0506ff44ce091ded71b5b3ac11862e50bdec8c0cdc34e192febfee8b66"
 }

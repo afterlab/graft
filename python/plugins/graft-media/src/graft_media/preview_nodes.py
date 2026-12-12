@@ -46,7 +46,8 @@ def u8(t: torch.Tensor) -> np.ndarray:
     id="PreviewMask",
     version="1.0",
     title="Preview mask",
-    category="media",
+    category="preview",
+    keywords=["MaskPreview", "show mask", "view mask"],
     description="Show a mask as an 8-bit grayscale PNG (white = 1), or, in overlay mode, as the image with the mask tinted on top "
                 "(the colour's alpha scales the tint). Masks of a different size than the image are resized to it; a batch of one repeats.",
     inputs=[
@@ -94,7 +95,8 @@ def _ensure_matrices(arch: str) -> None:
     id="PreviewLatent",
     version="1.0",
     title="Preview latent",
-    category="media",
+    category="preview",
+    keywords=["LatentPreview", "show latent"],
     description="A fast approximate picture of a latent, with no VAE: the architecture's latent-to-RGB map (the core pack's fitted "
                 "preview maps), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. "
                 "An architecture without a map shows structure only.",

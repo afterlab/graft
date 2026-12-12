@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 fn flow(id: &str, description: &str, entry: &str, props: &[&str], inputs: Value, outputs: Value) -> Value {
     json!({
-        "id": id, "version": "1.0", "title": id, "category": "flow", "description": description,
+        "id": id, "version": "1.0", "title": id, "category": "utils/flow", "description": description,
         "inputs": inputs, "outputs": outputs,
         "implementations": [{"worker": "rust", "entry": entry}],
         "ports_from": {"subgraph": {"props": props}},

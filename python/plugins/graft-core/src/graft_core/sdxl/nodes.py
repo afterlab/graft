@@ -13,7 +13,6 @@ from graft_core.loading.vae import VaeLayoutError, vae_layout
 from graft_core.sdxl import descriptors as d
 from graft_core.sdxl.loaders import VAE_PREFIXES, SdxlTextEncoders
 
-CATEGORY = "loaders"
 _ITEMSIZE = {"fp16": 2, "bf16": 2, "fp32": 4}
 
 
@@ -40,19 +39,20 @@ class OneRead:
     id="LoadCheckpoint",
     version="1.0",
     title="Load checkpoint",
-    category=CATEGORY,
+    category="loaders/checkpoint",
+    keywords=["CheckpointLoaderSimple", "CheckpointLoader", "load model", "checkpoint loader", "sdxl checkpoint"],
     description="Load an SDXL single-file checkpoint as UNet, both text encoders and VAE. The prediction type "
                 "(eps, v, or v with zero-terminal SNR) is detected from the file's markers unless set.",
     type_params={"A": lx.arch(from_model_file="ckpt")},
     inputs=[
-        In("ckpt", "ModelFile<checkpoint>", widget=lx.w.model("checkpoint")),
+        In("ckpt", "ModelFile<checkpoint>", label="Checkpoint", widget=lx.w.model("checkpoint")),
         In("prediction", "String", default="auto", choices=["auto", "eps", "v", "v_ztsnr"], advanced=True,
            description="auto reads the v_pred / ztsnr markers of the file."),
         In("dtype", "String", default="auto", choices=["auto", "fp16", "bf16"], advanced=True,
            description="UNet and text encoders (auto: fp16). The VAE runs in bf16 (fp32 without bf16 support)."),
         lx.residency_input(),
     ],
-    outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>"), Out("vae", "Vae<A>", caps_from="ckpt")],
+    outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>", label="CLIP"), Out("vae", "Vae<A>", label="VAE", caps_from="ckpt")],
     device="cpu",
     cache="memory",
     comfy=lx.comfy("CheckpointLoaderSimple", inputs={"ckpt_name": "ckpt"}, outputs=["model", "clip", "vae"], widgets=["ckpt"]),
@@ -98,20 +98,22 @@ def _inspect(path):
     id="LoadVAE",
     version="1.0",
     title="Load VAE",
-    category=CATEGORY,
+    category="loaders/vae",
+    keywords=["VAELoader", "vae loader", "autoencoder"],
     description="Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the "
                 "FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode.",
     type_params={"A": lx.arch(from_model_file="vae")},
     inputs=[
-        In("vae", "ModelFile<vae>", widget=lx.w.model("vae")),
+        In("vae", "ModelFile<vae>", label="VAE", widget=lx.w.model("vae")),
         In("dtype", "String", default="auto", choices=["auto", "bf16", "fp32"], advanced=True,
            description="auto: bf16 where supported, else fp32 (fp16 overflows in the SD VAE)."),
+        lx.residency_input(),
     ],
-    outputs=[Out("vae", "Vae<A>", caps_from="vae")],
+    outputs=[Out("vae", "Vae<A>", label="VAE", caps_from="vae")],
     device="cpu",
     comfy=lx.comfy("VAELoader", inputs={"vae_name": "vae"}, outputs=["vae"], widgets=["vae"]),
 )
-def load_vae_file(ctx: lx.Context, *, vae: lx.ModelFileRef, dtype: str) -> dict:
+def load_vae_file(ctx: lx.Context, *, vae: lx.ModelFileRef, dtype: str, residency: str = "auto") -> dict:
     path = ctx.resolve_model(vae)
     try:
         tensors, _ = read_header(path)
@@ -128,8 +130,10 @@ def load_vae_file(ctx: lx.Context, *, vae: lx.ModelFileRef, dtype: str) -> dict:
     desc = d.component(d.VAE_LOADER, "VAE", ref=vae, path=path, identity=d.file_identity(vae, path), dtype=dt, arch=arch,
                        nbytes=sum(math.prod(s) for s in shapes.values()) * _ITEMSIZE[dt], standalone=True,
                        can_encode=layout.encoder, latent_channels=layout.latent_channels)
+    desc = lx.with_residency(desc, residency)
     ctx.log.info("VAE %s: %d latent channels, %s", vae.name or path.name, layout.latent_channels, layout.kind)
-    ctx.models.get(desc["key"], load=lambda: lx.loaders.lookup(d.VAE_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=arch)
+    ctx.models.get(desc["key"], load=lambda: lx.loaders.lookup(d.VAE_LOADER)(desc), bytes_hint=desc["bytes"], label=desc["name"], arch=arch,
+                   residency=residency)
     return {"vae": d.handle(desc)}
 
 
@@ -137,12 +141,13 @@ def load_vae_file(ctx: lx.Context, *, vae: lx.ModelFileRef, dtype: str) -> dict:
     id="ClipSetLastLayer",
     version="1.0",
     title="Set CLIP last layer",
-    category=CATEGORY,
+    category="loaders/text-encoders",
+    keywords=["CLIPSetLastLayer", "clip skip", "last layer"],
     description="Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, "
                 "-2 the penultimate (the SDXL default). Changes the descriptor only; the weights stay shared.",
     type_params={"A": lx.arch(bound="sdxl")},
-    inputs=[In("clip", "Clip<A>"), In("last_layer", "Int", default=-2, min=-24, max=-1, widget=lx.w.slider())],
-    outputs=[Out("clip", "Clip<A>")],
+    inputs=[In("clip", "Clip<A>", label="CLIP"), In("last_layer", "Int", default=-2, min=-24, max=-1, widget=lx.w.slider())],
+    outputs=[Out("clip", "Clip<A>", label="CLIP")],
     device="cpu",
     models=["clip"],
     comfy=lx.comfy("CLIPSetLastLayer", inputs={"stop_at_clip_layer": "last_layer"}, outputs=["clip"], widgets=["last_layer"]),

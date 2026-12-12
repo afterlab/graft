@@ -64,7 +64,7 @@ impl CanvasView {
         self.refresh(cx);
     }
 
-    fn apply_fix(&mut self, ix: u32, n: usize, cx: &mut Context<Self>) {
+    pub(super) fn apply_fix(&mut self, ix: u32, n: usize, cx: &mut Context<Self>) {
         let tx = self
             .shared
             .graph

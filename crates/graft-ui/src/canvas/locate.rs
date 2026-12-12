@@ -60,6 +60,7 @@ impl CanvasView {
                         message: d.message.into(),
                         port: d.port.map(|p| p.to_string().into()),
                         fix,
+                        kind: super::model::IssueKind::Validation,
                         locate: Some(Locate::File),
                         download: None,
                     });

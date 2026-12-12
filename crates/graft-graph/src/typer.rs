@@ -118,7 +118,12 @@ impl<'a> Typer<'a> {
             })
             .collect();
         let title = if pdoc.meta.title.is_empty() { name.to_owned() } else { pdoc.meta.title.clone() };
-        serde_json::from_value(json!({"id": name, "version": version, "title": title, "category": "subgraph",
+        // The document's meta places the node in the Add Node tree like a manifest node: `category` (a path),
+        // `category_labels` (path or segment to display label); its tags are the search keywords.
+        let category = pdoc.meta.extra.get("category").and_then(|v| v.as_str()).filter(|c| !c.trim().is_empty()).unwrap_or("subgraph");
+        let labels = pdoc.meta.extra.get("category_labels").filter(|v| v.is_object()).cloned().unwrap_or_else(|| json!({}));
+        serde_json::from_value(json!({"id": name, "version": version, "title": title, "category": category, "description": pdoc.meta.description,
+                                      "keywords": pdoc.meta.tags, "category_labels": labels,
                                       "inputs": inputs, "outputs": outputs, "implementations": []}))
         .expect("a subgraph node interface is always a valid node spec")
     }

@@ -163,7 +163,13 @@ impl Layers {
 impl Config {
     /// The built-in defaults (a per-user data folder; outputs inside it).
     pub fn defaults() -> Self {
-        let data_dir = directories::ProjectDirs::from("", "", "graft").map(|d| graft_types::legacy::old_sibling(d.data_dir()).unwrap_or_else(|| d.data_dir().to_path_buf())).unwrap_or_else(|| std::env::temp_dir().join("graft"));
+        // Windows: the local (non-roaming) AppData, since environments, caches and outputs run to many GB.
+        let data_dir = directories::ProjectDirs::from("", "", "graft")
+            .map(|d| {
+                let dir = if cfg!(windows) { d.data_local_dir() } else { d.data_dir() };
+                graft_types::legacy::old_sibling(dir).unwrap_or_else(|| dir.to_path_buf())
+            })
+            .unwrap_or_else(|| std::env::temp_dir().join("graft"));
         Self {
             outputs_dir: data_dir.join("outputs"),
             data_dir,

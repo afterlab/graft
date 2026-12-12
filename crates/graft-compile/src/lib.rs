@@ -168,7 +168,7 @@ pub fn compile(doc: &GraphDoc, specs: &dyn SpecSource, opts: &CompileOptions<'_>
     let mut work = doc.clone();
     prepare::prepare(&mut work, specs, opts, &mut st.diags);
     let cx = Ctx { doc: Arc::new(work), specs, opts, models: RefCell::default() };
-    let flat = inline::root(&cx, &mut st.diags);
+    let flat = inline::root(&cx);
     let tgts = prune::root_targets(&flat, &opts.targets, &mut st.diags);
     let built = pipeline::run(&cx, &mut st, flat, &tgts);
     if st.diags.has_errors() {

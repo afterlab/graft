@@ -9,7 +9,13 @@ use async_channel::Receiver;
 use gpui_kit::*;
 use graft_core::{EngineEvent, LocalEngine};
 use graft_engine::RunEvent;
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::VecDeque,
+    fs::File,
+    io::Write,
+    path::PathBuf,
+    sync::{Arc, OnceLock},
+};
 
 use crate::runs::RunBoard;
 
@@ -33,6 +39,14 @@ pub struct LogLine {
     pub severity: Severity,
     pub source: String,
     pub message: String,
+}
+
+/// The app's log file (set once by the binary): every log line is also appended there.
+static LOG_FILE: OnceLock<(Arc<File>, PathBuf)> = OnceLock::new();
+
+/// Mirror the log console into `file` (at `path`, shown as the first line of the console).
+pub fn set_log_file(file: Arc<File>, path: PathBuf) {
+    let _ = LOG_FILE.set((file, path));
 }
 
 /// Re-emitted so any view can react without owning a second channel.
@@ -91,6 +105,9 @@ impl EngineBridge {
         };
         let status = if connected { "attached to the engine event stream" } else { "no engine attached" };
         bridge.push_log(Severity::Info, "ui", status);
+        if let Some((_, path)) = LOG_FILE.get() {
+            bridge.push_log(Severity::Info, "ui", format!("this log is also written to {}", path.display()));
+        }
         bridge
     }
 
@@ -198,7 +215,13 @@ impl EngineBridge {
             self.log.pop_front();
         }
         self.log_seq += 1;
-        self.log.push_back(LogLine { seq: self.log_seq, at: std::time::SystemTime::now(), severity, source: source.into(), message: message.into() });
+        let line = LogLine { seq: self.log_seq, at: std::time::SystemTime::now(), severity, source: source.into(), message: message.into() };
+        if let Some((file, _)) = LOG_FILE.get() {
+            let secs = line.at.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) % 86_400;
+            let stamp = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
+            let _ = writeln!(&**file, "{stamp} UTC {:?} {}: {}", line.severity, line.source, line.message);
+        }
+        self.log.push_back(line);
     }
 
     fn ingest(&mut self, event: EngineEvent, cx: &mut Context<Self>) {

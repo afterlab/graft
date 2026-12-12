@@ -46,6 +46,9 @@ fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
     let title = spec.title.to_lowercase();
     let category = spec.category.to_lowercase();
     let description = spec.description.to_lowercase();
+    // Other tools' names for the node: its keywords and its ComfyUI class, also without spaces ("ultimate sd upscale").
+    let aliases: Vec<String> = spec.keywords.iter().map(|k| k.to_lowercase()).chain(spec.comfy.iter().map(|c| c.class_type.to_lowercase())).collect();
+    let squashed: Vec<String> = aliases.iter().map(|a| a.replace([' ', '-', '_'], "")).collect();
     let ports: String = spec.inputs.iter().map(|p| p.name.as_str()).chain(spec.outputs.iter().map(|p| p.name.as_str())).collect::<Vec<_>>().join(" ").to_lowercase();
     let mut total = 0;
     for w in words {
@@ -53,8 +56,14 @@ fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
             100
         } else if title.starts_with(w.as_str()) || id.starts_with(w.as_str()) {
             60
+        } else if aliases.iter().chain(&squashed).any(|a| a == w) {
+            90
+        } else if aliases.iter().chain(&squashed).any(|a| a.starts_with(w.as_str())) {
+            55
         } else if title.contains(w.as_str()) || id.contains(w.as_str()) {
             40
+        } else if aliases.iter().chain(&squashed).any(|a| a.contains(w.as_str())) {
+            35
         } else if category.contains(w.as_str()) {
             15
         } else if ports.contains(w.as_str()) {

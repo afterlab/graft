@@ -102,13 +102,35 @@ pub fn seed_min_width() -> f32 {
     (field + tk::space(Space::S)) / (1.0 - tk::canvas::LABEL_SHARE) + 2.0 * row_inset()
 }
 
-/// The narrowest a node may be: `NodeMinWidth`, and wide enough for a seed field when it has one.
+/// The narrowest a node may be: `NodeMinWidth`, wide enough for a seed field when it has one, and
+/// `NodeMediaMinWidth` with a media slot (its transport fits).
 pub fn min_width(node: &CanvasNode) -> f32 {
     let base = tk::size(Size::NodeMinWidth);
     let has_seed = node.inputs.iter().any(|r| matches!(r.widget, Some(WidgetKind::Seed)));
     let base = if has_seed { base.max(seed_min_width()) } else { base };
-    // A media slot is the host's fixed width plus the card's padding.
-    if node.media.is_some() { base.max(crate::media::HostSize::Node.width() + 2.0 * tk::space(Space::S)) } else { base }
+    if node.media.is_some() { base.max(tk::size(Size::NodeMediaMinWidth)) } else { base }
+}
+
+/// Estimated width of `text` at `role` (average prose advance: geometry never reads layout back).
+fn text_width(text: &str, role: TypeRole) -> f32 {
+    text.chars().count() as f32 * tk::font(role).size * tk::canvas::PROSE_ADVANCE
+}
+
+/// The narrowest a resize may make the node: `min_width`, and room for its content: the title, each
+/// output label and the longest word of each input label in the label column (so no label is cut
+/// mid-word). The content part never asks for more than the default `NodeCardWidth`.
+pub fn resize_min_width(node: &CanvasNode) -> f32 {
+    let title = text_width(&node.title, tk::canvas::NODE_TITLE_TYPE) + 2.0 * tk::space(Space::S);
+    let outputs = node.outputs.iter().map(|p| text_width(&p.label, tk::canvas::NODE_LABEL_TYPE) + 2.0 * row_inset());
+    let word = |label: &str| label.split_whitespace().map(|w| text_width(w, tk::canvas::NODE_LABEL_TYPE)).fold(0.0, f32::max);
+    let inputs = node.inputs.iter().map(|r| word(&r.port.label) / tk::canvas::LABEL_SHARE + 2.0 * row_inset());
+    let content = outputs.chain(inputs).fold(title, f32::max).min(tk::size(Size::NodeCardWidth));
+    super::snap::round_up(min_width(node).max(content))
+}
+
+/// The media slot's width: the card less its padding on both sides.
+pub fn media_width(node: &CanvasNode) -> f32 {
+    (node.width - 2.0 * tk::space(Space::S)).max(0.0)
 }
 
 /// The control of input `input` (graph units): beside the label for most inputs, full width under
@@ -146,12 +168,12 @@ pub fn changed_dot_left(node: &CanvasNode) -> f32 {
     widget_span(node).0 - node.pos.x - tk::space(Space::S) / 2.0 - tk::size(Size::NodeChangedDot) / 2.0
 }
 
-/// The media slot's content (graph units): the host's fixed width centred in the card, under the
-/// rows. `None` when the node has nothing in its slot (or is collapsed).
+/// The media slot's content (graph units): the card's width less its padding, under the rows.
+/// `None` when the node has nothing in its slot (or is collapsed).
 pub fn media_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
     let span = node.slots.media.filter(|_| !node.collapsed)?;
-    let width = crate::media::HostSize::Node.width().min(node.width);
-    let left = node.pos.x + (node.width - width) / 2.0;
+    let width = media_width(node);
+    let left = node.pos.x + tk::space(Space::S);
     let top = node.pos.y + span.top + rows::media_pad();
     Some(Bounds { origin: point(left, top), size: size(width, node.media_height) })
 }
