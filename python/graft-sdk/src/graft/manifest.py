@@ -6,7 +6,9 @@ Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}],
     category_labels {category path or segment = display label} (e.g. "image/io" = "Image I/O", "io" = "I/O"),
     model_rules [{kind, arch, subtype, capabilities, prefixes, tensors [{name, shape}], description}] (header rules
-    the model registry applies to files no built-in rule supports; -1 in a shape is any size).
+    the model registry applies to files no built-in rule supports; -1 in a shape is any size; folder = true
+    makes a rule for model folders, which may also match config = {field = value} and files = [patterns]),
+    models [...] (models Graft downloads for the user: see `graft.model_decl`).
 
 Nodes are written ordered by id and hashed in that order, so neither the order of `modules` nor the order in
 which a process imported them changes the manifest or its hash.
@@ -25,7 +27,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from graft import legacy
+from graft import legacy, model_decl
 from graft.decl import declarations
 
 MANIFEST_FILE = "graft-plugin.json"
@@ -124,6 +126,7 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "subgraph_nodes": tool.get("subgraph_nodes", []),
         **({"category_labels": labels} if labels else {}),
         **({"model_rules": rules} if (rules := _model_rules(tool, plugin_dir)) else {}),
+        **({"models": models} if (models := _models(tool, plugin_dir)) else {}),
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
     }
@@ -139,6 +142,13 @@ def _category_labels(tool: dict[str, Any], plugin_dir: Path) -> dict[str, str]:
     return dict(sorted(table.items()))
 
 
+def _models(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:
+    try:
+        return model_decl.models(tool, str(plugin_dir / "pyproject.toml"))
+    except model_decl.DeclError as e:
+        raise ManifestError(str(e)) from None
+
+
 def _model_rules(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:
     """`[[tool.graft.model_rules]]`: header rules the registry applies to files no built-in rule recognises."""
     where = f"{plugin_dir / 'pyproject.toml'}: [[tool.graft.model_rules]]"
@@ -149,15 +159,18 @@ def _model_rules(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]
     for i, rule in enumerate(rules):
         if not isinstance(rule, dict) or not isinstance(rule.get("kind"), str) or not rule["kind"]:
             raise ManifestError(f"{where} entry {i} needs a kind")
-        tensors = rule.get("tensors")
-        if not isinstance(tensors, list) or not tensors or not all(isinstance(t, dict) and isinstance(t.get("name"), str) for t in tensors):
-            raise ManifestError(f"{where} entry {i} needs tensors = [{{ name = ..., shape = [...] }}, ...]")
-        unknown = set(rule) - {"kind", "arch", "subtype", "capabilities", "prefixes", "tensors", "description"}
+        tensors = rule.get("tensors", [])
+        folder_only = bool(rule.get("folder")) and (rule.get("config") or rule.get("files"))
+        if not isinstance(tensors, list) or (not tensors and not folder_only) or not all(isinstance(t, dict) and isinstance(t.get("name"), str) for t in tensors):
+            raise ManifestError(f"{where} entry {i} needs tensors = [{{ name = ..., shape = [...] }}, ...] (a folder rule may use config or files instead)")
+        if not isinstance(rule.get("config", {}), dict) or not all(isinstance(p, str) for p in rule.get("files", [])):
+            raise ManifestError(f"{where} entry {i}: config is a table of config.json fields, files a list of path patterns")
+        unknown = set(rule) - {"kind", "arch", "subtype", "capabilities", "prefixes", "tensors", "description", "folder", "config", "files"}
         if unknown:
             raise ManifestError(f"{where} entry {i} has unknown keys {', '.join(sorted(unknown))}")
         # TOML has no null: a negative size in a shape means "any size".
         norm = [{"name": t["name"], **({"shape": [d if d >= 0 else None for d in t["shape"]]} if "shape" in t else {})} for t in tensors]
-        out.append({**rule, "tensors": norm})
+        out.append({**rule, "tensors": norm} if norm else {k: v for k, v in rule.items() if k != "tensors"})
     return out
 
 

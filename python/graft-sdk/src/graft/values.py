@@ -67,6 +67,33 @@ class ModelFileRef:
 
 
 @dataclass
+class ModelDirRef:
+    """A resolved `ModelDir<kind>` input: a model folder (a Hugging Face or diffusers-style repo with
+    `config.json`, sharded weights, tokenizer files, sub-models). `path` is the folder, host-translated
+    (and long-path safe on Windows); `sha256` is the content hash over its files."""
+
+    path: Path
+    sha256: str | None
+    name: str
+    kind: str
+    arch: str | None
+
+    def file(self, *parts: str) -> Path:
+        """A file inside the folder: `ref.file("tokenizer.json")`, `ref.file("text_encoder", "config.json")`."""
+        return self.path.joinpath(*parts)
+
+    def config(self, name: str = "config.json") -> dict[str, Any]:
+        """A JSON file of the folder, parsed (`config.json` by default)."""
+        import json
+
+        return json.loads(self.file(*name.split("/")).read_text(encoding="utf-8"))
+
+    def shards(self, pattern: str = "*.safetensors") -> list[Path]:
+        """The weights files of the folder (top level), sorted: `model-00001-of-00002.safetensors`, …"""
+        return sorted(self.path.glob(pattern))
+
+
+@dataclass
 class FileValue:
     path: Path
     mime: str

@@ -26,6 +26,7 @@ from graft.values import (
     ImageValue,
     LatentValue,
     MaskValue,
+    ModelDirRef,
     ModelFileRef,
     ModelHandle,
 )
@@ -49,6 +50,7 @@ __all__ = [
     "LatentValue",
     "MaskValue",
     "ModelEntry",
+    "ModelDirRef",
     "ModelFileRef",
     "ModelHandle",
     "ModelLoadError",
