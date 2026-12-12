@@ -379,6 +379,7 @@ impl Render for Shell {
                     weak.update(cx, |this, cx| this.close_picker(window, cx)).ok();
                 })
             }))
+            .children(self.render_tab_list(cx))
             .children(self.interface.clone())
             .child(self.approvals.clone())
     }

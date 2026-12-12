@@ -121,7 +121,26 @@ impl Shell {
                         .child(icon(Icon::Close, tk::Size::IconSmall, tk::ColorRole::Muted)),
                 )
         });
-        let list = self.tab_list_open.then(|| {
+        chrome::bar(true)
+            .h(theme::px_size(tk::Size::TabBar))
+            .px_0()
+            .gap_0()
+            .relative()
+            .child(div().id("wf-strip").h_full().flex_1().min_w_0().flex().overflow_x_scroll().children(strip))
+            .child(div().px(theme::px_space(tk::Space::Xs)).child(icon_button("wf-new", Icon::Plus, false, true).tooltip(|window, cx| Tooltip::new("New workflow (Ctrl+T)").build(window, cx)).on_click(cx.listener(|this, _, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx))))))
+            .when(many, |d| {
+                d.child(div().pr(theme::px_space(tk::Space::Xs)).child(icon_button("wf-list-toggle", Icon::CaretDown, self.tab_list_open, true).tooltip(|window, cx| Tooltip::new("All workflows").build(window, cx)).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
+                    this.tab_list_open = !this.tab_list_open;
+                    cx.stop_propagation();
+                    cx.notify();
+                }))))
+            })
+    }
+    /// The overflow list of every workflow (opened from the chevron at the right of the tab row).
+    pub(crate) fn render_tab_list(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let tabs: Vec<WorkflowInfo> = self.panels.graph().read(cx).workflows();
+        let ink = |active: bool| theme::color(if active { tk::ColorRole::Foreground } else { tk::ColorRole::Muted });
+        self.tab_list_open.then(|| {
             let rows = tabs.iter().enumerate().map(|(i, t)| {
                 div()
                     .id(("wf-list", i))
@@ -143,7 +162,7 @@ impl Shell {
             });
             div()
                 .absolute()
-                .top(chrome::title_bar_height())
+                .top(chrome::title_bar_height() + theme::px_size(tk::Size::TabBar))
                 .right(theme::px_space(tk::Space::S))
                 .w(px(tk::dock::TAB_LIST_WIDTH))
                 .occlude()
@@ -154,20 +173,7 @@ impl Shell {
                 .border_color(theme::color(tk::ColorRole::Border))
                 .elevation(tk::Elevation::Popup)
                 .children(rows)
-        });
-        chrome::bar(true)
-            .h(theme::px_size(tk::Size::TabBar))
-            .px_0()
-            .gap_0()
-            .relative()
-            .child(div().id("wf-strip").h_full().flex_1().min_w_0().flex().overflow_x_scroll().children(strip))
-            .child(div().px(theme::px_space(tk::Space::Xs)).child(icon_button("wf-new", Icon::Plus, false, true).tooltip(|window, cx| Tooltip::new("New workflow (Ctrl+T)").build(window, cx)).on_click(cx.listener(|this, _, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx))))))
-            .when(many, |d| {
-                d.child(div().pr(theme::px_space(tk::Space::Xs)).child(icon_button("wf-list-toggle", Icon::CaretDown, self.tab_list_open, true).tooltip(|window, cx| Tooltip::new("All workflows").build(window, cx)).on_click(cx.listener(|this, _, _, cx| {
-                    this.tab_list_open = !this.tab_list_open;
-                    cx.notify();
-                }))))
-            })
-            .children(list)
+                .into_any_element()
+        })
     }
 }
