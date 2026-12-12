@@ -196,6 +196,13 @@ impl OutputsPanel {
         panel
     }
 
+    /// Select the newest output as A (app mode shows the result of the run it started).
+    pub fn select_front(&mut self, cx: &mut Context<Self>) {
+        if let Some(id) = self.items.first().map(|i| i.id) {
+            self.select_a(id, cx);
+        }
+    }
+
     pub fn items(&self) -> &[OutputItem] {
         &self.items
     }

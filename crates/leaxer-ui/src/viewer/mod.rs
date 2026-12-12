@@ -19,7 +19,7 @@ pub mod png_meta;
 mod render;
 mod surface;
 mod table;
-mod ui;
+pub(crate) mod ui;
 mod views;
 
 pub use item::{OutputItem, SIDECAR_SUFFIX, sidecar_of};

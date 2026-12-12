@@ -4326,7 +4326,9 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "tokio",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

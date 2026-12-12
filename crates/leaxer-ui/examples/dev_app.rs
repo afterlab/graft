@@ -138,5 +138,6 @@ fn main() {
         data_dir: arg_value("--data-dir").map(PathBuf::from),
         window_size,
         canvas: canvas_options(),
+        ..Default::default()
     });
 }

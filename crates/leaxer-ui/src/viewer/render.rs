@@ -90,7 +90,7 @@ impl OutputsPanel {
     fn notice_line(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let notice = self.notice.as_ref()?;
         let (glyph, ink) = match notice.severity {
-            Severity::Info => (Icon::Info, tk::ColorRole::Muted),
+            Severity::Info | Severity::Debug => (Icon::Info, tk::ColorRole::Muted),
             Severity::Warn => (Icon::Warning, tk::ColorRole::Warn),
             Severity::Error => (Icon::ErrorCircle, tk::ColorRole::Error),
         };

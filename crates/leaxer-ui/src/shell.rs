@@ -9,6 +9,8 @@ use gpui_kit::*;
 use std::rc::Rc;
 
 use crate::actions::{self, ctx};
+use crate::appmode::{AppModeEvent, AppModePanel};
+use crate::approvals::ApprovalCenter;
 use crate::arrangement;
 use crate::bridge::EngineBridge;
 use crate::canvas::CanvasOptions;
@@ -16,7 +18,11 @@ use crate::chrome::{self, icon_button};
 use crate::icons::{Icon, icon};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore, SavedLayouts};
 use crate::panels::{PanelKind, PanelSet};
+use crate::start::{RecentStore, StartEvent, StartScreen};
 use crate::theme::{self, StyledExt};
+use crate::widgets::text_button;
+use leaxer_graph::GraphDoc;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sheet {
@@ -35,6 +41,13 @@ pub struct Shell {
     sheet_tab: PanelKind,
     save_generation: u64,
     focus: FocusHandle,
+    /// App mode (the form over the graph's interface) replaces the dock area.
+    app_mode: bool,
+    app: Entity<AppModePanel>,
+    approvals: Entity<ApprovalCenter>,
+    start: Entity<StartScreen>,
+    start_open: bool,
+    doc_title: String,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -49,7 +62,20 @@ impl Shell {
             DockSkin::dock_area("leaxer", Some(LAYOUT_VERSION), window, cx);
         skin.set_panel_style(PanelStyle::TabBar, cx);
 
+        let app = cx.new(|cx| AppModePanel::new(bridge.clone(), cx));
+        let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
+        let recent = RecentStore::in_dir(store.path().parent().unwrap_or_else(|| std::path::Path::new(".")));
+        let start = cx.new(|cx| StartScreen::new(bridge.clone(), recent, cx));
         let subscriptions = vec![
+            cx.subscribe(&app, |this, _, event: &AppModeEvent, cx| match event {
+                AppModeEvent::ShowGraph => this.set_app_mode(false, cx),
+                AppModeEvent::ShowStart => this.set_start(true, cx),
+            }),
+            cx.subscribe(&start, |this, _, event: &StartEvent, cx| match event {
+                StartEvent::Open { graph, title, .. } => this.open_graph(graph.clone(), title.clone(), cx),
+                StartEvent::Dismissed => this.set_start(false, cx),
+            }),
+            cx.observe(&approvals, |_, _, cx| cx.notify()),
             cx.subscribe(&area, |this, _, _: &DockEvent, cx| this.schedule_save(cx)),
             cx.subscribe(&area, |this, _, _: &DockToggleEvent, cx| this.schedule_save(cx)),
             cx.observe(&area, |_, _, cx| cx.notify()),
@@ -66,6 +92,12 @@ impl Shell {
             sheet_tab: PanelKind::Inspector,
             save_generation: 0,
             focus: cx.focus_handle(),
+            app_mode: false,
+            app,
+            approvals,
+            start,
+            start_open: false,
+            doc_title: "Untitled graph".to_owned(),
             _subscriptions: subscriptions,
         };
         shell.install(shell.breakpoint, window, cx);
@@ -168,6 +200,70 @@ impl Shell {
         cx.notify();
     }
 
+    /// Switch between the dock area and app mode.
+    fn set_app_mode(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.app_mode = on;
+        if on {
+            self.app.update(cx, |app, cx| app.follow_engine(cx));
+        }
+        cx.notify();
+    }
+
+    pub fn set_start(&mut self, open: bool, cx: &mut Context<Self>) {
+        self.start_open = open;
+        if open {
+            self.start.update(cx, |start, cx| start.refresh(cx));
+        }
+        cx.notify();
+    }
+
+    /// Show the start screen first (a fresh launch with nothing open).
+    pub fn show_start_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_start(true, cx);
+        let focus = self.start.read(cx).focus_handle().clone();
+        window.focus(&focus, cx);
+    }
+
+    /// Start in app mode (launch option).
+    pub fn show_app_mode(&mut self, cx: &mut Context<Self>) {
+        self.set_app_mode(true, cx);
+    }
+
+    /// The start screen chose a graph: hand it to the engine as a new active document. A graph with
+    /// a declared interface opens in app mode (the graph panel follows engine documents when the app
+    /// lane connects it).
+    fn open_graph(&mut self, graph: Arc<GraphDoc>, title: String, cx: &mut Context<Self>) {
+        self.start_open = false;
+        self.doc_title = title;
+        let has_form = !graph.interface.inputs.is_empty();
+        if let Some(engine) = self.bridge.read(cx).engine().cloned() {
+            use leaxer_core::{DocSource, EngineApi};
+            let source = DocSource::Json { graph: (*graph).clone() };
+            crate::rt::call(
+                cx,
+                async move {
+                    let doc = engine.open_document(source).await?;
+                    engine.set_active_document(&doc)?;
+                    Ok::<_, leaxer_core::CoreError>(doc)
+                },
+                move |this, result, cx| {
+                    match result {
+                        Ok(_) => {
+                            this.app.update(cx, |app, cx| app.follow_engine(cx));
+                            this.app_mode = has_form;
+                        }
+                        Err(e) => tracing::warn!("could not open the graph: {e}"),
+                    }
+                    cx.notify();
+                },
+            );
+        } else {
+            self.app.update(cx, |app, cx| app.set_graph(graph, cx));
+            self.app_mode = has_form;
+        }
+        cx.notify();
+    }
+
     fn reset_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.store.reset();
         self.saved = SavedLayouts::default();
@@ -194,19 +290,24 @@ impl Render for Shell {
             .min_h_0()
             .w_full()
             .relative()
-            .child(self.area.clone())
-            .children(self.sheet.map(|side| self.render_sheet(side, cx)));
+            .child(if self.app_mode { self.app.clone().into_any_element() } else { self.area.clone().into_any_element() })
+            .children(self.sheet.filter(|_| !self.app_mode).map(|side| self.render_sheet(side, cx)))
+            .children(self.start_open.then(|| self.start.clone()));
 
         div()
             .id("shell")
             .key_context(ctx::SHELL)
             .track_focus(&self.focus)
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .bg(theme::color(tk::ColorRole::Background))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
+            .on_drop(cx.listener(|this, drag: &crate::models::ModelDrag, _, cx| {
+                PanelSet::loader_requested(&this.bridge, &drag.0, "a drop on the window", cx);
+            }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 this.show_panel(PanelKind::Outputs, window, cx);
                 this.panels.drop_files(paths.paths(), cx);
@@ -222,9 +323,18 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ShowQueue, w, cx| this.show_panel(PanelKind::Queue, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowModels, w, cx| this.show_panel(PanelKind::Models, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowLog, w, cx| this.show_panel(PanelKind::Log, w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ToggleAppMode, _, cx| {
+                let on = !this.app_mode;
+                this.set_app_mode(on, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowStart, w, cx| {
+                this.show_start_first(w, cx);
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowApprovals, _, cx| this.approvals.update(cx, |a, cx| a.open_settings(cx))))
             .child(self.render_title_bar(narrow, cx))
             .child(content)
             .child(self.render_status_bar(window, cx))
+            .child(self.approvals.clone())
     }
 }
 
@@ -244,7 +354,19 @@ impl Shell {
             .h(chrome::title_bar_height())
             .child(icon(Icon::Graph, tk::Size::Icon, tk::ColorRole::Accent))
             .child(div().type_role(tk::TypeRole::Title).child("Leaxer"))
-            .child(div().flex_1().flex().justify_center().text_color(theme::color(tk::ColorRole::Muted)).child("Untitled graph"))
+            .child(div().flex_1().flex().justify_center().text_color(theme::color(tk::ColorRole::Muted)).child(self.doc_title.clone()))
+            .child(text_button("start", "Start", self.start_open, true).on_click(cx.listener(|this, _, w, cx| {
+                let open = !this.start_open;
+                if open {
+                    this.show_start_first(w, cx);
+                } else {
+                    this.set_start(false, cx);
+                }
+            })))
+            .child(text_button("app-mode", "App mode", self.app_mode, true).on_click(cx.listener(|this, _, _, cx| {
+                let on = !this.app_mode;
+                this.set_app_mode(on, cx);
+            })))
             .child(icon_button("run", Icon::Play, false, has_engine))
             .child(self.dock_button("toggle-left", Icon::DockLeft, DockPlacement::Left, Sheet::Left, cx))
             .child(self.dock_button("toggle-bottom", Icon::DockBottom, DockPlacement::Bottom, Sheet::Left, cx))
@@ -271,7 +393,21 @@ impl Shell {
             .child(chrome::status_text(engine))
             .child(chrome::status_text(format!("{} events", bridge.events_seen())))
             .child(div().flex_1())
+            .child(self.approvals_badge(cx))
             .child(chrome::status_text(format!("{layout} layout, {width} px")))
+    }
+
+    /// "Approvals" in the status bar: a warning count while requests wait, otherwise the entry to the
+    /// remembered approvals.
+    fn approvals_badge(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let waiting = self.approvals.read(cx).waiting();
+        let label = if waiting > 0 { format!("{waiting} approval{} waiting", if waiting == 1 { "" } else { "s" }) } else { "Approvals".to_owned() };
+        let ink = if waiting > 0 { tk::ColorRole::Warn } else { tk::ColorRole::Muted };
+        div()
+            .id("approvals-badge")
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| this.approvals.update(cx, |a, cx| a.open_settings(cx))))
+            .child(chrome::status_text(label).text_color(theme::color(ink)))
     }
 
     fn render_sheet(&self, side: Sheet, cx: &mut Context<Self>) -> impl IntoElement {

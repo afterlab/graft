@@ -8,7 +8,9 @@ use leaxer_tokens as tk;
 use std::sync::Arc;
 
 use crate::actions::ctx;
-use crate::bridge::{EngineBridge, Severity};
+use crate::bridge::EngineBridge;
+use crate::logs::LogPanel;
+use crate::models::{ModelsEvent, ModelsPanel};
 use crate::canvas::{CanvasOptions, CanvasView};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
@@ -173,7 +175,6 @@ impl Panel for PlaceholderPanel {
 impl Render for PlaceholderPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match self.kind {
-            PanelKind::Log => self.log_lines(cx).into_any_element(),
             PanelKind::Queue => self.queue_summary(cx).into_any_element(),
             _ => self.empty(self.kind.empty_state()).into_any_element(),
         };
@@ -225,30 +226,6 @@ impl PlaceholderPanel {
             .into_any_element()
     }
 
-    fn log_lines(&self, cx: &App) -> impl IntoElement {
-        let bridge = self.bridge.read(cx);
-        let rows = bridge.log().rev().take(200).collect::<Vec<_>>().into_iter().rev().map(|line| {
-            let ink = match line.severity {
-                Severity::Info => tk::ColorRole::Muted,
-                Severity::Warn => tk::ColorRole::Warn,
-                Severity::Error => tk::ColorRole::Error,
-            };
-            div()
-                .flex()
-                .gap(theme::px_space(tk::Space::S))
-                .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth)).flex_none().text_color(theme::color(tk::ColorRole::Faint)).child(line.source.clone()))
-                .child(div().text_color(theme::color(ink)).child(line.message.clone()))
-        });
-        div()
-            .id("log-lines")
-            .size_full()
-            .overflow_y_scroll()
-            .p(theme::px_space(tk::Space::S))
-            .type_role(tk::TypeRole::Value)
-            .flex()
-            .flex_col()
-            .children(rows)
-    }
 }
 
 impl EventEmitter<PanelEvent> for CanvasView {}
@@ -291,6 +268,8 @@ impl Panel for CanvasView {
 pub struct PanelSet {
     graph: Entity<CanvasView>,
     outputs: Entity<OutputsPanel>,
+    models: Entity<ModelsPanel>,
+    log: Entity<LogPanel>,
     others: Vec<(PanelKind, Entity<PlaceholderPanel>)>,
 }
 
@@ -299,12 +278,27 @@ impl PanelSet {
         let graph = cx.new(|cx| CanvasView::new(canvas, cx));
         let others = PanelKind::ALL
             .into_iter()
-            .filter(|k| !matches!(k, PanelKind::Graph | PanelKind::Outputs))
+            .filter(|k| !matches!(k, PanelKind::Graph | PanelKind::Outputs | PanelKind::Models | PanelKind::Log))
             .map(|kind| (kind, cx.new(|cx| PlaceholderPanel::new(kind, bridge.clone(), cx))))
             .collect();
         let outputs = cx.new(|cx| OutputsPanel::new(bridge.clone(), cx));
         cx.subscribe(&outputs, |_, event: &ViewerEvent, _| tracing::info!(?event, "viewer event")).detach();
-        Self { graph, outputs, others }
+        let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
+        let note_bridge = bridge.clone();
+        cx.subscribe(&models, move |_, event: &ModelsEvent, cx| match event {
+            ModelsEvent::AddLoader(request) => Self::loader_requested(&note_bridge, request, "the Add loader button", cx),
+        })
+        .detach();
+        let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
+        Self { graph, outputs, models, log, others }
+    }
+
+    /// A loader was asked for (button or drop): say so in the log. The graph panel applies
+    /// `LoaderRequest::transaction` when it takes the request (it owns the document session).
+    pub fn loader_requested(bridge: &Entity<EngineBridge>, request: &crate::models::LoaderRequest, via: &str, cx: &mut App) {
+        let text = format!("loader requested through {via}: {} ({}, input {})", request.model.name, request.node_type, request.input);
+        tracing::info!("{text}");
+        bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Info, "models", text, cx));
     }
 
     fn placeholder(&self, kind: PanelKind) -> &Entity<PlaceholderPanel> {
@@ -320,6 +314,8 @@ impl PanelSet {
         match kind {
             PanelKind::Graph => self.graph.entity_id(),
             PanelKind::Outputs => self.outputs.entity_id(),
+            PanelKind::Models => self.models.entity_id(),
+            PanelKind::Log => self.log.entity_id(),
             _ => self.placeholder(kind).entity_id(),
         }
     }
@@ -328,6 +324,8 @@ impl PanelSet {
         match kind {
             PanelKind::Graph => self.graph.clone().into(),
             PanelKind::Outputs => self.outputs.clone().into(),
+            PanelKind::Models => self.models.clone().into(),
+            PanelKind::Log => self.log.clone().into(),
             _ => self.placeholder(kind).clone().into(),
         }
     }
@@ -336,6 +334,8 @@ impl PanelSet {
         match kind {
             PanelKind::Graph => panel_handle(self.graph.clone()),
             PanelKind::Outputs => panel_handle(self.outputs.clone()),
+            PanelKind::Models => panel_handle(self.models.clone()),
+            PanelKind::Log => panel_handle(self.log.clone()),
             _ => panel_handle(self.placeholder(kind).clone()),
         }
     }
