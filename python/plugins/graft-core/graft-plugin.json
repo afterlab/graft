@@ -1466,6 +1466,23 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -3767,6 +3784,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "67681a59abb48af4eec92b0ed1a0b778f67b1b6ed392e20ac37ca23d00253741",
-  "code_hash": "779103d8056f8f3881ad66d74c15b74f9777ce0e02e5552d0c2c2e6b35d30635"
+  "manifest_hash": "bfc23e4d8cf8c70855ef4870328eb87351826abcb36d67041035a3527524e554",
+  "code_hash": "edc3daf3c01fba63ea229c50d761e36ddf2607474083fedb0b640c2d816df70d"
 }

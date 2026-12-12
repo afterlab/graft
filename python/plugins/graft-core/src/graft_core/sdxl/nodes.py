@@ -50,13 +50,14 @@ class OneRead:
            description="auto reads the v_pred / ztsnr markers of the file."),
         In("dtype", "String", default="auto", choices=["auto", "fp16", "bf16"], advanced=True,
            description="UNet and text encoders (auto: fp16). The VAE runs in bf16 (fp32 without bf16 support)."),
+        lx.residency_input(),
     ],
     outputs=[Out("model", "Model<A>"), Out("clip", "Clip<A>"), Out("vae", "Vae<A>", caps_from="ckpt")],
     device="cpu",
     cache="memory",
     comfy=lx.comfy("CheckpointLoaderSimple", inputs={"ckpt_name": "ckpt"}, outputs=["model", "clip", "vae"], widgets=["ckpt"]),
 )
-def load_checkpoint(ctx: lx.Context, *, ckpt: lx.ModelFileRef, prediction: str, dtype: str) -> dict:
+def load_checkpoint(ctx: lx.Context, *, ckpt: lx.ModelFileRef, prediction: str, dtype: str, residency: str = "auto") -> dict:
     path = ctx.resolve_model(ckpt)
     try:
         shapes, detected = _inspect(path)
@@ -78,9 +79,10 @@ def load_checkpoint(ctx: lx.Context, *, ckpt: lx.ModelFileRef, prediction: str, 
     one = OneRead(path, weights, vae_dt, prediction)
     handles = {}
     for name, desc in (("unet", unet), ("clip", clip), ("vae", vae)):
+        desc = lx.with_residency(desc, residency)
         loader = lx.loaders.lookup(desc["loader"])
         ctx.models.get(desc["key"], load=lambda n=name, ds=desc, ld=loader: one.take(n, lambda: ld(ds)), bytes_hint=desc["bytes"],
-                       label=desc["name"], arch="sdxl")
+                       label=desc["name"], arch="sdxl", residency=residency)
         handles[name] = d.handle(desc)
     return {"model": handles["unet"], "clip": handles["clip"], "vae": handles["vae"]}
 
