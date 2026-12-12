@@ -15,6 +15,7 @@ mod recovery;
 mod resolver;
 mod portable;
 mod run;
+mod setup;
 
 pub use portable::{file_name, store_path, FileTarget, INPUTS_DIR};
 pub use recovery::RecoveryInfo;

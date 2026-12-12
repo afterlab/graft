@@ -185,7 +185,8 @@ antivirus scan), to exercise the supervisor's start-up progress.
 
 ## 6. Environments (uv)
 
-The app locates uv (`GRAFT_UV` → bundled next to the executable → `uv` on PATH in development),
+The app locates uv (`GRAFT_UV` → bundled next to the executable → `uv` on PATH in development → a
+copy it fetched earlier into `<data>/bin`; when none is found it downloads the pinned uv release itself),
 installs uv-managed Python 3.13 into `<data>/py` (`UV_PYTHON_PREFERENCE=only-managed`; system Python is
 never used), and builds one environment per compatible plugin group under the short path
 `<data>/e/<8 hex>/` with `UV_CACHE_DIR=<data>/uvc` (MAX_PATH). The generated environment project's
@@ -223,8 +224,32 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   recorded wheel set and compares hashes: equal → `Ready` (with the recorded lock hash), different (a plugin's
   lock, dependencies or sources changed) → `Outdated` (no lock hash); `ensure` and `WorkerPool::ensure` rebuild an
   outdated environment before a worker uses it, and `ensure` also re-checks the wheel set against the driver. Phases and uv output stream as
-  `EnvEvent`s. A resolver failure is `Conflict`.
-- **Locations**: `GRAFT_UV` → `uv` next to the executable → PATH; `GRAFT_PYTHON_ROOT` overrides where
+  `EnvEvent`s. A resolver failure is `Conflict`; offline, proxy, timeout, disk-full, certificate and checksum
+  failures are `EnvError::Setup(SetupFailure)` (kind, title, what to do, uv's error lines). A uv step that fails
+  on the network is run again up to four times (5, 15, 30 s apart); uv keeps finished wheels in its cache, so a
+  retry continues where the connection dropped.
+- **uv download** (`fetch.rs`, pins in `uv_pin.rs`, the only place the version and checksums live, with how to
+  bump them): when no uv is found and downloads are allowed, the pinned release archive for this platform (Linux
+  and Windows x86_64 and aarch64, macOS) is fetched into `<data>/bin/.download/` with HTTP range requests (a
+  dropped connection resumes from the bytes on disk; 15 s connect and 45 s stall timeouts; four attempts), its
+  size and sha256 checked against the compiled-in values (a mismatch is deleted and fetched once more), and only
+  the `uv` executable unpacked into `<data>/bin` with `uv.version` beside it. Proxies come from
+  `HTTPS_PROXY` / `ALL_PROXY` / `HTTP_PROXY` (as uv reads them); `GRAFT_UV_DOWNLOAD_URL` names a mirror. An
+  explicit `GRAFT_UV` that does not exist is an error, never replaced by a download.
+- **Setup** (`setup.rs`, `sizes.rs`, `progress.rs`): `setup_plan(probe)` lists the steps (uv when needed, the
+  managed Python, PyTorch with its CUDA libraries for the chosen wheel set, the other plugin dependencies, the
+  install) with download sizes read from the plugins' locks (the wheel uv would pick for this platform; wheels
+  the PyTorch index lists without a size are measured with one HEAD request each when `probe`, else estimated),
+  minus what the environment or uv's cache already holds, and the disk check (about twice the download for uv's
+  unpacked cache plus twice each environment's share, plus 2 GiB, against the free space of `<data>`).
+  `setup(only)` refuses to start without the space, fetches uv, then builds each environment that is not ready
+  with downloads allowed for its duration. `SetupProgress` (`subscribe_progress`) reports each step's state,
+  bytes and current activity, read from uv's `Downloading` / `Downloaded` / `Prepared` / `Installed` lines
+  against the sizes in the environment's own lock. The app's setup screen (shown at first start when an
+  environment is missing, and when a run needs one; Window > Python Setup, Ctrl+Shift+P) and `graft env plan` /
+  `graft env sync` (text progress; `-v` adds uv's lines) drive these. The run approval `sync_environment` in
+  the app is answered by that screen (Download and set up / Later), not by the generic approval dialog.
+- **Locations**: `GRAFT_UV` → `uv` next to the executable → PATH → `<data>/bin`; `GRAFT_PYTHON_ROOT` overrides where
   `graft-sdk` / `graft-worker` come from; `GRAFT_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
   an existing uv cache instead of downloading wheels again).
 - Updating an environment stops its worker first: `WorkerPool::sync_env`.

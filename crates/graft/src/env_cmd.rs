@@ -1,9 +1,15 @@
-//! `graft env status | sync`.
+//! `graft env status | plan | sync`. `sync` shows the same steps as the app's setup screen, as text:
+//! the plan with sizes and the disk check, then live progress per step.
 
 use crate::{
     cli::EnvCmd,
     engine::{self, Mode},
     exit::{self, CliError, CliResult},
+};
+use graft_core::{SetupFailure, SetupPlan, SetupProgress, StepKey, StepState};
+use std::{
+    collections::BTreeMap,
+    time::{Duration, Instant},
 };
 
 pub async fn run(cmd: EnvCmd) -> CliResult {
@@ -18,41 +24,171 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
             local.shutdown().await;
             Ok(exit::OK)
         }
-        EnvCmd::Sync { plugin } => sync(config, plugin).await,
+        EnvCmd::Plan => {
+            let local = engine::local_only(config)?;
+            let plan = local.runtime().workers.envs.setup_plan(true).await;
+            print_plan(&plan);
+            local.shutdown().await;
+            Ok(exit::OK)
+        }
+        EnvCmd::Sync { plugin, verbose } => sync(config, plugin, verbose).await,
+    }
+}
+
+pub fn human(bytes: u64) -> String {
+    let b = bytes as f64;
+    if b >= 1e9 {
+        format!("{:.2} GB", b / 1e9)
+    } else if b >= 1e6 {
+        format!("{:.1} MB", b / 1e6)
+    } else if b >= 1e3 {
+        format!("{:.0} kB", b / 1e3)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+fn label(key: StepKey) -> &'static str {
+    match key {
+        StepKey::Uv => "uv",
+        StepKey::Python => "python",
+        StepKey::Torch => "pytorch",
+        StepKey::Packages => "packages",
+        StepKey::Install => "install",
+    }
+}
+
+fn print_plan(plan: &SetupPlan) {
+    if plan.is_ready() {
+        eprintln!("Python environments are ready; nothing to download.");
+        return;
+    }
+    eprintln!("Graft Python setup: what will be downloaded");
+    for step in &plan.steps {
+        let size = if !step.needed {
+            "already here".to_string()
+        } else if step.bytes == 0 {
+            String::new()
+        } else if step.exact {
+            human(step.bytes)
+        } else {
+            format!("about {}", human(step.bytes))
+        };
+        eprintln!("  {:<44} {:>16}  {}", step.title, size, step.detail);
+    }
+    eprintln!("  {:<44} {:>16}", "Total download", human(plan.download_bytes));
+    match plan.disk_free {
+        Some(free) => eprintln!(
+            "Disk: needs about {} free on {}; {} free{}",
+            human(plan.disk_needed),
+            plan.disk_path.display(),
+            human(free),
+            if plan.disk_ok() { "" } else { " (NOT ENOUGH)" }
+        ),
+        None => eprintln!("Disk: free space on {} could not be read", plan.disk_path.display()),
+    }
+    for note in &plan.notes {
+        eprintln!("note: {note}");
+    }
+}
+
+fn print_failure(f: &SetupFailure) {
+    eprintln!("error: {}", f.title);
+    eprintln!("  {}", f.hint);
+    let lines: Vec<&str> = f.detail.lines().filter(|l| !l.trim().is_empty()).collect();
+    if !lines.is_empty() {
+        eprintln!("  details:");
+        for line in &lines[lines.len().saturating_sub(12)..] {
+            eprintln!("    {line}");
+        }
+    }
+    eprintln!("Run `graft env sync` again to retry; finished downloads are kept.");
+}
+
+/// Prints a step when its state or text changes, and its bytes at most every two seconds.
+#[derive(Default)]
+struct Printer {
+    last: BTreeMap<StepKey, (StepState, Option<String>, Instant)>,
+}
+
+impl Printer {
+    fn show(&mut self, p: &SetupProgress) {
+        let now = Instant::now();
+        let changed = match self.last.get(&p.step) {
+            Some((state, current, at)) => *state != p.state || (*current != p.current && now.duration_since(*at) > Duration::from_millis(400)) || now.duration_since(*at) > Duration::from_secs(2),
+            None => true,
+        };
+        if !changed {
+            return;
+        }
+        self.last.insert(p.step, (p.state, p.current.clone(), now));
+        let state = match p.state {
+            StepState::Waiting => "waiting",
+            StepState::Running => "running",
+            StepState::Done => "done",
+            StepState::Skipped => "skipped",
+            StepState::Failed => "FAILED",
+        };
+        let bytes = if p.total > 0 {
+            let pct = (p.done as f64 / p.total as f64 * 100.0).min(100.0);
+            format!(" {} of {}{} ({pct:.0}%)", human(p.done), if p.exact { "" } else { "about " }, human(p.total))
+        } else {
+            String::new()
+        };
+        let current = p.current.as_deref().map(|c| format!(" - {c}")).unwrap_or_default();
+        eprintln!("[{:<8}] {state}{bytes}{current}", label(p.step));
     }
 }
 
 /// Naming an environment on the command line is consent for what building it downloads. The engine
 /// lock is taken (headless), so this never races the app's own environment builds.
-async fn sync(config: graft_core::Config, plugin: Option<String>) -> CliResult {
+async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool) -> CliResult {
     let session = engine::open(Mode::Headless, true, "graft env sync", config).await?;
     let local = session.local.clone().expect("headless start has a local engine");
     let envs = local.runtime().workers.envs.clone();
     let targets = match &plugin {
-        Some(p) => vec![envs.env_of(p).ok_or_else(|| CliError::failed(format!("no environment plans plugin {p:?}")))?],
-        None => local.environments().into_iter().map(|e| e.id).collect(),
+        Some(p) => Some(vec![envs.env_of(p).ok_or_else(|| CliError::failed(format!("no environment plans plugin {p:?}")))?]),
+        None => None,
     };
-    envs.set_downloads_approved(true);
-    let mut events = envs.subscribe();
-    let progress = tokio::spawn(async move {
-        while let Some(e) = events.recv().await {
-            match e.line {
-                Some(line) => eprintln!("[{}] {line}", e.env.0),
-                None => eprintln!("[{}] {}", e.env.0, e.phase),
-            }
+    let plan = envs.setup_plan(true).await;
+    print_plan(&plan);
+    let mut progress = envs.subscribe_progress();
+    let printer = tokio::spawn(async move {
+        let mut printer = Printer::default();
+        while let Some(p) = progress.recv().await {
+            printer.show(&p);
         }
     });
-    let mut code = exit::OK;
-    for env in targets {
-        match envs.ensure(&env).await {
-            Ok(info) => println!("{}\t{:?}", info.id.0, info.state),
-            Err(e) => {
-                eprintln!("{}: {e}", env.0);
-                code = exit::FAILED;
+    let lines = verbose.then(|| {
+        let mut events = envs.subscribe();
+        tokio::spawn(async move {
+            while let Some(e) = events.recv().await {
+                if let Some(line) = e.line {
+                    eprintln!("    uv [{}] {line}", e.env.0);
+                }
             }
-        }
+        })
+    });
+    let started = Instant::now();
+    let result = envs.setup(targets.as_deref()).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    printer.abort();
+    if let Some(l) = lines {
+        l.abort();
     }
-    progress.abort();
+    let code = match result {
+        Ok(built) => {
+            for info in built {
+                println!("{}\t{:?}\t{}", info.id.0, info.state, info.torch_index.unwrap_or_default());
+            }
+            eprintln!("Setup finished in {:.0} s.", started.elapsed().as_secs_f64());
+            exit::OK
+        }
+        Err(f) => {
+            print_failure(&f);
+            exit::FAILED
+        }
+    };
     session.close().await;
     Ok(code)
 }

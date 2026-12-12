@@ -122,8 +122,16 @@ pub enum ModelsCmd {
 #[derive(Subcommand)]
 pub enum EnvCmd {
     Status,
-    /// Build or update the Python environments (this command is the consent for their downloads).
-    Sync { plugin: Option<String> },
+    /// What a sync would download, with sizes and the disk check; downloads nothing.
+    Plan,
+    /// Build or update the Python environments (this command is the consent for their downloads):
+    /// uv when none is found, the managed Python, PyTorch and the plugins' packages.
+    Sync {
+        plugin: Option<String>,
+        /// Also print every line uv prints.
+        #[arg(long, short)]
+        verbose: bool,
+    },
 }
 
 #[derive(Subcommand)]

@@ -123,7 +123,7 @@ graft validate <graph> [--json]
 graft mcp [--attach-only | --headless]
 graft nodes list [--json] | graft nodes describe <type>
 graft models scan | list [--kind K] [--json] | hash <file>
-graft env status | sync [<plugin>]
+graft env status | plan | sync [<plugin>] [-v]
 graft graph migrate <in> [-o out] | graph from-png <png> -o <out>
 graft graph export <graph|png> <out.zip|folder>      portable bundle: the graph and every input file it names
 graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path
