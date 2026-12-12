@@ -59,8 +59,10 @@ Merged in order: core (with workers), nodes-image (with nodes), mcp, cli-light, 
 - Checked with real runs: the three control examples through `graft run` (SDXL canny + depth + hires + face detail, SDXL IP-Adapter with a
   ControlNet, FLUX union ControlNet with the FLUX IP-Adapter under sequential offload) give the same pixels as the earlier stand-in runs;
   the control gate (one control, two stacked, hires 1.5x, tiled 2x with a tile ControlNet, face detail with and without the region, three
-  memory modes with equal latents) and the SDXL IP-Adapter gate (weight sweep, masks, with a ControlNet, three memory modes, plain render
-  after the adapter renders equal to the baseline) on the real hook.
+  memory modes with equal latents) the SDXL IP-Adapter gate (weight sweep, masks, with a ControlNet, three memory modes, plain render
+  after the adapter renders equal to the baseline) and the FLUX IP-Adapter gate (with an XLabs canny ControlNet, plain render after the
+  adapter renders equal to the baseline) on the real hook, with the same latents as on the stand-in. The FLUX gates' call timer passes
+  the extensions' arguments through.
 - SDXL preview colours: `fit_preview` refits on 16 renders (14 fitted, 2 held out) and writes a colour-matched least-squares map; the
   runtime preview of a red-kimono render moves from 36.1 to 33.5/255 mean error against its decode and becomes more colourful (42.9 to
   50.0, decode 101). A linear map of four latent channels still renders saturated reds as red-brown.

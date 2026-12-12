@@ -27,10 +27,10 @@ class CallTimer:
         def timed(*args: Any, **kw: Any):
             net = inner(*args, **kw)
 
-            def call(x: torch.Tensor, t: torch.Tensor, entries: list[Any]) -> torch.Tensor:
+            def call(x: torch.Tensor, t: torch.Tensor, entries: list[Any], *extra: Any) -> torch.Tensor:
                 torch.cuda.synchronize()
                 start = time.perf_counter()
-                out = net(x, t, entries)
+                out = net(x, t, entries, *extra)  # extra: the sampler extensions' merged kwargs, when there are any
                 torch.cuda.synchronize()
                 self.calls.append(time.perf_counter() - start)
                 return out
