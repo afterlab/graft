@@ -152,10 +152,15 @@ def _strip(state: Mapping[str, Any], prefix: str) -> dict[str, Any]:
 def _converted(state: dict[str, Any], layout: str, family: str) -> dict[str, Any]:
     if layout != "ldm":
         return state
-    from diffusers.loaders.single_file_utils import convert_controlnet_checkpoint
+    from diffusers.loaders.single_file_utils import DIFFUSERS_TO_LDM_MAPPING, convert_controlnet_checkpoint
 
     base = _vendored("sdxl_union.json" if family == FAMILY_UNION else "sdxl_controlnet.json")
-    return convert_controlnet_checkpoint(state, base)
+    out = convert_controlnet_checkpoint(state, base)
+    # The converter leaves out SDXL's pooled-text/size embedding MLP (label_emb); map it with diffusers' own table.
+    for new, old in DIFFUSERS_TO_LDM_MAPPING["controlnet"]["addition_embed_type"].items():
+        if new not in out and old in state:
+            out[new] = state[old]
+    return out
 
 
 def file_hash(path: Path, sha256: str | None) -> str:
