@@ -59,8 +59,8 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/Sampler | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and FLUX flow; CFG rescale |
-| core/SamplerAdvanced | Sampler inputs + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
+| core/Sampler (1.1) | `model: Model<A>`, `positive`, `negative` (opt.): `Conditioning<A>`, `latent: Latent<A>`, `seed: Seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `cfg_rescale` (advanced), `region: Opaque<graft.core.crop>` (opt., advanced) | `latent: Latent<A>` | SDXL eps/v/v-ztsnr and FLUX flow; CFG rescale; `region` places the latent in a larger frame (source rectangle and image size of the crop) for sampler extensions (control-media.md §8) |
+| core/SamplerAdvanced (1.1) | Sampler inputs (incl. `region`) + `add_noise: Bool`, `start_step, end_step: Int`, `return_leftover_noise: Bool` | `latent: Latent<A>` | |
 | core/SetFlowShift | `model: Model<A: flux1>`, `mode: dynamic\|fixed`, `base_shift = 0.5`, `max_shift = 1.15`, `shift: Float` | `model: Model<A>` | descriptor change |
 
 **Image**
@@ -90,8 +90,8 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
 | core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<graft.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
 | core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<graft.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
-| detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `graft.detect` (`subgraphs/face_detailer.graft.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops |
-| core/TiledUpscale | `image, model, positive, negative (opt.), vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style |
+| detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `graft.detect` (`subgraphs/face_detailer.graft.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops; 1.1: `CropToMask.crop` → `Sampler.region`, so control maps and adapter masks are cut to each face |
+| core/TiledUpscale | `image, model, positive, negative (opt.), vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style; every tile samples with its padded rectangle in the upscaled frame as `region` |
 
 ## 3. Sampling, conditioning and parity rules
 
@@ -248,6 +248,11 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `preview_matrices.json` at the plugin root (read by the worker at init), fitted by
   `graft_core/tools/fit_preview.py` (least squares between latents and their VAE decodes).
 
+- Sampler extensions and `percent_to_sigma` (X2, contract control-media.md §8): `graft_core/sampling/extensions.py` holds
+  `Region`, `SampleInfo`, the `Extension` protocol and `register`; `ModelSampling.percent_to_sigma(p)` is +inf for p <= 0, 0 for
+  p >= 1, otherwise the sigma at model time `1 - p` (discrete: continuous table index `(1 - p)(n - 1)`; flow: the shifted sigma at
+  `t = 1 - p`).
+
 ### 4.5 Text encoding, prompt weighting, LoRA
 
 - **Prompt syntax** (`conditioning/prompt.py`): `(text)` ×1.1, `(text:w)` ×w, `[text]` ÷1.1, nesting
@@ -379,7 +384,9 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   As built (N8): the crop is the mask's bounding box over the batch plus `padding`, widened to a square about its
   centre and shifted inside the image; it is resized (Lanczos down, bicubic up) to `target_side` on the long side with
   each side rounded to `multiple_of`. Stitch resizes the processed crop back to the region, feathers the (resized)
-  mask with a Gaussian and blends per pixel.
+  mask with a Gaussian and blends per pixel. The `graft.core.crop` fields are `x, y, width, height` (source rectangle),
+  `out_width, out_height` (the crop's size after the resize) and `image_width, image_height`; the sampler's `region`
+  input reads `Region(x, y, width, height, image_width, image_height)` from them (X2).
 - Detector and SAM loading (N8, `graft_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
   Ultralytics detector files pickle whole networks, which that mode refuses, so they load through a restricted
   unpickler: only the torch.nn layer classes, an explicit list of ultralytics blocks, heads and task models, the tensor
