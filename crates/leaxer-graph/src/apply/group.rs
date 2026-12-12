@@ -61,14 +61,14 @@ pub(super) fn collapse(
         let unresolved =
             |r: &OutPortRef| w.bad(format!("the type of {r} is not resolved yet, so the group cannot be typed; connect its inputs first"));
         for id in &set {
-            for input in w.doc.node(scope, id).into_iter().flat_map(|n| n.inputs.values()) {
+            for (port, input) in w.doc.node(scope, id).into_iter().flat_map(|n| n.inputs.iter()) {
                 let Input::Link { from } = input else { continue };
                 if set.contains(&from.node) || inputs.iter().any(|(r, _)| r == from) {
                     continue;
                 }
                 let ty = typer.output_type(scope, from).ok_or_else(|| unresolved(from))?;
                 let taken: Vec<PortName> = inputs.iter().map(|(_, p)| p.name.clone()).collect();
-                let name = unique(&taken, port_ident(&format!("{}_{}", from.node, from.port)));
+                let name = unique(&taken, port_ident(port.base()));
                 inputs.push((
                     from.clone(),
                     InterfacePort {
@@ -90,7 +90,7 @@ pub(super) fn collapse(
                 let ty = typer.output_type(scope, &src).ok_or_else(|| unresolved(&src))?;
                 let taken: Vec<PortName> = outputs.iter().map(|o| o.name.clone()).collect();
                 outputs.push(SubgraphOutput {
-                    name: unique(&taken, port_ident(&format!("{}_{}", src.node, src.port))),
+                    name: unique(&taken, port_ident(src.port.as_str())),
                     ty: TypeExpr::Concrete(ty),
                     from: src,
                 });

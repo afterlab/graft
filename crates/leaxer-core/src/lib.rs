@@ -4,6 +4,7 @@
 
 pub mod api;
 pub mod approvals;
+pub mod bundle;
 pub mod config;
 pub mod credentials;
 pub mod events;
@@ -15,6 +16,7 @@ mod util;
 
 pub use api::*;
 pub use approvals::*;
+pub use bundle::{BundleFile, BundleReport, BUNDLE_DOC};
 pub use config::*;
 pub use credentials::{CredentialError, CredentialStore};
 pub use events::*;

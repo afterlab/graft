@@ -119,6 +119,28 @@ pub enum EditOp {
         ids: Vec<NodeId>,
         delta: [f32; 2],
     },
+    /// Sets (`Some`) or clears (`None`) the colour of each node: a label token (`label3`) or
+    /// `#RRGGBB`. Layout only; a node without a layout gets one at the origin.
+    SetNodeColor {
+        scope: Scope,
+        ids: Vec<NodeId>,
+        #[serde(default)]
+        color: Option<TokenName>,
+    },
+    /// Locks or unlocks each node. A locked node refuses `move_nodes`, `remove_nodes`,
+    /// `dissolve_nodes` and position changes through `set_node_layout` (`node.locked`).
+    SetNodeLocked {
+        scope: Scope,
+        ids: Vec<NodeId>,
+        locked: bool,
+    },
+    /// "Dissolve": removes the nodes and feeds each consumer of their outputs from the producer of
+    /// the node's first linked input that fits it (the bypass rule). One undo step; the change set
+    /// lists the new links in `links_added`.
+    DissolveNodes {
+        scope: Scope,
+        ids: Vec<NodeId>,
+    },
     /// `None` removes the node's layout (it is placed automatically again).
     SetNodeLayout {
         scope: Scope,
@@ -280,6 +302,13 @@ pub struct ChangeSet {
     pub nodes_removed: Vec<(Scope, NodeId)>,
     pub inputs_changed: Vec<(Scope, InPortRef)>,
     pub layout_changed: Vec<Scope>,
+    /// Links that exist after the edit and did not before: `(scope, destination, source)` (a
+    /// dissolve lists the links it made here).
+    #[serde(default)]
+    pub links_added: Vec<(Scope, InPortRef, OutPortRef)>,
+    /// Links that existed before the edit and are gone: `(scope, destination, source)`.
+    #[serde(default)]
+    pub links_removed: Vec<(Scope, InPortRef, OutPortRef)>,
     /// Socket types re-inferred (an arch variable resolved or changed).
     pub types_changed: Vec<(Scope, NodeId)>,
     pub subgraphs_changed: Vec<SubgraphId>,
@@ -303,6 +332,10 @@ pub enum EditError {
     TypeMismatch { from: OutPortRef, to: InPortRef, found: Type, expected: TypeExpr, reason: Mismatch },
     #[error("the link would create a cycle through {}", .path.iter().map(ToString::to_string).collect::<Vec<_>>().join(" -> "))]
     Cycle { path: Vec<NodeId> },
+    #[error("node {id} in {scope} is locked; unlock it before moving or deleting it (node.locked)")]
+    Locked { scope: Scope, id: NodeId },
+    #[error("{color:?} is not a node colour (a label token such as label3, or #RRGGBB)")]
+    InvalidColor { color: String },
     #[error("id {id} already exists")]
     DuplicateId { id: String },
     #[error("invalid value for {to}: {reason}")]

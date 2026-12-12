@@ -102,6 +102,26 @@ pub fn migrate_document(doc: &mut GraphDoc, specs: &dyn crate::SpecSource) -> Ve
         .collect()
 }
 
+/// The metadata key interim app builds kept node locks in: `{"<scope>": ["n_a", …]}`.
+pub const LEGACY_LOCKS_KEY: &str = "locked_nodes";
+
+/// Moves locks an interim build stored in `meta.locked_nodes` into `NodeLayout.locked` (a node
+/// without a layout gets one at the origin). Unknown scopes and nodes are dropped. Returns whether the
+/// document changed.
+pub fn migrate_layout(doc: &mut GraphDoc) -> bool {
+    let Some(legacy) = doc.meta.extra.remove(LEGACY_LOCKS_KEY) else { return false };
+    let Value::Object(scopes) = legacy else { return true };
+    for (key, ids) in scopes {
+        let scope: Scope = key.parse().unwrap_or(Scope::Root);
+        let ids: Vec<NodeId> = ids.as_array().into_iter().flatten().filter_map(Value::as_str).map(NodeId::new).collect();
+        let present: Vec<NodeId> = ids.into_iter().filter(|id| doc.node(&scope, id).is_some()).collect();
+        for id in present {
+            doc.scope_layout_mut(&scope).nodes.entry(id).or_default().locked = true;
+        }
+    }
+    true
+}
+
 /// Every reference to `node:from` in the scope (links, subgraph outputs, interface outputs) now
 /// names `node:to`.
 fn rename_output(doc: &mut GraphDoc, scope: &Scope, id: &NodeId, from: &PortName, to: &PortName) {

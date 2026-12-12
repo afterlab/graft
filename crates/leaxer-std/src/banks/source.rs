@@ -102,10 +102,11 @@ impl BankSource {
             self.read_path(path, None, &f.path)?
         } else {
             let dir = self.input_dir.as_deref().ok_or_else(|| invalid(format!("{} is relative but there is no input folder", f.path)))?;
-            if !safe_relative(&f.path) {
+            let rel = FileRef::portable_path(&f.path);
+            if !safe_relative(&rel) {
                 return Err(invalid(format!("{:?} leaves the input folder", f.path)));
             }
-            self.read_in(dir, &f.path)?
+            self.read_in(dir, &rel)?
         };
         found.map(|(e, _)| e).ok_or_else(|| invalid(format!("bank file {} does not exist", f.path)))
     }

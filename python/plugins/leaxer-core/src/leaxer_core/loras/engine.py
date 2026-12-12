@@ -1,0 +1,101 @@
+"""Patched model use: the one place nodes take a model or clip handle into a forward pass.
+
+A handle's descriptor lists its patches in order (node-catalog.md 4.3):
+`{"kind": "lora", "file": {"sha256", "path", "name"}, "strength", "targets": "unet" | "transformer" | "clip",
+"apply": "auto" | "side"}`. The handle keeps the base `key` (the model manager's entry, so the base weights stay
+resident and shared) and gains `patched_key` (base key + patches + strengths) naming the patched weights.
+`use_model` materialises the base entry, pins and places it for the call, and brings the live module to exactly
+the descriptor's patch set (`apply.sync`): a handle without patches gets the base back.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any
+
+import leaxer as lx
+from torch import nn
+
+from leaxer_core.loras.apply import Patch, sync
+from leaxer_core.loras.files import LoraFileError, read_lora
+from leaxer_core.loras.mapping import MappingReport, Planned
+from leaxer_core.loras.targets import TargetIndex, clip_indexes, family_of, model_index
+
+CLIP_PARTS = ("clip_l", "clip_g", "t5")
+MODEL_NAMESPACES = ("model",)
+CLIP_NAMESPACES = ("te1", "te2")
+
+
+def is_clip(descriptor: dict[str, Any]) -> bool:
+    return descriptor.get("lora_role") == "clip"
+
+
+def target_index(handle: lx.ModelHandle, *, clip: bool) -> tuple[TargetIndex, tuple, tuple[str, ...]]:
+    """The index a handle's patches resolve against, its cache key, and the file namespaces it takes."""
+    family = family_of(handle.arch)
+    if clip:
+        return TargetIndex(family, clip_indexes(handle.arch)), ("clip", handle.arch), CLIP_NAMESPACES
+    base = handle.descriptor.get("path")
+    if not base:
+        raise lx.Unsupported(f"{handle.descriptor.get('name', handle.key)}: the model descriptor names no weights file to map LoRA keys on")
+    return TargetIndex(family, {"model": model_index(handle.arch, base)}), ("model", handle.arch, str(base)), MODEL_NAMESPACES
+
+
+def plan(handle: lx.ModelHandle, patch: dict[str, Any], *, clip: bool) -> tuple[list[Planned], MappingReport]:
+    index, key, namespaces = target_index(handle, clip=clip)
+    file = patch["file"]
+    try:
+        loaded = read_lora(file["path"], file["sha256"])
+    except LoraFileError as err:
+        raise lx.ModelLoadError(str(err)) from err
+    return loaded.plan(index, namespaces, key)
+
+
+def require_ok(report: MappingReport, name: str) -> None:
+    if not report.ok:
+        raise lx.UserError(f"{name}: {report.summary()}\n  " + "\n  ".join(report.problems()))
+
+
+def components(root: nn.Module, arch: str) -> dict[str, nn.Module]:
+    """Component name -> module: the text towers of a clip entry, else the diffusion network itself."""
+    towers = {n: getattr(root, n) for n in CLIP_PARTS if isinstance(getattr(root, n, None), nn.Module)}
+    if towers:
+        return towers
+    return {"transformer" if family_of(arch) == "flux1" else "unet": root}
+
+
+def _patches(handle: lx.ModelHandle, clip: bool) -> list[Patch]:
+    out = []
+    for p in handle.descriptor.get("patches") or []:
+        planned, report = plan(handle, p, clip=clip)
+        require_ok(report, p["file"].get("name") or p["file"]["sha256"][:12])
+        side = p.get("apply") == "side"
+        out.append(Patch((p["file"]["sha256"], float(p["strength"]), side), planned, float(p["strength"]), side))
+    return out
+
+
+@contextmanager
+def use_model(ctx: lx.Context, handle: lx.ModelHandle, *, device: Any = None) -> Iterator[Any]:
+    """`ctx.models.use` for one handle, with its patch set applied; yields the manager entry."""
+    entry = ctx.models.materialize(handle)
+    with ctx.models.use(entry, device=device):
+        clip = is_clip(handle.descriptor)
+        root = entry.module
+        sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key))
+        yield entry
+
+
+def patched_key(base_key: str, patches: list[dict[str, Any]]) -> str:
+    body = json.dumps([[p["file"]["sha256"], p["strength"], p.get("apply", "auto")] for p in patches], separators=(",", ":"))
+    return f"{base_key}+lora:{hashlib.sha256(body.encode()).hexdigest()[:16]}"
+
+
+def with_patch(handle: lx.ModelHandle, patch: dict[str, Any], *, clip: bool) -> lx.ModelHandle:
+    """A new handle on the same base entry with `patch` appended (the source handle is not changed)."""
+    descriptor = dict(handle.descriptor)
+    patches = [*(descriptor.get("patches") or []), patch]
+    descriptor.update(patches=patches, patched_key=patched_key(handle.key, patches), lora_role="clip" if clip else "model")
+    return lx.ModelHandle(descriptor=descriptor, key=handle.key, arch=handle.arch)

@@ -197,6 +197,13 @@
         "class_type"
       ]
     },
+    "CompareMedia": {
+      "type": "string",
+      "enum": [
+        "image",
+        "video"
+      ]
+    },
     "Constraints": {
       "type": "object",
       "properties": {
@@ -634,6 +641,17 @@
         },
         "version": {
           "type": "string"
+        },
+        "view": {
+          "description": "Output nodes: a compare view over two outputs; absent = one viewer per output file. An\nunknown view kind reads as absent.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeView"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -642,6 +660,46 @@
         "title",
         "category",
         "implementations"
+      ]
+    },
+    "NodeView": {
+      "description": "How the app draws an output node's body instead of one viewer per output file (closed set).",
+      "oneOf": [
+        {
+          "description": "Two outputs shown against each other (wipe, side by side, difference, onion); `mode_input` is\nthe input whose value is the initial mode (switching modes in the viewer is a `set_input` on it).",
+          "type": "object",
+          "properties": {
+            "compare": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "string"
+                },
+                "b": {
+                  "type": "string"
+                },
+                "media": {
+                  "$ref": "#/$defs/CompareMedia"
+                },
+                "mode_input": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "a",
+                "b",
+                "media"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "compare"
+          ]
+        }
       ]
     },
     "OpaqueTypeSpec": {
@@ -1192,6 +1250,54 @@
           "additionalProperties": false,
           "required": [
             "model"
+          ]
+        },
+        {
+          "description": "On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling\n`start_frame` / `frame_count` / `every_nth` inputs when present.",
+          "type": "object",
+          "properties": {
+            "video": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "video"
+          ]
+        },
+        {
+          "description": "On `File<audio/*>`: pick / drop, waveform, play / pause / scrub, duration.",
+          "type": "object",
+          "properties": {
+            "audio": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "audio"
+          ]
+        },
+        {
+          "description": "On `File<text/*>`: pick / drop, scrollable monospace preview of the first 200 lines.",
+          "type": "object",
+          "properties": {
+            "text_file": {
+              "type": "object",
+              "properties": {
+                "extensions": {
+                  "type": "array",
+                  "default": [],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text_file"
           ]
         }
       ]

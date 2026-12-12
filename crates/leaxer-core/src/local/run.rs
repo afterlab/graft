@@ -85,7 +85,8 @@ impl LocalEngine {
 
     fn compile_plan(&self, input: &CompileInput, run_index: u32) -> std::result::Result<Plan, Diagnostics> {
         let files = InputDir::new(input.input_dir.clone());
-        let folder = StdFolder::new(BankSource::new(self.config.wildcard_dirs.clone()).with_document(&input.graph.banks));
+        let banks = BankSource::new(self.config.wildcard_dirs.clone()).with_document(&input.graph.banks).with_input_dir(input.input_dir.clone());
+        let folder = StdFolder::new(banks);
         let (hashes, envs) = (self.runtime.impl_hashes(), self.runtime.environments());
         let opts = CompileOptions {
             targets: input.targets.clone(),

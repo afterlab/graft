@@ -266,8 +266,25 @@ pub struct NodeLayout {
     pub rows: BTreeMap<PortName, f32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub collapsed: bool,
+    /// A label-colour token (`label3`) or `#RRGGBB` ([`is_node_color`]); tints the node card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<TokenName>,
+    /// A locked node refuses `move_nodes`, `remove_nodes` and `dissolve_nodes` until unlocked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+}
+
+/// A node colour is a design-token name (`label3`: lower-case letters, digits and underscores,
+/// starting with a letter) or an opaque `#RRGGBB` colour.
+pub fn is_node_color(s: &str) -> bool {
+    match s.strip_prefix('#') {
+        Some(hex) => hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()),
+        None => {
+            s.starts_with(|c: char| c.is_ascii_lowercase())
+                && s.len() <= 32
+                && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

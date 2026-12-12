@@ -64,15 +64,14 @@ impl History {
 }
 
 impl HistoryEntry {
-    /// Folds a later edit with the same coalesce key into this entry. A repeated `set_input` on the
-    /// same port only replaces the value; anything else appends, and the inverse undoes both.
+    /// Folds a later edit with the same coalesce key into this entry. A repeated setter on the same
+    /// target (`set_input` on one port, a node's colour, lock, title or layout, one frame) only replaces
+    /// the value, because the first inverse already restores the state before both; anything else
+    /// appends, and the inverse undoes both.
     fn merge(&mut self, next: HistoryEntry) {
-        if let ([EditOp::SetInput { scope, to, value }], Some(EditOp::SetInput { scope: s, to: t, value: v })) =
-            (next.tx.ops.as_slice(), self.tx.ops.last_mut())
-            && scope == s
-            && to == t
+        if let ([op], Some(last)) = (next.tx.ops.as_slice(), self.tx.ops.last_mut())
+            && absorb(last, op)
         {
-            *v = value.clone();
             return;
         }
         self.tx.ops.extend(next.tx.ops);
@@ -80,6 +79,21 @@ impl HistoryEntry {
         inverse.append(&mut self.inverse.ops);
         self.inverse.ops = inverse;
     }
+}
+
+/// Replaces `last`'s value with `next`'s when both set the same thing.
+fn absorb(last: &mut EditOp, next: &EditOp) -> bool {
+    use EditOp as E;
+    match (last, next) {
+        (E::SetInput { scope: s, to: t, value: v }, E::SetInput { scope, to, value }) if s == scope && t == to => *v = value.clone(),
+        (E::SetNodeColor { scope: s, ids: i, color: c }, E::SetNodeColor { scope, ids, color }) if s == scope && i == ids => *c = color.clone(),
+        (E::SetNodeLocked { scope: s, ids: i, locked: l }, E::SetNodeLocked { scope, ids, locked }) if s == scope && i == ids => *l = *locked,
+        (E::SetNodeTitle { scope: s, id: i, title: t }, E::SetNodeTitle { scope, id, title }) if s == scope && i == id => *t = title.clone(),
+        (E::SetNodeLayout { scope: s, id: i, layout: l }, E::SetNodeLayout { scope, id, layout }) if s == scope && i == id => *l = layout.clone(),
+        (E::UpdateFrame { scope: s, id: i, frame: f }, E::UpdateFrame { scope, id, frame }) if s == scope && i == id => *f = frame.clone(),
+        _ => return false,
+    }
+    true
 }
 
 impl EditOp {

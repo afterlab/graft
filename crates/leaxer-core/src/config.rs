@@ -39,6 +39,32 @@ pub struct Config {
     pub cache: CacheSection,
     #[serde(default)]
     pub recovery: RecoverySection,
+    #[serde(default)]
+    pub media: MediaSection,
+}
+
+/// `[media]`: optional paths of the ffmpeg and ffprobe binaries. The app reads them; workers get
+/// them as `LEAXER_FFMPEG` / `LEAXER_FFPROBE`. When unset, both look at those variables, then `PATH`
+/// (control-media.md §7).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct MediaSection {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ffmpeg: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ffprobe: Option<PathBuf>,
+}
+
+impl MediaSection {
+    /// The variables a worker process gets: the configured path, else the host's own variable.
+    pub fn worker_env(&self, host: impl Fn(&str) -> Option<OsString>) -> Vec<(String, String)> {
+        [("LEAXER_FFMPEG", &self.ffmpeg), ("LEAXER_FFPROBE", &self.ffprobe)]
+            .into_iter()
+            .filter_map(|(var, path)| {
+                let value = path.as_ref().map(|p| p.as_os_str().to_owned()).or_else(|| host(var).filter(|v| !v.is_empty()))?;
+                Some((var.to_owned(), value.to_string_lossy().into_owned()))
+            })
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -141,6 +167,7 @@ impl Config {
             workers: WorkersSection::default(),
             cache: CacheSection::default(),
             recovery: RecoverySection::default(),
+            media: MediaSection::default(),
         }
     }
 
