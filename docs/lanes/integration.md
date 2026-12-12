@@ -43,3 +43,24 @@ Merged in order: core (with workers), nodes-image (with nodes), mcp, cli-light, 
   done by following the checklist: a CLIP zero-shot plugin built out of tree with `plugin new`, installed from its git
   repository with `plugin add`, run in the three memory modes, and verified over MCP with SDXL renders labelled
   correctly by the new nodes.
+
+## X2: sampler extension hook, regions, SDXL preview colours
+
+- Hook (contract control-media.md section 8): `graft_core/sampling/extensions.py` (`Region`, `SampleInfo`, `Extension`, `register`).
+  `sample()` builds one extension per registered extras key on the entries, joins their model entries to the network's use (with the
+  LoRA patch set), installs after the use is entered and restores in `finally` in reverse order; `Guided` asks every extension for
+  its kwargs before every network call; the UNet adapter sums the down / mid residuals, the FLUX adapter sums the per-block ControlNet
+  samples with `controlnet_blocks_repeat=False`; dict arguments merge. The FLUX transformer's own forward is untouched, so the IP-Adapter's
+  third attention output path stays. `ModelSampling.percent_to_sigma` replaces the control plugin's local copy.
+- Regions: Sampler and SamplerAdvanced 1.1 take an optional `region` (a crop); TiledUpscale passes every tile's padded rectangle; the
+  FaceDetailer subgraph (1.1) links Crop to mask's crop to the Sampler. The control plugin's gate and worker stand-ins are removed and its
+  gates drive the real Sampler.
+- No extension = the old call: the SDXL basic example renders the same pixels before and after the hook.
+- Checked with real runs: the three control examples through `graft run` (SDXL canny + depth + hires + face detail, SDXL IP-Adapter with a
+  ControlNet, FLUX union ControlNet with the FLUX IP-Adapter under sequential offload) give the same pixels as the earlier stand-in runs;
+  the control gate (one control, two stacked, hires 1.5x, tiled 2x with a tile ControlNet, face detail with and without the region, three
+  memory modes with equal latents) and the SDXL IP-Adapter gate (weight sweep, masks, with a ControlNet, three memory modes, plain render
+  after the adapter renders equal to the baseline) on the real hook.
+- SDXL preview colours: `fit_preview` refits on 16 renders (14 fitted, 2 held out) and writes a colour-matched least-squares map; the
+  runtime preview of a red-kimono render moves from 36.1 to 33.5/255 mean error against its decode and becomes more colourful (42.9 to
+  50.0, decode 101). A linear map of four latent channels still renders saturated reds as red-brown.
