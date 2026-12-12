@@ -398,13 +398,23 @@ impl EnvManager {
     }
 }
 
-/// `GRAFT_PYTHON_ROOT` → `python/` next to the executable (bundled) → the source tree's `python/`.
+/// `GRAFT_PYTHON_ROOT` → `python/` next to the executable (bundled) → in a development build, the source tree
+/// the binary was compiled in; in a release build, a checkout above the executable or the working directory.
+/// Release binaries carry no build-machine paths.
 fn default_python_root() -> PathBuf {
     if let Some(root) = graft_types::legacy::env_var_os("GRAFT_PYTHON_ROOT").filter(|v| !v.is_empty()) {
         return PathBuf::from(root);
     }
-    let bundled = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("python")));
-    let root = bundled.filter(|d| d.join("graft-worker").is_dir()).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python"));
+    let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
+    let bundled = exe_dir.as_ref().map(|d| d.join("python")).unwrap_or_else(|| PathBuf::from("python"));
+    let mut candidates = vec![bundled.clone()];
+    #[cfg(debug_assertions)]
+    candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python"));
+    #[cfg(not(debug_assertions))]
+    for start in exe_dir.into_iter().chain(std::env::current_dir().ok()) {
+        candidates.extend(start.ancestors().map(|a| a.join("python")));
+    }
+    let root = candidates.into_iter().find(|d| d.join("graft-worker").is_dir()).unwrap_or(bundled);
     root.canonicalize().unwrap_or(root)
 }
 
