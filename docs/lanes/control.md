@@ -448,3 +448,96 @@ sampler as CT3; sampler hook = the gate stand-in):
 and the shipped tiled / face wiring are still not evidenced. The OOM findings are reported, not fixed (they are in other
 lanes' files). The emulated caps limit this process only; the real card was not shared with a real second workload.
 
+
+## CT4 — FLUX.1 ControlNet (2026-12-12)
+
+**Built** (`python/plugins/leaxer-control`; lane/control already contained lane/nodes, lane/nodes-image and lane/core; lane/nodes is
+still at e9d83b0 without the section 8 hook):
+
+- `loaders/flux_controlnet.py` + `loaders/flux_keys.py`: header-only detection of `flux_xlabs` (`input_hint_block` + reference
+  `double_blocks` + `controlnet_blocks`) and `flux_diffusers` (`controlnet_x_embedder` + `transformer_blocks`; `modes` from
+  `controlnet_mode_embedder`), optional prefixes. XLabs files become diffusers' `FluxControlNetModel` built from FLUX transformer
+  blocks with a pixel `input_hint_block` and 2x2 hint patches; the key map (fused qkv / single `linear1` split, hint convs matched by
+  order) is checked against the meta-built module: every unmatched file tensor, unfilled module tensor and shape mismatch is listed in
+  a `ModelLoadError`. Config from the shapes (XLabs) or the sibling `config.json` read as JSON when it fits (diffusers), else shapes.
+  dtype `bf16` default, `fp16`, `fp32`, `fp8_e4m3fn` (linears stored fp8, `CastLinear` to bf16 per call). `loaders/__init__.py`:
+  `describe_controlnet` dispatches SDXL / FLUX on the header, `compute_of` gives a descriptor's compute dtype.
+- `flux_control.py`: `FluxControls.kwargs` (the hook's signature): per active control group the ControlNet runs on its entry's rows
+  with the transformer's inputs (packed latent, T5, pooled, model time, ids, the entry's dev guidance; `controlnet_mode` for union
+  files with an embedder); outputs expanded to 19 double / 38 single blocks (XLabs `i % n` as the reference repeats the tuple;
+  diffusers `i // ceil(19 / n)`), x strength x mask on the token grid, summed over stacked controls; untouched blocks share one zero
+  tensor; no single-block key when nothing touches them; `controlnet_blocks_repeat=False`. `encode_latent_hints`: diffusers-layout hints
+  are cut to the region, resized per `resize` to the sampling size, VAE-encoded (mean) and packed once per run, before the network
+  and ControlNets are placed.
+- `control_base.py`: what SDXL and FLUX share (entry parsing, windows, grouping, pixel hints, masks); `sdxl_control.py` now builds on it
+  (SDXL latents re-checked bit-identical, below). `sampling.py`: the factory routes `flux1*` models to FLUX families and SDXL to SDXL
+  families (anything else refused). `apply.py`: FLUX files, `vae` required for diffusers-layout files (error names the port) and
+  stored as the control's VAE descriptor, FLUX union modes (`controls.FLUX_UNION_MODES`: canny 0, tile 1, depth 2, openpose 4).
+  `tools/seam_shim.py`: the stand-in now passes FLUX kwargs (lists summed per block) and reports the transformer's compute dtype.
+- `tools/gate_ct4.py` + `gate_ct4_support.py`: the gate (sections base, xlabs, union, stack, fp8, embedder, modes, leak, gguf). Run from the
+  plugin folder: `flock "$LEAXER_GPU_LOCK" .venv/bin/python -m leaxer_control.tools.gate_ct4 --dev <flux1-dev-fp8.safetensors> --gguf
+  <flux1-dev-Q8_0.gguf> --clip-l <clip_l.safetensors> --t5 <t5xxl-fp8.safetensors> --ae <ae.safetensors> --xlabs-canny
+  <controlnet-flux-xlabs-canny.safetensors> --xlabs-depth <controlnet-flux-xlabs-depth.safetensors> --union
+  <controlnet-flux-union/diffusion_pytorch_model.safetensors> --depth-model <depth-anything-v2-small> --pose-det <dwpose-det.onnx>
+  --pose-model <dwpose-pose.onnx> --photo <photo> --out <dir> --scratch <dir>`.
+- Contract: 4.2 dtype row (bf16 for FLUX) and an "as built (CT4)" note; 8 records the two expansions. Manifest regenerated
+  (7 nodes, manifest_hash c5a4f433ae56: ApplyControlNet descriptions); `cargo build --workspace` passes.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/CT4/`; every image named here opened and looked at; FLUX dev, fp8 file (`<flux1-dev-fp8.safetensors>`),
+T5 fp8, 1024x1024, euler / simple 20 steps, guidance 3.5, seed 20261212, no CFG; the street photo of CT2/CT3 as input; sampler hook = the
+gate stand-in, every console starts with that line; 2.9 GiB of VRAM held by other processes):
+
+- `gate-console.log` / `gate_ct4.log`: the whole run with every node's log lines, latent hashes, network calls, median ms per call,
+  peak VRAM; `host-before.txt`: free RAM and nvidia-smi before the run.
+- `input-photo.png`, `map-canny.png`, `map-depth.png`, `map-pose.png`: the input and the Canny, DepthMap and OpenPose node maps.
+- `render-plain.png`: no control (latent be52b1173728a19f). `render-xlabs-canny-0.png`, `render-xlabs-depth-0.png`: strength 0 = the same
+  latent hash (IDENTICAL, no ControlNet loaded).
+- `render-xlabs-canny-{0.6,1}.png`, `render-xlabs-canny-1-window-0-0.5.png`, `xlabs-canny-sweep.png`: the photo's layout (bus across the
+  frame, two figures, bollards, paving) at 0.6, closer at 1 with XLabs' typical over-sharpened texture; the 0-0.5 window (11 of 20
+  steps) keeps the composition and cleans the detail. Same for depth: `render-xlabs-depth-{0.6,1}.png`,
+  `render-xlabs-depth-1-window-0-0.5.png`, `xlabs-depth-sweep.png`.
+- `render-union-{canny,depth,pose}.png`, `union-maps.png`: the diffusers-layout union file (no mode embedder), 0.7 on 0-0.8 (17 of 20
+  steps), hint VAE-encoded at 1024x1024 (4096 tokens): canny reproduces the bus livery and both figures closely, depth the figures and
+  the bus volume, pose the three people's poses with a free background. Log: without `vae` refused naming the port; `control_type`
+  ignored with an Info line.
+- `render-stack-canny-depth.png`: XLabs canny 0.6 chained with union depth 0.6 (entries carry both; residuals summed per block).
+- `render-xlabs-canny-1-fp8.png`: fp8 ControlNet storage (709 MiB instead of 1418): the same picture as bf16, mean abs diff 5.30/255.
+- Mode embedder (log only; `render-union-modes-synthetic.png`): no such file exists locally, so the gate writes a small synthetic
+  diffusers-layout union file (one double + one single block, 10 modes, diffusers' zero-initialised residual layers) to scratch:
+  `control_type` auto and segment refused with the list, depth stored as mode 2, the sampler runs it with `controlnet_mode` through 19
+  double + 38 single block expansions, and the zero residuals leave the latent IDENTICAL to the plain render.
+- `render-mode-{gpu,model_offload,sequential_offload}.png` (the stacked controls, every model on the CPU first; peak VRAM / median
+  ms per step / sampler s / host peak RSS): gpu 17.75 GiB / 725 / 15.9 / 23.1 GiB; model_offload 17.58 / 725 / 19.1 / 23.5;
+  sequential_offload 1.99 / 941 / 26.6 / 44.3 GiB (25.7 GiB pinned host memory, not released after the mode). Latents IDENTICAL in all
+  modes; the sequential decode differs from the gpu one by mean 0.13/255 (VAE decoded under group offloading). Plain step: 628 ms;
+  one XLabs control 654 ms; one union control 699 ms.
+- `render-plain-after.png`: plain after every controlled render = baseline (IDENTICAL).
+- `gguf-render-{plain,xlabs-canny-1,union-depth}.png`, `fp8-vs-gguf.png`: Q8_0 GGUF base (`<flux1-dev-Q8_0.gguf>`) with the same controls:
+  plain differs from fp8 (11.7/255, a different but similar picture), with XLabs canny 3.6/255 and union depth 5.3/255 (the control
+  pins the composition); peak 12.8 / 14.2 / 16.9 GiB.
+- `residual-differential.log` (scratch script `ref_diff.py`, not in the repo): ours vs ComfyUI's FLUX ControlNet imported in-process
+  from the read-only reference tree (its fused-kernel package stubbed, its eager RoPE used), 512x512 inputs, all 19 expanded blocks:
+  XLabs canny fp32 worst relative error 2.0e-7, union 1.9e-6; ours bf16 vs reference fp32 4.0e-2 / 1.8e-1 against the reference's own
+  bf16 floor 3.7e-2 / 1.8e-1. The expansions match the reference block for block.
+- `keymap-report.log` (scratch `keymap_report.py`): both real headers fill the module exactly; one tensor removed, renamed or reshaped
+  is refused with the unmatched / unfilled / shape list.
+- `sdxl-regression/` (`gate-console.log`, renders, `contact-sheet.png`): CT3 gate `--only base,one,stack,leak` after the refactor: baseline
+  891d38808e0fab31, canny 8665f47c84d385cc, stacked 78b03a49aafdf75a, union depth 3f0e5a0680e03bd6, all equal to CT3's hashes.
+- `contact-sheet.png`: inputs and every render, labelled. `manifest-check.txt`: build-manifest, check, check-manifest, cargo build.
+
+**Deviations**
+- No sampler hook (lane nodes): every render ran through `seam_shim`, now FLUX-aware; nothing ran through `run_node` or `leaxer run`.
+- Union files with a mode embedder: evidenced with a synthetic zero-residual file only (none available); the mode table follows the
+  published FLUX union ordering and covers four of this node's type names.
+- Hints resample bilinear with antialiasing (CT1 decision); the differential feeds both sides the same prepared hint.
+
+**Inbox**: `control.md` had one item (K8, annotator subtype names): already recorded in contract section 3, nothing left to do.
+Sent: workers (sequential-offload pinned host memory 25.7 GiB / peak RSS 44.3 GiB with FLUX + two ControlNets; auto-mode decode
+retries), nodes (hook status, fourth notice, plus what the hook must do for the FLUX adapter; VAEDecode retries).
+
+**Open items**: the real hook (nodes), then this gate unchanged on it and CT7's `leaxer run` graphs; pinned-memory release (workers).
+
+**Honest gaps**: FLUX ControlNets with `region` (tiles, detailer crops), hires passes and masks were not rendered (the code paths are
+shared with SDXL and the mask is applied on the token grid, untested in a render); `fp16` / `fp32` FLUX ControlNet dtypes not rendered;
+no emulated smaller cards for FLUX; schnell not run; the VAE-decode allocator retries (45 warnings, no failure) remain; the mode-embedder
+path is proven to run, not to steer a picture.

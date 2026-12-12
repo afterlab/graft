@@ -101,12 +101,22 @@ GPU per `device: auto|gpu|cpu` (advanced). A pre-made map needs no node: wire an
 | `vae` | `Vae<A>` (optional) | required by `flux_diffusers` ControlNets (the hint is VAE-encoded at sampling size); error naming the port otherwise |
 | `mask` | `Mask` (optional, advanced) | spatial weight on the residuals, frame space |
 | `resize` | `String = crop` (`crop`, `fit`, `stretch`; advanced) | how the hint meets a latent of another aspect |
-| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16; fp8 = linear weights stored in fp8, cast to fp16 per call (`loading.quant.CastLinear`) |
+| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16 for SDXL, bf16 for FLUX; fp8 = linear weights stored in fp8, cast per call to the compute dtype (fp16 SDXL, bf16 FLUX; `loading.quant.CastLinear`) |
 | out `positive`, `negative` | `Conditioning<A>` | the inputs with one more control appended to every entry |
 
 As built (CT3): the node runs on the CPU and loads nothing (it reads the file header into the descriptor); it
 declares `models: [control_net]`; with `negative` unwired its `negative` output is empty (null). It refuses to run
 when the core sampler has no extension hook, since the control would be ignored.
+
+As built (CT4, FLUX.1): `control_net` may be an XLabs-layout or a diffusers-layout FLUX ControlNet (`describe_controlnet`
+dispatches on the header). XLabs files are rebuilt as diffusers' `FluxControlNetModel` with a pixel `input_hint_block`
+and 2x2 hint patches, through a key map checked against the module (a file tensor that maps nowhere, a module tensor
+left unfilled or a shape mismatch is a load error listing them); config from the shapes. Diffusers-layout files read the
+sibling `config.json` when it fits, else the shapes. `control_type`: XLabs files are single-type (ignored with an Info
+line); diffusers-layout union files without `controlnet_mode_embedder` read the map as it is (type ignored with an Info
+line); with the embedder, `control_type` is required and maps to the mode rows canny 0, tile 1, depth 2, openpose 4
+(other names are refused with the list). `vae` missing on a diffusers-layout file is a `UserError` naming `vae`; on other
+families it is ignored with an Info line.
 
 Chaining ApplyControlNet stacks controls (residuals summed, each with its own strength and window). The
 same conditioning works in a hires pass (hint resized to the new latent), in `TiledUpscale` (hint
@@ -282,6 +292,8 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   `mid_block_additional_residual` summed across extensions, `cross_attention_kwargs` merged; FLUX
   `controlnet_block_samples` / `controlnet_single_block_samples` expanded by each extension to the full
   block count (zeros where untouched), summed, passed with `controlnet_blocks_repeat=False`,
+  (as built, CT4: XLabs residuals repeat in turn, block i gets residual `i % n`; diffusers-layout residual j covers blocks
+  from `j * ceil(19 / n)`, block i gets `i // ceil(19 / n)`, as the reference applies each layout; dev guidance from the entry),
   `joint_attention_kwargs` merged. Rows without the extension's data get zeros.
 - `Sampler` and `SamplerAdvanced` gain an optional `region: Opaque<leaxer.core.crop>` input (minor 1.1);
   `TiledUpscale` passes each tile's rectangle; the `FaceDetailer` subgraph wires `CropToMask.crop` to it.
