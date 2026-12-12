@@ -17,7 +17,8 @@ rely on. Decoding needs only `decoder.*` (and `post_quant_conv` where the archit
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 
 import torch
@@ -134,12 +135,60 @@ def load_vae(
     return vae, layout
 
 
+@contextmanager
+def tiling(vae, tile: int | None, overlap: int = 0) -> Iterator[None]:
+    """Run encode / decode of `vae` in overlapping square tiles of `tile` pixels (diffusers' tiled VAE, whose
+    tile size, latent tile size and overlap factor are attributes in the pinned release); no-op for `None`.
+    The previous settings are restored on exit, so a shared module is never left tiled."""
+    if not tile:
+        yield
+        return
+    ratio = 2 ** (len(vae.config.block_out_channels) - 1)
+    tile = max(ratio * 8, tile // ratio * ratio)
+    saved = (vae.use_tiling, vae.tile_sample_min_size, vae.tile_latent_min_size, vae.tile_overlap_factor)
+    vae.use_tiling = True
+    vae.tile_sample_min_size, vae.tile_latent_min_size = tile, tile // ratio
+    vae.tile_overlap_factor = min(max(overlap, 0), tile // 2) / tile
+    try:
+        yield
+    finally:
+        vae.use_tiling, vae.tile_sample_min_size, vae.tile_latent_min_size, vae.tile_overlap_factor = saved
+
+
+def _device_dtype(vae) -> tuple[torch.device, torch.dtype]:
+    param = next(vae.decoder.parameters())
+    return param.device, param.dtype
+
+
 @torch.inference_mode()
-def decode(vae, samples: torch.Tensor) -> torch.Tensor:
-    """Model-space latents `(z - shift) * scale` -> images in [0, 1], `[B, 3, H, W]` float32 on CPU."""
+def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0) -> torch.Tensor:
+    """Model-space latents `(z - shift) * scale` -> images in [0, 1], `[B, 3, H, W]` float32 on CPU.
+
+    Items are decoded one at a time (memory is the same for any batch size); `tile` / `overlap` (pixels)
+    switch on diffusers' tiled decoding.
+    """
     scale = vae.config.scaling_factor
     shift = getattr(vae.config, "shift_factor", None) or 0.0
-    param = next(p for p in vae.decoder.parameters())
-    z = samples.to(device=param.device, dtype=param.dtype) / scale + shift
-    image = vae.decode(z).sample.float()
-    return ((image + 1.0) / 2.0).clamp(0.0, 1.0).cpu()
+    device, dtype = _device_dtype(vae)
+    images = []
+    with tiling(vae, tile, overlap):
+        for item in samples.split(1):
+            z = item.to(device=device, dtype=dtype) / scale + shift
+            images.append(vae.decode(z).sample.float().cpu())
+    return ((torch.cat(images) + 1.0) / 2.0).clamp(0.0, 1.0)
+
+
+@torch.inference_mode()
+def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int = 0) -> torch.Tensor:
+    """Images `[B, 3, H, W]` in [0, 1] (sides multiples of the VAE's downscale) -> model-space latents
+    `(z - shift) * scale`, float32 on CPU. The latent is the mean of the encoder's distribution, so encoding
+    is deterministic."""
+    scale = vae.config.scaling_factor
+    shift = getattr(vae.config, "shift_factor", None) or 0.0
+    device, dtype = _device_dtype(vae)
+    latents = []
+    with tiling(vae, tile, overlap):
+        for item in images.split(1):
+            x = (item.to(device=device, dtype=dtype) * 2.0 - 1.0)
+            latents.append(((vae.encode(x).latent_dist.mean.float() - shift) * scale).cpu())
+    return torch.cat(latents)

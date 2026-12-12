@@ -33,7 +33,7 @@ from leaxer_core.tools.gate_models import SdxlModels
 from leaxer_core.tools.gate_runner import GateRun, Sampled, same
 from leaxer_core.tools.parity.denoise import SdxlDenoiser
 from leaxer_core.tools.parity.images import grid, tensor_hash
-from leaxer_core.tools.parity.text import encode_sdxl
+from leaxer_core.conditioning.sdxl_text import encode_sdxl
 from leaxer_core.tools.sdxl_gate import NEGATIVE, PROMPT
 from leaxer_core.sampling.models import size_ids
 

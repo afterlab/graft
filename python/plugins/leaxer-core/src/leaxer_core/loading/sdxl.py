@@ -113,9 +113,9 @@ def load_sdxl_checkpoint(
         raise UnsupportedCheckpoint(f"unknown top-level keys: {unexpected[:10]}")
 
     unet = build_unet(parts.pop("unet"), device=device, dtype=unet_dtype)
-    clip_l = build_clip_l(_strip(parts.pop("clip_l"), CLIP_L_PREFIX), device=device, dtype=text_dtype)
+    clip_l = build_clip_l(strip_prefix(parts.pop("clip_l"), CLIP_L_PREFIX), device=device, dtype=text_dtype)
     clip_g = build_clip_g(parts.pop("clip_g"), device=device, dtype=text_dtype)
-    vae, layout = load_vae(_strip(parts.pop("vae"), VAE_PREFIX), device=device, dtype=vae_dtype)
+    vae, layout = load_vae(strip_prefix(parts.pop("vae"), VAE_PREFIX), device=device, dtype=vae_dtype)
     unet_shapes = {k[len(UNET_PREFIX) :]: s for k, s in shapes.items() if k.startswith(UNET_PREFIX)}
     return SdxlCheckpoint(unet, clip_l, clip_g, vae, layout, pred, unet_shapes)
 
@@ -171,5 +171,5 @@ def adapt_text_keys(model, state: Mapping[str, torch.Tensor]) -> dict[str, torch
     return {(k[len(tag) :] if k.startswith(tag) else k): v for k, v in state.items()}
 
 
-def _strip(state: Mapping[str, torch.Tensor], prefix: str) -> dict[str, torch.Tensor]:
+def strip_prefix(state: Mapping[str, torch.Tensor], prefix: str) -> dict[str, torch.Tensor]:
     return {k[len(prefix) :]: v for k, v in state.items()}

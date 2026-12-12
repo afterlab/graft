@@ -14,7 +14,7 @@ import torch
 
 from leaxer_core.loading.sdxl import Prediction
 from leaxer_core.sampling.model_sampling import DiscreteSchedule
-from leaxer_core.tools.parity.text import SdxlText
+from leaxer_core.conditioning.sdxl_text import SdxlText
 
 
 def size_ids(height: int, width: int, crop_top: int = 0, crop_left: int = 0, target: tuple[int, int] | None = None):

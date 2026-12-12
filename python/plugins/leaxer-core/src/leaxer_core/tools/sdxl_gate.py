@@ -29,7 +29,7 @@ from leaxer_core.sampling.samplers import cpu_noise
 from leaxer_core.tools.parity.images import grid, rms, tensor_hash
 from leaxer_core.tools.parity.lora import build_index, map_adapters, merge, unmerge
 from leaxer_core.tools.parity.rig import SdxlRig
-from leaxer_core.tools.parity.text import tokenize_prompt
+from leaxer_core.conditioning.sdxl_text import tokenize_prompt
 from leaxer_core.tools.lora_report import print_report
 
 def pool(latent: torch.Tensor) -> torch.Tensor:

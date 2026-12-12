@@ -21,7 +21,7 @@ from leaxer_core.loading.vae import decode
 from leaxer_core.sampling.models import size_ids
 from leaxer_core.tools.node_harness import NodeHost
 from leaxer_core.tools.parity.images import to_pil
-from leaxer_core.tools.parity.text import encode_sdxl
+from leaxer_core.conditioning.sdxl_text import encode_sdxl
 
 SDXL_LOADER = "leaxer_core.gate.sdxl_unet"
 FLUX_LOADER = "leaxer_core.gate.flux_transformer"
