@@ -308,7 +308,7 @@ Deviations and notes:
 - There is no menu bar yet (owner item 6, not A3's), so "View › Wire Style" and the View toggle for the minimap are the canvas menu rows plus the actions above; the menu bar package lists them.
 - Lock is stored in `meta.locked_nodes` until core's `NodeLayout.locked` lands (core then also refuses the edits for agents; today only the canvas refuses them). A copy or duplicate of a locked node is not locked.
 - In the silhouette band sockets are not hittable (A2/A3 rule), so wire pickup there is not possible in any style; hover and insert-on-link work there.
-- The minimap's world is the content's bounds, so far from the content the viewport rectangle is clipped at its edge.
+- The minimap shows the content together with the visible area, so the viewport rectangle is always inside it (Fit, far zoom, the default view). A press holds that map still for its drag, so the rectangle stays under the pointer; on release the map takes in the new view again. (This line said the rectangle was clipped only far from the content; the A3 review-gap pass below fixed the real fault.)
 - Item 11 asks that the controls never cover the active-node edge indicator (item 10), which does not exist yet; they occupy only the bottom-right corner, inset by `Space::M`.
 - No new dependencies; `Cargo.lock` unchanged; `cargo build --workspace` passes; `cargo xtask check-tokens` is clean.
 
@@ -338,5 +338,33 @@ New evidence ($LEAXER_EVIDENCE_DIR/A3/, from HEAD, same nested headless sway har
 - `verify-ctx-00…12c.png`: the node-menu run again on a fresh build, with `--wire-style angled`. The transcript has the same 12 edits with the same labels (Rename, Colour ×2, Collapse, Lock, Mute, Bypass, Insert, Dissolve, Duplicate, Paste, Delete), the lock notice twice and the undos. Looked at: 04 (collapsed node, angled wires end on its title band), 08c (dissolved, sampler wired straight to VAE decode, one entry), 12a (four undos bring Latent upscale and its links back).
 
 Inbox: no app inbox entry is A3's beyond what the owner-feedback pass recorded. The control-media request (node media slot, video/audio/text_file widgets, File socket hues, ffmpeg settings) is for A4/A5/AM5 and A8. File › Export Workflow is for the menu-bar package with core's API. Coordinator rulings applied as before: compact-LOD live cards and rem-only full-LOD controls accepted; real-display frame pacing is human check H3.
+
+Open items (not A3's): unchanged from the owner-feedback pass.
+
+## A3 review-gap pass: minimap viewport rectangle and Group on locked nodes
+
+A fifth A3 agent closed the two gaps the review found in the owner-feedback work.
+
+Built:
+
+- Owner item 11, minimap viewport rectangle: `MinimapCache` now keeps the content bounds (`None` for an empty scope), and one function, `MinimapCache::world`, gives the area the minimap maps: the content united with `Viewport::visible(canvas)`. `paint` and `minimap_pan` both build their `Map` from it, so the rectangle is always drawn inside the minimap with its Accent border, also when the view holds all the content (the default demo view at 72 %, Fit, any zoomed-out view). Before, the map was the content alone, so the rectangle fell outside it, the content mask cut its border off and only the 10 % wash was left over the whole minimap. A press stores the map it shows (`minimap_press`) and the drag maps through that held map, so the rectangle stays under the pointer instead of drifting as the view moves; release and Escape drop it (`minimap_release`).
+- Owner item 8, Group on locked nodes: `group()` (Ctrl+G and the node menu's Group) now refuses a selection that holds a locked node, as a whole, with the lock notice ("Second VAE is locked (unlock with Ctrl+L)"), and sends no transaction. Before, `CollapseToSubgraph` moved the locked node into the new subgraph and its `meta.locked_nodes` entry was lost. Refusing the whole group (not grouping the rest) keeps the selection the user asked for intact. Delete and Group share one helper, `locked_among`.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A3/, from this pass's build, nested headless sway harness as before, 2000×1200, scale 1.0; all looked at, the minimap as 2× crops of its corner):
+
+- `mm-demo-z0.72-0-start.png`: the demo graph at 72 % with the history list: the Accent rectangle is inside the minimap and around all the node blocks.
+- `mm-demo-z0.72-1-pressed.png`, `-2-drag-mid.png`, `-3-released.png`: a press near the minimap's top-left corner centres the view there (the rectangle's centre is under the press point, cut at the minimap edge), a drag to the bottom-right keeps the rectangle under the pointer, and after release the map takes in the new view.
+- `mm-demo-z0.72-4-fit.png`: F (Fit, nothing selected) → 94 %; the rectangle frames all the blocks.
+- `mm-demo-z0.2-0-start.png`: the demo graph at 20 %: the content is a small cluster inside the rectangle. `mm-demo-z0.2-1-fit.png`: the Fit button → 94 %, rectangle around all the blocks.
+- `mm-fixture-0-start.png`: the 1,200-node fixture at 60 %: a small rectangle among the coloured blocks. `mm-fixture-1-fit.png`: Fit → 10 % (the zoom minimum; the fixture is taller than the view there), the rectangle across the content.
+- `grp-lock-0-start.png` … `grp-lock-5-unlocked-grouped.png` (demo, history on): Ctrl+L locks Second VAE (`1`); Shift-click adds VAE decode (`2`); Ctrl+G is refused with the notice and the history still has only "Lock Second VAE" (`3`); the node menu's Group (`4a`, highlighted) is refused the same way (`4b`); after undoing the lock, Ctrl+G on the same two nodes makes "Group 2 nodes" (`5`). Transcript (`grp` run log): `edit "Lock Second VAE"`, `selection [n_decode, n_vae2]`, `notice Second VAE is locked (unlock with Ctrl+L)` twice with no `edit` line between them, `edit "undo"`, `edit "Group 2 nodes"`.
+
+Deviations and notes:
+
+- Lock stays in `meta.locked_nodes` (the in-app fix). Merging lane/core 8b6c18a (`NodeLayout.locked`, `EditError::Locked`, migration on open) and switching `editor/locks.rs` to it is the coordinator's call, and needs core's `CollapseToSubgraph` to refuse locked nodes too; the canvas refusal here stays correct either way.
+- Build note: the shared cargo target directory is written by several lanes at once, and its path-dependency artefacts can come from another worktree's sources (this pass first saw leaxer-tokens and leaxer-types from other lanes, with missing items). Touching this worktree's sources forced a rebuild from them; the screenshots ran from a copy of the binary taken right after that build.
+- No new dependencies; `Cargo.lock` unchanged; no token changes; `cargo build --workspace` passes; files stay under 700 lines (minimap.rs 159, commands.rs 361, gesture.rs 372).
+
+Inbox: no new app inbox entry is A3's. The K8 note (lock field in core) is information for the coordinator's call above; the ruling request on owner items 2–6 and 10 is still open.
 
 Open items (not A3's): unchanged from the owner-feedback pass.
