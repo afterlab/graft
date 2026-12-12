@@ -90,10 +90,12 @@ impl CanvasView {
         let reroutes: Vec<RerouteId> = m.reroutes.iter().map(|(i, _)| RerouteId::new(graph.reroutes[*i as usize].id.as_ref())).collect();
         let titles: Vec<String> = m.frames.iter().map(|(i, _)| graph.frames[*i as usize].title.to_string()).collect();
         let first_node = m.nodes.first().map(|(i, _)| graph.nodes[*i as usize].title.to_string());
+        let settle = super::clearance::settle(&graph, m.nodes.iter().map(|(i, _)| *i), &scope);
         drop(graph);
         let mut ops = Vec::new();
         if !ids.is_empty() {
             ops.push(EditOp::MoveNodes { scope: scope.clone(), ids: ids.clone(), delta: d });
+            ops.extend(settle);
         }
         if !reroutes.is_empty() {
             ops.push(EditOp::MoveReroutes { scope: scope.clone(), ids: reroutes.clone(), delta: d });
