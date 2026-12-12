@@ -244,12 +244,14 @@ def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback
     the next step's history, so it costs no extra model call. `variant` picks B(h): "bh1" (B(h) = -h, the
     default, as in the established tools' `uni_pc`) or "bh2" (B(h) = expm1(-h)). A final sigma of 0 is
     solved as UNI_PC_FINAL_SIGMA: the last step is a predictor step to that sigma (no model call there)
-    and the result is divided by its alpha. Callers drop the second-to-last scheduler sigma first
-    (`DISCARD_PENULTIMATE`)."""
+    and the result is divided by its alpha. A non-zero final sigma (an end_step split with leftover noise)
+    returns the latent at that sigma unscaled, ready for the next sampler. Callers drop the second-to-last
+    scheduler sigma first (`DISCARD_PENULTIMATE`)."""
     if variant not in ("bh1", "bh2"):
         raise ValueError(f"variant must be bh1 or bh2, got {variant!r}")
     sigmas = sigmas.clone()
-    if sigmas[-1] == 0:
+    to_zero = bool(sigmas[-1] == 0)
+    if to_zero:
         sigmas[-1] = UNI_PC_FINAL_SIGMA
     n = len(sigmas) - 1
     den = denoise(x, sigmas[0])
@@ -278,7 +280,7 @@ def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback
             rhos_p = [0.5] if k == 2 else _solve([r[:-1] for r in rows[:-1]], b[:-1])
             x_pred = base - a_t * b_h * sum(rho * d for rho, d in zip(rhos_p, d1s))
         if i == n:
-            return x_pred / a_t
+            return x_pred / a_t if to_zero else x_pred
         den = denoise(x_pred, sigmas[i])
         if callback:
             callback(i, x_pred, den)

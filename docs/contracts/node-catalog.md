@@ -185,7 +185,9 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   in the library as `variant="bh2"` and is not a choice). `uni_pc` is the same algorithm on the same σ as
   ComfyUI's `uni_pc`, so an imported KSampler keeps its meaning: the schedule is built for `steps + 1` and
   its second-to-last σ dropped (`DISCARD_PENULTIMATE`, before denoise slicing), a final σ of 0 is solved as
-  1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3).
+  1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3);
+  a non-zero final σ (an `end_step` split with leftover noise) returns the latent at that σ unscaled, so the
+  next sampler of a chain starts on the noising path.
   The ComfyUI alias passes `sampler_name` through unchanged; a name outside the eight (`uni_pc_bh2`,
   `lms`, …) is an invalid choice at import, never a silent substitute. All share the signature
   `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, space, **opts)`. The multistep and SDE
