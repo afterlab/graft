@@ -234,3 +234,35 @@ Inbox:
 - Sent: core.md (validator clamp panic on unordered bounds; readable group interface names).
 
 Open items (not A3's): prompt multi-line widget, advanced fold and type-ramp check (A4/A8); frame pacing on a real display (H3).
+
+## A3 gap closure
+
+A second A3 agent closed the gaps the A3 review listed (commits 647ecba..HEAD on lane/app).
+
+Built:
+
+- Escape during a slider drag now puts the value back. A rem slider drag moves only the view-model while the button is down: `Gesture::Slider` remembers the row's value from when the press began, `set_value` updates the row in the view-model, and release commits one `SetInput` (none when the value is back where it began). Escape re-projects the untouched document like every other gesture. The slider press also focuses the canvas. Before, a press on a slider left focus where it was, so Escape and Ctrl+Z did not reach the canvas mid-drag.
+- History labels use node titles and port names, not internal ids. The new `canvas::labels` module builds them from the view-model: "Edit Negative · text", "Connect Second VAE vae → VAE decode vae", "Move link Negative conditioning from Sampler negative to Sampler positive", "Disconnect Save image images", "Insert Latent upscale on link to VAE decode latent", "Add reroute on link to Sampler latent", "Move reroute", "Move frame \"Frame\" and 2 nodes", "Resize frame \"Frame\"", "Add Mask grow and connect from Mask grow mask", "Add Load FLUX text encoders and connect to FLUX prompt clip". A single node is named by its title ("Duplicate Second VAE", "Delete Second VAE", "Bypass Second VAE", "Mute Empty latent", "Delete and reconnect Latent upscale"). Several are counted ("Move 2 nodes", "Group 2 nodes").
+- One `plural` helper (in `labels`). The copies in `commands` and `finish` are gone.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A3/, all from HEAD, all looked at; same nested headless sway harness, window 2000×1200, scale 1.0):
+
+- `slider-esc-0-start.png`: fixture at zoom 1.0 on the Widget showcase, slider 0.42, history "0 done, 0 undone".
+- `slider-esc-1-drag-mid.png`: slider dragged to 0.91 with the button held; history still 0.
+- `slider-esc-2-esc-restored.png`: Escape, then release: slider back at 0.42, history "0 done, 0 undone" (transcript: `gesture cancelled: slider`, no edit line).
+- `slider-esc-3-committed.png`: a drag released at 0.14 gives one entry, "Edit Widget showcase · slider".
+- `slider-esc-4-drag-mid.png`, `slider-esc-5-esc-restored.png`: dragged to 0.73, then Escape: back to 0.14, history still "1 done, 0 undone".
+- `slider-esc-6-undo.png`: Ctrl+Z restores 0.42, and the entry shows greyed as undone.
+- `slider-esc.txt`: the transcript (drag values logged as `(drag)`, the two cancels, one edit, one undo).
+- `g1.txt` + `g1-*.png`, `g2.txt` + `g2-*.png`: the whole g1 and g2 gesture runs re-shot from HEAD with the same scripts. Every `edit "…"` line and the history list in every shot use names (e.g. `g1-14c-frame-resized.png` shows entries 1–13, `g1-18e-inserted.png` entries 1–18, `g2-05d-deleted-reconnected.png` entries 1–4). No panic in either app log.
+
+Deviations and notes:
+
+- The slider fix does not do what the review suggested. The review asked for one of two things on Escape: commit the original value under the drag's coalesce key, or undo the scrub's entry. Core's `Session` has no call that drops a history entry. The first option would leave a no-op entry on the undo stack, and the second would leave the cancelled drag on the redo stack (after the drag's first edit had already cleared any earlier redo). Instead the document is not touched until release, which is the rule every other gesture follows ("the document, never touched mid-drag"). Escape then leaves the undo and redo stacks exactly as they were. One slider drag is still one history entry, as core-api §3 and A4's row require. Typing still coalesces per field visit through `CoalesceKey`. The trade-off: during a drag the document (and anything that reads it, such as a future live re-queue) sees the value only on release.
+- The gpui-kit slider (`--widgets kit`, not the default) keeps its own drag state and still commits each change. It has no Escape handling, as before.
+- The history list truncates long labels with an ellipsis at its fixed width (e.g. "Connect Second VAE vae → VAE deco…").
+- No new dependencies; `Cargo.lock` unchanged; no token changes; `cargo build --workspace` passes.
+
+Inbox: app.md has no new requests since A3. The W3 entry is information for A7 (lane app-panels), and the coordinator review's remaining items belong to A4/A8. Both are left open. No requests were sent.
+
+Open items (not A3's): unchanged from A3 (prompt multi-line widget, advanced fold and type-ramp check for A4/A8; frame pacing on a real display, H3).
