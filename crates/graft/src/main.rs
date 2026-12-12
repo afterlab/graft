@@ -11,6 +11,7 @@ mod env_cmd;
 mod exit;
 mod graph_io;
 mod gui;
+mod logfile;
 mod mcp_cmd;
 mod plugin_cmd;
 mod run_cmd;
@@ -34,7 +35,13 @@ fn main() -> ExitCode {
         }
     };
     let Some(command) = cli.command else {
-        return finish(gui::start());
+        let result = gui::start();
+        if let Err(e) = &result {
+            // The app has no terminal on Windows: say it where the user looks.
+            tracing::error!(target: "graft", "{}", e.message);
+            console::alert(&e.message);
+        }
+        return finish(result);
     };
     console::attach();
     init_logging();
@@ -48,8 +55,13 @@ fn main() -> ExitCode {
     finish(result)
 }
 
+/// `GRAFT_LOG` (or its old name), else `default`.
+pub(crate) fn log_filter(default: &str) -> tracing_subscriber::EnvFilter {
+    tracing_subscriber::EnvFilter::try_from_env("GRAFT_LOG").or_else(|_| tracing_subscriber::EnvFilter::try_from_env(graft_types::legacy::old_env_name("GRAFT_LOG").unwrap_or_default())).unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default))
+}
+
 fn init_logging() {
-    let filter = tracing_subscriber::EnvFilter::try_from_env("GRAFT_LOG").or_else(|_| tracing_subscriber::EnvFilter::try_from_env(graft_types::legacy::old_env_name("GRAFT_LOG").unwrap_or_default())).unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
+    let filter = log_filter("warn");
     // stdout belongs to the command's output (JSON lines, MCP): logs go to stderr.
     let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr())).try_init();
 }

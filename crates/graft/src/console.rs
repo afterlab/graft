@@ -4,6 +4,24 @@
 #[cfg(not(windows))]
 pub fn attach() {}
 
+/// The app failed before or outside its window. Elsewhere stderr (and the log file) carry it.
+#[cfg(not(windows))]
+pub fn alert(_message: &str) {}
+
+/// The app failed before or outside its window: a message box, since a double-clicked app has no
+/// console to print to.
+#[cfg(windows)]
+pub fn alert(message: &str) {
+    unsafe extern "system" {
+        fn MessageBoxW(window: *mut core::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+    }
+    const MB_OK_ICONERROR: u32 = 0x0000_0010;
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let (text, caption) = (wide(message), wide("Graft"));
+    // SAFETY: both strings are NUL-terminated and outlive the call; no owner window.
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), MB_OK_ICONERROR) };
+}
+
 #[cfg(windows)]
 pub fn attach() {
     use std::{ffi::c_void, fs::OpenOptions, os::windows::io::IntoRawHandle};
