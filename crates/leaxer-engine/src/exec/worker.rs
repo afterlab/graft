@@ -64,23 +64,40 @@ fn task_info(inst: &Instance, n: &PlanNode, call: &Call<'_>) -> TaskInfo {
     }
 }
 
-fn memory_mode(inst: &Instance, inputs: &BTreeMap<PortName, Value>) -> String {
-    match inputs.get(&PortName::new("memory_mode")).and_then(Value::as_const) {
-        Some(ConstValue::String(s)) => s.clone(),
+const MEMORY_MODE: &str = "memory_mode";
+
+/// The node itself, then the nodes feeding it: where a `memory_mode` input (a loader's) is looked for.
+fn with_producers<'a>(inst: &'a Instance, n: &'a PlanNode) -> impl Iterator<Item = &'a PlanNode> {
+    std::iter::once(n).chain(n.inputs.values().filter_map(|pi| match pi {
+        PlanInput::Link { node, .. } => Some(&inst.body.nodes[*node]),
+        _ => None,
+    }))
+}
+
+fn has_memory_mode(n: &PlanNode) -> bool {
+    n.spec.inputs.iter().any(|p| p.name.as_str() == MEMORY_MODE)
+}
+
+/// The memory mode the task runs in: its own `memory_mode` input, else that of the loader feeding it
+/// (a constant), else the worker setting.
+fn memory_mode(inst: &Instance, n: &PlanNode, inputs: &BTreeMap<PortName, Value>) -> String {
+    if let Some(ConstValue::String(s)) = inputs.get(&PortName::new(MEMORY_MODE)).and_then(Value::as_const) {
+        return s.clone();
+    }
+    let loader = with_producers(inst, n).skip(1).find(|p| has_memory_mode(p));
+    match loader.and_then(|l| l.inputs.get(&PortName::new(MEMORY_MODE))) {
+        Some(PlanInput::Const(ConstValue::String(s))) => s.clone(),
         _ => inst.job.rt.pool.config.settings.memory_mode.clone(),
     }
 }
 
-/// After a second out-of-memory failure: move the loader feeding this node (or the node itself), when
-/// it is a root node with a `memory_mode` input, one mode down: `auto`/`gpu` → `model_offload` →
-/// `sequential_offload`; none once it is already the most conservative.
+/// After an out-of-memory failure that stands (the one retry in `auto` failed too, or the mode was not
+/// `auto`): move the loader feeding this node (or the node itself), when it is a root node with a
+/// `memory_mode` input, one mode down: `auto`/`gpu` → `model_offload` → `sequential_offload`; none
+/// once it is already the most conservative.
 fn oom_fix(inst: &Instance, n: &PlanNode) -> Option<Transaction> {
-    let port = PortName::new("memory_mode");
-    let candidates = std::iter::once(n).chain(n.inputs.values().filter_map(|pi| match pi {
-        PlanInput::Link { node, .. } => Some(&inst.body.nodes[*node]),
-        _ => None,
-    }));
-    let target = candidates.into_iter().find(|c| !c.path.0.contains('/') && c.spec.inputs.iter().any(|p| p.name == port))?;
+    let port = PortName::new(MEMORY_MODE);
+    let target = with_producers(inst, n).find(|c| !c.path.0.contains('/') && has_memory_mode(c))?;
     let next = match target.inputs.get(&port) {
         Some(PlanInput::Const(ConstValue::String(m))) if m == "sequential_offload" => return None,
         Some(PlanInput::Const(ConstValue::String(m))) if m == "model_offload" => "sequential_offload",
@@ -150,7 +167,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
     let path = call.path;
     let sched = rt.scheduler(&call.env);
     let info = task_info(inst, n, &call);
-    let auto = memory_mode(inst, &call.inputs) == "auto";
+    let auto = memory_mode(inst, n, &call.inputs) == "auto";
     let mut retried = false;
     loop {
         let lease = tokio::select! {
@@ -209,8 +226,10 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                     detail.push(format!("hint: {h}"));
                 }
                 let mut message = e.message.clone();
-                if e.kind == ErrorKind::OutOfMemory && retried {
-                    message.push_str(" (also after one retry with a more conservative memory mode)");
+                if e.kind == ErrorKind::OutOfMemory {
+                    if retried {
+                        message.push_str(" (also after one retry with a more conservative memory mode)");
+                    }
                     let fix = oom_fix(inst, n);
                     detail.push(match &fix {
                         Some(t) => format!("fix: {}", t.label.clone().unwrap_or_default()),
