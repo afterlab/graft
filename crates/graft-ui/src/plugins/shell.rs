@@ -15,7 +15,11 @@ impl Shell {
         }
         let engine = self.bridge.read(cx).engine().cloned();
         let dialog = cx.new(|cx| PluginsWindow::new(engine, window, cx));
-        cx.subscribe_in(&dialog, window, |this, _, _: &PluginsEvent, window, cx| this.close_plugins(window, cx)).detach();
+        cx.subscribe_in(&dialog, window, |this, _, event: &PluginsEvent, window, cx| match event {
+            PluginsEvent::Closed => this.close_plugins(window, cx),
+            PluginsEvent::Reload => this.reload_plugins(cx),
+        })
+        .detach();
         let focus = dialog.read(cx).focus_handle();
         window.focus(&focus, cx);
         self.plugins_window = Some(dialog);

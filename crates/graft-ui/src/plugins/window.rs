@@ -12,6 +12,8 @@ use crate::rt;
 
 pub enum PluginsEvent {
     Closed,
+    /// The Reload Plugins button: the shell reloads and reports into the window.
+    Reload,
 }
 
 impl EventEmitter<PluginsEvent> for PluginsWindow {}

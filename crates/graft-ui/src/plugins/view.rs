@@ -178,8 +178,6 @@ impl PluginsWindow {
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
                 .py(theme::px_space(tk::Space::Xxs))
-                .border_b_1()
-                .border_color(theme::color(tk::ColorRole::Border))
                 .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth) * 1.4).flex_none().type_role(tk::TypeRole::UiSmallStrong).child(p.name.clone()))
                 .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth) * 0.5).flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(p.version.clone()))
                 .child(origin_chip(&p))
@@ -197,6 +195,9 @@ impl PluginsWindow {
                     .flex()
                     .flex_col()
                     .gap(theme::px_space(tk::Space::Xxs))
+                    .pb(theme::px_space(tk::Space::Xs))
+                    .border_b_1()
+                    .border_color(theme::color(tk::ColorRole::Border))
                     .when(broken, |d| d.border_1().border_color(theme::color(tk::ColorRole::Error)).rounded(theme::px_radius(tk::Radius::Medium)).p(theme::px_space(tk::Space::Xs)))
                     .child(row)
                     .child(facts_line(&p))
@@ -214,6 +215,7 @@ impl Render for PluginsWindow {
             .flex()
             .items_center()
             .child(div().flex_1().type_role(tk::TypeRole::Title).child("Plugins"))
+            .child(text_button("plugins-reload", "Reload Plugins", false, !self.busy).on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Reload))))
             .child(icon_button("plugins-close", Icon::Close, false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Closed))));
         let add = self.add_section(cx);
         let versions = self.versions_section(cx);
