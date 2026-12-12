@@ -93,9 +93,12 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   shared memory is simulated on one machine. `export` / `import` are served on the executor thread, so they wait
   for a running task; see §4 for what they do.
 - Preview matrices: a plugin may ship `preview_matrices.json` in its root
-  (`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b]}}`, output read as 0..1); lookup walks the
-  dotted architecture id upwards (`flux1.dev` → `flux1`). Without a matrix a latent previews as its first
-  three channels, normalised.
+  (`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b], "layers": [...]}}`, output read as 0..1); lookup walks the
+  dotted architecture id upwards (`flux1.dev` → `flux1`). `factors` + `bias` is a per-pixel linear map. The optional
+  `layers` is a small convolution stack the worker runs instead, at latent resolution before downscaling the preview:
+  each layer `{"kernel": [ky][kx][in][out], "bias": [out], "act": "silu"}` (`act` optional; odd square kernels,
+  edge-replicating padding; the last layer has 3 outputs); readers without `layers` support use `factors`. Without a
+  map a latent previews as its first three channels, normalised.
 
 ## 3. Values
 

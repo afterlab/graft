@@ -68,7 +68,8 @@ that split it off), and `graft env sync <plugin>` ends `ready` without downloadi
 - [ ] Model-carrying ports are typed `Model<A>`, `Clip<A>`, `Vae<A>`, `Latent<A>`, `Conditioning<A>`, so a
       wrong-family link is refused while editing. Bind `A` from the file (`lx.arch(from_model_file=...)`) in
       loaders and bound it (`lx.arch(bound="myfam")`) in nodes that only serve that family.
-- [ ] Latent previews: ship `preview_matrices.json` (`{"<arch>": {"factors": [[r, g, b] per channel], "bias"}}`).
+- [ ] Latent previews: ship `preview_matrices.json` (`{"<arch>": {"factors": [[r, g, b] per channel], "bias"}}`; an optional
+      `layers` convolution map, worker-protocol.md §2, when a per-pixel map cannot reach the decode's colours).
 
 Check: `describe_node` shows the type parameters; linking an SDXL model into the new nodes is rejected.
 

@@ -1,10 +1,15 @@
-"""Cheap previews: a latent becomes RGB through a per-architecture linear map (channels × 3, plus a bias);
-an image is only downscaled. The result is RGB8 at most `max_side` on the long side.
+"""Cheap previews: a latent becomes RGB through a per-architecture map; an image is only downscaled. The
+result is RGB8 at most `max_side` on the long side.
 
 The maps are fitted from real decodes by the node pack that owns the architecture and shipped next to
-the plugin as `preview_matrices.json` (`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b]}}`),
-loaded at init. An architecture without a map gets a neutral fallback (the first three channels,
-normalised), which shows structure but not colour."""
+the plugin as `preview_matrices.json`, loaded at init:
+`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b], "layers": [...]}}`. `factors` + `bias` is a
+per-pixel linear map (channels × 3). The optional `layers` is a small convolution stack run at latent
+resolution before the preview is downscaled: each layer is `{"kernel": [ky][kx][in][out], "bias": [out],
+"act": "silu" | absent}` with odd square kernels and edge-replicating padding; the last layer has 3
+outputs. When `layers` is present it is used and `factors` is the fallback for readers without it. An
+architecture without a map gets a neutral fallback (the first three channels, normalised), which shows
+structure but not colour."""
 
 from __future__ import annotations
 
@@ -15,6 +20,8 @@ from typing import Any
 import numpy as np
 
 _MATRICES: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+_LAYERS: dict[str, list[tuple[np.ndarray, np.ndarray, str | None]]] = {}
+_ACTS = {None: lambda v: v, "silu": lambda v: v * 0.5 * (1.0 + np.tanh(0.5 * v))}
 
 
 def register_matrix(arch: str, factors: list[list[float]], bias: list[float] | None = None) -> None:
@@ -24,6 +31,22 @@ def register_matrix(arch: str, factors: list[list[float]], bias: list[float] | N
     _MATRICES[arch] = (f, np.asarray(bias if bias is not None else [0.0, 0.0, 0.0], dtype=np.float32))
 
 
+def register_layers(arch: str, layers: list[dict[str, Any]]) -> None:
+    parsed, width = [], None
+    for i, layer in enumerate(layers):
+        k = np.asarray(layer["kernel"], dtype=np.float32)
+        act = layer.get("act")
+        if k.ndim != 4 or k.shape[0] != k.shape[1] or k.shape[0] % 2 == 0 or (width is not None and k.shape[2] != width):
+            raise ValueError(f"preview layer {i} for {arch}: kernel must be [k][k][in][out] with odd k chained, got {k.shape}")
+        if act not in _ACTS:
+            raise ValueError(f"preview layer {i} for {arch}: unknown act {act!r}")
+        width = k.shape[3]
+        parsed.append((k, np.asarray(layer.get("bias", [0.0] * width), dtype=np.float32), act))
+    if width != 3:
+        raise ValueError(f"preview layers for {arch} must end in 3 outputs, got {width}")
+    _LAYERS[arch] = parsed
+
+
 def load_matrices(plugin_root: Path) -> list[str]:
     path = plugin_root / "preview_matrices.json"
     if not path.is_file():
@@ -31,16 +54,47 @@ def load_matrices(plugin_root: Path) -> list[str]:
     data = json.loads(path.read_text(encoding="utf-8"))
     for arch, m in data.items():
         register_matrix(arch, m["factors"], m.get("bias"))
+        if m.get("layers"):
+            register_layers(arch, m["layers"])
     return list(data)
+
+
+def _lookup(table: dict[str, Any], arch: str | None) -> Any:
+    while arch:
+        if arch in table:
+            return table[arch]
+        arch = arch.rpartition(".")[0]
+    return None
 
 
 def matrix_for(arch: str | None) -> tuple[np.ndarray, np.ndarray] | None:
     """The map for `arch`, falling back along the ancestor chain written as dotted ids (flux1.dev → flux1)."""
-    while arch:
-        if arch in _MATRICES:
-            return _MATRICES[arch]
-        arch = arch.rpartition(".")[0]
-    return None
+    return _lookup(_MATRICES, arch)
+
+
+def _run_layers(hwc: np.ndarray, layers: list[tuple[np.ndarray, np.ndarray, str | None]]) -> np.ndarray:
+    """[h, w, C] -> [h, w, 3]: each layer sums its k×k taps as shifted views of the edge-padded input."""
+    x = hwc
+    for kernel, bias, act in layers:
+        k, r = kernel.shape[0], kernel.shape[0] // 2
+        h, w = x.shape[:2]
+        pad = np.pad(x, ((r, r), (r, r), (0, 0)), mode="edge") if r else x
+        out = np.broadcast_to(bias, (h, w, bias.shape[0])).copy()
+        for dy in range(k):
+            for dx in range(k):
+                out += pad[dy : dy + h, dx : dx + w] @ kernel[dy, dx]
+        x = _ACTS[act](out)
+    return x
+
+
+def _pool(rgb: np.ndarray, max_side: int) -> np.ndarray:
+    k = -(-max(rgb.shape[:2]) // max_side)
+    if k <= 1:
+        return rgb
+    h, w = rgb.shape[:2]
+    ph, pw = -(-h // k) * k, -(-w // k) * k
+    padded = np.pad(rgb, ((0, ph - h), (0, pw - w), (0, 0)), mode="edge")
+    return padded.reshape(ph // k, k, pw // k, k, 3).mean(axis=(1, 3))
 
 
 def _item_hwc_channels_first(t: Any, max_side: int) -> np.ndarray:
@@ -70,6 +124,13 @@ def _to_u8(rgb: np.ndarray) -> bytes:
 
 
 def latent_rgb(samples: Any, arch: str | None, max_side: int) -> tuple[int, int, bytes]:
+    layers = _lookup(_LAYERS, arch)
+    channels = samples.shape[1]
+    if layers is not None and layers[0][0].shape[2] == channels:
+        # A spatial map is fitted at latent resolution, so it runs there and the RGB is pooled afterwards.
+        full = _item_hwc_channels_first(samples, max(samples.shape[-2:]))
+        rgb = _pool(_run_layers(full, layers), max_side)
+        return rgb.shape[1], rgb.shape[0], _to_u8(rgb)
     hwc = _item_hwc_channels_first(samples, max_side)
     h, w, c = hwc.shape
     m = matrix_for(arch)
