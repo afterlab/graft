@@ -173,8 +173,10 @@ pub(crate) fn after_use(inst: &Arc<Instance>, i: usize, outs: &Arc<Outs>) {
         let users = users(&inst.body, i);
         let _ = futures::future::join_all(users.iter().map(|&j| inst.node(j))).await;
         let job = inst.job.clone();
-        for (env, key, label) in &models {
-            match job.rt.unload_model(&graft_workers::EnvId(env.clone()), key).await {
+        // All at once, so the commands reach the worker before tasks queued meanwhile.
+        let results = futures::future::join_all(models.iter().map(|(env, key, _)| { let job = &job; async move { job.rt.unload_model(&graft_workers::EnvId(env.clone()), key).await } })).await;
+        for ((_, _, label), result) in models.iter().zip(results) {
+            match result {
                 Ok(true) => job.log("info", &path, format!("residency unload_after_use: unloaded {label} after the {} node(s) that used it", users.len())),
                 Ok(false) => {}
                 Err(e) => job.log("warning", &path, format!("residency unload_after_use: could not unload {label}: {e}")),
@@ -222,8 +224,9 @@ pub(crate) async fn unload_model(inst: &Arc<Instance>, me: usize, inputs: BTreeM
         return Err(Fail::Cancelled);
     }
     let mut done = Vec::new();
-    for (env, key, label) in &models {
-        match job.rt.unload_model(&graft_workers::EnvId(env.clone()), key).await {
+    let results = futures::future::join_all(models.iter().map(|(env, key, _)| { let job = &job; async move { job.rt.unload_model(&graft_workers::EnvId(env.clone()), key).await } })).await;
+    for ((_, _, label), result) in models.iter().zip(results) {
+        match result {
             Ok(true) => done.push(label.clone()),
             Ok(false) => job.log("info", path, format!("{label} is not loaded (its worker is not running)")),
             Err(e) => job.log("warning", path, format!("could not unload {label}: {e}")),

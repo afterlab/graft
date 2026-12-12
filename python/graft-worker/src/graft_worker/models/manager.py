@@ -250,8 +250,9 @@ class ModelManager:
             if not name:
                 raise lx.Unsupported(f"{handle.key} is not loaded and its descriptor names no loader")
             fn = loaders.lookup(str(name))
-            entry = self.get(handle.key, load=lambda: fn(d), bytes_hint=d.get("bytes"), label=str(d.get("name") or handle.key), arch=handle.arch)
-        if "residency" in handle.descriptor:
+            entry = self.get(handle.key, load=lambda: fn(d), bytes_hint=d.get("bytes"), label=str(d.get("name") or handle.key), arch=handle.arch,
+                             residency=d.get("residency"))
+        elif "residency" in handle.descriptor:
             self.set_residency(entry, handle.descriptor["residency"])
         self._notify()
         return entry
