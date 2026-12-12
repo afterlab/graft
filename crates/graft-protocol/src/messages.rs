@@ -192,7 +192,7 @@ pub struct ExecHints {
     /// Model files the user approved for this job (`load_unsafe_model`): sha256 hex digests and file
     /// names. A node that would load a pickle file outside its restricted loader checks this list
     /// (`ctx.approved_models`); empty means nothing beyond the safe loaders is approved.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     pub approved_models: Vec<String>,
 }
 
