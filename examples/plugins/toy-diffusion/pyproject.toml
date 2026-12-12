@@ -1,0 +1,47 @@
+[project]
+name = "graft-example-toy"
+version = "0.1.0"
+description = "Example plugin from docs/plugins.md: a new model architecture (a toy pixel-space denoiser) with a loader, a registry rule, a sampler with progress, previews and cancel, a LoRA and quantised (fp8, GGUF) variants."
+requires-python = ">=3.13,<3.14"
+dependencies = ["graft-sdk", "torch>=2.9", "safetensors>=0.6", "gguf>=0.17", "numpy>=2.2"]
+
+[tool.graft]
+name = "example.toy"
+title = "Example toy denoiser"
+sdk = ">=0.1, <0.2"
+modules = ["example_toy.nodes"]
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+# A new architecture: `Model<toydiff>` values can only reach nodes generic over the arch or bound to it.
+archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]
+category_labels = { "examples/toy" = "Toy denoiser" }
+
+# How the model registry recognises this plugin's files without loading them (header only). Rules run
+# after the built-in ones and only for files those do not support (unrecognised, or listed unsupported:
+# the generic LoRA rule sees this LoRA but knows no toydiff keys). A shape entry of -1 is any size.
+[[tool.graft.model_rules]]
+kind = "toy_denoiser"
+arch = "toydiff"
+description = "toy denoiser: smooth.weight [3, 1, k, k] + mix.out.weight [3, hidden]"
+tensors = [{ name = "smooth.weight", shape = [3, 1, -1, -1] }, { name = "mix.out.weight", shape = [3, -1] }]
+
+[[tool.graft.model_rules]]
+kind = "lora"
+arch = "toydiff"
+description = "toy denoiser LoRA: mix.out.lora_down / lora_up"
+tensors = [{ name = "mix.out.lora_down.weight" }, { name = "mix.out.lora_up.weight" }]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../../python/graft-sdk", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/example_toy"]

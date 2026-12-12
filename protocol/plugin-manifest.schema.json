@@ -46,6 +46,13 @@
       "format": "uint32",
       "minimum": 0
     },
+    "model_rules": {
+      "description": "Header rules this plugin adds to the model registry, for model files no built-in rule supports\n(a new architecture the plugin loads: unrecognised files, or files a built-in rule names but\nlists unsupported). A file a built-in rule supports keeps that answer, so a plugin can add kinds\nand architectures but never relabel a file the built-in nodes load.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ModelRuleSpec"
+      }
+    },
     "name": {
       "description": "Prefix of node type ids: `graft.core`.",
       "type": "string"
@@ -533,6 +540,58 @@
         }
       ]
     },
+    "ModelRuleSpec": {
+      "description": "A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in\nthe file's header (safetensors or GGUF), under one of the optional key prefixes, with the given\nshape when one is set. A matching file gets `kind`, `arch`, `subtype` and `capabilities`.",
+      "type": "object",
+      "properties": {
+        "arch": {
+          "description": "The architecture (one of the plugin's `archs` or a known one).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capabilities": {
+          "description": "Capability flags matched by `PortSpec.requires`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "description": {
+          "description": "Shown as the rule that matched (\"why\" in the model browser).",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The kind the file gets, i.e. the `ModelFile<kind>` ports that accept it.",
+          "type": "string"
+        },
+        "prefixes": {
+          "description": "Key prefixes tried for every tensor (`\"\"` is always tried first): `[\"model.\", \"transformer.\"]`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "subtype": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tensors": {
+          "description": "Tensors that must all be present; at least one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TensorRuleSpec"
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "tensors"
+      ]
+    },
     "NodeSpec": {
       "type": "object",
       "properties": {
@@ -955,6 +1014,33 @@
         "id",
         "version",
         "file"
+      ]
+    },
+    "TensorRuleSpec": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "A tensor name, or a name prefix ending in `*` (`\"blocks.0.*\"`: any tensor below it).",
+          "type": "string"
+        },
+        "shape": {
+          "description": "The expected shape in framework order (GGUF dimensions are reversed to match); `null` entries\nmatch any size. Ignored for a prefix.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "uint64",
+            "minimum": 0
+          }
+        }
+      },
+      "required": [
+        "name"
       ]
     },
     "TorchSpec": {

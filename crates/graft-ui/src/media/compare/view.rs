@@ -562,8 +562,10 @@ impl Render for CompareView {
             .flex_col()
             .bg(theme::color(tk::ColorRole::SurfaceSunken));
         if !self.active() {
-            // Hidden, culled or coarse: the same box, nothing inside (and no textures held).
-            return root.h(theme::rem_of(self.preferred_height(width)));
+            // Hidden, culled or coarse: the same box, nothing inside (and no textures held); a
+            // compare at compact detail shows its pictures without the controls.
+            let root = root.h(theme::rem_of(self.preferred_height(width)));
+            return if self.shows_picture() { root.child(self.picture(cx)) } else { root };
         }
         // The players are not children of this view: it advances them.
         self.sync_video(window, cx);

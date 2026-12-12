@@ -5,7 +5,7 @@
 
 use gpui_kit::{RenderImage, SharedString};
 use image::{Frame, RgbaImage};
-use graft_engine::{NodeRunState, RunEvent};
+use graft_engine::{JobId, NodeRunState, OutputRecord, RunEvent};
 use graft_tokens::activity::ActivityPhase;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{collections::HashMap, rc::Rc, sync::Arc};
@@ -50,6 +50,14 @@ impl std::fmt::Debug for Preview {
     }
 }
 
+/// The files an output node produced in the latest job that reported any for it. They stay after the
+/// run (the node keeps showing them) and are replaced by the next job's.
+#[derive(Clone, Debug)]
+pub struct NodeFiles {
+    pub job: JobId,
+    pub records: Vec<OutputRecord>,
+}
+
 /// A node that failed in the latest run: the engine's message and the fix it offers.
 #[derive(Clone, Debug)]
 pub struct Failure {
@@ -71,6 +79,8 @@ pub struct Visual {
 pub struct RunLog {
     nodes: HashMap<String, NodeRun>,
     previews: HashMap<String, Preview>,
+    /// The output files per node path (the media slots read them).
+    files: HashMap<String, NodeFiles>,
     failures: HashMap<String, Failure>,
     /// The node the engine reported as executing most recently (cleared when it settles).
     active: Option<String>,
@@ -93,6 +103,24 @@ impl RunLog {
     /// Preview images currently held (one per node at most).
     pub fn previews_alive(&self) -> usize {
         self.previews.len()
+    }
+
+    /// The latest output files of the first of `paths` that has some.
+    pub fn files_any(&self, paths: &[String]) -> Option<&NodeFiles> {
+        paths.iter().find_map(|p| self.files.get(p))
+    }
+
+    /// New files for `node` from `job`: a newer job replaces what an older one left.
+    fn add_files(&mut self, job: &JobId, node: &str, records: &[OutputRecord]) {
+        let entry = self.files.entry(node.to_owned()).or_insert_with(|| NodeFiles { job: job.clone(), records: Vec::new() });
+        if entry.job != *job {
+            *entry = NodeFiles { job: job.clone(), records: Vec::new() };
+        }
+        for r in records {
+            if !entry.records.iter().any(|e| e.port == r.port && e.index == r.index && e.path == r.path) {
+                entry.records.push(r.clone());
+            }
+        }
     }
 
     pub fn failures(&self) -> &HashMap<String, Failure> {
@@ -208,7 +236,16 @@ impl RunLog {
                     self.retired.extend(old.map(|p| p.image));
                 }
             }
-            RunEvent::JobFinished { error, status, .. } => {
+            RunEvent::NodeOutputs { job, node, outputs } => self.add_files(job, node, outputs),
+            RunEvent::JobFinished { job, error, status, outputs } => {
+                // Nodes the job reported no `node_outputs` for (an older engine): their files from the final list.
+                let mut by_node: HashMap<&str, Vec<OutputRecord>> = HashMap::new();
+                for r in outputs.iter().filter(|r| self.files.get(&r.node).is_none_or(|f| f.job != *job)) {
+                    by_node.entry(r.node.as_str()).or_default().push(r.clone());
+                }
+                for (node, records) in by_node {
+                    self.add_files(job, node, &records);
+                }
                 self.active = None;
                 if *status == graft_engine::JobStatus::Cancelled {
                     // The node that was running when the user cancelled reports "cancelled": that is not a failure.

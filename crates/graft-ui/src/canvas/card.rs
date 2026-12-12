@@ -21,6 +21,8 @@ pub struct CardCtx<'a> {
     pub set: WidgetSet,
     pub actions: &'a RowActions,
     pub hovered: Option<u32>,
+    /// The media slots by node (previews, compares, loader files).
+    pub media: &'a std::collections::HashMap<u32, Entity<crate::media::NodeMedia>>,
 }
 
 fn title_band(node: &CanvasNode) -> Div {
@@ -233,6 +235,11 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }
 }
 
+/// A painted node's media slot, laid out alone at the slot's rectangle (the compact level of detail).
+pub fn media_only(ix: u32, host: &Entity<crate::media::NodeMedia>) -> AnyElement {
+    div().id(ElementId::NamedInteger("media".into(), u64::from(ix))).size_full().overflow_hidden().child(host.clone()).into_any_element()
+}
+
 pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
     let node = &ctx.graph.nodes[ix as usize];
     let (_, body_fill) = fills(node.label);
@@ -272,6 +279,18 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
     }
     if let Some(fold) = node.slots.fold {
         parts.push((fold.top, fold_row(ix, node, ctx.actions)));
+    }
+    if let (Some(span), Some(host)) = (node.slots.media, ctx.media.get(&ix)) {
+        let slot = div()
+            .id(ElementId::NamedInteger("media".into(), u64::from(ix)))
+            .h(rem_of(span.height))
+            .flex_none()
+            .flex()
+            .justify_center()
+            .pt(rem_of(rows::media_pad()))
+            .overflow_hidden()
+            .child(host.clone());
+        parts.push((span.top, slot.into_any_element()));
     }
     if let Some(band) = node.slots.issues {
         parts.push((band.top, issue_band(ix, node, ctx.actions)));

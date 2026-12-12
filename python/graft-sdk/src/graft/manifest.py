@@ -4,7 +4,9 @@ Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     name, title, license, sdk, requires {plugin: semver range}, modules (imported to collect
     declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
     opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}],
-    category_labels {category path or segment = display label} (e.g. "image/io" = "Image I/O", "io" = "I/O").
+    category_labels {category path or segment = display label} (e.g. "image/io" = "Image I/O", "io" = "I/O"),
+    model_rules [{kind, arch, subtype, capabilities, prefixes, tensors [{name, shape}], description}] (header rules
+    the model registry applies to files no built-in rule supports; -1 in a shape is any size).
 
 Nodes are written ordered by id and hashed in that order, so neither the order of `modules` nor the order in
 which a process imported them changes the manifest or its hash.
@@ -121,6 +123,7 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "nodes": nodes,
         "subgraph_nodes": tool.get("subgraph_nodes", []),
         **({"category_labels": labels} if labels else {}),
+        **({"model_rules": rules} if (rules := _model_rules(tool, plugin_dir)) else {}),
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
     }
@@ -134,6 +137,28 @@ def _category_labels(tool: dict[str, Any], plugin_dir: Path) -> dict[str, str]:
     if bad:
         raise ManifestError(f"{plugin_dir / 'pyproject.toml'}: category_labels keys are lowercase category ids, got {', '.join(sorted(bad))}")
     return dict(sorted(table.items()))
+
+
+def _model_rules(tool: dict[str, Any], plugin_dir: Path) -> list[dict[str, Any]]:
+    """`[[tool.graft.model_rules]]`: header rules the registry applies to files no built-in rule recognises."""
+    where = f"{plugin_dir / 'pyproject.toml'}: [[tool.graft.model_rules]]"
+    rules = tool.get("model_rules", [])
+    if not isinstance(rules, list):
+        raise ManifestError(f"{where} must be an array of tables")
+    out = []
+    for i, rule in enumerate(rules):
+        if not isinstance(rule, dict) or not isinstance(rule.get("kind"), str) or not rule["kind"]:
+            raise ManifestError(f"{where} entry {i} needs a kind")
+        tensors = rule.get("tensors")
+        if not isinstance(tensors, list) or not tensors or not all(isinstance(t, dict) and isinstance(t.get("name"), str) for t in tensors):
+            raise ManifestError(f"{where} entry {i} needs tensors = [{{ name = ..., shape = [...] }}, ...]")
+        unknown = set(rule) - {"kind", "arch", "subtype", "capabilities", "prefixes", "tensors", "description"}
+        if unknown:
+            raise ManifestError(f"{where} entry {i} has unknown keys {', '.join(sorted(unknown))}")
+        # TOML has no null: a negative size in a shape means "any size".
+        norm = [{"name": t["name"], **({"shape": [d if d >= 0 else None for d in t["shape"]]} if "shape" in t else {})} for t in tensors]
+        out.append({**rule, "tensors": norm})
+    return out
 
 
 def render(manifest: dict[str, Any]) -> str:

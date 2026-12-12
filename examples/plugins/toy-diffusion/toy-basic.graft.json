@@ -1,0 +1,97 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a11-7c00-8e1a-3b2c1d0e0f02",
+  "meta": {
+    "title": "Toy denoiser",
+    "description": "Load the toy denoiser, sample 24 steps from a fixed seed, save. Make the weights first: python tools/make_weights.py <models-dir>/toy.",
+    "tags": [
+      "example",
+      "plugin"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "example.toy": "^0.1",
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "example.toy@1.0/LoadToyModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "toy/toy-denoiser.safetensors",
+            "kind": "toy_denoiser",
+            "arch": "toydiff"
+          }
+        }
+      }
+    },
+    "n_samp": {
+      "type": "example.toy@1.0/ToySample",
+      "inputs": {
+        "model": {
+          "from": "n_load:model"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 24
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_samp:image"
+        },
+        "filename_prefix": {
+          "value": "toy-basic"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            -420,
+            0
+          ],
+          "width": 260
+        },
+        "n_samp": {
+          "pos": [
+            -100,
+            0
+          ],
+          "width": 260
+        },
+        "n_save": {
+          "pos": [
+            220,
+            0
+          ],
+          "width": 260
+        }
+      }
+    }
+  }
+}

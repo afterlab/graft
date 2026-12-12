@@ -245,6 +245,12 @@ impl CompareView {
         self.visible && self.lod == Lod::Full
     }
 
+    /// A visible compare at compact detail draws its pictures without controls: an image pair
+    /// keeps its two textures, a video pair shows the frames its paused players hold.
+    pub(super) fn shows_picture(&self) -> bool {
+        self.active() || (self.visible && self.lod == Lod::Compact && !matches!(self.body, Body::Empty))
+    }
+
     fn activity_changed(&mut self, cx: &mut Context<Self>) {
         let active = self.active();
         if let Body::Video(pair) = &self.body {
@@ -369,7 +375,7 @@ impl CompareView {
     /// Request what the mode and activity need; release what they do not.
     fn ensure_loaded(&mut self, cx: &mut Context<Self>) {
         let (active, mode, gain, generation) =
-            (self.active(), self.mode, self.gain, self.generation);
+            (self.shows_picture(), self.mode, self.gain, self.generation);
         let Body::Images(pair) = &mut self.body else {
             return;
         };

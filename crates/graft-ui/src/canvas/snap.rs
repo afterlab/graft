@@ -60,17 +60,20 @@ impl CanvasView {
     pub(super) fn nudge(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
         let d = [dx * cell(), dy * cell()];
         let graph = self.shared.graph.borrow();
-        let ids: Vec<NodeId> = self.sel.nodes.iter().filter(|i| !graph.nodes[**i as usize].locked).map(|i| NodeId::new(graph.nodes[*i as usize].id.as_ref())).collect();
+        let moved: Vec<u32> = self.sel.nodes.iter().copied().filter(|i| !graph.nodes[*i as usize].locked).collect();
+        let ids: Vec<NodeId> = moved.iter().map(|i| NodeId::new(graph.nodes[*i as usize].id.as_ref())).collect();
         let reroutes: Vec<RerouteId> = self.sel.reroutes.iter().map(|i| RerouteId::new(graph.reroutes[*i as usize].id.as_ref())).collect();
+        let scope = self.editor.scope().clone();
+        let settle = super::clearance::settle(&graph, moved, &scope);
         drop(graph);
         if ids.is_empty() && reroutes.is_empty() {
             return;
         }
-        let scope = self.editor.scope().clone();
         let mut ops = Vec::new();
         let label = if ids.len() == 1 && reroutes.is_empty() { format!("Nudge {}", self.named(&ids)) } else { "Nudge selection".to_owned() };
         if !ids.is_empty() {
             ops.push(EditOp::MoveNodes { scope: scope.clone(), ids, delta: d });
+            ops.extend(settle);
         }
         if !reroutes.is_empty() {
             ops.push(EditOp::MoveReroutes { scope, ids: reroutes, delta: d });

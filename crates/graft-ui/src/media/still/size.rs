@@ -33,15 +33,28 @@ fn picture_height(item: &Item, layout: &StillLayout, width: f32) -> f32 {
     (width / aspect).min(layout.max_height)
 }
 
-fn text_height(item: &Item, layout: &StillLayout) -> f32 {
+/// The text card's lines as drawn at `width`: each logical line wraps at the value font's monospace
+/// advance (the card wraps long lines), counted up to the rows the view shows before it scrolls.
+fn text_height(item: &Item, layout: &StillLayout, width: f32) -> f32 {
+    let cap = layout.view_rows();
     let (rows, more) = match &item.full {
-        Full::Text(t) => (t.lines.len(), t.more > 0),
+        Full::Text(t) => {
+            let per_line = chars_per_line(width - pad() * 2.0, tk::TypeRole::Value, tk::canvas::MONO_ADVANCE);
+            let mut rows = 0;
+            for line in &t.lines {
+                rows += wrapped_lines(line, per_line);
+                if rows >= cap {
+                    break;
+                }
+            }
+            (rows, t.more > 0)
+        }
         _ => {
             let est = text::estimate_lines(item.bytes);
             (est.min(MAX_LINES), est > MAX_LINES)
         }
     };
-    let shown = rows.clamp(1, layout.view_rows());
+    let shown = rows.clamp(1, cap);
     let footer = more;
     pad() * 2.0
         + shown as f32 * line(tk::TypeRole::Value)
@@ -60,17 +73,20 @@ fn json_height(item: &Item, layout: &StillLayout) -> f32 {
     pad() * 2.0 + rows.clamp(1, layout.view_rows()) as f32 * row_height() + footer
 }
 
-/// Wrapped lines of the summary at `width`: greedy wrapping at spaces with the average glyph width of
-/// the UI font; a word longer than a line takes as many lines as it needs.
-fn summary_lines(summary: &str, width: f32) -> usize {
-    const AVG_GLYPH: f32 = 0.58;
-    let per_line = (width / (tk::font(tk::TypeRole::Ui).size * AVG_GLYPH)).max(1.0) as usize;
+/// Characters of `role` that fit in `width` at `advance` em per glyph (at least one).
+fn chars_per_line(width: f32, role: tk::TypeRole, advance: f32) -> usize {
+    (width / (tk::font(role).size * advance)).max(1.0) as usize
+}
+
+/// Lines `text` takes when wrapped at `per_line` characters: greedy wrapping at spaces; a word
+/// longer than a line takes as many lines as it needs; an empty line is one line.
+fn wrapped_lines(text: &str, per_line: usize) -> usize {
     let (mut lines, mut used) = (1, 0);
-    for word in summary.split(' ') {
+    for word in text.split(' ') {
         let len = word.chars().count();
         if len > per_line {
             lines += usize::from(used > 0) + len.div_ceil(per_line) - 1;
-            used = len % per_line;
+            used = len - (len.div_ceil(per_line) - 1) * per_line;
         } else if used == 0 {
             used = len;
         } else if used + 1 + len <= per_line {
@@ -80,7 +96,13 @@ fn summary_lines(summary: &str, width: f32) -> usize {
             used = len;
         }
     }
-    lines.clamp(1, 4)
+    lines
+}
+
+/// Wrapped lines of the summary at `width` with the average glyph width of the UI font, at most four.
+fn summary_lines(summary: &str, width: f32) -> usize {
+    const AVG_GLYPH: f32 = 0.58;
+    wrapped_lines(summary, chars_per_line(width, tk::TypeRole::Ui, AVG_GLYPH)).clamp(1, 4)
 }
 
 /// Header (type chip, two summary lines), the value block and the meta table.
@@ -116,7 +138,7 @@ pub fn value_height(v: Option<&ValueData>, layout: &StillLayout, width: f32) -> 
 pub fn body_height(item: &Item, layout: &StillLayout, width: f32) -> f32 {
     match item.kind {
         k if k.is_picture() => picture_height(item, layout, width),
-        MediaKind::Text => text_height(item, layout),
+        MediaKind::Text => text_height(item, layout, width),
         MediaKind::Json => json_height(item, layout),
         MediaKind::Value => value_height(
             match &item.full {

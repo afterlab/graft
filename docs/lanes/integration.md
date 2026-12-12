@@ -22,3 +22,24 @@ Merged in order: core (with workers), nodes-image (with nodes), mcp, cli-light, 
 - Merged the control lane (ControlNet and IP-Adapter for SDXL and FLUX.1, the three control example graphs, the worker-side hook stand-ins and the CT4 to CT6 gates) with the product names applied to everything it brought in.
 - The duplicate `meta` field of the stub engine's output record (E0062) is resolved by keeping the one that carries mime, width and height.
 - The control plugin manifest was rebuilt (8 nodes) and every plugin manifest, schema, example and template graph checks without drift or errors; `graft validate` accepts the three control examples (only missing-model warnings for the placeholder file names).
+
+## X8b: plugin guide, porting checklist and a real port
+
+- `docs/plugins.md`: the plugin developer guide (layout, the SDK decorators, types, widgets, context, errors, model
+  manager, environments, manifest and registry rules) with three worked examples that run from `examples/plugins/`:
+  `example.image` (Vignette) and `example.toy` (a new architecture with a registry rule, a ModelFile loader, the model
+  manager's use(), step_callback progress, live previews, cancel, a LoRA carried in the descriptor and applied as a side
+  path, and bf16 / fp8 / GGUF Q8_0 weights kept in their storage format; the weights come from a script).
+- `docs/porting-a-model.md`: the porting checklist (scope, scaffold, environment, arch and types, registry rule, loader,
+  model manager and offload, quantised variants, LoRA hooks, node split, previews and cancel, manifest, install from git,
+  verification over MCP), each step with its check and an N/A rule; `docs/skills/port-a-model/SKILL.md` wraps it as an
+  agent skill.
+- Registry: plugins can declare header rules (`[[tool.graft.model_rules]]`, manifest `model_rules`) for files no built-in
+  rule supports; the engine applies the loaded plugins' rules at start and after every reload and re-detects the files when
+  they change (detection version 6).
+- Worker: variadic inputs reach Python nodes as one list (Image batch failed at run time although the graph validated).
+- Checked: every example plugin installed with `plugin add --link` and run with `graft run` (Vignette, toy basic, LoRA
+  on and off, bf16 / fp8 / Q8_0, Ctrl-C cancel mid-sampling), previews and cancel through the fake host, and one port
+  done by following the checklist: a CLIP zero-shot plugin built out of tree with `plugin new`, installed from its git
+  repository with `plugin add`, run in the three memory modes, and verified over MCP with SDXL renders labelled
+  correctly by the new nodes.
