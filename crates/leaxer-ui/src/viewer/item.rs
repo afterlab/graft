@@ -156,7 +156,9 @@ fn read_manifest(path: &Path, embedded: Option<&str>) -> ManifestState {
 /// and decodes a thumbnail; call it off the UI thread.
 pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> OutputItem {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let mime = record.map(|r| r.mime.clone()).unwrap_or_else(|| mime_for(&path).to_owned());
+    // A record can carry the output port's wildcard type (`image/*`) rather than the file's own
+    // type; the file name decides then.
+    let mime = record.map(|r| r.mime.clone()).filter(|m| !m.contains('*') && !m.is_empty()).unwrap_or_else(|| mime_for(&path).to_owned());
     let bytes = record.map(|r| r.bytes).or_else(|| fs::metadata(&path).ok().map(|m| m.len())).unwrap_or(0);
     let mut item = OutputItem {
         id,
