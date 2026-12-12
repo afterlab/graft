@@ -1,0 +1,340 @@
+# Contract: control and media (ControlNet, IP-Adapter, media nodes, previews, compare)
+
+Owner: lane control (this document). Code: `python/plugins/leaxer-control` (lane control),
+`python/plugins/leaxer-media` (lane media), `crates/leaxer-ui/src/media/` (lane app-media). Seams in
+other lanes' code are listed in §9 with the exact request each lane received. Traces to R§3 (new media
+types), R§4 (static manifests, closed widget set, `File<mime>` viewers, no plugin UI code, weights-only
+loading), R§5 (types), R§6 (previews), R§7 (SDXL and FLUX.1 node library), R§8 (inline previews, compare).
+Requirements of this group (2026-12-12, one release): ControlNet and IP-Adapter for SDXL and FLUX.1,
+preview nodes for every media kind, image and video compare nodes, and the video/audio basics they need.
+
+## 1. Plugins and placement
+
+| Plugin | Runs in | Contents | Requires |
+|---|---|---|---|
+| `leaxer.control` | Python worker, environment group `torch` | preprocessors, ApplyControlNet, ApplyIPAdapter, the sampling extensions that run them | `leaxer.core ^0.1` |
+| `leaxer.media` | Python worker, group `torch` | video/audio/text load and save, media previews, compare nodes, ffmpeg layer | `leaxer.core ^0.1` (preview matrices, image helpers) |
+| `leaxer.std` (core lane) | Rust, in-process | `PreviewText`, `PreviewAny` (§4.4) | — |
+| app (`leaxer-ui::media`) | UI process | viewers by mime (video player, audio waveform + playback, text/JSON/value), compare elements, node-body media slot API | — |
+
+Both Python plugins share the core pack's environment group so `Image`, `Latent` and `Conditioning`
+values never cross environments. Removing `leaxer.control` or `leaxer.media` removes only their own
+nodes; no core node depends on them.
+
+## 2. Type decisions
+
+- **Video in a graph is an `Image` batch plus `fps: Float`** (frames `[F,H,W,3]`, the existing image
+  layout), optionally with an audio track. **Video and audio on disk are `File<video/*>` and
+  `File<audio/*>`.** The audio track of a loaded video is a `File<audio/*>` too.
+- The declared `Audio` and `Video` value types (types.md §1) stay product scope (in-memory waveforms for
+  TTS and audio processing; streamed long video from video models). Reasons: no node in this group
+  processes samples, so a file is zero-copy and hash-addressable; every image node already works on
+  frames; R§4 already defines new media as "type + container + viewer" with `File<mime>` previewed by an
+  app viewer; the loader outputs requested for this group are files. No type, socket or ValueMeta change
+  is needed; a later `Audio` value type adds conversion nodes, it does not change these ports.
+- `File<…>` values carry their concrete mime and media metadata in `FileValue.meta` (§5.1), so a port
+  declared `File<video/*>` still records `video/mp4` in outputs.
+- New opaque types: none. ControlNet, IP-Adapter, CLIP-vision and annotator files are `ModelFile<kind>`
+  inputs of the nodes that use them (§3); the worker's model manager loads and keeps them by file hash.
+  Arch safety: `type_params: {A: arch(from_model_file = "<port>")}` binds `A` to the file's detected
+  arch and the node's `Conditioning<A>` inputs then refuse the other family while editing.
+- Constant forms: `File<video/*>`, `File<audio/*>` and `File<text/*>` constants are
+  `{"path", "sha256"?}` as for every `File` (types.md §5), so loader file inputs can be interface inputs.
+
+## 3. Model kinds and detection (registry rules requested from lane core)
+
+Header-only, like types.md §6; every entry names its rule. Folder hints (ComfyUI layout): `controlnet`
+and `controlnet/*` → `controlnet`, `ipadapter` → `ipadapter`, `clip_vision` → `clip_vision`,
+`annotators` → `annotator`. Diffusers-layout folders (a `config.json` next to the weights) are indexed
+by their weights file; the loader reads the sibling `config.json` as JSON (never code).
+
+| kind / subtype | arch | Rule (key prefixes optional: `control_model.`, `controlnet.`) |
+|---|---|---|
+| `controlnet` / `sdxl` | `sdxl` | diffusers: `controlnet_cond_embedding.conv_in.weight` + `add_embedding.linear_1.weight` (2816 in); LDM: `input_hint_block.0.weight` + `zero_convs.0.0.weight` + `label_emb.0.0.weight` |
+| `controlnet` / `sdxl_union` | `sdxl` | the sdxl rule + `task_embedding` or `control_type_proj.linear_1.weight` (diffusers `ControlNetUnionModel`) |
+| `controlnet` / `flux_xlabs` | `flux1` | `input_hint_block.0.weight` + `double_blocks.0.img_attn.qkv.weight` + `controlnet_blocks.0.weight` |
+| `controlnet` / `flux_diffusers` | `flux1` | `controlnet_x_embedder.weight` + `transformer_blocks.0.attn.to_q.weight`; union when `controlnet_mode_embedder.weight` exists (recorded as capability `modes`) |
+| `ipadapter` / `sdxl_base` | `sdxl` | `image_proj.proj.weight` + `ip_adapter.1.to_k_ip.weight` with 2048 inputs |
+| `ipadapter` / `sdxl_plus` | `sdxl` | `image_proj.latents` + `image_proj.proj_in.weight` + `ip_adapter.1.to_k_ip.weight` with 2048 inputs (plus and plus-face share this layout) |
+| `ipadapter` / `flux_xlabs` | `flux1` | `double_blocks.0.processor.ip_adapter_double_stream_k_proj.weight` + `ip_adapter_proj_model.proj.weight` (or `ip_adapter_proj_model.*`) |
+| `clip_vision` / `vit_h`, `vit_l`, `vit_g`, `vit_b` | — | `vision_model.encoder.layers.0.self_attn.q_proj.weight` (hidden 1280 / 1024 / 1664 / 768) + `visual_projection.weight` |
+| `annotator` / `depth_anything_v2` | — | `backbone.embeddings.patch_embeddings.projection.weight` + `neck.` / `head.` keys (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.` keys (original layout) |
+| `annotator` / `dwpose_det`, `dwpose_pose` | — | `.onnx` files under `annotators` (never parsed; subtype from the file stem pattern `det` / `pose`, else unset) |
+| `annotator` / `lineart`, `lineart_coarse`, `hed` | — | pickles under `annotators`: kind from the folder, `unsafe_format`; loaded only with `torch.load(weights_only=True)` (plain state dicts), anything else through the approval path |
+
+`.onnx` is a new never-parsed format (ONNX graphs do not execute arbitrary code; onnxruntime runs them).
+
+## 4. Nodes
+
+Type ids `leaxer.control@1.0/…`, `leaxer.media@1.0/…`, `leaxer.std@1.x/…`. `A` is an arch variable.
+Generated manifests are the final word on defaults and constraints; this table fixes ports and types.
+
+### 4.1 Preprocessors (`leaxer.control`, category `control/preprocess`)
+
+Every preprocessor: `image: Image` in, `map: Image` out (RGB, same batch), `resolution: Int` (short side
+the annotator runs at, default 1024, 0 = input size; the map is resized back to the input size), CPU or
+GPU per `device: auto|gpu|cpu` (advanced). A pre-made map needs no node: wire any `Image` to
+`ApplyControlNet.image`.
+
+| node | extra inputs | notes |
+|---|---|---|
+| control/Canny | `low: Int = 100`, `high: Int = 200` (0–255) | OpenCV Canny on 8-bit luminance, white edges on black |
+| control/DepthMap | `model: ModelFile<annotator>` (`depth_anything_v2`) | relative inverse depth normalised to 0..1 per image, near = white |
+| control/Lineart | `model: ModelFile<annotator>` (`lineart` or `lineart_coarse`), `invert: Bool = true` | white lines on black |
+| control/OpenPose | `detector, pose: ModelFile<annotator>` (`dwpose_det`, `dwpose_pose`), `body, hands, face: Bool` | DWPose whole-body keypoints drawn in the OpenPose colour convention; extra output `keypoints: String` (OpenPose-format JSON) |
+| control/SoftEdge | `model: ModelFile<annotator>` (`hed`), `safe: Bool = true` | HED edges; safe = quantised + blurred as the reference preprocessor |
+| control/TileResample | `downscale: Float = 1.0`, `blur: Float = 0.0` | down/up-sampled (and optionally blurred) copy for tile ControlNets |
+
+### 4.2 ApplyControlNet (`leaxer.control`, category `control`)
+
+| port | type | notes |
+|---|---|---|
+| `positive` | `Conditioning<A>` | |
+| `negative` | `Conditioning<A>` (optional) | receives the same control (reference behaviour); leave unwired for FLUX without CFG |
+| `control_net` | `ModelFile<controlnet>` | binds `A` (`from_model_file`) |
+| `image` | `Image` | the control map (from a preprocessor or a pre-made map) in frame space |
+| `strength` | `Float = 1.0` (0–2) | residual scale |
+| `start_percent`, `end_percent` | `Float = 0.0 / 1.0` | active while the step's sigma lies in `[sigma(end), sigma(start)]` (`ModelSampling.percent_to_sigma`) |
+| `control_type` | `String = auto` | union models only: `auto` (error when the model needs a type), `openpose`, `depth`, `hed`/`softedge`, `canny`, `lineart`, `normal`, `segment`, `tile`, `repaint`; ignored (with an Info log) for single-type models |
+| `vae` | `Vae<A>` (optional) | required by `flux_diffusers` ControlNets (the hint is VAE-encoded at sampling size); error naming the port otherwise |
+| `mask` | `Mask` (optional, advanced) | spatial weight on the residuals, frame space |
+| `resize` | `String = crop` (`crop`, `fit`, `stretch`; advanced) | how the hint meets a latent of another aspect |
+| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp8_e4m3fn`; advanced) | fp8 = cast-on-call linears (`loading.quant.CastLinear`) |
+| out `positive`, `negative` | `Conditioning<A>` | the inputs with one more control appended to every entry |
+
+Chaining ApplyControlNet stacks controls (residuals summed, each with its own strength and window). The
+same conditioning works in a hires pass (hint resized to the new latent), in `TiledUpscale` (hint
+cropped per tile) and in `FaceDetailer` (hint cropped to each detection) through the sampler's
+`region` (§8). Typed `Conditioning<A>`, so an SDXL ControlNet can never meet FLUX conditioning.
+
+### 4.3 ApplyIPAdapter (`leaxer.control`, category `control`)
+
+| port | type | notes |
+|---|---|---|
+| `positive`, `negative` (optional) | `Conditioning<A>` | positive receives the image tokens, negative the uncond tokens; a negative that bypasses this node runs without image attention (documented, stronger effect) |
+| `ipadapter` | `ModelFile<ipadapter>` | binds `A`; `sdxl_base` (ViT-H), `sdxl_plus` (plus, plus-face), `flux_xlabs` |
+| `clip_vision` | `ModelFile<clip_vision>` | ViT-H for SDXL adapters, ViT-L/14 for the FLUX adapter; a mismatch is a clear error |
+| `images` | `Image` | one or more reference images (a batch; `ImageBatch` to join) |
+| `image_weights` | `String = ""` (advanced) | comma-separated per-image weights, empty = all 1 |
+| `combine` | `String = concat` (`concat`, `average`, `norm_average`) | how several references merge |
+| `weight` | `Float = 1.0` (−1–3) | |
+| `weight_type` | `String = linear` | `linear`, `ease_in`, `ease_out`, `ease_in_out`, `reverse_in_out`, `weak_input`, `weak_output`, `weak_middle`, `strong_middle`, `style_transfer`, `composition`, `strong_style_transfer`, `style_and_composition` (SDXL; FLUX supports `linear`, `ease_*`, `reverse_in_out`) |
+| `weight_composition` | `Float = 1.0` (advanced) | the composition weight of `style_and_composition` |
+| `start_percent`, `end_percent` | `Float = 0.0 / 1.0` | as ApplyControlNet |
+| `attn_mask` | `Mask` (optional) | where the reference applies, frame space |
+| `crop` | `String = center` (`center`, `pad`, `stretch`; advanced) | preparation of the reference for the vision encoder (224 or 336 px per encoder config) |
+| `noise` | `Float = 0.0` (advanced) | noise in the uncond image instead of zeros |
+| out `positive`, `negative` | `Conditioning<A>` | |
+
+Image encoding and projection run in this node (cached with it); the per-layer key/value projections run
+in the sampler extension. Chaining stacks adapters (several references with different weights/types).
+
+### 4.4 Previews and loaders (`leaxer.media`, `leaxer.std`)
+
+Preview nodes are output nodes that write session-temp files (`ctx.temp_path`), so they appear as
+`OutputKind::Preview` records inline on the node and in the Outputs tab. Save nodes write to the outputs
+directory (`ctx.sink()`) with the usual sidecar manifest.
+
+| node | inputs | outputs | notes |
+|---|---|---|---|
+| core/PreviewImage (exists) | `images: Image` | `files: List<File<image/png>>` | unchanged |
+| media/LoadVideo | `file: File<video/*>` (widget `video`), `start_frame: Int = 0`, `frame_count: Int = 0` (0 = to the end), `every_nth: Int = 1`, `resize: none\|to_width\|to_height\|to_size`, `width, height: Int`, `force_fps: Float = 0` (0 = source) | `frames: Image`, `fps: Float`, `frame_count: Int`, `width, height: Int`, `duration: Float`, `audio: File<audio/*>`, `has_audio: Bool`, `source: File<video/*>` | frames decoded by ffmpeg (rgb24); fps = source fps / every_nth (or forced); audio = the matching time range extracted losslessly to FLAC (a silent track of the clip's length when the source has none, `has_audio = false`); refuses a frame batch above a memory budget with a message naming `every_nth`, `frame_count` and `resize` |
+| media/SaveVideo (images to video) | `frames: Image`, `fps: Float = 24`, `audio: File<audio/*>` (optional), `filename_prefix: String`, `format: mp4\|webm`, `quality: Int = 80` (0–100), `codec: auto\|h264\|h265\|vp9\|av1` (advanced), `pixel_format: yuv420p\|yuv444p` (advanced) | `file: File<video/*>` | output node; frames piped as rgb24 to ffmpeg; quality → CRF per codec; odd sizes padded to even; mp4 gets `+faststart`; audio muxed (AAC in mp4, Opus in webm) and cut to the video length |
+| media/PreviewVideo | `frames: Image`, `fps: Float = 24`, `audio: File<audio/*>` (optional) | `file: File<video/*>` | temp encode §5.2 |
+| media/LoadAudio | `file: File<audio/*>` (widget `audio`), `start: Float = 0`, `duration: Float = 0` (0 = to the end) | `audio: File<audio/*>`, `sample_rate: Int`, `channels: Int`, `duration: Float` | untrimmed = the source path; trimmed = a FLAC in temp |
+| media/SaveAudio | `audio: File<audio/*>`, `filename_prefix: String`, `format: flac\|wav\|mp3\|opus`, `quality: Int = 80` | `file: File<audio/*>` | output node |
+| media/PreviewAudio | `audio: File<audio/*>` | `file: File<audio/*>` | temp copy (wav, flac, mp3, ogg vorbis kept; anything else to FLAC so the app can decode it) |
+| media/LoadText | `file: File<text/*>` (optional, widget `text_file`, extensions txt md json csv), `text: String` (optional, multiline: pasted text), `skip_empty: Bool = true`, `comment_prefix: String = "#"`, `encoding: auto\|utf-8\|utf-16\|latin-1` (advanced) | `text: String`, `lines: List<String>` | file text, then pasted text after a newline; at least one must be set (`input.required` names both); `lines` drops empty lines and comment lines per the options |
+| media/PreviewMask | `mask: Mask`, `image: Image` (optional), `mode: mask\|overlay`, `color: String = "#FF3B30AA"` (color widget) | `files: List<File<image/png>>` | mask = 8-bit grayscale (white = 1); overlay = the image with the mask tinted on top |
+| media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch linear map (`preview_matrices.json`), bilinear ×8 to pixel size; no VAE |
+| std/PreviewText (core lane) | `text: String` | `file: File<text/plain>` | Rust, in-process: graphs of primitives never start Python |
+| std/PreviewAny (core lane) | `value: T` (any type) | `file: File<application/vnd.leaxer.value+json>` | Rust, in-process; summary from the constant or the value's `ValueMeta` (§5.3); a worker value is never pulled to the host for it |
+
+### 4.5 Compare (`leaxer.media`, category `media/compare`)
+
+| node | inputs | outputs | notes |
+|---|---|---|---|
+| media/CompareImages | `a: Image`, `b: Image`, `mode: wipe\|side_by_side\|difference\|onion` | `a: List<File<image/png>>`, `b: List<File<image/png>>` | output node, `view: compare {a, b, media: image, mode_input: mode}`; pairs by batch index (the shorter batch repeats its last item); B is not resized: the viewer aligns top-left and reports the size difference |
+| media/CompareVideos | `a: Image`, `b: Image` (frame batches), `fps: Float = 24`, `fps_b: Float = 0` (0 = same), `audio_a, audio_b: File<audio/*>` (optional), `mode: wipe\|side_by_side` | `a: File<video/*>`, `b: File<video/*>` | output node, `view: compare {a, b, media: video, mode_input: mode}`; both encoded as PreviewVideo; playback synchronised by time |
+
+`mode` is the initial mode; switching modes in a viewer is a `SetInput` on `mode` (one undo entry). Wipe
+position, onion opacity, zoom and the playback position are view state, not document state.
+
+## 5. Value formats
+
+### 5.1 File metadata (`FileValue.meta`, carried as `ValueRepr::File.meta`)
+
+`mime` (concrete, e.g. `video/mp4`), `width`, `height`, `fps`, `frames`, `duration_ms`,
+`sample_rate`, `channels`, `has_audio`, `codec`, `role` (`preview`, `mask`, `overlay`,
+`latent_preview`, `compare_a`, `compare_b`), `poster` (path of a PNG poster frame, videos). All
+optional; viewers probe the file when a key is missing. The engine copies `mime`, `width`, `height`
+and `duration_ms` into `OutputRecord` and the whole object into `OutputRecord.meta` (§9 core).
+
+### 5.2 Preview and save encodings
+
+- Preview video: mp4, H.264 (libx264, CRF 20, preset `veryfast`, yuv420p, `+faststart`), AAC 192 kb/s;
+  when the ffmpeg build lacks libx264, webm with VP9 (CRF 32, `-b:v 0`) and Opus. A poster PNG (first
+  frame, ≤ 512 px) is written next to it and named in `meta.poster`.
+- Quality → CRF: h264/h265 `51 − quality × 0.33` rounded (80 → 25), vp9/av1 `63 − quality × 0.45`
+  (80 → 27); 100 = visually lossless (h264 CRF 17 / vp9 CRF 15).
+- Audio for viewers: wav, flac, mp3 or ogg vorbis (decodable by the app's pure-Rust decoder); other
+  codecs are transcoded to FLAC by the preview node.
+- Text: UTF-8 `text/plain`. Masks and latents: PNG (`role` says which).
+
+### 5.3 Value summary (`application/vnd.leaxer.value+json`)
+
+```json
+{ "format": "leaxer.value", "version": 1, "type": "List<Int>", "summary": "List<Int> (3 items): 1, 2, 3",
+  "value": [1, 2, 3], "meta": null, "truncated": false }
+```
+
+`value` is present for constant-capable types up to 64 KiB (longer: `truncated: true`, first items);
+`meta` is the `ValueMeta` JSON for worker values (shapes, arch, model name/hash/patch count/prediction,
+conditioning entries/tokens, VAE encoder capability, opaque summary). Model descriptors are summarised
+by `ValueMeta::Model`; file paths inside descriptors are never written (R§5 privacy of manifests).
+
+### 5.4 Control and IP-Adapter data on conditioning entries
+
+`CondEntry.extras` holds only top-level tensors or JSON (the worker's bundle codec), so each list is a
+JSON key plus flat tensor keys. Entries keep their own lists through `ConditioningCombine` / `Concat`.
+
+| key | value |
+|---|---|
+| `control` | JSON list, application order: `{"model": <descriptor>, "family": "sdxl"\|"sdxl_union"\|"flux_xlabs"\|"flux_diffusers", "strength", "start_percent", "end_percent", "control_type": <int>\|null, "resize", "vae": <Vae descriptor>\|null}` |
+| `control.<i>.hint` | tensor `[B or 1, H, W, 3]` float32 0..1, CPU, frame space |
+| `control.<i>.mask` | optional tensor `[B or 1, H, W]` float32 |
+| `ip_adapter` | JSON list: `{"model": <descriptor>, "family": "sdxl_base"\|"sdxl_plus"\|"flux_xlabs", "weight", "weight_type", "weight_composition", "start_percent", "end_percent"}` |
+| `ip_adapter.<i>.tokens` | tensor `[1, n, dim]`: image tokens for this side (uncond tokens on the negative) |
+| `ip_adapter.<i>.mask` | optional tensor `[1, H, W]` float32, frame space |
+
+`<descriptor>` follows node-catalog.md §4.3: `{"loader": "leaxer_control.loaders:<name>", "file":
+{"sha256", "path"}, "dtype", "config": {…}}`, key = blake3(loader, file hash, dtype). Descriptors carry
+host-resolved paths only inside worker values and caches, never in documents or manifests.
+
+## 6. Widget kinds and node views (spec additions requested from lanes core and workers)
+
+Added to the closed widget set (plugin-manifest.md §4), drawn by `leaxer-ui::media`:
+
+| widget | on | shows |
+|---|---|---|
+| `video {}` | `File<video/*>` | pick / drop, poster, inline player (play, pause, scrub, loop, mute), frame-range overlay from sibling `start_frame` / `frame_count` / `every_nth` inputs when present |
+| `audio {}` | `File<audio/*>` | pick / drop, waveform, play / pause / scrub, duration |
+| `text_file {extensions}` | `File<text/*>` | pick / drop, scrollable monospace preview of the first 200 lines |
+
+Defaults by type: `File<video/*>` → `video`, `File<audio/*>` → `audio`, `File<text/*>` → `text_file`.
+
+New optional `NodeSpec.view` (closed set): `{"compare": {"a": <output port>, "b": <output port>,
+"media": "image"|"video", "mode_input": <input port>?}}`. Output nodes without `view` show their latest
+output files inline, one viewer per mime (lists: a strip with the selected item large).
+
+## 7. ffmpeg (Python and Rust, Windows-aware)
+
+- Discovery order, same in the worker (`leaxer_media.ffmpeg`) and the app (`leaxer-ui::media::ffmpeg`):
+  config `[media] ffmpeg = "<path>"` (and `ffprobe`), environment `LEAXER_FFMPEG` / `LEAXER_FFPROBE`,
+  `PATH` (`ffmpeg.exe` on Windows), then the binary of the optional `imageio-ffmpeg` package in the
+  plugin environment (worker only). The resolved path and version are logged once; a missing binary is a
+  `UserError` naming the config key.
+- Processes start with an argument vector, never a shell string; user paths are passed after `--`-safe
+  options or as `file:` URLs so a name starting with `-` is never an option; `-nostdin`,
+  `-hide_banner`, `-loglevel error`; stderr is captured and reported; on Windows
+  `CREATE_NO_WINDOW`, paths through the long-path helper. Frames move through pipes (rgb24), not temp
+  image files. A cancelled task kills its ffmpeg child.
+- Licensing: builds with libx264 are GPL; Leaxer never links ffmpeg, it runs a user-installed or
+  separately downloaded binary (open question for packaging, PLAN §8 style).
+
+## 8. Sampling extension seam (lane nodes) and how control uses it
+
+The nodes lane adds `leaxer_core/sampling/extensions.py` and threads it through `sample()`:
+
+```python
+@dataclass(frozen=True)
+class Region:                      # where the sampled latent sits in a larger frame, pixels
+    x: int; y: int; width: int; height: int; frame_width: int; frame_height: int
+
+@dataclass
+class SampleInfo:
+    ctx: lx.Context; model: lx.ModelHandle; kind: str; arch: str     # kind: "discrete" | "flow"
+    ms: ModelSampling                                               # incl. percent_to_sigma(p)
+    sigmas: torch.Tensor; latent_shape: tuple[int, int, int, int]
+    device: torch.device; dtype: torch.dtype; network: torch.nn.Module
+    region: Region | None
+
+class Extension(Protocol):
+    def entries(self) -> list[ModelEntry]: ...         # joined into the sampler's ctx.models.use(...)
+    def install(self) -> None: ...                     # e.g. attention processors; restore() always runs
+    def restore(self) -> None: ...
+    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor,
+               rows: list[lx.CondEntry]) -> dict[str, Any]: ...   # batch-aligned, per network call
+
+def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]], Extension | None]) -> None
+```
+
+- `sample(..., region=None)` builds one extension per registered key present in any entry, keeps their
+  entries resident with the network (same `use` scope as the LoRA patch set), calls `install` before the
+  first step and `restore` in `finally`.
+- Adapters pass `sigma` and merge `kwargs`: UNet `down_block_additional_residuals` and
+  `mid_block_additional_residual` summed across extensions, `cross_attention_kwargs` merged; FLUX
+  `controlnet_block_samples` / `controlnet_single_block_samples` expanded by each extension to the full
+  block count (zeros where untouched), summed, passed with `controlnet_blocks_repeat=False`,
+  `joint_attention_kwargs` merged. Rows without the extension's data get zeros.
+- `Sampler` and `SamplerAdvanced` gain an optional `region: Opaque<leaxer.core.crop>` input (minor 1.1);
+  `TiledUpscale` passes each tile's rectangle; the `FaceDetailer` subgraph wires `CropToMask.crop` to it.
+- Control extension (`leaxer_control.sampling`): hint cropped to `region` (scaled from frame space),
+  resized per `resize` to latent×8, cached per (control, size) for the run; window by
+  `percent_to_sigma`; residuals × strength × mask (resized per resolution); stacked controls summed.
+  IP-Adapter extension: decoupled cross attention `out = attn(q, k, v) + w_block · attn(q, k_ip, v_ip) ⊙
+  mask` on every cross-attention layer (SDXL) or the image stream of double/single blocks (FLUX), weight
+  per block from `weight_type`, window by sigma; processors swapped in `install`, restored in `restore`.
+- Low VRAM: control and adapter weights are model-manager entries (fp16/bf16, fp8 cast-on-call option)
+  that follow the sampler's memory mode (`model_offload` moves them with the network; sequential offload
+  applies the same block-level group offloading); annotators and the vision encoder run before sampling
+  and are offloadable LRU entries; preprocessors at `device: cpu` never touch the GPU.
+
+## 9. Seams in other lanes (requests sent 2026-12-12; fallback until each lands)
+
+| Lane | File / API | Request | Needed by | Fallback |
+|---|---|---|---|---|
+| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT6 | gates drive the core pieces with their own denoiser callable (`Guided` accepts any `(x_in, t, entries)` callable) |
+| nodes | `sampling/nodes.py` | `region: Opaque<leaxer.core.crop>` optional input on Sampler / SamplerAdvanced (1.1) | CT3, CT5 | control applies to the whole crop (no per-detection hint crop) |
+| nodes-image | `tiled/run.py`, `subgraphs/face_detailer.leaxer.json` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | as above |
+| core | `leaxer-registry` detection + hints | §3 rules, kinds, `.onnx`, annotator pickles weights-only | CT2–CT7 engine runs | gates resolve files by path through the node harness |
+| core | `leaxer-types/src/spec.rs`, plugin-manifest.md, schema | `WidgetHint::{Video, Audio, TextFile}`, `NodeSpec.view` | MD1, MD2, AM5 | manifests omit the widget/view; the app falls back to the `file` widget and per-mime viewers |
+| core | `leaxer-engine/src/outputs.rs`, `jobs.rs` | concrete mime + width/height/duration from `ValueRepr::File.meta`; `OutputRecord.meta`; `RunEvent::NodeOutputs {job, node, outputs}` when an output node finishes (also on cache hits) | MD3, AM5 | records carry the declared mime; the app probes files; inline previews update at `JobFinished` |
+| core | `leaxer-std` | `PreviewText`, `PreviewAny` (§4.4, §5.3) | requirement 3 | none (core-owned nodes) |
+| core | config (K7) | `[media] ffmpeg`, `ffprobe` keys | MD1, AM1 | env / PATH discovery |
+| workers | `leaxer-sdk` decl/manifest, `leaxer_worker/values.py` | `w.video()`, `w.audio()`, `w.text_file()`, `node(view=…)`; `FileValue.mime/meta` → `ValueRepr::File.meta` (+ `ValueMeta::Video/Audio`) and back; `LEAXER_FFMPEG` from config into worker env | MD1–MD3 | plugins emit plain `file` widgets; meta lost at the boundary |
+| app | canvas card (`canvas/`), A4 widgets, tokens | node-body media slot (§10), the three widgets, `socket_for(File<video/*>)` = Video hue square, `File<audio/*>` = Audio hue square; ffmpeg path in settings | AM5 | `media_lab` example hosts the same entities in a node-sized card |
+| app-panels | `viewer/` (Outputs tab) | route non-PNG records to `media::MediaViewer`; onion skin + video A/B in compare; compare-node pairs open in compare | AM5 | Outputs shows the system-app card for non-PNG files |
+
+## 10. UI media module (`crates/leaxer-ui/src/media/`, lane app-media)
+
+```rust
+pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Text, Json, Value, Unknown }
+pub fn kind_for(mime: &str, meta: &serde_json::Value) -> MediaKind;
+pub struct MediaSource { pub path: PathBuf, pub mime: String, pub meta: serde_json::Value }
+pub enum CompareMedia { Image, Video }
+pub enum CompareMode { Wipe, SideBySide, Difference, Onion }
+pub enum MediaEvent { ModeChanged(CompareMode), FileChosen(PathBuf), Error(String) }
+/// Node-body slot: one entity per node, created by the canvas.
+pub struct NodeMedia;   // Entity<NodeMedia>: set_sources, set_compare(a, b, media, mode), set_input_file
+                        // (loader widgets), set_lod(Lod), set_visible(bool), emits MediaEvent
+impl NodeMedia { pub fn preferred_height(&self, width: f32) -> f32 }  // design px, from tokens + aspect
+/// Dock-size viewer for the Outputs tab, same sources and compare API.
+pub struct MediaViewer;
+pub fn ffmpeg() -> Result<FfmpegPaths, MediaError>;   // §7
+```
+
+Rules: geometry from tokens and file metadata only (the canvas never reads layout back); a full player
+only at full LOD, a cached poster at compact LOD, nothing at silhouette; players pause when culled or
+hidden; at most four decoders run at once (others show posters); frames are decoded at display size,
+shown as `RenderImage`s and released with `drop_image`; audio output goes to the default device, or
+to a null sink when `LEAXER_AUDIO_OUT=null` (evidence runs never play sound); no raw design values
+(`cargo xtask check-tokens`).
+
+## 11. Security
+
+Weights-only loading everywhere: safetensors, `torch.load(weights_only=True)` for annotator pickles,
+ONNX through onnxruntime; any file that needs code execution is refused or goes through the approval
+path. No network access at load (no hub calls; configs vendored or read from the sibling `config.json`).
+ffmpeg runs without a shell (§7). Dropped and picked media files are untrusted: probes are bounded
+(duration, frame count, dimensions ≤ 16384), and the app's decoders run off the UI thread.
