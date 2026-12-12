@@ -121,5 +121,5 @@ fn empty_state() -> impl IntoElement {
         .gap(theme::px_space(Space::S))
         .text_color(theme::color(ColorRole::Faint))
         .child(icon(Icon::Brand, tk::Size::IconLarge, ColorRole::Faint))
-        .child(div().type_role(TypeRole::Ui).child("No graph open. Press Space to add a node."))
+        .child(div().type_role(TypeRole::Ui).child("This workflow is empty. Double-click the canvas or press Space to add a node."))
 }

@@ -121,7 +121,8 @@ impl CanvasView {
     /// Whether the minimap is on screen: switched on and the canvas wide enough. A narrow canvas
     /// (a 900 px window) collapses it so it never covers node content.
     pub(super) fn minimap_shown(&self) -> bool {
-        self.settings.minimap && !self.canvas_narrow()
+        // An empty workflow has nothing to map: the minimap waits for its first node.
+        self.settings.minimap && !self.canvas_narrow() && !self.is_empty()
     }
 
     /// The canvas is narrower than `MINIMAP_MIN_CANVAS` logical px.
