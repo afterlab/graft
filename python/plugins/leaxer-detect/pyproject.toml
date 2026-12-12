@@ -26,7 +26,7 @@ explicit = true
 name = "leaxer.detect"
 title = "Leaxer detection"
 sdk = ">=0.1, <0.2"
-modules = ["leaxer_detect"]
+modules = ["leaxer_detect.nodes"]
 # FaceDetailer (a subgraph node) calls core nodes, so this plugin needs the core pack.
 requires = { "leaxer.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }

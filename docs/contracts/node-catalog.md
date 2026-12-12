@@ -83,13 +83,13 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| detect/Detect | `image: Image`, `model: ModelFile<detector>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<leaxer.detect.detections>`, `mask: Mask` | union mask; the registry's `subtype` (`bbox` \| `segm`) says whether per-instance masks come from the model (segm) or from the boxes (bbox) |
-| detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement |
-| core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | |
-| core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian |
-| detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps |
-| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<leaxer.core.crop>` | |
-| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<leaxer.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK |
+| detect/Detect | `image: Image`, `model: ModelFile<detector>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<leaxer.detect.detections>`, `mask: Mask` | union mask; a segmentation model gives per-instance masks, a box model filled boxes (decided by the network's head, which matches the registry's `subtype` badge); one image per call (a batch is refused, convert it to a list and map); `labels` is a comma separated list of class names (an unknown name is an error); `threshold` default 0.5, `max_detections` default 20 (the best scores are kept) |
+| detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement: each box plus a positive point at its centre prompts one mask (a box alone gives patchy masks when it holds a face and hair); without a SAM file the detections pass through; `mask_threshold` is the logit cut (default 0) |
+| core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | `tapered` alternates plus-shaped and square steps (an octagonal footprint that rounds corners), otherwise a square footprint; within +-1024 px; the border replicates, so a mask touching it keeps its edge |
+| core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian, sigma = radius / 2, replicated border |
+| detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
+| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<leaxer.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
+| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<leaxer.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
 | detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `leaxer.detect` (`subgraphs/face_detailer.leaxer.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops |
 | core/TiledUpscale | `image, model, positive, negative (opt.), vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style |
 
@@ -376,6 +376,24 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
 - Crop-to-mask: bbox of the mask (+padding, square-ish expansion, clamped), resized so the long side is
   `target_side` (multiple of 8/16 per arch), returns the crop, its mask and a `leaxer.core.crop` opaque
   (source rect, scale, original size). Stitch: inverse resize, feathered mask, composite onto the base.
+  As built (N8): the crop is the mask's bounding box over the batch plus `padding`, widened to a square about its
+  centre and shifted inside the image; it is resized (Lanczos down, bicubic up) to `target_side` on the long side with
+  each side rounded to `multiple_of`. Stitch resizes the processed crop back to the region, feathers the (resized)
+  mask with a Gaussian and blends per pixel.
+- Detector and SAM loading (N8, `leaxer_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
+  Ultralytics detector files pickle whole networks, which that mode refuses, so they load through a restricted
+  unpickler: only the torch.nn layer classes, an explicit list of ultralytics blocks, heads and task models, the tensor
+  rebuild helpers and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; everything else is
+  refused with an error naming the global. A refused file loads in full only when the host reports a
+  `load_unsafe_model` approval for it: the node reads `ctx.approved_models` (sha256 or file name), absent today
+  (requests are in the workers and core inboxes), so refused files stay refused. Inference is ours (letterbox,
+  forward, NMS, mask protos) on the loaded network, no `YOLO(path)`; boxes and masks match ultralytics' own predictor
+  within a pixel on its sample image.
+- FaceDetailer (`subgraphs/face_detailer.leaxer.json` of `leaxer.detect`): an ordinary graph whose interface holds
+  the ports (`image, model, positive, negative, vae, detector, sam, seed, steps, cfg, sampler, scheduler, denoise,
+  padding, target_side, feather, grow, threshold`, bound to the inner nodes) and outputs `image` and `mask` (the SAM
+  face mask). Everything from `MaskGrow` to `VAEDecode` is implicitly mapped over the face list. `sam` and
+  `negative` have no constant and are optional on the inner nodes.
 - Tiled upscale: grid of tiles over the upscaled image with `tile_padding` context; each tile is
   VAE-encoded, sampled at `denoise`, decoded and blended with a `mask_blur` feather; seam fix modes
   `none`, `band` (re-sample bands along seams), `half_tile` (offset grid), `half_tile_intersections`;

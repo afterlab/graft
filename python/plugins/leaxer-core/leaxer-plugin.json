@@ -3499,9 +3499,274 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null
+    },
+    {
+      "id": "MaskGrow",
+      "version": "1.0",
+      "title": "Grow mask",
+      "category": "mask",
+      "description": "Grow a mask by a number of pixels, or shrink it with a negative number. Tapered rounds the corners (an octagonal footprint); otherwise the footprint is a square.",
+      "inputs": [
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "pixels",
+          "ty": "Int",
+          "constraints": {
+            "min": -1024,
+            "max": 1024
+          },
+          "default": 8
+        },
+        {
+          "name": "tapered",
+          "ty": "Bool",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.mask.grow:mask_grow",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "GrowMask",
+        "inputs": {
+          "expand": "pixels",
+          "tapered_corners": "tapered"
+        },
+        "outputs": [
+          "mask"
+        ],
+        "widgets": [
+          "pixels",
+          "tapered"
+        ]
+      }
+    },
+    {
+      "id": "MaskFeather",
+      "version": "1.0",
+      "title": "Feather mask",
+      "category": "mask",
+      "description": "Soften the edge of a mask with a Gaussian blur; the radius is in pixels (sigma = radius / 2).",
+      "inputs": [
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "radius",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1024
+          },
+          "default": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.mask.grow:mask_feather",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FeatherMask",
+        "inputs": {},
+        "outputs": [
+          "mask"
+        ],
+        "widgets": [
+          "radius"
+        ]
+      }
+    },
+    {
+      "id": "CropToMask",
+      "version": "1.0",
+      "title": "Crop to mask",
+      "category": "mask",
+      "description": "Cut the part of the image around a mask (its bounding box plus padding, widened to a square where the image allows) and resize it so its long side is the target side, each side a multiple of `multiple_of`. Returns the crop, the mask cut the same way and the crop region for StitchCrops. An empty mask is an error.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "padding",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 32
+        },
+        {
+          "name": "target_side",
+          "ty": "Int",
+          "description": "Long side of the crop in pixels; 0 keeps the cut size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "multiple_of",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 256
+          },
+          "default": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "crop",
+          "ty": "Opaque<leaxer.core.crop>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.mask.crop:crop_to_mask_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "StitchCrops",
+      "version": "1.0",
+      "title": "Stitch crops",
+      "category": "mask",
+      "description": "Paste processed crops back into the base image, each resized to the region it was cut from and blended with its mask softened by `feather` pixels. The three lists pair up by position; an empty list leaves the base unchanged.",
+      "inputs": [
+        {
+          "name": "base",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "constraints": {}
+        },
+        {
+          "name": "masks",
+          "ty": "List<Mask>",
+          "constraints": {}
+        },
+        {
+          "name": "crops",
+          "ty": "List<Opaque<leaxer.core.crop>>",
+          "constraints": {}
+        },
+        {
+          "name": "feather",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1024
+          },
+          "default": 16
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.mask.crop:stitch_crops",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "1ea80bc0018654b5ebc1507b098cccf035a296be9ff1379fcc4f58fe769031f3",
-  "code_hash": "d811b4b6661d59fff84d9b8067ea8b99814d45ea39a2723ca02293b22e9c77b9"
+  "manifest_hash": "5284080f2f621d00983b4e88eef8f52de903147824554b8888908def0a055fcc",
+  "code_hash": "0548fa5b4e8a3c5e8db709b0f0d0895f0a91ee15c0d2fcdc20c5ee28855eca1a"
 }
