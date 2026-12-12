@@ -9,15 +9,23 @@
 //! - `--size WxH`: initial window size in logical px.
 //! - `--data-dir PATH`: where the UI keeps its layout file.
 //!
-//! Canvas (A2 gate):
-//! - `--fixture`: load the synthetic 1,200-node / 1,800-wire fixture into the graph panel.
-//! - `--zoom Z`, `--center NODE_ID`: initial view (default: fit the whole graph).
+//! Canvas:
+//! - `--fixture`: open the synthetic 1,200-node / 1,800-wire fixture (as a document with its own
+//!   node manifest, edited through the core session like any graph).
+//! - `--graph FILE`: open a graph document (`.leaxer.json`).
+//! - `--manifest FILE` (repeatable): an extra node manifest for the catalog (development catalogs;
+//!   manifests that share a plugin name are merged).
+//! - `--plugins DIR` (repeatable): a plugin folder for the catalog.
+//! - `--history`: show the history list from the start (also Ctrl+H on the canvas).
+//! - `--zoom Z`, `--center NODE_ID|X,Y`: initial view (default: the document's saved view, else fit
+//!   the whole graph).
 //! - `--widgets rem|kit`: node-row controls: Leaxer's rem-only set (default) or gpui-kit's own.
 //! - `--overlay`: show the frame-time overlay (also Ctrl+Alt+F on the canvas).
 //! - `--auto-pan`: pan continuously, to read the overlay while the view moves.
 //! - `--frame-log`: print the overlay readings once a second.
-//! - `--probe`: print screen positions of the showcase and bounds-check nodes' controls, every
-//!   value change, focus change and opened option list.
+//! - `--probe`: print screen positions of the visible nodes, sockets, links, reroutes and frames
+//!   and of the showcase and bounds-check nodes' controls, and every gesture, selection, edit
+//!   (with the history size), value change, focus change and opened list.
 //!
 //! A flag value that cannot be read (`--zoom abc`, `--widgets fancy`, `--size 20x`) stops with a
 //! usage error (exit code 2) instead of starting with the default.
@@ -79,10 +87,29 @@ fn has_flag(name: &str) -> bool {
     std::env::args().any(|a| a == name)
 }
 
+/// Every value given to a repeatable flag.
+fn all_values(name: &str) -> Vec<PathBuf> {
+    let args: Vec<String> = std::env::args().collect();
+    let mut out = Vec::new();
+    for (i, a) in args.iter().enumerate() {
+        if a == name {
+            match args.get(i + 1) {
+                Some(v) => out.push(PathBuf::from(v)),
+                None => usage_error(&format!("{name} needs a value: a path")),
+            }
+        }
+    }
+    out
+}
+
 fn canvas_options() -> leaxer_ui::canvas::CanvasOptions {
     let defaults = leaxer_ui::canvas::CanvasOptions::default();
     leaxer_ui::canvas::CanvasOptions {
         fixture: has_flag("--fixture"),
+        graph: arg_value("--graph").map(PathBuf::from),
+        manifests: all_values("--manifest"),
+        plugins: all_values("--plugins"),
+        history: has_flag("--history"),
         zoom: parsed_arg("--zoom", "a positive number such as 1.0", |z| z.parse::<f32>().ok().filter(|z| z.is_finite() && *z > 0.0)),
         center: arg_value("--center"),
         widgets: parsed_arg("--widgets", "rem or kit", leaxer_ui::canvas::WidgetSet::parse).unwrap_or(defaults.widgets),

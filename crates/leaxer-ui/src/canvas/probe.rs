@@ -58,6 +58,51 @@ pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: Wi
     }
 }
 
+/// Nodes on screen (at most this many are listed, so a zoomed-out fixture stays readable).
+const NODES_LISTED: usize = 60;
+
+/// `--probe` for gesture scripts: every visible node's title band and sockets, and every visible
+/// link's midpoint, in window logical px.
+pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds<Pixels>) {
+    if visible.len() > NODES_LISTED {
+        println!("probe nodes visible={} (not listed)", visible.len());
+        return;
+    }
+    for &ix in visible {
+        let n = &graph.nodes[ix as usize];
+        let b = vp.rect_to_screen(geometry::node_bounds(n), canvas);
+        let title_y = b.origin.y + px(geometry::title_band() * vp.zoom / 2.0);
+        println!("probe node={} title_x={} title_y={} x={} y={} w={} h={}", n.id, r(b.center().x), r(title_y), r(b.origin.x), r(b.origin.y), r(b.size.width), r(b.size.height));
+        let outs = n.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, &p.name));
+        let ins = n.inputs.iter().enumerate().map(|(i, row)| (Side::Input, i, &row.port.name));
+        for (side, i, name) in outs.chain(ins) {
+            let s = vp.to_screen(geometry::socket_anchor(n, side, i), canvas);
+            let dir = if side == Side::Output { "out" } else { "in" };
+            println!("probe socket={}.{dir}.{name} x={} y={}", n.id, r(s.x), r(s.y));
+        }
+    }
+    let vis = vp.visible(canvas);
+    for w in &graph.wires {
+        let m = wires::midpoint(&wires::points(graph, w));
+        if vis.contains(&m) {
+            let s = vp.to_screen(m, canvas);
+            let dst = &graph.nodes[w.to.0 as usize];
+            println!("probe link={}:{} x={} y={}", dst.id, dst.inputs[w.to.1 as usize].port.name, r(s.x), r(s.y));
+        }
+    }
+    for rr in &graph.reroutes {
+        if vis.contains(&rr.pos) {
+            let s = vp.to_screen(rr.pos, canvas);
+            println!("probe reroute={} x={} y={}", rr.id, r(s.x), r(s.y));
+        }
+    }
+    for f in &graph.frames {
+        let b = vp.rect_to_screen(f.bounds, canvas);
+        let title_y = b.origin.y + px(geometry::title_band() * vp.zoom / 2.0);
+        println!("probe frame={} title_x={} title_y={} right={} bottom={}", f.id, r(b.origin.x + px(geometry::row_inset() * vp.zoom)), r(title_y), r(b.right()), r(b.bottom()));
+    }
+}
+
 fn r(v: Pixels) -> i32 {
     f32::from(v).round() as i32
 }

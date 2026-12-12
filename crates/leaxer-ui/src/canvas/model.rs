@@ -1,7 +1,7 @@
-//! The canvas view-model: what the canvas draws, in graph units. A3/A4 fill it from the core
-//! session's document and node specs; A2 fills it from the synthetic fixture. The canvas never
-//! owns graph semantics: values edited here are display state until A4 routes them through
-//! `SetInput` edits.
+//! The canvas view-model: what the canvas draws, in graph units, projected from one scope of the
+//! core session's document (`project`). It is rebuilt from the snapshot after every edit and never
+//! owns graph semantics; transient gesture state (a drag's offset) is applied to a copy and thrown
+//! away on release or Escape.
 
 use gpui_kit::*;
 use leaxer_tokens::{SocketRole, SocketShape};
@@ -14,6 +14,8 @@ pub struct PortSpec {
     pub role: SocketRole,
     pub shape: SocketShape,
     pub optional: bool,
+    /// The socket's type once its variables are bound (palette filters on wire drops).
+    pub ty: Option<leaxer_types::Type>,
 }
 
 /// The largest seed value: seeds are unsigned 53-bit integers (`types.md`, `Seed`).
@@ -122,6 +124,10 @@ pub struct InputRow {
 pub struct CanvasNode {
     pub id: SharedString,
     pub title: SharedString,
+    /// The subgraph this node calls (a group), opened as a tab.
+    pub call: Option<SharedString>,
+    /// Bypassed or muted nodes are drawn dimmed.
+    pub dimmed: bool,
     /// Top-left corner in graph units.
     pub pos: Point<f32>,
     pub width: f32,
@@ -154,6 +160,7 @@ pub struct Wire {
 
 #[derive(Clone, Debug)]
 pub struct Reroute {
+    pub id: SharedString,
     pub pos: Point<f32>,
     pub role: SocketRole,
 }
@@ -161,6 +168,7 @@ pub struct Reroute {
 /// A visual group: title, label colour (1..=8) and rectangle in graph units.
 #[derive(Clone, Debug)]
 pub struct Frame {
+    pub id: SharedString,
     pub bounds: Bounds<f32>,
     pub title: SharedString,
     pub label: u8,
@@ -205,5 +213,18 @@ impl CanvasGraph {
 
     pub fn find(&self, id: &str) -> Option<u32> {
         self.nodes.iter().position(|n| n.id.as_ref() == id).map(|i| i as u32)
+    }
+
+    /// Every wire leaving output `output` of node `node`.
+    pub fn wires_from(&self, node: u32, output: u16) -> impl Iterator<Item = u32> + '_ {
+        self.wires.iter().enumerate().filter(move |(_, w)| w.from == (node, output)).map(|(i, _)| i as u32)
+    }
+
+    pub fn find_reroute(&self, id: &str) -> Option<u32> {
+        self.reroutes.iter().position(|r| r.id.as_ref() == id).map(|i| i as u32)
+    }
+
+    pub fn find_frame(&self, id: &str) -> Option<u32> {
+        self.frames.iter().position(|f| f.id.as_ref() == id).map(|i| i as u32)
     }
 }

@@ -158,9 +158,10 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
     });
 }
 
-/// The sockets of one node: shape and colour from the socket palette, dimmed when optional and
-/// unconnected, enlarged when hovered.
-pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>) {
+/// The sockets of one node: shape and colour from the socket palette, faded when optional and
+/// unconnected or when a dragged wire cannot connect to them (`dim`), enlarged when hovered or
+/// snapped to.
+pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>, dim: &std::collections::HashSet<Socket>) {
     let node = &graph.nodes[ix as usize];
     let outputs = node.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, p, graph.output_used(ix, i as u16)));
     let inputs = node.inputs.iter().enumerate().map(|(i, r)| (Side::Input, i, &r.port, graph.input_link(ix, i as u16).is_some()));
@@ -170,6 +171,9 @@ pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport,
         let mut ink = tk::socket(port.role);
         if port.optional && !connected {
             ink = ink.with_alpha(tk::UNCONNECTED_OPTIONAL_OPACITY);
+        }
+        if dim.contains(&here) {
+            ink = ink.with_alpha(ink.a * (1.0 - tk::DIM_OPACITY));
         }
         dot(window, vp.to_screen(geo::socket_anchor(node, side, i), canvas), tk::size(token) * vp.zoom, port.shape, theme::hsla(ink));
     }

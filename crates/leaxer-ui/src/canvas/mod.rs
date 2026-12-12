@@ -1,11 +1,17 @@
-//! The node canvas (A2): `CanvasElement` draws the graph with viewport culling through a grid
-//! index, three levels of detail, wires batched into one path per colour, reroutes and frames;
-//! at the full level of detail node cards hold real controls laid out in rems inside the rem-zoom
-//! wrapper, so they scale with the zoom. Geometry comes from tokens, never from layout.
+//! The node canvas: `CanvasElement` draws one scope of the open document with viewport culling
+//! through a grid index, three levels of detail, wires batched into one path per colour, reroutes
+//! and frames; at the full level of detail node cards hold real controls laid out in rems inside
+//! the rem-zoom wrapper, so they scale with the zoom. Geometry comes from tokens, never from
+//! layout. Every edit is a transaction on the core session (A3): one gesture state machine turns
+//! presses and drags into selections and edits; commands, palette and context menus do the rest.
 //!
 //! | Module | Role |
 //! |---|---|
 //! | `model` | what the canvas draws (graph units) |
+//! | `project`, `values` | the session's document as the view-model; widget values ⇄ JSON constants |
+//! | `hit`, `gesture`, `finish` | hit priority, the gesture state machine, what each gesture commits |
+//! | `commit`, `commands` | the write path (transactions, selection, widget values) and editing commands |
+//! | `palette`, `context`, `panes`, `decor` | add-node palette, context menus, tabs/history/notice, editing paint |
 //! | `geometry` | node, row and socket positions from tokens |
 //! | `viewport` | pan/zoom transform and level-of-detail bands |
 //! | `index` | uniform-grid spatial index for culling |
@@ -15,20 +21,32 @@
 //! | `card`, `controls` | full-detail node cards and their controls (gpui-kit or rem-only) |
 //! | `select_menu` | the option list a rem select trigger opens |
 //! | `element`, `view` | the element and the panel view (input, cards, actions) |
-//! | `overlay`, `probe`, `fixture` | frame-time overlay, evidence probes, the 1,200-node fixture |
+//! | `overlay`, `probe`, `fixture`, `fixture_doc` | frame-time overlay, evidence probes, the 1,200-node fixture (as a document) |
 
 mod card;
+mod commands;
+mod commit;
+mod context;
 pub mod controls;
+mod decor;
 mod element;
+mod finish;
 pub mod fixture;
+pub mod fixture_doc;
 pub mod geometry;
+mod gesture;
+mod hit;
 mod index;
 pub mod model;
 mod overlay;
 mod paint;
+mod palette;
+mod panes;
 mod probe;
+pub mod project;
 mod rem_zoom;
 mod select_menu;
+pub mod values;
 mod view;
 pub mod viewport;
 mod wires;
@@ -45,13 +63,13 @@ use crate::theme::{self, StyledExt};
 /// The graph panel's empty state.
 fn empty_state() -> impl IntoElement {
     div()
-        .size_full()
+        .absolute()
+        .inset_0()
         .flex()
         .flex_col()
         .items_center()
         .justify_center()
         .gap(theme::px_space(Space::S))
-        .bg(theme::color(ColorRole::Canvas))
         .text_color(theme::color(ColorRole::Faint))
         .child(icon(Icon::Graph, tk::Size::IconLarge, ColorRole::Faint))
         .child(div().type_role(TypeRole::Ui).child("No graph open. Press Space to add a node."))

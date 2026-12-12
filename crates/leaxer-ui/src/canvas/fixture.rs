@@ -1,7 +1,8 @@
 //! The synthetic canvas fixture: 1,200 nodes and 1,800 wires laid out in 40 columns, with reroutes,
-//! frames and a widget-showcase node, generated deterministically. It drives the canvas gate's
-//! evidence (screenshots per zoom, interaction at each zoom, frame-time readings while panning)
-//! until the canvas is fed from the core session (A3).
+//! frames and a widget-showcase node, generated deterministically. It drives the canvas evidence
+//! (screenshots per zoom, interaction at each zoom, frame-time readings while panning, gestures on
+//! a large graph); `fixture_doc` turns it into a graph document and a node manifest, so it is
+//! edited through the core session like any other graph.
 
 use gpui_kit::*;
 use leaxer_tokens::{self as tk, Size, SocketRole, SocketShape, Space};
@@ -67,7 +68,7 @@ fn port(name: &'static str, role: SocketRole) -> PortSpec {
         SocketRole::Opaque | SocketRole::File => SocketShape::Square,
         _ => SocketShape::Circle,
     };
-    PortSpec { name: name.into(), role, shape, optional: false }
+    PortSpec { name: name.into(), role, shape, optional: false, ty: None }
 }
 
 fn list(name: &'static str, role: SocketRole) -> PortSpec {
@@ -228,7 +229,7 @@ pub fn build() -> CanvasGraph {
                 _ => (format!("n_{:04}", nodes.len()), template(rng.below(TEMPLATES), &mut rng), width),
             };
             *cell = nodes.len() as u32;
-            nodes.push(CanvasNode { id: id.into(), title: title.into(), pos: slot(col, row), width, outputs, inputs });
+            nodes.push(CanvasNode { id: id.into(), title: title.into(), call: None, dimmed: false, pos: slot(col, row), width, outputs, inputs });
         }
     }
     // The showcase and bounds-check nodes keep every widget: no wire feeds them.
@@ -269,7 +270,7 @@ fn link(nodes: &[CanvasNode], grid: &[[u32; ROWS]], skip: &[u32], rng: &mut Rng)
                 + geometry::socket_anchor(b, super::model::Side::Input, w.to.1 as usize).y)
                 / 2.0;
             w.route.push(reroutes.len() as u32);
-            reroutes.push(Reroute { pos: point(x, y), role: w.role });
+            reroutes.push(Reroute { id: format!("r_{:04}", reroutes.len()).into(), pos: point(x, y), role: w.role });
         }
     }
     (wires, reroutes)
@@ -313,7 +314,7 @@ fn frames(nodes: &[CanvasNode], grid: &[[u32; ROWS]]) -> Vec<Frame> {
             let top = geometry::title_band() + pad;
             let rect = Bounds::from_corners(point(b.origin.x - pad, b.origin.y - top), point(b.right() + pad, b.bottom() + pad));
             let label = ((bx + by) % 8 + 1) as u8;
-            out.push(Frame { bounds: rect, title: format!("Stage {} · block {}", bx + 1, by + 1).into(), label });
+            out.push(Frame { id: format!("f_{:02}", out.len()).into(), bounds: rect, title: format!("Stage {} · block {}", bx + 1, by + 1).into(), label });
         }
     }
     out

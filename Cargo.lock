@@ -4319,6 +4319,8 @@ dependencies = [
  "leaxer-core",
  "leaxer-engine",
  "leaxer-graph",
+ "leaxer-registry",
+ "leaxer-std",
  "leaxer-tokens",
  "leaxer-types",
  "png",
