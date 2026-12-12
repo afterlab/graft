@@ -138,10 +138,13 @@ async fn export(graph: PathBuf, out: PathBuf) -> CliResult {
     let session = engine::open(Mode::Auto, false, "graft graph export", engine::load_config()?).await?;
     let source = if graph_io::is_png(&graph) { DocSource::Png { path: graph } } else { DocSource::Path { path: graph } };
     let result = async {
+        // Opening a file that is open already returns that document: leave it open afterwards.
+        let open_before: Vec<_> = session.api.list_documents().await?.into_iter().map(|d| d.doc).collect();
         let doc = session.api.open_document(source).await?;
         let report = session.api.export_workflow(doc.clone(), out).await;
-        // The document was opened only for the export.
-        let _ = session.api.close_document(doc).await;
+        if !open_before.contains(&doc) {
+            let _ = session.api.close_document(doc).await;
+        }
         report
     }
     .await;

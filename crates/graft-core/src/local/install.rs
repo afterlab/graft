@@ -236,6 +236,9 @@ fn refresh(root: &Path, source: &InstallSource, user_dir: &Path) -> Result<()> {
     match source.kind {
         SourceKind::Link => Ok(()),
         SourceKind::Git => {
+            // A reload may have rebuilt the manifest (and written a lock file) in this clone: those are ours, not the author's.
+            let _ = git(&["checkout", "--", graft_registry::MANIFEST_FILE], Some(root));
+            let _ = git(&["clean", "-fq", "--", "uv.lock"], Some(root));
             git(&["pull", "--quiet", "--ff-only"], Some(root))?;
             let updated = InstallSource { commit: head_commit(root), installed: rfc3339_now(), ..source.clone() };
             write_source(root, &updated)

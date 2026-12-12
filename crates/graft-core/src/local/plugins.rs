@@ -15,8 +15,11 @@ pub(super) const SOURCE_FILE: &str = ".graft-source.json";
 /// How long a manifest rebuild may take (importing the plugin's dependencies is the slow part).
 const REGENERATE_TIMEOUT: Duration = Duration::from_secs(180);
 
+/// The install record of a plugin folder: inside it, or (a linked folder is the developer's own) next to it.
 pub(super) fn read_source(root: &Path) -> Option<InstallSource> {
-    serde_json::from_slice(&std::fs::read(root.join(SOURCE_FILE)).ok()?).ok()
+    let beside = || Some(root.parent()?.join(format!(".{}.source.json", root.file_name()?.to_string_lossy())));
+    let read = |p: &Path| serde_json::from_slice(&std::fs::read(p).ok()?).ok();
+    read(&root.join(SOURCE_FILE)).or_else(|| read(&beside()?))
 }
 
 fn state_name(state: &EnvState) -> String {
