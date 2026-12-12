@@ -213,7 +213,8 @@ class ModelManager:
                     module = load()
                     with self._lock:
                         size = int(bytes_hint or module_nbytes(module))
-                        entry = Entry(key=key, label=label or key, bytes=size, module=module, arch=arch, loader=load, policy=_policy(offload))
+                        entry = Entry(key=key, label=label or key, bytes=size, module=module, arch=arch, loader=load, policy=_policy(offload),
+                                      residency=wanted or "auto")
                         self._entries[key] = entry
                         self._dirty = True
                         log.info("loaded %s (%d MiB) into the cpu tier", entry.label, size // _MIB)
