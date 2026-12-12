@@ -63,6 +63,7 @@ was wrong).
 | `output_node` | default compile target (save, preview) |
 | `deprecated`, `migrations` | §5 |
 | `comfy` | ComfyUI import alias (product scope, declared now): `{class_type, inputs: {comfy name: port}, outputs, widgets (widgets_values order; `~name` skips a ComfyUI-only value)}` |
+| `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion); without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |
 
 ## 4. Widget kinds (closed set; plugins never ship UI code)
 
@@ -71,8 +72,12 @@ was wrong).
 increment + dice), `color {alpha}` (on `String`), `image` (on `File<image/*>`: thumbnail + pick/drop),
 `mask_painter {image_port}` (on `File<image/png>`), `curve {channels: master|rgb}` (on `String`),
 `file {extensions}`, `model {kind, arch?}` (model picker filtered by kind and arch, with registry
-badges). A port without a widget uses the type's default (number for Int/Float, text for String,
-toggle for Bool, seed for Seed, model picker for ModelFile). New media types are a plugin type + a
+badges), `video {}` (on `File<video/*>`: pick/drop, poster, inline player, frame-range overlay from sibling
+`start_frame` / `frame_count` / `every_nth` inputs), `audio {}` (on `File<audio/*>`: pick/drop, waveform,
+playback), `text_file {extensions}` (on `File<text/*>`: pick/drop, monospace preview of the first 200 lines).
+A port without a widget uses the type's default (`WidgetHint::default_for`: select when it has choices,
+number for Int/Float, text for String, toggle for Bool, seed for Seed, model picker for ModelFile, and for
+`File` by mime: image, video, audio, text_file, else file). New media types are a plugin type + a
 container format + one of the app's viewers; any node may output `File<mime>`, previewed when a viewer
 exists and otherwise opened with the system default app.
 
