@@ -8,6 +8,7 @@ use leaxer_tokens::{self as tk, ColorRole, Radius, Size, SocketShape, Space, Typ
 use super::geometry::{self as geo, row_height, title_band};
 use super::model::{CanvasGraph, CanvasNode, Frame, Reroute, Side, Socket, WidgetKind, slider_frac};
 use super::viewport::Viewport;
+use crate::icons::Icon;
 use crate::theme;
 
 fn scaled(v: f32, zoom: f32) -> Pixels {
@@ -82,18 +83,47 @@ pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, vp: &Viewport, canvas
     text(window, cx, &f.title, TypeRole::UiSmallStrong, size, at, theme::hsla(label), false);
 }
 
-/// The card body and title band (every painted level of detail starts with this).
-fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: bool) {
+/// A node's title band and body fills: the surface roles, tinted by its colour when it has one.
+pub fn fills(label: Option<u8>) -> (Hsla, Hsla) {
+    let (title, body) = (tk::color(tk::canvas::NODE_TITLE_ROLE), tk::color(tk::canvas::NODE_BODY_ROLE));
+    match label {
+        Some(n) => {
+            let c = tk::color(ColorRole::Label(n));
+            (theme::hsla(title.mix(c, tk::canvas::NODE_TINT_TITLE)), theme::hsla(body.mix(c, tk::canvas::NODE_TINT_BODY)))
+        }
+        None => (theme::hsla(title), theme::hsla(body)),
+    }
+}
+
+/// The card body and title band (every painted level of detail starts with this). A collapsed
+/// node is all title band.
+fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: bool, label: Option<u8>) {
     let radius = scaled(tk::radius(Radius::Medium), zoom);
     let border = border.then(|| theme::color(ColorRole::Border));
-    window.paint_quad(rounded(r, radius, theme::color(tk::canvas::NODE_BODY_ROLE), border));
-    let band = Bounds::new(r.origin, size(r.size.width, scaled(title_band(), zoom).min(r.size.height)));
-    let corners = Corners { top_left: radius, top_right: radius, bottom_left: Pixels::ZERO, bottom_right: Pixels::ZERO };
-    window.paint_quad(quad(band, corners, theme::color(tk::canvas::NODE_TITLE_ROLE), Edges::default(), transparent_black(), BorderStyle::Solid));
+    let (title, body) = fills(label);
+    window.paint_quad(rounded(r, radius, body, border));
+    let band_h = scaled(title_band(), zoom);
+    let low = if band_h >= r.size.height { radius } else { Pixels::ZERO };
+    let band = Bounds::new(r.origin, size(r.size.width, band_h.min(r.size.height)));
+    let corners = Corners { top_left: radius, top_right: radius, bottom_left: low, bottom_right: low };
+    window.paint_quad(quad(band, corners, title, Edges::default(), transparent_black(), BorderStyle::Solid));
 }
 
 pub fn silhouette(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
-    card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, false);
+    card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, false, node.label);
+}
+
+/// The lock glyph of a locked node, at the right end of its title band (skipped when too small).
+pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let side = tk::size(Size::IconSmall) * vp.zoom;
+    if !node.locked || side < tk::canvas::MIN_TEXT_PX {
+        return;
+    }
+    let pad = tk::space(Space::S);
+    let c = vp.to_screen(point(node.pos.x + node.width - pad - tk::size(Size::IconSmall) / 2.0, node.pos.y + title_band() / 2.0), canvas);
+    let b = Bounds::new(point(c.x - px(side / 2.0), c.y - px(side / 2.0)), size(px(side), px(side)));
+    let glyph = Icon::Lock;
+    window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::color(ColorRole::Muted), cx).ok();
 }
 
 /// A node at the compact level of detail: title, labels and values painted, no widget entities.
@@ -101,13 +131,16 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
     let node = &graph.nodes[ix as usize];
     let z = vp.zoom;
     let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
-    card(window, r, z, true);
+    card(window, r, z, true, node.label);
     let s = |p: Point<f32>| vp.to_screen(p, canvas);
     let inset = geo::row_inset();
     let size_of = |role: TypeRole| theme::zoomed_font_px(role, z);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
         let title_at = s(point(node.pos.x + tk::space(Space::S), node.pos.y + title_band() / 2.0));
         text(window, cx, &node.title, TypeRole::Ui, size_of(TypeRole::Ui), title_at, theme::color(ColorRole::Foreground), false);
+        if node.collapsed {
+            return;
+        }
         let (muted, value_ink) = (theme::color(ColorRole::Muted), theme::color(ColorRole::Foreground));
         for (i, port) in node.outputs.iter().enumerate() {
             let y = geo::row_top(node, i) + row_height() / 2.0;

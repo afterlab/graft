@@ -11,7 +11,7 @@ use super::commit::SelView;
 use super::geometry;
 use super::model::{CanvasGraph, Socket};
 use super::viewport::Viewport;
-use super::wires;
+use super::wires::{self, Shape};
 use crate::theme;
 
 /// What the element paints beyond the document: built by the view each frame.
@@ -71,30 +71,19 @@ pub fn reroutes_selected(window: &mut Window, graph: &CanvasGraph, d: &Decor, vp
     }
 }
 
-fn stroke(window: &mut Window, pts: &[Point<f32>], ink: Hsla, vp: &Viewport, canvas: Bounds<Pixels>, straight: bool) {
-    if pts.len() < 2 {
-        return;
-    }
-    let mut b = PathBuilder::stroke(wires::stroke_width(true, vp.zoom));
-    wires::trace(&mut b, pts, vp, canvas, straight);
-    if let Ok(path) = b.build() {
-        window.paint_path(path, ink);
-    }
-}
-
 /// Selected links and the insert target, re-stroked at emphasis width in the accent colour.
-pub fn wires(window: &mut Window, graph: &CanvasGraph, d: &Decor, vp: &Viewport, canvas: Bounds<Pixels>, straight: bool) {
+pub fn wires(window: &mut Window, graph: &CanvasGraph, d: &Decor, vp: &Viewport, canvas: Bounds<Pixels>, shape: Shape) {
     let accent = theme::color(ColorRole::Accent);
     for &w in d.selection.links.iter().chain(d.insert_wire.iter()) {
         if let Some(wire) = graph.wires.get(w as usize).filter(|_| Some(w) != d.hidden_wire) {
-            stroke(window, &wires::points(graph, wire), accent, vp, canvas, straight);
+            wires::stroke(window, &wires::points(graph, wire), accent, vp, canvas, shape);
         }
     }
 }
 
-pub fn temp_wire(window: &mut Window, d: &Decor, vp: &Viewport, canvas: Bounds<Pixels>, straight: bool) {
+pub fn temp_wire(window: &mut Window, d: &Decor, vp: &Viewport, canvas: Bounds<Pixels>, shape: Shape) {
     if let Some((role, pts)) = &d.temp_wire {
-        stroke(window, pts, theme::hsla(tk::socket(*role)), vp, canvas, straight);
+        wires::stroke(window, pts, theme::hsla(tk::socket(*role)), vp, canvas, shape);
     }
 }
 

@@ -10,12 +10,14 @@
 //! | `model` | what the canvas draws (graph units) |
 //! | `project`, `values` | the session's document as the view-model; widget values ⇄ JSON constants |
 //! | `hit`, `gesture`, `finish` | hit priority, the gesture state machine, what each gesture commits |
-//! | `commit`, `commands` | the write path (transactions, selection, widget values) and editing commands |
+//! | `commit`, `commands`, `labels` | the write path (transactions, selection, widget values), editing commands, history labels |
 //! | `palette`, `context`, `panes`, `decor` | add-node palette, context menus, tabs/history/notice, editing paint |
+//! | `node_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve) and the rename field |
+//! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
 //! | `geometry` | node, row and socket positions from tokens |
 //! | `viewport` | pan/zoom transform and level-of-detail bands |
 //! | `index` | uniform-grid spatial index for culling |
-//! | `wires` | Bézier wires through reroutes, batched per colour; hover hit-testing |
+//! | `wires` | wires through reroutes in three styles (spline, angled, straight), batched per colour; hit-testing |
 //! | `paint` | grid, frames, painted nodes, sockets, reroutes |
 //! | `rem_zoom` | the rem-zoom wrapper around a card's layout, prepaint and paint |
 //! | `card`, `controls` | full-detail node cards and their controls (gpui-kit or rem-only) |
@@ -37,7 +39,10 @@ pub mod geometry;
 mod gesture;
 mod hit;
 mod index;
+mod labels;
+mod minimap;
 pub mod model;
+mod node_commands;
 mod overlay;
 mod paint;
 mod palette;
@@ -45,13 +50,17 @@ mod panes;
 mod probe;
 pub mod project;
 mod rem_zoom;
+mod rename;
 mod select_menu;
+pub mod settings;
 pub mod values;
 mod view;
 pub mod viewport;
 mod wires;
+mod zoom_controls;
 
 pub use controls::WidgetSet;
+pub use wires::WireStyle;
 pub use view::{CanvasOptions, CanvasView};
 
 use gpui_kit::*;

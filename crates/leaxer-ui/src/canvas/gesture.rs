@@ -2,9 +2,10 @@
 //! pending click; past the drag threshold it becomes a move (nodes, reroutes, frames with what they
 //! contain), a frame resize, a wire drag (from an output, from an empty input, or picking up the
 //! wire of a connected input) or a marquee. Middle drags pan anywhere; a rem slider drag is its own
-//! state. Move and up are window-level (the element listens on the window), so a drag never loses
-//! its pointer; Escape cancels any gesture and the document, never touched mid-drag, is projected
-//! again. What a finished gesture commits is in `finish`.
+//! state (its value moves only the view-model until release). Move and up are window-level (the
+//! element listens on the window), so a drag never loses its pointer; Escape cancels any gesture,
+//! slider drags included, and the document, never touched mid-drag, is projected again. What a
+//! finished gesture commits is in `finish`.
 
 use gpui_kit::*;
 use leaxer_graph::SelectOp;
@@ -15,7 +16,7 @@ use std::collections::HashMap;
 use super::controls::Key;
 use super::geometry;
 use super::hit::{Hit, sockets_of};
-use super::model::{Side, Socket};
+use super::model::{Side, Socket, Value};
 use super::project::{OUTPUTS_ID, is_fixed};
 use super::view::CanvasView;
 
@@ -65,7 +66,10 @@ pub enum Gesture {
     Move(MoveDrag),
     Resize(ResizeDrag),
     Wire(WireDrag),
-    Slider { key: Key },
+    /// `start`: the row's value when the press began (the document's), restored by Escape.
+    Slider { key: Key, start: Value },
+    /// A press or drag in the minimap pans the view.
+    Minimap,
 }
 
 impl Gesture {
@@ -79,6 +83,7 @@ impl Gesture {
             Gesture::Resize(_) => "resize",
             Gesture::Wire(_) => "wire",
             Gesture::Slider { .. } => "slider",
+            Gesture::Minimap => "minimap",
         }
     }
 }
@@ -94,9 +99,15 @@ impl CanvasView {
                 window.prevent_default();
             }
             // The menu takes focus; preventing the default stops the canvas taking it back.
+            MouseButton::Right if self.over_minimap(e.position, canvas) => window.prevent_default(),
             MouseButton::Right => {
                 self.open_context(e.position, canvas, window, cx);
                 window.prevent_default();
+            }
+            MouseButton::Left if self.over_minimap(e.position, canvas) => {
+                window.focus(&self.focus, cx);
+                self.gesture = Gesture::Minimap;
+                self.minimap_pan(e.position, canvas, cx);
             }
             MouseButton::Left => {
                 let hit = self.hit_at(e.position, canvas);
@@ -118,7 +129,7 @@ impl CanvasView {
         self.pointer = e.position;
         match &mut self.gesture {
             Gesture::Idle => {
-                let hover = if over { self.hover_at(e.position, canvas) } else { Default::default() };
+                let hover = if over && !self.over_minimap(e.position, canvas) { self.hover_at(e.position, canvas) } else { Default::default() };
                 if hover != self.hover {
                     self.hover = hover;
                     cx.notify();
@@ -138,10 +149,11 @@ impl CanvasView {
                 self.viewport.pan_by(delta);
                 cx.notify();
             }
-            Gesture::Slider { key } => {
+            Gesture::Slider { key, .. } => {
                 let key = *key;
                 self.slide(key, e.position, window, cx);
             }
+            Gesture::Minimap => self.minimap_pan(e.position, canvas, cx),
             _ => self.drag_to(e.position, canvas, cx),
         }
     }
@@ -156,8 +168,8 @@ impl CanvasView {
             return;
         }
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
-            Gesture::Slider { .. } => self.end_coalescing(),
-            Gesture::Pan { .. } | Gesture::Idle => {}
+            Gesture::Slider { key, start } => self.finish_slider(key, start, cx),
+            Gesture::Pan { .. } | Gesture::Idle | Gesture::Minimap => {}
             g => self.finish(g, e.position, canvas, window, cx),
         }
         cx.notify();
@@ -168,10 +180,6 @@ impl CanvasView {
         let g = std::mem::replace(&mut self.gesture, Gesture::Idle);
         match g {
             Gesture::Idle => false,
-            Gesture::Slider { .. } => {
-                self.end_coalescing();
-                true
-            }
             g => {
                 self.log(format_args!("gesture cancelled: {}", g.name()));
                 self.refresh(cx);
@@ -210,10 +218,19 @@ impl CanvasView {
             .filter(|i| !is_fixed(&graph.nodes[*i as usize].id))
             .filter(|i| self.sel.nodes.contains(i) || inside(geometry::node_bounds(&graph.nodes[*i as usize])))
             .collect();
+        // Locked nodes stay pinned, whatever carries them.
+        let locked: Vec<leaxer_types::NodeId> =
+            nodes.iter().filter(|i| graph.nodes[**i as usize].locked).map(|i| leaxer_types::NodeId::new(graph.nodes[*i as usize].id.as_ref())).collect();
+        nodes.retain(|i| !graph.nodes[*i as usize].locked);
         nodes.sort_unstable();
         let reroutes: Vec<u32> = (0..graph.reroutes.len() as u32)
             .filter(|i| self.sel.reroutes.contains(i) || inside(Bounds::new(graph.reroutes[*i as usize].pos, size(0.0, 0.0))))
             .collect();
+        if !locked.is_empty() && nodes.is_empty() && reroutes.is_empty() && frames.is_empty() {
+            drop(graph);
+            self.refuse_locked(&locked);
+            return Gesture::Idle;
+        }
         Gesture::Move(MoveDrag {
             nodes: nodes.into_iter().map(|i| (i, graph.nodes[i as usize].pos)).collect(),
             reroutes: reroutes.into_iter().map(|i| (i, graph.reroutes[i as usize].pos)).collect(),

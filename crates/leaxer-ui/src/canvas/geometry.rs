@@ -20,6 +20,9 @@ pub fn row_count(node: &CanvasNode) -> usize {
 }
 
 pub fn node_height(node: &CanvasNode) -> f32 {
+    if node.collapsed {
+        return title_band();
+    }
     title_band() + row_count(node) as f32 * row_height() + tk::space(Space::S)
 }
 
@@ -36,8 +39,13 @@ pub fn input_row(node: &CanvasNode, input: usize) -> usize {
     node.outputs.len() + input
 }
 
-/// Where a socket's dot sits: on the card edge, centred on its row.
+/// Where a socket's dot sits: on the card edge, centred on its row (on the title band when the node
+/// is collapsed).
 pub fn socket_anchor(node: &CanvasNode, side: Side, index: usize) -> Point<f32> {
+    if node.collapsed {
+        let x = if side == Side::Output { node.pos.x + node.width } else { node.pos.x };
+        return point(x, node.pos.y + title_band() / 2.0);
+    }
     let (x, row) = match side {
         Side::Output => (node.pos.x + node.width, index),
         Side::Input => (node.pos.x, input_row(node, index)),

@@ -29,8 +29,11 @@ use super::model::{Side, Socket};
 use super::overlay::FrameStats;
 use super::palette::Palette;
 use super::rem_zoom::RemZoom;
+use super::rename::Rename;
 use super::select_menu::Menu;
+use super::settings::{self, CanvasSettings};
 use super::viewport::{Lod, Viewport};
+use super::wires::WireStyle;
 use super::{fixture_doc, probe, project};
 use crate::actions::{self, ctx};
 use crate::editor::{Catalog, Editor, MAX_GRAPH_BYTES, read_bounded};
@@ -59,6 +62,18 @@ pub struct CanvasOptions {
     /// Print screen positions of nodes, sockets, links and probed controls, and every gesture,
     /// selection, edit, value and focus change.
     pub probe: bool,
+    /// Where the canvas settings (wire style, minimap) are kept; none: defaults, not saved.
+    pub settings: Option<PathBuf>,
+    /// Start with this wire style (and keep it), whatever the settings say.
+    pub wire_style: Option<WireStyle>,
+}
+
+impl CanvasOptions {
+    /// The options with the settings file in `data_dir` (unless one was given).
+    pub fn with_settings_in(mut self, data_dir: &std::path::Path) -> Self {
+        self.settings.get_or_insert_with(|| settings::path_in(data_dir));
+        self
+    }
 }
 
 impl Default for CanvasOptions {
@@ -76,6 +91,8 @@ impl Default for CanvasOptions {
             auto_pan: false,
             frame_log: false,
             probe: false,
+            settings: None,
+            wire_style: None,
         }
     }
 }
@@ -128,6 +145,10 @@ pub struct CanvasView {
     pub(super) gesture_seq: u64,
     /// The last widget value the session refused (not retried while the control still holds it).
     pub(super) refused: Option<(Key, super::model::Value)>,
+    /// Wire style and minimap, kept between sessions.
+    pub(super) settings: CanvasSettings,
+    /// The open rename field of a node title, if any.
+    pub(super) rename: Option<Rename>,
 }
 
 /// The document and catalog the options ask for; an unreadable file starts an empty graph.
@@ -207,9 +228,15 @@ impl CanvasView {
             stats: Rc::new(RefCell::new(stats)),
             bounds: Rc::new(Cell::new(None)),
             drawn_wires: Rc::new(RefCell::new(Vec::new())),
+            generation: Rc::new(Cell::new(0)),
+            minimap: Rc::new(RefCell::new(None)),
         };
         let seen = (editor.revision(), editor.scope().clone());
         let history_open = options.history;
+        let mut settings = settings::load(options.settings.as_deref());
+        if let Some(style) = options.wire_style {
+            settings.wire_style = style;
+        }
         let mut view = Self {
             shared,
             viewport,
@@ -240,6 +267,8 @@ impl CanvasView {
             coalesce: None,
             gesture_seq: 0,
             refused: None,
+            settings,
+            rename: None,
         };
         view.reindex();
         if let Some(p) = problem {
@@ -263,6 +292,15 @@ impl CanvasView {
         if self.options.probe {
             println!("scroll {:?}", e.delta);
         }
+        if self.over_minimap(e.position, canvas) {
+            let lines = match e.delta {
+                ScrollDelta::Lines(d) => d.y,
+                ScrollDelta::Pixels(d) => f32::from(d.y) / f32::from(window.line_height()),
+            };
+            self.minimap_zoom(lines, canvas, cx);
+            cx.stop_propagation();
+            return;
+        }
         match e.delta {
             ScrollDelta::Lines(d) => self.viewport.zoom_about(e.position, zoom::WHEEL_STEP.powf(d.y), canvas),
             ScrollDelta::Pixels(d) if e.modifiers.secondary(cx) => {
@@ -277,15 +315,20 @@ impl CanvasView {
 
     // ----- keyboard -----
 
-    fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+    pub(super) fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
         if let Some(b) = self.shared.bounds.get() {
             self.viewport.zoom_about(b.center(), factor, b);
             cx.notify();
         }
     }
 
-    fn fit(&mut self, cx: &mut Context<Self>) {
-        if let (Some(content), Some(b)) = (self.content_bounds(), self.shared.bounds.get()) {
+    /// Fit the selected nodes, or the whole graph when none is selected.
+    pub(super) fn fit(&mut self, cx: &mut Context<Self>) {
+        let selected = {
+            let graph = self.shared.graph.borrow();
+            self.sel.nodes.iter().filter_map(|i| graph.nodes.get(*i as usize)).map(geometry::node_bounds).reduce(|a, b| a.union(&b))
+        };
+        if let (Some(content), Some(b)) = (selected.or_else(|| self.content_bounds()), self.shared.bounds.get()) {
             self.viewport = Viewport::fit(content, b);
             cx.notify();
         }
@@ -309,7 +352,7 @@ impl CanvasView {
             self.hover.node,
             self.widgets.focused_key(window, cx).map(|k| k.0),
             match self.gesture {
-                Gesture::Slider { key } => Some(key.0),
+                Gesture::Slider { key, .. } => Some(key.0),
                 _ => None,
             },
             self.menu.as_ref().map(|m| m.key.0),
@@ -460,10 +503,10 @@ impl Render for CanvasView {
         if let Some(b) = bounds.filter(|b| self.options.probe && matches!(self.gesture, Gesture::Idle) && self.probed != Some((*b, self.viewport, revision))) {
             self.probed = Some((b, self.viewport, revision));
             let graph = self.shared.graph.borrow();
-            probe::print(&graph, &self.viewport, b, self.options.widgets);
+            probe::print(&graph, &self.viewport, b, self.options.widgets, self.wire_shape());
             let vis = self.viewport.visible(b);
             let visible: Vec<u32> = self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis)).collect();
-            probe::nodes(&graph, &visible, &self.viewport, b);
+            probe::nodes(&graph, &visible, &self.viewport, b, self.wire_shape());
         }
         let cards = bounds.map(|b| self.build_cards(b, window, cx)).unwrap_or_default();
         let empty = self.is_empty();
@@ -475,23 +518,22 @@ impl Render for CanvasView {
             hovered_wire: self.hover.wire,
             hovered_socket: self.hover.socket,
             decor: self.decor(bounds),
+            wire_style: self.settings.wire_style,
+            minimap: self.settings.minimap,
             overlay: self.options.overlay,
             animate: self.options.auto_pan,
             frame_log: self.options.frame_log,
             started,
         };
-        div()
+        let root = div()
             .id("canvas-view")
             .key_context(ctx::CANVAS)
             .track_focus(&self.focus)
             .size_full()
             .relative()
-            .on_action(cx.listener(|this, _: &actions::ZoomIn, _, cx| this.zoom_by(zoom::WHEEL_STEP * zoom::WHEEL_STEP, cx)))
-            .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_by(1.0 / (zoom::WHEEL_STEP * zoom::WHEEL_STEP), cx)))
-            .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| {
-                let z = this.viewport.zoom;
-                this.zoom_by(1.0 / z, cx);
-            }))
+            .on_action(cx.listener(|this, _: &actions::ZoomIn, _, cx| this.zoom_step(true, cx)))
+            .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_step(false, cx)))
+            .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| this.zoom_reset(cx)))
             .on_action(cx.listener(|this, _: &actions::FitView, _, cx| this.fit(cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleFrameOverlay, _, cx| {
                 this.options.overlay = !this.options.overlay;
@@ -521,7 +563,8 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::OpenPalette, window, cx| {
                 let at = this.drop_point();
                 this.open_palette(at, None, window, cx);
-            }))
+            }));
+        self.node_actions(root, cx)
             .child(element)
             .when(empty, |d| d.child(super::empty_state()))
             .children(self.tabs_element(cx))
@@ -530,6 +573,8 @@ impl Render for CanvasView {
             .children(self.menu_element(cx))
             .children(self.palette_element(cx))
             .children(self.context_element(cx))
+            .child(self.zoom_controls_element(cx))
+            .children(self.rename_element(cx))
     }
 }
 

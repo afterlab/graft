@@ -11,14 +11,11 @@ use super::commit::{in_ref, out_ref};
 use super::geometry;
 use super::gesture::{Gesture, MoveDrag, Pending, ResizeDrag, WireDrag, resized};
 use super::hit::Hit;
+use super::labels::{self, plural};
 use super::model::{Side, Socket};
 use super::palette::PendingLink;
 use super::project::is_fixed;
 use super::view::CanvasView;
-
-fn plural(n: usize, one: &str) -> String {
-    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
-}
 
 impl CanvasView {
     pub(super) fn finish(&mut self, g: Gesture, at: Point<Pixels>, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
@@ -89,6 +86,7 @@ impl CanvasView {
         let ids: Vec<NodeId> = m.nodes.iter().map(|(i, _)| NodeId::new(graph.nodes[*i as usize].id.as_ref())).collect();
         let reroutes: Vec<RerouteId> = m.reroutes.iter().map(|(i, _)| RerouteId::new(graph.reroutes[*i as usize].id.as_ref())).collect();
         let titles: Vec<String> = m.frames.iter().map(|(i, _)| graph.frames[*i as usize].title.to_string()).collect();
+        let first_node = m.nodes.first().map(|(i, _)| graph.nodes[*i as usize].title.to_string());
         drop(graph);
         let mut ops = Vec::new();
         if !ids.is_empty() {
@@ -104,10 +102,11 @@ impl CanvasView {
             }
         }
         let mut label = match (titles.first(), ids.len(), reroutes.as_slice()) {
-            (Some(t), n, _) if n > 0 => format!("Move frame {t} and {}", plural(n, "node")),
-            (Some(t), _, _) => format!("Move frame {t}"),
-            (None, 0, [r]) => format!("Move reroute {r}"),
+            (Some(t), n, _) if n > 0 => format!("Move {} and {}", labels::frame(t), plural(n, "node")),
+            (Some(t), _, _) => format!("Move {}", labels::frame(t)),
+            (None, 0, [_]) => "Move reroute".to_owned(),
             (None, 0, rs) => format!("Move {}", plural(rs.len(), "reroute")),
+            (None, 1, []) => format!("Move {}", first_node.unwrap_or_default()),
             (None, n, []) => format!("Move {}", plural(n, "node")),
             (None, n, rs) => format!("Move {} and {}", plural(n, "node"), plural(rs.len(), "reroute")),
         };
@@ -145,6 +144,7 @@ impl CanvasView {
         let scope = self.editor.scope().clone();
         let (from, to) = (out_ref(&graph, src.node, src.index), in_ref(&graph, dst.node, dst.index));
         let (mid_in, mid_out) = (in_ref(&graph, ix, input), out_ref(&graph, ix, output));
+        let label = format!("Insert {title} on link to {}", labels::input(&graph, &to));
         let mut ops = vec![
             EditOp::Connect { scope: scope.clone(), from, to: mid_in.clone() },
             EditOp::Connect { scope: scope.clone(), from: mid_out, to: to.clone() },
@@ -154,13 +154,13 @@ impl CanvasView {
             ops.push(EditOp::SetRoute { scope: scope.clone(), to: to.clone(), via: Vec::new() });
             ops.push(EditOp::SetRoute { scope, to: mid_in, via });
         }
-        Some((ops, format!("Insert {title} on link to {to}")))
+        Some((ops, label))
     }
 
     fn finish_resize(&mut self, r: &ResizeDrag, cx: &mut Context<Self>) {
         let rect = resized(r);
         let Some((id, frame)) = self.doc_frame(r.frame, rect) else { return };
-        let label = format!("Resize frame {}", frame.title);
+        let label = format!("Resize {}", labels::frame(&frame.title));
         let op = EditOp::UpdateFrame { scope: self.editor.scope().clone(), id, frame };
         self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx);
     }
@@ -172,12 +172,14 @@ impl CanvasView {
             let wire = &graph.wires[p as usize];
             in_ref(&graph, wire.to.0, wire.to.1)
         });
+        let picked_name = picked_to.as_ref().map(|to| labels::input(&graph, to)).unwrap_or_default();
         let ends = |s: Socket| -> (OutPortRef, InPortRef) {
             let (o, i) = if w.fixed.side == Side::Output { (w.fixed, s) } else { (s, w.fixed) };
             (out_ref(&graph, o.node, o.index), in_ref(&graph, i.node, i.index))
         };
         if let Some(s) = w.snap {
             let (from, to) = ends(s);
+            let (from_name, to_name) = (labels::output(&graph, &from), labels::input(&graph, &to));
             drop(graph);
             let (ops, label) = match picked_to {
                 Some(old) if old == to => {
@@ -185,10 +187,10 @@ impl CanvasView {
                     return;
                 }
                 Some(old) => (
-                    vec![EditOp::Disconnect { scope: scope.clone(), to: old.clone() }, EditOp::Connect { scope, from: from.clone(), to: to.clone() }],
-                    format!("Move link {from} from {old} to {to}"),
+                    vec![EditOp::Disconnect { scope: scope.clone(), to: old }, EditOp::Connect { scope, from, to }],
+                    format!("Move link {from_name} from {picked_name} to {to_name}"),
                 ),
-                None => (vec![EditOp::Connect { scope, from: from.clone(), to: to.clone() }], format!("Connect {from} → {to}")),
+                None => (vec![EditOp::Connect { scope, from, to }], format!("Connect {from_name} → {to_name}")),
             };
             self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
             return;
@@ -209,7 +211,7 @@ impl CanvasView {
             }
             _ => match picked_to {
                 Some(to) => {
-                    let label = format!("Disconnect {to}");
+                    let label = format!("Disconnect {picked_name}");
                     self.transact(Transaction { ops: vec![EditOp::Disconnect { scope, to }], label: Some(label), coalesce: None }, cx);
                 }
                 None => {

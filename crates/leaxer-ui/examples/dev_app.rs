@@ -20,6 +20,8 @@
 //! - `--zoom Z`, `--center NODE_ID|X,Y`: initial view (default: the document's saved view, else fit
 //!   the whole graph).
 //! - `--widgets rem|kit`: node-row controls: Leaxer's rem-only set (default) or gpui-kit's own.
+//! - `--wire-style spline|angled|straight`: start with this wire style (default: the one kept in
+//!   the canvas settings, `<data dir>/ui/canvas.json`; View › Wire style changes and keeps it).
 //! - `--overlay`: show the frame-time overlay (also Ctrl+Alt+F on the canvas).
 //! - `--auto-pan`: pan continuously, to read the overlay while the view moves.
 //! - `--frame-log`: print the overlay readings once a second.
@@ -117,6 +119,8 @@ fn canvas_options() -> leaxer_ui::canvas::CanvasOptions {
         auto_pan: has_flag("--auto-pan"),
         frame_log: has_flag("--frame-log"),
         probe: has_flag("--probe"),
+        settings: None,
+        wire_style: parsed_arg("--wire-style", "spline, angled or straight", leaxer_ui::canvas::WireStyle::parse),
     }
 }
 

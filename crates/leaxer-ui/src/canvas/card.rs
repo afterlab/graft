@@ -8,6 +8,8 @@ use leaxer_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use super::controls::{self, RowActions, RowCtx, WidgetCache, WidgetSet};
 use super::geometry;
 use super::model::CanvasGraph;
+use super::paint::fills;
+use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_of, rem_radius, rem_size, rem_space};
 
 pub struct CardCtx<'a> {
@@ -22,16 +24,35 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
     let border = if ctx.hovered == Some(ix) { ColorRole::BorderHover } else { ColorRole::Border };
     let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
     let row = || div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().px(rem_space(Space::M));
+    let (title_fill, body_fill) = fills(node.label);
     let title = div()
         .h(rem_size(Size::NodeTitleBand))
         .flex_none()
         .flex()
         .items_center()
+        .justify_between()
+        .gap(rem_space(Space::Xs))
         .px(rem_space(Space::S))
-        .bg(theme::color(tk::canvas::NODE_TITLE_ROLE))
+        .bg(title_fill)
         .type_role_rem(TypeRole::Ui)
         .text_color(theme::color(ColorRole::Foreground))
-        .child(div().min_w_0().truncate().child(node.title.clone()));
+        .child(div().min_w_0().truncate().child(node.title.clone()))
+        .children(node.locked.then(|| icon_rem(Icon::Lock, Size::IconSmall, ColorRole::Muted)));
+    let shell = div()
+        .id(ElementId::NamedInteger("node".into(), u64::from(ix)))
+        .size_full()
+        .flex()
+        .flex_col()
+        .rounded(rem_radius(Radius::Medium))
+        .bg(body_fill)
+        .border_1()
+        .border_color(theme::color(border))
+        .overflow_hidden()
+        .text_color(theme::color(ColorRole::Foreground))
+        .child(title);
+    if node.collapsed {
+        return shell.into_any_element();
+    }
     let outputs = node.outputs.iter().map(|p| {
         row().justify_end().type_role_rem(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(p.name.clone())
     });
@@ -52,18 +73,7 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
         });
         inputs.push(row().gap(rem_space(Space::S)).child(label).children(control));
     }
-    div()
-        .id(ElementId::NamedInteger("node".into(), u64::from(ix)))
-        .size_full()
-        .flex()
-        .flex_col()
-        .rounded(rem_radius(Radius::Medium))
-        .bg(theme::color(tk::canvas::NODE_BODY_ROLE))
-        .border_1()
-        .border_color(theme::color(border))
-        .overflow_hidden()
-        .text_color(theme::color(ColorRole::Foreground))
-        .child(title)
+    shell
         .children(outputs)
         .children(inputs)
         .into_any_element()
