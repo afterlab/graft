@@ -96,9 +96,56 @@ pub struct RecipeMeta {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Requires {
-    /// Plugin name → semver requirement.
+    /// Plugin name → what the document needs of it: a semver requirement (documents written by hand or
+    /// by older builds) or the plugin as it was installed when the document was saved.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub plugins: BTreeMap<String, String>,
+    pub plugins: BTreeMap<String, PluginRequirement>,
+}
+
+/// One entry of `requires.plugins` (graph-format.md §2 "Plugin requirements").
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(untagged)]
+pub enum PluginRequirement {
+    /// A semver requirement such as `^0.1`; any installed version satisfies the check on open.
+    Range(String),
+    /// Where the plugin came from and exactly which version, recorded on save.
+    Pinned(PluginPin),
+}
+
+/// A plugin as it was installed when the document was saved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginPin {
+    /// `builtin` (shipped with Graft), `local` (a plugin folder or link with no git source), or the git
+    /// path: `github.com/owner/repo`, any `host/path`, an optional `//subdir`, or a `file://` URL.
+    pub source: String,
+    /// The plugin's version (`builtin`, `local`) or the git tag it was installed at (else the
+    /// requested branch or `latest`).
+    pub version: String,
+    /// The exact git commit (git sources).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// The fetch URL when it is not the one the git path implies (`https://<host>/<path>`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Content hash of the repository tree at `commit` (`sha256:<hex>`); vendored sources must match it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+}
+
+impl PluginRequirement {
+    /// The pin, when the entry is one.
+    pub fn pin(&self) -> Option<&PluginPin> {
+        match self {
+            Self::Pinned(p) => Some(p),
+            Self::Range(_) => None,
+        }
+    }
+}
+
+impl From<&str> for PluginRequirement {
+    fn from(range: &str) -> Self {
+        Self::Range(range.to_owned())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

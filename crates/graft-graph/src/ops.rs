@@ -240,7 +240,7 @@ pub enum EditOp {
     },
     /// Plugin requirements of the document (`requires.plugins`).
     SetRequires {
-        plugins: BTreeMap<String, String>,
+        plugins: BTreeMap<String, crate::PluginRequirement>,
     },
     /// Adds, replaces (`Some`) or removes (`None`) one embedded or referenced wildcard bank.
     SetBank {

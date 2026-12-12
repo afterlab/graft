@@ -519,6 +519,58 @@
         }
       ]
     },
+    "PluginPin": {
+      "description": "A plugin as it was installed when the document was saved.",
+      "type": "object",
+      "properties": {
+        "commit": {
+          "description": "The exact git commit (git sources).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hash": {
+          "description": "Content hash of the repository tree at `commit` (`sha256:<hex>`); vendored sources must match it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "`builtin` (shipped with Graft), `local` (a plugin folder or link with no git source), or the git\npath: `github.com/owner/repo`, any `host/path`, an optional `//subdir`, or a `file://` URL.",
+          "type": "string"
+        },
+        "url": {
+          "description": "The fetch URL when it is not the one the git path implies (`https://<host>/<path>`).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "The plugin's version (`builtin`, `local`) or the git tag it was installed at (else the\nrequested branch or `latest`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "version"
+      ]
+    },
+    "PluginRequirement": {
+      "description": "One entry of `requires.plugins` (graph-format.md §2 \"Plugin requirements\").",
+      "anyOf": [
+        {
+          "description": "A semver requirement such as `^0.1`; any installed version satisfies the check on open.",
+          "type": "string"
+        },
+        {
+          "description": "Where the plugin came from and exactly which version, recorded on save.",
+          "$ref": "#/$defs/PluginPin"
+        }
+      ]
+    },
     "RecipeMeta": {
       "type": "object",
       "properties": {
@@ -543,10 +595,10 @@
       "type": "object",
       "properties": {
         "plugins": {
-          "description": "Plugin name → semver requirement.",
+          "description": "Plugin name → what the document needs of it: a semver requirement (documents written by hand or\nby older builds) or the plugin as it was installed when the document was saved.",
           "type": "object",
           "additionalProperties": {
-            "type": "string"
+            "$ref": "#/$defs/PluginRequirement"
           }
         }
       }
