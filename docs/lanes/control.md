@@ -311,7 +311,8 @@ in the dev environment.
 - gpu and model_offload have the same peak (both hold the whole modules during the call; they differ after it).
 - During the hires VAE decode (1344x1728) the CUDA caching allocator printed one "allocation failed with OOM" warning (the
   process held the UNet, two ControlNets, the encoders and the VAE resident in gpu mode plus its cache); the allocation was
-  retried after the cache was released, no error, the image is complete. Under `auto` or offload modes this does not arise.
+  retried after the cache was released, no error, the image is complete. (The claim first written here, that this does not
+  arise under `auto`, was wrong: the CT3 gap pass below measured it. `auto` behaves as `gpu` here; the offload modes avoid it.)
 
 **Inbox**: `control.md` had no open request. Re-requested (still missing at lane/nodes e9d83b0): nodes, the contract 8 hook
 with the stand-in as a reference; nodes-image, the tile / crop region wiring (blocked on nodes).
@@ -323,3 +324,56 @@ off) and CT7's `leaxer run` examples; FLUX ControlNets (CT4).
 exercised; ApplyControlNet's `mask` and the `fit` / `stretch` resize modes not rendered in CT3 (masks were rendered in CT1's
 gate); fp8 rendered once, no differential; peak VRAM on the real card only (no emulated caps); host RAM of the gate process
 not measured; pinned host memory after the sequential run is not released by the gate.
+
+## CT3 gap pass (2026-12-12)
+
+Review gaps of CT3 and what this pass did about each:
+
+1. **ControlNet on the real sampler hook: still BLOCKED.** lane/nodes is unchanged at e9d83b0 (no
+   `sampling/extensions.py`, no `sample(region=)`, no kwargs merge, no `percent_to_sigma`, no `region` input), and its
+   worktree has no work in progress. The hook belongs to lane nodes; this lane must not write it. Every render of this pass
+   again ran through the gate stand-in (`seam_shim`, the console's first line says so). CT3 cannot be accepted or landed until
+   the gate runs unchanged on the real hook (the stand-in switches itself off then). Status line appended to the nodes inbox.
+2. **No `python -m leaxer_worker.run_node` render: still BLOCKED** by 1 (ApplyControlNet refuses in a real worker on purpose).
+3. **nodes-image region wiring (TiledUpscale tile rects, FaceDetailer `CropToMask.crop -> Sampler.region`): still BLOCKED** on
+   lane nodes' `sample(region=)`; the request stays open in the nodes-image inbox. The tiled and face evidence of CT3 still
+   shows the emulated wiring, not the shipped `tiled/run.py` / `face_detailer.leaxer.json`.
+4. **Closed (in-package, through the node, gate stand-in hook):** new gate sections `mask`, `resize`, `advanced` in
+   `tools/gate_ct3.py` render ApplyControlNet's `mask` input and the three `resize` modes through the node, and drive
+   SamplerAdvanced with a control.
+5. **Tested, and the earlier claim was wrong:** new gate section `oom` runs, per memory mode with every model on the CPU at
+   the start, a stacked (canny 0.6 + union depth 0.6) first pass, LatentUpscale 1.5x, the hires pass at denoise 0.5 and the
+   1344x1728 VAEDecode, and reads the CUDA allocator's `num_alloc_retries` / `num_ooms` around the decode. Result:
+   gpu 1 retry, **auto 1 retry** (auto picks the gpu level because UNet and both ControlNets fit, so they stay resident:
+   9.91 GiB allocated, 15.76 GiB reserved before the decode, decode peak 15.18 GiB), model_offload 0 retries (0.11 GiB
+   allocated before the decode, peak 5.53 GiB), sequential_offload 0 retries (peak 5.40 GiB). OOM errors 0 in every mode; the
+   warning is the allocator flushing its cache and retrying, the images are complete and look the same in all four modes.
+   Information sent to the workers inbox (memory manager's `auto` reserve vs a large decode).
+
+Run (same arguments as CT3, without the face inputs): `... -m leaxer_control.tools.gate_ct3 ... --only one,mask,resize,advanced,oom,leak`.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/CT3/gap-pass/`; every image opened and looked at; same checkpoint, seed and sampler as CT3;
+sampler hook = the gate stand-in):
+
+- `gate-console.log`: the whole run incl. stderr (the two allocator warnings appear in the gpu and auto decodes only);
+  `gate_ct3.log`: the gate's own lines; `gpu-before.txt`: VRAM used by others before the run (3.1 GiB).
+- `render-plain.png`, `render-canny.png`, `input-photo.png`, `map-*.png`: base again (baseline latent 891d38808e0fab31, canny
+  8665f47c84d385cc, as in CT3).
+- `render-mask-left.png`, `render-mask-right.png`, `mask-compare.png`: canny 0.8 with a frame-space mask on the left / right
+  half. Left mask: the two walking figures of the map appear on the left, the right half is free (tree, awning); right mask:
+  the right walker and the right side follow the map, the left side is free. Mean abs diff to the unmasked canny render:
+  masked half 37.2 / 28.5 of 255, unmasked half 61.1 / 67.7.
+- `map-canny-wide.png` (a 810x540 band of the canny map), `hint-resize-{crop,fit,stretch}.png`, `render-resize-*.png`,
+  `resize-compare.png`: the hint as the node path prepared it for the 896x1152 latent: crop covers and trims the sides (1146 of
+  1152 rows with edges), fit letterboxes with black bars (597 rows with edges; the render keeps the figures in the middle band
+  and invents sky and pavement above and below), stretch fills the frame and elongates the figures.
+- `render-advanced-canny.png`: SamplerAdvanced 0-end with the control gives the same latent as Sampler (8665f47c84d385cc,
+  IDENTICAL). `render-advanced-control-first-half.png` / `-second-half.png`: steps 0-12 / 12-24 split with the control on one
+  half (log: 12 ControlNet forwards over 12 UNet calls on the controlled half, none on the other): control on the first half
+  keeps the controlled composition, on the second half only the plain composition remains.
+- `oom-hires-{gpu,auto,model_offload,sequential_offload}.png`: the hires decodes of section 5 (same latent 89bd4de3d747df61 in
+  every mode).
+- `contact-sheet.png`: inputs and every render of this pass, labelled. Leak check: plain after everything = baseline (IDENTICAL).
+
+**Honest gaps**: 1-3 above (blocked on lanes nodes / nodes-image); mask tested with hard half masks only (no feathered mask,
+no mask batch); the oom figures are for this card with 3.1 GiB held by other processes; host RAM not measured.

@@ -3,7 +3,7 @@
     python -m leaxer_control.tools.gate_ct3 --ckpt <sdxl.safetensors> --canny-cn <controlnet-sdxl-canny.safetensors> \
         --union-cn <controlnet-sdxl-union.safetensors> --tile-cn <controlnet-sdxl-tile.safetensors> \
         --depth-model <depth-anything-v2/model.safetensors> --photo <photo.jpg> --faces <multi-face.png> \
-        --detector <face-detector.pt> --sam <sam.pth> --out <dir> [--only base,one,stack,union,hires,fp8,tiled,face,modes,leak]
+        --detector <face-detector.pt> --sam <sam.pth> --out <dir> [--only base,one,stack,union,hires,fp8,tiled,face,modes,mask,resize,advanced,oom,leak]
 
 Every step is a real node on the in-process worker host: LoadCheckpoint, TextEncodeSDXL, LoadImage, Canny, DepthMap,
 ApplyControlNet, EmptyLatent, Sampler, LatentUpscale, VAEDecode, TiledUpscale and the FaceDetailer file node by node.
@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import leaxer as lx
 import torch
 
 from leaxer_control.tools.gate_ct3_support import DETECT_ROOT, GIB, HintTap, Hosts, detailer_run, img, labelled_sheet, short
@@ -27,7 +28,7 @@ W, H = 896, 1152
 PROMPT = "outdoors, city, street, bus, 2boys, walking, coat, sunglasses, building, balcony, tree, day, sunlight, scenery, masterpiece, best quality"
 NEGATIVE = "lowres, worst quality, low quality, blurry, text, watermark, signature, bad anatomy"
 FACE_PROMPT = "3girls, multiple girls, school uniform, serafuku, smile, looking at viewer, classroom, detailed face, masterpiece, best quality"
-SECTIONS = ["base", "one", "stack", "union", "hires", "fp8", "tiled", "face", "modes", "leak"]
+SECTIONS = ["base", "one", "stack", "union", "hires", "fp8", "tiled", "face", "modes", "mask", "resize", "advanced", "oom", "leak"]
 
 
 class Gate:
@@ -60,10 +61,10 @@ class Gate:
                         control_net=self.cn(which), image=img(image), **kw).outputs
         return out["positive"], out["negative"]
 
-    def sample(self, pos, neg, latent, label: str, *, denoise: float = 1.0, steps: int | None = None):
-        r = self.node(self.c, "Sampler", model=(self.ck["model"], "Model<sdxl>"), positive=(pos, "Conditioning<sdxl>"),
+    def sample(self, pos, neg, latent, label: str, *, denoise: float = 1.0, steps: int | None = None, node: str = "Sampler", **extra):
+        r = self.node(self.c, node, model=(self.ck["model"], "Model<sdxl>"), positive=(pos, "Conditioning<sdxl>"),
                       negative=(neg, "Conditioning<sdxl>"), latent=(latent, "Latent<sdxl>"), seed=SEED, steps=steps or self.a.steps,
-                      cfg=5.0, sampler="dpmpp_2m", scheduler="karras", denoise=denoise)
+                      cfg=5.0, sampler="dpmpp_2m", scheduler="karras", denoise=denoise, **extra)
         lat = r.outputs["latent"]
         self.say(f"  -> {label}: latent {short(lat.samples)}, {r.ms} ms, peak VRAM {r.peak:.2f} GiB")
         return lat, r
@@ -217,6 +218,98 @@ class Gate:
             self.say(f"  {mode}: peak VRAM {r.peak:.2f} GiB, {r.ms} ms; manager: " + " | ".join(placed[-6:]))
             self.decode(lat, f"render-mode-{mode}", f"stacked, {mode}")
         self.say(f"  latents per mode: {hashes}")
+        self.h.set_mode("gpu")
+
+    def need_one(self) -> None:
+        if not hasattr(self, "cpos"):
+            self.one()
+
+    def need_stack(self) -> None:
+        if not hasattr(self, "stack_cond"):
+            p, n = self.control(self.pos, self.neg, "canny", self.canny, strength=0.6)
+            self.stack_cond = self.control(p, n, "union", self.depth, strength=0.6, control_type="depth")
+
+    def mask(self) -> None:
+        self.say("== ApplyControlNet mask input: canny 0.8 only under the left half / only under the right half of the frame")
+        self.need_one()
+        _, fh, fw, _ = self.canny.shape
+        cells = []
+        for side in ("left", "right"):
+            m = torch.zeros(1, fh, fw)
+            if side == "left":
+                m[:, :, : fw // 2] = 1.0
+            else:
+                m[:, :, fw // 2 :] = 1.0
+            p, n = self.control(self.pos, self.neg, "canny", self.canny, strength=0.8, mask=(lx.MaskValue(m), "Mask"))
+            lat, _ = self.sample(p, n, self.latent, f"canny 0.8 masked to the {side} half")
+            image = self.decode(lat, f"render-mask-{side}", f"canny 0.8, mask {side} half")
+            for ref in ("render-canny", "render-plain"):
+                d = (image - self.results[ref]).abs()
+                half = image.shape[2] // 2
+                self.say(f"  {side}-masked vs {ref}: mean abs diff left half {float(d[:, :, :half].mean()) * 255:.2f}/255, "
+                         f"right half {float(d[:, :, half:].mean()) * 255:.2f}/255")
+            cells += [(to_pil(m[0][..., None].expand(-1, -1, 3)), f"mask ({side} half)"), (to_pil(image[0]), f"canny 0.8 under the {side} mask")]
+        cells = [(to_pil(self.results["render-plain"][0]), "plain"), (to_pil(self.results["render-canny"][0]), "canny 0.8, no mask"), *cells]
+        labelled_sheet(cells, columns=3).save(self.out / "mask-compare.png")
+
+    def resize(self) -> None:
+        self.say("== resize modes on a landscape map (3:2 crop of the canny map) for the portrait latent 896x1152")
+        _, fh, fw, _ = self.canny.shape
+        band = round(fw * 2 / 3)
+        wide = self.canny[:, (fh - band) // 2 : (fh - band) // 2 + band].contiguous()
+        self.say(f"  hint {wide.shape[2]}x{wide.shape[1]} into a {W}x{H} latent frame")
+        self.h.save(wide, "map-canny-wide.png")
+        cells = [(to_pil(wide[0]), f"wide map {wide.shape[2]}x{wide.shape[1]}")]
+        for mode in ("crop", "fit", "stretch"):
+            p, n = self.control(self.pos, self.neg, "canny", wide, strength=0.8, resize=mode)
+            self.tap.seen.clear()
+            self.tap.active = True
+            lat, _ = self.sample(p, n, self.latent, f"canny 0.8, resize {mode}")
+            self.tap.active = False
+            reg, hint = self.tap.seen[0]
+            self.say(f"  {mode}: hint prepared {hint.shape[3]}x{hint.shape[2]}; non-zero rows {int((hint[0].amax(dim=(0, 2)) > 0).sum())} of {hint.shape[2]}")
+            self.h.save(hint[0].permute(1, 2, 0)[None], f"hint-resize-{mode}.png")
+            image = self.decode(lat, f"render-resize-{mode}", f"canny 0.8, resize {mode}")
+            cells += [(to_pil(hint[0].permute(1, 2, 0)), f"hint as prepared ({mode})"), (to_pil(image[0]), f"render ({mode})")]
+        labelled_sheet(cells, columns=4).save(self.out / "resize-compare.png")
+
+    def advanced(self) -> None:
+        self.say("== SamplerAdvanced with a control: the whole schedule, then split 0-12 / 12-24 with the control on one half")
+        self.need_one()
+        full = dict(add_noise=True, start_step=0, end_step=10000, return_leftover_noise=False)
+        lat, _ = self.sample(self.cpos, self.cneg, self.latent, "SamplerAdvanced canny 0.8, steps 0-end", node="SamplerAdvanced", **full)
+        same = short(lat.samples) == short(self.one_latent.samples)
+        self.say(f"  SamplerAdvanced 0-end {short(lat.samples)} vs Sampler canny 0.8 {short(self.one_latent.samples)}: {'IDENTICAL' if same else 'DIFFERENT'}")
+        self.decode(lat, "render-advanced-canny", "SamplerAdvanced canny 0.8")
+        half = self.a.steps // 2
+        for label, first, second in (("control first half", (self.cpos, self.cneg), (self.pos, self.neg)),
+                                     ("control second half", (self.pos, self.neg), (self.cpos, self.cneg))):
+            a, _ = self.sample(*first, self.latent, f"{label}: steps 0-{half}", node="SamplerAdvanced", add_noise=True, start_step=0,
+                               end_step=half, return_leftover_noise=True)
+            b, _ = self.sample(*second, a, f"{label}: steps {half}-end", node="SamplerAdvanced", add_noise=False, start_step=half,
+                               end_step=10000, return_leftover_noise=False)
+            self.decode(b, "render-advanced-" + label.replace(" ", "-"), f"SamplerAdvanced, {label}")
+
+    def oom(self) -> None:
+        self.say("== hires VAE decode (1344x1728) after a stacked-control hires pass, per memory mode: allocator retries")
+        self.need_stack()
+        p, n = self.stack_cond
+        for mode in ("gpu", "auto", "model_offload", "sequential_offload"):
+            self.h.set_mode(mode)
+            first, _ = self.sample(p, n, self.latent, f"{mode}: stacked first pass")
+            up = self.node(self.c, "LatentUpscale", quiet=True, latent=(first, "Latent<sdxl>"), method="bicubic", mode="by_factor", factor=1.5).outputs["latent"]
+            lat, r = self.sample(p, n, up, f"{mode}: stacked hires pass", denoise=0.5)
+            self.say(f"  {mode}: manager after the hires pass: " + " | ".join(x for x in r.logs if "leaxer.models" in x)[-600:])
+            free, total = torch.cuda.mem_get_info()
+            s0 = torch.cuda.memory_stats()
+            d = self.node(self.c, "VAEDecode", vae=(self.ck["vae"], "Vae<sdxl>"), latent=(lat, "Latent<sdxl>"))
+            s1 = torch.cuda.memory_stats()
+            image = d.outputs["image"].tensor
+            self.sheet.append((self.h.save(image, f"oom-hires-{mode}.png"), f"hires decode, {mode}"))
+            self.say(f"  {mode}: before the decode {free / GIB:.2f} GiB free of {total / GIB:.2f} (device), {torch.cuda.memory_allocated() / GIB:.2f} GiB "
+                     f"allocated, {torch.cuda.memory_reserved() / GIB:.2f} GiB reserved by this process; decode {d.ms} ms, peak {d.peak:.2f} GiB, "
+                     f"image {tuple(image.shape)}; allocator retries during the decode {s1.get('num_alloc_retries', 0) - s0.get('num_alloc_retries', 0)}, "
+                     f"OOM errors {s1.get('num_ooms', 0) - s0.get('num_ooms', 0)}")
         self.h.set_mode("gpu")
 
     def leak(self) -> None:
