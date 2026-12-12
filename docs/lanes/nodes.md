@@ -585,3 +585,45 @@ remain for N4 / N6.
 
 **Open items**: none for N3.
 
+
+
+## N3 gap pass 3 (2026-12-12): uni_pc with a non-zero final sigma
+
+**Gap**: since 2f0ed84, `sample_uni_pc` divided its result by alpha on every run, so on flow models a run whose
+last sigma is not 0 (SamplerAdvanced with `return_leftover_noise`, an end_step split meant for chaining) returned
+the latent scaled by 1/(1 - sigma_end), and the next sampler started from a wrong latent.
+
+**Built**:
+- `sampling/samplers.py`: the division by alpha applies only when the original last sigma was 0 (replaced by
+  `UNI_PC_FINAL_SIGMA`); otherwise the predictor result at the final sigma is returned unscaled, as before 2f0ed84.
+- `tools/sampler_oracle.py` (CPU, no model files): an oracle denoiser (returns the true x0) through euler, ddim,
+  dpmpp_2m and uni_pc on ve and flow, for a non-zero final sigma, a final sigma of 0 and a SamplerAdvanced chain
+  built with the node's own `sliced_sigmas` (0->4 with leftover noise, then 4->8); every result must lie on the
+  noising path alpha * x0 + sigma * eps (uni_pc to 0: the 1e-3 solve divided by its alpha).
+- `sampling_gate --only schnell-chain` (`schnell_chain_section`): FLUX schnell euler and uni_pc, SamplerAdvanced
+  0->2 with leftover noise + 2->4 with no noise added, against one 4-step run.
+- node-catalog 4.4: states that a non-zero final sigma is returned unscaled. Manifest regenerated (code hash only).
+
+**Evidence** (`N3/gap-pass3/`):
+- `sampler_oracle_before_fix.log`: the check on the code at 120ee72 (before the fix): flow, sigmas linspace(1, 0.5, 9):
+  uni_pc rel err 1.00, norm ratio 1.9999; flow chain first half (sigma 0.556): uni_pc norm ratio 2.25 = 1/(1 - 0.556),
+  second half then off by 1.6e-3. (That run used one tolerance of 1e-5 for both spaces, so it also flags
+  dpmpp_2m on flow at 7e-5; see the note below.)
+- `sampler_oracle.log`: after the fix every case is on the noising path: uni_pc on flow to sigma 0.5 rel err 7e-5
+  (the same as dpmpp_2m), flow chain first half 7.8e-5, chained result 1e-7; every ve case <= 5e-11.
+- `schnell_chain.log`, `chained-flux-schnell.png`: after the fix, the uni_pc first half has latent std 0.864
+  (euler 0.842) and the chained result is a clean fox close to the one-run image (RMS 0.092; it does not match exactly
+  because the multistep history restarts at the split). euler chained = one run exactly (same hash).
+- `before-fix/schnell_chain.log`, `before-fix/chained-flux-schnell.png`: the same run on the code before the fix:
+  uni_pc first half std 2.160 (= 0.864 / (1 - 0.6)); the chained image stays covered in heavy colour noise
+  (RMS 1.18 against the one run).
+
+**Note (not changed)**: on flow, a first sigma of 1 evaluates lambda with alpha clamped to `FLOW_ALPHA_FLOOR` (1e-4,
+documented in 4.4), which moves the first multistep step by up to that fraction. With an oracle this shows as about 7e-5
+relative at a non-zero final sigma for dpmpp_2m and uni_pc, and goes away when the run ends at 0. The oracle check
+allows 2 * FLOW_ALPHA_FLOOR on flow; the scale bug showed as an error of order 1.
+
+**Inbox**: K6 (regenerate the leaxer.core manifest after the SDK port-value fix): DONE. 8de2b57 already rebuilt it;
+build-manifest now gives the committed manifest_hash 763a58e175eb, and this pass commits the new code hash.
+
+**Deviations**: none. **Open items**: none for N3.
