@@ -2,11 +2,15 @@
 //! video player. Decoding runs in child processes and threads, never on the UI thread; frames are
 //! decoded at display size and shown as `RenderImage`s that are released with `drop_image`.
 
+pub mod audio;
+pub mod clock;
 pub mod ffmpeg;
 pub mod pool;
 pub mod probe;
 pub mod video;
+pub(crate) mod widgets;
 
+pub use clock::PlaybackClock;
 pub use ffmpeg::{FfmpegPaths, MediaConfig, ffmpeg};
 pub use probe::{StreamInfo, VideoInfo, probe};
 

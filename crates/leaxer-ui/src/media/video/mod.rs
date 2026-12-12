@@ -3,7 +3,6 @@
 //! and players pause when hidden.
 
 pub mod budget;
-pub mod clock;
 pub mod decoder;
 mod frames;
 mod model;
@@ -11,7 +10,7 @@ mod player;
 mod poster;
 mod view;
 
-pub use clock::PlaybackClock;
+pub use crate::media::clock::PlaybackClock;
 pub use frames::live_images;
 pub use model::{PlayerLayout, PlayerState, PresentStats, VideoSource};
 pub use player::VideoPlayer;

@@ -2,13 +2,12 @@
 //! and the transport (scrub bar, play / pause, frame step, time, loop). Sizes are rems of token
 //! values, so the player scales with the canvas zoom inside node cards and is plain px elsewhere.
 
-use std::{cell::Cell, rc::Rc};
-
 use gpui_kit::*;
 use leaxer_tokens as tk;
 
 use super::{model::PlayerState, player::VideoPlayer};
 use crate::icons::{Icon, icon_rem};
+use crate::media::widgets::{button, label, timecode};
 use crate::theme::{self, StyledExt};
 
 /// Design height of the transport: the scrub row and the button row with their padding.
@@ -16,57 +15,6 @@ pub fn transport_height() -> f32 {
     tk::size(tk::Size::SliderHandle)
         + tk::size(tk::Size::NodeControl)
         + tk::space(tk::Space::Xs) * 3.0
-}
-
-/// `m:ss.t`, or `h:mm:ss` past an hour.
-fn timecode(t: f64) -> String {
-    let t = t.max(0.0);
-    let (h, m, s) = ((t / 3600.0) as u64, ((t / 60.0) as u64) % 60, t % 60.0);
-    if h > 0 {
-        format!("{h}:{m:02}:{:02}", s as u64)
-    } else {
-        format!("{m}:{s:04.1}")
-    }
-}
-
-/// Shared between the scrub bar's paint (writes its bounds) and its pointer listeners (read them).
-#[derive(Clone, Default)]
-pub(super) struct ScrubBounds(Rc<Cell<Option<Bounds<Pixels>>>>);
-
-impl ScrubBounds {
-    fn fraction(&self, x: Pixels) -> Option<f32> {
-        let b = self.0.get()?;
-        let w = f32::from(b.size.width).max(f32::EPSILON);
-        Some((f32::from(x - b.origin.x) / w).clamp(0.0, 1.0))
-    }
-}
-
-fn button(id: impl Into<ElementId>, active: bool) -> Stateful<Div> {
-    let side = theme::rem_size(tk::Size::NodeControl);
-    div()
-        .id(id)
-        .flex_none()
-        .h(side)
-        .min_w(side)
-        .px(theme::rem_space(tk::Space::Xxs))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(theme::rem_radius(tk::Radius::Small))
-        .bg(theme::color(if active {
-            tk::ColorRole::Accent
-        } else {
-            tk::ColorRole::Field
-        }))
-        .hover(|s| s.bg(theme::color(tk::ColorRole::BorderHover)))
-        .cursor_pointer()
-}
-
-fn label(text: impl Into<SharedString>, role: tk::ColorRole) -> Div {
-    div()
-        .type_role_rem(tk::TypeRole::Value)
-        .text_color(theme::color(role))
-        .child(text.into())
 }
 
 impl VideoPlayer {
@@ -189,7 +137,7 @@ impl VideoPlayer {
                     )
                     .child(
                         canvas(
-                            move |b, _, _| bounds.0.set(Some(b)),
+                            move |b, _, _| bounds.set(b),
                             move |_, (), window, _| {
                                 if !dragging {
                                     return;
@@ -254,7 +202,11 @@ impl VideoPlayer {
             )
             .child(
                 label(
-                    format!("{} / {}", timecode(self.display_position()), timecode(total)),
+                    format!(
+                        "{} / {}",
+                        timecode(self.display_position()),
+                        timecode(total)
+                    ),
                     tk::ColorRole::Muted,
                 )
                 .flex_none(),

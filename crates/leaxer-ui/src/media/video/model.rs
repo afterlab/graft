@@ -66,4 +66,7 @@ pub struct PresentStats {
     pub last_present: Option<Instant>,
     /// Intervals between presents since the last [`super::VideoPlayer::take_intervals`] (seconds).
     pub intervals: Vec<f64>,
+    /// While the audio output is the clock: audio position minus frame time at each present
+    /// (seconds; positive = the picture is late), since the last [`super::VideoPlayer::take_drift`].
+    pub drift: Vec<f64>,
 }

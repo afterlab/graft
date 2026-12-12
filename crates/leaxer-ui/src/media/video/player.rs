@@ -14,12 +14,12 @@ use gpui_kit::*;
 
 use super::{
     budget::{self, Permit},
-    clock::PlaybackClock,
     decoder::{DecodeRequest, DecodedFrame, Decoder, DecoderMsg, decode_one, frame_buffer},
     frames::{self, Shown},
     model::{PlayerLayout, PlayerState, PresentStats, VideoSource},
 };
-use crate::media::{MediaError, VideoInfo, probe};
+use crate::media::audio::{self, DeliveryStats, Pcm};
+use crate::media::{MediaError, PlaybackClock, VideoInfo, probe};
 
 static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
 
@@ -27,6 +27,7 @@ pub(super) enum Event {
     Probed(u64, Result<VideoInfo, MediaError>),
     Poster(u64, Result<DecodedFrame, MediaError>),
     Still(u64, Result<DecodedFrame, MediaError>),
+    Audio(u64, Result<Arc<Pcm>, MediaError>),
     PermitFreed,
 }
 
@@ -48,6 +49,7 @@ pub struct VideoPlayer {
     waiting_first: bool,
     eof: bool,
     pending: Option<DecodedFrame>,
+    audio_note: Option<String>,
     pub(super) shown: Option<Shown>,
     pub(super) poster: Option<Shown>,
     retired: Vec<Arc<RenderImage>>,
@@ -55,7 +57,7 @@ pub struct VideoPlayer {
     still_next: Option<u64>,
     pub(super) scrub_resume: Option<bool>,
     pub(super) layout: PlayerLayout,
-    pub(super) scrub_bounds: super::view::ScrubBounds,
+    pub(super) scrub_bounds: crate::media::widgets::ScrubBounds,
     device_width: u32,
     events: async_channel::Sender<Event>,
     _listen: Task<()>,
@@ -90,6 +92,7 @@ impl VideoPlayer {
             waiting_first: false,
             eof: false,
             pending: None,
+            audio_note: None,
             shown: None,
             poster: None,
             retired: Vec::new(),
@@ -113,8 +116,10 @@ impl VideoPlayer {
         self.generation += 1;
         self.info = None;
         self.error = None;
+        self.audio_note = None;
         self.state = PlayerState::Loading;
         self.clock.seek(0.0);
+        self.clock.set_audio(None);
         self.source = Some(source.clone());
         let (generation, tx) = (self.generation, self.events.clone());
         run_job(move || {
@@ -416,9 +421,13 @@ impl VideoPlayer {
         match event {
             Event::Probed(g, result) if g == self.generation => match result {
                 Ok(info) => {
+                    let has_audio = info.has_audio;
                     self.info = Some(info);
                     self.state = PlayerState::Ready;
                     self.request_poster();
+                    if has_audio {
+                        self.request_audio();
+                    }
                     if std::mem::take(&mut self.want_play) {
                         self.play(cx);
                     }
@@ -444,11 +453,28 @@ impl VideoPlayer {
                     self.request_still(next);
                 }
             }
+            Event::Audio(g, result) if g == self.generation => match result {
+                Ok(pcm) => self.clock.set_audio(Some(pcm)),
+                Err(e) => {
+                    tracing::warn!("video player: audio track: {e}");
+                    self.audio_note = Some(e.to_string());
+                }
+            },
             Event::PermitFreed if self.state == PlayerState::Queued => self.play(cx),
             Event::Poster(_, Err(e)) => tracing::warn!("video player: poster: {e}"),
             _ => {}
         }
         cx.notify();
+    }
+
+    /// Decode the clip's audio track off the UI thread; the clock follows it once it arrives.
+    fn request_audio(&mut self) {
+        let Some(source) = &self.source else { return };
+        let (path, generation, tx) = (source.path.clone(), self.generation, self.events.clone());
+        run_job(move || {
+            let pcm = audio::decode_track(&path).map(Arc::new);
+            let _ = tx.send_blocking(Event::Audio(generation, pcm));
+        });
     }
 
     /// The producer's poster PNG when it exists, else frame 0 at display size.
@@ -498,6 +524,30 @@ impl VideoPlayer {
         {
             self.retire(shown.image);
         }
+    }
+
+    /// Audio position minus frame time at each present since the last call (seconds); empty unless
+    /// the audio output is the clock.
+    pub fn take_drift(&mut self) -> Vec<f64> {
+        std::mem::take(&mut self.stats.drift)
+    }
+
+    /// Audio position minus the time of the frame on screen, while the audio output is the clock.
+    pub fn av_offset(&self) -> Option<f64> {
+        let (shown, info) = (self.shown.as_ref()?, self.info.as_ref()?);
+        self.clock
+            .audio_driven()
+            .then(|| self.clock.position() - info.frame_time(shown.index))
+    }
+
+    /// What the audio sink received so far (frames, peak), and whether the clip's audio is loaded.
+    pub fn audio_delivery(&self) -> (bool, DeliveryStats) {
+        (self.clock.has_audio(), self.clock.delivery())
+    }
+
+    /// Why the clip plays without sound, if it does: no audio track decoded, or no output device.
+    pub fn audio_problem(&self) -> Option<&str> {
+        self.audio_note.as_deref().or(self.clock.audio_error())
     }
 
     /// Intervals between presents since the last call (seconds).
@@ -559,6 +609,9 @@ impl VideoPlayer {
             }
         }
         if let Some(frame) = latest {
+            if self.clock.audio_driven() {
+                self.stats.drift.push(self.clock.position() - frame.pts);
+            }
             self.present(frame);
         }
         self.wrap_at_end();

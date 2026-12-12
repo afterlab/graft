@@ -1,12 +1,16 @@
-//! media_lab: the video player (AM1) at node-body size and at dock size, or several node-body players
-//! to show the decoder budget. Writes one JSON line per second with frame-pacing and memory readings.
+//! media_lab: the video player (AM1) and the audio player (AM2) at node-body size and at dock size, or
+//! several node-body players to show the decoder budget. Writes one JSON line per second with frame-pacing and memory readings.
 //!
 //! `cargo run -p leaxer-ui --example media_lab -- --clip FILE [--poster PNG] [--budget N] [--autoplay]`
 //!
-//! - `--clip FILE`: the video to play (required).
+//! - `--clip FILE`: the video to play (a clip with audio plays its sound; the audio is the clock).
+//! - `--audio FILE`: an audio file (wav, flac, mp3, ogg vorbis), repeatable: each gets a node card and a dock
+//!   panel with a waveform. At least one of `--clip` and `--audio` is required.
 //! - `--poster PNG`: a poster written by a producer (`meta.poster`); default: frame 0 of the clip.
 //! - `--budget N`: N node-body players instead of the node + dock pair (budget evidence).
-//! - `--autoplay`: every player starts playing once its clip is probed.
+//! - `--autoplay`: every player starts playing once its clip is probed or decoded.
+//!
+//! `LEAXER_AUDIO_OUT=null` sends sound to the null sink (always use it for evidence runs).
 //! - `--no-loop`: players stop at the end instead of looping.
 //! - `--log FILE`: append the per-second readings there (they also go to stderr).
 //! - `--quit-after N`: quit after N readings.
@@ -18,6 +22,7 @@ use std::{io::Write, path::PathBuf, time::Instant};
 
 use gpui_kit::*;
 use leaxer_tokens as tk;
+use leaxer_ui::media::audio::{AudioLayout, AudioPlayer};
 use leaxer_ui::media::video::{self, PlayerLayout, VideoPlayer, VideoSource, budget};
 use leaxer_ui::theme::{self, StyledExt};
 use leaxer_ui::{actions, assets};
@@ -63,15 +68,84 @@ fn rss_bytes() -> Option<u64> {
 
 const MIB: f64 = (1u64 << 20) as f64;
 
+enum Player {
+    Video(Entity<VideoPlayer>),
+    Audio(Entity<AudioPlayer>),
+}
+
 struct Slot {
     name: String,
-    player: Entity<VideoPlayer>,
+    player: Player,
+    /// Dock-size panel instead of a node card.
+    dock: bool,
     shown: bool,
+}
+
+impl Slot {
+    /// This player's reading: present intervals, clock, and what the audio sink received.
+    fn sample(&self, cx: &mut App) -> serde_json::Value {
+        let name = &self.name;
+        match &self.player {
+            Player::Video(player) => player.update(cx, |p, _| {
+                let mut iv = p.take_intervals();
+                iv.sort_by(f64::total_cmp);
+                let ms = |q: f64| iv.get(((iv.len() as f64 - 1.0) * q).round() as usize).map_or(0.0, |v| v * 1e3);
+                let mean = if iv.is_empty() { 0.0 } else { iv.iter().sum::<f64>() / iv.len() as f64 * 1e3 };
+                let drift = p.take_drift();
+                let (loaded, sink) = p.audio_delivery();
+                let drift_ms = |f: &dyn Fn(f64, f64) -> f64, init: f64| round2(drift.iter().fold(init, |a, d| f(a, d * 1e3)));
+                serde_json::json!({
+                    "name": name, "state": format!("{:?}", p.state()), "visible": p.visible(),
+                    "decoding": p.decoding(), "frame": p.shown_index(), "pos_s": (p.position() * 1e3).round() / 1e3,
+                    "decode": p.shown_size().map(|(w, h)| format!("{w}x{h}")),
+                    "presented": p.stats.presented, "dropped": p.stats.dropped, "loops": p.stats.loops,
+                    "presents": iv.len(), "interval_ms": { "mean": round2(mean), "p50": round2(ms(0.5)), "p95": round2(ms(0.95)), "max": round2(ms(1.0)) },
+                    "audio": { "loaded": loaded, "problem": p.audio_problem(), "sink": sink_name(&sink), "out_rate": sink.out_rate,
+                        "delivered_frames": sink.delivered_frames, "delivered_s": round2(sink.delivered_frames as f64 / f64::from(sink.out_rate.max(1))),
+                        "peak": round2(f64::from(sink.peak)), "av_offset_ms": p.av_offset().map(|o| round2(o * 1e3)),
+                        "drift_ms": { "presents": drift.len(), "min": drift_ms(&f64::min, f64::MAX), "max": drift_ms(&f64::max, f64::MIN),
+                            "max_abs": drift_ms(&|a, d| a.max(d.abs()), 0.0) } },
+                })
+            }),
+            Player::Audio(player) => player.update(cx, |p, _| {
+                let sink = p.delivery();
+                serde_json::json!({
+                    "name": name, "state": format!("{:?}", p.state()), "visible": p.visible(),
+                    "pos_s": round2(p.position()), "duration_s": round2(p.duration()),
+                    "audio": { "sink": sink_name(&sink), "out_rate": sink.out_rate, "delivered_frames": sink.delivered_frames,
+                        "delivered_s": round2(sink.delivered_frames as f64 / f64::from(sink.out_rate.max(1))), "peak": round2(f64::from(sink.peak)) },
+                })
+            }),
+        }
+    }
+
+    fn set_visible(&self, visible: bool, cx: &mut App) {
+        match &self.player {
+            Player::Video(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
+            Player::Audio(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
+        }
+    }
+
+    fn body(&self) -> AnyElement {
+        match &self.player {
+            Player::Video(p) => p.clone().into_any_element(),
+            Player::Audio(p) => p.clone().into_any_element(),
+        }
+    }
+}
+
+fn sink_name(sink: &leaxer_ui::media::audio::DeliveryStats) -> &'static str {
+    if sink.out_rate == 0 {
+        "none"
+    } else if sink.null_sink {
+        "null"
+    } else {
+        "device"
+    }
 }
 
 struct Lab {
     slots: Vec<Slot>,
-    budget_mode: bool,
     log: Option<std::fs::File>,
     started: Instant,
     readings: u32,
@@ -82,21 +156,23 @@ struct Lab {
 
 impl Lab {
     fn new(
-        source: VideoSource,
+        source: Option<VideoSource>,
+        audio: Vec<PathBuf>,
         players: usize,
         budget_mode: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let (autoplay, looping) = (flag("--autoplay"), !flag("--no-loop"));
-        let slots = (0..players)
-            .map(|n| {
-                let (name, layout) = match (budget_mode, n) {
-                    (true, n) => (format!("node {}", n + 1), PlayerLayout::node_body()),
-                    (false, 0) => ("node".to_owned(), PlayerLayout::node_body()),
-                    (false, _) => ("dock".to_owned(), PlayerLayout::dock()),
+        let mut slots: Vec<Slot> = source
+            .into_iter()
+            .flat_map(|source| (0..players).map(move |n| (source.clone(), n)))
+            .map(|(source, n)| {
+                let (name, layout, dock) = match (budget_mode, n) {
+                    (true, n) => (format!("node {}", n + 1), PlayerLayout::node_body(), false),
+                    (false, 0) => ("node".to_owned(), PlayerLayout::node_body(), false),
+                    (false, _) => ("dock".to_owned(), PlayerLayout::dock(), true),
                 };
-                let source = source.clone();
                 let player = cx.new(|cx| {
                     let mut p = VideoPlayer::new(layout, cx);
                     p.set_looping(looping, cx);
@@ -108,11 +184,37 @@ impl Lab {
                 });
                 Slot {
                     name,
-                    player,
+                    player: Player::Video(player),
+                    dock,
                     shown: true,
                 }
             })
             .collect();
+        for (n, path) in audio.iter().enumerate() {
+            let file = path
+                .file_name()
+                .map_or_else(String::new, |f| f.to_string_lossy().into_owned());
+            for (kind, layout, dock) in [
+                ("node", AudioLayout::node_body(), false),
+                ("dock", AudioLayout::dock(), true),
+            ] {
+                let player = cx.new(|cx| {
+                    let mut p = AudioPlayer::new(layout, cx);
+                    p.set_looping(looping, cx);
+                    p.set_source(path, cx);
+                    if autoplay {
+                        p.play(cx);
+                    }
+                    p
+                });
+                slots.push(Slot {
+                    name: format!("audio {} {kind} {file}", n + 1),
+                    player: Player::Audio(player),
+                    dock,
+                    shown: true,
+                });
+            }
+        }
         let log = value("--log").map(|path| {
             std::fs::OpenOptions::new()
                 .create(true)
@@ -135,7 +237,6 @@ impl Lab {
         });
         Self {
             slots,
-            budget_mode,
             log,
             started: Instant::now(),
             readings: 0,
@@ -149,25 +250,8 @@ impl Lab {
     fn sample(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (images, image_bytes) = video::live_images();
         let rss = rss_bytes().map_or(-1.0, |b| b as f64 / MIB);
-        let players: Vec<serde_json::Value> = self
-            .slots
-            .iter()
-            .map(|slot| {
-                slot.player.update(cx, |p, _| {
-                    let mut iv = p.take_intervals();
-                    iv.sort_by(f64::total_cmp);
-                    let ms = |q: f64| iv.get(((iv.len() as f64 - 1.0) * q).round() as usize).map_or(0.0, |v| v * 1e3);
-                    let mean = if iv.is_empty() { 0.0 } else { iv.iter().sum::<f64>() / iv.len() as f64 * 1e3 };
-                    serde_json::json!({
-                        "name": slot.name, "state": format!("{:?}", p.state()), "visible": p.visible(),
-                        "decoding": p.decoding(), "frame": p.shown_index(), "pos_s": (p.position() * 1e3).round() / 1e3,
-                        "decode": p.shown_size().map(|(w, h)| format!("{w}x{h}")),
-                        "presented": p.stats.presented, "dropped": p.stats.dropped, "loops": p.stats.loops,
-                        "presents": iv.len(), "interval_ms": { "mean": round2(mean), "p50": round2(ms(0.5)), "p95": round2(ms(0.95)), "max": round2(ms(1.0)) },
-                    })
-                })
-            })
-            .collect();
+        let players: Vec<serde_json::Value> =
+            self.slots.iter().map(|slot| slot.sample(cx)).collect();
         let size = window.viewport_size();
         let line = serde_json::json!({
             "t_s": round2(self.started.elapsed().as_secs_f64()), "rss_mib": round2(rss), "images": images,
@@ -198,7 +282,7 @@ impl Lab {
         };
         slot.shown = !slot.shown;
         let shown = slot.shown;
-        slot.player.update(cx, |p, cx| p.set_visible(shown, cx));
+        slot.set_visible(shown, cx);
         cx.notify();
     }
 
@@ -233,12 +317,16 @@ impl Lab {
                     .flex_1()
                     .type_role(tk::TypeRole::UiSmallStrong)
                     .text_color(theme::color(tk::ColorRole::Foreground))
-                    .child(format!("Preview Video ({})", slot.name)),
+                    .child(if matches!(slot.player, Player::Audio(_)) {
+                        "Preview Audio".to_owned()
+                    } else {
+                        format!("Preview Video ({})", slot.name)
+                    }),
             )
             .child(self.header_button(index, cx));
         let mut body = div().p(theme::px_space(tk::Space::S));
         if slot.shown {
-            body = body.child(slot.player.clone());
+            body = body.child(slot.body());
         }
         div()
             .flex_none()
@@ -271,7 +359,7 @@ impl Lab {
             .child(self.header_button(index, cx));
         let mut body = div().p(theme::px_space(tk::Space::M));
         if slot.shown {
-            body = body.child(slot.player.clone());
+            body = body.child(slot.body());
         }
         div()
             .flex_none()
@@ -296,7 +384,7 @@ impl Render for Lab {
             .items_start()
             .gap(theme::px_space(tk::Space::L));
         for index in 0..self.slots.len() {
-            row = row.child(if self.budget_mode || index == 0 {
+            row = row.child(if !self.slots[index].dock {
                 self.node_card(index, cx)
             } else {
                 self.dock_panel(index, cx)
@@ -315,7 +403,7 @@ impl Render for Lab {
                 div()
                     .type_role(tk::TypeRole::Title)
                     .text_color(theme::color(tk::ColorRole::Foreground))
-                    .child("media_lab: video player"),
+                    .child("media_lab: video and audio players"),
             )
             .child(
                 div()
@@ -328,13 +416,21 @@ impl Render for Lab {
 }
 
 fn main() {
-    let clip = value("--clip")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| usage_error("--clip FILE is required"));
-    let source = VideoSource {
-        path: clip,
+    let audio: Vec<PathBuf> = args()
+        .windows(2)
+        .filter(|w| w[0] == "--audio")
+        .map(|w| PathBuf::from(&w[1]))
+        .collect();
+    if flag("--audio") && audio.is_empty() {
+        usage_error("--audio needs a value");
+    }
+    let source = value("--clip").map(|clip| VideoSource {
+        path: PathBuf::from(clip),
         poster: value("--poster").map(PathBuf::from),
-    };
+    });
+    if source.is_none() && audio.is_empty() {
+        usage_error("--clip FILE or --audio FILE is required");
+    }
     let budget_players: Option<usize> = parsed("--budget", "a player count from 1 to 16", |s| {
         s.parse().ok().filter(|n| (1..=16).contains(n))
     });
@@ -360,7 +456,7 @@ fn main() {
             };
             let players = budget_players.unwrap_or(2);
             gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| Lab::new(source, players, budget_players.is_some(), window, cx))
+                cx.new(|cx| Lab::new(source, audio, players, budget_players.is_some(), window, cx))
             })
             .detach_and_log_err(cx);
         });
