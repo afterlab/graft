@@ -3,7 +3,7 @@ worker's executor (in-process host, see `node_harness`).
 
     python -m leaxer_core.tools.sampling_gate --eps <eps.safetensors> --vpred <vpred-ztsnr.safetensors> \
         --schnell <schnell transformer> --dev <dev transformer> --clip-l <file> --t5 <fp16 file> --ae <file> \
-        --out <evidence dir> [--only schedules,noise,sdxl,schnell,dev]
+        --out <evidence dir> [--only schedules,noise,sdxl,schnell,schnell-chain,dev]
 
 Sections: (1) every scheduler's sigmas for eps, v-ztsnr, FLUX dev (1024x1024) and schnell, and the flow
 schedules against the reference implementation's grid; (2) initial noise hashes on the CPU and after the
@@ -11,7 +11,8 @@ move to CUDA; (3) per SDXL checkpoint: the 8 samplers x 6 schedulers grid, the n
 gate path for the same settings, preview frames, cache-off re-runs, two chained advanced samplers against
 one full run, CFG rescale, combined conditioning entries, img2img and inpaint; (4) FLUX schnell: the same
 grid in 4 steps, the node path against the N2 gate path, previews, re-runs, chaining; (5) FLUX dev:
-SetFlowShift dynamic and fixed against the N2 gate path. Run it under the GPU lock.
+SetFlowShift dynamic and fixed against the N2 gate path; (6, on request: schnell-chain) FLUX schnell euler and
+uni_pc chained through SamplerAdvanced with leftover noise against one run. Run it under the GPU lock.
 """
 
 from __future__ import annotations
@@ -170,7 +171,7 @@ class SdxlSection:
 
 
 def main(argv: list[str] | None = None) -> int:
-    from leaxer_core.tools.sampling_gate_flux import dev_section, schnell_section
+    from leaxer_core.tools.sampling_gate_flux import dev_section, schnell_chain_section, schnell_section
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("eps", "vpred", "schnell", "dev", "clip-l", "t5", "ae"):
@@ -191,6 +192,8 @@ def main(argv: list[str] | None = None) -> int:
         SdxlSection(gate, args.vpred, "vpred-ztsnr", 4.5).run()
     if "schnell" in only:
         schnell_section(gate, args)
+    if "schnell-chain" in only:
+        schnell_chain_section(gate, args)
     if "dev" in only:
         dev_section(gate, args)
     print(f"done in {time.perf_counter() - start:.0f} s, peak VRAM {torch.cuda.max_memory_allocated() / 2**30:.2f} GiB")

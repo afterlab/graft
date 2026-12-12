@@ -78,6 +78,31 @@ def schnell_section(gate: GateRun, args) -> None:
     models.close()
 
 
+def schnell_chain_section(gate: GateRun, args) -> None:
+    """SamplerAdvanced 0->2 with leftover noise, then 2->4 with no noise added, against one 4-step run, for
+    euler and uni_pc (a non-zero final sigma must come back unscaled for the next sampler)."""
+    text = FluxPrompts(args.clip_l, args.t5, [FOX], lengths=(256,))
+    models = FluxModels(gate.host, args.schnell, args.ae, "schnell")
+    sec = FluxSection(gate, models, text.cond(FOX, "schnell"), steps=4)
+    print(f"== schnell: SamplerAdvanced chain 0->2 (leftover) + 2->4 vs one run (seed {SEED}, simple, {SIZE}x{SIZE})")
+    rows = []
+    for sampler in ("euler", "uni_pc"):
+        full = gate.decoded(models, sec.sample(sampler, "simple"))
+        first = gate.decoded(models, sec.sample(sampler, "simple", node="SamplerAdvanced", add_noise=True, start_step=0,
+                                                end_step=2, return_leftover_noise=True))
+        second = gate.decoded(models, sec.sample(sampler, "simple", node="SamplerAdvanced", add_noise=False, start_step=2,
+                                                 end_step=10000, latent=lx.LatentValue(samples=first.latent, arch="flux1")))
+        logs = [x for x in first.run.logs + second.run.logs if x.startswith("leaxer.node")]
+        print(f"  {sampler:7s} first half std {float(first.latent.float().std()):.4f}; chained {second.hash} vs one run "
+              f"{full.hash}: {gate.diff(second.latent, full.latent)}, one-run latent std {float(full.latent.float().std()):.4f}")
+        for line in logs:
+            print(f"    {line}")
+        rows.append([first.image, second.image, full.image])
+    grid(rows, ["euler", "uni_pc"], ["0->2 leftover", "chained 2->4", "one run"], cell=384, label_width=110).save(
+        gate.out / "chained-flux-schnell.png")
+    models.close()
+
+
 def dev_section(gate: GateRun, args) -> None:
     text = FluxPrompts(args.clip_l, args.t5, [FOX], lengths=(512,))
     models = FluxModels(gate.host, args.dev, args.ae, "dev")
