@@ -1,0 +1,155 @@
+//! Plugin management as the app, the CLI and MCP see it: what is installed, what a reload did, and
+//! the requests to install, update and remove plugins. Contract: `docs/contracts/core-api.md` §7.
+
+use graft_registry::Severity;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+/// Where a plugin comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginOrigin {
+    /// Compiled into the binary (`graft.std`, `graft.flow`).
+    Builtin,
+    /// A plugin folder of the built-in packs or of a configured plugin folder (`GRAFT_PLUGIN_DIRS`).
+    Pack,
+    /// Installed by the user into the data directory (`graft plugin add`).
+    User,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceKind {
+    /// Cloned from a git repository (a URL or the path of a local repository); `update` pulls.
+    Git,
+    /// Copied from a plain folder; `update` copies it again.
+    Path,
+    /// The installed folder is a link to the developer's own folder; edits show up at the next reload.
+    Link,
+}
+
+/// What `plugin add` recorded about an installed plugin (`.graft-source.json` in its folder).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct InstallSource {
+    pub kind: SourceKind,
+    /// The URL or path the plugin was installed from.
+    pub location: String,
+    /// The git commit installed (git sources).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// RFC 3339 time of the install or last update.
+    pub installed: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginEnvInfo {
+    pub id: String,
+    /// `ready`, `missing`, `outdated`, `syncing`, `failed` or `disabled`.
+    pub state: String,
+    pub group: String,
+    pub python: String,
+}
+
+/// A problem or note about one plugin (or about a folder that is not a plugin).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginIssue {
+    pub severity: Severity,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<PathBuf>,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginInfo {
+    pub name: String,
+    pub version: String,
+    pub title: String,
+    pub origin: PluginOrigin,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<InstallSource>,
+    /// The plugin folder (`None` for built-in plugins).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<PathBuf>,
+    /// The Python environment serving it (`None` for plugins without one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<PluginEnvInfo>,
+    /// Node types it provides (every version counts once).
+    pub nodes: usize,
+    /// False when the plugin was found but is not in use (a disabled plugin lists its reason in `issues`).
+    pub active: bool,
+    pub issues: Vec<PluginIssue>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ReloadOptions {
+    /// Only these plugins are regenerated (their manifests rebuilt); empty means every plugin. Every
+    /// plugin folder is re-read either way.
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    /// Rebuild a manifest whose nodes or code changed since it was written (needs the plugin's
+    /// environment); false only re-reads the manifests as they are.
+    #[serde(default = "yes")]
+    pub regenerate: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for ReloadOptions {
+    fn default() -> Self {
+        Self { plugins: Vec::new(), regenerate: true }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    Added,
+    Updated,
+    Removed,
+    Unchanged,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginChange {
+    pub plugin: String,
+    pub change: ChangeKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ReloadReport {
+    pub changes: Vec<PluginChange>,
+    /// Plugins whose manifest was rebuilt from their code.
+    pub regenerated: Vec<String>,
+    /// Environments whose worker was stopped so the next run starts it on the new code.
+    pub restarted_workers: Vec<String>,
+    /// Manifest and plugin problems after the reload, per plugin.
+    pub issues: Vec<PluginIssue>,
+    /// Node types available now.
+    pub nodes: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct AddPlugin {
+    /// A git URL (`https://…`, `ssh://…`, `git@host:…`), the path of a git repository, or the path of
+    /// a plugin folder.
+    pub source: String,
+    /// For a plugin folder: link to it instead of copying (development).
+    #[serde(default)]
+    pub link: bool,
+}
+
+/// The result of installing, updating or removing a plugin.
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginAction {
+    /// The plugin after the action (`None` after a removal).
+    pub plugin: Option<PluginInfo>,
+    pub report: ReloadReport,
+}

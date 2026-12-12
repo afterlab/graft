@@ -15,6 +15,8 @@ pub enum EngineEvent {
     SelectionChanged { doc: DocId },
     Run { run: RunEvent },
     ModelsChanged,
+    /// Plugins were reloaded, installed, updated or removed: node specs, categories and environments may differ.
+    PluginsChanged,
     RecipesChanged,
     ApprovalRequested { req: ApprovalRequest },
     ApprovalResolved { id: String, decision: ApprovalDecision },

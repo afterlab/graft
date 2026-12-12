@@ -1,0 +1,214 @@
+//! `graft plugin new | add | list | update | remove | reload`.
+
+use crate::{
+    cli::PluginCmd,
+    engine::{self, Mode, Session},
+    exit::{self, CliError, CliResult},
+    scaffold,
+};
+use graft_core::{AddPlugin, ChangeKind, PluginAction, PluginInfo, PluginIssue, ReloadOptions, ReloadReport};
+use graft_registry::Severity;
+use std::path::{Path, PathBuf};
+
+pub async fn run(cmd: PluginCmd) -> CliResult {
+    match cmd {
+        PluginCmd::New { name, dir, no_build } => new(&name, dir, no_build).await,
+        PluginCmd::List { json } => list(json).await,
+        PluginCmd::Add { source, link } => {
+            let source = local_source(&source);
+            act("add", AddOrName::Add(AddPlugin { source, link })).await
+        }
+        PluginCmd::Update { name } => act("update", AddOrName::Update(name)).await,
+        PluginCmd::Remove { name } => act("remove", AddOrName::Remove(name)).await,
+        PluginCmd::Reload { plugins, no_regenerate, json } => reload(plugins, no_regenerate, json).await,
+    }
+}
+
+/// A path on the command line is made absolute (the engine may be another process); URLs stay as given.
+fn local_source(source: &str) -> String {
+    let p = Path::new(source);
+    if !source.contains("://") && !source.starts_with("git@") && p.exists() {
+        return std::path::absolute(p).map_or_else(|_| source.to_owned(), |a| a.to_string_lossy().into_owned());
+    }
+    source.to_owned()
+}
+
+enum AddOrName {
+    Add(AddPlugin),
+    Update(String),
+    Remove(String),
+}
+
+async fn open(label: &str) -> CliResult<Session> {
+    engine::open(Mode::Auto, false, label, engine::load_config()?).await
+}
+
+async fn act(verb: &str, what: AddOrName) -> CliResult {
+    let session = open(&format!("graft plugin {verb}")).await?;
+    let result = match what {
+        AddOrName::Add(req) => session.api.add_plugin(req).await,
+        AddOrName::Update(name) => session.api.update_plugin(name).await,
+        AddOrName::Remove(name) => session.api.remove_plugin(name).await,
+    };
+    session.close().await;
+    let action = result?;
+    print_action(verb, &action);
+    Ok(exit::OK)
+}
+
+fn print_action(verb: &str, action: &PluginAction) {
+    match &action.plugin {
+        Some(p) => {
+            let source = p.source.as_ref().map(|s| format!(" from {:?} {}{}", s.kind, s.location, s.commit.as_deref().map(|c| format!(" @ {}", &c[..c.len().min(10)])).unwrap_or_default())).unwrap_or_default();
+            println!("{} {} {}{source}: {} node type(s)", if verb == "update" { "updated" } else { "installed" }, p.name, p.version, p.nodes);
+            match &p.environment {
+                Some(e) if e.state != "ready" => println!("environment {} is {}: `graft env sync {}` builds it (or the first run asks)", e.id, e.state, p.name),
+                Some(e) => println!("environment {} is ready", e.id),
+                None => {}
+            }
+        }
+        None => println!("removed"),
+    }
+    print_report(&action.report);
+}
+
+fn print_report(r: &ReloadReport) {
+    for c in r.changes.iter().filter(|c| c.change != ChangeKind::Unchanged) {
+        println!("  {:?}\t{}\t{} -> {}", c.change, c.plugin, c.before.as_deref().unwrap_or("-"), c.after.as_deref().unwrap_or("-"));
+    }
+    for name in &r.regenerated {
+        println!("  rebuilt the manifest of {name}");
+    }
+    for env in &r.restarted_workers {
+        println!("  stopped the worker of environment {env} (the next run starts it on the new code)");
+    }
+    for i in &r.issues {
+        eprintln!("  {}", issue_line(i));
+    }
+}
+
+fn issue_line(i: &PluginIssue) -> String {
+    let who = i.plugin.clone().or_else(|| i.root.as_ref().map(|r| r.display().to_string())).unwrap_or_default();
+    format!("{:?} {who}: {}", i.severity, i.message).replace("Warning", "warning").replace("Error", "error").replace("Info", "note")
+}
+
+async fn reload(plugins: Vec<String>, no_regenerate: bool, json: bool) -> CliResult {
+    let session = open("graft plugin reload").await?;
+    let result = session.api.reload_plugins(ReloadOptions { plugins, regenerate: !no_regenerate }).await;
+    session.close().await;
+    let report = result?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+    } else {
+        println!("reloaded: {} node type(s) available", report.nodes);
+        print_report(&report);
+    }
+    Ok(if report.issues.iter().any(|i| i.severity == Severity::Error) { exit::FAILED } else { exit::OK })
+}
+
+async fn list(json: bool) -> CliResult {
+    let session = open("graft plugin list").await?;
+    let result = session.api.list_plugins().await;
+    session.close().await;
+    let plugins = result?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&plugins).unwrap_or_default());
+        return Ok(exit::OK);
+    }
+    println!("NAME\tVERSION\tSOURCE\tENVIRONMENT\tNODES\tERRORS");
+    for p in &plugins {
+        let errors = p.issues.iter().filter(|i| i.severity >= Severity::Warning).count();
+        println!("{}\t{}\t{}\t{}\t{}\t{}", p.name, p.version, source_text(p), env_text(p), p.nodes, if p.active { errors.to_string() } else { format!("{errors} (disabled)") });
+    }
+    for p in &plugins {
+        for i in p.issues.iter().filter(|i| i.severity >= Severity::Warning) {
+            eprintln!("{}: {}", p.name, i.message);
+        }
+    }
+    Ok(exit::OK)
+}
+
+fn source_text(p: &PluginInfo) -> String {
+    use graft_core::{PluginOrigin, SourceKind};
+    match (&p.origin, &p.source) {
+        (PluginOrigin::Builtin, _) => "built-in".into(),
+        (PluginOrigin::Pack, _) => "plugin folder".into(),
+        (PluginOrigin::User, Some(s)) => {
+            let kind = match s.kind {
+                SourceKind::Git => "git",
+                SourceKind::Path => "path",
+                SourceKind::Link => "link",
+            };
+            format!("{kind} {}{}", s.location, s.commit.as_deref().map(|c| format!(" @{}", &c[..c.len().min(8)])).unwrap_or_default())
+        }
+        (PluginOrigin::User, None) => "installed".into(),
+    }
+}
+
+fn env_text(p: &PluginInfo) -> String {
+    p.environment.as_ref().map_or_else(|| "-".into(), |e| format!("{} {}", e.id, e.state))
+}
+
+async fn new(name: &str, dir: Option<PathBuf>, no_build: bool) -> CliResult {
+    if !graft_registry::is_plugin_name(name) {
+        return Err(CliError::usage(format!("{name:?} is not a plugin name: dotted lower case, e.g. acme.hello (letters, digits, _)")));
+    }
+    let parent = match dir {
+        Some(d) => d,
+        None => std::env::current_dir()?,
+    };
+    let folder = parent.join(name);
+    if folder.exists() {
+        return Err(CliError::failed(format!("{} already exists", folder.display())));
+    }
+    let names = scaffold::Names::new(name);
+    for (rel, text) in scaffold::files(&names) {
+        let path = folder.join(rel);
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d)?;
+        }
+        std::fs::write(&path, text).map_err(|e| CliError::failed(format!("{}: {e}", path.display())))?;
+    }
+    println!("created {}", folder.display());
+    if no_build {
+        println!("manifest not built: run `graft plugin reload` inside an installed copy, or `python -m graft build-manifest {}` in the plugin's environment", folder.display());
+    } else if let Err(e) = build(name, &folder).await {
+        eprintln!("graft: the plugin was created but its manifest could not be built: {}", e.message);
+        eprintln!("graft: build the environment with `graft env sync {name}` (it needs the folder on GRAFT_PLUGIN_DIRS or installed), then `graft plugin reload`");
+        return Ok(exit::FAILED);
+    }
+    println!("next: graft plugin add --link {}   then   graft run {}", folder.display(), folder.join("example.graft.json").display());
+    Ok(exit::OK)
+}
+
+/// Builds the new plugin's environment (naming the plugin on the command line is the consent for what
+/// that downloads, like `graft env sync`) and its manifest.
+async fn build(name: &str, folder: &Path) -> CliResult {
+    let mut config = engine::load_config()?;
+    let mut roots = config.plugin_roots();
+    roots.push(folder.to_path_buf());
+    config.plugin_dirs = roots;
+    let local = engine::local_only(config)?;
+    let envs = local.runtime().workers.envs.clone();
+    envs.set_downloads_approved(true);
+    let mut events = envs.subscribe();
+    let progress = tokio::spawn(async move {
+        while let Some(e) = events.recv().await {
+            match e.line {
+                Some(line) => eprintln!("[{}] {line}", e.env.0),
+                None => eprintln!("[{}] {}", e.env.0, e.phase),
+            }
+        }
+    });
+    let report = local.reload(ReloadOptions { plugins: vec![name.to_owned()], regenerate: true }).await;
+    progress.abort();
+    local.shutdown().await;
+    let report = report?;
+    if !report.regenerated.iter().any(|n| n == name) {
+        let why = report.issues.iter().filter(|i| i.plugin.as_deref() == Some(name)).map(|i| i.message.clone()).collect::<Vec<_>>().join("; ");
+        return Err(CliError::failed(if why.is_empty() { "the manifest was not rebuilt".into() } else { why }));
+    }
+    let manifest = graft_registry::read_manifest(folder).map_err(|e| CliError::failed(e.to_string()))?;
+    println!("built {} ({} node type(s))", folder.join(graft_registry::MANIFEST_FILE).display(), manifest.nodes.len());
+    Ok(exit::OK)
+}

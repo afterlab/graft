@@ -10,6 +10,8 @@ pub mod credentials;
 pub mod events;
 pub mod hub;
 pub mod local;
+pub mod plugin_roots;
+pub mod plugins;
 pub mod policy;
 pub mod remembered;
 mod util;
@@ -21,6 +23,8 @@ pub use config::*;
 pub use credentials::{CredentialError, CredentialStore};
 pub use events::*;
 pub use local::*;
+pub use plugin_roots::{builtin_pack_roots, user_plugin_root};
+pub use plugins::*;
 pub use policy::{headless_decision, RunConsent};
 pub use remembered::{subject_hash, RememberedStore};
 

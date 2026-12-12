@@ -162,6 +162,7 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
     walk(&plan.nodes, &plan.regions, &mut all);
     let mut models: Vec<ModelRef> = Vec::new();
     let mut plugins = BTreeMap::new();
+    let registry = inner.nodes.get();
     for n in &all {
         for c in n.inputs.values() {
             if let graft_compile::PlanInput::Const(ConstValue::ModelFile(m)) = c {
@@ -175,7 +176,7 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
             }
         }
         if let graft_types::NodeTypeRef::Plugin { plugin, .. } = &n.ty
-            && let Some(p) = inner.nodes.plugin(plugin)
+            && let Some(p) = registry.plugin(plugin)
         {
             let m = &p.manifest;
             plugins.insert(m.name.to_string(), PluginRecord { name: m.name.to_string(), version: m.version.to_string(), manifest_hash: m.manifest_hash.clone(), code_hash: m.code_hash.clone() });

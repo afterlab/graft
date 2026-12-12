@@ -96,8 +96,9 @@ fn meta_u32(meta: &Json, key: &str) -> Option<u32> {
 }
 
 /// Records the files of an output node and announces them (`node_outputs`) at once, so inline previews
-/// update before the job ends; `fresh` is false for a cache hit (the file exists already).
-pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh: bool) {
+/// update before the job ends; `fresh` is false for a cache hit (the file exists already). `element` is
+/// the index of the list element (map, loop iteration) the node ran for, `None` outside regions.
+pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh: bool, element: Option<u64>) {
     let mut recorded = Vec::new();
     for (port, v) in outs {
         let ty = n.spec.outputs.iter().find(|o| &o.name == port).and_then(|o| match &o.ty {
@@ -107,7 +108,11 @@ pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh:
         let declared = declared_mime(ty.as_ref());
         let mut found = Vec::new();
         files(v, declared.as_deref(), &mut found);
-        for (index, Found { path, mime, meta }) in found.into_iter().enumerate() {
+        // A node run once per element of a mapped list numbers its files by that element, so the
+        // records sort in list order whatever order the elements finish in.
+        let per_run = found.len() as u64;
+        for (i, Found { path, mime, meta }) in found.into_iter().enumerate() {
+            let index = element.map_or(i as u64, |e| e * per_run + i as u64);
             let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
             let (width, height) = match (meta_u32(&meta, "width"), meta_u32(&meta, "height")) {
                 (Some(w), Some(h)) => (Some(w), Some(h)),
@@ -120,7 +125,7 @@ pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh:
                 job: job.id().clone(),
                 node: node.to_owned(),
                 port: port.as_str().to_owned(),
-                index: index as u32,
+                index: u32::try_from(index).unwrap_or(u32::MAX),
                 manifest: sidecar_path(&path),
                 path,
                 mime,

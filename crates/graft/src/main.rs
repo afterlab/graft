@@ -12,7 +12,9 @@ mod exit;
 mod graph_io;
 mod gui;
 mod mcp_cmd;
+mod plugin_cmd;
 mod run_cmd;
+mod scaffold;
 mod switch;
 mod tools;
 
@@ -61,6 +63,7 @@ async fn dispatch(command: Command) -> CliResult {
         Command::Models { cmd } => tools::models(cmd).await,
         Command::Env { cmd } => tools::env(cmd).await,
         Command::Graph { cmd } => tools::graph(cmd).await,
+        Command::Plugin { cmd } => plugin_cmd::run(cmd).await,
     }
 }
 

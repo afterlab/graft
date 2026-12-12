@@ -176,4 +176,32 @@ pub trait EngineApi: Send + Sync {
         let _ = (bundle, dest);
         Err(unsupported("import_workflow"))
     }
+
+    // Plugin management (contract: core-api.md §7).
+
+    /// Every plugin found: built-in, from the plugin folders and installed by the user.
+    async fn list_plugins(&self) -> Result<Vec<crate::PluginInfo>> {
+        Err(unsupported("list_plugins"))
+    }
+    /// Re-reads the plugin folders: rebuilds manifests whose code changed, replaces the node registry
+    /// (open documents see the new specs at once) and stops the workers of changed plugins.
+    async fn reload_plugins(&self, opts: crate::ReloadOptions) -> Result<crate::ReloadReport> {
+        let _ = opts;
+        Err(unsupported("reload_plugins"))
+    }
+    /// Installs a plugin from a git URL or a local path into the user's plugin folder.
+    async fn add_plugin(&self, req: crate::AddPlugin) -> Result<crate::PluginAction> {
+        let _ = req;
+        Err(unsupported("add_plugin"))
+    }
+    /// Pulls (git) or copies again (path) an installed plugin from where it came from.
+    async fn update_plugin(&self, name: String) -> Result<crate::PluginAction> {
+        let _ = name;
+        Err(unsupported("update_plugin"))
+    }
+    /// Removes a plugin installed by the user.
+    async fn remove_plugin(&self, name: String) -> Result<crate::PluginAction> {
+        let _ = name;
+        Err(unsupported("remove_plugin"))
+    }
 }

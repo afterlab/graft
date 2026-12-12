@@ -39,6 +39,11 @@ pub const STATIC_TOOLS: &[&str] = &[
     "job_status",
     "cancel_job",
     "get_outputs",
+    "close_document",
+    "set_active_document",
+    "export_workflow",
+    "list_plugins",
+    "reload_plugins",
     "list_models",
 ];
 

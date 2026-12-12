@@ -37,7 +37,12 @@ impl NodeRegistry {
                         }
                         cands.push(Candidate { manifest, root: Some(dir) });
                     }
-                    Err(e) => reg.note(Severity::Error, None, format!("{}: cannot read manifest: {e}", dir.display())),
+                    Err(e) => reg.diagnostics.push(PluginDiagnostic {
+                        severity: Severity::Error,
+                        plugin: None,
+                        root: Some(dir.clone()),
+                        message: format!("{}: cannot read manifest: {e}", dir.display()),
+                    }),
                 }
             }
         }
@@ -45,11 +50,28 @@ impl NodeRegistry {
         let mut active = reg.pick_versions(valid);
         reg.enforce_requirements(&mut active);
         reg.install(active)?;
+        reg.attribute_roots();
         Ok(reg)
     }
 
     fn note(&mut self, severity: Severity, plugin: Option<&PluginName>, message: String) {
-        self.diagnostics.push(PluginDiagnostic { severity, plugin: plugin.cloned(), message });
+        self.diagnostics.push(PluginDiagnostic { severity, plugin: plugin.cloned(), root: None, message });
+    }
+
+    /// Gives every note that names a plugin the folder of that plugin, so a list of installed
+    /// plugins can show what is wrong with each one.
+    fn attribute_roots(&mut self) {
+        let roots: BTreeMap<PluginName, PathBuf> = self
+            .plugins
+            .iter()
+            .filter_map(|(n, p)| Some((n.clone(), p.root.clone()?)))
+            .chain(self.disabled.iter().filter_map(|d| Some((d.name.clone(), d.root.clone()?))))
+            .collect();
+        for d in &mut self.diagnostics {
+            if d.root.is_none() && let Some(name) = &d.plugin {
+                d.root = roots.get(name).cloned();
+            }
+        }
     }
 
     fn disable(&mut self, c: Candidate, reason: String) {
@@ -142,7 +164,9 @@ impl NodeRegistry {
         let lock = match lock_hash(root, m) {
             Ok(l) => l,
             Err(RegistryError::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-                self.note(Severity::Warning, Some(&m.name), "its environment lock file is missing: environments cannot be built reproducibly".into());
+                if has_own_dependencies(root) {
+                    self.note(Severity::Warning, Some(&m.name), "its environment lock file is missing: environments cannot be built reproducibly".into());
+                }
                 None
             }
             Err(e) => return Err(e),
@@ -157,6 +181,7 @@ impl NodeRegistry {
                 self.diagnostics.push(PluginDiagnostic {
                     severity: Severity::Warning,
                     plugin: Some(m.name.clone()),
+                    root: None,
                     message: format!("node {}@{} is declared twice; the first declaration is used", spec.id, spec.version),
                 });
                 continue;
@@ -166,6 +191,7 @@ impl NodeRegistry {
                 self.diagnostics.push(PluginDiagnostic {
                     severity: Severity::Warning,
                     plugin: Some(m.name.clone()),
+                    root: None,
                     message: format!("node {}@{}: view ignored: {problem}", spec.id, spec.version),
                 });
                 spec.view = None;
@@ -203,6 +229,18 @@ impl NodeRegistry {
             self.subgraph_nodes.push(SubgraphNode { plugin: m.name.clone(), id: s.id.clone(), version: s.version, file, doc });
         }
     }
+}
+
+/// True when the plugin's `pyproject.toml` lists a dependency besides the SDK and worker runtime that every
+/// environment brings itself: only then does a missing lock file matter.
+fn has_own_dependencies(root: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(root.join("pyproject.toml")) else { return true };
+    let Ok(doc) = text.parse::<toml::Table>() else { return true };
+    let deps = doc.get("project").and_then(|p| p.get("dependencies")).and_then(|d| d.as_array());
+    deps.into_iter().flatten().filter_map(|d| d.as_str()).any(|req| {
+        let end = req.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))).unwrap_or(req.len());
+        !matches!(req[..end].to_ascii_lowercase().replace('_', "-").as_str(), "graft-sdk" | "graft-worker")
+    })
 }
 
 /// Why a node's `view` cannot be drawn: it must name two of the node's outputs and, for the mode, one
@@ -252,6 +290,7 @@ fn read_graph(file: &Path) -> Result<graft_graph::GraphDoc, String> {
     graft_graph::GraphDoc::load(&text).map_err(|e| e.to_string())
 }
 
-fn is_plugin_name(s: &str) -> bool {
+/// A dotted lower-case plugin name (`acme.tools`).
+pub fn is_plugin_name(s: &str) -> bool {
     !s.is_empty() && s.split('.').all(|seg| seg.starts_with(|c: char| c.is_ascii_lowercase()) && seg.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
 }
