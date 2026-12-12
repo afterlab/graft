@@ -37,7 +37,7 @@ name = "leaxer.core"
 title = "Leaxer core nodes"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m leaxer build-manifest .).
-modules = ["leaxer_core.sdxl.nodes", "leaxer_core.loras.nodes", "leaxer_core.conditioning.nodes", "leaxer_core.latent.nodes", "leaxer_core.sampling.nodes", "leaxer_core.image.nodes", "leaxer_core.tiled.nodes", "leaxer_core.mask.nodes"]
+modules = ["leaxer_core.sdxl.nodes", "leaxer_core.flux.nodes", "leaxer_core.loras.nodes", "leaxer_core.conditioning.nodes", "leaxer_core.latent.nodes", "leaxer_core.sampling.nodes", "leaxer_core.image.nodes", "leaxer_core.tiled.nodes", "leaxer_core.mask.nodes"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
 archs = [
     { id = "sdxl", title = "SDXL", latent = { channels = 4, downscale = 8 } },

@@ -18,6 +18,7 @@ mod chrome;
 pub mod editor;
 pub mod icons;
 pub mod layout_store;
+pub mod media;
 pub mod logs;
 pub mod models;
 pub mod panels;

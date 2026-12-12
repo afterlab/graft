@@ -29,6 +29,9 @@ serde.workspace = true
 serde_json.workspace = true
 directories.workspace = true
 tracing.workspace = true
+# media (lane app-media): pure-Rust audio decoding and the output device.
+symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "mp3", "ogg", "vorbis", "pcm"] }
+cpal = "0.15"
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

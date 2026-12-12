@@ -1,0 +1,285 @@
+{
+  "format": "leaxer.graph",
+  "version": 1,
+  "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a03",
+  "meta": {
+    "title": "FLUX.1-schnell fp8, sequential offload, T5 on the CPU",
+    "description": "Four-step FLUX schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256). Model names are placeholders.",
+    "tags": [
+      "flux",
+      "schnell",
+      "offload",
+      "example"
+    ],
+    "recipe": {
+      "slug": "flux_schnell_fp8_offload",
+      "description": "Four-step FLUX schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256). Model names are placeholders.",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "leaxer.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "leaxer.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "flux1-schnell-fp8.safetensors",
+            "kind": "diffusion_model",
+            "arch": "flux1.schnell"
+          }
+        },
+        "weight_dtype": {
+          "value": "fp8_e4m3fn"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "sequential_offload"
+        }
+      }
+    },
+    "n_te": {
+      "type": "leaxer.core@1.0/LoadFluxTextEncoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "clip-l-text-encoder.safetensors",
+            "kind": "text_encoder",
+            "arch": "flux1"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "t5xxl-fp8.safetensors",
+            "kind": "text_encoder",
+            "arch": "flux1"
+          }
+        },
+        "t5_dtype": {
+          "value": "fp8_e4m3fn"
+        },
+        "device": {
+          "value": "cpu"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "leaxer.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "flux-autoencoder.safetensors",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "leaxer.core@1.0/TextEncodeFlux",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "a red fox in fresh snow at dawn, soft golden light, photograph"
+        },
+        "t5_text": {
+          "value": ""
+        },
+        "guidance": {
+          "value": 3.5
+        },
+        "max_length": {
+          "value": "auto"
+        }
+      },
+      "title": "Prompt"
+    },
+    "n_latent": {
+      "type": "leaxer.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "leaxer.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        "steps": {
+          "value": 4
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "leaxer.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "leaxer.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "flux-schnell"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:clip_text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "a red fox in fresh snow at dawn, soft golden light, photograph"
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "default": {
+          "mode": "random",
+          "value": 0
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_dec:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            -700,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            -700,
+            300
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            -700,
+            600
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            -340,
+            0
+          ],
+          "width": 340
+        },
+        "n_latent": {
+          "pos": [
+            -700,
+            900
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            20,
+            0
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            740,
+            0
+          ]
+        }
+      },
+      "viewport": {
+        "center": [
+          0,
+          0
+        ],
+        "zoom": 0.6
+      }
+    }
+  }
+}

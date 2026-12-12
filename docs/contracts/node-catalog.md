@@ -315,8 +315,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   - bf16 / fp16 safetensors: plain linears in bf16 (a bf16 transformer needs ≈ 22 GiB; when that does
     not fit the free VRAM it runs with block-level group offloading).
   - NF4 (option `quantize: nf4`): quantise `nn.Linear` weights at load into bitsandbytes 4-bit layers
-    (compute bf16). Primary path `BitsAndBytesConfig(load_in_4bit, nf4)` via the quantizer hook; if that
-    rejects an fp8 source, dequantise per layer to bf16 then quantise (our own replace loop).
+    (compute bf16): our own replace loop, which works from any source storage (fp8, GGUF, bf16): each block
+    linear is dequantised to bf16, quantised on the accelerator and moved back, so the transient is one layer.
 - **Text encoders**: CLIP-L fp16; T5-XXL fp16, fp8 or GGUF, all computing in bf16 (fp16 compute
   overflows in T5 v1.1). transformers can read a T5 GGUF but dequantises everything at load, so we build
   `T5EncoderModel` from the vendored config and swap its `nn.Linear` layers for the same GGUF linear
@@ -351,7 +351,12 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   tensor without a target and every encoder parameter left unfilled; zero of each is required.
 - **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
   (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`),
-  encoders on CPU. Interaction of group offloading with GGUF parameters is unverified (the risk list in PLAN.md).
+  encoders on CPU. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
+  our own replace loop (bitsandbytes `Linear4bit`, quantised one layer at a time on the accelerator, the block linears
+  only); its quantisation state cannot follow group offloading, so `sequential_offload` runs as `model_offload`
+  for NF4 models (logged). Group offloading with GGUF parameters works (same latent as model offload).
+  After a sequential use the host's pinned-memory cache is emptied (the diffusers hooks pin a copy of the model).
+  `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card.
 - **img2img**: VAEEncode → Sampler(denoise < 1) — the σ sequence starts at the shifted σ for that denoise.
   **Masked inpaint**: SetLatentNoiseMask + the same per-step blending as §4.4 below.
 
