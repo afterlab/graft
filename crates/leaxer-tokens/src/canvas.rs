@@ -42,6 +42,12 @@ pub const FRAME_STATS_WINDOW: usize = 120;
 /// Automatic pan used to read the overlay while the view moves (screen px per second).
 pub const AUTO_PAN_SPEED: f32 = 900.0;
 
+/// Rows the add-node palette lists at once (the highlighted one stays in view).
+pub const PALETTE_ROWS: usize = 10;
+
+/// Transactions the canvas history list shows (the newest; the session keeps more).
+pub const HISTORY_ROWS: usize = 24;
+
 /// Widget entities kept for nodes that scrolled out of view before the least recently used go.
 pub const WIDGET_CACHE_MAX: usize = 400;
 
