@@ -230,14 +230,15 @@ impl Render for QueuePanel {
             .flex()
             .flex_col()
             .bg(theme::color(ColorRole::Surface))
-            .text_color(theme::color(ColorRole::Foreground))
-            .child(self.now_card(board, cx));
+            .text_color(theme::color(ColorRole::Foreground));
         let mut list = div().id("queue-jobs").flex_1().min_h_0().overflow_y_scroll().flex().flex_col();
-        if board.jobs().next().is_none() {
+        // An empty queue says so once, in the middle; the running-node card comes with the first job.
+        if board.jobs().next().is_none() && board.running().is_none() && board.live() == 0 {
             return root.child(
                 div().flex_1().flex().items_center().justify_center().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Faint)).child("No jobs yet. Run a workflow with Ctrl+Enter."),
             );
         }
+        let root = root.child(self.now_card(board, cx));
         let newest = board.jobs().next().map(|j| j.id.clone());
         let open = self.open.clone().or(newest);
         for job in board.jobs() {
