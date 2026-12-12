@@ -201,3 +201,23 @@ Open items
 - Windows file mappings (`shm/windows.rs`) are written to the Win32 API but not compiled or run (no Windows target here); the Windows leftover sweep is a no-op by design (mappings die with their last handle). H6.
 - macOS segment names are limited to 31 characters (`shm_open`); the prototype names are longer than that on macOS only for long environment ids, and macOS is not a prototype target.
 - K6 decides when to export (cache, previews, cross-environment edges) and which worker memory settings (`ram_budget_bytes`, `vram_budget_bytes`) to send.
+
+## W5: workers inbox requests (decl fix, effect node, OOM node)
+
+Built
+- `leaxer.decl._drop_empty`: emptiness decided by identity (`None`, `False`, empty list or dict), so a zero `min`, `max`, `step` or default stays in the spec (6ac93e9). The `leaxer.diag` manifest is rebuilt: `min = 0` is back on seven ports. The core and detect manifests belong to the nodes lane.
+- SDK and worker: `ctx.effect` (`leaxer.EffectInfo(approved, idempotency_key)`, `None` for ordinary nodes) from `Execute.effect`; `oom_retry` is now part of the `Context` interface. `run_node` chain steps accept `effect`, `oom_retry` and `memory_mode`.
+- `leaxer.diag` (`faults.py`): `EffectWrite` (side-effect node, `cache: none`, `requires_approval`: refuses without approval or context, writes one file per hashed idempotency key with an exclusive create, `performed = false` on a repeat); `FakeMemoryModelLoad` (`memory_mode` input in the descriptor) and `FakeMemoryModelUse` (simulated card, raises `MemoryError`).
+
+Evidence (`$LEAXER_EVIDENCE_DIR/W5/`; CPU only, no GUI)
+- `effect-node.txt`: through the real worker: approved key k-0001 performed, the same key again skipped (`performed = false`), key k-0002 performed, an unapproved effect and a missing context refused with `invalid_input`; the ledger folder has exactly the two files with the first text of each key.
+- `oom-fix-suggestion.txt`: loader `memory_mode` gpu fails with `out_of_memory` (1536 MiB on a 1024 MiB card); auto fails on the first attempt and succeeds with `oom_retry` (model_offload, 768 MiB); model_offload and sequential_offload succeed. So `SetInput(loader.memory_mode, model_offload)` turns the failure into success.
+
+Deviations
+- None from the contracts. The OOM nodes raise a plain `MemoryError`, so no model-manager memory report is attached.
+
+Inbox: three requests relayed in the package task (the inbox file itself was empty after the disk re-creation); all recorded and marked DONE in it. The first is committed; the other two are implemented but their commits are blocked by the privacy guard (a pattern matching the worker directory names), see the integration inbox.
+
+Open items
+- Commits for the diag nodes, SDK context and notes wait for the guard fix. The leaxer.core and leaxer.detect manifests need a rebuild in the nodes lane.
+
