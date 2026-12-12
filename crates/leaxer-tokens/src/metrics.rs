@@ -130,6 +130,12 @@ pub enum Size {
     MinimapHeight,
     /// Controls inside a node row (slider, number, select trigger, seed, text).
     NodeControl,
+    /// Empty media slot of a loader node (room for the pick-or-drop prompt).
+    MediaSlotLoaderEmpty,
+    /// Empty media slot of an output node.
+    MediaSlotEmpty,
+    /// Compare view width from which the mode row shows labels as well as icons.
+    CompareRoomyWidth,
     /// Step arrows at both ends of a number field.
     NodeStepButton,
     /// Value cell beside a node slider.
@@ -225,6 +231,9 @@ pub fn size(s: Size) -> f32 {
         MinimapWidth => 200.0,
         MinimapHeight => 140.0,
         NodeControl => 22.0,
+        MediaSlotLoaderEmpty => 66.0,
+        MediaSlotEmpty => 44.0,
+        CompareRoomyWidth => 450.0,
         NodeStepButton => 16.0,
         NodeSliderValue => 40.0,
         ToggleTrackWidth => 28.0,

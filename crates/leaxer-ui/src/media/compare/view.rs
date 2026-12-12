@@ -281,7 +281,7 @@ impl CompareView {
 
     fn mode_row(&self, cx: &mut Context<Self>) -> Div {
         let media = self.media().map_or(&CompareMode::IMAGE[..], |m| m.modes());
-        let roomy = self.layout.width >= tk::size(tk::Size::PanelMinWidth) * 1.5;
+        let roomy = self.layout.width >= tk::size(tk::Size::CompareRoomyWidth);
         let mut row = div()
             .w_full()
             .h(theme::rem_of(Row::Modes.height()))

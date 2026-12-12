@@ -5,6 +5,7 @@ description = "Leaxer detection nodes: ultralytics bbox/segm detectors and SAM s
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "leaxer-sdk",
+    "leaxer-core-nodes",
     "torch>=2.9",
     "torchvision>=0.24",
     "ultralytics>=8.3",
@@ -14,6 +15,8 @@ dependencies = [
 
 [tool.uv.sources]
 leaxer-sdk = { path = "../../leaxer-sdk", editable = true }
+leaxer-core-nodes = { path = "../leaxer-core", editable = true }
+leaxer-worker = { path = "../../leaxer-worker", editable = true }
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 
@@ -41,3 +44,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/leaxer_detect"]
+
+[dependency-groups]
+dev = [
+    "leaxer-worker",
+]

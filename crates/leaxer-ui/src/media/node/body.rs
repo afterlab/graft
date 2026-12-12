@@ -115,8 +115,8 @@ impl MediaHost {
             Body::Video(p) => p.read(cx).preferred_height(width),
             Body::Audio(p) => p.read(cx).preferred_height(),
             Body::Compare(v) => v.read(cx).preferred_height(width),
-            Body::Empty if self.loader.is_some() => tk::size(tk::Size::NodeControl) * 3.0,
-            Body::Empty => tk::size(tk::Size::NodeControl) * 2.0,
+            Body::Empty if self.loader.is_some() => tk::size(tk::Size::MediaSlotLoaderEmpty),
+            Body::Empty => tk::size(tk::Size::MediaSlotEmpty),
         }
     }
 
