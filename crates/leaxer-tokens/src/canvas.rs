@@ -140,6 +140,9 @@ pub const SEED_DIGITS: usize = 16;
 /// Advance of one Geist Mono glyph (every glyph, digits included) as a share of the font size.
 pub const MONO_ADVANCE: f32 = 0.6;
 
+/// A canvas narrower than this (logical px) collapses the minimap, so it never covers node content.
+pub const MINIMAP_MIN_CANVAS: f32 = 1000.0;
+
 /// Socket shapes, each a share of the socket dot's diameter (`Size::NodeSocketDot`, hovered or not).
 pub mod socket {
     /// Corner radius of a square socket (opaque and file types).

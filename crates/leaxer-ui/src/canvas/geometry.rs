@@ -127,6 +127,23 @@ pub fn control_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
     Bounds::from_corners(point(left, y - h / 2.0), point(right, y + h / 2.0))
 }
 
+/// The label of input `input` (graph units): left of the control, or the caption line over a full
+/// width control. Ctrl+click on it resets the input.
+pub fn label_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
+    let span = input_span(node, input).unwrap_or_default();
+    let top = node.pos.y + span.top;
+    let row = &node.inputs[input];
+    let left = node.pos.x + row_inset();
+    let right = if rows::captioned(row) { node.pos.x + node.width - row_inset() } else { widget_span(node).0 };
+    Bounds::from_corners(point(left, top), point(right, top + rows::first_line(row).min(span.height)))
+}
+
+/// Left edge (from the node's left) of the changed-from-default dot: in the gap between the label
+/// and the control, the same column on every row.
+pub fn changed_dot_left(node: &CanvasNode) -> f32 {
+    widget_span(node).0 - node.pos.x - tk::space(Space::S) / 2.0 - tk::size(Size::NodeChangedDot) / 2.0
+}
+
 /// The inline preview under a file input's field (graph units).
 pub fn preview_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
     let span = input_span(node, input).unwrap_or_default();

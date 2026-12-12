@@ -23,6 +23,7 @@ impl CanvasView {
         root.on_action(cx.listener(|this, _: &actions::RenameNode, window, cx| this.open_rename(window, cx)))
             .on_action(cx.listener(|this, _: &actions::LockNodes, _, cx| this.toggle_lock(cx)))
             .on_action(cx.listener(|this, _: &actions::CollapseNodes, _, cx| this.toggle_collapse(cx)))
+            .on_action(cx.listener(|this, _: &actions::ResetNodeDefaults, _, cx| this.reset_to_defaults(cx)))
             .on_action(cx.listener(|this, _: &actions::DissolveNodes, _, cx| this.dissolve(cx)))
             .on_action(cx.listener(|this, _: &actions::WireStyleSpline, _, cx| this.set_wire_style(WireStyle::Spline, cx)))
             .on_action(cx.listener(|this, _: &actions::WireStyleAngled, _, cx| this.set_wire_style(WireStyle::Angled, cx)))

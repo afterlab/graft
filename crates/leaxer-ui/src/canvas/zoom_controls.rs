@@ -45,7 +45,8 @@ impl CanvasView {
     pub(super) fn zoom_controls_element(&self, cx: &mut Context<Self>) -> AnyElement {
         let percent = format!("{:.0} %", self.viewport.zoom * 100.0);
         let gap = px_space(Space::S);
-        let above_minimap = if self.settings.minimap { px_size(Size::MinimapHeight) + gap } else { Pixels::ZERO };
+        let narrow = self.canvas_narrow();
+        let above_minimap = if self.minimap_shown() { px_size(Size::MinimapHeight) + gap } else { Pixels::ZERO };
         div()
             .absolute()
             .right(px_space(Space::M))
@@ -59,7 +60,10 @@ impl CanvasView {
                     .child(text_button("zoom-reset", percent).min_w(px_size(Size::NodeSliderValue)).on_click(cx.listener(|this, _, _, cx| this.zoom_reset(cx))))
                     .child(icon_button("zoom-in", Icon::Plus, false, true).on_click(cx.listener(|this, _, _, cx| this.zoom_step(true, cx))))
                     .child(text_button("zoom-fit", "Fit").on_click(cx.listener(|this, _, _, cx| this.fit(cx))))
-                    .child(text_button("zoom-snap", "Snap").when(self.settings.snap_to_grid, |d| d.bg(theme::hsla(tk::selection_wash()))).on_click(cx.listener(|this, _, _, cx| this.toggle_snap(cx)))),
+                    // A narrow canvas keeps the controls short: Snap stays in the View menu.
+                    .when(!narrow, |d| {
+                        d.child(text_button("zoom-snap", "Snap").when(self.settings.snap_to_grid, |d| d.bg(theme::hsla(tk::selection_wash()))).on_click(cx.listener(|this, _, _, cx| this.toggle_snap(cx))))
+                    }),
             )
             .into_any_element()
     }

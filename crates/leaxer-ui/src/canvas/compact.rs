@@ -39,11 +39,11 @@ impl Pen<'_> {
     }
 }
 
-pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>) {
+pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, hovered: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
     let node = &graph.nodes[ix as usize];
     let pen = Pen { vp, canvas };
     let r = pen.rect(geo::node_bounds(node));
-    paint::card(window, r, vp.zoom, Some(border_role(node, false)), node.label);
+    paint::card(window, r, vp.zoom, Some(border_role(node, hovered)), node.label);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
         header(window, cx, node, &pen);
         if node.collapsed {
@@ -96,6 +96,12 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     let (label_role, value_role) = (tk::canvas::NODE_LABEL_TYPE, TypeRole::Value);
     let muted = theme::color(ColorRole::Muted);
     text(window, cx, &row.port.name, label_role, pen.font(label_role), pen.at(node, geo::row_inset(), y), muted, false);
+    if row.changed && !row.linked {
+        let d = tk::size(Size::NodeChangedDot);
+        let x = node.pos.x + geo::changed_dot_left(node);
+        let dot = Bounds::from_corners(pen.s(point(x, y - d / 2.0)), pen.s(point(x + d, y + d / 2.0)));
+        window.paint_quad(rounded(dot, scaled(tk::radius(Radius::Full), z), theme::color(ColorRole::Accent), None));
+    }
     let (left, right) = geo::widget_span(node);
     if row.linked {
         let source: SharedString = format!("< {}", row.source.clone().unwrap_or_default()).into();

@@ -118,9 +118,20 @@ pub fn paint(window: &mut Window, shared: &Shared, vp: &Viewport, canvas: Bounds
 }
 
 impl CanvasView {
+    /// Whether the minimap is on screen: switched on and the canvas wide enough. A narrow canvas
+    /// (a 900 px window) collapses it so it never covers node content.
+    pub(super) fn minimap_shown(&self) -> bool {
+        self.settings.minimap && !self.canvas_narrow()
+    }
+
+    /// The canvas is narrower than `MINIMAP_MIN_CANVAS` logical px.
+    pub(super) fn canvas_narrow(&self) -> bool {
+        self.shared.bounds.get().is_some_and(|b| f32::from(b.size.width) < tk::canvas::MINIMAP_MIN_CANVAS)
+    }
+
     /// Whether a window point is over the shown minimap.
     pub(super) fn over_minimap(&self, at: Point<Pixels>, canvas: Bounds<Pixels>) -> bool {
-        self.settings.minimap && rect(canvas).contains(&at)
+        self.minimap_shown() && rect(canvas).contains(&at)
     }
 
     /// A press in the minimap: hold the map it shows now for the drag, then pan there.

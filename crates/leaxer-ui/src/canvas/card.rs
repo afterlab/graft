@@ -165,6 +165,20 @@ fn drop_target(row: Stateful<Div>, key: controls::Key, actions: &RowActions) -> 
     })
 }
 
+/// The changed-from-default marker: a small accent dot between the label and the control (it takes
+/// no layout room, so the card keeps the painted rows' geometry).
+fn changed_dot(node: &CanvasNode) -> Div {
+    let dot = tk::size(Size::NodeChangedDot);
+    div()
+        .absolute()
+        .left(rem_of(geometry::changed_dot_left(node)))
+        .top_0()
+        .bottom_0()
+        .flex()
+        .items_center()
+        .child(div().size(rem_of(dot)).rounded(rem_radius(Radius::Full)).bg(theme::color(ColorRole::Accent)))
+}
+
 /// One input row (or captioned input: the label line, then the full-width control).
 fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
     let node = &ctx.graph.nodes[ix as usize];
@@ -172,6 +186,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     let key = (ix, i as u16);
     let height = geometry::input_span(node, i).map_or(0.0, |s| s.height);
     let name = label(input.port.name.clone().into(), None);
+    let marker = input.changed.then(|| changed_dot(node));
     let live = input.widget.as_ref().filter(|_| !input.linked);
     let control = live.map(|kind| {
         let state = cache.ensure(key, ctx.set, kind, &input.value, window, cx);
@@ -190,6 +205,8 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
                     .items_center()
                     .justify_between()
                     .px(rem_space(Space::M))
+                    .relative()
+                    .children(marker)
                     .child(name)
                     .children(chips),
             )
@@ -198,7 +215,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     }
     let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
     let name = label(input.port.name.clone().into(), Some(label_width));
-    let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).child(name);
+    let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).relative().children(marker).child(name);
     let first = if input.linked { first.child(linked_chip(input)) } else { first.children(control.map(|(_, e)| e)) };
     let preview = match (&input.widget, &input.value) {
         (Some(WidgetKind::File { kind: FileKind::Image, .. }), Value::Text(path)) if !input.linked && !path.is_empty() => Some(

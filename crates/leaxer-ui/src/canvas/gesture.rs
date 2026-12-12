@@ -114,11 +114,20 @@ impl CanvasView {
             }
             MouseButton::Left => {
                 let hit = self.hit_at(e.position, canvas);
-                if matches!(hit, Hit::Widget(_)) {
+                if let Hit::Widget((ix, _)) = hit {
+                    self.arm_compact(ix, cx);
+                    return;
+                }
+                // Ctrl+click on an input's label resets that input to its default.
+                if e.modifiers.control && let Some(key) = self.label_at(e.position, canvas) {
+                    window.focus(&self.focus, cx);
+                    self.reset_input(key, cx);
                     return;
                 }
                 window.focus(&self.focus, cx);
-                if e.click_count >= 2 && self.double_click(hit, e.position, canvas, cx) {
+                if e.click_count >= 2 && self.double_click(hit, e.position, canvas, window, cx) {
+                    // The palette's field keeps the focus the press would hand back to the canvas.
+                    window.prevent_default();
                     return;
                 }
                 let extend = e.modifiers.shift || e.modifiers.control;
@@ -136,6 +145,7 @@ impl CanvasView {
                 let hover = if over && !self.over_minimap(e.position, canvas) { self.hover_at(e.position, canvas) } else { Default::default() };
                 if hover != self.hover {
                     self.hover = hover;
+                    self.disarm_compact(window, cx);
                     cx.notify();
                 }
             }

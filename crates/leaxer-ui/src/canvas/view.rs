@@ -18,7 +18,7 @@ use std::time::Instant;
 
 use super::card::{self, CardCtx};
 use super::commit::SelView;
-use super::context::ContextMenu;
+use super::context_menu::ContextMenu;
 use super::controls::{Key, RowActions, WidgetCache, WidgetSet};
 use super::events::CanvasEvent;
 use super::model::Issue;
@@ -164,6 +164,8 @@ pub struct CanvasView {
     pub(super) issue_cache: ((u64, leaxer_graph::Scope), HashMap<String, Vec<Issue>>),
     /// What the engine reported per node (the hover card).
     pub(super) runs: RunLog,
+    /// The node a press armed for editing at the compact level of detail (it gets a live card).
+    pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
     pub(super) dwell: Option<(u32, Instant)>,
 }
@@ -300,6 +302,7 @@ impl CanvasView {
             issue_cache: (seen_key, issues),
             runs: RunLog::default(),
             dwell: None,
+            pressed_live: None,
         };
         view.reindex();
         if let Some(p) = problem {
@@ -374,12 +377,13 @@ impl CanvasView {
         self.viewport.center = point(origin.x + radius * (angle.cos() - 1.0), origin.y + radius * angle.sin());
     }
 
-    /// Nodes that get a live card at the compact level of detail: the one under the pointer, the
-    /// one whose field holds focus, the one whose slider is being dragged and the one whose option
-    /// list is open. Every other node there stays painted, without widget entities.
+    /// Nodes that get a live card at the compact level of detail: the one a press armed, the one
+    /// whose field holds focus, the one whose slider is being dragged and the one whose option list
+    /// is open. Hovering never makes a node live (the swap would shift its rows); every other node
+    /// there stays painted, without widget entities.
     fn live_at_compact(&self, window: &Window, cx: &App) -> Vec<u32> {
         let mut live: Vec<u32> = [
-            self.hover.node,
+            self.pressed_live,
             self.widgets.focused_key(window, cx).map(|k| k.0),
             match self.gesture {
                 Gesture::Slider { key, .. } => Some(key.0),
@@ -547,10 +551,11 @@ impl Render for CanvasView {
             viewport: self.viewport,
             cards,
             hovered_wire: self.hover.wire,
+            hovered_node: self.hover.node,
             hovered_socket: self.hover.socket,
             decor: self.decor(bounds),
             wire_style: self.settings.wire_style,
-            minimap: self.settings.minimap,
+            minimap: self.minimap_shown(),
             grid: self.settings.show_grid,
             overlay: self.options.overlay,
             animate: self.options.auto_pan,

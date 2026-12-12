@@ -45,6 +45,7 @@ pub struct CanvasElement {
     pub viewport: Viewport,
     pub cards: Vec<(u32, RemZoom)>,
     pub hovered_wire: Option<u32>,
+    pub hovered_node: Option<u32>,
     pub hovered_socket: Option<Socket>,
     pub decor: Decor,
     pub wire_style: WireStyle,
@@ -144,7 +145,7 @@ impl Element for CanvasElement {
                         card.paint(window, cx);
                         counts.cards += 1;
                     }
-                    (_, None) => compact::compact(window, cx, &graph, ix, &vp, bounds),
+                    (_, None) => compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), &vp, bounds),
                 }
                 if lod != Lod::Silhouette {
                     paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);

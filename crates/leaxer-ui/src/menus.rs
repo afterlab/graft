@@ -93,6 +93,7 @@ fn menus() -> Vec<Menu> {
                 item("Mute", MuteNodes),
                 item("Lock", LockNodes),
                 item("Collapse", CollapseNodes),
+                item("Reset to Defaults", ResetNodeDefaults),
                 item("Dissolve", DissolveNodes),
                 sep(),
                 item("Interface and Recipe…", EditInterface),

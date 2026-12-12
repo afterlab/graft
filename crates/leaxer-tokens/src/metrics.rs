@@ -99,6 +99,7 @@ pub enum Size {
     NodeTitleBand,
     NodeRow,
     NodePromptMinHeight,
+    NodeChangedDot,
     NodeSocketDot,
     NodeSocketDotHover,
     NodeSocketHit,
@@ -165,6 +166,7 @@ pub fn size(s: Size) -> f32 {
         NodeTitleBand => 32.0,
         NodeRow => 28.0,
         NodePromptMinHeight => 72.0,
+        NodeChangedDot => 5.0,
         NodeSocketDot => 8.0,
         NodeSocketDotHover => 12.0,
         NodeSocketHit => 12.0,
@@ -371,6 +373,8 @@ pub mod timing {
     pub const FRAME_IDLE_GAP: Duration = Duration::from_millis(250);
     /// How often `--frame-log` prints the overlay readings.
     pub const FRAME_LOG_INTERVAL: Duration = Duration::from_millis(1000);
+    /// How long the pointer rests on a menu row before its submenu opens.
+    pub const SUBMENU_DELAY: Duration = Duration::from_millis(180);
     /// How long the pointer rests on a node before its hover card appears.
     pub const HOVER_CARD_DELAY: Duration = Duration::from_millis(450);
 }

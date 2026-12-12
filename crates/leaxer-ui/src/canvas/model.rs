@@ -182,11 +182,14 @@ pub struct InputRow {
     pub source: Option<SharedString>,
     /// A short note beside a model trigger (the architecture), when the value names a model.
     pub badge: Option<SharedString>,
+    /// The constant differs from the manifest default (an unlinked widget input): the row shows a
+    /// changed marker and offers Reset.
+    pub changed: bool,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false }
     }
 }
 

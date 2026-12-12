@@ -85,6 +85,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     row.advanced = p.advanced;
                     row.linked = linked.contains(&(id.clone(), name.clone()));
                     row.badge = model_badge(&row.widget, json);
+                    row.changed = !row.linked && widget_changed(row.widget.as_ref(), constant(node, &name), p.default.as_ref());
                     inputs.push(row);
                 }
             }
@@ -121,6 +122,12 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         type_id: node.ty.to_string().into(),
         ..CanvasNode::default()
     }
+}
+
+/// A stored constant that reads differently from the manifest default (no constant: unchanged).
+fn widget_changed(widget: Option<&WidgetKind>, stored: Option<&serde_json::Value>, default: Option<&serde_json::Value>) -> bool {
+    let (Some(kind), Some(stored)) = (widget, stored) else { return false };
+    values::value_of(kind, Some(stored)) != values::value_of(kind, default)
 }
 
 /// The architecture of a model reference constant, as the small note beside its trigger.

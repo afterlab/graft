@@ -16,7 +16,7 @@ pub mod ctx {
     /// The canvas while no text field in it has focus: for bindings without a modifier, which
     /// would otherwise take keystrokes from a node card's field. `Input` is the key context of
     /// gpui-kit's text input (also inside its number input); `!` checks the whole context stack.
-    pub const CANVAS_KEYS: &str = "Canvas && !Input";
+    pub const CANVAS_KEYS: &str = "Canvas && !Input && !CanvasMenu";
     pub const OUTPUTS: &str = "Outputs";
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
@@ -79,6 +79,7 @@ actions!(
         // Node menu (canvas context).
         RenameNode,
         LockNodes,
+        ResetNodeDefaults,
         CollapseNodes,
         DissolveNodes,
         // Canvas navigation.
