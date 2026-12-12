@@ -1,4 +1,4 @@
-//! The About box (Help > About Afterlab Graft): the brand icon, the product name, the version and a
+//! The About box (Help > About Graft): the brand icon, the product name, the version and a
 //! one-line description, over a transparent catcher that closes it on an outside click.
 
 use gpui_kit::*;
@@ -8,7 +8,7 @@ use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 
 /// The product name, as shown in the window title and the About box.
-pub const PRODUCT: &str = "Afterlab Graft";
+pub const PRODUCT: &str = "Graft";
 
 pub fn about_dialog(on_close: impl Fn(&mut Window, &mut App) + 'static) -> Stateful<Div> {
     let on_close = std::rc::Rc::new(on_close);

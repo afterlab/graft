@@ -109,6 +109,6 @@ pub(crate) fn menus() -> Vec<Menu> {
                 item("Reset Layout", ResetLayout),
             ],
         ),
-        menu("Help", vec![item("Welcome", ShowStart), item("About Afterlab Graft", ShowAbout)]),
+        menu("Help", vec![item("Welcome", ShowStart), item("About Graft", ShowAbout)]),
     ]
 }
