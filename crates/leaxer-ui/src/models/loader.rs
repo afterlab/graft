@@ -1,0 +1,95 @@
+//! Turning a model row into a loader node: which node type loads which kind of file, the drag payload
+//! and the edit transaction that adds the node with the file already chosen.
+
+use gpui_kit::*;
+use leaxer_graph::{EditOp, Input, Scope, Transaction};
+use leaxer_registry::ModelEntry;
+use leaxer_types::{ModelRef, NodeTypeRef, PortName};
+use std::sync::Arc;
+
+use crate::theme::{self, StyledExt};
+use leaxer_tokens as tk;
+
+/// What to add to the graph for one model file.
+#[derive(Clone, Debug)]
+pub struct LoaderRequest {
+    /// `plugin@version/Name`, e.g. the checkpoint loader.
+    pub node_type: String,
+    /// The model input the file goes into.
+    pub input: &'static str,
+    pub model: ModelRef,
+    /// The label shown while dragging and in the undo history.
+    pub label: String,
+}
+
+/// The loader for a model kind, with the input that takes the file; `None` for kinds that no loader
+/// takes alone (LUTs are read by their own node, detectors by Detect).
+pub fn loader_for(entry: &ModelEntry) -> Option<(&'static str, &'static str)> {
+    let d = &entry.detected;
+    if d.unsupported.is_some() {
+        return None;
+    }
+    match d.kind.as_str() {
+        "checkpoint" => Some(("leaxer.core@1.0/LoadCheckpoint", "ckpt")),
+        "vae" => Some(("leaxer.core@1.0/LoadVAE", "vae")),
+        "lora" => Some(("leaxer.core@1.0/LoadLoRA", "lora")),
+        "upscale" => Some(("leaxer.core@1.0/LoadUpscaleModel", "file")),
+        "diffusion_model" => Some(("leaxer.core@1.0/LoadDiffusionModel", "file")),
+        "text_encoder" => match d.subtype.as_deref() {
+            Some("clip_l") => Some(("leaxer.core@1.0/LoadFluxTextEncoders", "clip_l")),
+            Some("t5xxl") => Some(("leaxer.core@1.0/LoadFluxTextEncoders", "t5")),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+impl LoaderRequest {
+    pub fn for_entry(entry: &ModelEntry) -> Option<Self> {
+        let (node_type, input) = loader_for(entry)?;
+        let model = ModelRef {
+            sha256: entry.sha256.clone(),
+            name: entry.name.clone(),
+            kind: entry.detected.kind.clone(),
+            arch: entry.detected.arch.clone(),
+            size: Some(entry.size),
+            sources: Vec::new(),
+        };
+        Some(Self { node_type: node_type.to_owned(), input, model, label: format!("Add loader for {}", entry.name) })
+    }
+
+    /// The transaction that adds the loader at `at` (graph units) in `scope`.
+    pub fn transaction(&self, scope: Scope, at: [f32; 2]) -> Result<Transaction, String> {
+        let ty: NodeTypeRef = self.node_type.parse()?;
+        let value = serde_json::to_value(&self.model).map_err(|e| e.to_string())?;
+        let mut inputs = std::collections::BTreeMap::new();
+        inputs.insert(PortName::new(self.input), Input::Const { value });
+        let op = EditOp::AddNode { scope, id: None, ty, inputs, pos: Some(at), title: None, props: Default::default() };
+        Ok(Transaction { ops: vec![op], label: Some(self.label.clone()), coalesce: None })
+    }
+}
+
+/// The drag payload of a model row: drop it on the canvas (or a picker) to create the loader.
+#[derive(Clone, Debug)]
+pub struct ModelDrag(pub Arc<LoaderRequest>);
+
+/// What follows the pointer while a row is dragged.
+pub struct DragGhost {
+    pub label: String,
+}
+
+impl Render for DragGhost {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(theme::px_space(tk::Space::S))
+            .py(theme::px_space(tk::Space::Xs))
+            .rounded(theme::px_radius(tk::Radius::Small))
+            .border_1()
+            .border_color(theme::color(tk::ColorRole::Accent))
+            .bg(theme::color(tk::ColorRole::SurfaceRaised))
+            .elevation(tk::Elevation::Drag)
+            .text_color(theme::color(tk::ColorRole::Foreground))
+            .type_role(tk::TypeRole::Ui)
+            .child(self.label.clone())
+    }
+}
