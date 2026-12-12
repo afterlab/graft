@@ -4,8 +4,8 @@
 //! (`video` / `audio` / `text_file` widget) the file its input points at. The slots are fed from
 //! the run log (`node_outputs` records, kept after the run and replaced by the next job's) and the
 //! node's constants; the node grows by the slot's `preferred_height`, and the canvas culling and
-//! level of detail reach each slot through `set_visible` / `set_lod`. Picking a compare mode or a
-//! file in the slot writes the node's input.
+//! level of detail reach each slot through `set_visible` / `set_lod`; a grown node pushes the nodes
+//! under it clear (`clearance`). Picking a compare mode or a file in the slot writes the node's input.
 
 use gpui_kit::*;
 use graft_engine::{JobId, OutputRecord};
@@ -42,6 +42,8 @@ pub(super) struct MediaSlots {
     owner: Option<(u64, graft_graph::Scope)>,
     /// The run paths of the scope's nodes, for one document revision.
     prefixes: Option<(u64, Vec<String>)>,
+    /// A slot height changed while a move or resize was under way: the push waits for its end.
+    unsettled: bool,
 }
 
 impl MediaSlots {
@@ -163,7 +165,15 @@ impl CanvasView {
             }
         }
         let prefixes = self.media_slots.prefixes.as_ref().map(|(_, p)| p.clone()).unwrap_or_default();
-        let changed = feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, cx);
+        let mut changed = feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, cx);
+        // Grown nodes push the nodes under them clear; not mid-drag, where positions follow the pointer.
+        if changed || self.media_slots.unsettled {
+            let dragging = matches!(self.gesture, super::gesture::Gesture::Move(_) | super::gesture::Gesture::Resize(_));
+            self.media_slots.unsettled = dragging;
+            if !dragging && super::clearance::keep_clear(&mut graph.borrow_mut()) {
+                changed = true;
+            }
+        }
         if changed {
             self.reindex();
         }

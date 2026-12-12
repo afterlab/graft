@@ -255,6 +255,9 @@ pub struct CanvasNode {
     /// Height of the media slot's content in graph units, from the slot's `preferred_height` (0 while
     /// it has nothing to show); the canvas view sets it, `rows::compute` places it.
     pub media_height: f32,
+    /// How far `clearance::keep_clear` pushed the node down from its saved position (graph units,
+    /// already in `pos`): a grown media slot above it would otherwise cover it.
+    pub shift: f32,
     /// Row positions, from `rows::compute` (never set by hand: `CanvasGraph::new` fills it).
     pub slots: super::rows::Slots,
 }
@@ -296,6 +299,9 @@ pub struct Frame {
     pub bounds: Bounds<f32>,
     pub title: SharedString,
     pub label: u8,
+    /// How far `clearance::keep_clear` grew the frame's bottom past its saved rectangle (already in
+    /// `bounds`), so a grown node it holds stays inside.
+    pub grown: f32,
 }
 
 #[derive(Clone, Debug, Default)]
