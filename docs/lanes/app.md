@@ -604,3 +604,23 @@ Deviations and open items:
 - Messages core builds from ids other than the node's own ports (a failed worker's free text) are shown as sent.
 - Matrix shots of queue, outputs, log, interface, menus and tabs were taken one build before the Start and Models label fix; those panels do not draw either of the changed strings.
 - `cargo build --workspace` and `cargo xtask check-tokens` pass.
+
+## Canvas media slots: preview and compare nodes show their content in the node
+
+Built (the lane-app part of app-media's "Remaining for other lanes"):
+
+- `canvas/media_slots.rs`: one `Entity<NodeMedia>` per node of the scope on screen whose spec has a `video`, `audio` or `text_file` widget (loader), `view: compare`, or `output_node` (every Preview*, Save*, Compare*). Loaders get `set_input_file` from the input constant and `set_frame_range` from `start_frame` / `frame_count` / `every_nth`; output nodes get `set_sources` from the node's `node_outputs` records (ports in node order, then batch index); compare nodes get `set_compare` with the ports the view names and the mode from the `mode_input` constant.
+- `canvas/runinfo.rs` keeps each node's records per job: they stay after the run and are replaced by the next job's (a rerun that rewrites the same file starts a fresh host so the picture updates). Nodes the engine sent no `node_outputs` for fall back to the `job_finished` list.
+- Picking a mode in a compare slot writes the node's mode input (`SetInput`, undoable); a changed mode input (the row's select, undo, an agent) moves the view. A file picked or dropped on a loader slot writes its file input.
+- Rows: the slot sits under the inputs; its height is `preferred_height` at the node width (never read back from layout), the node's minimum width fits the slot, and the canvas redraws when a host's height changes on its own (a text finished loading).
+- Culling and detail: every frame `set_visible` (slot rectangle intersects the view, not silhouette) and `set_lod`. Full: live players, wipe handle, transports (the slot owns the pointer). Compact: the slot is laid out at its rectangle over the painted card; stills, video posters and now compare pictures (image pairs and the paused players' frames of a video pair) without controls. Silhouette: plain boxes, no textures, players paused; node sizes do not change with zoom.
+- dev_app hands the `[media]` ffmpeg / ffprobe paths to the UI's players and probes.
+
+Evidence ($GRAFT_EVIDENCE_DIR/PV/, nested headless sway under the display lock, real engine under the GPU lock, release dev_app, all looked at): SDXL at 768x768, 12 steps: `pv-final-sdxl.png` (Preview image, Save image with its saved file, Compare wipe and side by side, Preview text, Preview value, Preview latent), `pv-final-media.png` / `pv-final-media2.png` (LoadVideo and PreviewVideo, CompareVideos, CompareImages, LoadAudio and PreviewAudio, LoadText and PreviewText, PreviewMask), `pv-wipe-dragged.png` (handle dragged), `pv-wipe-mode-diff.png` / `pv-wipe-mode-onion.png` (mode buttons write the Mode input), `pv-rerun.png` (new seed, previews updated), `pv-media-playing-zoom.png` (video, synced A/B and audio playing in the nodes), `pv-final-cv-side-playing-zoom.png` (video compare switched to side by side), `pv-final-compact.png` (compact detail), `pv-media-silhouette-zoom.png`.
+
+Open items:
+
+- Long single-line text in Preview text is cut at the slot width (the text card does not wrap).
+- A multi-line constant in a single-line `text` widget loses its newlines when the graph opens and the change is committed as an edit (seen on PreviewText's `text`); not changed here.
+- Nodes keep their saved positions when they grow, so a tall slot can overlap the node below it.
+- Pick and drop on loader slots were not exercised (no file dialog or drag source in the nested compositor).

@@ -7,6 +7,20 @@ use gpui_kit::*;
 use graft_tokens::{SocketRole, SocketShape};
 use std::rc::Rc;
 
+/// What a node shows in its media slot under the rows (contract control-media.md §6, §10): the
+/// files its outputs produced (an output node), two of its outputs against each other (a compare
+/// view), or the file a loader input points at.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MediaSpec {
+    /// An output node: one viewer for the files of its latest run.
+    Output,
+    /// `NodeSpec.view = Compare`: the ports holding sides A and B, image or video, and the input that
+    /// holds the mode with its value now.
+    Compare { a: SharedString, b: SharedString, video: bool, mode_input: Option<SharedString>, mode: Option<SharedString> },
+    /// A `video`, `audio` or `text_file` widget: the input's index, the family and the extensions.
+    Loader { input: usize, kind: FileKind, extensions: Rc<[String]> },
+}
+
 /// One socket: its name, the palette role and shape of its type, and whether it is optional.
 #[derive(Clone, Debug)]
 pub struct PortSpec {
@@ -236,6 +250,11 @@ pub struct CanvasNode {
     pub issues: Vec<Issue>,
     /// The "Advanced" fold is open.
     pub fold_open: bool,
+    /// What the media slot shows (none: the node has no slot).
+    pub media: Option<MediaSpec>,
+    /// Height of the media slot's content in graph units, from the slot's `preferred_height` (0 while
+    /// it has nothing to show); the canvas view sets it, `rows::compute` places it.
+    pub media_height: f32,
     /// Row positions, from `rows::compute` (never set by hand: `CanvasGraph::new` fills it).
     pub slots: super::rows::Slots,
 }

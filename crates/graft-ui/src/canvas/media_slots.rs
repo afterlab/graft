@@ -1,0 +1,327 @@
+//! Media slots: one `NodeMedia` entity per node of the scope on screen that shows media in its body
+//! (contract control-media.md §6, §10). An output node shows the files its latest job produced, a
+//! compare node (`view: compare`) its two sides with the mode from its mode input, a loader node
+//! (`video` / `audio` / `text_file` widget) the file its input points at. The slots are fed from
+//! the run log (`node_outputs` records, kept after the run and replaced by the next job's) and the
+//! node's constants; the node grows by the slot's `preferred_height`, and the canvas culling and
+//! level of detail reach each slot through `set_visible` / `set_lod`. Picking a compare mode or a
+//! file in the slot writes the node's input.
+
+use gpui_kit::*;
+use graft_engine::{JobId, OutputRecord};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+use super::model::{CanvasGraph, CanvasNode, FileKind, MediaSpec, Value, WidgetKind};
+use super::runinfo::RunLog;
+use super::rows;
+use super::runpaths;
+use super::view::CanvasView;
+use super::viewport::Lod;
+use crate::media::{CompareMedia, CompareMode, FrameRange, HostSize, MediaEvent, MediaKind, MediaSource, NodeMedia};
+
+struct Slot {
+    id: SharedString,
+    host: Entity<NodeMedia>,
+    /// The job and files last handed to the host (outputs and compares).
+    shown: Option<(JobId, Vec<PathBuf>)>,
+    /// The compare mode last handed to the host.
+    mode: Option<CompareMode>,
+    /// The loader file and frame range last handed to the host.
+    file: Option<Option<PathBuf>>,
+    range: Option<FrameRange>,
+    _events: [Subscription; 2],
+}
+
+/// The slots of the scope on screen, by node id; `by_ix` maps the current projection's indices.
+#[derive(Default)]
+pub(super) struct MediaSlots {
+    slots: HashMap<SharedString, Slot>,
+    by_ix: HashMap<u32, Entity<NodeMedia>>,
+    /// The workflow and scope the slots belong to (another one drops them).
+    owner: Option<(u64, graft_graph::Scope)>,
+    /// The run paths of the scope's nodes, for one document revision.
+    prefixes: Option<(u64, Vec<String>)>,
+}
+
+impl MediaSlots {
+    /// The slot of node `ix` when it has something to show.
+    pub fn host(&self, ix: u32) -> Option<&Entity<NodeMedia>> {
+        self.by_ix.get(&ix)
+    }
+
+    pub fn hosts(&self) -> impl Iterator<Item = (u32, &Entity<NodeMedia>)> {
+        self.by_ix.iter().map(|(ix, h)| (*ix, h))
+    }
+
+    pub fn by_ix(&self) -> &HashMap<u32, Entity<NodeMedia>> {
+        &self.by_ix
+    }
+}
+
+fn join(prefix: &str, id: &str) -> String {
+    if prefix.is_empty() { id.to_owned() } else { format!("{prefix}/{id}") }
+}
+
+fn source(r: &OutputRecord) -> MediaSource {
+    MediaSource::new(r.path.clone(), r.mime.clone(), r.meta.clone())
+}
+
+/// The records of one port, by batch index.
+fn side(records: &[OutputRecord], port: &str) -> Vec<MediaSource> {
+    let mut list: Vec<&OutputRecord> = records.iter().filter(|r| r.port == port).collect();
+    list.sort_by_key(|r| r.index);
+    list.into_iter().map(source).collect()
+}
+
+/// Every record of an output node: ports in the node's order, then batch index.
+fn all(node: &CanvasNode, records: &[OutputRecord]) -> Vec<MediaSource> {
+    let order = |port: &str| node.outputs.iter().position(|p| p.name.as_ref() == port).unwrap_or(usize::MAX);
+    let mut list: Vec<&OutputRecord> = records.iter().collect();
+    list.sort_by_key(|r| (order(&r.port), r.index));
+    list.into_iter().map(source).collect()
+}
+
+fn media_kind(kind: FileKind) -> MediaKind {
+    match kind {
+        FileKind::Video => MediaKind::Video,
+        FileKind::Audio => MediaKind::Audio,
+        FileKind::Text => MediaKind::Text,
+        FileKind::Image => MediaKind::Image,
+        FileKind::Any => MediaKind::Unknown,
+    }
+}
+
+/// The value of the node's input called `name` as a whole number (unlinked inputs only).
+fn int_input(node: &CanvasNode, name: &str) -> Option<u64> {
+    let row = node.inputs.iter().find(|r| r.port.name.as_ref() == name && !r.linked)?;
+    Some(row.value.as_f64().max(0.0) as u64)
+}
+
+/// A video loader's sibling `start_frame` / `frame_count` / `every_nth` inputs.
+fn frame_range(node: &CanvasNode) -> Option<FrameRange> {
+    let (start, count, every) = (int_input(node, "start_frame"), int_input(node, "frame_count"), int_input(node, "every_nth"));
+    if start.is_none() && count.is_none() && every.is_none() {
+        return None;
+    }
+    Some(FrameRange { start_frame: start.unwrap_or(0), frame_count: count.unwrap_or(0), every_nth: every.unwrap_or(1) })
+}
+
+/// A node-size host whose events reach the canvas as the node `id`'s. The canvas also redraws when
+/// the host's height changes on its own (a text or picture finished loading), so the node grows.
+fn make_host(id: SharedString, cx: &mut Context<CanvasView>) -> (Entity<NodeMedia>, [Subscription; 2]) {
+    let host = cx.new(|_| NodeMedia::node());
+    let watched = id.clone();
+    let events = cx.subscribe(&host, move |this: &mut CanvasView, _, event: &MediaEvent, cx| this.on_media_event(&id, event, cx));
+    let resized = cx.observe(&host, move |this: &mut CanvasView, host, cx| {
+        let height = host.read(cx).preferred_height(HostSize::Node.width(), cx).ceil();
+        let graph = this.shared.graph.borrow();
+        let stale = graph.find(&watched).is_some_and(|ix| {
+            let node = &graph.nodes[ix as usize];
+            node.media_height > 0.0 && !node.collapsed && (node.media_height - height).abs() > 0.5
+        });
+        drop(graph);
+        if stale {
+            cx.notify();
+        }
+    });
+    (host, [events, resized])
+}
+
+/// What a slot's event asks the canvas to do.
+enum Reply {
+    Commit(super::controls::Key, Value),
+    Notice(String),
+}
+
+impl CanvasView {
+    fn new_slot(&self, id: SharedString, cx: &mut Context<Self>) -> Slot {
+        let (host, events) = make_host(id.clone(), cx);
+        Slot { id, host, shown: None, mode: None, file: None, range: None, _events: events }
+    }
+
+    /// Brings the slots in line with the view-model and the run log: creates and drops slots, feeds
+    /// them, and grows each node by its slot's height (the indices are rebuilt when a height changed).
+    pub(super) fn sync_media(&mut self, cx: &mut Context<Self>) {
+        let owner = (self.editor.uid(), self.editor.scope().clone());
+        if self.media_slots.owner.as_ref() != Some(&owner) {
+            self.media_slots = MediaSlots { owner: Some(owner), ..MediaSlots::default() };
+        }
+        let revision = self.editor.revision();
+        if self.media_slots.prefixes.as_ref().is_none_or(|(r, _)| *r != revision) {
+            let prefixes = runpaths::scope_prefixes(&self.editor.doc(), self.editor.scope());
+            self.media_slots.prefixes = Some((revision, prefixes));
+        }
+        let graph = self.shared.graph.clone();
+        let wanted: Vec<SharedString> = graph.borrow().nodes.iter().filter(|n| n.media.is_some()).map(|n| n.id.clone()).collect();
+        let keep: HashSet<&SharedString> = wanted.iter().collect();
+        self.media_slots.slots.retain(|id, _| keep.contains(id));
+        for id in &wanted {
+            if !self.media_slots.slots.contains_key(id) {
+                let slot = self.new_slot(id.clone(), cx);
+                self.media_slots.slots.insert(id.clone(), slot);
+            }
+        }
+        let prefixes = self.media_slots.prefixes.as_ref().map(|(_, p)| p.clone()).unwrap_or_default();
+        let changed = feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, cx);
+        if changed {
+            self.reindex();
+        }
+    }
+
+    /// Culling and level of detail for every slot: hidden slots pause their players and give their
+    /// textures back; only `Full` shows live players.
+    pub(super) fn cull_media(&mut self, vis: Bounds<f32>, lod: Lod, cx: &mut Context<Self>) {
+        let graph = self.shared.graph.borrow();
+        for (ix, host) in self.media_slots.hosts() {
+            let shown = graph.nodes.get(ix as usize).is_some_and(|n| super::geometry::media_rect(n).is_some_and(|r| r.intersects(&vis)));
+            let visible = shown && lod != Lod::Silhouette;
+            host.update(cx, |h, cx| {
+                h.set_lod(lod, cx);
+                h.set_visible(visible, cx);
+            });
+        }
+    }
+
+    /// A mode picked in a compare view writes the node's mode input; a file picked or dropped on a
+    /// loader writes its file input.
+    fn on_media_event(&mut self, id: &SharedString, event: &MediaEvent, cx: &mut Context<Self>) {
+        let reply = {
+            let graph = self.shared.graph.borrow();
+            let Some(ix) = graph.find(id) else { return };
+            let node = &graph.nodes[ix as usize];
+            match (event, &node.media) {
+                (MediaEvent::ModeChanged(mode), Some(MediaSpec::Compare { mode_input: Some(input), .. })) => {
+                    let Some(i) = node.inputs.iter().position(|r| r.port.name == *input) else { return };
+                    let row = &node.inputs[i];
+                    let value = match &row.widget {
+                        Some(WidgetKind::Select { options }) => options.iter().position(|o| o.as_ref() == mode.input_value()).map(Value::Choice),
+                        Some(_) => Some(Value::Text(mode.input_value().into())),
+                        None => None,
+                    };
+                    if let Some(slot) = self.media_slots.slots.get_mut(id) {
+                        slot.mode = Some(*mode);
+                    }
+                    match value {
+                        _ if row.linked => Some(Reply::Notice("The mode input is linked: its value comes from the wire".into())),
+                        Some(v) => Some(Reply::Commit((ix, i as u16), v)),
+                        None => None,
+                    }
+                }
+                (MediaEvent::FileChosen(path), Some(MediaSpec::Loader { input, .. })) => {
+                    if let Some(slot) = self.media_slots.slots.get_mut(id) {
+                        slot.file = Some(Some(path.clone()));
+                    }
+                    Some(Reply::Commit((ix, *input as u16), Value::Text(path.to_string_lossy().into_owned().into())))
+                }
+                (MediaEvent::Error(why), _) => Some(Reply::Notice(why.clone())),
+                _ => None,
+            }
+        };
+        match reply {
+            Some(Reply::Commit(key, value)) => self.commit_value(key, value, false, cx),
+            Some(Reply::Notice(text)) => self.notice(text),
+            None => {}
+        }
+        cx.notify();
+    }
+}
+
+/// Feeds every slot and sets the node heights; true when a node's height changed.
+fn feed_all(slots: &mut MediaSlots, runs: &RunLog, graph: &mut CanvasGraph, prefixes: &[String], cx: &mut Context<CanvasView>) -> bool {
+    let width = HostSize::Node.width();
+    let mut changed = false;
+    slots.by_ix.clear();
+    for (ix, node) in graph.nodes.iter_mut().enumerate() {
+        let Some(spec) = node.media.clone() else { continue };
+        let Some(slot) = slots.slots.get_mut(&node.id) else { continue };
+        let paths: Vec<String> = prefixes.iter().map(|p| join(p, &node.id)).collect();
+        let shows = match &spec {
+            MediaSpec::Output => {
+                feed_output(slot, node, runs.files_any(&paths), cx);
+                slot.shown.is_some() && !slot.host.read(cx).is_empty()
+            }
+            MediaSpec::Compare { a, b, video, mode, .. } => {
+                let mode = mode.as_deref().and_then(CompareMode::from_input).unwrap_or(CompareMode::Wipe);
+                feed_compare(slot, runs.files_any(&paths), a, b, *video, mode, cx);
+                slot.shown.is_some()
+            }
+            MediaSpec::Loader { input, kind, extensions } => {
+                feed_loader(slot, node, *input, *kind, extensions, cx);
+                true
+            }
+        };
+        let height = if shows && !node.collapsed { slot.host.read(cx).preferred_height(width, cx).ceil() } else { 0.0 };
+        if (node.media_height - height).abs() > 0.5 {
+            node.media_height = height;
+            rows::relayout(node);
+            changed = true;
+        }
+        if height > 0.0 {
+            slots.by_ix.insert(ix as u32, slot.host.clone());
+        }
+    }
+    changed
+}
+
+/// Same files as last time from a newer job: the files were rewritten in place, so the host starts
+/// over (its viewers would keep the old pictures).
+fn renew(slot: &mut Slot, job: &JobId, paths: &[PathBuf], cx: &mut Context<CanvasView>) {
+    if slot.shown.as_ref().is_some_and(|(j, p)| j != job && p == paths) {
+        let (host, events) = make_host(slot.id.clone(), cx);
+        slot.host = host;
+        slot._events = events;
+        slot.mode = None;
+    }
+}
+
+fn feed_output(slot: &mut Slot, node: &CanvasNode, files: Option<&super::runinfo::NodeFiles>, cx: &mut Context<CanvasView>) {
+    let Some(files) = files else { return };
+    let paths: Vec<PathBuf> = files.records.iter().map(|r| r.path.clone()).collect();
+    if slot.shown.as_ref().is_some_and(|(j, p)| *j == files.job && *p == paths) {
+        return;
+    }
+    renew(slot, &files.job, &paths, cx);
+    let sources = all(node, &files.records);
+    slot.host.update(cx, |h, cx| h.set_sources(sources, cx));
+    slot.shown = Some((files.job.clone(), paths));
+}
+
+fn feed_compare(slot: &mut Slot, files: Option<&super::runinfo::NodeFiles>, a: &str, b: &str, video: bool, mode: CompareMode, cx: &mut Context<CanvasView>) {
+    if let Some(files) = files {
+        let paths: Vec<PathBuf> = files.records.iter().map(|r| r.path.clone()).collect();
+        let (sa, sb) = (side(&files.records, a), side(&files.records, b));
+        let fresh = !slot.shown.as_ref().is_some_and(|(j, p)| *j == files.job && *p == paths);
+        if fresh && !sa.is_empty() && !sb.is_empty() {
+            renew(slot, &files.job, &paths, cx);
+            let media = if video { CompareMedia::Video } else { CompareMedia::Image };
+            slot.host.update(cx, |h, cx| h.set_compare(sa, sb, media, mode, cx));
+            slot.shown = Some((files.job.clone(), paths));
+            slot.mode = Some(mode);
+            return;
+        }
+    }
+    // The mode input changed (the row's select, undo, an agent): the view follows it.
+    if slot.shown.is_some() && slot.mode != Some(mode) {
+        slot.host.update(cx, |h, cx| h.set_mode(mode, cx));
+        slot.mode = Some(mode);
+    }
+}
+
+fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind, extensions: &[String], cx: &mut Context<CanvasView>) {
+    let path = match node.inputs.get(input).map(|r| &r.value) {
+        Some(Value::Text(t)) if !t.is_empty() => Some(PathBuf::from(t.as_ref())),
+        _ => None,
+    };
+    if slot.file.as_ref() != Some(&path) {
+        let extensions = extensions.to_vec();
+        let p = path.clone();
+        slot.host.update(cx, |h, cx| h.set_input_file(p, media_kind(kind), extensions, cx));
+        slot.file = Some(path);
+    }
+    let range = if kind == FileKind::Video { frame_range(node) } else { None };
+    if slot.range != range {
+        slot.host.update(cx, |h, cx| h.set_frame_range(range, cx));
+        slot.range = range;
+    }
+}
