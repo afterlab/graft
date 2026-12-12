@@ -18,13 +18,40 @@ pub(super) fn scaled(v: f32, zoom: f32) -> Pixels {
 /// One painted line of text in a type role at the canvas zoom (skipped when too small to read).
 /// `right` aligns the text's end to `origin.x`. Returns whether anything was painted.
 pub fn text(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole, size: Pixels, origin: Point<Pixels>, ink: Hsla, right: bool) -> bool {
-    if size < px(tk::canvas::MIN_TEXT_PX) || s.is_empty() {
-        return false;
-    }
+    text_fit(window, cx, s, role, size, origin, ink, right, None)
+}
+
+fn shape(window: &mut Window, s: &SharedString, role: TypeRole, size: Pixels, ink: Hsla) -> ShapedLine {
     let f = tk::font(role);
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
     let run = TextRun { len: s.len(), font, color: ink, background_color: None, underline: None, strikethrough: None };
-    let line = window.text_system().shape_line(s.clone(), size, &[run], None);
+    window.text_system().shape_line(s.clone(), size, &[run], None)
+}
+
+/// `text`, cut with an ellipsis to at most `max` wide (the way a live card truncates its text), so a
+/// painted line never runs past the box it belongs to.
+#[allow(clippy::too_many_arguments)]
+pub fn text_fit(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole, size: Pixels, origin: Point<Pixels>, ink: Hsla, right: bool, max: Option<Pixels>) -> bool {
+    if size < px(tk::canvas::MIN_TEXT_PX) || s.is_empty() {
+        return false;
+    }
+    let mut line = shape(window, s, role, size, ink);
+    if let Some(max) = max.filter(|m| line.width > *m) {
+        let chars: Vec<char> = s.chars().collect();
+        let mut keep = ((chars.len() as f32) * (f32::from(max) / f32::from(line.width).max(1.0))) as usize;
+        loop {
+            let cut: String = chars[..keep.min(chars.len())].iter().collect::<String>().trim_end().to_owned() + "\u{2026}";
+            line = shape(window, &cut.into(), role, size, ink);
+            if line.width <= max || keep == 0 {
+                break;
+            }
+            keep -= 1;
+        }
+        if line.width > max {
+            return false;
+        }
+    }
+    let f = tk::font(role);
     let line_height = size * (f.line_height / f.size);
     let x = if right { origin.x - line.width } else { origin.x };
     line.paint(point(x, origin.y - line_height / 2.0), line_height, TextAlign::Left, None, window, cx).is_ok()

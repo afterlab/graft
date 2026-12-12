@@ -9,7 +9,7 @@ use super::controls::rich::parse_hex;
 use super::curve;
 use super::geometry as geo;
 use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind, slider_frac};
-use super::paint::{self, border_role, rounded, scaled, text};
+use super::paint::{self, border_role, rounded, scaled, text, text_fit};
 use super::prompt;
 use super::rows;
 use super::viewport::Viewport;
@@ -81,14 +81,18 @@ fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, title: bool, pen
     let split = node.width * (1.0 - tk::canvas::CATEGORY_SHARE);
     let has_category = !node.category.is_empty();
     let title_end = if has_category { split } else { node.width - pad - lock };
+    // Both texts end in an ellipsis where they do not fit, as the live card's do.
+    let z = pen.vp.zoom;
     if title {
         window.with_content_mask(Some(band(0.0, title_end)), |window| {
-            text(window, cx, &node.title, title_role, pen.font(title_role), pen.at(node, pad, y), theme::color(ColorRole::Foreground), false);
+            let max = scaled((title_end - pad - if has_category { pad } else { 0.0 }).max(0.0), z);
+            text_fit(window, cx, &node.title, title_role, pen.font(title_role), pen.at(node, pad, y), theme::color(ColorRole::Foreground), false, Some(max));
         });
     }
     if has_category {
         window.with_content_mask(Some(band(split, node.width - pad - lock)), |window| {
-            text(window, cx, &node.category, cat_role, pen.font(cat_role), pen.at(node, node.width - pad - lock, y), theme::color(ColorRole::Muted), true);
+            let max = scaled((node.width - pad - lock - split).max(0.0), z);
+            text_fit(window, cx, &node.category, cat_role, pen.font(cat_role), pen.at(node, node.width - pad - lock, y), theme::color(ColorRole::Muted), true, Some(max));
         });
     }
 }
@@ -186,10 +190,13 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                 _ => value.clone(),
             };
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
-                text(window, cx, &shown, value_role, pen.font(value_role), pen.s(point(left + pad, y)), value_ink, false);
+                // The value ends in an ellipsis before the badge (or the chevron), never under it.
+                let end = right - pad - tk::size(Size::IconSmall);
+                let badge_w = row.badge.as_ref().map_or(0.0, |b| b.chars().count() as f32 * tk::font(TypeRole::UiSmall).size * tk::canvas::PROSE_ADVANCE + pad);
+                let max = scaled((end - badge_w - left - 2.0 * pad).max(0.0), z);
+                text_fit(window, cx, &shown, value_role, pen.font(value_role), pen.s(point(left + pad, y)), value_ink, false, Some(max));
                 if let Some(badge) = &row.badge {
-                    let at = pen.s(point(right - pad - tk::size(Size::IconSmall), y));
-                    text(window, cx, badge, TypeRole::UiSmall, pen.font(TypeRole::UiSmall), at, muted, true);
+                    text(window, cx, badge, TypeRole::UiSmall, pen.font(TypeRole::UiSmall), pen.s(point(end, y)), muted, true);
                 }
             });
         }
