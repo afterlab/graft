@@ -62,10 +62,15 @@ Merged in order: core (with workers), nodes-image (with nodes), mcp, cli-light, 
   memory modes with equal latents) the SDXL IP-Adapter gate (weight sweep, masks, with a ControlNet, three memory modes, plain render
   after the adapter renders equal to the baseline) and the FLUX IP-Adapter gate (with an XLabs canny ControlNet, plain render after the
   adapter renders equal to the baseline) on the real hook, with the same latents as on the stand-in. The FLUX gates' call timer passes
-  the extensions' arguments through.
-- SDXL preview colours: `fit_preview` refits on 16 renders (14 fitted, 2 held out) and writes a colour-matched least-squares map; the
-  runtime preview of a red-kimono render moves from 36.1 to 33.5/255 mean error against its decode and becomes more colourful (42.9 to
-  50.0, decode 101). A linear map of four latent channels still renders saturated reds as red-brown.
+  the extensions' arguments through. The control gate's face section on the real hook, with the stand-in run's multi-face input and
+  arguments, gives the same pixels as the stand-in run (max diff 0 for the region and no-region outputs).
+- SDXL preview colours: a per-pixel map of the four SDXL channels cannot reach saturated reds (least squares pulls flat colours towards
+  grey-brown). `preview_matrices.json` gains an optional `layers` convolution map (worker-protocol.md section 2) that the worker runs at
+  latent resolution; the SDXL entry is a 3x3 conv to 16 channels, SiLU, 1x1 to RGB (643 numbers) next to its least-squares 4x3
+  `factors`. `fit_preview` fits on 26 renders and holds out 2 renders and 12 renders of a second SDXL checkpoint: mean error 4.95/255 (the
+  former colour-matched map 15.32, least squares 14.56) and 9.83 on the second checkpoint (17.17, 18.60); saturated reds' hue error +0.1
+  and +1.9 degrees (former map +7.3 and +11.2) at the decode's saturation. The runtime PreviewLatent of the red-kimono render: 36.1
+  (original matrix), 33.5 (colour-matched), 30.5/255 now, reds red. Saturated greens of the second checkpoint still preview olive.
 
 ## XU: utility node pack (graft.utils)
 

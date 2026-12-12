@@ -189,7 +189,7 @@ directory (`ctx.sink()`) with the usual sidecar manifest.
 | media/PreviewAudio | `audio: File<audio/*>` | `file: File<audio/*>` | temp copy (wav, flac, mp3, ogg vorbis kept; anything else to FLAC so the app can decode it) |
 | media/LoadText | `file: File<text/*>` (optional, widget `text_file`, extensions txt md json csv), `text: String` (optional, multiline: pasted text), `skip_empty: Bool = true`, `comment_prefix: String = "#"`, `encoding: auto\|utf-8\|utf-16\|latin-1` (advanced) | `text: String`, `lines: List<String>` | file text, then pasted text after a newline; at least one must be set (`input.required` names both); `lines` drops empty lines and comment lines per the options |
 | media/PreviewMask | `mask: Mask`, `image: Image` (optional), `mode: mask\|overlay`, `color: String = "#FF3B30AA"` (color widget) | `files: List<File<image/png>>` | mask = 8-bit grayscale (white = 1); overlay = the image with the mask tinted on top |
-| media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch linear map (`preview_matrices.json`), bilinear ×8 to pixel size; no VAE |
+| media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch preview map (`preview_matrices.json`: linear, or the convolution map for SDXL), bilinear ×8 to pixel size; no VAE |
 | std/PreviewText (core lane) | `text: String` | `file: File<text/plain>` | Rust, in-process: graphs of primitives never start Python |
 | std/PreviewAny (core lane) | `value: T` (any type) | `file: File<application/vnd.graft.value+json>` | Rust, in-process; summary from the constant or the value's `ValueMeta` (§5.3); a worker value is never pulled to the host for it |
 

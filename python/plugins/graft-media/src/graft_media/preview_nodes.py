@@ -95,8 +95,8 @@ def _ensure_matrices(arch: str) -> None:
     version="1.0",
     title="Preview latent",
     category="media",
-    description="A fast approximate picture of a latent, with no VAE: the architecture's linear latent-to-RGB map (the core pack's fitted "
-                "preview matrices), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. "
+    description="A fast approximate picture of a latent, with no VAE: the architecture's latent-to-RGB map (the core pack's fitted "
+                "preview maps), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. "
                 "An architecture without a map shows structure only.",
     inputs=[In("latent", "Latent<A>")],
     outputs=[Out("files", "List<File<image/png>>")],
