@@ -145,7 +145,7 @@ fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
         return Some(MediaSpec::Output);
     }
     inputs.iter().enumerate().find_map(|(i, r)| match &r.widget {
-        Some(WidgetKind::File { kind: kind @ (FileKind::Video | FileKind::Audio | FileKind::Text), extensions }) if !r.linked => {
+        Some(WidgetKind::File { kind: kind @ (FileKind::Video | FileKind::Audio | FileKind::Text | FileKind::Image), extensions }) if !r.linked => {
             Some(MediaSpec::Loader { input: i, kind: *kind, extensions: extensions.clone() })
         }
         _ => None,

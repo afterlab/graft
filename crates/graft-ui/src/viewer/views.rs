@@ -92,7 +92,11 @@ impl OutputsPanel {
         self.media.update(cx, |m, cx| m.fit_dock(w, h, cx));
         if w < 1.0 {
             // The stage is measured while painting: draw once more so the bodies get its size.
-            cx.notify();
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(30)).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            })
+            .detach();
         }
         div()
             .relative()

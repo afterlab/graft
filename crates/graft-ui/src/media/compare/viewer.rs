@@ -313,6 +313,11 @@ impl CompareView {
         ((w, h), h)
     }
 
+    /// Height in design px of the rows under the picture (modes, scrub, transport, opacity...).
+    pub fn rows_height(&self) -> f32 {
+        layout::rows_height(&self.rows())
+    }
+
     /// The rows under the picture for the current media and mode.
     pub(super) fn rows(&self) -> Vec<Row> {
         match &self.body {

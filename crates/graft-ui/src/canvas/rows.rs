@@ -5,7 +5,7 @@
 
 use graft_tokens::{self as tk, Size, Space};
 
-use super::model::{CanvasNode, FileKind, InputRow, Value, WidgetKind};
+use super::model::{CanvasNode, InputRow, Value, WidgetKind};
 
 /// A part of the card: top relative to the node's top, and height (graph units).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -87,14 +87,10 @@ pub fn input_height(row: &InputRow, node_width: f32) -> f32 {
             first_line(row) + prompt_field(text, node_width) + gap
         }
         Some(WidgetKind::Curve { .. }) => first_line(row) + tk::size(Size::NodeCurveHeight) + gap,
-        Some(WidgetKind::File { kind: FileKind::Image, .. }) if has_text(&row.value) => self::row() + tk::size(Size::NodeImagePreview) + gap,
         _ => self::row(),
     }
 }
 
-fn has_text(v: &Value) -> bool {
-    matches!(v, Value::Text(t) if !t.is_empty())
-}
 
 /// Space above and below the media slot's content.
 pub fn media_pad() -> f32 {

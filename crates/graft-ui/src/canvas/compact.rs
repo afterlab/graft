@@ -8,7 +8,7 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use super::controls::rich::parse_hex;
 use super::curve;
 use super::geometry as geo;
-use super::model::{CanvasGraph, CanvasNode, FileKind, InputRow, Value, WidgetKind, slider_frac};
+use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind, slider_frac};
 use super::paint::{self, border_role, rounded, scaled, text};
 use super::prompt;
 use super::rows;
@@ -191,12 +191,6 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                     text(window, cx, badge, TypeRole::UiSmall, pen.font(TypeRole::UiSmall), at, muted, true);
                 }
             });
-            if let WidgetKind::File { kind: FileKind::Image, .. } = kind
-                && !value.is_empty()
-            {
-                let preview = pen.rect(geo::preview_rect(node, i));
-                window.paint_quad(rounded(preview, radius, theme::color(ColorRole::Field), None));
-            }
         }
     }
 }
