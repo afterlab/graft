@@ -1,5 +1,5 @@
-//! Window chrome around the dock: title bar with dock toggles and run controls, the status bar and
-//! the overlay sheet used by the narrow layout. Pure view code over the tokens.
+//! Window chrome around the dock: the shared bar recipe, icon buttons and the status text. Pure view
+//! code over the tokens.
 
 use gpui_kit::*;
 use leaxer_tokens as tk;
@@ -56,25 +56,6 @@ pub fn title_bar_height() -> Pixels {
 
 pub fn status_bar_height() -> Pixels {
     theme::px_size(tk::Size::Control)
-}
-
-/// A vertical overlay sheet pinned to one edge of its (relatively positioned) parent.
-pub fn sheet(from_right: bool) -> Div {
-    let side = div()
-        .absolute()
-        .top_0()
-        .bottom_0()
-        .w(px(tk::dock::SHEET_WIDTH))
-        .flex()
-        .flex_col()
-        .bg(theme::color(tk::ColorRole::Surface))
-        .elevation(tk::Elevation::Dialog)
-        .occlude();
-    if from_right {
-        side.right_0().border_l_1().border_color(theme::color(tk::ColorRole::Border))
-    } else {
-        side.left_0().border_r_1().border_color(theme::color(tk::ColorRole::Border))
-    }
 }
 
 /// Small text label in the status bar.

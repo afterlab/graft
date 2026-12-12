@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// Bump when panel names or the arrangement structure change.
-pub const LAYOUT_VERSION: usize = 2;
+pub const LAYOUT_VERSION: usize = 3;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct SavedLayouts {

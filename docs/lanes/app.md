@@ -397,3 +397,29 @@ Deviations and notes:
 Inbox: no new app inbox entry is A3's; status line appended under the previous A3 line.
 
 Open items (not A3's): unchanged from the owner-feedback pass.
+
+## A4: node content, menu row, tabs, one bottom dock
+
+Built (commits on lane/app after the A3 passes):
+
+- Node content (earlier commits 2b9feec, 7d46e8e): tall auto-growing prompt with weight highlighting, advanced fold (SDXL size rows folded by default), colour, curve, file, mask and model controls, linked-input chips, error band with the one-click fix and Show in log, hover card with run info, manifest category right-aligned in the header, node elevation (stronger when selected), larger readable row text from the type ramp. One `Slots` layout feeds the card, the painted levels of detail, sockets and hit-testing.
+- Dotted grid (`paint::grid`): dots scale with zoom and fade out between zoom 0.18 and 0.45; View > Show Grid.
+- Brand glyph (`Icon::Brand`) in the menu row, empty state and start screen; `assets/icon.png` and `assets/leaxer.desktop` with the application id `leaxer`.
+- Snap to grid (`canvas/snap.rs`): node, reroute and frame moves, frame resize, paste, duplicate and palette placement snap to `NodeGrid`; Alt while dragging bypasses; the anchor node snaps and the rest keep their offsets; node widths and heights round up to the grid; arrow keys nudge one cell. Toggle: View > Snap to Grid (Ctrl+Alt+G), the Snap button in the zoom controls, canvas menu; persisted in `ui/canvas.json`. Default off.
+- No inspector, no right or left dock, no app mode (module deleted; `interface`, Publish Recipe and recipes stay). Layout is menu row, workflow tab row, full-width canvas, one bottom dock (Queue, Outputs, Log) and the status bar. Layout version bumped to 3.
+- Menu row: glyph, "Leaxer", File, Edit, View, Graph, Window, Help (gpui-component menu bar over `menus.rs`, shortcuts shown), Run icon at the far right (Cancel while jobs run, tooltip names the state). Run sends the active canvas graph to the engine as `GraphSource::Graph`.
+- Workflow tabs (`canvas/workflows.rs`, `titlebar.rs`): one tab per open document with its own editor, undo history, viewport, folds; title, unsaved dot, close button, "+", middle-click close, drag to reorder, scrolling strip and an overflow list, Ctrl+T / Ctrl+W / Ctrl+Tab / Ctrl+Shift+Tab, File New/Open/Save/Save As, PNG import (also by drop), bundle (.zip) open and Export Workflow through the engine, closing a dirty tab asks for a second close. Subgraph navigation is a breadcrumb at the canvas top left.
+- Interface and recipe dialog (Graph menu, Ctrl+Alt+I): list and remove exposed inputs and outputs, expose the selected node's ports, publish or unpublish the recipe (one transaction each).
+
+Evidence ($LEAXER_EVIDENCE_DIR/A4/, nested headless sway; all looked at unless noted): `nodes-widgets-2000-s1.0.png`, `layout-2000-s1.5.png`, `layout-900-s1.0.png`, `layout-900-s1.5.png` (a node per widget kind, error bands, layout at both sizes and scales); `grid-z1.png`; `snap-snap-*.png` + `snap-transcript.txt` (free drag, snap on, snapped to multiples of 16, Alt bypass unsnapped, three nudges); `slider-*.png` + `slider-transcript.txt` (a slider drag is one history entry, undo and redo); `hover-0..2` (hover card, one-click fix applied then undone); `menu-file/view/graph/window.png` (menu-window not opened); `shell-2000.png`, `shell-newtab.png`, `tabs-1..5` (dirty dot, interface dialog, three tabs, reorder, close then previous), `tabs900-1-crowded.png`, `tabs900-3-overflow-list.png`.
+
+Inbox handled: coordinator ruling items (grid, brand icon, shadows, category, snap, no inspector, menu row, tabs) DONE; no-sidebars decision DONE; no-app-mode decision DONE; coordinator review items (prompt text area, SDXL size rows folded, readable row text) DONE; app-panels loader request (model picker on the field, drop creates a loader) DONE in code (PickModel/AddLoader events, not exercised in a screenshot: the demo catalog has no loader); control-media widgets video/audio/text_file show as file fields with a pick button, the media slot is AM5's.
+
+Deviations and open items:
+- Menus are static (no check marks); the 900 px layout keeps all menus (they fit) instead of collapsing to one button.
+- Tabs are editor sessions inside the canvas, not engine documents; the engine is given the graph at Run, Export and bundle open. Engine-document tabs wait for A5's wiring.
+- Node colour and lock still use the A3 storage (`meta.locked_nodes`); core's `NodeLayout.locked` is not adopted yet.
+- Activity indicator, queue naming and edge indicator are A5's; the status bar still shows the A1 content.
+- `examples/viewer_app.rs` (app-panels) no longer compiles against merged core (OutputRecord.meta); reported in the integration inbox with an env.sh cargo wrapper bug.
+- Shortcut bypass for Ctrl+Tab in the harness not tested: tab stepping was verified with Ctrl+Shift+Tab only.
+

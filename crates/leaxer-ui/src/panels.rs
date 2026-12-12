@@ -1,4 +1,4 @@
-//! The six dockable panels. The graph panel is the node canvas (A2); the others are placeholders
+//! The five dockable panels. The graph panel is the node canvas (A2); the others are placeholders
 //! with their real identity (name, title, icon, key context) until later packages replace the body,
 //! keeping `PanelKind` as the stable id that the persisted layout refers to.
 
@@ -20,17 +20,15 @@ use crate::viewer::{OutputsPanel, ViewerEvent};
 pub enum PanelKind {
     Graph,
     Outputs,
-    Inspector,
     Queue,
     Models,
     Log,
 }
 
 impl PanelKind {
-    pub const ALL: [PanelKind; 6] = [
+    pub const ALL: [PanelKind; 5] = [
         PanelKind::Graph,
         PanelKind::Outputs,
-        PanelKind::Inspector,
         PanelKind::Queue,
         PanelKind::Models,
         PanelKind::Log,
@@ -41,7 +39,6 @@ impl PanelKind {
         match self {
             PanelKind::Graph => "leaxer.graph",
             PanelKind::Outputs => "leaxer.outputs",
-            PanelKind::Inspector => "leaxer.inspector",
             PanelKind::Queue => "leaxer.queue",
             PanelKind::Models => "leaxer.models",
             PanelKind::Log => "leaxer.log",
@@ -56,7 +53,6 @@ impl PanelKind {
         match self {
             PanelKind::Graph => "Graph",
             PanelKind::Outputs => "Outputs",
-            PanelKind::Inspector => "Inspector",
             PanelKind::Queue => "Queue",
             PanelKind::Models => "Models",
             PanelKind::Log => "Log",
@@ -67,7 +63,6 @@ impl PanelKind {
         match self {
             PanelKind::Graph => Icon::Graph,
             PanelKind::Outputs => Icon::Gallery,
-            PanelKind::Inspector => Icon::Sliders,
             PanelKind::Queue => Icon::List,
             PanelKind::Models => Icon::Stack,
             PanelKind::Log => Icon::Terminal,
@@ -76,11 +71,10 @@ impl PanelKind {
 
     /// The dock that holds this panel in the docked arrangements (the graph is the centre).
     pub fn home(self) -> Option<gpui_kit::component::dock::DockPlacement> {
-        use gpui_kit::component::dock::DockPlacement::{Bottom, Right};
+        use gpui_kit::component::dock::DockPlacement::Bottom;
         match self {
             PanelKind::Graph => None,
             PanelKind::Models => None,
-            PanelKind::Inspector => Some(Right),
             PanelKind::Outputs => Some(Bottom),
             PanelKind::Queue | PanelKind::Log => Some(Bottom),
         }
@@ -90,7 +84,6 @@ impl PanelKind {
         match self {
             PanelKind::Graph => ctx::CANVAS,
             PanelKind::Outputs => ctx::OUTPUTS,
-            PanelKind::Inspector => ctx::INSPECTOR,
             PanelKind::Queue => ctx::QUEUE,
             PanelKind::Models => ctx::MODELS,
             PanelKind::Log => ctx::LOG,
@@ -101,7 +94,6 @@ impl PanelKind {
         match self {
             PanelKind::Graph => "No graph open. Press Space to add a node.",
             PanelKind::Outputs => "Finished images and their manifests appear here.",
-            PanelKind::Inspector => "Select a node to edit its inputs.",
             PanelKind::Queue => "No jobs yet.",
             PanelKind::Models => "Model folders are scanned when the engine starts.",
             PanelKind::Log => "",

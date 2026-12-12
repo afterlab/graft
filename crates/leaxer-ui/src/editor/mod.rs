@@ -107,6 +107,11 @@ impl Editor {
         self.session.redo(Origin::Ui)
     }
 
+    /// The document was written to `path`: it is clean now.
+    pub fn mark_saved(&mut self, path: std::path::PathBuf) {
+        self.session.mark_saved(path);
+    }
+
     pub fn end_coalescing(&mut self) {
         self.session.end_coalescing();
     }

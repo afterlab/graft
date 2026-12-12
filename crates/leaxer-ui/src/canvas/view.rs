@@ -154,6 +154,8 @@ pub struct CanvasView {
     pub(super) settings: CanvasSettings,
     /// Alt is held during a drag: snapping is bypassed.
     pub(super) snap_bypass: bool,
+    /// The open workflows (tabs); the active one is in the fields above.
+    pub(super) flows: super::workflows::Workflows,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
@@ -292,6 +294,7 @@ impl CanvasView {
             refused: None,
             settings,
             snap_bypass: false,
+            flows: super::workflows::Workflows::single(),
             rename: None,
             folds: HashSet::new(),
             issue_cache: (seen_key, issues),
@@ -548,6 +551,7 @@ impl Render for CanvasView {
             decor: self.decor(bounds),
             wire_style: self.settings.wire_style,
             minimap: self.settings.minimap,
+            grid: self.settings.show_grid,
             overlay: self.options.overlay,
             animate: self.options.auto_pan,
             frame_log: self.options.frame_log,

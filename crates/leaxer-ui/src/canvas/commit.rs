@@ -14,6 +14,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use super::controls::Key;
+use super::events::CanvasEvent;
 use super::geometry;
 use super::gesture::Gesture;
 use super::index::GridIndex;
@@ -236,6 +237,7 @@ impl CanvasView {
         self.sel = self.sel_view();
         self.hover = Default::default();
         self.reindex();
+        cx.emit(CanvasEvent::WorkflowsChanged);
         cx.notify();
     }
 

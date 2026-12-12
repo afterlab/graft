@@ -49,6 +49,12 @@ impl CanvasView {
         cx.notify();
     }
 
+    pub(super) fn toggle_grid(&mut self, cx: &mut Context<Self>) {
+        self.settings.show_grid = !self.settings.show_grid;
+        self.save_settings();
+        cx.notify();
+    }
+
     /// Arrow keys: the selected nodes and reroutes move one grid cell (`steps` cells with Shift), one
     /// transaction. Locked nodes stay put.
     pub(super) fn nudge(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {

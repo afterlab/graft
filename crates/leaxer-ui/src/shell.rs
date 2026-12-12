@@ -1,5 +1,6 @@
-//! The root view: title bar, dock area, status bar and the narrow-layout overlay sheets. It owns the
-//! panel entities, the saved layouts and the engine bridge; graph state lives in the core session.
+//! The root view: the menu row, the workflow tab row, the canvas with its one bottom dock, and the
+//! status bar. It owns the panel entities, the saved layouts and the engine bridge; graph state
+//! lives in the core session of each workflow.
 
 use gpui_kit::component::dock::{
     DockArea, DockAreaState, DockEvent, DockPlacement, DockSkin, DockToggleEvent, PanelId, PanelStyle, register_panel,
@@ -9,45 +10,40 @@ use gpui_kit::*;
 use std::rc::Rc;
 
 use crate::actions::{self, ctx};
-use crate::appmode::{AppModeEvent, AppModePanel};
 use crate::approvals::ApprovalCenter;
 use crate::arrangement;
 use crate::bridge::EngineBridge;
 use crate::canvas::CanvasOptions;
-use crate::chrome::{self, icon_button};
+use crate::chrome;
 use crate::icons::{Icon, icon};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore, SavedLayouts};
 use crate::panels::{PanelKind, PanelSet};
 use crate::models::{ModelsEvent, ModelsPanel, models_dialog, picker_popover};
 use crate::start::{RecentStore, StartEvent, StartScreen};
 use crate::theme::{self, StyledExt};
-use crate::widgets::text_button;
 use leaxer_graph::GraphDoc;
 use std::sync::Arc;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Sheet {
-    Right,
-}
-
 pub struct Shell {
-    bridge: Entity<EngineBridge>,
+    pub(crate) bridge: Entity<EngineBridge>,
     area: Entity<DockArea>,
-    panels: PanelSet,
+    pub(crate) panels: PanelSet,
     store: LayoutStore,
     saved: SavedLayouts,
     breakpoint: Breakpoint,
-    sheet: Option<Sheet>,
-    sheet_tab: PanelKind,
     save_generation: u64,
     focus: FocusHandle,
-    /// App mode (the form over the graph's interface) replaces the dock area.
-    app_mode: bool,
-    app: Entity<AppModePanel>,
+    /// The menu bar of the top row.
+    pub(crate) menu_bar: Entity<gpui_kit::component::menu::AppMenuBar>,
+    /// The overflow list of workflow tabs is open.
+    pub(crate) tab_list_open: bool,
+    /// The jobs the Run button started (Cancel stops them).
+    pub(crate) jobs: Vec<leaxer_engine::JobId>,
+    /// The interface and recipe dialog, while open.
+    pub(crate) interface: Option<Entity<crate::interface::InterfaceDialog>>,
     approvals: Entity<ApprovalCenter>,
     start: Entity<StartScreen>,
     start_open: bool,
-    doc_title: String,
     /// The floating Models dialog.
     models_open: bool,
     /// The loader picker popover: its panel and the window position it opens at.
@@ -65,19 +61,14 @@ impl Shell {
         }
         let (area, skin): (Entity<DockArea>, Rc<DockSkin>) =
             DockSkin::dock_area("leaxer", Some(LAYOUT_VERSION), window, cx);
-        skin.set_panel_style(PanelStyle::TabBar, cx);
+        skin.set_panel_style(PanelStyle::Auto, cx);
 
-        let app = cx.new(|cx| AppModePanel::new(bridge.clone(), cx));
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
         let recent = RecentStore::in_dir(store.path().parent().unwrap_or_else(|| std::path::Path::new(".")));
         let start = cx.new(|cx| StartScreen::new(bridge.clone(), recent, cx));
         let subscriptions = vec![
-            cx.subscribe(&app, |this, _, event: &AppModeEvent, cx| match event {
-                AppModeEvent::ShowGraph => this.set_app_mode(false, cx),
-                AppModeEvent::ShowStart => this.set_start(true, cx),
-            }),
             cx.subscribe(&start, |this, _, event: &StartEvent, cx| match event {
-                StartEvent::Open { graph, title, .. } => this.open_graph(graph.clone(), title.clone(), cx),
+                StartEvent::Open { graph, source, .. } => this.open_graph(graph.clone(), source.clone(), cx),
                 StartEvent::Dismissed => this.set_start(false, cx),
             }),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
@@ -99,23 +90,23 @@ impl Shell {
             saved: store.load(),
             store,
             breakpoint: tk::breakpoints::classify(theme::logical_width(window)),
-            sheet: None,
-            sheet_tab: PanelKind::Inspector,
             save_generation: 0,
             focus: cx.focus_handle(),
-            app_mode: false,
-            app,
+            menu_bar: crate::titlebar::menu_bar(cx),
+            tab_list_open: false,
+            jobs: Vec::new(),
+            interface: None,
             approvals,
             start,
             start_open: false,
-            doc_title: "Untitled graph".to_owned(),
             models_open: false,
             picker: None,
             _picker_subscription: None,
             _subscriptions: subscriptions,
         };
         shell.install(shell.breakpoint, window, cx);
-        window.focus(&shell.focus, cx);
+        // The canvas holds focus from the start, so the menus' editing actions reach it.
+        shell.focus_canvas(window, cx);
         shell
     }
 
@@ -142,7 +133,6 @@ impl Shell {
         }
         self.write_layout(cx);
         self.breakpoint = bp;
-        self.sheet = None;
         self.install(bp, window, cx);
         cx.notify();
     }
@@ -180,35 +170,36 @@ impl Shell {
     }
 
     fn toggle(&mut self, placement: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
-        let sheet = match (self.breakpoint, placement) {
-            (Breakpoint::Narrow, DockPlacement::Right) => Some(Sheet::Right),
-            _ => None,
-        };
-        match sheet {
-            Some(side) => self.sheet = if self.sheet == Some(side) { None } else { Some(side) },
-            None => self.area.update(cx, |area, cx| area.toggle_dock(placement, window, cx)),
-        }
+        self.area.update(cx, |area, cx| area.toggle_dock(placement, window, cx));
         cx.notify();
     }
 
-    /// Bring a panel into view: select its tab, open its dock (or sheet in the narrow layout).
+    /// Bring a panel into view: select its tab and open its dock.
+    pub(crate) fn show_panel_pub(&mut self, kind: PanelKind, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_panel(kind, window, cx);
+    }
+
     fn show_panel(&mut self, kind: PanelKind, window: &mut Window, cx: &mut Context<Self>) {
-        let narrow = self.breakpoint == Breakpoint::Narrow;
-        match (narrow, kind.home()) {
-            (true, Some(DockPlacement::Right)) => {
-                self.sheet = Some(Sheet::Right);
-                self.sheet_tab = kind;
+        let id = PanelId::from(self.panels.entity_id(kind));
+        let home = kind.home();
+        self.area.update(cx, |area, cx| {
+            if let Some(placement) = home.filter(|p| !area.is_dock_open(*p)) {
+                area.toggle_dock(placement, window, cx);
             }
-            (_, home) => {
-                let id = PanelId::from(self.panels.entity_id(kind));
-                self.area.update(cx, |area, cx| {
-                    if let Some(placement) = home.filter(|p| !area.is_dock_open(*p)) {
-                        area.toggle_dock(placement, window, cx);
-                    }
-                    area.select_panel(id, window, cx);
-                });
-            }
-        }
+            area.select_panel(id, window, cx);
+        });
+        cx.notify();
+    }
+
+    /// Focus returns to the canvas (after a dialog or menu), where the editing actions are handled.
+    pub(crate) fn focus_canvas(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus = self.panels.graph().read(cx).focus_handle(cx);
+        window.focus(&focus, cx);
+    }
+
+    /// Run a command on the canvas entity (the active workflow).
+    pub(crate) fn graph_do(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut crate::canvas::CanvasView, &mut Context<crate::canvas::CanvasView>)) {
+        self.panels.graph().update(cx, f);
         cx.notify();
     }
 
@@ -219,7 +210,7 @@ impl Shell {
             self.panels.models().update(cx, |panel, cx| panel.request_focus(cx));
         } else {
             // The dialog's focus handle goes away with it: put focus back so shortcuts keep working.
-            window.focus(&self.focus, cx);
+            self.focus_canvas(window, cx);
         }
         cx.notify();
     }
@@ -254,6 +245,8 @@ impl Shell {
         match event {
             CanvasEvent::ShowLog => self.show_panel(PanelKind::Log, window, cx),
             CanvasEvent::PickModel { target, kind, current, at } => self.show_model_picker(kind, current.clone(), *at, Some(target.clone()), window, cx),
+            CanvasEvent::WorkflowsChanged => cx.notify(),
+            CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
             CanvasEvent::PaintMask { image, .. } => {
                 // The mask painter lives in the output viewer: open the node's image there.
                 self.show_panel(PanelKind::Outputs, window, cx);
@@ -266,16 +259,7 @@ impl Shell {
 
     fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picker = None;
-        window.focus(&self.focus, cx);
-        cx.notify();
-    }
-
-    /// Switch between the dock area and app mode.
-    fn set_app_mode(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.app_mode = on;
-        if on {
-            self.app.update(cx, |app, cx| app.follow_engine(cx));
-        }
+        self.focus_canvas(window, cx);
         cx.notify();
     }
 
@@ -294,50 +278,17 @@ impl Shell {
         window.focus(&focus, cx);
     }
 
-    /// Start in app mode (launch option).
-    pub fn show_app_mode(&mut self, cx: &mut Context<Self>) {
-        self.set_app_mode(true, cx);
-    }
-
-    /// The start screen chose a graph: hand it to the engine as a new active document. A graph with
-    /// a declared interface opens in app mode (the graph panel follows engine documents when the app
-    /// lane connects it).
-    fn open_graph(&mut self, graph: Arc<GraphDoc>, title: String, cx: &mut Context<Self>) {
+    /// The start screen chose a graph (a template, a recent file or a blank one): it opens as a
+    /// new workflow tab.
+    fn open_graph(&mut self, graph: Arc<GraphDoc>, source: Option<std::path::PathBuf>, cx: &mut Context<Self>) {
         self.start_open = false;
-        self.doc_title = title;
-        let has_form = !graph.interface.inputs.is_empty();
-        if let Some(engine) = self.bridge.read(cx).engine().cloned() {
-            use leaxer_core::{DocSource, EngineApi};
-            let source = DocSource::Json { graph: (*graph).clone() };
-            crate::rt::call(
-                cx,
-                async move {
-                    let doc = engine.open_document(source).await?;
-                    engine.set_active_document(&doc)?;
-                    Ok::<_, leaxer_core::CoreError>(doc)
-                },
-                move |this, result, cx| {
-                    match result {
-                        Ok(_) => {
-                            this.app.update(cx, |app, cx| app.follow_engine(cx));
-                            this.app_mode = has_form;
-                        }
-                        Err(e) => tracing::warn!("could not open the graph: {e}"),
-                    }
-                    cx.notify();
-                },
-            );
-        } else {
-            self.app.update(cx, |app, cx| app.set_graph(graph, cx));
-            self.app_mode = has_form;
-        }
-        cx.notify();
+        let doc = (*graph).clone();
+        self.graph_do(cx, |c, cx| c.open_workflow(doc, source, cx));
     }
 
     fn reset_layout(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.store.reset();
         self.saved = SavedLayouts::default();
-        self.sheet = None;
         self.install_default(self.breakpoint, window, cx);
         cx.notify();
     }
@@ -354,14 +305,12 @@ impl Render for Shell {
         if bp != self.breakpoint {
             cx.defer_in(window, move |this, window, cx| this.set_breakpoint(bp, window, cx));
         }
-        let narrow = self.breakpoint == Breakpoint::Narrow;
         let content = div()
             .flex_1()
             .min_h_0()
             .w_full()
             .relative()
-            .child(if self.app_mode { self.app.clone().into_any_element() } else { self.area.clone().into_any_element() })
-            .children(self.sheet.filter(|_| !self.app_mode).map(|side| self.render_sheet(side, cx)))
+            .child(self.area.clone())
             .children(self.start_open.then(|| self.start.clone()));
 
         div()
@@ -378,40 +327,44 @@ impl Render for Shell {
             .on_drop(cx.listener(|this, drag: &crate::models::ModelDrag, _, cx| {
                 PanelSet::loader_requested(&this.bridge, &drag.0, "a drop on the window", cx);
             }))
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
-                this.show_panel(PanelKind::Outputs, window, cx);
-                this.panels.drop_files(paths.paths(), cx);
-            }))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| this.drop_paths(paths.paths(), window, cx)))
             .on_action(cx.listener(|this, _: &actions::Quit, _, cx| this.quit(cx)))
-            .on_action(cx.listener(|this, _: &actions::ToggleRightDock, w, cx| this.toggle(DockPlacement::Right, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| this.toggle(DockPlacement::Bottom, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)))
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
-                // The loader picker first, else the Models dialog.
+                // The loader picker first, then the interface dialog, else the Models dialog.
                 if this.picker.is_some() {
                     this.close_picker(window, cx);
+                } else if this.interface.is_some() {
+                    this.close_interface(window, cx);
                 } else {
                     this.show_models(false, window, cx);
                 }
             }))
             .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| this.show_panel(PanelKind::Graph, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| this.show_panel(PanelKind::Outputs, w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ShowInspector, w, cx| this.show_panel(PanelKind::Inspector, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowQueue, w, cx| this.show_panel(PanelKind::Queue, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowModels, w, cx| {
                 let open = !this.models_open;
                 this.show_models(open, w, cx);
             }))
             .on_action(cx.listener(|this, _: &actions::ShowLog, w, cx| this.show_panel(PanelKind::Log, w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ToggleAppMode, _, cx| {
-                let on = !this.app_mode;
-                this.set_app_mode(on, cx);
-            }))
-            .on_action(cx.listener(|this, _: &actions::ShowStart, w, cx| {
-                this.show_start_first(w, cx);
-            }))
+            .on_action(cx.listener(|this, _: &actions::ShowStart, w, cx| this.show_start_first(w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowApprovals, _, cx| this.approvals.update(cx, |a, cx| a.open_settings(cx))))
-            .child(self.render_title_bar(narrow, cx))
+            .on_action(cx.listener(|this, _: &actions::NewDocument, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx))))
+            .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
+            .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| this.graph_do(cx, |c, cx| c.save_workflow(cx))))
+            .on_action(cx.listener(|this, _: &actions::SaveDocumentAs, _, cx| this.graph_do(cx, |c, cx| c.save_workflow_as(cx))))
+            .on_action(cx.listener(|this, _: &actions::CloseWorkflow, _, cx| this.graph_do(cx, |c, cx| c.close_active_workflow(cx))))
+            .on_action(cx.listener(|this, _: &actions::NextWorkflow, _, cx| this.graph_do(cx, |c, cx| c.step_workflow(true, cx))))
+            .on_action(cx.listener(|this, _: &actions::PreviousWorkflow, _, cx| this.graph_do(cx, |c, cx| c.step_workflow(false, cx))))
+            .on_action(cx.listener(|this, _: &actions::ImportWorkflowPng, _, cx| this.import_png_dialog(cx)))
+            .on_action(cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)))
+            .on_action(cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
+            .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
+            .child(self.render_menu_row(cx))
+            .child(self.render_tab_row(cx))
             .child(content)
             .child(self.render_status_bar(window, cx))
             .children(self.models_open.then(|| {
@@ -426,44 +379,13 @@ impl Render for Shell {
                     weak.update(cx, |this, cx| this.close_picker(window, cx)).ok();
                 })
             }))
+            .children(self.render_tab_list(cx))
+            .children(self.interface.clone())
             .child(self.approvals.clone())
     }
 }
 
 impl Shell {
-    fn dock_button(&self, id: &'static str, glyph: Icon, placement: DockPlacement, sheet: Sheet, cx: &mut Context<Self>) -> Stateful<Div> {
-        let active = match self.breakpoint {
-            Breakpoint::Narrow if placement != DockPlacement::Bottom => self.sheet == Some(sheet),
-            _ => self.dock_open(placement, cx),
-        };
-        icon_button(id, glyph, active, true)
-            .on_click(cx.listener(move |this, _, window, cx| this.toggle(placement, window, cx)))
-    }
-
-    fn render_title_bar(&self, _narrow: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let has_engine = self.bridge.read(cx).engine().is_some();
-        chrome::bar(true)
-            .h(chrome::title_bar_height())
-            .child(icon(Icon::Graph, tk::Size::Icon, tk::ColorRole::Accent))
-            .child(div().type_role(tk::TypeRole::Title).child("Leaxer"))
-            .child(div().flex_1().flex().justify_center().text_color(theme::color(tk::ColorRole::Muted)).child(self.doc_title.clone()))
-            .child(text_button("start", "Start", self.start_open, true).on_click(cx.listener(|this, _, w, cx| {
-                let open = !this.start_open;
-                if open {
-                    this.show_start_first(w, cx);
-                } else {
-                    this.set_start(false, cx);
-                }
-            })))
-            .child(text_button("app-mode", "App mode", self.app_mode, true).on_click(cx.listener(|this, _, _, cx| {
-                let on = !this.app_mode;
-                this.set_app_mode(on, cx);
-            })))
-            .child(icon_button("run", Icon::Play, false, has_engine))
-            .child(self.dock_button("toggle-bottom", Icon::DockBottom, DockPlacement::Bottom, Sheet::Right, cx))
-            .child(self.dock_button("toggle-right", Icon::DockRight, DockPlacement::Right, Sheet::Right, cx))
-    }
-
     fn render_status_bar(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bridge = self.bridge.read(cx);
         let (engine, ink) = match (bridge.engine().is_some(), bridge.is_connected()) {
@@ -509,35 +431,5 @@ impl Shell {
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| this.approvals.update(cx, |a, cx| a.open_settings(cx))))
             .child(chrome::status_text(label).text_color(theme::color(ink)))
-    }
-
-    fn render_sheet(&self, side: Sheet, cx: &mut Context<Self>) -> impl IntoElement {
-        let scrim = div()
-            .id("sheet-scrim")
-            .absolute()
-            .inset_0()
-            .bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(0.35)))
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.sheet = None;
-                cx.notify();
-            }));
-        let sheet = chrome::sheet(side == Sheet::Right);
-        let sheet = match side {
-            Sheet::Right => {
-                let tab = |kind: PanelKind, cx: &mut Context<Self>| {
-                    icon_button(kind.name(), kind.icon(), self.sheet_tab == kind, true)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.sheet_tab = kind;
-                            cx.notify();
-                        }))
-                };
-                let strip = chrome::bar(true)
-                    .h(chrome::title_bar_height())
-                    .child(tab(PanelKind::Inspector, cx))
-                    .child(div().type_role(tk::TypeRole::Title).child(self.sheet_tab.title()));
-                sheet.child(strip).child(div().flex_1().min_h_0().child(self.panels.view(self.sheet_tab)))
-            }
-        };
-        div().absolute().inset_0().child(scrim).child(sheet)
     }
 }

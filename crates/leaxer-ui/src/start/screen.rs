@@ -96,6 +96,13 @@ impl StartScreen {
         .detach();
     }
 
+    /// A graph file was opened or saved: put it first in the recent list.
+    pub fn remember(&mut self, path: &std::path::Path, title: &str, cx: &mut Context<Self>) {
+        let title = if title.is_empty() { path.file_stem().map_or_else(|| "Graph".to_owned(), |s| s.to_string_lossy().into_owned()) } else { title.to_owned() };
+        self.recent = self.store.push(path, &title);
+        cx.notify();
+    }
+
     fn say(&mut self, ok: bool, text: String, cx: &mut Context<Self>) {
         self.notice = Some((ok, text));
         cx.notify();

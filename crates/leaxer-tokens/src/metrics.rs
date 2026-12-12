@@ -79,6 +79,8 @@ pub enum Size {
     ListRow,
     PropertyRow,
     TitleBar,
+    /// The workflow tab row.
+    TabBar,
     IconSmall,
     Icon,
     IconLarge,
@@ -144,6 +146,7 @@ pub fn size(s: Size) -> f32 {
         ListRow => 32.0,
         PropertyRow => 28.0,
         TitleBar => 34.0,
+        TabBar => 32.0,
         IconSmall => 12.0,
         Icon => 16.0,
         IconLarge => 20.0,
@@ -311,19 +314,15 @@ pub mod zoom {
 
 /// Window-width breakpoints (logical px).
 pub mod breakpoints {
-    /// At or above: every dock open.
+    /// At or above: the wide layout (the menu row shows every menu).
     pub const WIDE: f32 = 1600.0;
-    /// At or above: the right dock holds Inspector and Outputs as tabs; below: side docks collapse
-    /// to toggles and the right dock becomes an overlay sheet.
     pub const MEDIUM: f32 = 1100.0;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Breakpoint {
-        /// Every dock open; Inspector above Outputs on the right.
         Wide,
-        /// Right dock tabs Inspector / Outputs.
         Medium,
-        /// Side docks collapsed to toggles; the right dock is an overlay sheet.
+        /// Below `MEDIUM`: tabs scroll and the title bar keeps only what fits.
         Narrow,
     }
 
@@ -341,11 +340,13 @@ pub mod breakpoints {
 
 /// Default dock extents (logical px) before the user resizes them.
 pub mod dock {
-    pub const LEFT_WIDTH: f32 = 300.0;
-    pub const RIGHT_WIDTH: f32 = 380.0;
     pub const BOTTOM_HEIGHT: f32 = 220.0;
-    /// Overlay sheet width in the narrow layout.
-    pub const SHEET_WIDTH: f32 = 380.0;
+    /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
+    pub const TAB_MAX_WIDTH: f32 = 220.0;
+    pub const DIRTY_DOT: f32 = 6.0;
+    /// The interface and recipe dialog.
+    pub const DIALOG_WIDTH: f32 = 560.0;
+    pub const TAB_LIST_WIDTH: f32 = 260.0;
 }
 
 /// Main window geometry (logical px).

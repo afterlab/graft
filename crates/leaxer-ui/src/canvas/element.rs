@@ -49,6 +49,8 @@ pub struct CanvasElement {
     pub decor: Decor,
     pub wire_style: WireStyle,
     pub minimap: bool,
+    /// Whether the dotted grid shows.
+    pub grid: bool,
     pub overlay: bool,
     pub animate: bool,
     pub frame_log: bool,
@@ -116,7 +118,7 @@ impl Element for CanvasElement {
         let graph = graph.borrow();
         let mut counts = Counts { nodes_total: graph.nodes.len(), wires_total: graph.wires.len(), ..Counts::default() };
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            paint::grid(window, bounds, &vp);
+            paint::grid(window, bounds, &vp, self.grid);
             let vis = vp.visible(bounds);
             for f in graph.frames.iter().filter(|f| f.bounds.intersects(&vis)) {
                 paint::frame(window, cx, f, &vp, bounds);

@@ -17,14 +17,12 @@ pub mod ctx {
     /// would otherwise take keystrokes from a node card's field. `Input` is the key context of
     /// gpui-kit's text input (also inside its number input); `!` checks the whole context stack.
     pub const CANVAS_KEYS: &str = "Canvas && !Input";
-    pub const INSPECTOR: &str = "Inspector";
     pub const OUTPUTS: &str = "Outputs";
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
-    /// The start screen and app mode: modal-ish full-content views.
+    /// The start screen: a modal-ish full-content view.
     pub const START: &str = "Start";
-    pub const APP_MODE: &str = "AppMode";
     /// The add-node palette: arrows and Enter belong to its list.
     pub const PALETTE: &str = "Palette";
 }
@@ -38,18 +36,23 @@ actions!(
         OpenDocument,
         SaveDocument,
         SaveDocumentAs,
+        ImportWorkflowPng,
+        ExportWorkflow,
+        // Workflow tabs.
+        CloseWorkflow,
+        NextWorkflow,
+        PreviousWorkflow,
+        // Graph menu: the interface and recipe dialog.
+        EditInterface,
         // Layout.
-        ToggleRightDock,
         ToggleBottomDock,
         ResetLayout,
         ShowGraph,
         ShowOutputs,
-        ShowInspector,
         ShowQueue,
         ShowModels,
         ShowLog,
-        // App mode, start screen, approvals.
-        ToggleAppMode,
+        // Start screen, approvals.
         ShowStart,
         ShowApprovals,
         // Floating overlays (Models dialog, loader picker).
@@ -91,6 +94,7 @@ actions!(
         WireStyleStraight,
         ToggleMinimap,
         ToggleSnap,
+        ToggleGrid,
         // Arrow keys: move the selection one grid cell.
         NudgeLeft,
         NudgeRight,
@@ -116,20 +120,24 @@ macro_rules! shortcut {
 /// The default keymap, one row per binding.
 pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-q", None, "Quit", Quit),
+    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-n", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-alt-b", Some(ctx::SHELL), "Toggle right dock", ToggleRightDock),
     shortcut!("secondary-j", Some(ctx::SHELL), "Toggle bottom dock", ToggleBottomDock),
     shortcut!("secondary-shift-0", Some(ctx::SHELL), "Reset layout", ResetLayout),
     shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
-    shortcut!("secondary-2", Some(ctx::SHELL), "Show inspector", ShowInspector),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
     shortcut!("secondary-4", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show log", ShowLog),
-    shortcut!("secondary-shift-m", Some(ctx::SHELL), "Toggle app mode", ToggleAppMode),
+    shortcut!("secondary-w", Some(ctx::SHELL), "Close workflow", CloseWorkflow),
+    shortcut!("ctrl-tab", Some(ctx::SHELL), "Next workflow", NextWorkflow),
+    shortcut!("ctrl-shift-tab", Some(ctx::SHELL), "Previous workflow", PreviousWorkflow),
+    shortcut!("secondary-shift-i", Some(ctx::SHELL), "Import workflow from PNG", ImportWorkflowPng),
+    shortcut!("secondary-shift-e", Some(ctx::SHELL), "Export workflow", ExportWorkflow),
+    shortcut!("secondary-alt-i", Some(ctx::CANVAS), "Interface and recipe", EditInterface),
     shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
     shortcut!("secondary-shift-a", Some(ctx::SHELL), "Remembered approvals", ShowApprovals),
     shortcut!("escape", Some(ctx::SHELL), "Close the Models dialog or picker", CloseOverlay),
@@ -164,6 +172,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("f", Some(ctx::CANVAS_KEYS), "Fit view", FitView),
     shortcut!("secondary-alt-m", Some(ctx::CANVAS), "Minimap", ToggleMinimap),
     shortcut!("secondary-alt-g", Some(ctx::CANVAS), "Snap to grid", ToggleSnap),
+    shortcut!("secondary-alt-d", Some(ctx::CANVAS), "Show grid", ToggleGrid),
     shortcut!("left", Some(ctx::CANVAS_KEYS), "Nudge left", NudgeLeft),
     shortcut!("right", Some(ctx::CANVAS_KEYS), "Nudge right", NudgeRight),
     shortcut!("up", Some(ctx::CANVAS_KEYS), "Nudge up", NudgeUp),
