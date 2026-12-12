@@ -195,6 +195,10 @@ impl CanvasView {
             self.activate_workflow(i, cx);
             return;
         }
+        if !doc.requires.plugins.is_empty() {
+            let title = path.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| if doc.meta.title.is_empty() { "This workflow".into() } else { doc.meta.title.clone() });
+            cx.emit(CanvasEvent::WorkflowOpened { graph: Arc::new(doc.clone()), title });
+        }
         let editor = self.make_editor(doc, path);
         let blank_alone = self.flows.parked.len() == 1 && !self.editor.is_dirty() && self.editor.path().is_none() && self.shared.graph.borrow().is_empty();
         let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport);
@@ -377,7 +381,15 @@ impl CanvasView {
     }
 
     fn write_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let text = self.editor.doc().to_json_pretty();
+        // The plugins it uses are recorded as installed now (source, version, commit).
+        let text = match &self.engine {
+            Some(engine) => {
+                let mut doc = (*self.editor.doc()).clone();
+                engine.stamp_requires(&mut doc);
+                doc.to_json_pretty()
+            }
+            None => self.editor.doc().to_json_pretty(),
+        };
         let tmp = path.with_extension("json.tmp");
         match std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path)) {
             Ok(()) => {

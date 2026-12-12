@@ -42,6 +42,10 @@ pub struct Shell {
     pub(crate) interface: Option<Entity<crate::interface::InterfaceDialog>>,
     /// The settings dialog, while open.
     pub(crate) settings: Option<Entity<crate::settings::SettingsDialog>>,
+    /// Window > Plugins, while open.
+    pub(crate) plugins_window: Option<Entity<crate::plugins::PluginsWindow>>,
+    /// The missing-plugins prompt of a workflow just opened.
+    pub(crate) plugin_prompt: Option<Entity<crate::plugins::PluginPrompt>>,
     approvals: Entity<ApprovalCenter>,
     start: Entity<StartScreen>,
     start_open: bool,
@@ -100,6 +104,8 @@ impl Shell {
             jobs: Vec::new(),
             interface: None,
             settings: None,
+            plugins_window: None,
+            plugin_prompt: None,
             approvals,
             start,
             start_open: false,
@@ -248,6 +254,7 @@ impl Shell {
             CanvasEvent::PickModel { target, kind, current, at } => self.show_model_picker(kind, current.clone(), *at, Some(target.clone()), window, cx),
             CanvasEvent::WorkflowsChanged => cx.notify(),
             CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
+            CanvasEvent::WorkflowOpened { graph, title } => self.check_workflow_plugins(graph.clone(), title.clone(), cx),
             CanvasEvent::PaintMask { image, target } => {
                 self.panels.set_mask_target(Some(target.clone()));
                 // The mask painter lives in the output viewer: open the node's image there.
@@ -339,6 +346,8 @@ impl Render for Shell {
                     this.close_picker(window, cx);
                 } else if this.settings.is_some() {
                     this.close_settings(window, cx);
+                } else if this.plugins_window.is_some() {
+                    this.close_plugins(window, cx);
                 } else if this.interface.is_some() {
                     this.close_interface(window, cx);
                 } else {
@@ -379,6 +388,8 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)))
             .on_action(cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowSettings, w, cx| this.show_settings(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ShowPlugins, w, cx| this.show_plugins(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| this.export_workflow_with(true, cx)))
             .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
             .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
             .child(self.render_menu_row(cx))
@@ -399,6 +410,8 @@ impl Render for Shell {
             }))
             .children(self.interface.clone())
             .children(self.settings.clone())
+            .children(self.plugins_window.clone())
+            .children(self.plugin_prompt.clone())
             .children(self.about_open.then(|| {
                 let weak = cx.entity().downgrade();
                 crate::about::about_dialog(move |_, cx| {

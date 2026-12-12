@@ -24,4 +24,6 @@ pub enum CanvasEvent {
     WorkflowsChanged,
     /// A graph file was opened or saved (the recent list remembers it).
     PathUsed { path: PathBuf, title: String },
+    /// A workflow was opened in a tab (the shell checks the plugins it records).
+    WorkflowOpened { graph: std::sync::Arc<graft_graph::GraphDoc>, title: String },
 }

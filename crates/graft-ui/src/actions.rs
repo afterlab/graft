@@ -38,6 +38,7 @@ actions!(
         SaveDocumentAs,
         ImportWorkflowPng,
         ExportWorkflow,
+        ExportWorkflowWithPlugins,
         // Workflow tabs.
         CloseWorkflow,
         NextWorkflow,
@@ -53,6 +54,7 @@ actions!(
         ShowOutputs,
         ShowQueue,
         ShowModels,
+        ShowPlugins,
         ShowLog,
         // Start screen, approvals.
         ShowStart,
