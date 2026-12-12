@@ -226,6 +226,8 @@ impl CanvasView {
         }
     }
 
+    /// Expands the selected groups back into their nodes. A locked group is refused as a whole,
+    /// with the lock notice, as Group and Delete are.
     pub(super) fn ungroup(&mut self, cx: &mut Context<Self>) {
         let scope = self.editor.scope().clone();
         let doc = self.editor.doc();
@@ -236,6 +238,12 @@ impl CanvasView {
             .collect();
         if calls.is_empty() {
             self.notice("Select a group to ungroup");
+            return;
+        }
+        // Expanding a call removes the call node, so a locked group is refused like Delete.
+        let locked = self.locked_among(&calls);
+        if !locked.is_empty() {
+            self.refuse_locked(&locked);
             return;
         }
         let label = format!("Ungroup {}", plural(calls.len(), "group"));
