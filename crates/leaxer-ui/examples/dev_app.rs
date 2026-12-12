@@ -6,6 +6,8 @@
 //! Options:
 //! - `--no-engine`: the engine-less shell (until the engine facade lands).
 //! - `--demo-events`: with `--no-engine`, feed the bridge a few synthetic engine events.
+//! - `--demo-run`: with `--no-engine`, feed a synthetic run over `fixtures/a5-run.leaxer.json` (queued, cached, a stepping
+//!   sampler with previews, a failure), to check the node looks without a worker.
 //! - `--size WxH`: initial window size in logical px.
 //! - `--data-dir PATH`: where the UI keeps its layout file.
 //!
@@ -15,7 +17,8 @@
 //! - `--graph FILE`: open a graph document (`.leaxer.json`).
 //! - `--manifest FILE` (repeatable): an extra node manifest for the catalog (development catalogs;
 //!   manifests that share a plugin name are merged).
-//! - `--plugins DIR` (repeatable): a plugin folder for the catalog.
+//! - `--plugins DIR` (repeatable): a plugin folder for the catalog and the engine.
+//! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
 //! - `--history`: show the history list from the start (also Ctrl+H on the canvas).
 //! - `--zoom Z`, `--center NODE_ID|X,Y`: initial view (default: the document's saved view, else fit
 //!   the whole graph).
@@ -85,6 +88,56 @@ fn demo_feed() -> async_channel::Receiver<EngineEvent> {
     rx
 }
 
+/// A synthetic run over the nodes of `fixtures/a5-run.leaxer.json` (with `--no-engine`): queued, a node that finishes,
+/// a cached one, the sampler stepping with previews, then a failing node. Lets the node looks be checked without a worker.
+fn demo_run_feed() -> async_channel::Receiver<EngineEvent> {
+    use leaxer_engine::{JobId, JobStatus, NodeRunState};
+    let (tx, rx) = async_channel::unbounded();
+    std::thread::spawn(move || {
+        let job = JobId::fresh();
+        let send = |run: RunEvent| tx.send_blocking(EngineEvent::Run { run }).is_ok();
+        let state = |node: &str, state: NodeRunState| RunEvent::NodeState { job: job.clone(), node: node.into(), state };
+        let wait = |ms: u64| std::thread::sleep(std::time::Duration::from_millis(ms));
+        wait(1500);
+        eprintln!("demo run: feed started");
+        send(RunEvent::JobQueued { job: job.clone() });
+        send(RunEvent::JobStarted { job: job.clone() });
+        for n in ["src", "srcsave", "pp", "save", "slp"] {
+            send(state(n, NodeRunState::Queued));
+        }
+        wait(800);
+        send(state("src", NodeRunState::Running { step: 0, total: 1, activity: "source".into() }));
+        wait(300);
+        send(state("src", NodeRunState::Done { ms: 312 }));
+        send(state("srcsave", NodeRunState::Cached));
+        let total = 200u32;
+        send(state("pp", NodeRunState::Running { step: 0, total, activity: "sampling".into() }));
+        for step in 1..=total {
+            send(RunEvent::NodeProgress { job: job.clone(), node: "pp".into(), step, total, activity: "sampling".into(), message: None });
+            if step % 6 == 0 {
+                let side = 128u32;
+                let rgb: Vec<u8> = (0..side * side)
+                    .flat_map(|i| {
+                        let (x, y) = ((i % side) as f32 / side as f32, (i / side) as f32 / side as f32);
+                        let k = step as f32 / total as f32;
+                        [((x * 255.0) * (1.0 - k) + 40.0 * k) as u8, ((y * 255.0) * k) as u8, (((x + y) * 127.0) * (0.4 + k)) as u8]
+                    })
+                    .collect();
+                send(RunEvent::NodePreview { job: job.clone(), node: "pp".into(), step, width: side, height: side, rgb });
+            }
+            wait(70);
+        }
+        send(state("pp", NodeRunState::Done { ms: 14_000 }));
+        wait(2500);
+        send(state("save", NodeRunState::Failed { message: "disk full while saving the image".into() }));
+        send(RunEvent::JobFinished { job: job.clone(), status: JobStatus::Failed, outputs: Vec::new(), error: None });
+        loop {
+            std::thread::park();
+        }
+    });
+    rx
+}
+
 fn has_flag(name: &str) -> bool {
     std::env::args().any(|a| a == name)
 }
@@ -128,20 +181,27 @@ fn main() {
     let no_engine = has_flag("--no-engine");
     let engine = (!no_engine).then(|| {
         let cwd = std::env::current_dir().expect("working directory");
-        let config = leaxer_core::Config::load(&cwd).expect("configuration");
+        let mut config = leaxer_core::Config::load(&cwd).expect("configuration");
+        // `--plugins DIR` also reaches the engine, so a development plugin can run (not only be listed).
+        for dir in all_values("--plugins") {
+            if !config.plugin_dirs.contains(&dir) {
+                config.plugin_dirs.push(dir);
+            }
+        }
         leaxer_core::LocalEngine::start(config, false).expect("engine start")
     });
     let window_size = parsed_arg("--size", "WxH in logical px, such as 2000x1200", |s| {
         let (w, h) = s.split_once('x')?;
         Some((w.parse().ok()?, h.parse().ok()?))
     });
-    let events = (no_engine && std::env::args().any(|a| a == "--demo-events")).then(demo_feed);
+    let events = (no_engine && has_flag("--demo-events")).then(demo_feed).or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed));
     leaxer_ui::run_with(leaxer_ui::Launch {
         engine,
         events,
         data_dir: arg_value("--data-dir").map(PathBuf::from),
         window_size,
         canvas: canvas_options(),
+        run_on_start: has_flag("--run"),
         ..Default::default()
     });
 }
