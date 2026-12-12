@@ -13,9 +13,7 @@ use std::{cell::Cell, collections::HashSet, rc::Rc, time::Duration};
 
 use crate::shell::Shell;
 
-/// How long the card stays after the pointer left both it and the status-bar segment (moving between them
-/// crosses a frame where neither is hovered).
-const GRACE: Duration = Duration::from_millis(250);
+const GRACE: Duration = graft_tokens::timing::MEMORY_GRACE;
 
 /// "10.9 GiB" for a byte count.
 pub fn gib(bytes: u64) -> String {

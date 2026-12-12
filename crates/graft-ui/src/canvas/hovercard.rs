@@ -179,7 +179,8 @@ impl CanvasView {
                     .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(node.category.clone())),
             )
             .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Faint)).child(node.type_id.clone()))
-            .children((!node.summary.is_empty()).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
+            // A node that reports run info shows that instead of its description, so the info stays on the card.
+            .children((!node.summary.is_empty() && !run.as_ref().is_some_and(|r| r.info.is_some())).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
             .child(run_section(run.as_ref()))
             .children(run.as_ref().and_then(|r| r.info.as_ref()).and_then(info_section))
             .children(node.issues.iter().map(issue_line))
@@ -199,6 +200,8 @@ impl CanvasView {
                 .when(!low, |d| d.top(y - canvas.origin.y))
                 .when(low, |d| d.bottom((canvas.bottom() - r.bottom().min(canvas.bottom())).max(Pixels::ZERO)))
                 .w(width)
+                .max_h(canvas.size.height)
+                .overflow_hidden()
                 .p(px_space(Space::M))
                 .rounded(px_radius(Radius::Medium))
                 .border_1()
@@ -221,6 +224,27 @@ fn row(name: &str, value: String, ink: ColorRole) -> Div {
         .type_role(TypeRole::Ui)
         .child(div().text_color(theme::color(ColorRole::Muted)).child(name.to_owned()))
         .child(div().text_color(theme::color(ink)).type_role(TypeRole::Value).child(value))
+}
+
+/// A label with a list of model names, one per line: file names without their folder, cut to the card.
+fn list_row(name: &str, items: &[&str], ink: ColorRole) -> Div {
+    let names: Vec<String> = items.iter().map(|i| i.rsplit('/').next().unwrap_or(i).to_owned()).collect();
+    div()
+        .flex()
+        .justify_between()
+        .gap(px_space(Space::S))
+        .type_role(TypeRole::Ui)
+        .child(div().flex_none().text_color(theme::color(ColorRole::Muted)).child(name.to_owned()))
+        .child(
+            div()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .items_end()
+                .text_color(theme::color(ink))
+                .type_role(TypeRole::Value)
+                .children(if names.is_empty() { vec!["nothing".to_owned()] } else { names }.into_iter().map(|n| div().max_w_full().truncate().child(n))),
+        )
 }
 
 /// State, timings and cache hits of the last runs of this node.
@@ -269,14 +293,14 @@ fn info_section(info: &serde_json::Value) -> Option<Div> {
                     .child(row("Free VRAM", mode.to_owned(), ColorRole::Foreground))
                     .child(row("Freed", gib(bytes("freed_bytes")).unwrap_or_default(), ColorRole::Ok))
                     .child(row("VRAM free after", free, ColorRole::Foreground))
-                    .child(row("Moved", if moved.is_empty() { "nothing".to_owned() } else { moved.join(", ") }, ColorRole::Muted)),
+                    .child(list_row("Moved", &moved, ColorRole::Muted)),
             )
         }
         "unload_model" => {
             let done: Vec<&str> = info.get("unloaded").and_then(serde_json::Value::as_array).map(|a| a.iter().filter_map(serde_json::Value::as_str).collect()).unwrap_or_default();
             Some(
                 section
-                    .child(row("Unloaded", if done.is_empty() { "nothing".to_owned() } else { done.join(", ") }, ColorRole::Foreground))
+                    .child(list_row("Unloaded", &done, ColorRole::Foreground))
                     .child(row("VRAM free after", gib(bytes("vram_free_bytes")).unwrap_or_default(), ColorRole::Foreground)),
             )
         }

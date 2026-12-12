@@ -451,6 +451,11 @@ pub mod timing {
     use std::time::Duration;
     pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
     pub const TOAST: Duration = Duration::from_millis(4000);
+    /// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
+    pub const MEMORY_POLL: Duration = Duration::from_millis(2000);
+    /// How long the resident-model card stays after the pointer left both it and the status-bar segment
+    /// (moving between them crosses a frame where neither is hovered).
+    pub const MEMORY_GRACE: Duration = Duration::from_millis(250);
     pub const RECOVERY_DEBOUNCE: Duration = Duration::from_millis(3000);
     /// Dock layout changes are written to disk after this quiet period.
     pub const LAYOUT_SAVE_DEBOUNCE: Duration = Duration::from_millis(600);

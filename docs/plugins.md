@@ -22,8 +22,18 @@ graft run acme.hello/example.graft       # the example node runs
 graft plugin reload                           # rebuilds the manifest when the code changed, restarts the worker
 ```
 
-Reload also exists as an app action and as the MCP tool `reload_plugins`; open graphs see the new node specs at
-once. `graft plugin list` shows every plugin with its version, source, environment, node count and problems.
+Reload also exists as an app action (Window > Reload Plugins) and as the MCP tool `reload_plugins`; open graphs see
+the new node specs at once, with no restart: the app reads the engine's new registry, so a node you added shows in Add
+Node and a node whose manifest broke shows its problem. `graft plugin list` shows every plugin with its version,
+source, environment, node count and problems.
+
+In the app, Window > Plugins is the same list: one card per plugin with its version, where it comes from (git URL and
+commit, copied folder, linked folder or built-in), its Python environment and state, its node count and every problem
+the manifest reader found (a folder whose manifest cannot be read is listed with the error). The field above the list
+installs from a git URL or a folder (`Link folder` uses the folder where it is, for development; `Choose folder…`
+opens the file dialog). A plugin you installed has Update (pull or copy again) and Remove (asks once more); plugins
+that ship with the app or come from a plugin folder are managed outside the window. The plugin's Python environment is
+still built through the usual approval at its first run (or `graft env sync`).
 
 ## Layout
 

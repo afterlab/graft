@@ -55,8 +55,7 @@ pub struct EngineBridge {
     _memory_poll: Task<()>,
 }
 
-/// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
-const MEMORY_POLL: std::time::Duration = std::time::Duration::from_secs(2);
+const MEMORY_POLL: std::time::Duration = graft_tokens::timing::MEMORY_POLL;
 
 impl EventEmitter<BridgeEvent> for EngineBridge {}
 
