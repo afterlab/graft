@@ -15,7 +15,7 @@ types, worker kinds) and R§5 (versioned node types with migrations).
   pyproject.toml       package metadata, pinned dependencies, [tool.graft] plugin metadata
   uv.lock              lockfile for the plugin's dependencies
   src/<package>/…      node code (loaded by path; the plugin itself is not pip-installed)
-  subgraphs/*.graft.json   subgraph-implemented node types
+  subgraphs/*.graft   subgraph-implemented node types
   src/<package>/configs/…   vendored model configs and tokenizers (core pack), with licences
 ```
 

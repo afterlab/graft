@@ -18,7 +18,7 @@ Reference graphs for the node library. Model names are placeholders: pick your o
 Checks (no model files needed):
 
 ```
-cargo xtask check-graph examples/<file>.graft.json     # parses with the Rust document types
+cargo xtask check-graph examples/<file>.graft     # parses with the Rust document types
 python3 examples/check_ports.py                          # every node, port, constant and link against the generated manifests
 ```
 

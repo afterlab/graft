@@ -57,7 +57,7 @@ pub async fn sdxl() {
             let report = engine.scan_models().await.expect("scan");
             say(format!("model scan: {} file(s) indexed, {} listed by list_models", report.files, engine.list_models(ModelQuery::default()).await.unwrap().len()));
         }
-        let doc = engine.open_document(DocSource::Path { path: example("sdxl-vpred-full.graft.json") }).await.expect("open");
+        let doc = engine.open_document(DocSource::Path { path: example("sdxl-vpred-full.graft") }).await.expect("open");
         let infos = engine.list_documents().await.unwrap();
         say(format!("open documents: {}", infos.iter().map(|i| format!("{} {:?} rev {} dirty {} active {}", i.doc.0, i.title.chars().take(40).collect::<String>(), i.revision, i.dirty, i.active)).collect::<Vec<_>>().join("; ")));
         let diags = engine.validate(GraphSource::Doc { doc: doc.clone() }).await.unwrap();
@@ -105,7 +105,7 @@ pub async fn docs() {
     say(format!("redo -> {:?}", engine.redo(doc.clone(), Origin::Ui).await.unwrap()));
     let (rev, graph) = engine.get_graph(doc.clone()).await.unwrap();
     say(format!("revision {rev}: nodes {:?}", graph.nodes.keys().map(ToString::to_string).collect::<Vec<_>>()));
-    let path = std::env::temp_dir().join(format!("graft-drive-{}.graft.json", std::process::id()));
+    let path = std::env::temp_dir().join(format!("graft-drive-{}.graft", std::process::id()));
     let saved = engine.save_document(doc.clone(), Some(path.clone())).await.unwrap();
     say(format!("saved {} bytes; dirty now {}", std::fs::metadata(&saved).map(|m| m.len()).unwrap_or(0), engine.list_documents().await.unwrap()[0].dirty));
     let _ = std::fs::remove_file(saved);
@@ -204,7 +204,7 @@ pub async fn recovery() {
     let restored = engine.restore_recovery(&found[0].id).unwrap();
     let (rev, graph) = engine.get_graph(restored.clone()).await.unwrap();
     say(format!("restored as {}: revision {rev}, nodes {:?}, dirty {}", restored.0, graph.nodes.keys().map(ToString::to_string).collect::<Vec<_>>(), engine.list_documents().await.unwrap()[0].dirty));
-    let path = engine.config.data_dir.join("restored.graft.json");
+    let path = engine.config.data_dir.join("restored.graft");
     engine.save_document(restored, Some(path.clone())).await.unwrap();
     say(format!("saved; recovery files now: {:?}; recoverable: {}", recovery_files(&engine), engine.list_recovery().len()));
     let _ = std::fs::remove_file(path);
@@ -218,14 +218,14 @@ pub async fn recipes() {
     let engine = start(cfg, true);
     let printer = print_events(&engine);
     say(format!("recipes before: {}", engine.list_recipes().await.unwrap().len()));
-    std::fs::copy(example("sdxl-vpred-full.graft.json"), dir.join("sdxl_portrait.graft.json")).unwrap();
-    std::fs::copy(example("flux-dev-gguf-sdxl-detail.graft.json"), dir.join("flux_detail.graft.json")).unwrap();
-    std::fs::write(dir.join("broken.graft.json"), "{ not json").unwrap();
+    std::fs::copy(example("sdxl-vpred-full.graft"), dir.join("sdxl_portrait.graft")).unwrap();
+    std::fs::copy(example("flux-dev-gguf-sdxl-detail.graft"), dir.join("flux_detail.graft")).unwrap();
+    std::fs::write(dir.join("broken.graft"), "{ not json").unwrap();
     tokio::time::sleep(Duration::from_millis(1200)).await;
     for r in engine.list_recipes().await.unwrap() {
         say(format!("recipe {} {:?}: {} interface input(s), {} output(s) — {}", r.slug, r.title.chars().take(40).collect::<String>(), r.interface.inputs.len(), r.interface.outputs.len(), r.description.chars().take(60).collect::<String>()));
     }
-    std::fs::remove_file(dir.join("flux_detail.graft.json")).unwrap();
+    std::fs::remove_file(dir.join("flux_detail.graft")).unwrap();
     tokio::time::sleep(Duration::from_millis(1200)).await;
     say(format!("recipes after removing one: {:?}", engine.list_recipes().await.unwrap().iter().map(|r| r.slug.clone()).collect::<Vec<_>>()));
     printer.abort();

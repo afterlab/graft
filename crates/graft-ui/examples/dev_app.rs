@@ -6,7 +6,7 @@
 //! Options:
 //! - `--no-engine`: the engine-less shell (until the engine facade lands).
 //! - `--demo-events`: with `--no-engine`, feed the bridge a few synthetic engine events.
-//! - `--demo-run`: with `--no-engine`, feed a synthetic run over `fixtures/a5-run.graft.json` (queued, cached, a stepping
+//! - `--demo-run`: with `--no-engine`, feed a synthetic run over `fixtures/a5-run.graft` (queued, cached, a stepping
 //!   sampler with previews, a failure), to check the node looks without a worker.
 //! - `--size WxH`: initial window size in logical px.
 //! - `--data-dir PATH`: where the UI keeps its layout file.
@@ -14,7 +14,7 @@
 //! Canvas:
 //! - `--fixture`: open the synthetic 1,200-node / 1,800-wire fixture (as a document with its own
 //!   node manifest, edited through the core session like any graph).
-//! - `--graph FILE`: open a graph document (`.graft.json`).
+//! - `--graph FILE`: open a graph document (`.graft`).
 //! - `--manifest FILE` (repeatable): an extra node manifest for the catalog (development catalogs;
 //!   manifests that share a plugin name are merged).
 //! - `--plugins DIR` (repeatable): a plugin folder for the catalog and the engine.
@@ -91,7 +91,7 @@ fn demo_feed() -> async_channel::Receiver<EngineEvent> {
     rx
 }
 
-/// A synthetic run over the nodes of `fixtures/a5-run.graft.json` (with `--no-engine`): queued, a node that finishes,
+/// A synthetic run over the nodes of `fixtures/a5-run.graft` (with `--no-engine`): queued, a node that finishes,
 /// a cached one, the sampler stepping with previews, then a failing node. Lets the node looks be checked without a worker.
 fn demo_run_feed() -> async_channel::Receiver<EngineEvent> {
     use graft_engine::{JobId, JobStatus, NodeRunState};

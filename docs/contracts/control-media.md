@@ -410,7 +410,7 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
 |---|---|---|---|---|
 | nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT7 | DONE (integration X2): the real hook; the gate and worker stand-ins (`tools/seam_shim.py`, `tools/engine_shim.py`) are removed |
 | nodes | `sampling/nodes.py` | `region: Opaque<graft.core.crop>` optional input on Sampler / SamplerAdvanced (1.1) | CT3, CT5 | DONE (X2) |
-| nodes-image | `tiled/run.py`, `subgraphs/face_detailer.graft.json` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | DONE (X2; FaceDetailer 1.1) |
+| nodes-image | `tiled/run.py`, `subgraphs/face_detailer.graft` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | DONE (X2; FaceDetailer 1.1) |
 | core | `graft-registry` detection + hints | §3 rules, kinds, `.onnx`, annotator pickles weights-only | CT2–CT7 engine runs | gates resolve files by path through the node harness |
 | core | `graft-types/src/spec.rs`, plugin-manifest.md, schema | `WidgetHint::{Video, Audio, TextFile}`, `NodeSpec.view` | MD1, MD2, AM5 | manifests omit the widget/view; the app falls back to the `file` widget and per-mime viewers |
 | core | `graft-engine/src/outputs.rs`, `jobs.rs` | concrete mime + width/height/duration from `ValueRepr::File.meta`; `OutputRecord.meta`; `RunEvent::NodeOutputs {job, node, outputs}` when an output node finishes (also on cache hits) | MD3, AM5 | records carry the declared mime; the app probes files; inline previews update at `JobFinished` |

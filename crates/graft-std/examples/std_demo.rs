@@ -18,7 +18,7 @@ fn here() -> PathBuf {
 }
 
 fn graph() -> GraphDoc {
-    GraphDoc::load(&std::fs::read_to_string(here().join("primitives.graft.json")).expect("graph")).expect("graph parses")
+    GraphDoc::load(&std::fs::read_to_string(here().join("primitives.graft")).expect("graph")).expect("graph parses")
 }
 
 struct NoModels;

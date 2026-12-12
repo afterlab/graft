@@ -13,5 +13,5 @@ architecture `toydiff` (a pixel-space denoiser with fixed weights) with
 python tools/make_weights.py <models-dir>/toy          # writes the four files; nothing is downloaded
 graft plugin add --link .
 graft models list --kind toy_denoiser
-graft run toy-basic.graft.json                         # also toy-lora, toy-quant, toy-cancel
+graft run toy-basic.graft                         # also toy-lora, toy-quant, toy-cancel
 ```

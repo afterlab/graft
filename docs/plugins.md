@@ -17,7 +17,7 @@ checklist in [porting-a-model.md](porting-a-model.md). The exact contracts are i
 ```sh
 graft plugin new acme.hello                   # scaffold: pyproject.toml, src/acme_hello/nodes.py, example graph, README
 graft plugin add --link acme.hello            # install this folder as it is (without --link: a copy)
-graft run acme.hello/example.graft.json       # the example node runs
+graft run acme.hello/example.graft       # the example node runs
 # edit src/acme_hello/nodes.py, then:
 graft plugin reload                           # rebuilds the manifest when the code changed, restarts the worker
 ```
@@ -34,8 +34,8 @@ acme.hello/
   graft-plugin.json       the manifest, generated from the declarations (commit it)
   src/acme_hello/...      node code, loaded by path (the plugin is not pip-installed)
   preview_matrices.json   optional: latent -> RGB maps for live previews of new architectures
-  subgraphs/*.graft.json  optional: node types implemented by a graph
-  example.graft.json      example graphs (graft run them)
+  subgraphs/*.graft  optional: node types implemented by a graph
+  example.graft      example graphs (graft run them)
 ```
 
 `[tool.graft]` in `pyproject.toml`:
@@ -267,7 +267,7 @@ bad colour, batch-aware tensor code that runs on whatever device the image is on
 
 ```sh
 graft plugin add --link examples/plugins/hello-image
-graft run examples/plugins/hello-image/vignette.graft.json --set 'n_load:file={"path": "photo.png"}'
+graft run examples/plugins/hello-image/vignette.graft --set 'n_load:file={"path": "photo.png"}'
 ```
 
 The graph is LoadImage (core) -> Vignette -> SaveImage (core): plugin nodes and built-in nodes mix freely
@@ -284,7 +284,7 @@ what a real port needs. Make its weight files first; nothing is downloaded:
 <env python> examples/plugins/toy-diffusion/tools/make_weights.py <models-dir>/toy
 graft plugin add --link examples/plugins/toy-diffusion
 graft models list --kind toy_denoiser          # three files, arch toydiff, rule "plugin example.toy: ..."
-graft run examples/plugins/toy-diffusion/toy-basic.graft.json
+graft run examples/plugins/toy-diffusion/toy-basic.graft
 ```
 
 (`<models-dir>` must be a model root: add it to `[models] roots` in the config or to `GRAFT_MODEL_DIRS`.)
@@ -301,7 +301,7 @@ graft run examples/plugins/toy-diffusion/toy-basic.graft.json
    sampling loop; the device is read from the module's tensors inside the block.
 5. **Progress, preview and cancel.** `step = ctx.step_callback(steps, arch=model.arch)` and `step(i, x0)` after
    every step: the app shows progress, the x0 estimate as a live preview (through `preview_matrices.json`, an
-   identity map for this RGB-space model), and the run stops within one step when cancelled. `toy-cancel.graft.json`
+   identity map for this RGB-space model), and the run stops within one step when cancelled. `toy-cancel.graft`
    slows each step to 200 ms so you can watch it and cancel it. Outside the app:
    `python -m graft_worker.run_node examples/plugins/toy-diffusion --chain chain.json --out out --preview-ms 500
    --cancel-after 3` writes the previews as PNG files and ends with `cancelled`.
@@ -310,14 +310,14 @@ graft run examples/plugins/toy-diffusion/toy-basic.graft.json
 
 The same plugin shows both, with the real families' code as the reference:
 
-- **LoRA** (`LoadToyLoRA`, `toy-lora.graft.json`). The node checks the LoRA file against the model's hidden
+- **LoRA** (`LoadToyLoRA`, `toy-lora.graft`). The node checks the LoRA file against the model's hidden
   size and returns a handle whose descriptor lists the patch (`loras: [{path, sha256, strength}]`) with the
   **same key**: the base weights stay loaded once and shared by every handle. `ToySample` installs the patches
   as side paths on the target layer for its own call (`example_toy.model.loras`, removed in `finally`), so a sampler
   without the LoRA next to it gets the base weights. The core pack does the same for SDXL and FLUX
   (`graft_core.loras.engine`: `with_patch`, `patched_key`, `use_model`), merging into fp16 / bf16 weights with
   CPU backups and using side paths on quantised ones.
-- **Quantised variants** (`toy-quant.graft.json`). `make_weights.py` writes the same weights as bf16, fp8 e4m3fn
+- **Quantised variants** (`toy-quant.graft`). `make_weights.py` writes the same weights as bf16, fp8 e4m3fn
   and GGUF Q8_0. The loader keeps each storage format: `StoredLinear` casts fp8 per call and dequantises Q8_0
   blocks per call (scale + int8, 34 bytes per 32 values), so nothing is expanded in memory. The registry shows the
   dtype badge (`bf16`, `fp8_e4m3fn`, `Q8_0`). The three images from one seed share palette and structure; Q8_0
