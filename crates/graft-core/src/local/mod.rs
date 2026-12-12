@@ -128,6 +128,7 @@ impl LocalEngine {
         });
         engine.log_registry_problems();
         engine.spawn_event_forwarder();
+        engine.spawn_memory_forwarder();
         engine.spawn_autosave();
         engine.start_watchers();
         engine.spawn_model_scan();
@@ -219,6 +220,20 @@ impl LocalEngine {
                         hub.publish(EngineEvent::Run { run: event });
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => tracing::warn!("run events: missed {n}"),
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+    }
+
+    /// Memory pictures become `EngineEvent::Memory` (status bar, resident-model card).
+    fn spawn_memory_forwarder(&self) {
+        let (mut rx, hub) = (self.runtime.subscribe_memory(), self.hub.clone());
+        self.handle.spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(state) => hub.publish(EngineEvent::Memory { state }),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
             }

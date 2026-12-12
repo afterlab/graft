@@ -117,6 +117,26 @@ impl EngineApi for LocalEngine {
         self.import_bundle(&bundle, dest)
     }
 
+    async fn model_state(&self) -> Result<graft_engine::MemoryState> {
+        Ok(self.runtime.memory_state())
+    }
+
+    async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free_gb: Option<f64>) -> Result<graft_engine::FreeReport> {
+        let target = target_free_gb.map(|gb| (gb.max(0.0) * (1u64 << 30) as f64) as u64);
+        self.runtime.free_vram(mode, target).await.map_err(other)
+    }
+
+    async fn unload_all(&self) -> Result<()> {
+        self.runtime.unload_all().await.map_err(other)
+    }
+
+    async fn unload_model(&self, env: String, key: String) -> Result<()> {
+        match self.runtime.unload_model(&env, &key).await.map_err(other)? {
+            true => Ok(()),
+            false => Err(other(format!("no worker of environment {env} is running"))),
+        }
+    }
+
     fn subscribe(&self) -> EventStream {
         self.stream()
     }

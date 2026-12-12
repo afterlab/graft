@@ -1,7 +1,7 @@
 //! One node of one instance: cache lookup (memory, then disk for `cache: disk` nodes) before its inputs
 //! are even read, then the effect checks (approval, ledger), execution, caching and output records.
 
-use super::{regions, rust, store, worker, Fail, Instance, Outs};
+use super::{memory, regions, rust, store, worker, Fail, Instance, Outs};
 use crate::{
     jobs::*,
     ledger::LedgerEntry,
@@ -30,9 +30,10 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         job.count(true);
         job.keep(&hit);
         job.set_node(&path, NodeRunState::Cached);
-        if n.spec.output_node {
+        if n.spec.output_node && !memory::is_memory(n) {
             outputs::record(&job, n, &path, &hit, false);
         }
+        memory::after_use(&inst, i, &hit);
         return Ok(hit);
     }
     if key.is_some() {
@@ -49,12 +50,13 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
                 }
                 _ => inst.unkept(&outs),
             }
-            if n.spec.output_node {
+            if n.spec.output_node && !memory::is_memory(n) {
                 outputs::record(&job, n, &path, &outs, true);
             }
             let ms = job.running_ms(&path).unwrap_or_else(|| t0.elapsed().as_millis() as u64);
             job.timing(&path, ms);
             job.set_node(&path, NodeRunState::Done { ms });
+            memory::after_use(&inst, i, &outs);
             Ok(outs)
         }
         Err(f) => {
@@ -103,6 +105,8 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str) -> Re
         }
     };
     let outs = match &n.exec {
+        ExecTarget::Rust { entry } if entry == graft_std::FREE_VRAM => memory::free_vram(inst, inputs, path).await?,
+        ExecTarget::Rust { entry } if entry == graft_std::UNLOAD_MODEL => memory::unload_model(inst, i, inputs, path).await?,
         ExecTarget::Rust { entry } => rust::run(inst, n, entry, inputs, path, ident).await?,
         ExecTarget::Worker { env, entry, .. } => {
             let call = worker::Call { env: EnvId(env.clone()), entry, inputs, path, ident, key: inst.key_of(n), idem: idem.clone(), depth: i as u32 };

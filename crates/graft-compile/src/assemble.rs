@@ -258,7 +258,8 @@ impl<'b, 'a> Level<'b, 'a> {
             inputs,
             coercions,
             output_types,
-            key: cacheable.then_some(hash),
+            // A passthrough node (Free VRAM) runs every time, but its keys stay valid downstream.
+            key: (cacheable && n.spec.cache != CachePolicy::Passthrough).then_some(hash),
             exec,
             resources: place::resources(self.cx, self.flat, self.t, i),
             effect,

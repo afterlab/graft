@@ -2,6 +2,7 @@
 //! and constraints; `docs/contracts/std-nodes.md` fixes the node set, port names and types.
 
 mod flow;
+pub(crate) mod memory;
 mod std_nodes;
 
 use graft_types::*;
@@ -9,12 +10,16 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 
-static STD: LazyLock<PluginManifest> = LazyLock::new(|| manifest("graft.std", "Primitives, text, wildcards, math and lists", std_nodes::nodes()));
+static STD: LazyLock<PluginManifest> = LazyLock::new(|| {
+    let nodes = std_nodes::nodes().into_iter().chain(memory::nodes()).collect();
+    manifest("graft.std", "Primitives, text, wildcards, math, lists and memory control", nodes)
+});
 static FLOW: LazyLock<PluginManifest> = LazyLock::new(|| manifest("graft.flow", "Control flow: Map, Loop, If, Retry", flow::nodes()));
 
 /// The `graft.std` manifest: Int, Float, String, Bool, Seed, StringTemplate, StringConcat, Wildcard,
-/// RandomChoice, Switch, Math, Compare, MakeList, ListIndex, ListLength. (BatchToList and ListToBatch
-/// routing helpers are Python nodes.)
+/// RandomChoice, Switch, Math, Compare, MakeList, ListIndex, ListLength, PreviewText, PreviewAny and the
+/// memory nodes FreeVRAM and UnloadModel (run by the engine). (BatchToList and ListToBatch routing helpers
+/// are Python nodes.)
 pub fn std_manifest() -> PluginManifest {
     STD.clone()
 }
@@ -40,12 +45,14 @@ fn manifest(name: &str, title: &str, nodes: Vec<Value>) -> PluginManifest {
         opaque_types: Vec::new(),
         nodes,
         subgraph_nodes: Vec::new(),
+        category_labels: Default::default(),
         manifest_hash,
         code_hash: String::new(),
     }
 }
 
-/// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace), as the SDK computes it.
+/// sha256 of the canonical JSON of `nodes` (ordered by id, sorted keys, no whitespace), as the SDK
+/// computes it.
 fn nodes_hash(nodes: &[NodeSpec]) -> String {
     fn canonical(v: &Value) -> String {
         match v {
@@ -59,7 +66,9 @@ fn nodes_hash(nodes: &[NodeSpec]) -> String {
             v => v.to_string(),
         }
     }
-    let value = serde_json::to_value(nodes).expect("specs serialise");
+    let mut ordered: Vec<&NodeSpec> = nodes.iter().collect();
+    ordered.sort_by(|a, b| a.id.cmp(&b.id));
+    let value = serde_json::to_value(ordered).expect("specs serialise");
     format!("{:x}", Sha256::digest(canonical(&value).as_bytes()))
 }
 

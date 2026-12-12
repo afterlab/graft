@@ -66,6 +66,9 @@ pub struct JobSpec {
     pub approve_effects: bool,
     /// The document's input folder: relative `File` constants and `bank_file`s resolve against it.
     pub input_dir: Option<PathBuf>,
+    /// Model files the user approved for this job (`load_unsafe_model`: sha256 digests and file names);
+    /// every worker task of the job sees them as `ctx.approved_models`.
+    pub approved_models: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
@@ -93,6 +96,8 @@ pub(crate) struct Inner {
     pub models: Arc<ModelRegistry>,
     pub pool: Arc<WorkerPool>,
     pub events: broadcast::Sender<RunEvent>,
+    /// The memory picture after every change (`Runtime::subscribe_memory`).
+    pub mem_tx: broadcast::Sender<crate::memory::MemoryState>,
     pub memory: MemoryCache,
     pub disk: DiskCache,
     pub ledger: EffectsLedger,
@@ -204,6 +209,7 @@ pub struct Runtime {
 impl Runtime {
     pub fn new(config: RuntimeConfig, nodes: Arc<NodeRegistry>, models: Arc<ModelRegistry>, workers: Arc<WorkerPool>) -> Self {
         let (events, _) = broadcast::channel(4096);
+        let (memory, _) = broadcast::channel(64);
         for dir in [&config.outputs_dir, &config.temp_dir, &config.cache_dir] {
             let _ = std::fs::create_dir_all(dir);
         }
@@ -216,6 +222,7 @@ impl Runtime {
             models: models.clone(),
             pool: workers.clone(),
             events,
+            mem_tx: memory,
             gpu: Arc::new(Semaphore::new(1)),
             gpu_jobs: Arc::new(Semaphore::new(1)),
             jobs: Mutex::default(),
@@ -231,6 +238,7 @@ impl Runtime {
         let rt = Self { config, nodes, models, workers, inner };
         rt.plan_environments();
         rt.forward_worker_events();
+        crate::memory::forward(&rt.inner);
         tokio::spawn(crate::queue::dispatch(rt.inner.clone()));
         rt
     }
@@ -264,6 +272,8 @@ impl Runtime {
                 let Some(inner) = me.upgrade() else { break };
                 if matches!(state, WorkerLifecycle::Crashed { .. } | WorkerLifecycle::Stopped | WorkerLifecycle::Disabled) {
                     inner.worker_gone(&env);
+                    // Its models are gone with it.
+                    let _ = inner.mem_tx.send(inner.memory_state());
                 }
                 let _ = inner.events.send(RunEvent::WorkerState { env: env.0.clone(), state: state.to_string() });
             }
@@ -352,6 +362,33 @@ impl Runtime {
     /// (entries, bytes) of the disk cache and the number of memory-cache entries.
     pub fn cache_usage(&self) -> ((usize, u64), usize) {
         (self.inner.disk.usage(), self.inner.memory.len())
+    }
+
+    /// VRAM and RAM used / total and every resident model, from the live workers' last reports.
+    pub fn memory_state(&self) -> crate::memory::MemoryState {
+        self.inner.memory_state()
+    }
+
+    /// The memory picture after every worker report and worker stop (status bar, resident-model card).
+    pub fn subscribe_memory(&self) -> broadcast::Receiver<crate::memory::MemoryState> {
+        self.inner.mem_tx.subscribe()
+    }
+
+    /// Free VRAM in every live worker (`offload` | `unload` | `trim` to `target_free` bytes free).
+    pub async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free: Option<u64>) -> Result<crate::memory::FreeReport, String> {
+        let report = self.inner.free_vram(mode, target_free).await;
+        let _ = self.inner.mem_tx.send(self.inner.memory_state());
+        report
+    }
+
+    /// Unload every model not in use from every live worker (kept-loaded ones too).
+    pub async fn unload_all(&self) -> Result<(), String> {
+        self.inner.unload_all().await
+    }
+
+    /// Unload one resident model (`ResidentModel.env` and `.key`); `false` when its worker is not running.
+    pub async fn unload_model(&self, env: &str, key: &str) -> Result<bool, String> {
+        self.inner.unload_model(&EnvId(env.to_owned()), key).await
     }
 
     /// Stop every worker (application exit).

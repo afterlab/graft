@@ -24,7 +24,8 @@ pub use local::*;
 pub use policy::{headless_decision, RunConsent};
 pub use remembered::{subject_hash, RememberedStore};
 
-pub use graft_engine::{CacheMode, JobId, JobSnapshot, JobStatus, NodeRunState, OutputKind, OutputRecord};
+pub use graft_engine::{CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState, OutputKind, OutputRecord, ResidentModel};
+pub use graft_protocol::{FreeMode, Residency, Tier};
 pub use graft_graph as graph;
 pub use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
 pub use graft_types as types;

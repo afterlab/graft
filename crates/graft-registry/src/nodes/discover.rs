@@ -32,7 +32,7 @@ pub fn read_manifest(root: &Path) -> Result<PluginManifest, RegistryError> {
 }
 
 /// The manifest and whether its `manifest_hash` matches the sha256 of the canonical JSON of its
-/// `nodes` (sorted keys, no whitespace), i.e. whether it is still the one the SDK built.
+/// `nodes` (ordered by id, sorted keys, no whitespace), i.e. whether it is still the one the SDK built.
 pub fn read_manifest_checked(root: &Path) -> Result<(PluginManifest, bool), RegistryError> {
     let text = fs::read_to_string(root.join(MANIFEST_FILE))?;
     let manifest: PluginManifest = serde_json::from_str(&text)?;
@@ -43,9 +43,18 @@ pub fn read_manifest_checked(root: &Path) -> Result<(PluginManifest, bool), Regi
 
 fn nodes_hash(nodes: &serde_json::Value) -> String {
     use sha2::{Digest, Sha256};
-    // The SDK hashes the JSON with sorted keys and no whitespace. serde_json keeps insertion order
+    // The SDK hashes the JSON with sorted keys and no whitespace, the nodes ordered by id (so the order
+    // in which a plugin's modules declared them does not matter). serde_json keeps insertion order
     // when any crate in the build enables `preserve_order` (the GUI toolkit does), so sort here.
-    format!("{:x}", Sha256::digest(sorted(nodes).to_string().as_bytes()))
+    let mut canon = sorted(nodes);
+    if let serde_json::Value::Array(items) = &mut canon {
+        items.sort_by(|a, b| node_id(a).cmp(node_id(b)));
+    }
+    format!("{:x}", Sha256::digest(canon.to_string().as_bytes()))
+}
+
+fn node_id(node: &serde_json::Value) -> &str {
+    node.get("id").and_then(serde_json::Value::as_str).unwrap_or_default()
 }
 
 fn sorted(value: &serde_json::Value) -> serde_json::Value {

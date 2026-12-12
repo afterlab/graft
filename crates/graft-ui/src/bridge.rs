@@ -166,7 +166,8 @@ impl EngineBridge {
             EngineEvent::ApprovalResolved { id, .. } => {
                 self.push_log(Severity::Info, "approval", format!("resolved {id}"));
             }
-            EngineEvent::SelectionChanged { .. } => {}
+            // The status bar reads the memory picture from the forwarded event.
+            EngineEvent::SelectionChanged { .. } | EngineEvent::Memory { .. } => {}
         }
         cx.emit(BridgeEvent(Arc::new(event)));
         cx.notify();

@@ -6,6 +6,7 @@
 mod body;
 mod convert;
 pub(crate) mod job;
+mod memory;
 mod node;
 mod regions;
 mod rust;

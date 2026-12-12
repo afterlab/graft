@@ -15,6 +15,9 @@ pub enum EngineEvent {
     SelectionChanged { doc: DocId },
     Run { run: RunEvent },
     ModelsChanged,
+    /// The memory picture changed (a worker reported, a model moved, a worker stopped): status bar
+    /// VRAM / RAM and the resident-model card.
+    Memory { state: graft_engine::MemoryState },
     RecipesChanged,
     ApprovalRequested { req: ApprovalRequest },
     ApprovalResolved { id: String, decision: ApprovalDecision },

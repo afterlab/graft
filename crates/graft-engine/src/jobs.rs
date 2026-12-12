@@ -47,6 +47,10 @@ pub struct JobSnapshot {
     pub eta_ms: Option<u64>,
     pub error: Option<ErrorSummary>,
     pub outputs: Vec<OutputRecord>,
+    /// Node path → run info beyond the state (the Free VRAM node: `{"mode", "freed_bytes",
+    /// "vram_free_bytes", "vram_total_bytes", "moved"}`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub info: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

@@ -176,4 +176,27 @@ pub trait EngineApi: Send + Sync {
         let _ = (bundle, dest);
         Err(unsupported("import_workflow"))
     }
+
+    // Memory control (status bar, Run menu, resident-model card). The scheduler still swaps models by
+    // itself; these are overrides. `EngineEvent::Memory` streams every change.
+
+    /// VRAM and RAM used / total and every resident model (tier, size, in use, residency).
+    async fn model_state(&self) -> Result<graft_engine::MemoryState> {
+        Err(unsupported("model_state"))
+    }
+    /// Frees VRAM in every running worker: `offload` (to RAM), `unload` (out of the worker) or `trim`
+    /// (offload until `target_free_gb` is free). Models in use or kept loaded stay.
+    async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free_gb: Option<f64>) -> Result<graft_engine::FreeReport> {
+        let _ = (mode, target_free_gb);
+        Err(unsupported("free_vram"))
+    }
+    /// Unloads every model not in use, kept-loaded ones included ("Unload All Models").
+    async fn unload_all(&self) -> Result<()> {
+        Err(unsupported("unload_all"))
+    }
+    /// Unloads one resident model (`ResidentModel.env` and `.key` from `model_state`).
+    async fn unload_model(&self, env: String, key: String) -> Result<()> {
+        let _ = (env, key);
+        Err(unsupported("unload_model"))
+    }
 }
