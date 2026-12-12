@@ -53,6 +53,12 @@ def check_scalar(name: str, ty: str, value: Any) -> Any:
     return float(value) if ty == "Float" else value
 
 
+def _variadic(name: str, inputs: dict[str, Any]) -> list[str]:
+    """The keys of a variadic port's instances (`name.0`, `name.1`, ...) in index order."""
+    found = [(int(k[len(name) + 1:]), k) for k in inputs if k.startswith(name + ".") and k[len(name) + 1:].isdigit()]
+    return [k for _, k in sorted(found)]
+
+
 def resolve_type(ty: str, binds: dict[str, str], value: Any) -> str:
     if ty in binds:
         return binds[ty]
@@ -105,7 +111,10 @@ class Executor:
         kwargs: dict[str, Any] = {}
         for port in node.spec["inputs"]:
             name = port["name"]
-            if name in msg.inputs:
+            if port.get("variadic") and (items := _variadic(name, msg.inputs)):
+                # The engine sends variadic instances as `name.0`, `name.1`, ...: the node gets one list in index order.
+                kwargs[name] = [check_scalar(name, port["ty"], values.decode(msg.inputs[k], self._store)) for k in items]
+            elif name in msg.inputs:
                 kwargs[name] = check_scalar(name, port["ty"], values.decode(msg.inputs[name], self._store))
             elif "default" in port:
                 default = port["default"]
