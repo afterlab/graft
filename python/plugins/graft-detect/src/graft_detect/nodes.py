@@ -55,7 +55,7 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
         In("max_detections", "Int", default=20, min=1, max=300),
     ],
     outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
-    device="gpu",
+    device="gpu", models=["model"],
     cache="memory",
 )
 def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections) -> dict:
@@ -93,7 +93,7 @@ def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections) 
         In("mask_threshold", "Float", default=0.0, min=-10.0, max=10.0, step=0.1),
     ],
     outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
-    device="gpu",
+    device="gpu", models=["sam"],
     cache="memory",
 )
 def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold) -> dict:
