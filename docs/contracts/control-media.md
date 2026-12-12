@@ -346,9 +346,19 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   in the CT6 differential); that class is not used as it is because it keeps the adapter weights inside the transformer, recomputes
   the joint attention and has no per-row batching, per-block weights or masks. Adapter layer i = double block i; single blocks are
   untouched. Per-block weights are applied in float32 as the references do. The mask is cut to `region` and resized to the packed
-  token grid (`h/2 x w/2`, row-major as `pack`); it bounds where the image attention is injected, but the joint attention of later
-  blocks carries the effect into the unmasked part, so on FLUX a mask localises far less than on SDXL. Works with fp8 and GGUF bases
+  token grid (`h/2 x w/2`, row-major as `pack`) and bounds where the image attention is injected. Works with fp8 and GGUF bases
   (the block's own `to_q` / `norm_q` are called), every memory mode, and a FLUX ControlNet in the same run.)
+  (as built, CT6b, FLUX.1 masks: injection masking alone does not confine a reference on FLUX, because the joint attention of later
+  blocks lets the unmasked tokens read the changed masked ones. Calls with masked adapter slots are therefore composited on the
+  packed tokens (`ipadapter/flux_regional.py`, forward hooks on the transformer installed and removed with the processors): one
+  pass per masked slot on the sampler's latent (unmasked slots plus that slot), one adapter-free context pass whose input is the
+  sampler's latent outside the masks and a per-row shadow latent inside them (the masked region as it would be without the masked
+  adapters: it starts as the sampler's latent and follows the context prediction by an Euler step in sigma between calls), and
+  `v = (1 - U) * v_ctx + sum_k U * m_k / sum_j m_j * v_k` (`m_k` per batch item, `U` the union clamped to 1). Outside the masks the
+  prediction is that of a picture that never saw the reference (exact for euler without CFG; other samplers drift by their
+  difference to an Euler step); inside, the reference applies with the rest as context. Cost: one extra transformer pass per masked
+  slot and call; rows that the sampler puts in another batch chunk than the masked rows are not composited. Unmasked adapters run
+  once as before. SDXL is unchanged: its cross attention keeps a mask local.)
 - Low VRAM: control and adapter weights are model-manager entries (fp16/bf16, fp8 cast-on-call option)
   that follow the sampler's memory mode (`model_offload` moves them with the network; sequential offload
   applies the same block-level group offloading); annotators and the vision encoder run before sampling
