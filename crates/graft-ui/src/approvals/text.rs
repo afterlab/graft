@@ -49,7 +49,16 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         }
         ApprovalKind::InstallPlugin { name } => {
             lines.push(("Install plugin", name.clone()));
+            let unsafe_found: Vec<String> = req.details["plugins"].as_array().into_iter().flatten().flat_map(|p| p["unsafe_capabilities"].as_array().into_iter().flatten()).filter_map(|c| c.as_str().map(str::to_owned)).collect();
+            for c in unsafe_found {
+                lines.push(("Unsafe capability", c));
+            }
             ("Install a plugin", "A plugin runs its own code with your permissions.", "Install")
+        }
+        ApprovalKind::RemovePluginVersions { count, bytes } => {
+            lines.push(("Plugin versions", count.to_string()));
+            lines.push(("Frees", graft_registry::download::size_label(*bytes)));
+            ("Remove unused plugin versions", "Versions no installed plugin and no open workflow uses are deleted from the plugin store; they can be fetched again.", "Remove")
         }
         ApprovalKind::SyncEnvironment { env } => {
             lines.push(("Set up environment", env.clone()));

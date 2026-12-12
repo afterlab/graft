@@ -158,7 +158,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
-    shortcut!("secondary-shift-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
+    shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
     shortcut!("secondary-shift-r", Some(ctx::SHELL), "Reload plugins", ReloadPlugins),
     shortcut!("secondary-z", Some(ctx::CANVAS), "Undo", Undo),
     shortcut!("secondary-shift-z", Some(ctx::CANVAS), "Redo", Redo),

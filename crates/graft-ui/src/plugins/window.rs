@@ -3,7 +3,8 @@
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 use graft_core::{
-    graph::Origin, AddPlugin, EngineApi, LocalEngine, PluginInfo, PluginVersions, ResolvePlugin, ResolvedPlugin,
+    graph::Origin, AddPlugin, EngineApi, LocalEngine, PluginCapabilities, PluginGcReport, PluginInfo, PluginVersions, ResolvePlugin,
+    ResolvedPlugin,
 };
 use graft_tokens as tk;
 use std::sync::Arc;
@@ -31,6 +32,14 @@ pub(super) struct Pending {
     pub switch: bool,
 }
 
+/// What the review step knows about the plugin in the confirmation box.
+#[derive(Clone)]
+pub(super) enum Review {
+    Loading,
+    Ready(PluginCapabilities),
+    Failed(String),
+}
+
 pub struct PluginsWindow {
     pub(super) engine: Option<Arc<LocalEngine>>,
     pub(super) focus: FocusHandle,
@@ -41,6 +50,10 @@ pub struct PluginsWindow {
     /// The installed plugin a version list is for (Pin…).
     pub(super) pin_for: Option<String>,
     pub(super) pending: Option<Pending>,
+    /// The capability review of `pending`: the Install button waits for it.
+    pub(super) review: Option<Review>,
+    /// "Remove unused versions": what would go, shown for confirmation.
+    pub(super) gc: Option<PluginGcReport>,
     pub(super) status: Option<(String, tk::ColorRole)>,
     pub(super) busy: bool,
 }
@@ -48,7 +61,7 @@ pub struct PluginsWindow {
 impl PluginsWindow {
     pub fn new(engine: Option<Arc<LocalEngine>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let url = cx.new(|cx| InputState::new(window, cx).placeholder("github.com/owner/repo, owner/repo, a URL or a git path (//folder, @version)"));
-        let mut this = Self { engine, focus: cx.focus_handle(), url, plugins: Vec::new(), versions: None, pin_for: None, pending: None, status: None, busy: false };
+        let mut this = Self { engine, focus: cx.focus_handle(), url, plugins: Vec::new(), versions: None, pin_for: None, pending: None, review: None, gc: None, status: None, busy: false };
         this.refresh();
         this
     }
@@ -131,7 +144,8 @@ impl PluginsWindow {
                 let switch = replaces.is_none() && installed().is_some();
                 let replaces = replaces.or_else(installed);
                 this.pending = Some(Pending { resolved, source, replaces, pin, switch });
-                this.say("Check the repository, version and commit, then Install.", tk::ColorRole::Muted, cx);
+                this.start_review(cx);
+                this.say("Check the repository, version, commit and capabilities, then Install.", tk::ColorRole::Muted, cx);
             }
             Err(e) => this.say(format!("Could not resolve that version: {e}"), tk::ColorRole::Error, cx),
         });
@@ -162,7 +176,8 @@ impl PluginsWindow {
             }
             Ok(resolved) => {
                 this.pending = Some(Pending { resolved, source, replaces: Some(name), pin: false, switch: false });
-                this.say("A newer version: check it, then Install.", tk::ColorRole::Muted, cx);
+                this.start_review(cx);
+                this.say("A newer version: check it and what it can do, then Install.", tk::ColorRole::Muted, cx);
             }
             Err(e) => this.say(format!("Could not check for updates: {e}"), tk::ColorRole::Error, cx),
         });
@@ -182,7 +197,7 @@ impl PluginsWindow {
         rt::call(cx, async move { engine.remove_plugin(name.clone()).await.map(|_| name) }, |this, result, cx| {
             this.refresh();
             match result {
-                Ok(name) => this.say(format!("Removed {name} (its files stay in the plugin store for workflows that use that version)."), tk::ColorRole::Ok, cx),
+                Ok(name) => this.say(format!("Removed {name} (its files stay in the plugin store for workflows that use that version; Remove unused versions frees them)."), tk::ColorRole::Ok, cx),
                 Err(e) => this.say(format!("Could not remove it: {e}"), tk::ColorRole::Error, cx),
             }
         });
@@ -190,7 +205,9 @@ impl PluginsWindow {
 
     /// The user agreed in the confirmation box: install exactly the commit shown.
     pub(super) fn install(&mut self, cx: &mut Context<Self>) {
+        let Some(Review::Ready(caps)) = self.review.clone() else { return };
         let (Some(engine), Some(p)) = (self.engine.clone(), self.pending.take()) else { return };
+        self.review = None;
         self.busy = true;
         self.status = Some((format!("Installing {} {}…", p.resolved.source, p.resolved.resolution.label()), tk::ColorRole::Muted));
         cx.notify();
@@ -200,6 +217,7 @@ impl PluginsWindow {
             replace: p.replaces.is_some(),
             pin: p.pin,
             origin: Origin::Ui,
+            approved_capabilities: Some(caps.risky_ids()),
             ..AddPlugin::new(p.source.clone())
         };
         rt::call(cx, async move { engine.add_plugin(req).await }, |this, result, cx| {
@@ -218,6 +236,7 @@ impl PluginsWindow {
 
     pub(super) fn cancel_pending(&mut self, cx: &mut Context<Self>) {
         self.pending = None;
+        self.review = None;
         self.status = None;
         cx.notify();
     }
