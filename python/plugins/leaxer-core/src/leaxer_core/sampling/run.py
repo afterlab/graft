@@ -21,6 +21,7 @@ import leaxer as lx
 import torch
 import torch.nn.functional as F
 
+from leaxer_core.loras.engine import use_model
 from leaxer_core.sampling.guidance import Guided
 from leaxer_core.sampling.model_sampling import ModelSampling, SamplingSpec
 from leaxer_core.sampling.models import adapter_for
@@ -118,8 +119,7 @@ def sample(ctx: lx.Context, *, model: lx.ModelHandle, positive: Any, negative: A
                  spec.kind if spec.kind == "flow" else spec.prediction + (" ztsnr" if spec.ztsnr else ""), len(sigmas) - 1,
                  float(sigmas[0]), float(sigmas[-1]), req.cfg, noise_hash(noise))
     step = ctx.step_callback(len(sigmas) - 1, arch=model.arch)
-    entry = ctx.models.materialize(model)
-    with ctx.models.use(entry):
+    with use_model(ctx, model) as entry:
         network = adapter_for(spec.kind, entry.module, device, model.descriptor, guidance=spec.guidance)
         guided = Guided(network, ms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale)
         denoise = guided if latent.noise_mask is None else Inpaint(guided, ms, latent.noise_mask, original, noise)

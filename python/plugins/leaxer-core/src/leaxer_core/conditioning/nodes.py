@@ -7,6 +7,7 @@ import torch
 from leaxer import In, Out
 
 from leaxer_core.conditioning.sdxl_text import WEIGHTINGS, encode_sdxl
+from leaxer_core.loras.engine import use_model
 from leaxer_core.sampling.models import size_ids
 from leaxer_core.sdxl.descriptors import DEFAULT_LAST_LAYER
 
@@ -41,8 +42,7 @@ CATEGORY = "conditioning"
 def text_encode_sdxl(ctx: lx.Context, *, clip: lx.ModelHandle, text: str, width: int, height: int, crop_w: int, crop_h: int,
                      target_width: int, target_height: int, weighting: str) -> dict:
     last = int(clip.descriptor.get("last_layer", DEFAULT_LAST_LAYER))
-    entry = ctx.models.materialize(clip)
-    with ctx.models.use(entry):
+    with use_model(ctx, clip) as entry:
         towers = entry.module
         enc = encode_sdxl(towers.clip_l, towers.clip_g, text, last_layer=last, weighting=weighting, device=ctx.device)
     ctx.log.info("encoded %d chunk(s) of 75 tokens, layer %d, %s weighting", enc.chunks, last, weighting)
