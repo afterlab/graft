@@ -207,6 +207,10 @@ impl Render for Shell {
             .bg(theme::color(tk::ColorRole::Background))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.show_panel(PanelKind::Outputs, window, cx);
+                this.panels.drop_files(paths.paths(), cx);
+            }))
             .on_action(cx.listener(|this, _: &actions::Quit, _, cx| this.quit(cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleLeftDock, w, cx| this.toggle(DockPlacement::Left, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleRightDock, w, cx| this.toggle(DockPlacement::Right, w, cx)))

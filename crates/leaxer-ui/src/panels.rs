@@ -12,6 +12,7 @@ use crate::bridge::{EngineBridge, Severity};
 use crate::canvas::{CanvasOptions, CanvasView};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
+use crate::viewer::{OutputsPanel, ViewerEvent};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PanelKind {
@@ -289,6 +290,7 @@ impl Panel for CanvasView {
 #[derive(Clone)]
 pub struct PanelSet {
     graph: Entity<CanvasView>,
+    outputs: Entity<OutputsPanel>,
     others: Vec<(PanelKind, Entity<PlaceholderPanel>)>,
 }
 
@@ -297,19 +299,27 @@ impl PanelSet {
         let graph = cx.new(|cx| CanvasView::new(canvas, cx));
         let others = PanelKind::ALL
             .into_iter()
-            .filter(|k| *k != PanelKind::Graph)
+            .filter(|k| !matches!(k, PanelKind::Graph | PanelKind::Outputs))
             .map(|kind| (kind, cx.new(|cx| PlaceholderPanel::new(kind, bridge.clone(), cx))))
             .collect();
-        Self { graph, others }
+        let outputs = cx.new(|cx| OutputsPanel::new(bridge.clone(), cx));
+        cx.subscribe(&outputs, |_, event: &ViewerEvent, _| tracing::info!(?event, "viewer event")).detach();
+        Self { graph, outputs, others }
     }
 
     fn placeholder(&self, kind: PanelKind) -> &Entity<PlaceholderPanel> {
         self.others.iter().find(|(k, _)| *k == kind).map(|(_, e)| e).expect("every kind is built")
     }
 
+    /// Files dropped on the window: the outputs panel opens them (and restores an embedded graph).
+    pub fn drop_files(&self, paths: &[std::path::PathBuf], cx: &mut App) {
+        self.outputs.update(cx, |panel, cx| panel.drop_paths(paths, cx));
+    }
+
     pub fn entity_id(&self, kind: PanelKind) -> EntityId {
         match kind {
             PanelKind::Graph => self.graph.entity_id(),
+            PanelKind::Outputs => self.outputs.entity_id(),
             _ => self.placeholder(kind).entity_id(),
         }
     }
@@ -317,6 +327,7 @@ impl PanelSet {
     pub fn view(&self, kind: PanelKind) -> AnyView {
         match kind {
             PanelKind::Graph => self.graph.clone().into(),
+            PanelKind::Outputs => self.outputs.clone().into(),
             _ => self.placeholder(kind).clone().into(),
         }
     }
@@ -324,6 +335,7 @@ impl PanelSet {
     pub fn handle(&self, kind: PanelKind) -> Arc<dyn gpui_kit::component::dock::BasePanelView> {
         match kind {
             PanelKind::Graph => panel_handle(self.graph.clone()),
+            PanelKind::Outputs => panel_handle(self.outputs.clone()),
             _ => panel_handle(self.placeholder(kind).clone()),
         }
     }

@@ -19,6 +19,7 @@ pub mod panels;
 mod shell;
 pub mod theme;
 mod theme_map;
+pub mod viewer;
 
 pub use bridge::EngineBridge;
 pub use shell::Shell;
@@ -56,6 +57,7 @@ pub fn run_with(launch: Launch) {
         gpui_kit::init(cx);
         theme::apply(cx);
         actions::install(cx);
+        viewer::install_keys(cx);
 
         let data_dir = layout_store::resolve_data_dir(data_dir.as_deref().or_else(|| engine.as_ref().map(|e| e.config.data_dir.as_path())));
         let store = layout_store::LayoutStore::in_data_dir(&data_dir);
