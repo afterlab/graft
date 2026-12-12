@@ -1,0 +1,362 @@
+{
+  "manifest_version": 1,
+  "name": "example.toy",
+  "version": "0.1.0",
+  "title": "Example toy denoiser",
+  "license": "",
+  "sdk": ">=0.1, <0.2",
+  "requires": {},
+  "environment": {
+    "kind": "python",
+    "python": "3.13",
+    "group": "torch",
+    "lock": "uv.lock",
+    "torch": {
+      "indexes": [
+        "cu130",
+        "cu128",
+        "cpu"
+      ]
+    }
+  },
+  "archs": [
+    {
+      "id": "toydiff",
+      "title": "Toy denoiser",
+      "latent": {
+        "channels": 3,
+        "downscale": 1
+      }
+    }
+  ],
+  "opaque_types": [],
+  "nodes": [
+    {
+      "id": "LoadToyLoRA",
+      "version": "1.0",
+      "title": "Load toy LoRA",
+      "category": "examples/toy",
+      "description": "Add a LoRA to a toy denoiser. The base weights are not touched: the returned model carries the patch in its descriptor and the sampler installs it as a side path for its own call. Chain several to stack them.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "lora",
+          "ty": "ModelFile<lora>",
+          "label": "LoRA",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": "toydiff"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": -2.0,
+            "max": 2.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "toydiff"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "example_toy.nodes:load_toy_lora",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "examples/toy": "Toy denoiser"
+      }
+    },
+    {
+      "id": "LoadToyModel",
+      "version": "1.0",
+      "title": "Load toy denoiser",
+      "category": "examples/toy",
+      "description": "Load a toy denoiser file: bf16 / fp16 / fp32 or fp8 safetensors, or a GGUF with Q8_0 weights. The weights keep their storage format; nothing is converted.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<toy_denoiser>",
+          "label": "Model file",
+          "widget": {
+            "model": {
+              "kind": "toy_denoiser",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "example_toy.nodes:load_toy_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "examples/toy": "Toy denoiser"
+      }
+    },
+    {
+      "id": "ToySample",
+      "version": "1.0",
+      "title": "Toy sampler",
+      "category": "examples/toy",
+      "description": "Grow an image out of seeded noise with the toy denoiser (Euler steps on its x0 estimate). Reports progress per step, sends a live preview and stops at once when the run is cancelled.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 24
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 2048,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 2048,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "sigma_max",
+          "ty": "Float",
+          "label": "Sigma max",
+          "description": "Noise size of the first step.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.1,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "default": 1.0
+        },
+        {
+          "name": "delay_ms",
+          "ty": "Int",
+          "label": "Delay per step (ms)",
+          "description": "Slow each step down to watch the preview or try cancel.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 2000
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "toydiff"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "example_toy.nodes:toy_sample",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "category_labels": {
+        "examples/toy": "Toy denoiser"
+      }
+    }
+  ],
+  "subgraph_nodes": [],
+  "category_labels": {
+    "examples/toy": "Toy denoiser"
+  },
+  "model_rules": [
+    {
+      "kind": "toy_denoiser",
+      "arch": "toydiff",
+      "description": "toy denoiser: smooth.weight [3, 1, k, k] + mix.out.weight [3, hidden]",
+      "tensors": [
+        {
+          "name": "smooth.weight",
+          "shape": [
+            3,
+            1,
+            null,
+            null
+          ]
+        },
+        {
+          "name": "mix.out.weight",
+          "shape": [
+            3,
+            null
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "lora",
+      "arch": "toydiff",
+      "description": "toy denoiser LoRA: mix.out.lora_down / lora_up",
+      "tensors": [
+        {
+          "name": "mix.out.lora_down.weight"
+        },
+        {
+          "name": "mix.out.lora_up.weight"
+        }
+      ]
+    }
+  ],
+  "manifest_hash": "cbfcd75b18114584ab756a5bd127a27fe88809907f13ee7b3f21d5654218ce03",
+  "code_hash": "95c1da0bf747c7b8bacfb5fc6b92e4c227721303ba4e26f5fb21f4b21ca4d5d1"
+}

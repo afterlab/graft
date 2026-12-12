@@ -1,0 +1,237 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a11-7c00-8e1a-3b2c1d0e0f04",
+  "meta": {
+    "title": "Toy denoiser: bf16, fp8 and GGUF Q8_0",
+    "description": "The same weights in three storage formats, sampled with one seed: the images should agree closely.",
+    "tags": [
+      "example",
+      "plugin"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "example.toy": "^0.1",
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_bf16": {
+      "type": "example.toy@1.0/LoadToyModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "toy/toy-denoiser.safetensors",
+            "kind": "toy_denoiser",
+            "arch": "toydiff"
+          }
+        }
+      }
+    },
+    "n_fp8": {
+      "type": "example.toy@1.0/LoadToyModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "toy/toy-denoiser-fp8.safetensors",
+            "kind": "toy_denoiser",
+            "arch": "toydiff"
+          }
+        }
+      }
+    },
+    "n_q8": {
+      "type": "example.toy@1.0/LoadToyModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "toy/toy-denoiser-Q8_0.gguf",
+            "kind": "toy_denoiser",
+            "arch": "toydiff"
+          }
+        }
+      }
+    },
+    "n_s_bf16": {
+      "type": "example.toy@1.0/ToySample",
+      "inputs": {
+        "model": {
+          "from": "n_bf16:model"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 24
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        }
+      }
+    },
+    "n_s_fp8": {
+      "type": "example.toy@1.0/ToySample",
+      "inputs": {
+        "model": {
+          "from": "n_fp8:model"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 24
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        }
+      }
+    },
+    "n_s_q8": {
+      "type": "example.toy@1.0/ToySample",
+      "inputs": {
+        "model": {
+          "from": "n_q8:model"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 24
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        }
+      }
+    },
+    "n_save_bf16": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_s_bf16:image"
+        },
+        "filename_prefix": {
+          "value": "toy-bf16"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_save_fp8": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_s_fp8:image"
+        },
+        "filename_prefix": {
+          "value": "toy-fp8"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_save_q8": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_s_q8:image"
+        },
+        "filename_prefix": {
+          "value": "toy-q8"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_bf16": {
+          "pos": [
+            -420,
+            -200
+          ],
+          "width": 260
+        },
+        "n_fp8": {
+          "pos": [
+            -420,
+            0
+          ],
+          "width": 260
+        },
+        "n_q8": {
+          "pos": [
+            -420,
+            200
+          ],
+          "width": 260
+        },
+        "n_s_bf16": {
+          "pos": [
+            -100,
+            -200
+          ],
+          "width": 260
+        },
+        "n_s_fp8": {
+          "pos": [
+            -100,
+            0
+          ],
+          "width": 260
+        },
+        "n_s_q8": {
+          "pos": [
+            -100,
+            200
+          ],
+          "width": 260
+        },
+        "n_save_bf16": {
+          "pos": [
+            220,
+            -200
+          ],
+          "width": 260
+        },
+        "n_save_fp8": {
+          "pos": [
+            220,
+            0
+          ],
+          "width": 260
+        },
+        "n_save_q8": {
+          "pos": [
+            220,
+            200
+          ],
+          "width": 260
+        }
+      }
+    }
+  }
+}

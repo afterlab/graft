@@ -1,0 +1,173 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a11-7c00-8e1a-3b2c1d0e0f03",
+  "meta": {
+    "title": "Toy denoiser with a LoRA",
+    "description": "One loaded model, two samplers with the same seed: without and with the palette LoRA. The base weights stay shared.",
+    "tags": [
+      "example",
+      "plugin"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "example.toy": "^0.1",
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "example.toy@1.0/LoadToyModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "toy/toy-denoiser.safetensors",
+            "kind": "toy_denoiser",
+            "arch": "toydiff"
+          }
+        }
+      }
+    },
+    "n_lora": {
+      "type": "example.toy@1.0/LoadToyLoRA",
+      "inputs": {
+        "model": {
+          "from": "n_load:model"
+        },
+        "lora": {
+          "value": {
+            "name": "toy/toy-palette-lora.safetensors",
+            "kind": "lora",
+            "arch": "toydiff"
+          }
+        },
+        "strength": {
+          "value": 1
+        }
+      }
+    },
+    "n_plain": {
+      "type": "example.toy@1.0/ToySample",
+      "inputs": {
+        "model": {
+          "from": "n_load:model"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 24
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        }
+      }
+    },
+    "n_with": {
+      "type": "example.toy@1.0/ToySample",
+      "inputs": {
+        "model": {
+          "from": "n_lora:model"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 24
+        },
+        "width": {
+          "value": 512
+        },
+        "height": {
+          "value": 512
+        }
+      }
+    },
+    "n_save_plain": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_plain:image"
+        },
+        "filename_prefix": {
+          "value": "toy-lora-off"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_save_with": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_with:image"
+        },
+        "filename_prefix": {
+          "value": "toy-lora-on"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            -460,
+            0
+          ],
+          "width": 260
+        },
+        "n_lora": {
+          "pos": [
+            -160,
+            160
+          ],
+          "width": 260
+        },
+        "n_plain": {
+          "pos": [
+            140,
+            -120
+          ],
+          "width": 260
+        },
+        "n_with": {
+          "pos": [
+            140,
+            160
+          ],
+          "width": 260
+        },
+        "n_save_plain": {
+          "pos": [
+            440,
+            -120
+          ],
+          "width": 260
+        },
+        "n_save_with": {
+          "pos": [
+            440,
+            160
+          ],
+          "width": 260
+        }
+      }
+    }
+  }
+}

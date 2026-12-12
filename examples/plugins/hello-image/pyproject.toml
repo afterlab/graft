@@ -1,0 +1,32 @@
+[project]
+name = "graft-example-image"
+version = "0.1.0"
+description = "Example plugin from docs/plugins.md: one image node (Vignette)."
+requires-python = ">=3.13,<3.14"
+# The environment brings graft-sdk and graft-worker; list what the nodes import besides them.
+dependencies = ["graft-sdk", "torch>=2.9"]
+
+[tool.graft]
+name = "example.image"
+title = "Example image nodes"
+sdk = ">=0.1, <0.2"
+modules = ["example_image.nodes"]
+# group "torch": share the environment (and the worker) of the built-in packs, so no second copy of
+# torch is installed and images stay on the GPU between core nodes and this one.
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+
+[tool.uv.sources]
+graft-sdk = { path = "../../../python/graft-sdk", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/example_image"]
