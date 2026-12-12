@@ -243,10 +243,12 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `return_leftover_noise` returns the latent at `σ_end`, otherwise the last kept σ is set to 0 (denoise to
   the end). A deterministic single-step sampler (`euler`) chained 0→k (leftover) and k→n (no noise added)
   equals one full run bit for bit; multistep samplers restart their history at the cut.
-- Previews: `ctx.step_callback(total, arch)` converts the current x0 estimate with the arch's linear
-  latent→RGB matrix (4×3 for SDXL, 16×3 for FLUX, plus bias). The pack ships these matrices in
-  `preview_matrices.json` at the plugin root (read by the worker at init), fitted by
-  `graft_core/tools/fit_preview.py` (least squares between latents and their VAE decodes).
+- Previews: `ctx.step_callback(total, arch)` converts the current x0 estimate with the arch's latent→RGB map.
+  The pack ships the maps in `preview_matrices.json` at the plugin root (read by the worker at init), fitted by
+  `graft_core/tools/fit_preview.py` against VAE decodes: FLUX a per-pixel linear map (16×3 plus bias, least squares);
+  SDXL a convolution map (`layers`: 3×3 conv to 16 channels, SiLU, 1×1 to RGB; 643 numbers, worker-protocol.md §2)
+  with its least-squares 4×3 map kept as `factors` for readers without `layers`. A per-pixel map of the four SDXL
+  channels renders saturated reds brown; the 3×3 neighbourhood and one non-linearity reach them.
 
 - Sampler extensions and `percent_to_sigma` (X2, contract control-media.md §8): `graft_core/sampling/extensions.py` holds
   `Region`, `SampleInfo`, the `Extension` protocol and `register`; `ModelSampling.percent_to_sigma(p)` is +inf for p <= 0, 0 for

@@ -1,30 +1,35 @@
-"""Fit the latent -> RGB preview matrices (node-catalog.md section 4.4): least squares between model-space
-latents and their VAE decodes average-pooled to latent resolution, rgb = latent @ factors + bias.
+"""Fit the latent -> RGB preview maps (node-catalog.md section 4.4) from model-space latents and their VAE decodes
+average-pooled to latent resolution: a per-pixel least-squares map (`factors` + `bias`) for every arch and, for SDXL,
+a small convolution map (`layers`, see `preview_maps`) that the worker uses in its place.
 
-    python -m graft_core.tools.fit_preview --sdxl <checkpoint> [--flux <transformer> --clip-l <file> --t5 <fp16 file> --ae <file>] \
-        --out <evidence dir> [--only sdxl|flux1] [--write]
+    python -m graft_core.tools.fit_preview --sdxl <checkpoint> [--sdxl-check <second SDXL checkpoint>] \
+        [--flux <transformer> --clip-l <file> --t5 <fp16 file> --ae <file>] --out <evidence dir> [--only sdxl|flux1] \
+        [--renders <dir>] [--write]
 
 Renders the prompts per family through the Sampler node (in-process host, no previews; SDXL alternates euler / normal and
-dpmpp_2m / karras), decodes them, fits one map per arch on all but the last `HELD_OUT` renders and prints, for the matrix in
-`preview_matrices.json` now and for the new fit, the RMSE and the mean absolute error in 0..255 on the fitted and on the held-out
-renders; `--write` stores the new matrices (an arch that was not rendered keeps its entry), which the worker loads at init.
-Writes a sheet per arch with decode, the current preview and the refitted one side by side. Run it under the GPU lock.
+dpmpp_2m / karras), decodes them, fits on all but the last `HELD_OUT` renders and scores the map in `preview_matrices.json`
+now, least squares and the new map on the held-out renders (the last ones, and every render of `--sdxl-check`, a second
+checkpoint the fit never sees): mean absolute error in 0..255 and the hue, saturation and error of the decodes' saturated
+reds, all through the worker's preview code. `--write` stores the new maps (an arch that was not rendered keeps its entry),
+which the worker loads at init. Writes a sheet per arch with decode, the current preview and the new one for the held-out
+renders. Run it under the GPU lock.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from PIL import Image
 
 from graft_core.tools.gate_models import FluxModels, FluxPrompts, SdxlModels, free
 from graft_core.tools.node_harness import NodeHost
 from graft_core.tools.parity.images import grid
+from graft_core.tools.preview_maps import fit_conv, fit_linear, line, render_map, score
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 PROMPTS = (
@@ -35,6 +40,20 @@ PROMPTS = (
     "a green forest path with ferns and moss, sunbeams through the trees",
     "a portrait of an old man with a grey beard, dark background, studio lighting",
 )
+COLOUR_PROMPTS = (
+    "a woman in a bright red dress walking on a white beach, blue sea, photograph",
+    "a red sports car parked in front of a white wall, sunny day, photograph",
+    "a basket of strawberries and red cherries on a green tablecloth, food photography",
+    "a bouquet of red roses on a black background, studio photograph",
+    "anime illustration, a girl with long red hair in a red hoodie, city street, autumn leaves",
+    "a red double-decker bus on a london street, grey sky, photograph",
+    "anime illustration, a shrine maiden in red and white clothes, torii gates, green hills",
+    "a bowl of tomato soup with basil, overhead shot, rustic table",
+    "a parrot with red, blue and yellow feathers on a branch, jungle, photograph",
+    "a hot air balloon, red and orange stripes, over green fields at sunrise",
+    "a portrait of a young woman with freckles and red lipstick, soft light",
+    "a fire truck with flashing lights on a city street at dusk, photograph",
+)
 SDXL_PROMPTS = PROMPTS + (
     "anime illustration, a girl in a red kimono under cherry blossoms, red shrine gate, pink petals",
     "a yellow taxi on a busy street in new york, daylight, people crossing, photograph",
@@ -44,60 +63,11 @@ SDXL_PROMPTS = PROMPTS + (
     "anime illustration, a boy with green hair in a school uniform on a rooftop, blue sky, white clouds",
     "a tropical beach with palm trees, turquoise water and white sand, bright midday sun",
     "an astronaut floating in space above a blue planet, stars, cinematic",
+) + COLOUR_PROMPTS + (
     "a bowl of fresh fruit, oranges, red apples, green grapes and bananas, still life painting",
     "anime illustration, a woman in a red kimono walking in a snowy village at night, warm lanterns",
 )
 HELD_OUT = 2
-
-
-def fit(latents: list[torch.Tensor], images: list[torch.Tensor]) -> tuple[torch.Tensor, torch.Tensor]:
-    """`latents` [C, h, w] and decodes [3, 8h, 8w] in [0, 1] -> (factors [C, 3], bias [3])."""
-    x = torch.cat([lat.reshape(lat.shape[0], -1).T for lat in latents]).double()
-    y = torch.cat([F.avg_pool2d(img[None], 8)[0].reshape(3, -1).T for img in images]).double()
-    a = torch.cat([x, torch.ones(len(x), 1, dtype=torch.float64)], dim=1)
-    sol = torch.linalg.lstsq(a, y).solution
-    return sol[:-1].float(), sol[-1].float()
-
-
-def _sqrtm(m: torch.Tensor, inverse: bool = False) -> torch.Tensor:
-    w, v = torch.linalg.eigh(m)
-    w = w.clamp_min(1e-12)
-    return v @ torch.diag(w.rsqrt() if inverse else w.sqrt()) @ v.T
-
-
-def match_colour(latents: list[torch.Tensor], images: list[torch.Tensor], factors: torch.Tensor, bias: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """Least squares shrinks what the four channels cannot fully explain, so its previews come out greyer than the decodes.
-    This keeps the fitted colour directions and maps the previews' RGB covariance onto the decodes' (the linear map between
-    the two Gaussians closest to the identity), with the means matched."""
-    x = torch.cat([lat.reshape(lat.shape[0], -1).T for lat in latents]).double()
-    y = torch.cat([F.avg_pool2d(img[None], 8)[0].reshape(3, -1).T for img in images]).double()
-    p = x @ factors.double() + bias.double()
-    sp, sy = torch.cov(p.T), torch.cov(y.T)
-    root = _sqrtm(sp)
-    c = _sqrtm(sp, inverse=True) @ _sqrtm(root @ sy @ root) @ _sqrtm(sp, inverse=True)
-    f = factors.double() @ c
-    return f.float(), (y.mean(0) - x.mean(0) @ f).float()
-
-
-def chroma255(latent: torch.Tensor, image: torch.Tensor, factors: torch.Tensor, bias: torch.Tensor) -> tuple[float, float]:
-    """Mean colourfulness (max - min channel) of the preview and of the pooled decode, 0..255."""
-    p, t = preview(latent, factors, bias), F.avg_pool2d(image[None], 8)[0]
-    spread = lambda v: float((v.max(0).values - v.min(0).values).mean() * 255)  # noqa: E731
-    return spread(p), spread(t)
-
-
-def preview(latent: torch.Tensor, factors: torch.Tensor, bias: torch.Tensor) -> torch.Tensor:
-    return (latent.permute(1, 2, 0) @ factors + bias).clamp(0, 1).permute(2, 0, 1)
-
-
-def rmse(latent: torch.Tensor, image: torch.Tensor, factors: torch.Tensor, bias: torch.Tensor) -> float:
-    target = F.avg_pool2d(image[None], 8)[0]
-    return float((preview(latent, factors, bias) - target).pow(2).mean().sqrt())
-
-
-def mae255(latent: torch.Tensor, image: torch.Tensor, factors: torch.Tensor, bias: torch.Tensor) -> float:
-    target = F.avg_pool2d(image[None], 8)[0]
-    return float((preview(latent, factors, bias) - target).abs().mean() * 255)
 
 
 def render_all(host: NodeHost, models, conds, *, steps: int, cfg: float, schedules: list[tuple[str, str]]) -> tuple[list, list]:
@@ -114,38 +84,62 @@ def render_all(host: NodeHost, models, conds, *, steps: int, cfg: float, schedul
     return latents, images
 
 
-def report(arch: str, latents, images, out: Path, current: dict | None) -> dict:
+def report(arch: str, latents, images, out: Path, current: dict | None, held: list[tuple[str, list, list]], conv: bool) -> dict:
+    """Fit on all but the last `HELD_OUT` renders; score on those and on every extra held-out set."""
     n = len(latents) - HELD_OUT
-    ls = fit(latents[:n], images[:n])
-    factors, bias = match_colour(latents[:n], images[:n], *ls)
-    old = None if current is None else (torch.tensor(current["factors"]), torch.tensor(current["bias"]))
-    for name, fb in [("current", old), ("least squares", ls), ("refit (colour-matched)", (factors, bias))]:
-        if fb is None:
+    held = [("held out", latents[n:], images[n:]), *held]
+    new = fit_linear(latents[:n], images[:n])
+    maps = [("current", current), ("least squares", dict(new))]
+    if conv:
+        new["layers"] = fit_conv(latents[:n], images[:n])
+        maps.append(("conv map", new))
+    for name, entry in maps:
+        if entry is None:
             continue
-        fitted = [mae255(lat, img, *fb) for lat, img in zip(latents[:n], images[:n])]
-        held = [mae255(lat, img, *fb) for lat, img in zip(latents[n:], images[n:])]
-        rm = [rmse(lat, img, *fb) for lat, img in zip(latents, images)]
-        chroma = np.array([chroma255(lat, img, *fb) for lat, img in zip(latents[n:], images[n:])]).mean(0)
-        print(f"  {arch} {name}: mean abs error (0..255) fitted {np.mean(fitted):.2f}, held out {np.mean(held):.2f} "
-              f"(per held-out render {', '.join(f'{v:.2f}' for v in held)}); RMSE (0..1) all {np.mean(rm):.4f}; "
-              f"held-out colourfulness {chroma[0]:.1f} (decode {chroma[1]:.1f})")
-    print(f"  {arch}: {factors.shape[0]} channels, fitted on {n} renders, {HELD_OUT} held out; bias {[round(float(v), 4) for v in bias]}")
-    rows = []
-    for lat, img in zip(latents, images):
-        cells = [img]
-        if old is not None:
-            cells.append(F.interpolate(preview(lat, *old)[None], scale_factor=8, mode="nearest")[0])
-        cells.append(F.interpolate(preview(lat, factors, bias)[None], scale_factor=8, mode="nearest")[0])
-        rows.append([Image.fromarray((t.permute(1, 2, 0).numpy() * 255).round().astype(np.uint8)) for t in cells])
-    labels = [f"render {i + 1}" + (" (held out)" if i >= n else "") for i in range(len(rows))]
-    columns = ["VAE decode", *(["current matrix"] if old is not None else []), "refitted matrix"]
+        print(f"  {arch} {name}: fitted {score(latents[:n], images[:n], entry)['mae']:.2f}/255")
+        for label, lat, img in held:
+            print(f"    {label} ({len(lat)}): {line(name, score(lat, img, entry))}")
+    print(f"  {arch}: {len(latents[0])} channels, fitted on {n} renders; written: least squares"
+          + (f" + conv map ({sum(np.asarray(layer['kernel']).size + len(layer['bias']) for layer in new['layers'])} numbers)" if conv else ""))
+    rows, labels = [], []
+    for label, lat, img in held:
+        for i, (lt, im) in enumerate(zip(lat, img)):
+            cells = [im.permute(1, 2, 0).numpy()] + [np.kron(render_map(lt, e), np.ones((8, 8, 1))) for _, e in (maps[0], maps[-1]) if e is not None]
+            rows.append([Image.fromarray((c * 255).round().astype(np.uint8)) for c in cells])
+            labels.append(f"{label} {i + 1}")
+    columns = ["VAE decode", *(["current map"] if current is not None else []), "new map"]
     grid(rows, labels, columns, cell=320, label_width=200).save(out / f"preview-fit-{arch}.png")
-    return {"factors": [[round(float(v), 6) for v in row] for row in factors], "bias": [round(float(v), 6) for v in bias]}
+    return new
+
+
+def dump(matrices: dict) -> str:
+    """Indented JSON with every innermost list of numbers on one line."""
+    text = json.dumps(matrices, indent=1)
+    return re.sub(r"\[[^\[\]{}]*\]", lambda m: "[" + ", ".join(v.strip() for v in m.group(0)[1:-1].split(",") if v.strip()) + "]", text) + "\n"
+
+
+def renders(cache: Path | None, make) -> tuple[list, list]:
+    if cache is not None and cache.exists():
+        return torch.load(cache)
+    lat, img = make()
+    if cache is not None:
+        torch.save((lat, img), cache)
+    return lat, img
+
+
+def sdxl_renders(host: NodeHost, path: Path, label: str, prompts) -> tuple[list, list]:
+    sdxl = SdxlModels(host, path, label)
+    conds = [sdxl.cond(p, width=1024, height=1024) for p in prompts]
+    out = render_all(host, sdxl, conds, steps=20, cfg=5.5, schedules=[("euler", "normal"), ("dpmpp_2m", "karras")])
+    sdxl.close()
+    free()
+    return out
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--sdxl", type=Path)
+    ap.add_argument("--sdxl-check", type=Path, help="a second SDXL checkpoint: its renders of the colour prompts are held out")
     ap.add_argument("--flux", type=Path, help="FLUX.1 transformer (schnell renders in 4 steps)")
     ap.add_argument("--clip-l", type=Path)
     ap.add_argument("--t5", type=Path)
@@ -153,27 +147,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--only", choices=["sdxl", "flux1"], default=None, help="fit one family; the other keeps its entry")
     ap.add_argument("--write", action="store_true", help="write preview_matrices.json into the plugin root")
-    ap.add_argument("--renders", type=Path, help="keep the renders here (torch file) and reuse them on the next run")
+    ap.add_argument("--renders", type=Path, help="keep the renders in this folder (torch files) and reuse them on the next run")
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     path = PLUGIN_ROOT / "preview_matrices.json"
     current = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     matrices = dict(current)
     host = NodeHost(PLUGIN_ROOT)
-    print("== preview matrices: least squares, model-space latent -> decoded RGB pooled to latent size")
+    cache = (lambda name: args.renders / f"renders-{name}.pt") if args.renders is not None else (lambda name: None)
+    if args.renders is not None:
+        args.renders.mkdir(parents=True, exist_ok=True)
+    print("== preview maps: model-space latent -> decoded RGB pooled to latent size")
     if args.only in (None, "sdxl"):
         if args.sdxl is None:
             ap.error("--sdxl is required unless --only flux1")
-        if args.renders is not None and args.renders.exists():
-            lat, img = torch.load(args.renders)
-        else:
-            sdxl = SdxlModels(host, args.sdxl, "sdxl")
-            conds = [sdxl.cond(p, width=1024, height=1024) for p in SDXL_PROMPTS]
-            lat, img = render_all(host, sdxl, conds, steps=20, cfg=5.5, schedules=[("euler", "normal"), ("dpmpp_2m", "karras")])
-            sdxl.close()
-            if args.renders is not None:
-                torch.save((lat, img), args.renders)
-        matrices["sdxl"] = report("sdxl", lat, img, args.out, current.get("sdxl"))
+        lat, img = renders(cache("sdxl"), lambda: sdxl_renders(host, args.sdxl, "sdxl", SDXL_PROMPTS))
+        held = []
+        if args.sdxl_check is not None:
+            held.append(("second checkpoint", *renders(cache("sdxl-check"), lambda: sdxl_renders(host, args.sdxl_check, "check", COLOUR_PROMPTS))))
+        matrices["sdxl"] = report("sdxl", lat, img, args.out, current.get("sdxl"), held, conv=True)
     if args.only in (None, "flux1"):
         if None in (args.flux, args.clip_l, args.t5, args.ae):
             ap.error("--flux, --clip-l, --t5 and --ae are required unless --only sdxl")
@@ -182,11 +174,11 @@ def main(argv: list[str] | None = None) -> int:
         conds = [text.cond(p, flux.variant) for p in PROMPTS]
         steps = 4 if flux.variant == "schnell" else 20
         lat, img = render_all(host, flux, conds, steps=steps, cfg=1.0, schedules=[("euler", "simple")])
-        matrices["flux1"] = report("flux1", lat, img, args.out, current.get("flux1"))
+        matrices["flux1"] = report("flux1", lat, img, args.out, current.get("flux1"), [], conv=False)
         flux.close()
     free()
     if args.write:
-        path.write_text(json.dumps(matrices, indent=1) + "\n", encoding="utf-8")
+        path.write_text(dump(matrices), encoding="utf-8")
         print(f"  wrote {path.name} ({', '.join(matrices)})")
     return 0
 

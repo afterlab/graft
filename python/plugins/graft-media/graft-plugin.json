@@ -563,7 +563,7 @@
       "version": "1.0",
       "title": "Preview latent",
       "category": "media",
-      "description": "A fast approximate picture of a latent, with no VAE: the architecture's linear latent-to-RGB map (the core pack's fitted preview matrices), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. An architecture without a map shows structure only.",
+      "description": "A fast approximate picture of a latent, with no VAE: the architecture's latent-to-RGB map (the core pack's fitted preview maps), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. An architecture without a map shows structure only.",
       "inputs": [
         {
           "name": "latent",
@@ -922,6 +922,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "c983f8f80efe22471c69b5e44b858bf31df621c27dd91bfd25c8dc44b6de23a3",
-  "code_hash": "8aeb85647f708fe3d042def23c13abfbf5d7aff01c7bd8a5ea2e00bc1f0d4547"
+  "manifest_hash": "1105d5f11d74f5af077bb487ade411ba6080c44bd3774c54bfeaefe31510f271",
+  "code_hash": "7b1c67cb34597f79d0229b0536baded0cc2f17109de334f2f44f9c71c1cb3827"
 }
