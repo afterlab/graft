@@ -112,6 +112,17 @@ impl RunBoard {
         }
     }
 
+    /// Names a job after its graph unless a Run of this app named it already (jobs another client
+    /// started, such as MCP, have no other name).
+    pub fn name_untitled(&mut self, id: &JobId, title: &str) {
+        if self.titles.iter().any(|(j, _)| j == id) {
+            return;
+        }
+        if let Some(job) = self.jobs.iter_mut().find(|j| j.id == *id && j.title.is_empty()) {
+            job.title = title.to_owned();
+        }
+    }
+
     /// The node executing now (in the latest running job).
     pub fn running(&self) -> Option<Running> {
         let job = self.jobs.iter().find(|j| j.status == JobStatus::Running)?;

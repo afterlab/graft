@@ -52,7 +52,8 @@ impl CanvasView {
     pub fn begin_run(&mut self) -> RunTicket {
         let doc = self.editor.doc();
         self.owners.claims.push_back(self.editor.uid());
-        let title = if doc.meta.title.is_empty() { "Untitled".to_owned() } else { doc.meta.title.clone() };
+        // The queue names the run like its tab (file name, else graph title).
+        let title = super::workflows::title_of(&self.editor);
         let source = match self.editor.doc_id() {
             Some(id) => GraphSource::Doc { doc: id.clone() },
             None => GraphSource::Graph { graph: (*doc).clone() },

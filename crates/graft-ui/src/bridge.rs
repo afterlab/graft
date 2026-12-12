@@ -263,7 +263,12 @@ impl EngineBridge {
     fn ingest(&mut self, event: EngineEvent, cx: &mut Context<Self>) {
         self.events_seen += 1;
         match &event {
-            EngineEvent::Run { run } => self.ingest_run(run),
+            EngineEvent::Run { run } => {
+                self.ingest_run(run);
+                if let RunEvent::JobQueued { job } = run {
+                    self.title_from_engine(job.clone(), cx);
+                }
+            }
             EngineEvent::DocChanged { label, origin, .. } => {
                 let what = label.as_deref().unwrap_or("edit");
                 self.push_log(Severity::Info, "doc", format!("{what} ({origin:?})"));
@@ -290,6 +295,20 @@ impl EngineBridge {
         }
         cx.emit(BridgeEvent(Arc::new(event)));
         cx.notify();
+    }
+
+    /// Asks the engine what a queued job runs, for the Queue's name of jobs this app did not start.
+    fn title_from_engine(&mut self, job: graft_engine::JobId, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine.clone() else { return };
+        let id = job.clone();
+        crate::rt::call(cx, async move { graft_core::EngineApi::job_status(&*engine, job).await }, move |bridge: &mut Self, answer, cx| {
+            if let Ok(snap) = answer
+                && !snap.graph_title.is_empty()
+            {
+                bridge.board.name_untitled(&id, &snap.graph_title);
+                cx.notify();
+            }
+        });
     }
 
     fn ingest_run(&mut self, run: &RunEvent) {

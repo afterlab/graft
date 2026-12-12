@@ -98,6 +98,11 @@ impl CanvasView {
         self.editor_of(uid).map(Editor::doc)
     }
 
+    /// Every open workflow's document, the one on screen first.
+    pub(super) fn open_docs(&self) -> impl Iterator<Item = Arc<GraphDoc>> + '_ {
+        std::iter::once(&self.editor).chain(self.flows.parked.iter().flatten().map(|p| &p.editor)).map(Editor::doc)
+    }
+
     /// The workflow whose engine document is `doc`.
     pub(super) fn uid_of_doc(&self, doc: &graft_core::DocId) -> Option<u64> {
         std::iter::once(&self.editor).chain(self.flows.parked.iter().flatten().map(|p| &p.editor)).find(|e| e.doc_id() == Some(doc)).map(Editor::uid)
@@ -124,7 +129,7 @@ impl CanvasView {
 }
 
 /// A tab's title: the file name without extension, else the graph title, else "Untitled".
-fn title_of(editor: &Editor) -> String {
+pub(super) fn title_of(editor: &Editor) -> String {
     if let Some(path) = editor.path()
         && let Some(stem) = path.file_stem()
     {

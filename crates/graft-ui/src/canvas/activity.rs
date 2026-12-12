@@ -111,8 +111,11 @@ impl CanvasView {
 
     /// The title of the node `path` of job `job`, in the workflow that job runs.
     pub fn job_node_title(&self, job: &graft_engine::JobId, path: &str) -> Option<SharedString> {
-        let doc = self.owners.owner(job).and_then(|uid| self.doc_of(uid)).unwrap_or_else(|| self.editor.doc());
-        runpaths::title_of(&doc, self.editor.catalog(), path).map(Into::into)
+        if let Some(doc) = self.owners.owner(job).and_then(|uid| self.doc_of(uid)) {
+            return runpaths::title_of(&doc, self.editor.catalog(), path).map(Into::into);
+        }
+        // A job another client started (MCP) has no owner: the first open workflow that has the node.
+        self.open_docs().find_map(|doc| runpaths::title_of(&doc, self.editor.catalog(), path)).map(Into::into)
     }
 
     /// The node being executed now in the workflow on screen.
