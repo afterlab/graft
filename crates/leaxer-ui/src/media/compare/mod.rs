@@ -1,0 +1,17 @@
+//! Compare elements (contract §4.5, §10): image compare (wipe with a draggable divider, side by side,
+//! per-channel difference with gain and statistics, onion skin with an opacity control) and video
+//! compare (two players on one transport and clock; wipe and side by side). Wipes have no motion
+//! (design tokens): the divider is where the pointer is.
+
+mod bar;
+mod diff;
+mod images;
+mod layout;
+mod mode;
+mod video;
+mod view;
+mod viewer;
+
+pub use diff::{DiffStats, Gain};
+pub use mode::{CompareMedia, CompareMode};
+pub use viewer::CompareView;

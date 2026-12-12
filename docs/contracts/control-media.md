@@ -62,6 +62,8 @@ by their weights file; the loader reads the sibling `config.json` as JSON (never
 | `annotator` / `dwpose_det`, `dwpose_pose` | — | `.onnx` files under `annotators` (never parsed; subtype from the file stem pattern `det` / `pose`, else unset) |
 | `annotator` / `lineart`, `lineart_coarse`, `hed` | — | pickles under `annotators`: kind from the folder, `unsafe_format`; loaded only with `torch.load(weights_only=True)` (plain state dicts), anything else through the approval path |
 
+Annotator files that are never parsed (pickles, ONNX) take their subtype from the name: `dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a folder named `*pose*`, `hed`, `lineart_coarse` and `lineart` by stem; the standard line-art pickles whose names say neither get no subtype (kind `annotator`). The preprocessor nodes therefore accept any `annotator` file for their `ModelFile` input and validate the content when they build the network.
+
 `.onnx` is a new never-parsed format (ONNX graphs do not execute arbitrary code; onnxruntime runs them).
 
 ## 4. Nodes
@@ -99,8 +101,12 @@ GPU per `device: auto|gpu|cpu` (advanced). A pre-made map needs no node: wire an
 | `vae` | `Vae<A>` (optional) | required by `flux_diffusers` ControlNets (the hint is VAE-encoded at sampling size); error naming the port otherwise |
 | `mask` | `Mask` (optional, advanced) | spatial weight on the residuals, frame space |
 | `resize` | `String = crop` (`crop`, `fit`, `stretch`; advanced) | how the hint meets a latent of another aspect |
-| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp8_e4m3fn`; advanced) | fp8 = cast-on-call linears (`loading.quant.CastLinear`) |
+| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16; fp8 = linear weights stored in fp8, cast to fp16 per call (`loading.quant.CastLinear`) |
 | out `positive`, `negative` | `Conditioning<A>` | the inputs with one more control appended to every entry |
+
+As built (CT3): the node runs on the CPU and loads nothing (it reads the file header into the descriptor); it
+declares `models: [control_net]`; with `negative` unwired its `negative` output is empty (null). It refuses to run
+when the core sampler has no extension hook, since the control would be ignored.
 
 Chaining ApplyControlNet stacks controls (residuals summed, each with its own strength and window). The
 same conditioning works in a hires pass (hint resized to the new latent), in `TiledUpscale` (hint
@@ -294,7 +300,7 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
 
 | Lane | File / API | Request | Needed by | Fallback |
 |---|---|---|---|---|
-| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT6 | gates drive the core pieces with their own denoiser callable (`Guided` accepts any `(x_in, t, entries)` callable) |
+| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT6 | gates install `leaxer_control.tools.seam_shim` (the §8 API and the tile/crop region wiring, in the gate process only; a reference for the real hook) |
 | nodes | `sampling/nodes.py` | `region: Opaque<leaxer.core.crop>` optional input on Sampler / SamplerAdvanced (1.1) | CT3, CT5 | control applies to the whole crop (no per-detection hint crop) |
 | nodes-image | `tiled/run.py`, `subgraphs/face_detailer.leaxer.json` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | as above |
 | core | `leaxer-registry` detection + hints | §3 rules, kinds, `.onnx`, annotator pickles weights-only | CT2–CT7 engine runs | gates resolve files by path through the node harness |

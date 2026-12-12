@@ -1,0 +1,296 @@
+//! The node-body media slot and the dock viewer (contract control-media.md §6, §10): one entity per
+//! node that shows what its outputs hold (a still viewer, a video player, an audio player or a
+//! compare view), or the file a loader widget points at, with pick and drop. The host never reads
+//! layout back: heights come from tokens and file metadata through [`MediaHost::preferred_height`].
+//!
+//! `NodeMedia` and `MediaViewer` are the same host at the two sizes (a card's width and the dock's).
+
+mod body;
+mod chrome;
+mod loader;
+
+use std::path::PathBuf;
+
+use gpui_kit::*;
+
+use self::{body::Body, loader::Loader};
+pub use self::loader::FrameRange;
+use super::{
+    CompareMedia, CompareMode, MediaEvent, MediaKind, MediaSource,
+    audio::AudioLayout,
+    video::PlayerLayout,
+};
+use crate::canvas::viewport::Lod;
+use crate::media::still::StillLayout;
+
+/// Which size the host lays out at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostSize {
+    Node,
+    Dock,
+}
+
+impl HostSize {
+    pub(crate) fn still(self) -> StillLayout {
+        match self {
+            HostSize::Node => StillLayout::node_body(),
+            HostSize::Dock => StillLayout::dock(),
+        }
+    }
+
+    pub(crate) fn player(self) -> PlayerLayout {
+        match self {
+            HostSize::Node => PlayerLayout::node_body(),
+            HostSize::Dock => PlayerLayout::dock(),
+        }
+    }
+
+    pub(crate) fn audio(self) -> AudioLayout {
+        match self {
+            HostSize::Node => AudioLayout::node_body(),
+            HostSize::Dock => AudioLayout::dock(),
+        }
+    }
+
+    /// The content width in design px.
+    pub fn width(self) -> f32 {
+        self.still().width
+    }
+}
+
+/// The media slot of one node (node size) or the Outputs viewer (dock size).
+pub struct MediaHost {
+    size: HostSize,
+    body: Body,
+    lod: Lod,
+    visible: bool,
+    /// What was last given to `set_sources` (the body is rebuilt only when it changes).
+    sources: Vec<MediaSource>,
+    selected: usize,
+    loader: Option<Loader>,
+    /// Forwards the compare view's events.
+    _forward: Option<Subscription>,
+}
+
+/// Node-body slot: one entity per node, created by the canvas.
+pub type NodeMedia = MediaHost;
+/// Dock-size viewer for the Outputs tab, same sources and compare API.
+pub type MediaViewer = MediaHost;
+
+impl EventEmitter<MediaEvent> for MediaHost {}
+
+impl MediaHost {
+    pub fn new(size: HostSize) -> Self {
+        Self {
+            size,
+            body: Body::Empty,
+            lod: Lod::Full,
+            visible: true,
+            sources: Vec::new(),
+            selected: 0,
+            loader: None,
+            _forward: None,
+        }
+    }
+
+    /// A node-body slot.
+    pub fn node() -> Self {
+        Self::new(HostSize::Node)
+    }
+
+    /// A dock-size viewer.
+    pub fn dock() -> Self {
+        Self::new(HostSize::Dock)
+    }
+
+    pub fn size(&self) -> HostSize {
+        self.size
+    }
+
+    /// The kind of what is shown now (`Unknown` when empty).
+    pub fn kind(&self) -> MediaKind {
+        self.sources.first().map_or(MediaKind::Unknown, MediaSource::kind)
+    }
+
+    /// Show these output files (one viewer per kind: the first file's kind decides, files of
+    /// another family are left out). An empty list clears the slot.
+    pub fn set_sources(&mut self, sources: Vec<MediaSource>, cx: &mut Context<Self>) {
+        let sources = body::same_family(sources);
+        if sources == self.sources && !matches!(self.body, Body::Empty | Body::Compare(_)) {
+            return;
+        }
+        self.sources = sources;
+        self.selected = self.selected.min(self.sources.len().saturating_sub(1));
+        self._forward = None;
+        self.rebuild(cx);
+    }
+
+    /// A compare node: `a` and `b` are the node's two output lists, `mode` the value of its `mode`
+    /// input. A video compare plays the first file of each side on one transport.
+    pub fn set_compare(
+        &mut self,
+        a: Vec<MediaSource>,
+        b: Vec<MediaSource>,
+        media: CompareMedia,
+        mode: CompareMode,
+        cx: &mut Context<Self>,
+    ) {
+        self.sources.clear();
+        let view = body::compare_view(&mut self.body, self.size, cx);
+        match media {
+            CompareMedia::Image => view.update(cx, |v, cx| v.set_images(a, b, mode, cx)),
+            CompareMedia::Video => match (body::video_source(a.first()), body::video_source(b.first())) {
+                (Some(a), Some(b)) => view.update(cx, |v, cx| v.set_videos(a, b, mode, cx)),
+                _ => {
+                    self.body = Body::Empty;
+                    cx.notify();
+                    return;
+                }
+            },
+        }
+        self._forward = Some(cx.subscribe(&view, |_, _, event: &MediaEvent, cx| cx.emit(event.clone())));
+        self.apply(cx);
+        cx.notify();
+    }
+
+    /// Set the compare mode from the node's `mode` input (no event).
+    pub fn set_mode(&mut self, mode: CompareMode, cx: &mut Context<Self>) {
+        if let Body::Compare(view) = &self.body {
+            view.update(cx, |v, cx| v.set_mode(mode, cx));
+        }
+    }
+
+    /// The compare mode now (`None` when the slot is not a compare).
+    pub fn mode(&self, cx: &App) -> Option<CompareMode> {
+        match &self.body {
+            Body::Compare(view) => Some(view.read(cx).mode()),
+            _ => None,
+        }
+    }
+
+    /// A loader widget (`video`, `audio`, `text_file`): preview `path` (none: a drop zone) and offer
+    /// pick and drop. `kind` is the family the widget accepts, `extensions` narrows text files.
+    pub fn set_input_file(
+        &mut self,
+        path: Option<PathBuf>,
+        kind: MediaKind,
+        extensions: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let loader = self
+            .loader
+            .get_or_insert_with(|| Loader::new(kind, extensions.clone()));
+        loader.kind = kind;
+        loader.extensions = extensions;
+        loader.path = path.clone();
+        let sources = path.map(MediaSource::from_path).into_iter().collect();
+        self.set_sources(sources, cx);
+        cx.notify();
+    }
+
+    /// The sibling `start_frame` / `frame_count` / `every_nth` inputs of a video loader.
+    pub fn set_frame_range(&mut self, range: Option<FrameRange>, cx: &mut Context<Self>) {
+        if let Some(loader) = &mut self.loader {
+            loader.range = range;
+            cx.notify();
+        }
+    }
+
+    /// Pick another item of a list (a strip for stills, a row of numbers for clips and sounds).
+    pub fn select(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index >= self.sources.len() || index == self.selected {
+            return;
+        }
+        self.selected = index;
+        match &self.body {
+            Body::Still(v) => v.update(cx, |v, cx| v.select(index, cx)),
+            Body::Video(_) | Body::Audio(_) => self.rebuild(cx),
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    pub fn selected(&self) -> usize {
+        self.selected
+    }
+
+    pub fn len(&self) -> usize {
+        self.sources.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.sources.is_empty()
+    }
+
+    /// Level of detail from the canvas: a full player only at `Full`, the still frame at `Compact`,
+    /// a plain box at `Silhouette`.
+    pub fn set_lod(&mut self, lod: Lod, cx: &mut Context<Self>) {
+        if self.lod != lod {
+            self.lod = lod;
+            self.apply(cx);
+            cx.notify();
+        }
+    }
+
+    /// Culled or hidden slots pause their players and give textures back.
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        if self.visible != visible {
+            self.visible = visible;
+            self.apply(cx);
+            cx.notify();
+        }
+    }
+
+    pub fn visible(&self) -> bool {
+        self.visible
+    }
+
+    /// Height in design px at `width`, from tokens and file metadata only. Independent of the
+    /// level of detail, so the node does not change size while zooming.
+    pub fn preferred_height(&self, width: f32, cx: &App) -> f32 {
+        let chrome = self.loader.as_ref().map_or(0.0, |l| chrome::height(l, !self.sources.is_empty()));
+        chrome + self.body_height(width, cx) + self.strip_height()
+    }
+
+    /// Textures held now (for readings): stills and compare pictures.
+    pub fn held_textures(&self, cx: &App) -> usize {
+        match &self.body {
+            Body::Still(v) => {
+                let (full, poster) = v.read(cx).held_textures();
+                full + poster
+            }
+            Body::Compare(v) => v.read(cx).held_textures(),
+            _ => 0,
+        }
+    }
+
+    fn rebuild(&mut self, cx: &mut Context<Self>) {
+        body::rebuild(self, cx);
+        self.apply(cx);
+        cx.notify();
+    }
+
+    /// Push the level of detail and visibility to the entity in the body.
+    fn apply(&mut self, cx: &mut Context<Self>) {
+        let (lod, visible) = (self.lod, self.visible);
+        let live = visible && lod == Lod::Full;
+        match &self.body {
+            Body::Still(v) => v.update(cx, |v, cx| {
+                v.set_lod(lod, cx);
+                v.set_visible(visible, cx);
+            }),
+            Body::Compare(v) => v.update(cx, |v, cx| {
+                v.set_lod(lod, cx);
+                v.set_visible(visible, cx);
+            }),
+            Body::Video(v) => v.update(cx, |v, cx| v.set_visible(live, cx)),
+            Body::Audio(v) => v.update(cx, |v, cx| v.set_visible(live, cx)),
+            Body::Empty => {}
+        }
+    }
+
+    /// The file the loader widget points at.
+    pub fn input_file(&self) -> Option<&PathBuf> {
+        self.loader.as_ref().and_then(|l| l.path.as_ref())
+    }
+}
