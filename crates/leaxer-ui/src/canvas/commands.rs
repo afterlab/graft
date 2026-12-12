@@ -316,7 +316,8 @@ impl CanvasView {
         Some(PendingLink::OnLink(in_ref(&graph, wire.to.0, wire.to.1), ty))
     }
 
-    /// Double click: on a wire adds a reroute, on a group opens its tab.
+    /// Double click: on a wire adds a reroute, on a node or frame title renames it in place, on a
+    /// subgraph node's body opens its tab, on empty canvas opens the node search.
     pub(super) fn double_click(&mut self, hit: Hit, at: Point<Pixels>, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match hit {
             // A double-click on empty canvas opens the node palette at the pointer.
@@ -338,6 +339,14 @@ impl CanvasView {
                 self.add_reroute(w, p, cx);
                 true
             }
+            // A double-click on a node's title band renames it in place (a subgraph node too);
+            // elsewhere on a subgraph node it opens the subgraph.
+            Hit::Node(ix) if self.on_title(ix, at, canvas) && !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => {
+                let id = NodeId::new(self.shared.graph.borrow().nodes[ix as usize].id.as_ref());
+                self.select(SelectOp::Set(vec![Item::Node(self.editor.scope().clone(), id)]), cx);
+                self.open_rename(window, cx);
+                true
+            }
             Hit::Node(ix) if self.shared.graph.borrow().nodes[ix as usize].call.is_some() => {
                 self.open_group(ix, cx);
                 true
@@ -346,7 +355,15 @@ impl CanvasView {
         }
     }
 
-    /// Opens the subgraph a group node calls in its own tab.
+    /// Whether screen point `at` lies on node `ix`'s title band.
+    fn on_title(&self, ix: u32, at: Point<Pixels>, canvas: Bounds<Pixels>) -> bool {
+        let p = self.viewport.to_graph(at, canvas);
+        let graph = self.shared.graph.borrow();
+        let n = &graph.nodes[ix as usize];
+        p.y >= n.pos.y && p.y <= n.pos.y + geometry::title_band()
+    }
+
+    /// Opens the subgraph a subgraph node calls in its own tab.
     pub(super) fn open_group(&mut self, ix: u32, cx: &mut Context<Self>) {
         let Some(call) = self.shared.graph.borrow().nodes.get(ix as usize).and_then(|n| n.call.clone()) else { return };
         self.show_scope(Scope::Subgraph(SubgraphId::new(call.as_ref())), cx);
