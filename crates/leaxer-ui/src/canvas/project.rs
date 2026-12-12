@@ -1,0 +1,301 @@
+//! The session's document as the canvas view-model: one scope's nodes (ports and widgets from the
+//! instance spec, socket colours from the bound types), links as wires with their reroute routes,
+//! reroutes and frames, in graph units from the scope layout. A subgraph scope also gets two fixed
+//! pseudo-nodes for its interface (`$in` feeds the body, `$out` shows what the call returns).
+//! Nodes without a layout entry are placed in a column right of the laid-out ones.
+
+use gpui_kit::*;
+use leaxer_graph::{Diagnostic, GraphDoc, Input, Node, NodeMode, Scope, ScopeLayout, Severity};
+use leaxer_tokens::{self as tk, Size, SocketRole, SocketShape};
+use leaxer_types::*;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
+
+use super::controls::pin;
+use super::geometry;
+use super::model::{CanvasGraph, CanvasNode, Frame, InputRow, Issue, PortSpec as Port, Reroute, Value, WidgetKind, Wire};
+use super::rows;
+use super::values;
+use crate::editor::Editor;
+
+/// Id of the pseudo-node whose outputs are a subgraph's inputs (the `$in:<name>` link source).
+pub const INPUTS_ID: &str = "$in";
+/// Id of the pseudo-node whose inputs show a subgraph's outputs.
+pub const OUTPUTS_ID: &str = "$out";
+
+/// Pseudo-nodes are drawn and wired but never selected, moved or deleted.
+pub fn is_fixed(id: &str) -> bool {
+    id.starts_with('$')
+}
+
+fn role_of_expr(expr: &TypeExpr) -> (SocketRole, SocketShape) {
+    match expr {
+        TypeExpr::Concrete(t) => tk::socket_for(t),
+        TypeExpr::ArchVar { ctor, .. } => tk::socket_for(&ctor.apply(ArchId::new("any"))),
+        TypeExpr::List(e) => (role_of_expr(e).0, SocketShape::Ring),
+        TypeExpr::Var(_) => (SocketRole::Opaque, SocketShape::Circle),
+    }
+}
+
+fn port(name: &PortName, label: Option<&str>, expr: &TypeExpr, ty: Option<Type>, optional: bool) -> Port {
+    let (role, shape) = ty.as_ref().map_or_else(|| role_of_expr(expr), tk::socket_for);
+    Port { name: name.to_string().into(), label: crate::display::port(name.as_str(), label).into(), role, shape, optional, ty }
+}
+
+fn lookup(list: &[(PortName, Option<Type>)], name: &PortName) -> Option<Type> {
+    list.iter().find(|(n, _)| n == name).and_then(|(_, t)| t.clone())
+}
+
+/// The input port names a node shows for one spec port (variadic ports: their instances).
+fn instances(spec_port: &leaxer_types::PortSpec, node: &Node) -> Vec<PortName> {
+    let Some(v) = spec_port.variadic else { return vec![spec_port.name.clone()] };
+    let mut found: Vec<PortName> = node.inputs.keys().filter(|p| p.base() == spec_port.name.as_str() && p.variadic_index().is_some()).cloned().collect();
+    found.sort_by_key(|p| p.variadic_index());
+    if found.is_empty() {
+        found = (1..=v.min.max(1)).map(|i| PortName::new(format!("{}.{i}", spec_port.name))).collect();
+    }
+    found
+}
+
+fn constant<'a>(node: &'a Node, name: &PortName) -> Option<&'a serde_json::Value> {
+    match node.inputs.get(name) {
+        Some(Input::Const { value }) => Some(value),
+        _ => None,
+    }
+}
+
+/// One document node as a canvas node (position filled in later).
+fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: &Node, used_outputs: &[PortName], locked: bool, linked: &HashSet<(NodeId, PortName)>) -> CanvasNode {
+    let spec = editor.instance_spec(doc, node);
+    let generic = spec.as_ref().is_none_or(|s| {
+        s.ports_from.is_some() || s.inputs.iter().any(|p| p.ty.concrete().is_none()) || s.outputs.iter().any(|p| p.ty.concrete().is_none())
+    });
+    let resolved = generic.then(|| editor.with(|s| s.port_types(scope, id))).unwrap_or_default();
+    let mut inputs = Vec::new();
+    let mut outputs = Vec::new();
+    match &spec {
+        Some(spec) => {
+            for p in &spec.inputs {
+                for name in instances(p, node) {
+                    let ty = lookup(&resolved.inputs, &name).or_else(|| p.ty.concrete().cloned());
+                    let json = constant(node, &name).or(p.default.as_ref());
+                    let widget = values::widget_for(p, ty.as_ref());
+                    let value = widget.as_ref().map_or(Value::Int(0), |k| pin(k, values::value_of(k, json)));
+                    let mut row = InputRow::new(port(&name, p.label.as_deref(), &p.ty, ty, p.optional), widget, value);
+                    row.advanced = p.advanced;
+                    row.linked = linked.contains(&(id.clone(), name.clone()));
+                    row.badge = model_badge(&row.widget, json);
+                    row.changed = !row.linked && widget_changed(row.widget.as_ref(), constant(node, &name), p.default.as_ref());
+                    inputs.push(row);
+                }
+            }
+            for o in &spec.outputs {
+                let ty = lookup(&resolved.outputs, &o.name).or_else(|| o.ty.concrete().cloned());
+                outputs.push(port(&o.name, o.label.as_deref(), &o.ty, ty, false));
+            }
+        }
+        None => {
+            // A type that is not installed: its linked inputs and used outputs, untyped.
+            let unknown = TypeExpr::Var(VarName::new("T"));
+            for name in node.inputs.keys() {
+                inputs.push(InputRow::new(port(name, None, &unknown, None, false), None, Value::Int(0)));
+            }
+            outputs.extend(used_outputs.iter().map(|n| port(n, None, &unknown, None, false)));
+        }
+    }
+    let title = node.title.clone().or_else(|| spec.as_ref().map(|s| s.title.clone())).unwrap_or_else(|| node.ty.to_string());
+    let call = match &node.ty {
+        NodeTypeRef::Subgraph(sg) => Some(sg.to_string().into()),
+        NodeTypeRef::Plugin { .. } => None,
+    };
+    CanvasNode {
+        id: id.to_string().into(),
+        title: title.into(),
+        call,
+        dimmed: node.mode != NodeMode::Active,
+        locked,
+        width: tk::size(Size::NodeCardWidth),
+        outputs,
+        inputs,
+        category: crate::display::category(&spec.as_ref().map(|s| s.category.clone()).unwrap_or_default()).into(),
+        summary: spec.as_ref().map(|s| s.description.clone()).unwrap_or_default().into(),
+        type_id: node.ty.to_string().into(),
+        output: spec.as_ref().is_some_and(|s| s.output_node),
+        ..CanvasNode::default()
+    }
+}
+
+/// A stored constant that reads differently from the manifest default (no constant: unchanged).
+fn widget_changed(widget: Option<&WidgetKind>, stored: Option<&serde_json::Value>, default: Option<&serde_json::Value>) -> bool {
+    let (Some(kind), Some(stored)) = (widget, stored) else { return false };
+    values::value_of(kind, Some(stored)) != values::value_of(kind, default)
+}
+
+/// The architecture of a model reference constant, as the small note beside its trigger.
+fn model_badge(widget: &Option<WidgetKind>, json: Option<&serde_json::Value>) -> Option<SharedString> {
+    if !matches!(widget, Some(WidgetKind::Model { .. })) {
+        return None;
+    }
+    let arch = json?.get("arch")?.as_str()?;
+    Some(crate::models::arch_label(arch).into())
+}
+
+/// The error bands of a scope: validation diagnostics that name a node, grouped by node.
+pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Issue>> {
+    let mut by_node: HashMap<String, Vec<Issue>> = HashMap::new();
+    let doc = editor.doc();
+    let ports_of = |id: &NodeId| -> Vec<(String, Option<String>)> {
+        let node = doc.scope_nodes(scope).and_then(|nodes| nodes.get(id));
+        let spec = node.and_then(|n| editor.instance_spec(&doc, n));
+        spec.map(|s| s.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(s.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()).unwrap_or_default()
+    };
+    for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
+        let Diagnostic { severity, message, node, port, fix, .. } = d;
+        let Some(node) = node else { continue };
+        let message = crate::display::message(&message, &ports_of(&node));
+        let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
+        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix });
+    }
+    for list in by_node.values_mut() {
+        list.sort_by_key(|i| !i.error);
+    }
+    by_node
+}
+
+/// The interface pseudo-nodes of a subgraph scope.
+fn interface_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<CanvasNode> {
+    let Scope::Subgraph(sid) = scope else { return Vec::new() };
+    let Some(sg) = doc.subgraphs.get(sid) else { return Vec::new() };
+    let pseudo = |id: &str, title: &str, outputs: Vec<Port>, inputs: Vec<InputRow>| {
+        let mut node = CanvasNode { id: id.into(), title: title.to_owned().into(), width: tk::size(Size::NodeCardWidth), outputs, inputs, ..CanvasNode::default() };
+        rows::relayout(&mut node);
+        node
+    };
+    let ins = sg.inputs.iter().map(|i| port(&i.name, i.label.as_deref(), &i.ty, i.ty.concrete().cloned(), false)).collect();
+    let outs = sg.outputs.iter().map(|o| InputRow::new(port(&o.name, None, &o.ty, o.ty.concrete().cloned(), false), None, Value::Int(0))).collect();
+    vec![pseudo(INPUTS_ID, "Group inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Group outputs", Vec::new(), outs)]
+}
+
+/// Positions, widths, collapse and colour: the layout's, then a column right of the laid-out nodes
+/// for the rest; interface pseudo-nodes sit left and right of the scope's content.
+fn place(nodes: &mut [CanvasNode], layout: &ScopeLayout) {
+    let gap = (tk::size(Size::NodeColumnGap), tk::size(Size::NodeRowGap));
+    let mut laid: Option<Bounds<f32>> = None;
+    let mut loose = Vec::new();
+    for (i, n) in nodes.iter_mut().enumerate() {
+        match layout.nodes.get(&NodeId::new(n.id.as_ref())) {
+            Some(l) if !is_fixed(&n.id) => {
+                n.pos = point(l.pos[0], l.pos[1]);
+                n.width = l.width.unwrap_or(n.width);
+                n.collapsed = l.collapsed;
+                n.label = l.color.as_ref().and_then(label_index);
+                rows::relayout(n);
+                let b = geometry::node_bounds(n);
+                laid = Some(laid.map_or(b, |acc| acc.union(&b)));
+            }
+            _ if is_fixed(&n.id) => {}
+            _ => loose.push(i),
+        }
+    }
+    let (mut x, mut y) = laid.map_or((0.0, 0.0), |b| (b.right() + gap.0, b.origin.y));
+    let top = y;
+    for i in loose {
+        nodes[i].pos = point(x, y);
+        let b = geometry::node_bounds(&nodes[i]);
+        laid = Some(laid.map_or(b, |acc| acc.union(&b)));
+        y += geometry::node_height(&nodes[i]) + gap.1;
+        if y > top + tk::canvas::LAYOUT_COLUMN_SPAN {
+            (x, y) = (x + nodes[i].width + gap.0, top);
+        }
+    }
+    let content = laid.unwrap_or_default();
+    for n in nodes.iter_mut().filter(|n| is_fixed(&n.id)) {
+        n.pos = if n.id.as_ref() == INPUTS_ID {
+            point(content.origin.x - n.width - gap.0, content.origin.y)
+        } else {
+            point(content.right() + gap.0, content.origin.y)
+        };
+    }
+}
+
+/// The label colour 1..=8 a colour token names (`label3` → 3); other tokens name none.
+pub fn label_index(color: &TokenName) -> Option<u8> {
+    color.as_str().strip_prefix("label")?.parse().ok().filter(|n| (1..=8).contains(n))
+}
+
+/// The current scope of the editor's document as the canvas view-model.
+pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String, Vec<Issue>>) -> CanvasGraph {
+    let doc = editor.doc();
+    let scope = editor.scope().clone();
+    let Some(doc_nodes) = doc.scope_nodes(&scope) else { return CanvasGraph::default() };
+    let empty = ScopeLayout::default();
+    let layout = doc.scope_layout(&scope).unwrap_or(&empty);
+    let links: Vec<(InPortRef, OutPortRef)> = doc.links(&scope).map(|(to, from)| (to, from.clone())).collect();
+    let mut used: HashMap<&NodeId, Vec<PortName>> = HashMap::new();
+    for (_, from) in &links {
+        let list = used.entry(&from.node).or_default();
+        if !list.contains(&from.port) {
+            list.push(from.port.clone());
+        }
+    }
+    let locked = editor.locked_nodes(&scope);
+    let linked: HashSet<(NodeId, PortName)> = links.iter().map(|(to, _)| (to.node.clone(), to.port.clone())).collect();
+    let mut nodes: Vec<CanvasNode> = doc_nodes
+        .iter()
+        .map(|(id, n)| {
+            let mut view = node_view(editor, &doc, &scope, id, n, used.get(id).map_or(&[][..], Vec::as_slice), locked.contains(id), &linked);
+            view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
+            view.fold_open = folds.contains(id.as_str());
+            rows::relayout(&mut view);
+            view
+        })
+        .collect();
+    nodes.extend(interface_nodes(&doc, &scope));
+    place(&mut nodes, layout);
+    let index: HashMap<String, u32> = nodes.iter().enumerate().map(|(i, n)| (n.id.to_string(), i as u32)).collect();
+    let reroute_ids: Vec<&RerouteId> = layout.reroutes.keys().collect();
+    let output_ix = |node: u32, port: &str| nodes[node as usize].outputs.iter().position(|p| p.name.as_ref() == port).map(|o| o as u16);
+    let input_ix = |node: u32, port: &str| nodes[node as usize].inputs.iter().position(|r| r.port.name.as_ref() == port).map(|i| i as u16);
+    let mut wires = Vec::new();
+    let mut ends: Vec<(OutPortRef, u32, u16)> = links.iter().filter_map(|(to, from)| Some((from.clone(), index.get(to.node.as_str()).copied()?, input_ix(*index.get(to.node.as_str())?, to.port.as_str())?))).collect();
+    if let Scope::Subgraph(sid) = &scope
+        && let (Some(sg), Some(&out)) = (doc.subgraphs.get(sid), index.get(OUTPUTS_ID))
+    {
+        ends.extend(sg.outputs.iter().enumerate().map(|(i, o)| (o.from.clone(), out, i as u16)));
+    }
+    for (from, to, input) in ends {
+        let Some(&src) = index.get(from.node.as_str()) else { continue };
+        let Some(out) = output_ix(src, from.port.as_str()) else { continue };
+        let key = format!("{}:{}", nodes[to as usize].id, nodes[to as usize].inputs[input as usize].port.name);
+        let route = layout.routes.get(&key).into_iter().flatten().filter_map(|r| reroute_ids.iter().position(|x| *x == r).map(|i| i as u32)).collect();
+        let role = nodes[src as usize].outputs[out as usize].role;
+        wires.push(Wire { from: (src, out), to: (to, input), role, route });
+    }
+    let mut roles: BTreeMap<u32, SocketRole> = BTreeMap::new();
+    for w in &wires {
+        for r in &w.route {
+            roles.entry(*r).or_insert(w.role);
+        }
+    }
+    let reroutes = layout
+        .reroutes
+        .iter()
+        .enumerate()
+        .map(|(i, (id, p))| Reroute { id: id.to_string().into(), pos: point(p[0], p[1]), role: roles.get(&(i as u32)).copied().unwrap_or(SocketRole::File) })
+        .collect();
+    let frames = layout
+        .frames
+        .iter()
+        .map(|(id, f)| Frame {
+            id: id.to_string().into(),
+            bounds: Bounds { origin: point(f.rect[0], f.rect[1]), size: size(f.rect[2], f.rect[3]) },
+            title: f.title.clone().into(),
+            label: label_index(&f.color).unwrap_or(1),
+        })
+        .collect();
+    for w in &wires {
+        let from = format!("{} · {}", nodes[w.from.0 as usize].title, nodes[w.from.0 as usize].outputs[w.from.1 as usize].label);
+        nodes[w.to.0 as usize].inputs[w.to.1 as usize].source = Some(from.into());
+    }
+    CanvasGraph::new(nodes, wires, reroutes, frames)
+}

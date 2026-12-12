@@ -79,6 +79,8 @@ pub enum Size {
     ListRow,
     PropertyRow,
     TitleBar,
+    /// The workflow tab row.
+    TabBar,
     IconSmall,
     Icon,
     IconLarge,
@@ -97,6 +99,7 @@ pub enum Size {
     NodeTitleBand,
     NodeRow,
     NodePromptMinHeight,
+    NodeChangedDot,
     NodeSocketDot,
     NodeSocketDotHover,
     NodeSocketHit,
@@ -105,6 +108,16 @@ pub enum Size {
     NodeColumnGap,
     NodeRowGap,
     NodePreviewMax,
+    /// Inline image preview under a file picker on a node.
+    NodeImagePreview,
+    /// Height of the curve plot on a node.
+    NodeCurveHeight,
+    /// The colour swatch beside a colour field.
+    NodeColorSwatch,
+    /// The small caption line above a full-width control (prompt, curve).
+    NodeCaption,
+    /// A control point on a curve plot.
+    NodeCurvePoint,
     ImageThumbnail,
     SelectionEdge,
     Hairline,
@@ -115,6 +128,49 @@ pub enum Size {
     SnapRadius,
     MinimapWidth,
     MinimapHeight,
+    /// Controls inside a node row (slider, number, select trigger, seed, text).
+    NodeControl,
+    /// Step arrows at both ends of a number field.
+    NodeStepButton,
+    /// Value cell beside a node slider.
+    NodeSliderValue,
+    ToggleTrackWidth,
+    ToggleTrackHeight,
+    ToggleKnob,
+    /// Label column of a context-menu detail row.
+    ContextLabelColumn,
+    /// Widest category tail beside a palette result.
+    PaletteTailMax,
+    /// Level column of a log line.
+    LogLevelColumn,
+    /// A template card on the start screen.
+    StartCardWidth,
+    /// Widest content column of the start screen.
+    StartContentMax,
+    /// Label column of the viewer metadata tables.
+    ViewerLabelColumn,
+    /// Tallest metadata block in the viewer before it scrolls.
+    ViewerMetaMax,
+    /// The Models dialog.
+    ModelsDialogWidth,
+    /// Width of the model details sheet.
+    ModelsDetailWidth,
+    /// Height of the model details sheet.
+    ModelsDetailHeight,
+    /// Hash column of a model row.
+    ModelsHashColumn,
+    /// A row of the model list (name and details).
+    ModelsRow,
+    /// The progress bar of the status bar.
+    StatusProgressWidth,
+    /// Height of the status-bar progress bar.
+    StatusProgressHeight,
+    /// Status column of the queue.
+    QueueStatusColumn,
+    /// Node column of the queue timeline.
+    QueueNodeColumn,
+    /// State column of the queue timeline.
+    QueueStateColumn,
 }
 
 pub fn size(s: Size) -> f32 {
@@ -125,6 +181,7 @@ pub fn size(s: Size) -> f32 {
         ListRow => 32.0,
         PropertyRow => 28.0,
         TitleBar => 34.0,
+        TabBar => 32.0,
         IconSmall => 12.0,
         Icon => 16.0,
         IconLarge => 20.0,
@@ -138,11 +195,12 @@ pub fn size(s: Size) -> f32 {
         PropertiesLabelWidth => 96.0,
         ValueCellMin => 72.0,
         NodeGrid => 16.0,
-        NodeCardWidth => 240.0,
+        NodeCardWidth => 272.0,
         NodeMinWidth => 160.0,
         NodeTitleBand => 32.0,
         NodeRow => 28.0,
         NodePromptMinHeight => 72.0,
+        NodeChangedDot => 5.0,
         NodeSocketDot => 8.0,
         NodeSocketDotHover => 12.0,
         NodeSocketHit => 12.0,
@@ -151,6 +209,11 @@ pub fn size(s: Size) -> f32 {
         NodeColumnGap => 80.0,
         NodeRowGap => 24.0,
         NodePreviewMax => 320.0,
+        NodeImagePreview => 96.0,
+        NodeCurveHeight => 84.0,
+        NodeColorSwatch => 14.0,
+        NodeCaption => 20.0,
+        NodeCurvePoint => 8.0,
         ImageThumbnail => 72.0,
         SelectionEdge => 2.0,
         Hairline => 1.0,
@@ -161,6 +224,29 @@ pub fn size(s: Size) -> f32 {
         SnapRadius => 24.0,
         MinimapWidth => 200.0,
         MinimapHeight => 140.0,
+        NodeControl => 22.0,
+        NodeStepButton => 16.0,
+        NodeSliderValue => 40.0,
+        ToggleTrackWidth => 28.0,
+        ToggleTrackHeight => 16.0,
+        ToggleKnob => 12.0,
+        ContextLabelColumn => 45.0,
+        PaletteTailMax => 120.0,
+        LogLevelColumn => 43.2,
+        StartCardWidth => 270.0,
+        StartContentMax => 1200.0,
+        ViewerLabelColumn => 153.6,
+        ViewerMetaMax => 600.0,
+        ModelsDialogWidth => 570.0,
+        ModelsDetailWidth => 450.0,
+        ModelsDetailHeight => 480.0,
+        ModelsHashColumn => 57.6,
+        ModelsRow => 51.2,
+        StatusProgressWidth => 80.0,
+        StatusProgressHeight => 3.0,
+        QueueStatusColumn => 60.0,
+        QueueNodeColumn => 180.0,
+        QueueStateColumn => 240.0,
     }
 }
 
@@ -206,6 +292,10 @@ pub enum Elevation {
     Popup,
     Dialog,
     Drag,
+    /// A node card resting on the canvas.
+    Node,
+    /// A selected node card.
+    NodeSelected,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,6 +312,8 @@ pub fn shadow(e: Elevation) -> Option<Shadow> {
         Elevation::Popup => Some(Shadow { offset_y: 0.0, blur: 8.0, color: black.with_alpha(0.45) }),
         Elevation::Dialog => Some(Shadow { offset_y: 12.0, blur: 40.0, color: black.with_alpha(0.60) }),
         Elevation::Drag => Some(Shadow { offset_y: 18.0, blur: 48.0, color: black.with_alpha(0.55) }),
+        Elevation::Node => Some(Shadow { offset_y: 4.0, blur: 14.0, color: black.with_alpha(0.45) }),
+        Elevation::NodeSelected => Some(Shadow { offset_y: 8.0, blur: 24.0, color: black.with_alpha(0.65) }),
     }
 }
 
@@ -275,11 +367,39 @@ pub mod zoom {
 
 /// Window-width breakpoints (logical px).
 pub mod breakpoints {
-    /// At or above: every dock open.
+    /// At or above: the wide layout (the menu row shows every menu).
     pub const WIDE: f32 = 1600.0;
-    /// At or above: the right dock holds Inspector and Outputs as tabs; below: side docks collapse
-    /// to toggles and the right dock becomes an overlay sheet.
     pub const MEDIUM: f32 = 1100.0;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum Breakpoint {
+        Wide,
+        Medium,
+        /// Below `MEDIUM`: tabs scroll and the title bar keeps only what fits.
+        Narrow,
+    }
+
+    /// The breakpoint for a window width in logical px.
+    pub fn classify(width: f32) -> Breakpoint {
+        if width >= WIDE {
+            Breakpoint::Wide
+        } else if width >= MEDIUM {
+            Breakpoint::Medium
+        } else {
+            Breakpoint::Narrow
+        }
+    }
+}
+
+/// Default dock extents (logical px) before the user resizes them.
+pub mod dock {
+    pub const BOTTOM_HEIGHT: f32 = 340.0;
+    /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
+    pub const TAB_MAX_WIDTH: f32 = 220.0;
+    pub const DIRTY_DOT: f32 = 6.0;
+    /// The interface and recipe dialog.
+    pub const DIALOG_WIDTH: f32 = 560.0;
+    pub const TAB_LIST_WIDTH: f32 = 260.0;
 }
 
 /// Main window geometry (logical px).
@@ -296,4 +416,16 @@ pub mod timing {
     pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
     pub const TOAST: Duration = Duration::from_millis(4000);
     pub const RECOVERY_DEBOUNCE: Duration = Duration::from_millis(3000);
+    /// Dock layout changes are written to disk after this quiet period.
+    pub const LAYOUT_SAVE_DEBOUNCE: Duration = Duration::from_millis(600);
+    /// Spacing of the synthetic events the dev launcher feeds the engine bridge.
+    pub const DEV_FEED_INTERVAL: Duration = Duration::from_millis(150);
+    /// Frame intervals longer than this are idle gaps, not frame times (the overlay ignores them).
+    pub const FRAME_IDLE_GAP: Duration = Duration::from_millis(250);
+    /// How often `--frame-log` prints the overlay readings.
+    pub const FRAME_LOG_INTERVAL: Duration = Duration::from_millis(1000);
+    /// How long the pointer rests on a menu row before its submenu opens.
+    pub const SUBMENU_DELAY: Duration = Duration::from_millis(180);
+    /// How long the pointer rests on a node before its hover card appears.
+    pub const HOVER_CARD_DELAY: Duration = Duration::from_millis(450);
 }

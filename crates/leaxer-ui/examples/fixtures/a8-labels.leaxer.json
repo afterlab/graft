@@ -1,0 +1,61 @@
+{
+ "format": "leaxer.graph",
+ "version": 1,
+ "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a08",
+ "meta": {
+  "title": "A8 labels"
+ },
+ "requires": {
+  "plugins": {
+   "leaxer.a8": "*"
+  }
+ },
+ "nodes": {
+  "l1": {
+   "type": "leaxer.a8@1.0/LoadLora",
+   "inputs": {}
+  },
+  "c1": {
+   "type": "leaxer.a8@1.0/ClipEnc",
+   "inputs": {}
+  },
+  "u1": {
+   "type": "leaxer.a8@1.0/UpscaleAi",
+   "inputs": {}
+  },
+  "s1": {
+   "type": "leaxer.a8@1.0/Sampler",
+   "inputs": {}
+  }
+ },
+ "layout": {
+  "root": {
+   "nodes": {
+    "l1": {
+     "pos": [
+      0,
+      0
+     ]
+    },
+    "c1": {
+     "pos": [
+      360,
+      0
+     ]
+    },
+    "u1": {
+     "pos": [
+      720,
+      0
+     ]
+    },
+    "s1": {
+     "pos": [
+      1080,
+      0
+     ]
+    }
+   }
+  }
+ }
+}

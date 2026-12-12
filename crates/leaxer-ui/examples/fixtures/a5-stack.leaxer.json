@@ -1,0 +1,108 @@
+{
+ "format": "leaxer.graph",
+ "version": 1,
+ "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a52",
+ "meta": {
+  "title": "A5 preview placement"
+ },
+ "requires": {
+  "plugins": {
+   "leaxer.diag": "*"
+  }
+ },
+ "nodes": {
+  "src": {
+   "type": "leaxer.diag@1.0/TensorSource",
+   "title": "Source",
+   "inputs": {
+    "seed": {
+     "value": 7
+    },
+    "side": {
+     "value": 64
+    }
+   }
+  },
+  "pp": {
+   "type": "leaxer.diag@1.0/ProgressPreview",
+   "title": "Sampler",
+   "inputs": {
+    "steps": {
+     "value": 200
+    },
+    "delay_ms": {
+     "value": 40
+    },
+    "size": {
+     "value": 128
+    }
+   }
+  },
+  "save": {
+   "type": "leaxer.diag@1.0/SavePng",
+   "title": "Save image",
+   "inputs": {
+    "image": {
+     "from": "pp:image"
+    }
+   }
+  },
+  "srcsave": {
+   "type": "leaxer.diag@1.0/SavePng",
+   "title": "Save source",
+   "inputs": {
+    "image": {
+     "from": "src:image"
+    }
+   }
+  },
+  "slp": {
+   "type": "leaxer.diag@1.0/Sleep",
+   "title": "Cool down",
+   "inputs": {
+    "seconds": {
+     "value": 4
+    },
+    "steps": {
+     "value": 8
+    }
+   }
+  }
+ },
+ "layout": {
+  "root": {
+   "nodes": {
+    "src": {
+     "pos": [
+      -420,
+      0
+     ]
+    },
+    "pp": {
+     "pos": [
+      0,
+      0
+     ]
+    },
+    "save": {
+     "pos": [
+      0,
+      215
+     ]
+    },
+    "srcsave": {
+     "pos": [
+      -420,
+      215
+     ]
+    },
+    "slp": {
+     "pos": [
+      -420,
+      430
+     ]
+    }
+   }
+  }
+ }
+}
