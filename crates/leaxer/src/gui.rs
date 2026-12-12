@@ -1,0 +1,83 @@
+//! `leaxer` without a subcommand: the app. Takes the engine over from a headless one (an agent
+//! session keeps working against the app afterwards), builds the in-process engine, serves it on the
+//! socket and runs the UI.
+
+use crate::{
+    engine,
+    exit::{self, CliError, CliResult},
+};
+use leaxer_core::{DocSource, EngineApi};
+use leaxer_graph::GraphDoc;
+use leaxer_ipc::{handover, IpcServer, Takeover};
+use std::time::Duration;
+
+/// How long a headless engine may take to finish or cancel its jobs before the app starts anyway.
+const HANDOVER_WAIT: Duration = Duration::from_secs(1200);
+
+pub fn start() -> CliResult {
+    let config = engine::load_config()?;
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .thread_name("leaxer-ipc")
+        .enable_all()
+        .build()?;
+    let takeover = rt
+        .block_on(handover::request(&config.data_dir, "leaxer app", HANDOVER_WAIT))
+        .map_err(|e| CliError::failed(format!("cannot take over from the running engine: {e}")))?;
+    let moved = match takeover {
+        Takeover::AppRunning => return Err(CliError::failed("Leaxer is already running for this data directory")),
+        Takeover::NoEngine => None,
+        Takeover::HandedOver(report) => Some(report),
+    };
+    let local = engine::local_only_app(config.clone())?;
+    if let Some(report) = moved {
+        rt.block_on(open_handed_over(&local, &report));
+        let _ = std::fs::remove_file(leaxer_ipc::endpoint::recovery_dir(&config.data_dir).join("handover.json"));
+    }
+    let server = rt
+        .block_on(IpcServer::serve(local.clone(), config.data_dir.clone()))
+        .map_err(|e| CliError::failed(format!("cannot serve the engine socket: {e}")))?;
+    // The window runs on this thread (the platform requires it); the socket runs on `rt`.
+    leaxer_ui::run(Some(local.clone()));
+    rt.block_on(async {
+        server.shutdown().await;
+        local.shutdown().await;
+    });
+    Ok(exit::OK)
+}
+
+/// Opens the documents a headless engine handed over. One with unsaved changes comes back through the
+/// core's recovery file (its path and unsaved state kept); a clean one is read from its file.
+async fn open_handed_over(engine: &leaxer_core::LocalEngine, report: &handover::HandoverReport) {
+    let recoverable: Vec<String> = engine.list_recovery().into_iter().map(|r| r.id).collect();
+    for doc in &report.documents {
+        if recoverable.contains(&doc.id) {
+            match engine.restore_recovery(&doc.id) {
+                Ok(_) => {
+                    if let Some(copy) = &doc.recovery {
+                        let _ = std::fs::remove_file(copy);
+                    }
+                    continue;
+                }
+                Err(e) => tracing::warn!("handover: recovery of {:?}: {e}", doc.title),
+            }
+        }
+        let source = match (&doc.recovery, &doc.path) {
+            (Some(copy), _) => std::fs::read_to_string(copy).ok().and_then(|t| GraphDoc::load(&t).ok()).map(|graph| DocSource::Json { graph }),
+            (None, Some(path)) => Some(DocSource::Path { path: path.clone() }),
+            (None, None) => None,
+        };
+        let Some(source) = source else {
+            tracing::warn!("handover: could not restore {:?}", doc.title);
+            continue;
+        };
+        match engine.open_document(source).await {
+            Ok(_) => {
+                if let Some(copy) = &doc.recovery {
+                    let _ = std::fs::remove_file(copy);
+                }
+            }
+            Err(e) => tracing::warn!("handover: {:?}: {e}", doc.title),
+        }
+    }
+}

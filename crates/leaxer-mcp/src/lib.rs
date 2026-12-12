@@ -1,9 +1,28 @@
 //! `leaxer mcp`: an rmcp server over stdio, generic over `EngineApi` (attached `IpcEngine` or
 //! headless `LocalEngine`). Static tools plus one `recipe_<slug>` tool per published recipe.
 //! Tool list and schemas: `docs/contracts/mcp-cli.md`.
+//!
+//! - [`tools`]: the static tool definitions. [`statics`], [`jobs`], [`outputs`]: their bodies.
+//! - [`wait`]: waiting for jobs with progress notifications and client cancellation.
+//! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
+
+// `CoreError` is the contract's error type (core lane); `Reply` is the error side of every tool.
+#![allow(clippy::result_large_err)]
+
+mod args;
+mod call;
+mod handler;
+pub mod jobs;
+pub mod outputs;
+pub mod recipes;
+pub mod reply;
+pub mod statics;
+pub mod tools;
+pub mod wait;
 
 use leaxer_core::EngineApi;
-use std::sync::Arc;
+use rmcp::{ServiceExt, transport::stdio};
+use std::sync::{Arc, Mutex};
 
 /// Static tool names, in listing order.
 pub const STATIC_TOOLS: &[&str] = &[
@@ -23,18 +42,57 @@ pub const STATIC_TOOLS: &[&str] = &[
     "list_models",
 ];
 
+#[derive(Default)]
+pub(crate) struct Shared {
+    /// Fingerprint of the recipe tools last sent to the client.
+    pub(crate) fingerprint: Arc<Mutex<u64>>,
+    watcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Shared {
+    pub(crate) fn set_watcher(&self, h: tokio::task::JoinHandle<()>) {
+        if let Some(old) = self.watcher.lock().expect("watcher lock").replace(h) {
+            old.abort();
+        }
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        if let Some(h) = self.watcher.lock().expect("watcher lock").take() {
+            h.abort();
+        }
+    }
+}
+
 /// Hand-written `rmcp::ServerHandler` (`list_tools`/`call_tool`) because recipe tools are dynamic.
 pub struct LeaxerMcp {
     pub engine: Arc<dyn EngineApi>,
-    pub attached: bool,
+    /// True when the engine is the running app (approvals are decided there); false when headless
+    /// (anything not already remembered is denied, with an explanation).
+    attached: Arc<std::sync::atomic::AtomicBool>,
+    shared: Arc<Shared>,
 }
 
 impl LeaxerMcp {
     pub fn new(engine: Arc<dyn EngineApi>, attached: bool) -> Self {
-        Self { engine, attached }
+        Self { engine, attached: Arc::new(attached.into()), shared: Arc::default() }
     }
+
+    /// The attached state, shared with the caller: a headless session that moves to the app after a
+    /// handover sets it, so instructions and approval wording follow.
+    pub fn attached_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.attached.clone()
+    }
+
+    pub fn is_attached(&self) -> bool {
+        self.attached.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Serve over stdin/stdout until the client disconnects.
     pub async fn serve_stdio(self) -> Result<(), rmcp::ErrorData> {
-        todo!("mcp lane")
+        let running = self.serve(stdio()).await.map_err(|e| rmcp::ErrorData::internal_error(format!("mcp transport: {e}"), None))?;
+        running.waiting().await.map_err(|e| rmcp::ErrorData::internal_error(format!("mcp session: {e}"), None))?;
+        Ok(())
     }
 }

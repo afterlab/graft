@@ -1,0 +1,137 @@
+//! Where the engine listens: endpoint names, the run directory and its permissions.
+
+use sha2::{Digest, Sha256};
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
+
+/// Longest Unix socket path that is portable (`sun_path` is 104 bytes on macOS, 108 on Linux).
+const MAX_SOCKET_PATH: usize = 100;
+
+/// `<data>/run`: the endpoint (when it lives under the data dir), the token and the info file.
+pub fn run_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("run")
+}
+
+/// Random 32-byte token in `<data>/run/engine.token` (user-only permissions); clients present it.
+pub fn token_path(data_dir: &Path) -> PathBuf {
+    run_dir(data_dir).join("engine.token")
+}
+
+/// Held by the engine that serves the endpoint (see [`crate::lock`]).
+pub fn lock_path(data_dir: &Path) -> PathBuf {
+    data_dir.join("engine.lock")
+}
+
+/// Who holds the lock, for error messages (the lock file itself cannot be read on Windows while held).
+pub fn info_path(data_dir: &Path) -> PathBuf {
+    run_dir(data_dir).join("engine.info")
+}
+
+/// Documents saved by a handover, for the starting app to open.
+pub fn recovery_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("recovery")
+}
+
+/// Linux: `$XDG_RUNTIME_DIR/leaxer/engine.sock` (fallback `<data>/run/engine.sock`, directory mode 0700);
+/// macOS: `<data>/run/engine.sock`; Windows: `\\.\pipe\leaxer-engine-<hash of the user>` with a DACL granting
+/// only the current user. An explicit `LEAXER_DATA_DIR` switches every OS to `<data>/run/engine.sock`
+/// (Windows: the pipe name adds a hash of the data dir).
+pub fn endpoint(data_dir: &Path) -> String {
+    let explicit = std::env::var_os("LEAXER_DATA_DIR").is_some_and(|v| !v.is_empty());
+    let xdg = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
+    endpoint_for(data_dir, explicit, xdg.as_deref(), &user_identity())
+}
+
+fn endpoint_for(data_dir: &Path, explicit: bool, xdg: Option<&Path>, user: &str) -> String {
+    if cfg!(windows) {
+        let mut seed = user.to_string();
+        if explicit {
+            seed.push('|');
+            seed.push_str(&data_dir.to_string_lossy());
+        }
+        return format!(r"\\.\pipe\leaxer-engine-{}", short_hash(&seed));
+    }
+    let runtime = xdg.filter(|p| p.is_absolute());
+    match runtime {
+        Some(x) if cfg!(target_os = "linux") && !explicit => x.join("leaxer").join("engine.sock"),
+        _ => run_dir(data_dir).join("engine.sock"),
+    }
+    .to_string_lossy()
+    .into_owned()
+}
+
+fn short_hash(s: &str) -> String {
+    Sha256::digest(s.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// A stable per-user string. The pipe name only separates users; the DACL is what keeps others out.
+fn user_identity() -> String {
+    ["USERDOMAIN", "USERNAME", "USER", "LOGNAME"]
+        .iter()
+        .filter_map(|k| std::env::var(k).ok())
+        .collect::<Vec<_>>()
+        .join("\\")
+}
+
+/// Creates the directories the endpoint, token and info file live in, readable by this user only.
+pub fn prepare_dirs(data_dir: &Path) -> io::Result<()> {
+    private_dir(&run_dir(data_dir))?;
+    if let Some(parent) = socket_path(&endpoint(data_dir)).and_then(|p| p.parent().map(Path::to_path_buf))
+        && !parent.starts_with(data_dir)
+    {
+        private_dir(&parent)?;
+    }
+    Ok(())
+}
+
+/// The filesystem path of a Unix endpoint; `None` for a Windows pipe name.
+pub fn socket_path(endpoint: &str) -> Option<PathBuf> {
+    (!cfg!(windows)).then(|| PathBuf::from(endpoint))
+}
+
+pub(crate) fn check_endpoint_len(endpoint: &str) -> io::Result<()> {
+    if socket_path(endpoint).is_some() && endpoint.len() > MAX_SOCKET_PATH {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("the socket path is too long for a Unix socket ({} bytes): set a shorter LEAXER_DATA_DIR", endpoint.len()),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn private_dir(dir: &Path) -> io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    // Only the owner can change the mode, so this also fails for a directory owned by someone else.
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+}
+
+#[cfg(not(unix))]
+fn private_dir(dir: &Path) -> io::Result<()> {
+    // The data dir sits under the user profile, whose ACL already excludes other users.
+    std::fs::create_dir_all(dir)
+}
+
+#[cfg(unix)]
+pub(crate) fn restrict_file(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+}
+
+#[cfg(not(unix))]
+pub(crate) fn restrict_file(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+pub(crate) fn socket_name(endpoint: &str) -> io::Result<interprocess::local_socket::Name<'static>> {
+    use interprocess::local_socket::{GenericFilePath, GenericNamespaced, ToFsName, ToNsName};
+    if cfg!(windows) {
+        let bare = endpoint.strip_prefix(r"\\.\pipe\").unwrap_or(endpoint).to_string();
+        bare.to_ns_name::<GenericNamespaced>()
+    } else {
+        endpoint.to_string().to_fs_name::<GenericFilePath>()
+    }
+}
