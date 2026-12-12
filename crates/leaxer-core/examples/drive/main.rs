@@ -3,7 +3,7 @@
 //! `cargo run -p leaxer-core --example drive -- [scenario…]`; scenarios (default: all, in this order):
 //! `config` (the layers and which one won), `sdxl` (the SDXL example opened with its models missing:
 //! diagnostics, a refused run), `docs` (edits from three origins, selection, undo/redo, events),
-//! `run` (a primitives graph, then a diagnostic-worker graph twice with events printed), `recovery`
+//! `run` (a primitives graph, then a diagnostic-worker graph twice with events printed), `oom` (an out-of-memory failure, its one-click fix applied to the open document), `recovery`
 //! (autosave file, a "crash", restore), `recipes` (the recipes folder and its watcher), `approvals`
 //! (the headless policy through real runs and direct requests), `keychain` (store, read back, delete a
 //! dummy secret). Uses `LEAXER_DATA_DIR` and `LEAXER_OUTPUT_DIR`; run with `CUDA_VISIBLE_DEVICES=`.
@@ -13,7 +13,7 @@ mod support;
 
 use support::say;
 
-const ALL: [&str; 8] = ["config", "sdxl", "docs", "run", "recovery", "recipes", "approvals", "keychain"];
+const ALL: [&str; 9] = ["config", "sdxl", "docs", "run", "oom", "recovery", "recipes", "approvals", "keychain"];
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -28,6 +28,7 @@ async fn main() -> anyhow::Result<()> {
             "sdxl" => scenarios::sdxl().await,
             "docs" => scenarios::docs().await,
             "run" => scenarios::run().await,
+            "oom" => scenarios::oom().await,
             "recovery" => scenarios::recovery().await,
             "recipes" => scenarios::recipes().await,
             "approvals" => scenarios::approvals().await,

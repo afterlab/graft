@@ -50,6 +50,10 @@ pub async fn sdxl() {
         say(format!("--- {label}"));
         let engine = start(config(models), true);
         let printer = print_events(&engine);
+        if models {
+            let report = engine.scan_models().await.expect("scan");
+            say(format!("model scan: {} file(s) indexed, {} listed by list_models", report.files, engine.list_models(ModelQuery::default()).await.unwrap().len()));
+        }
         let doc = engine.open_document(DocSource::Path { path: example("sdxl-vpred-full.leaxer.json") }).await.expect("open");
         let infos = engine.list_documents().await.unwrap();
         say(format!("open documents: {}", infos.iter().map(|i| format!("{} {:?} rev {} dirty {} active {}", i.doc.0, i.title.chars().take(40).collect::<String>(), i.revision, i.dirty, i.active)).collect::<Vec<_>>().join("; ")));
@@ -59,7 +63,7 @@ pub async fn sdxl() {
             *by_code.entry(&d.code).or_default() += 1;
         }
         say(format!("{} diagnostic(s): {by_code:?}", diags.0.len()));
-        for d in diags.0.iter().filter(|d| d.severity == leaxer_graph::Severity::Error).take(6) {
+        for d in diags.0.iter().take(12) {
             say(format!("  {:?} {} node {:?}: {}", d.severity, d.code, d.node.as_ref().map(ToString::to_string), d.message));
         }
         match engine.run(run_request(GraphSource::Doc { doc }, Origin::Cli)).await {
@@ -123,16 +127,19 @@ fn diag_graph() -> GraphDoc {
 }
 
 pub async fn run() {
-    let engine = start(config(false), true);
+    let engine = start(worker_config(), true);
+    for e in engine.environments() {
+        say(format!("environment {} state {:?}, plugins {:?}", e.id, e.state, e.plugins.iter().map(|p| p.name.clone()).collect::<Vec<_>>()));
+    }
     let printer = print_events(&engine);
     let doc = engine.open_document(DocSource::Json { graph: primitives() }).await.unwrap();
-    let plan = engine.dry_compile(&GraphSource::Doc { doc: doc.clone() }).await.unwrap();
-    say("primitives graph, compiled (constants folded):");
+    let mut req = run_request(GraphSource::Doc { doc: doc.clone() }, Origin::Cli);
+    req.targets = RunTargets::Nodes(vec!["n_cat".into()]);
+    let plan = engine.dry_compile(&req).await.unwrap();
+    say("primitives graph compiled for the target n_cat (inputs folded to constants, a target itself is not folded):");
     for line in plan.render().lines() {
         say(format!("  {line}"));
     }
-    let mut req = run_request(GraphSource::Doc { doc: doc.clone() }, Origin::Cli);
-    req.targets = RunTargets::Nodes(vec!["n_cat".into()]);
     let jobs = engine.run(req).await.unwrap();
     summary(&engine.wait_job(&jobs[0]).await.unwrap());
 
@@ -140,7 +147,9 @@ pub async fn run() {
     let diag = engine.open_document(DocSource::Json { graph: diag_graph() }).await.unwrap();
     for pass in 1..=2 {
         say(format!("--- run {pass}"));
-        let jobs = engine.run(run_request(GraphSource::Doc { doc: diag.clone() }, Origin::Cli)).await.unwrap();
+        let mut req = run_request(GraphSource::Doc { doc: diag.clone() }, Origin::Cli);
+        req.approvals = cli_grants();
+        let jobs = engine.run(req).await.unwrap();
         let snap = engine.wait_job(&jobs[0]).await.unwrap();
         summary(&snap);
         if let Some(m) = engine.runtime().manifest(&jobs[0]) {
@@ -150,6 +159,8 @@ pub async fn run() {
     say("--- count 2 (increment seeds advance per run)");
     let mut req = run_request(GraphSource::Doc { doc: diag.clone() }, Origin::Cli);
     req.count = 2;
+    req.targets = RunTargets::Nodes(vec!["n_save".into(), "n_noise".into()]);
+    req.approvals = cli_grants();
     req.cache = CacheMode::Off;
     for job in engine.run(req).await.unwrap() {
         engine.wait_job(&job).await.unwrap();
@@ -237,9 +248,8 @@ fn show(label: &str, d: &ApprovalDecision) {
 }
 
 pub async fn approvals() {
-    let mut cfg = config(false);
-    cfg.data_dir = cfg.data_dir.join("drive-approvals");
-    let _ = std::fs::remove_dir_all(&cfg.data_dir);
+    let cfg = worker_config();
+    let _ = std::fs::remove_file(cfg.data_dir.join("approvals.json"));
     let (sha_a, sha_b) = ("a".repeat(64), "b".repeat(64));
     let headless = start(cfg.clone(), true);
     let printer = print_events(&headless);
@@ -279,6 +289,7 @@ pub async fn approvals() {
     let doc = headless.open_document(DocSource::Json { graph: fx }).await.unwrap();
     let mut req = run_request(GraphSource::Doc { doc: doc.clone() }, Origin::Cli);
     req.approve_effects = true;
+    req.targets = RunTargets::Nodes(vec!["n_fx".into()]);
     say(format!("approve_effects, no grant: {}", describe_run(headless.run(req.clone()).await)));
     let mut mcp = req.clone();
     mcp.origin = Origin::Mcp { client: "drive-agent".into() };
@@ -297,6 +308,20 @@ pub async fn approvals() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     printer.abort();
     headless.shutdown().await;
+
+    say("--- an environment that is not built (the plugin set with the detect plugin has none here): the build needs approval");
+    let engine = start(config(false), true);
+    for e in engine.environments().iter().filter(|e| e.state != leaxer_workers::EnvState::Ready) {
+        say(format!("environment {} state {:?}, plugins {:?}", e.id, e.state, e.plugins.iter().map(|p| p.name.clone()).collect::<Vec<_>>()));
+    }
+    let doc = engine.open_document(DocSource::Json { graph: diag_graph() }).await.unwrap();
+    say(format!("CLI origin, no grant: {}", describe_run(engine.run(run_request(GraphSource::Doc { doc: doc.clone() }, Origin::Cli)).await)));
+    let mut mcp = run_request(GraphSource::Doc { doc }, Origin::Mcp { client: "drive-agent".into() });
+    mcp.approvals = cli_grants();
+    say(format!("MCP origin with a sync_environment grant: {}", describe_run(engine.run(mcp).await)));
+    say("(a CLI grant here would build the environment; the run scenario shows a worker run in a ready one)");
+    engine.shutdown().await;
+    let _ = std::fs::remove_file(cfg.data_dir.join("approvals.json"));
 }
 
 fn describe_run(r: Result<Vec<leaxer_engine::JobId>>) -> String {
@@ -322,4 +347,30 @@ pub async fn keychain() {
     say(format!("delete again: {:?}", store.delete_async(account).await));
     say(format!("an invalid name is refused: {}", store.set("", "x").unwrap_err()));
     say(format!("debug output of the store holds no secret: {store:?}"));
+}
+
+/// An out-of-memory failure carries a one-click fix; applying it to the open document makes the next run fit.
+pub async fn oom() {
+    let engine = start(worker_config(), true);
+    let printer = print_events(&engine);
+    let graph = graph(4, "K7 out of memory", json!({
+        "n_load": {"type": format!("{DIAG}/FakeMemoryModelLoad"), "inputs": {"name": {"value": "fake-big-model"}, "size_mb": {"value": 1536}, "memory_mode": {"value": "gpu"}}},
+        "n_use": {"type": format!("{DIAG}/FakeMemoryModelUse"), "inputs": {"model": {"from": "n_load:model"}, "card_mb": {"value": 1024}}},
+    }));
+    let doc = engine.open_document(DocSource::Json { graph }).await.unwrap();
+    let mut req = run_request(GraphSource::Doc { doc: doc.clone() }, Origin::Ui);
+    req.targets = RunTargets::Nodes(vec!["n_use".into()]);
+    req.approvals = cli_grants();
+    let job = engine.run(req.clone()).await.unwrap().remove(0);
+    let snap = engine.wait_job(&job).await.unwrap();
+    summary(&snap);
+    let fix = snap.error.as_ref().and_then(|e| e.fix.clone());
+    say(format!("the failure offers: {:?} ({} op(s))", fix.as_ref().and_then(|t| t.label.clone()), fix.as_ref().map(|t| t.ops.len()).unwrap_or(0)));
+    let applied = engine.apply_failure_fix(&job, doc.clone(), Origin::Ui).await.unwrap();
+    say(format!("applied to the open document: revision {:?}", applied.map(|a| a.revision)));
+    let job = engine.run(req).await.unwrap().remove(0);
+    summary(&engine.wait_job(&job).await.unwrap());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    printer.abort();
+    engine.shutdown().await;
 }

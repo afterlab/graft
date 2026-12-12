@@ -21,13 +21,26 @@ pub fn config(models: bool) -> Config {
     let cwd = std::env::current_dir().expect("cwd");
     let (mut config, _) = Config::load_from(&Layers::discover(&cwd)).expect("configuration");
     let root = repo_root();
-    config.plugin_dirs = vec![root.join("python/plugins/leaxer-core"), root.join("python/leaxer-worker/plugins/leaxer-diag")];
+    config.plugin_dirs = ["python/plugins/leaxer-core", "python/plugins/leaxer-detect", "python/leaxer-worker/plugins/leaxer-diag"].map(|p| root.join(p)).to_vec();
     if !models {
         config.models.roots.clear();
     }
     config.recipes_dir = Some(config.data_dir.join("drive-recipes"));
     config.recovery.interval_secs = 1;
     config
+}
+
+/// The configuration without the detect plugin: the worker scenarios build and start the same
+/// environment as the diagnostic plugin's (the core pack and the diagnostic nodes).
+pub fn worker_config() -> Config {
+    let mut cfg = config(false);
+    cfg.plugin_dirs.retain(|p| !p.ends_with("leaxer-detect"));
+    cfg
+}
+
+/// The CLI's consent for the environment build the first worker run needs.
+pub fn cli_grants() -> Vec<ApprovalGrant> {
+    vec!["sync_environment".parse().expect("grant")]
 }
 
 pub fn start(config: Config, headless: bool) -> Arc<LocalEngine> {

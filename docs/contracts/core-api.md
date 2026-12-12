@@ -371,3 +371,49 @@ starts with `Preview` get the session temp folder as their sink. A fresh PNG out
 sidecar is written when the job ends, with output hashes, timings and cache counts. A cached output keeps
 its earlier file and sidecar. `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
 them back.
+
+## 10. The in-process facade (`LocalEngine`)
+
+Code: `crates/leaxer-core/src/local/`. Transcripts: `cargo run -p leaxer-core --example drive`.
+
+- **Start.** `LocalEngine::start(config, headless)` builds the node registry (`leaxer.std`, `leaxer.flow`
+  and the plugin folders of the configuration, plus `<data>/plugins`), the model registry (index in
+  `<data>/model-index.json`, scanned and watched in the background; `scan_models()` awaits a scan), the worker
+  pool (idle timeout, memory mode, device index and the RAM / VRAM budgets from `[workers]`) and the runtime,
+  and loads the JSON seed store `<data>/seed-state.json`. It owns a multi-thread tokio runtime, so it can be
+  started inside or outside another runtime; `shutdown()` writes a last recovery pass and stops the workers.
+- **Configuration.** Layers merge key by key (tables recursively, other values replaced): built-in
+  defaults → user `config.toml` → development file (`LEAXER_DEV_CONFIG`, else `.leaxer-dev/config.toml`) →
+  `LEAXER_DATA_DIR`, `LEAXER_OUTPUT_DIR`, `LEAXER_UV`, `LEAXER_PLUGIN_DIRS`, `LEAXER_MODEL_DIRS` (the list
+  replaces the roots; a root the files already name keeps its layout). A file that does not parse is an
+  error. Extra keys: `[workers] ram_budget_mb / vram_budget_mb`, `[cache] disk_gb / memory_entries`,
+  `[recovery] interval_secs`.
+- **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
+  `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
+  no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open
+  returns the open document; a PNG's graph opens as a copy under a new id. `with_session` gives the UI
+  synchronous access.
+- **Runs.** `run` resolves the source (open document, inline graph or recipe), compiles once to refuse a bad
+  graph before queueing (`CoreError::Invalid` with the compile diagnostics), asks for the approvals the plan
+  needs, then queues `count` jobs; each job compiles again at the head of the queue (every run uses
+  `run_index` 0: the engine commits a job's increment seeds when it has compiled it, so the next job already
+  starts one past them). Approvals asked before queueing: `side_effect` per effect node that requires approval
+  (only when `approve_effects`), `load_unsafe_model` per pickle file the plan loads, `sync_environment` per
+  environment that is not ready (an approval lets environment builds download while the job is unfinished;
+  a disabled environment is refused with the way out). A denial is `CoreError::Denied` with the explanation.
+- **Approvals.** Order: remembered (`<data>/approvals.json`, read on every check, written only by
+  `resolve_approval` with "remember") → headless: the grants of the requesting run, valid only when run and
+  request have origin `cli` → denied with an explanation naming the way to approve; the app engine queues the
+  request (`pending_approvals`, `resolve_approval`) and sends `approval_requested` / `approval_resolved`
+  (the headless engine sends them too, for the MCP approval list). `request_approval_with` takes the run's
+  consent explicitly; the trait method finds it through `details.job`.
+- **Recovery.** Documents with unsaved changes are written to `<data>/recovery/<doc>.recovery.json` every
+  `interval_secs` and at shutdown, and removed on save or close; `list_recovery`, `restore_recovery`,
+  `discard_recovery` offer them after a crash.
+- **Recipes.** `<recipes_dir>` (default `<data>/recipes`) is watched; `list_recipes` returns the graphs with
+  `meta.recipe.publish`; a change sends `recipes_changed`.
+- **Failures.** `ErrorSummary.fix` carries the one-click transaction; `apply_failure_fix(job, doc, origin)`
+  applies it to an open document as an edit.
+- **Credentials.** `CredentialStore` (`LocalEngine::credentials()`) stores, reads and deletes secrets in the OS
+  keychain (Secret Service on Linux); a missing service is `CredentialError::Unavailable` naming what to start.
+  Documents, config, logs and events never hold a secret.

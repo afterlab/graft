@@ -103,9 +103,9 @@ impl LocalEngine {
     }
 
     /// Checks a graph the way a run would (compile with the current seed state) without queueing it.
-    pub async fn dry_compile(&self, src: &GraphSource) -> Result<Plan> {
-        let (graph, dir) = self.source_graph(src)?;
-        let input = Arc::new(self.compile_input(graph, dir, &RunRequestParts::default())?);
+    pub async fn dry_compile(&self, req: &RunRequest) -> Result<Plan> {
+        let (graph, dir) = self.source_graph(&req.source)?;
+        let input = Arc::new(self.compile_input(graph, dir, &RunRequestParts::of(req))?);
         self.compile_blocking(input, 0).await
     }
 
@@ -144,12 +144,15 @@ impl LocalEngine {
 
         let me = self.me.clone();
         let mut ids = Vec::new();
-        for run_index in 0..req.count.max(1) {
+        // Every run compiles with `run_index` 0: the engine commits a job's increment seeds the moment it
+        // has compiled it, so the next job of the batch already starts one past them. (A batch compiled
+        // all at once would pass the index instead.)
+        for _ in 0..req.count.max(1) {
             let job = JobId::fresh();
             crate::util::lock(&self.consents).insert(job.clone(), consent.clone());
             let (weak, job_input) = (me.clone(), input.clone());
             let compile_for_job = Box::new(move || match weak.upgrade() {
-                Some(engine) => engine.compile_plan(&job_input, run_index),
+                Some(engine) => engine.compile_plan(&job_input, 0),
                 None => Err(Diagnostics(vec![Diagnostic {
                     severity: Severity::Error,
                     code: "engine.stopped".into(),
@@ -256,7 +259,6 @@ impl LocalEngine {
 }
 
 /// The parts of a `RunRequest` that shape the compile.
-#[derive(Default)]
 struct RunRequestParts {
     inputs: BTreeMap<PortName, serde_json::Value>,
     set: Vec<(String, serde_json::Value)>,
