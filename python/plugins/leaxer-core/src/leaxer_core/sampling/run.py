@@ -24,7 +24,7 @@ import torch.nn.functional as F
 from leaxer_core.sampling.guidance import Guided
 from leaxer_core.sampling.model_sampling import ModelSampling, SamplingSpec
 from leaxer_core.sampling.models import adapter_for
-from leaxer_core.sampling.samplers import SAMPLERS, NoiseSource
+from leaxer_core.sampling.samplers import DISCARD_PENULTIMATE, SAMPLERS, NoiseSource
 from leaxer_core.sampling.schedulers import SCHEDULERS, make_sigmas
 
 LATENT_CHANNELS = {"discrete": 4, "flow": 16}
@@ -56,7 +56,7 @@ def initial_noise(ctx: lx.Context, seed: int, shape: tuple[int, ...], batch_inde
 
 
 def sliced_sigmas(ms: ModelSampling, req: Request) -> torch.Tensor:
-    sigmas = make_sigmas(ms, req.scheduler, req.steps, req.denoise)
+    sigmas = make_sigmas(ms, req.scheduler, req.steps, req.denoise, discard_penultimate=req.sampler in DISCARD_PENULTIMATE)
     last = len(sigmas) - 1
     end = last if req.end_step is None else max(0, min(int(req.end_step), last))
     sigmas = sigmas[max(0, int(req.start_step)) : end + 1].clone()

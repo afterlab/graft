@@ -233,19 +233,30 @@ def _solve(rows: list[list[float]], rhs: list[float]) -> list[float]:
     return torch.linalg.solve(torch.tensor(rows, dtype=torch.float64), torch.tensor(rhs, dtype=torch.float64)).tolist()
 
 
+UNI_PC_FINAL_SIGMA = 1e-3
+
+
 @torch.no_grad()
-def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback = None, space: Space = VE, order: int = 3):
-    """UniPC with B(h) = expm1(-h) ("bh2"), data prediction: multistep predictor plus corrector of order up
-    to `order`, lower orders for the first and last steps. The corrector uses the model output at the
-    predicted point, which is also the next step's history, so it costs no extra model call."""
+def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback = None, space: Space = VE, order: int = 3,
+                  variant: str = "bh1"):
+    """UniPC, data prediction: multistep predictor plus corrector of order up to `order`, lower orders for
+    the first and last steps. The corrector uses the model output at the predicted point, which is also
+    the next step's history, so it costs no extra model call. `variant` picks B(h): "bh1" (B(h) = -h, the
+    default, as in the established tools' `uni_pc`) or "bh2" (B(h) = expm1(-h)). A final sigma of 0 is
+    solved as UNI_PC_FINAL_SIGMA: the last step is a predictor step to that sigma (no model call there)
+    and the result is divided by its alpha. Callers drop the second-to-last scheduler sigma first
+    (`DISCARD_PENULTIMATE`)."""
+    if variant not in ("bh1", "bh2"):
+        raise ValueError(f"variant must be bh1 or bh2, got {variant!r}")
+    sigmas = sigmas.clone()
+    if sigmas[-1] == 0:
+        sigmas[-1] = UNI_PC_FINAL_SIGMA
     n = len(sigmas) - 1
     den = denoise(x, sigmas[0])
     if callback:
         callback(0, x, den)
     models, lams, prev_sigma = [den], [float(space.lam(sigmas[0]))], float(sigmas[0])
     for i in range(1, n + 1):
-        if sigmas[i] == 0:
-            return models[-1]
         k = min(order, i, n + 1 - i)
         s_t, lam_t, a_t = float(sigmas[i]), float(space.lam(sigmas[i])), float(space.alpha(sigmas[i]))
         h = lam_t - lams[-1]
@@ -253,7 +264,8 @@ def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback
         d1s = [(models[-(j + 1)] - models[-1]) / rk for j, rk in enumerate(rks, start=1)]
         rks.append(1.0)
         hh = -h
-        b_h = h_phi_1 = math.expm1(hh)
+        h_phi_1 = math.expm1(hh)
+        b_h = hh if variant == "bh1" else h_phi_1
         h_phi_k, fact, rows, b = h_phi_1 / hh - 1.0, 1, [], []
         for j in range(1, k + 1):
             rows.append([rk ** (j - 1) for rk in rks])
@@ -266,7 +278,7 @@ def sample_uni_pc(denoise: Denoise, x, sigmas, *, noise=None, callback: Callback
             rhos_p = [0.5] if k == 2 else _solve([r[:-1] for r in rows[:-1]], b[:-1])
             x_pred = base - a_t * b_h * sum(rho * d for rho, d in zip(rhos_p, d1s))
         if i == n:
-            return x_pred
+            return x_pred / a_t
         den = denoise(x_pred, sigmas[i])
         if callback:
             callback(i, x_pred, den)
@@ -288,6 +300,8 @@ SAMPLERS = {
     "uni_pc": sample_uni_pc,
 }
 DETERMINISTIC = frozenset({"euler", "dpmpp_2m", "ddim", "uni_pc"})
+# Samplers whose schedule is built one step longer with the second-to-last sigma dropped.
+DISCARD_PENULTIMATE = frozenset({"uni_pc"})
 CALLS_PER_STEP = {"dpmpp_sde": 2}
 
 

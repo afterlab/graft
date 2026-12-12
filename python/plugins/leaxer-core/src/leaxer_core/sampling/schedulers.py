@@ -3,7 +3,8 @@
 normal (uniform in table index), sgm_uniform (uniform over steps + 1 points, last dropped), simple
 (strided picks from the table), karras (Karras et al. 2022, rho = 7), exponential (log-uniform), beta
 (table indices at the quantiles of Beta(0.6, 0.6), Lee et al. 2024, repeated indices dropped).
-`denoise < 1` builds round(steps / denoise) steps and keeps the last `steps`.
+`denoise < 1` builds round(steps / denoise) steps and keeps the last `steps`. `discard_penultimate` (UniPC)
+builds one step more and drops the second-to-last sigma before slicing.
 """
 
 from __future__ import annotations
@@ -71,7 +72,8 @@ _BY_NAME = {"normal": normal, "karras": karras, "exponential": exponential, "sgm
             "simple": simple, "beta": beta}
 
 
-def make_sigmas(ms: ModelSampling, scheduler: str, steps: int, denoise: float = 1.0) -> torch.Tensor:
+def make_sigmas(ms: ModelSampling, scheduler: str, steps: int, denoise: float = 1.0, *,
+                discard_penultimate: bool = False) -> torch.Tensor:
     """Sigma sequence of `steps` steps ending in 0; `denoise < 1` keeps the last `steps` of a longer run."""
     if scheduler not in _BY_NAME:
         raise ValueError(f"scheduler must be one of {SCHEDULERS}, got {scheduler!r}")
@@ -80,4 +82,7 @@ def make_sigmas(ms: ModelSampling, scheduler: str, steps: int, denoise: float = 
     if not 0.0 < denoise <= 1.0:
         raise ValueError("denoise must be in (0, 1]")
     total = steps if denoise >= 1.0 else int(round(steps / denoise))
-    return _BY_NAME[scheduler](ms, total)[-(steps + 1) :]
+    sigmas = _BY_NAME[scheduler](ms, total + int(discard_penultimate))
+    if discard_penultimate and len(sigmas) > 2:
+        sigmas = torch.cat([sigmas[:-2], sigmas[-1:]])
+    return sigmas[-(steps + 1) :]
