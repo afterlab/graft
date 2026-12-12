@@ -366,7 +366,7 @@ impl CanvasView {
 
     pub fn save_workflow_as(&mut self, cx: &mut Context<Self>) {
         let dir = self.editor.path().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
-        let name = format!("{}.graft.json", title_of(&self.editor));
+        let name = format!("{}{}", title_of(&self.editor), graft_types::docfile::SUFFIX);
         let chosen = cx.prompt_for_new_path(&dir, Some(&name));
         cx.spawn(async move |this, cx| {
             if let Ok(Ok(Some(path))) = chosen.await {
@@ -377,8 +377,10 @@ impl CanvasView {
     }
 
     fn write_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        // A file named `.graft.json` (or `.leaxer.json`) is saved as `.graft`; the old file stays.
+        let path = graft_types::docfile::save_path(&path);
         let text = self.editor.doc().to_json_pretty();
-        let tmp = path.with_extension("json.tmp");
+        let tmp = path.with_extension("graft.tmp");
         match std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path)) {
             Ok(()) => {
                 self.log(format_args!("saved {}", path.display()));

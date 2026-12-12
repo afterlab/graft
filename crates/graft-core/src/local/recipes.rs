@@ -41,7 +41,8 @@ impl RecipeBook {
 }
 
 fn is_graph_file(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == "json") && !path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
+    let visible = !path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+    visible && (graft_types::docfile::is_workflow_file(path) || path.extension().is_some_and(|e| e == "json"))
 }
 
 fn scan(dir: &Path) -> Vec<(RecipeInfo, bool)> {

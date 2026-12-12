@@ -234,7 +234,7 @@ impl EngineApi for StubEngine {
     }
     async fn save_document(&self, doc: DocId, path: Option<PathBuf>) -> Result<PathBuf> {
         self.doc_or(&doc, |d| {
-            let target = path.or_else(|| d.path.clone()).unwrap_or_else(|| PathBuf::from("untitled.graft.json"));
+            let target = path.or_else(|| d.path.clone()).unwrap_or_else(|| PathBuf::from("untitled.graft"));
             d.path = Some(target.clone());
             d.dirty = false;
             target
@@ -382,7 +382,7 @@ fn stub_models() -> Vec<ModelEntry> {
 fn stub_recipe() -> RecipeInfo {
     from_json(serde_json::json!({
         "slug": "stub_portrait", "title": "Stub portrait", "description": "A stub recipe with typed inputs.",
-        "path": "recipes/stub_portrait.graft.json",
+        "path": "recipes/stub_portrait.graft",
         "interface": {
             "inputs": [
                 {"name": "prompt", "type": "String", "label": "Prompt", "default": "a portrait", "bind": []},

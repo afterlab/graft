@@ -2,7 +2,7 @@
 
 use super::{portable::{file_name, store_path}, LocalEngine};
 use crate::{
-    bundle::{self, BundleFile, BundleReport, BUNDLE_DOC},
+    bundle::{self, BundleFile, BundleReport},
     util::{io_err, other},
     CoreError, DocId, DocSource, Result,
 };
@@ -39,14 +39,13 @@ impl LocalEngine {
         Ok(BundleReport { path: target, files: report, bytes })
     }
 
-    /// Opens a bundle: a folder opens its `workflow.graft.json` in place; a zip is unpacked first
+    /// Opens a bundle: a folder opens its `workflow.graft` in place; a zip is unpacked first
     /// (into `dest`, or a new folder named after it next to it). Inputs whose content no longer
     /// matches their hash are logged and reported by `validate` (`file.hash_changed`).
     pub fn import_bundle(&self, path: &Path, dest: Option<PathBuf>) -> Result<DocId> {
         let doc_path = if path.is_dir() {
-            // A folder made before the rename holds the old document name.
-            let old = path.join(graft_types::legacy::OLD_BUNDLE_DOC);
-            if !path.join(BUNDLE_DOC).exists() && old.exists() { old } else { path.join(BUNDLE_DOC) }
+            // A folder of the first releases or of before the rename holds an older document name.
+            graft_types::docfile::bundle_doc_in(path)
         } else if bundle::is_zip(path) {
             let dest = dest.unwrap_or_else(|| bundle::default_dest(path));
             bundle::unpack(path, &dest).map_err(|e| io_err(path.display(), e))?

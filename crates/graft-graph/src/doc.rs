@@ -1,4 +1,4 @@
-//! Graph document (`.graft.json`). Unknown fields are preserved through `extra`.
+//! Graph document (`.graft`). Unknown fields are preserved through `extra`.
 
 use graft_types::*;
 use serde::{Deserialize, Serialize};

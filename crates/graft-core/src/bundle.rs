@@ -1,5 +1,5 @@
 //! Portable workflow bundles: one document plus every input file it names, as a `.zip` (any name
-//! ending in `.zip`, conventionally `<name>.graft.zip`) or as a folder. Inside: `workflow.graft.json`
+//! ending in `.zip`, conventionally `<name>.graft.zip`) or as a folder. Inside: `workflow.graft`
 //! and `inputs/<hash prefix>/<name>`, the same layout a saved document keeps next to itself, so an
 //! unpacked bundle is an ordinary document folder. Models are never bundled (hash references).
 
@@ -12,7 +12,7 @@ use std::{
 };
 
 /// The document inside a bundle.
-pub const BUNDLE_DOC: &str = "workflow.graft.json";
+pub const BUNDLE_DOC: &str = graft_types::docfile::BUNDLE_DOC;
 /// Refuse archives that would unpack to more than this (a corrupt or hostile file).
 const MAX_UNPACKED: u64 = 64 << 30;
 const MAX_ENTRIES: usize = 100_000;
@@ -86,14 +86,14 @@ fn write_zip(path: &Path, doc_json: &str, files: &[(String, PathBuf)]) -> io::Re
 }
 
 /// Unpacks a zip bundle into `dest` (created; must be new or empty) and returns the document's path.
-/// Only `workflow.graft.json` and files under `inputs/` are accepted; absolute names, `..` and
+/// Only `workflow.graft` (or its older names) and files under `inputs/` are accepted; absolute names, `..` and
 /// anything else refuse the whole archive before a byte is written.
 pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
     let mut zip = zip::ZipArchive::new(fs::File::open(zip_path)?).map_err(|e| bad(format!("{}: {e}", zip_path.display())))?;
     if zip.len() > MAX_ENTRIES {
         return Err(bad("the bundle has too many entries"));
     }
-    let (mut names, mut total, mut has_doc, mut old_doc) = (Vec::new(), 0u64, false, false);
+    let (mut names, mut total, mut doc_file) = (Vec::new(), 0u64, None::<String>);
     for i in 0..zip.len() {
         let entry = zip.by_index(i).map_err(io::Error::other)?;
         if entry.is_dir() {
@@ -101,20 +101,19 @@ pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
         }
         let name = entry.name().map_err(io::Error::other)?.into_owned();
         let safe = entry.enclosed_name().is_some() && graft_types::FileRef::is_portable(&name);
-        let doc_name = name == BUNDLE_DOC || name == graft_types::legacy::OLD_BUNDLE_DOC;
+        let doc_name = graft_types::docfile::is_bundle_doc(&name);
         if !safe || !(doc_name || name.starts_with("inputs/")) {
             return Err(bad(format!("the bundle holds an unexpected entry {name:?}")));
         }
-        has_doc |= doc_name;
-        if name == graft_types::legacy::OLD_BUNDLE_DOC {
-            old_doc = true;
+        if doc_name {
+            doc_file = Some(name.clone());
         }
         total = total.saturating_add(entry.size());
         names.push((i, name));
     }
-    if !has_doc {
+    let Some(doc_file) = doc_file else {
         return Err(bad(format!("not a workflow bundle (no {BUNDLE_DOC})")));
-    }
+    };
     if total > MAX_UNPACKED {
         return Err(bad("the bundle would unpack to more than 64 GiB"));
     }
@@ -127,7 +126,7 @@ pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
         fs::create_dir_all(out.parent().unwrap_or(dest))?;
         io::copy(&mut entry, &mut fs::File::create(&out)?)?;
     }
-    Ok(dest.join(if old_doc { graft_types::legacy::OLD_BUNDLE_DOC } else { BUNDLE_DOC }))
+    Ok(dest.join(doc_file))
 }
 
 /// The default folder a zip bundle unpacks into: next to it, named after it, made unique.
