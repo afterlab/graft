@@ -149,13 +149,8 @@ pub fn colors() -> ThemeColor {
     t.description_list_label_foreground = c(R::Muted);
     t.accordion = c(R::Surface);
 
-    // Tabs, bars, sidebar.
-    t.tab_bar = c(R::Surface);
+    // Bars, sidebar (the tab colours are set once, with the workflow tabs above).
     t.tab_bar_segmented = c(R::SurfaceSunken);
-    t.tab = clear;
-    t.tab_foreground = c(R::Muted);
-    t.tab_active = c(R::Background);
-    t.tab_active_foreground = c(R::Foreground);
     t.title_bar = c(R::Surface);
     t.title_bar_border = c(R::Border);
     t.status_bar = c(R::Surface);
