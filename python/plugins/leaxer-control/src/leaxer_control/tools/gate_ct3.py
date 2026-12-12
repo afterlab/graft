@@ -3,7 +3,7 @@
     python -m leaxer_control.tools.gate_ct3 --ckpt <sdxl.safetensors> --canny-cn <controlnet-sdxl-canny.safetensors> \
         --union-cn <controlnet-sdxl-union.safetensors> --tile-cn <controlnet-sdxl-tile.safetensors> \
         --depth-model <depth-anything-v2/model.safetensors> --photo <photo.jpg> --faces <multi-face.png> \
-        --detector <face-detector.pt> --sam <sam.pth> --out <dir> [--only base,one,stack,union,hires,fp8,tiled,face,modes,mask,resize,advanced,oom,leak]
+        --detector <face-detector.pt> --sam <sam.pth> --out <dir> [--only base,one,...,leak] [--vram-cap-gib 12]
 
 Every step is a real node on the in-process worker host: LoadCheckpoint, TextEncodeSDXL, LoadImage, Canny, DepthMap,
 ApplyControlNet, EmptyLatent, Sampler, LatentUpscale, VAEDecode, TiledUpscale and the FaceDetailer file node by node.
@@ -19,6 +19,7 @@ from pathlib import Path
 import leaxer as lx
 import torch
 
+from leaxer_control.tools.gate_ct3_more import MaskAndMemory
 from leaxer_control.tools.gate_ct3_support import DETECT_ROOT, GIB, HintTap, Hosts, detailer_run, img, labelled_sheet, short
 from leaxer_core.image.gate_host import SinkHost
 from leaxer_core.image.tensors import to_pil
@@ -28,21 +29,25 @@ W, H = 896, 1152
 PROMPT = "outdoors, city, street, bus, 2boys, walking, coat, sunglasses, building, balcony, tree, day, sunlight, scenery, masterpiece, best quality"
 NEGATIVE = "lowres, worst quality, low quality, blurry, text, watermark, signature, bad anatomy"
 FACE_PROMPT = "3girls, multiple girls, school uniform, serafuku, smile, looking at viewer, classroom, detailed face, masterpiece, best quality"
-SECTIONS = ["base", "one", "stack", "union", "hires", "fp8", "tiled", "face", "modes", "mask", "resize", "advanced", "oom", "leak"]
+SECTIONS = ["base", "one", "stack", "union", "hires", "fp8", "tiled", "face", "modes", "mask", "feather", "maskbatch", "resize", "advanced",
+            "oom", "leak"]
 
 
-class Gate:
+class Gate(MaskAndMemory):
     def __init__(self, a: argparse.Namespace):
         self.a, self.out = a, Path(a.out)
         self.out.mkdir(parents=True, exist_ok=True)
         torch.cuda.init()
         self.h = Hosts(self.out)
+        if a.vram_cap_gib:  # emulate a smaller card: the manager plans for it and torch refuses to allocate past it
+            self.h.core.set_vram_budget(int(float(a.vram_cap_gib) * GIB))
         self.c, self.p = self.h.core, self.h.control
         self.say = self.h.say
         self.say(f"sampler hook: {'gate stand-in (seam_shim; lane nodes has not landed the hook)' if self.h.shim else 'leaxer_core.sampling.extensions'}")
         self.tap = HintTap()
         self.results: dict[str, torch.Tensor] = {}
         self.sheet: list = []
+        self._peaks: list[float] = []
 
     # -- building blocks --
 
@@ -62,15 +67,17 @@ class Gate:
         return out["positive"], out["negative"]
 
     def sample(self, pos, neg, latent, label: str, *, denoise: float = 1.0, steps: int | None = None, node: str = "Sampler", **extra):
-        r = self.node(self.c, node, model=(self.ck["model"], "Model<sdxl>"), positive=(pos, "Conditioning<sdxl>"),
-                      negative=(neg, "Conditioning<sdxl>"), latent=(latent, "Latent<sdxl>"), seed=SEED, steps=steps or self.a.steps,
-                      cfg=5.0, sampler="dpmpp_2m", scheduler="karras", denoise=denoise, **extra)
+        r = self.host_step(label, lambda: self.node(
+            self.c, node, model=(self.ck["model"], "Model<sdxl>"), positive=(pos, "Conditioning<sdxl>"), negative=(neg, "Conditioning<sdxl>"),
+            latent=(latent, "Latent<sdxl>"), seed=SEED, steps=steps or self.a.steps, cfg=5.0, sampler="dpmpp_2m", scheduler="karras",
+            denoise=denoise, **extra))
         lat = r.outputs["latent"]
         self.say(f"  -> {label}: latent {short(lat.samples)}, {r.ms} ms, peak VRAM {r.peak:.2f} GiB")
         return lat, r
 
     def decode(self, latent, name: str, label: str):
-        image = self.node(self.c, "VAEDecode", quiet=True, vae=(self.ck["vae"], "Vae<sdxl>"), latent=(latent, "Latent<sdxl>")).outputs["image"].tensor
+        image = self.host_step("VAEDecode", lambda: self.node(self.c, "VAEDecode", quiet=True, vae=(self.ck["vae"], "Vae<sdxl>"),
+                                                            latent=(latent, "Latent<sdxl>"))).outputs["image"].tensor
         self.results[name] = image
         self.sheet.append((self.h.save(image, f"{name}.png"), label))
         return image
@@ -290,28 +297,6 @@ class Gate:
                                end_step=10000, return_leftover_noise=False)
             self.decode(b, "render-advanced-" + label.replace(" ", "-"), f"SamplerAdvanced, {label}")
 
-    def oom(self) -> None:
-        self.say("== hires VAE decode (1344x1728) after a stacked-control hires pass, per memory mode: allocator retries")
-        self.need_stack()
-        p, n = self.stack_cond
-        for mode in ("gpu", "auto", "model_offload", "sequential_offload"):
-            self.h.set_mode(mode)
-            first, _ = self.sample(p, n, self.latent, f"{mode}: stacked first pass")
-            up = self.node(self.c, "LatentUpscale", quiet=True, latent=(first, "Latent<sdxl>"), method="bicubic", mode="by_factor", factor=1.5).outputs["latent"]
-            lat, r = self.sample(p, n, up, f"{mode}: stacked hires pass", denoise=0.5)
-            self.say(f"  {mode}: manager after the hires pass: " + " | ".join(x for x in r.logs if "leaxer.models" in x)[-600:])
-            free, total = torch.cuda.mem_get_info()
-            s0 = torch.cuda.memory_stats()
-            d = self.node(self.c, "VAEDecode", vae=(self.ck["vae"], "Vae<sdxl>"), latent=(lat, "Latent<sdxl>"))
-            s1 = torch.cuda.memory_stats()
-            image = d.outputs["image"].tensor
-            self.sheet.append((self.h.save(image, f"oom-hires-{mode}.png"), f"hires decode, {mode}"))
-            self.say(f"  {mode}: before the decode {free / GIB:.2f} GiB free of {total / GIB:.2f} (device), {torch.cuda.memory_allocated() / GIB:.2f} GiB "
-                     f"allocated, {torch.cuda.memory_reserved() / GIB:.2f} GiB reserved by this process; decode {d.ms} ms, peak {d.peak:.2f} GiB, "
-                     f"image {tuple(image.shape)}; allocator retries during the decode {s1.get('num_alloc_retries', 0) - s0.get('num_alloc_retries', 0)}, "
-                     f"OOM errors {s1.get('num_ooms', 0) - s0.get('num_ooms', 0)}")
-        self.h.set_mode("gpu")
-
     def leak(self) -> None:
         self.say("== leak check: a plain render after the controlled ones")
         lat, _ = self.sample(self.pos, self.neg, self.latent, "plain again")
@@ -330,6 +315,7 @@ def main() -> None:
         ap.add_argument("--" + name.replace("_", "-"), dest=name, required=name in ("ckpt", "canny_cn", "photo", "depth_model", "out"))
     ap.add_argument("--steps", type=int, default=24)
     ap.add_argument("--only", default=",".join(SECTIONS))
+    ap.add_argument("--vram-cap-gib", type=float, default=None, help="emulate a card of this size (default: the real card)")
     a = ap.parse_args()
     g = Gate(a)
     picked = [s for s in a.only.split(",") if s]
