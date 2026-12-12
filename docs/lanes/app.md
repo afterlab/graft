@@ -177,3 +177,60 @@ Still open (cannot be closed inside A2):
 - Full-LOD rows default to Leaxer's rem-only controls, the plan's own fallback. The re-shot compare-kit shots still show gpui-kit's controls distorting, and A2 cannot change gpui-kit. `--widgets kit` selects gpui-kit's set. The plan's text Input is gpui-kit's in both sets.
 - Card edits live only in the canvas view-model. Sending them as `SetInput` edits needs K2 and the core session, which A3 and A4 wire up (A2's row needs only A1).
 - Frame pacing on a real output was not measured. Visible monitors are off-limits, the host compositor's headless-output commands did not work for A1, and the nested headless compositor caps the automatic-pan interval at about 35 ms. Only the canvas's own CPU time is a meaningful reading. This pass made no new attempt.
+
+## A3 — gestures and editing
+
+Built (commits bcc0fac..HEAD on lane/app; the stopped agent's work in progress was reviewed, kept and finished):
+
+- `leaxer-ui::editor`: the core session (`leaxer_graph::Session`) of the open document, the node catalog it types against (built-in `leaxer.std`/`leaxer.flow`, plugin folders, extra manifests for types no folder declares) and the scopes open as tabs. The canvas changes the document only through transactions on it; selection, undo and redo are session state. Manifests (16 MiB) and graph files (64 MiB) are read with a size limit.
+- Canvas: the current scope is projected into the view-model after every edit (`project`, `values`); `hit` decides a press in one priority order (widget > socket > reroute > node > frame corner/title > wire > canvas, token geometry only); `gesture` is the one state machine (pending click, move, resize, wire, marquee, pan, slider; window-level move/up; Escape drops the gesture and re-projects the untouched document); `finish` commits one transaction per gesture; `commit`/`commands` hold the write path and the editing commands; `palette` (fuzzy, filtered by a pending link), `context` (node, link and canvas menus), `panes`/`decor` (tabs, history list, notices, editing paint).
+- Gestures and commands: click / Shift or Ctrl toggle, marquee (additive with a modifier), multi-select drag (frames carry what lies inside them), wire drag snapping by `can_connect` rank with incompatible sockets dimmed and a notice saying why a drop was refused, drag a connected input to pick its wire up (move or disconnect), drop on empty canvas → palette filtered to nodes that take/make the type, auto-connected, insert on link (drop a lone unconnected node on a wire, or "Insert node…" on a link), reroutes (double-click a wire; move, delete), frames (Ctrl+Shift+F, move with contents, resize corner), copy/cut/paste/duplicate/delete, delete and reconnect, bypass (Ctrl+Shift+B), mute (Ctrl+M), select all, undo/redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y) with selection restored, group/ungroup (Ctrl+G / Ctrl+Shift+G) and subgraph tabs (double-click a group node; tabs close, undo prunes dead tabs). Card edits are coalesced `SetInput` transactions: typing 25 characters into a prompt is one history entry.
+- The history list (newest `HISTORY_ROWS` transactions, undone ones greyed with a redo mark) is off by default: Ctrl+H or `--history`.
+- The 1,200-node fixture is now a document with its own node manifest (`fixture_doc`), edited through the session like any graph.
+- dev_app: `--graph FILE`, repeatable `--manifest FILE` and `--plugins DIR`, `--history`; `--probe` prints node, socket, link, reroute and frame positions and every gesture, selection, edit (with history size), notice and palette query.
+- Tokens: `canvas::PALETTE_ROWS` 10, `canvas::HISTORY_ROWS` 24 (design-tokens.md updated).
+
+Evidence ($LEAXER_EVIDENCE_DIR/A3/, all from HEAD, all looked at; nested headless sway harness as in A2, window 2000×1200 logical, scale 1.0, demo graph at zoom 0.72; every shot shows the history list):
+
+- `g1.txt`: transcript of the whole g1 run: 20 steps, 51 revisions, every gesture's `edit "…" history=N` line; no panic.
+- `g1-00-start.png`: the demo graph opened from a file, history empty.
+- `g1-01-select-click.png`, `g1-02-shift-click.png`: click selects the sampler, Shift+click adds the decoder (no history entry).
+- `g1-03-multi-drag.png`: both selected nodes moved; history 1 "Move 2 nodes".
+- `g1-04-marquee.png`: marquee selected the two nodes it enclosed.
+- `g1-05a-esc-mid.png`, `g1-05b-esc-restored.png`: nodes mid-drag, then Escape: back in place, history unchanged.
+- `g1-06-widget-priority.png`: a drag that starts on the negative prompt field moved nothing; typing "lowres, blurry, watermark" is one entry "Edit n_neg.text" (the transcript shows history staying at 2 for all 25 keystrokes).
+- `g1-07a-insert-mid.png`, `g1-07b-insert-done.png`: a lone node held over the decoder's latent wire highlights it; release inserts it ("Insert Latent upscale on link to n_decode:latent").
+- `g1-08a-wire-snap-mid.png`, `g1-08b-wire-snapped.png`: a VAE wire dropped over the decoder's body snaps to its vae input ("Connect n_vae2:vae → n_decode:vae").
+- `g1-09a-wire-dims.png`, `g1-09b-wire-refused.png`: a mask wire dims every incompatible socket; dropping it on Save image is refused with "No input or output there takes this wire", no history entry.
+- `g1-10a-pickup-mid.png`, `g1-10b-pickup-moved.png`: dragging the connected negative input picks its wire up; dropped on positive: "Move link …".
+- `g1-11a-pickup-mid.png`, `g1-11b-disconnected.png`: picked up and dropped on empty canvas: "Disconnect n_save:images".
+- `g1-12a-palette-filtered.png`, `g1-12b-palette-typed.png`, `g1-12c-added-connected.png`: a mask wire dropped on empty canvas opens "Nodes that take Mask" (3 entries); "grow" + Enter adds Mask grow already wired.
+- `g1-13a-reroute-added.png`, `g1-13b-reroute-moved.png`, `g1-13c-reroute-deleted.png`: double-click a wire adds a reroute; drag moves it; Delete removes it (three entries).
+- `g1-14a-frame-created.png`, `g1-14b-frame-moved.png`, `g1-14c-frame-resized.png`: Ctrl+Shift+F frames two nodes; dragging the title moves the frame with both nodes ("Move frame Frame and 2 nodes"); the corner resizes it.
+- `g1-15a-pasted.png`, `g1-15b-duplicated.png`, `g1-15c-deleted.png`, `g1-15d-cut.png`: copy + paste at the pointer, Ctrl+D, Delete, Ctrl+X: one entry each.
+- `g1-16a-undo3.png`, `g1-16b-redo1.png`: three undos (entries greyed, selection restored), one redo.
+- `g1-17a-palette-fuzzy.png`, `g1-17b-palette-added.png`: Space opens the palette at the pointer; "smplr" fuzzy-matches Sampler only; Enter adds it.
+- `g1-18a-context-node.png`, `g1-18b-bypassed.png`: node context menu with shortcuts; Bypass greys the node.
+- `g1-18c-context-link.png`, `g1-18d-insert-palette.png`, `g1-18e-inserted.png`: link menu → "Insert node…" opens "Insert on link" filtered to Latent; Latent upscale is inserted on the link.
+- `g1-18f-context-canvas.png`: canvas menu (Add node…, Paste, Select all).
+- `g1-19a-grouped.png`, `g1-19b-group-tab.png`: Ctrl+G groups the two prompts into a group node with its outside links kept; double-click opens a Group tab showing the inputs/outputs nodes.
+- `g1-20a-root-tab.png`, `g1-20b-ungrouped.png`, `g1-20c-undo-ungroup.png`: back to the root tab, Ctrl+Shift+G ungroups (nodes back in place), Ctrl+Z regroups.
+- `g2.txt` + `g2-*.png` (demo graph with a FLUX prompt node): `01a/01b` dragging SDXL clip onto the FLUX prompt's clip input is refused with "architecture mismatch: expected Clip<flux1>, found Clip<sdxl>"; `02a–02c` dragging out of the empty FLUX clip input opens "Nodes that make Clip<flux1>", "flux" + Enter adds Load FLUX text encoders connected; `03a/03b` Ctrl+A then Escape; `04` Ctrl+M mutes; `05a–05d` insert on link then "Delete and reconnect" keeps the chain wired; `06a/06b` Ctrl+Z / Ctrl+Y; `07a/07b` group tab with both outputs routed to the group outputs.
+- `fixture-z0.6-s1.0-{0-start,1-marquee,2-move-mid,3-moved,4-wire-dims,5-undo}.png` + `.txt`: on the 1,200-node fixture document: marquee of 6 nodes, one "Move 6 nodes" entry, a wire drag cancelled by Escape (no entry), Ctrl+Z restores.
+
+Deviations and notes:
+
+- Insert on link by dropping a node accepts only a lone node with no links, so dragging a wired node across wires never rewires it by accident.
+- Paste and palette-added nodes go to the pointer; duplicate offsets by two grid cells. Nodes placed this way can overlap existing ones (no auto-layout).
+- Group interface ports are named by core's `group` op (`{node}_{port}`); a request for readable names is in the core inbox.
+- Core's validator panics on a spec whose maximum is below its minimum (the fixture's bounds-check node made `--fixture` abort). The app catalog now pins such bounds to the minimum for extra manifests (same result as the canvas bounds rule, re-checked in the fixture shots); the core fix for registry plugins is requested in the core inbox.
+- Coordinator rulings applied: compact-LOD live cards and rem-only controls stay as they are; frame pacing is human check H3.
+- No new third-party dependencies; `leaxer-registry` and `leaxer-std` (workspace crates) added to leaxer-ui. `cargo build --workspace` passes; `cargo xtask check-tokens` is clean.
+
+Inbox:
+
+- app.md, W3 (EnvState::Disabled): information for A7 (now lane app-panels); left open.
+- app.md, coordinator review of A3 screenshots: the history-overlay item is handled (off by default, Ctrl+H or `--history`); the prompt text area, the SDXL size rows in the advanced fold and the small row text are A4/A8 items, left open for them.
+- Sent: core.md (validator clamp panic on unordered bounds; readable group interface names).
+
+Open items (not A3's): prompt multi-line widget, advanced fold and type-ramp check (A4/A8); frame pacing on a real display (H3).
