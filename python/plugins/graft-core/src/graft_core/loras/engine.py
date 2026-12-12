@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any
 
@@ -79,13 +79,14 @@ def _patches(handle: lx.ModelHandle, clip: bool) -> list[Patch]:
 
 
 @contextmanager
-def use_model(ctx: lx.Context, handle: lx.ModelHandle, *, device: Any = None) -> Iterator[Any]:
-    """`ctx.models.use` for one handle, with its patch set applied; yields the manager entry."""
+def use_model(ctx: lx.Context, handle: lx.ModelHandle, *, device: Any = None, joined: Sequence[Any] = ()) -> Iterator[Any]:
+    """`ctx.models.use` for one handle, with its patch set applied; yields the manager entry. `joined`: more manager
+    entries (sampler extension weights) placed in the same use, so the memory mode plans them with the network."""
     entry = ctx.models.materialize(handle)
     mode = resolve_mode(ctx, handle.descriptor)
     with memory_override(ctx, mode):
-        make_room(ctx, entry, mode, device)
-        with ctx.models.use(entry, device=device):
+        make_room(ctx, entry, mode, device, joined=joined)
+        with ctx.models.use(entry, *joined, device=device):
             clip = is_clip(handle.descriptor)
             root = entry.module
             sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key))

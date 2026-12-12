@@ -86,6 +86,21 @@ class ModelSampling:
     def sigma_at(self, index: torch.Tensor) -> torch.Tensor:
         raise NotImplementedError
 
+    def percent_index(self, t: float) -> float:
+        """The continuous table index of model time `t` in (0, 1)."""
+        raise NotImplementedError
+
+    def percent_to_sigma(self, percent: float) -> float:
+        """The sigma at `percent` of the schedule in model time (start / end windows): p <= 0 is +inf (active from the
+        first step), p >= 1 is 0 (to the end); otherwise the sigma at time `t = 1 - p` (discrete: continuous table index
+        `t * (n - 1)` with log-sigma interpolation; flow: the shifted sigma at `t`, shift included)."""
+        p = float(percent)
+        if p <= 0.0:
+            return math.inf
+        if p >= 1.0:
+            return 0.0
+        return float(self.sigma_at(torch.tensor(self.percent_index(1.0 - p), dtype=torch.float64)))
+
     def c_in(self, sigma: torch.Tensor) -> torch.Tensor:
         raise NotImplementedError
 
@@ -141,6 +156,9 @@ class DiscreteSchedule(ModelSampling):
 
     index, sigma_at = t, sigma
 
+    def percent_index(self, t: float) -> float:
+        return t * (len(self.table) - 1)
+
     def c_in(self, sigma):
         return 1.0 / (sigma**2 + 1.0).sqrt()
 
@@ -189,6 +207,9 @@ class FlowSchedule(ModelSampling):
 
     def sigma_at(self, index):
         return self._shift((index.double() + 1.0) / self.n).float()
+
+    def percent_index(self, t: float) -> float:
+        return t * self.n - 1.0
 
     def c_in(self, sigma):
         return torch.ones_like(sigma)

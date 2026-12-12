@@ -5,6 +5,8 @@ from __future__ import annotations
 import graft as lx
 from graft import In, Out
 
+from graft_core.mask.crop import KIND as CROP
+from graft_core.sampling.extensions import region_of
 from graft_core.sampling.model_sampling import BASE_SHIFT, MAX_SHIFT
 from graft_core.sampling.run import Request, sample
 
@@ -26,6 +28,9 @@ def _common_inputs() -> list[In]:
         In("denoise", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
         In("cfg_rescale", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
            description="CFG rescale (phi): pull the guided prediction back to the conditional one's spread."),
+        In("region", f"Opaque<{CROP}>", optional=True, advanced=True,
+           description="Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter "
+                       "masks given for the whole picture are cut to it."),
     ]
 
 
@@ -34,7 +39,7 @@ _RESOURCES = {"type_params": {"A": lx.arch()}, "device": "gpu", "models": ["mode
 
 @lx.node(
     id="Sampler",
-    version="1.0",
+    version="1.1",
     title="Sampler",
     category=CATEGORY,
     description="Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
@@ -48,14 +53,15 @@ _RESOURCES = {"type_params": {"A": lx.arch()}, "device": "gpu", "models": ["mode
     ),
     **_RESOURCES,
 )
-def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, cfg, sampler, scheduler, denoise, cfg_rescale) -> dict:
+def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, cfg, sampler, scheduler, denoise, cfg_rescale,
+            region) -> dict:
     req = Request(seed=seed, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler, denoise=denoise, cfg_rescale=cfg_rescale)
-    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req)}
+    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region))}
 
 
 @lx.node(
     id="SamplerAdvanced",
-    version="1.0",
+    version="1.1",
     title="Sampler (advanced)",
     category=CATEGORY,
     description="Sampler over a slice of the step schedule: start and end step, optional initial noise, "
@@ -80,10 +86,10 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
     **_RESOURCES,
 )
 def sampler_advanced(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, cfg, sampler, scheduler, denoise,
-                     cfg_rescale, add_noise, start_step, end_step, return_leftover_noise) -> dict:
+                     cfg_rescale, region, add_noise, start_step, end_step, return_leftover_noise) -> dict:
     req = Request(seed=seed, steps=steps, cfg=cfg, sampler=sampler, scheduler=scheduler, denoise=denoise, cfg_rescale=cfg_rescale,
                   add_noise=add_noise, start_step=start_step, end_step=end_step, return_leftover_noise=return_leftover_noise)
-    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req)}
+    return {"latent": sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region_of(region))}
 
 
 @lx.node(

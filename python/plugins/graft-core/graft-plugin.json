@@ -2278,7 +2278,7 @@
     },
     {
       "id": "Sampler",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Sampler",
       "category": "sampling",
       "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
@@ -2400,6 +2400,14 @@
             "step": 0.01
           },
           "default": 0.0
+        },
+        {
+          "name": "region",
+          "ty": "Opaque<graft.core.crop>",
+          "description": "Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter masks given for the whole picture are cut to it.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
         }
       ],
       "outputs": [
@@ -2461,7 +2469,7 @@
     },
     {
       "id": "SamplerAdvanced",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Sampler (advanced)",
       "category": "sampling",
       "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
@@ -2583,6 +2591,14 @@
             "step": 0.01
           },
           "default": 0.0
+        },
+        {
+          "name": "region",
+          "ty": "Opaque<graft.core.crop>",
+          "description": "Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter masks given for the whole picture are cut to it.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
         },
         {
           "name": "add_noise",
@@ -3784,6 +3800,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "bfc23e4d8cf8c70855ef4870328eb87351826abcb36d67041035a3527524e554",
-  "code_hash": "88833ffea4d93d309a6f3486526d724afd6c3ff4a6dda4cee7c4ee8617366925"
+  "manifest_hash": "ce01c16baad63e478fdacb58c138da876690112ebb14b28a81b843a35bb57136",
+  "code_hash": "5ac1218a13e1cb714683fd1a06965eb651ae3b41a5a663d81582e423cee977ed"
 }

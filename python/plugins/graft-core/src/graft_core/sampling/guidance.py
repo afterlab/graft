@@ -7,6 +7,8 @@
   `max_batch` entries per call.
 - CFG mixes the x0 estimates, u + s * (c - u) (the x0 map is affine with the same coefficients for both
   sides, so this equals CFG on the raw prediction); `cfg == 1` or no negative runs one pass.
+- Sampler extensions (`extensions.py`): before every network call each one's `kwargs(x_in, t, sigma, rows)` is asked
+  and the merged result goes to the model as `extra`; without extensions the model is called exactly as before.
 - CFG rescale (Lin et al. 2023) is computed in the model's native prediction space: the guided
   prediction is rescaled to the conditional prediction's standard deviation (per item) and blended by phi.
 """
@@ -18,6 +20,7 @@ from typing import Any, Callable
 import torch
 import torch.nn.functional as F
 
+from graft_core.sampling.extensions import merge
 from graft_core.sampling.model_sampling import ModelSampling
 
 Model = Callable[[torch.Tensor, torch.Tensor, list[Any]], torch.Tensor]
@@ -63,8 +66,9 @@ class Guided:
     """`denoise(x, sigma) -> x0` for a model, its sampling object and both conditioning sides."""
 
     def __init__(self, model: Model, ms: ModelSampling, positive: list[Any], negative: list[Any] | None, *,
-                 cfg: float, rescale: float = 0.0, max_batch: int = 4):
+                 cfg: float, rescale: float = 0.0, max_batch: int = 4, extensions: list[Any] | None = None):
         self.model, self.ms = model, ms
+        self.extensions = list(extensions or [])
         self.sides = [positive] + ([negative] if negative and cfg != 1.0 else [])
         self.cfg, self.rescale, self.max_batch = float(cfg), float(rescale), max(1, int(max_batch))
         self.calls = 0
@@ -80,7 +84,12 @@ class Guided:
             for k in range(0, len(idx), self.max_batch):
                 chunk = idx[k : k + self.max_batch]
                 x_in = (x * c_in).repeat(len(chunk), 1, 1, 1)
-                preds = self.model(x_in, t, [entries[i] for i in chunk])
+                rows = [entries[i] for i in chunk]
+                if self.extensions:
+                    extra = merge([e.kwargs(x_in, t, sigma, rows) for e in self.extensions])
+                    preds = self.model(x_in, t, rows, extra)
+                else:
+                    preds = self.model(x_in, t, rows)
                 self.calls += 1
                 for i, p in zip(chunk, preds.chunk(len(chunk))):
                     out[i] = p

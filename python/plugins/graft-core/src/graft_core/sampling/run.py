@@ -9,6 +9,9 @@ noise, inpaint blending, previews and the sampler itself under the model manager
 - Inpaint (`noise_mask`, 1 = repaint): at every model call the input is m * x + (1 - m) * noised(original,
   sigma) and the x0 estimate m * x0 + (1 - m) * original; the result is blended once more at the last
   sigma, so the unmasked region is the original (or the original noised to sigma_end with leftover noise).
+- Extensions (`extensions.py`, contract control-media.md section 8): one per registered extras key present on any entry,
+  built before the network is placed (their weights join its use), installed once the use is entered, restored in
+  `finally` in reverse order; `region` (a tile or a crop in a larger frame) reaches them through `SampleInfo`.
 """
 
 from __future__ import annotations
@@ -22,9 +25,11 @@ import torch
 import torch.nn.functional as F
 
 from graft_core.loras.engine import use_model
+from graft_core.sampling import extensions
+from graft_core.sampling.extensions import Region, SampleInfo
 from graft_core.sampling.guidance import Guided
 from graft_core.sampling.model_sampling import ModelSampling, SamplingSpec
-from graft_core.sampling.models import adapter_for
+from graft_core.sampling.models import adapter_for, compute_dtype
 from graft_core.sampling.samplers import DISCARD_PENULTIMATE, SAMPLERS, NoiseSource
 from graft_core.sampling.schedulers import SCHEDULERS, make_sigmas
 
@@ -91,7 +96,25 @@ def _entries(cond: Any, side: str) -> list[Any] | None:
     return list(cond.entries)
 
 
-def sample(ctx: lx.Context, *, model: lx.ModelHandle, positive: Any, negative: Any, latent: lx.LatentValue, req: Request) -> lx.LatentValue:
+def _extensions(ctx: lx.Context, model: lx.ModelHandle, spec: SamplingSpec, ms: ModelSampling, sigmas: torch.Tensor, shape: tuple,
+                rows: list[Any], region: Region | None) -> tuple[SampleInfo | None, list[Any]]:
+    keys = extensions.keys_in(rows)
+    if not keys:
+        return None, []
+    module = ctx.models.materialize(model).module
+    info = SampleInfo(ctx=ctx, model=model, kind=spec.kind, arch=model.arch, ms=ms, sigmas=sigmas, latent_shape=shape,
+                      device=torch.device(ctx.device), dtype=compute_dtype(spec.kind, module, model.descriptor), network=module,
+                      region=region)
+    built = extensions.build(info, rows, keys)
+    if built:
+        ctx.log.info("sampler extensions: %s%s", ", ".join(type(e).__name__ for e in built),
+                     "" if region is None else f" on region {region.width}x{region.height}+{region.x}+{region.y} of "
+                                               f"{region.frame_width}x{region.frame_height}")
+    return info, built
+
+
+def sample(ctx: lx.Context, *, model: lx.ModelHandle, positive: Any, negative: Any, latent: lx.LatentValue, req: Request,
+           region: Region | None = None) -> lx.LatentValue:
     if req.sampler not in SAMPLERS:
         raise lx.UserError(f"sampler must be one of {list(SAMPLERS)}, got {req.sampler!r}")
     if req.scheduler not in SCHEDULERS:
@@ -118,13 +141,25 @@ def sample(ctx: lx.Context, *, model: lx.ModelHandle, positive: Any, negative: A
     ctx.log.info("%s/%s on %s (%s): %d steps, sigma %.4g -> %.4g, cfg %g, noise %s", req.sampler, req.scheduler, model.arch,
                  spec.kind if spec.kind == "flow" else spec.prediction + (" ztsnr" if spec.ztsnr else ""), len(sigmas) - 1,
                  float(sigmas[0]), float(sigmas[-1]), req.cfg, noise_hash(noise))
+    info, exts = _extensions(ctx, model, spec, ms, sigmas, tuple(samples.shape), [*(positive_entries or []), *(negative_entries or [])],
+                             region)
     step = ctx.step_callback(len(sigmas) - 1, arch=model.arch)
-    with use_model(ctx, model) as entry:
-        network = adapter_for(spec.kind, entry.module, device, model.descriptor, guidance=spec.guidance)
-        guided = Guided(network, ms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale)
-        denoise = guided if latent.noise_mask is None else Inpaint(guided, ms, latent.noise_mask, original, noise)
-        out = SAMPLERS[req.sampler](denoise, x, sigmas, noise=NoiseSource(req.seed, x, sigmas),
-                                    callback=lambda i, _x, x0: step(i, x0), space=ms.space)
-        if isinstance(denoise, Inpaint):
-            out = denoise.blend(out, sigmas[-1])
+    with use_model(ctx, model, joined=[e for ext in exts for e in ext.entries()]) as entry:
+        installed: list[Any] = []
+        try:
+            if info is not None:
+                info.network = entry.module
+            for ext in exts:
+                ext.install()
+                installed.append(ext)
+            network = adapter_for(spec.kind, entry.module, device, model.descriptor, guidance=spec.guidance)
+            guided = Guided(network, ms, positive_entries, negative_entries, cfg=req.cfg, rescale=req.cfg_rescale, extensions=exts)
+            denoise = guided if latent.noise_mask is None else Inpaint(guided, ms, latent.noise_mask, original, noise)
+            out = SAMPLERS[req.sampler](denoise, x, sigmas, noise=NoiseSource(req.seed, x, sigmas),
+                                        callback=lambda i, _x, x0: step(i, x0), space=ms.space)
+            if isinstance(denoise, Inpaint):
+                out = denoise.blend(out, sigmas[-1])
+        finally:
+            for ext in reversed(installed):
+                ext.restore()
     return lx.LatentValue(samples=out.float(), arch=latent.arch, noise_mask=latent.noise_mask, batch_index=latent.batch_index)
