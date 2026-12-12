@@ -4,6 +4,7 @@
 
 mod detect;
 mod detect_adapter;
+mod detect_control;
 mod detect_text;
 mod fingerprint;
 mod hash;
@@ -69,6 +70,8 @@ pub enum FileFormat {
     /// `.pt/.pth/.ckpt/.bin`: never parsed; loading needs approval unless weights-only works.
     Pickle,
     Cube,
+    /// `.onnx`: never parsed (an ONNX graph runs no arbitrary code; onnxruntime executes it).
+    Onnx,
     Other,
 }
 
@@ -80,6 +83,7 @@ impl FileFormat {
             "gguf" => Self::Gguf,
             "pt" | "pth" | "ckpt" | "bin" => Self::Pickle,
             "cube" => Self::Cube,
+            "onnx" => Self::Onnx,
             _ => return None,
         })
     }

@@ -18,7 +18,7 @@ R§5 (parametric types, lists vs batches), R§7 (model families).
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
-| `Audio`, `Video` | declared for product scope |
+| `Audio`, `Video` | declared for product scope; the prototype's media are `File<video/*>` / `File<audio/*>` files plus `Image` frame batches with an `fps: Float` (reasons in control-media.md §2) |
 
 **Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
 `Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<leaxer.detect.detections>`,
@@ -163,7 +163,10 @@ documents or manifests.
 
 The registry reads only headers: safetensors (8-byte little-endian length + JSON header) and GGUF
 (magic, version, metadata, tensor infos). Pickle formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are never
-parsed; their kind comes from the folder and they are flagged `unsafe_format`. Key prefixes
+parsed; their kind comes from the folder and they are flagged `unsafe_format` (allowed in the detector,
+SAM, upscale and annotator folders, unsupported elsewhere). `.onnx` graphs are never parsed either (they run
+no arbitrary code; onnxruntime executes them): kind from the folder, unsupported outside `annotators/`.
+Diffusers-layout folders (a `config.json` beside the weights) are indexed by their weights file only. Key prefixes
 `model.diffusion_model.` are optional in the rules below. Every entry records the rule that matched
 (shown as the "why" tooltip in the model browser).
 
@@ -180,6 +183,10 @@ parsed; their kind comes from the folder and they are flagged `unsafe_format`. K
 | T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder`, `d_model` 4096; subtype `t5xxl` |
 | LoRA kohya / LoCon / LoHa / LoKr | `lora_unet_*` / `lora_te{1,2}_*` with `.lora_down.weight`; LoCon when a convolution (kernel > 1) down weight exists; LoHa `hada_w1_a`; LoKr `lokr_w1`. Architecture: `lora_te2_*` keys or cross-attention (`attn2 … to_k`) down weights with 2048 inputs mean `sdxl`; 768 inputs (SD 1.x) or no telling key leaves `arch: None` and the file unsupported |
 | FLUX LoRA | kohya `lora_unet_double_blocks_*`; XLabs `double_blocks.N.processor.*_lora*`; diffusers/ai-toolkit `transformer.transformer_blocks.N.attn.to_q.lora_A.weight` |
+| ControlNet | diffusers `controlnet_cond_embedding.conv_in.weight` + `add_embedding.linear_1.weight` with 2816 inputs → `sdxl` (subtype `sdxl_union` with `task_embedding` or `control_type_proj.*`); LDM `input_hint_block.0.weight` + `zero_convs.0.0.weight` + `label_emb.0.0.weight` (2816) → `sdxl`; XLabs `input_hint_block` + `double_blocks.0.img_attn.qkv.weight` + `controlnet_blocks.0.weight` → `flux1`, subtype `flux_xlabs`; diffusers FLUX `controlnet_x_embedder.weight` + `transformer_blocks.0.attn.to_q.weight` → `flux1`, subtype `flux_diffusers` (capability `modes` with `controlnet_mode_embedder.weight`). Prefixes `control_model.` / `controlnet.` optional. Other families are listed unsupported. Rules run before the checkpoint and transformer rules |
+| IP-Adapter | `ip_adapter.1.to_k_ip.weight` with 2048 inputs + `image_proj.proj.weight` → `sdxl_base`, + `image_proj.latents` and `image_proj.proj_in.weight` → `sdxl_plus` (arch `sdxl`); XLabs `double_blocks.0.processor.ip_adapter_double_stream_k_proj.weight` + `ip_adapter_proj_model.*` → `flux1`, `flux_xlabs` |
+| CLIP vision | `vision_model.encoder.layers.0.self_attn.q_proj.weight` + `visual_projection.weight`; subtype by hidden width `vit_h` 1280, `vit_l` 1024, `vit_g` 1664, `vit_b` 768 (checked before the text-encoder rules: a full CLIP file has both towers) |
+| annotator | Depth Anything V2: `backbone.embeddings.patch_embeddings.projection.weight` + `neck.`/`head.` (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.`; `.onnx` and pickles under `annotators/`: kind from the folder, subtype from the name (`dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a `*pose*` folder; `hed`, `lineart_coarse`, `lineart` by stem; else unset) |
 | detector (ultralytics, pickle) | kind `detector` from the folder hint, `subtype` `bbox` or `segm` from the folder (`ultralytics/bbox`, `ultralytics/segm`); one type `ModelFile<detector>`, the subtype is a registry attribute shown as a badge |
 | anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"`: tensor count, dominant dtype and the two most common tensor-name patterns (digits collapsed), never a file name |
 
@@ -197,7 +204,8 @@ Two cases that community model folders present and the rules must handle:
 Detection details. The dominant dtype is the one holding most parameters; a GGUF `general.file_type`
 only refines a K-quant name (`Q4_K` → `Q4_K_S`) when the tensors agree. The header decides the kind;
 the folder hint (ComfyUI layout: `checkpoints`, `diffusion_models`/`unet`, `vae`, `loras`, `clip`/`text_encoders`,
-`upscale_models`, `sams`, `ultralytics/bbox|segm`, `luts`) decides it for pickles, `.cube` files and files no
+`upscale_models`, `sams`, `ultralytics/bbox|segm`, `luts`, `controlnet`, `ipadapter`, `clip_vision`,
+`annotators` → `annotator`) decides it for pickles, `.cube` files and files no
 rule recognises, so a FLUX transformer in a `checkpoints` folder is a `diffusion_model` (never offered as a
 checkpoint) while an unrecognised file there stays kind `checkpoint` and unsupported. A header that is
 damaged or cut short (an interrupted download) yields `unsupported` with the reason instead of failing
