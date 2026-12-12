@@ -4,6 +4,7 @@
 //! close button; "+" opens a blank workflow, middle-click closes, tabs drag to reorder, an overflow
 //! menu lists every tab, and Ctrl+Tab, Ctrl+W and Ctrl+T work from the keymap.
 
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -68,30 +69,34 @@ impl Shell {
             .child(button)
     }
 
+    /// The workflow tab row: gpui-kit's folder tabs (the active tab joins the canvas below, thin
+    /// dividers between the others, an overflow menu when crowded), fed by the theme bridge. Each tab adds
+    /// an unsaved dot before the name and a close button after it; "+" sits at the far right.
     pub(crate) fn render_tab_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let tabs: Vec<WorkflowInfo> = self.panels.graph().read(cx).workflows();
-        let many = tabs.len() > 1;
-        let ink = |active: bool| theme::color(if active { tk::ColorRole::Foreground } else { tk::ColorRole::Muted });
-        let strip = tabs.iter().enumerate().map(|(i, t)| {
-            let title = t.title.clone();
-            let ghost = title.clone();
-            div()
-                .id(("wf-tab", i))
-                .group("wf-tab")
-                .h_full()
+        let active = tabs.iter().position(|t| t.active).unwrap_or(0);
+        let plus = div().px(theme::px_space(tk::Space::Xs)).child(
+            icon_button("wf-new", Icon::Plus, false, true)
+                .tooltip(|window, cx| Tooltip::new("New workflow (Ctrl+T)").build(window, cx))
+                .on_click(cx.listener(|this, _, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx)))),
+        );
+        let tab = |i: usize, t: &WorkflowInfo| {
+            let (title, ghost) = (t.title.clone(), t.title.clone());
+            let dot = t.dirty.then(|| div().size(px(tk::dock::DIRTY_DOT)).flex_none().rounded(theme::px_radius(tk::Radius::Full)).bg(theme::color(tk::ColorRole::Foreground)));
+            let close = div()
+                .id(("wf-close", i))
                 .flex_none()
-                .max_w(px(tk::dock::TAB_MAX_WIDTH))
-                .px(theme::px_space(tk::Space::S))
-                .flex()
-                .items_center()
-                .gap(theme::px_space(tk::Space::Xs))
-                .cursor_pointer()
-                .type_role(tk::TypeRole::Ui)
-                .text_color(ink(t.active))
-                .border_r_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .when(t.active, |d| d.bg(theme::color(tk::ColorRole::Canvas)).border_t_2().border_color(theme::color(tk::ColorRole::Accent)))
-                .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+                .rounded(theme::px_radius(tk::Radius::Small))
+                .hover(|s| s.bg(theme::hsla(tk::surface(4, tk::State::Hover))))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.graph_do(cx, |c, cx| c.close_workflow(i, cx));
+                }))
+                .child(icon(Icon::Close, tk::Size::IconSmall, tk::ColorRole::Muted));
+            Tab::new()
+                .label(t.title.clone())
+                .when_some(dot, |tab, dot| tab.prefix(dot))
+                .suffix(close)
                 .on_click(cx.listener(move |this, _, _, cx| this.graph_do(cx, |c, cx| c.activate_workflow(i, cx))))
                 .on_mouse_up(MouseButton::Middle, cx.listener(move |this, _, _, cx| this.graph_do(cx, |c, cx| c.close_workflow(i, cx))))
                 .on_drag(TabDrag { from: i, title }, move |_, _, _, cx| cx.new(|_| TabGhost(ghost.clone())))
@@ -100,74 +105,19 @@ impl Shell {
                     let from = d.from;
                     this.graph_do(cx, |c, cx| c.move_workflow(from, i, cx));
                 }))
-                .child(div().min_w_0().truncate().child(t.title.clone()))
-                .when(t.dirty, |d| d.child(div().size(px(tk::dock::DIRTY_DOT)).flex_none().rounded(theme::px_radius(tk::Radius::Full)).bg(theme::color(tk::ColorRole::Accent))))
-                .child(
-                    div()
-                        .id(("wf-close", i))
-                        .flex_none()
-                        .rounded(theme::px_radius(tk::Radius::Small))
-                        .hover(|s| s.bg(theme::hsla(tk::surface(4, tk::State::Hover))))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.graph_do(cx, |c, cx| c.close_workflow(i, cx));
-                        }))
-                        .child(icon(Icon::Close, tk::Size::IconSmall, tk::ColorRole::Muted)),
-                )
-        });
-        chrome::bar(true)
+        };
+        div()
+            .w_full()
+            .flex_none()
             .h(theme::px_size(tk::Size::TabBar))
-            .px_0()
-            .gap_0()
-            .relative()
-            .child(div().id("wf-strip").h_full().flex_1().min_w_0().flex().overflow_x_scroll().children(strip))
-            .child(div().px(theme::px_space(tk::Space::Xs)).child(icon_button("wf-new", Icon::Plus, false, true).tooltip(|window, cx| Tooltip::new("New workflow (Ctrl+T)").build(window, cx)).on_click(cx.listener(|this, _, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx))))))
-            .when(many, |d| {
-                d.child(div().pr(theme::px_space(tk::Space::Xs)).child(icon_button("wf-list-toggle", Icon::CaretDown, self.tab_list_open, true).tooltip(|window, cx| Tooltip::new("All workflows").build(window, cx)).on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| {
-                    this.tab_list_open = !this.tab_list_open;
-                    cx.stop_propagation();
-                    cx.notify();
-                }))))
-            })
-    }
-    /// The overflow list of every workflow (opened from the chevron at the right of the tab row).
-    pub(crate) fn render_tab_list(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let tabs: Vec<WorkflowInfo> = self.panels.graph().read(cx).workflows();
-        let ink = |active: bool| theme::color(if active { tk::ColorRole::Foreground } else { tk::ColorRole::Muted });
-        self.tab_list_open.then(|| {
-            let rows = tabs.iter().enumerate().map(|(i, t)| {
-                div()
-                    .id(("wf-list", i))
-                    .h(theme::px_size(tk::Size::Control))
-                    .px(theme::px_space(tk::Space::S))
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::Xs))
-                    .cursor_pointer()
-                    .type_role(tk::TypeRole::Ui)
-                    .text_color(ink(t.active))
-                    .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.tab_list_open = false;
-                        this.graph_do(cx, |c, cx| c.activate_workflow(i, cx));
-                    }))
-                    .child(div().flex_1().truncate().child(t.title.clone()))
-                    .when(t.dirty, |d| d.child(div().size(px(tk::dock::DIRTY_DOT)).rounded(theme::px_radius(tk::Radius::Full)).bg(theme::color(tk::ColorRole::Accent))))
-            });
-            div()
-                .absolute()
-                .top(chrome::title_bar_height() + theme::px_size(tk::Size::TabBar))
-                .right(theme::px_space(tk::Space::S))
-                .w(px(tk::dock::TAB_LIST_WIDTH))
-                .occlude()
-                .py(theme::px_space(tk::Space::Xxs))
-                .rounded(theme::px_radius(tk::Radius::Medium))
-                .bg(theme::color(tk::ColorRole::SurfaceRaised))
-                .border_1()
-                .border_color(theme::color(tk::ColorRole::Border))
-                .elevation(tk::Elevation::Popup)
-                .children(rows)
-                .into_any_element()
-        })
+            .child(
+                TabBar::new("wf-tabs")
+                    .folder()
+                    .menu(true)
+                    .max_width(px(tk::dock::TAB_MAX_WIDTH))
+                    .selected_index(active)
+                    .suffix(plus)
+                    .children(tabs.iter().enumerate().map(|(i, t)| tab(i, t))),
+            )
     }
 }

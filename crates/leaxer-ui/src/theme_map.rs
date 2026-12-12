@@ -43,11 +43,11 @@ pub fn colors() -> ThemeColor {
     t.muted_foreground = c(R::Muted);
     t.popover = c(R::SurfaceRaised);
     t.popover_foreground = c(R::Foreground);
-    t.overlay = hsla(tk::color(R::CanvasBlack).with_alpha(0.60));
+    t.overlay = hsla(tk::color(R::CanvasBlack).with_alpha(tk::OVERLAY_OPACITY));
     t.window_border = c(R::Border);
     t.ring = c(R::Accent);
     t.caret = c(R::Foreground);
-    t.selection = hsla(tk::color(R::Accent).with_alpha(0.35));
+    t.selection = hsla(tk::color(R::Accent).with_alpha(tk::TEXT_SELECTION_OPACITY));
     t.drag_border = c(R::Accent);
     t.drop_target = wash;
     t.skeleton = c(R::Field);
@@ -127,6 +127,12 @@ pub fn colors() -> ThemeColor {
     t.list_active = wash;
     t.list_active_border = c(R::Accent);
     t.list_highlight_foreground = c(R::AccentHover);
+    // Workflow tabs (folder variant): the active tab joins the canvas below.
+    t.tab_bar = c(R::Surface);
+    t.tab = clear;
+    t.tab_active = c(R::Canvas);
+    t.tab_foreground = c(R::Muted);
+    t.tab_active_foreground = c(R::Foreground);
     t.table = c(R::Surface);
     t.table_even = c(R::Surface);
     t.table_head = c(R::SurfaceRaised);
@@ -164,7 +170,7 @@ pub fn colors() -> ThemeColor {
 
     // Controls.
     t.scrollbar = clear;
-    t.scrollbar_thumb = hsla(tk::color(R::BorderHover).with_alpha(0.70));
+    t.scrollbar_thumb = hsla(tk::color(R::BorderHover).with_alpha(tk::SCROLLBAR_THUMB_OPACITY));
     t.scrollbar_thumb_hover = c(R::BorderActive);
     t.slider_bar = c(R::Accent);
     t.slider_thumb = c(R::Foreground);

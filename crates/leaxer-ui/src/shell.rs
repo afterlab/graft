@@ -36,8 +36,6 @@ pub struct Shell {
     focus: FocusHandle,
     /// The menu bar of the top row.
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
-    /// The overflow list of workflow tabs is open.
-    pub(crate) tab_list_open: bool,
     /// The jobs the Run button started (Cancel stops them).
     pub(crate) jobs: Vec<leaxer_engine::JobId>,
     /// The interface and recipe dialog, while open.
@@ -95,7 +93,6 @@ impl Shell {
             save_generation: 0,
             focus: cx.focus_handle(),
             menu_bar,
-            tab_list_open: false,
             jobs: Vec::new(),
             interface: None,
             approvals,
@@ -387,7 +384,6 @@ impl Render for Shell {
                     weak.update(cx, |this, cx| this.close_picker(window, cx)).ok();
                 })
             }))
-            .children(self.render_tab_list(cx))
             .children(self.interface.clone())
             .child(self.approvals.clone())
     }
