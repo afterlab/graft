@@ -4,10 +4,13 @@ use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "graft", version, about = "Local generative media node graphs")]
+#[command(name = "graft", version, about = "Local generative media node graphs", args_conflicts_with_subcommands = true)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
+    /// Workflow files to open in the app (what a file manager passes for a .graft file).
+    #[arg(value_name = "WORKFLOW")]
+    pub files: Vec<PathBuf>,
 }
 
 #[derive(Subcommand)]

@@ -34,7 +34,7 @@ fn main() -> ExitCode {
         }
     };
     let Some(command) = cli.command else {
-        return finish(gui::start());
+        return finish(gui::start(cli.files));
     };
     console::attach();
     init_logging();
