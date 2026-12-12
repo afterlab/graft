@@ -106,12 +106,13 @@ fn progress(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, r:
     }
 }
 
-/// The tag above the node's top-right corner and the preview below it (painted last, over every node).
-pub fn tag_and_preview(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp: &Viewport, canvas: Bounds<Pixels>, lod: Lod) {
+/// The tag above the node's top-right corner and the preview beside it (painted last, over every node).
+/// `blocked` says whether a graph-space rectangle overlaps another node.
+pub fn tag_and_preview(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp: &Viewport, canvas: Bounds<Pixels>, lod: Lod, blocked: &dyn Fn(Bounds<f32>) -> bool) {
     let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
     tag(window, cx, v, r, vp);
     if lod != Lod::Silhouette && vp.zoom >= act::PREVIEW_MIN_ZOOM {
-        preview(window, v, r, vp);
+        preview(window, v, node, vp, canvas, blocked);
     }
 }
 
@@ -141,14 +142,50 @@ fn tag(window: &mut Window, cx: &mut App, v: &Visual, r: Bounds<Pixels>, vp: &Vi
     paint::text(window, cx, &label, act::TAG_TYPE, font, point(dot_at.x + dot + pad / 2.0, tag_r.origin.y + height / 2.0), colour, false);
 }
 
-fn preview(window: &mut Window, v: &Visual, r: Bounds<Pixels>, vp: &Viewport) {
+/// Where a preview of `size` (graph units) goes: the first of below, right, left and above the node
+/// where it covers no other node; below when every place is taken (it is painted over its
+/// neighbours then, as the run's newest information).
+pub fn preview_rect(node: Bounds<f32>, size: Size2, blocked: &dyn Fn(Bounds<f32>) -> bool) -> Bounds<f32> {
+    let gap = act::PREVIEW_GAP;
+    let tag_room = act::TAG_HEIGHT + act::TAG_GAP;
+    let at = |x: f32, y: f32| Bounds::new(point(x, y), gpui_kit::size(size.0, size.1));
+    let (o, s) = (node.origin, node.size);
+    let below = at(o.x, o.y + s.height + gap);
+    [below, at(o.x + s.width + gap, o.y), at(o.x - gap - size.0, o.y), at(o.x, o.y - tag_room - gap - size.1)]
+        .into_iter()
+        .find(|r| !blocked(*r))
+        .unwrap_or(below)
+}
+
+/// A preview's width and height in graph units.
+pub type Size2 = (f32, f32);
+
+fn preview(window: &mut Window, v: &Visual, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>, blocked: &dyn Fn(Bounds<f32>) -> bool) {
     let Some(p) = &v.preview else { return };
-    let max = act::PREVIEW_MAX * vp.zoom;
-    let scale = (max / p.width as f32).min(max / p.height as f32).min((f32::from(r.size.width) / p.width as f32).max(0.0));
-    let (w, h) = (px(p.width as f32 * scale), px(p.height as f32 * scale));
-    let at = point(r.origin.x, r.bottom() + px(act::PREVIEW_GAP * vp.zoom));
-    let area = Bounds::new(at, size(w, h));
+    let nb = geo::node_bounds(node);
+    let scale = (act::PREVIEW_MAX / p.width as f32).min(act::PREVIEW_MAX / p.height as f32).min((nb.size.width / p.width as f32).max(0.0));
+    let place = preview_rect(nb, (p.width as f32 * scale, p.height as f32 * scale), blocked);
+    let area = vp.rect_to_screen(place, canvas);
     let corners = Corners::all(px(tk::radius(Radius::Small) * vp.zoom));
     window.paint_quad(quad(area.dilate(px(tk::size(Size::Hairline))), corners, theme::color(ColorRole::SurfaceSunken), Edges::all(px(tk::size(Size::Hairline))), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA), BorderStyle::Solid));
     window.paint_image(area, area, corners, p.image.clone(), 0, false).ok();
+}
+
+/// The agent-edit glow, painted before the card (`strength` 1 fresh, fading to 0).
+pub fn agent_glow(window: &mut Window, node: &CanvasNode, strength: f32, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
+    let shadow = BoxShadow {
+        color: theme::hsla(tk::color(act::AGENT_ROLE).with_alpha(act::AGENT_GLOW_ALPHA * strength)),
+        offset: point(Pixels::ZERO, Pixels::ZERO),
+        blur_radius: px(act::AGENT_GLOW_BLUR * vp.zoom),
+        spread_radius: px(act::GLOW_SPREAD * vp.zoom),
+        inset: false,
+    };
+    window.paint_drop_shadows(r, Corners::all(radius(vp.zoom)), &[shadow]);
+}
+
+/// The agent-edit outline over the card.
+pub fn agent_outline(window: &mut Window, node: &CanvasNode, strength: f32, vp: &Viewport, canvas: Bounds<Pixels>) {
+    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
+    outline(window, r, radius(vp.zoom), px((act::AGENT_EDGE * vp.zoom).max(1.0)), theme::color(act::AGENT_ROLE).opacity(strength.clamp(0.0, 1.0)));
 }

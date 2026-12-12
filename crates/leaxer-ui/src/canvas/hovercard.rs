@@ -34,21 +34,6 @@ impl CanvasView {
         }
     }
 
-    /// An engine run event: remembered per node for the hover card.
-    pub fn on_run_event(&mut self, event: &leaxer_engine::RunEvent, cx: &mut Context<Self>) {
-        let failures = self.runs.failures().len();
-        self.runs.apply(event);
-        if matches!(event, leaxer_engine::RunEvent::JobStarted { .. }) && self.editor.scope().is_root() {
-            let pending = self.pending_nodes();
-            self.runs.queue(pending);
-        }
-        // A failure joins (or leaves) the node's issue band, which changes the node's rows.
-        if self.runs.failures().len() != failures || matches!(event, leaxer_engine::RunEvent::JobFinished { error: Some(_), .. }) {
-            self.refresh(cx);
-        }
-        cx.notify();
-    }
-
     fn card_node(&self) -> Option<u32> {
         let (ix, since) = self.dwell?;
         (since.elapsed() >= tk::timing::HOVER_CARD_DELAY && Some(ix) == self.hover.card).then_some(ix)
@@ -66,7 +51,7 @@ impl CanvasView {
         let right = r.right() + gap;
         let x = if right + width <= canvas.right() { right } else { (r.origin.x - gap - width).max(canvas.origin.x) };
         let y = r.origin.y.max(canvas.origin.y);
-        let run = self.runs.get(&node.id);
+        let run = self.node_run(&node.id);
         let (inputs, linked) = (node.inputs.len(), node.inputs.iter().filter(|r| r.linked).count());
         let body = div()
             .flex()
@@ -83,7 +68,7 @@ impl CanvasView {
             )
             .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Faint)).child(node.type_id.clone()))
             .children((!node.summary.is_empty()).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
-            .child(run_section(run))
+            .child(run_section(run.as_ref()))
             .children(node.issues.iter().map(issue_line))
             .child(
                 div()

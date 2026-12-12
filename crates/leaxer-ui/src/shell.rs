@@ -433,11 +433,11 @@ impl Shell {
             let live = board.live();
             return (live > 0).then(|| chrome::status_text(format!("{live} queued")).text_color(theme::color(tk::ColorRole::Warn)).into_any_element());
         };
-        let title = self.panels.graph().read(cx).run_node_title(&running.node).map_or_else(|| running.node.clone(), |t| t.to_string());
+        let title = self.panels.graph().read(cx).job_node_title(&running.job, &running.node).map_or_else(|| running.node.clone(), |t| t.to_string());
         let waiting = board.waiting();
-        let node = running.node.clone();
+        let (node, job) = (running.node.clone(), running.job.clone());
         let graph = self.panels.graph().clone();
-        Some(runs::running_segment(&running, &title, waiting, move |_, _, cx| graph.update(cx, |c, cx| c.reveal_node(&node, cx))).into_any_element())
+        Some(runs::running_segment(&running, &title, waiting, move |_, _, cx| graph.update(cx, |c, cx| c.reveal_job_node(&job, &node, cx))).into_any_element())
     }
 
     /// "Approvals" in the status bar: a warning count while requests wait, otherwise the entry to the

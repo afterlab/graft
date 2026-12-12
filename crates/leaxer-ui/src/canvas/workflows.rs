@@ -10,8 +10,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::agent::AgentMarks;
 use super::controls::WidgetCache;
 use super::events::CanvasEvent;
+use super::runinfo::RunLog;
 use super::view::CanvasView;
 use super::viewport::Viewport;
 use crate::editor::{Editor, MAX_GRAPH_BYTES, read_bounded};
@@ -31,6 +33,9 @@ pub(super) struct Parked {
     viewport: Viewport,
     views: HashMap<Scope, Viewport>,
     folds: HashSet<String>,
+    /// What the engine reported for this workflow's runs, and the nodes an agent just edited.
+    runs: RunLog,
+    agent: AgentMarks,
 }
 
 /// The parked workflows by tab position (the active tab's slot is empty) and which tab is active.
@@ -48,9 +53,66 @@ impl Workflows {
     }
 }
 
+impl CanvasView {
+    /// A workflow's editor: its document lives in the engine's document table when an engine is
+    /// attached (one engine document per tab), else in the editor.
+    pub(super) fn make_editor(&self, doc: GraphDoc, path: Option<PathBuf>) -> Editor {
+        let catalog = self.editor.catalog().clone();
+        match &self.engine {
+            Some(engine) => Editor::in_engine(engine, doc, path, catalog),
+            None => {
+                let mut editor = Editor::new(doc, catalog);
+                if let Some(path) = path {
+                    editor.mark_saved(path);
+                }
+                editor
+            }
+        }
+    }
+
+    /// The editor of the workflow with this number, on screen or parked.
+    fn editor_of(&self, uid: u64) -> Option<&Editor> {
+        if self.editor.uid() == uid {
+            return Some(&self.editor);
+        }
+        self.flows.parked.iter().flatten().map(|p| &p.editor).find(|e| e.uid() == uid)
+    }
+
+    /// The document of the workflow with this number.
+    pub(super) fn doc_of(&self, uid: u64) -> Option<Arc<GraphDoc>> {
+        self.editor_of(uid).map(Editor::doc)
+    }
+
+    /// The workflow whose engine document is `doc`.
+    pub(super) fn uid_of_doc(&self, doc: &leaxer_core::DocId) -> Option<u64> {
+        std::iter::once(&self.editor).chain(self.flows.parked.iter().flatten().map(|p| &p.editor)).find(|e| e.doc_id() == Some(doc)).map(Editor::uid)
+    }
+
+    /// The run log and agent marks of the workflow with this number.
+    pub(super) fn state_of(&mut self, uid: u64) -> Option<(&mut RunLog, &mut AgentMarks)> {
+        if self.editor.uid() == uid {
+            return Some((&mut self.runs, &mut self.agent));
+        }
+        self.flows.parked.iter_mut().flatten().find(|p| p.editor.uid() == uid).map(|p| (&mut p.runs, &mut p.agent))
+    }
+
+    /// The tab position of the workflow with this number.
+    pub(super) fn tab_of(&self, uid: u64) -> Option<usize> {
+        (0..self.flows.parked.len()).find(|&i| if i == self.flows.active { self.editor.uid() == uid } else { self.flows.parked[i].as_ref().is_some_and(|p| p.editor.uid() == uid) })
+    }
+
+    /// A workflow's run log is gone (its tab closed): its preview images leave the GPU atlas.
+    fn forget_runs(&mut self, mut log: RunLog) {
+        log.release_all();
+        self.parked_retired.extend(log.take_retired());
+    }
+}
+
 /// A tab's title: the file name without extension, else the graph title, else "Untitled".
 fn title_of(editor: &Editor) -> String {
-    if let Some(stem) = editor.session().path().and_then(|p| p.file_stem()) {
+    if let Some(path) = editor.path()
+        && let Some(stem) = path.file_stem()
+    {
         return stem.to_string_lossy().into_owned();
     }
     let doc = editor.doc();
@@ -66,7 +128,7 @@ impl CanvasView {
                 let editor = if i == w.active { Some(&self.editor) } else { w.parked[i].as_ref().map(|p| &p.editor) };
                 WorkflowInfo {
                     title: editor.map(title_of).unwrap_or_default(),
-                    dirty: editor.is_some_and(|e| e.session().is_dirty()),
+                    dirty: editor.is_some_and(|e| e.is_dirty()),
                     active: i == w.active,
                 }
             })
@@ -97,10 +159,13 @@ impl CanvasView {
             viewport: std::mem::replace(&mut self.viewport, next.viewport),
             views: std::mem::replace(&mut self.views, next.views),
             folds: std::mem::replace(&mut self.folds, next.folds),
+            runs: std::mem::replace(&mut self.runs, next.runs),
+            agent: std::mem::replace(&mut self.agent, next.agent),
         };
         let from = self.flows.active;
         self.flows.parked[from] = Some(parked);
         self.flows.active = i;
+        self.editor.activate();
         self.after_swap(cx);
         self.log(format_args!("workflow {}", title_of(&self.editor)));
     }
@@ -108,6 +173,7 @@ impl CanvasView {
     /// The state that belongs to the old document is dropped; the view-model is projected again.
     fn after_swap(&mut self, cx: &mut Context<Self>) {
         self.widgets = WidgetCache::default();
+        self.activity_cache = None;
         self.issue_cache.0 = (u64::MAX, Scope::Root);
         self.refresh(cx);
         self.pending_rebind = None;
@@ -129,21 +195,24 @@ impl CanvasView {
             self.activate_workflow(i, cx);
             return;
         }
-        let mut editor = Editor::new(doc, self.editor.catalog().clone());
-        if let Some(p) = path {
-            editor.mark_saved(p);
-        }
-        let blank_alone = self.flows.parked.len() == 1 && !self.editor.session().is_dirty() && self.editor.session().path().is_none() && self.shared.graph.borrow().is_empty();
+        let editor = self.make_editor(doc, path);
+        let blank_alone = self.flows.parked.len() == 1 && !self.editor.is_dirty() && self.editor.path().is_none() && self.shared.graph.borrow().is_empty();
         let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport);
         let fresh = Parked {
             viewport: saved.map_or_else(Viewport::default, |v| Viewport { center: point(v.center[0], v.center[1]), zoom: v.zoom.clamp(0.1, 4.0) }),
             editor,
             views: HashMap::new(),
             folds: HashSet::new(),
+            runs: RunLog::default(),
+            agent: AgentMarks::default(),
         };
         self.pending_fit = saved.is_none();
         if blank_alone {
+            let old = std::mem::take(&mut self.runs);
+            self.forget_runs(old);
+            self.agent = AgentMarks::default();
             self.editor = fresh.editor;
+            self.editor.activate();
             self.viewport = fresh.viewport;
             self.views.clear();
             self.folds.clear();
@@ -163,7 +232,7 @@ impl CanvasView {
         let w = &self.flows;
         (0..w.parked.len()).find(|&i| {
             let editor = if i == w.active { Some(&self.editor) } else { w.parked[i].as_ref().map(|p| &p.editor) };
-            editor.and_then(|e| e.session().path()).is_some_and(|p| p == path)
+            editor.and_then(|e| e.path()).is_some_and(|p| p == path)
         })
     }
 
@@ -184,7 +253,11 @@ impl CanvasView {
             return;
         }
         if infos.len() == 1 {
-            self.editor = Editor::new(GraphDoc::new("Untitled"), self.editor.catalog().clone());
+            let old = std::mem::take(&mut self.runs);
+            self.forget_runs(old);
+            self.agent = AgentMarks::default();
+            self.editor = self.make_editor(GraphDoc::new("Untitled"), None);
+            self.editor.activate();
             self.viewport = Viewport::default();
             self.views.clear();
             self.folds.clear();
@@ -196,11 +269,24 @@ impl CanvasView {
             let to = if i + 1 < infos.len() { i + 1 } else { i - 1 };
             self.activate_workflow(to, cx);
         }
-        self.flows.parked.remove(i);
+        if let Some(gone) = self.flows.parked.remove(i) {
+            self.forget_runs(gone.runs);
+        }
         if self.flows.active > i {
             self.flows.active -= 1;
         }
         self.changed(cx);
+    }
+
+    /// Closes workflow `i` whatever its unsaved state (another client closed its document).
+    pub(super) fn close_workflow_forced(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.flows.close_armed = Some(i);
+        self.close_workflow(i, cx);
+    }
+
+    /// Preview images held by the workflows that are not on screen.
+    pub(super) fn flows_previews(&self) -> usize {
+        self.flows.parked.iter().flatten().map(|p| p.runs.previews_alive()).sum()
     }
 
     /// Drags tab `from` to position `to`.
@@ -272,14 +358,14 @@ impl CanvasView {
 
     /// File > Save: write to the document's file, or ask for one.
     pub fn save_workflow(&mut self, cx: &mut Context<Self>) {
-        match self.editor.session().path().cloned() {
+        match self.editor.path() {
             Some(path) => self.write_to(path, cx),
             None => self.save_workflow_as(cx),
         }
     }
 
     pub fn save_workflow_as(&mut self, cx: &mut Context<Self>) {
-        let dir = self.editor.session().path().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+        let dir = self.editor.path().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
         let name = format!("{}.leaxer.json", title_of(&self.editor));
         let chosen = cx.prompt_for_new_path(&dir, Some(&name));
         cx.spawn(async move |this, cx| {

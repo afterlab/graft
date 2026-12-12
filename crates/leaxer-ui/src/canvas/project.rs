@@ -70,7 +70,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
     let generic = spec.as_ref().is_none_or(|s| {
         s.ports_from.is_some() || s.inputs.iter().any(|p| p.ty.concrete().is_none()) || s.outputs.iter().any(|p| p.ty.concrete().is_none())
     });
-    let resolved = generic.then(|| editor.session().port_types(scope, id)).unwrap_or_default();
+    let resolved = generic.then(|| editor.with(|s| s.port_types(scope, id))).unwrap_or_default();
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
     match &spec {
@@ -143,7 +143,7 @@ fn model_badge(widget: &Option<WidgetKind>, json: Option<&serde_json::Value>) ->
 /// The error bands of a scope: validation diagnostics that name a node, grouped by node.
 pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Issue>> {
     let mut by_node: HashMap<String, Vec<Issue>> = HashMap::new();
-    for d in editor.session().validate().0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
+    for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
         let Diagnostic { severity, message, node, port, fix, .. } = d;
         let Some(node) = node else { continue };
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));

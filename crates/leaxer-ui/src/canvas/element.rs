@@ -40,6 +40,8 @@ pub struct Shared {
     /// rebuilds its blocks only then.
     pub generation: Rc<Cell<u64>>,
     pub minimap: Rc<RefCell<Option<MinimapCache>>>,
+    /// A redraw is already scheduled (animations redraw at `activity::REDRAW_INTERVAL`, not every vsync).
+    pub tick: Rc<Cell<bool>>,
 }
 
 pub struct CanvasElement {
@@ -60,6 +62,8 @@ pub struct CanvasElement {
     pub frame_log: bool,
     /// What the run looks like on each node, and the preview images to release from the GPU atlas.
     pub activity: Rc<Activity>,
+    /// Nodes an agent just edited, by index, with how visible the mark still is (1 fresh, 0 gone).
+    pub agent: std::collections::HashMap<u32, f32>,
     pub retired: Vec<Arc<RenderImage>>,
     /// When the view began building this frame (cards included): the overlay's "canvas" time.
     pub started: Instant,
@@ -124,7 +128,9 @@ impl Element for CanvasElement {
         let graph = self.shared.graph.clone();
         let graph = graph.borrow();
         for image in self.retired.drain(..) {
-            window.drop_image(image).ok();
+            if window.drop_image(image).is_ok() {
+                super::runinfo::count_dropped();
+            }
         }
         let pulse = activity_paint::pulse();
         let mut counts = Counts { nodes_total: graph.nodes.len(), wires_total: graph.wires.len(), ..Counts::default() };
@@ -148,6 +154,9 @@ impl Element for CanvasElement {
                     if self.activity.active == Some(ix) {
                         activity_paint::glow(window, &graph.nodes[ix as usize], &vp, bounds, pulse);
                     }
+                    if let Some(s) = self.agent.get(&ix) {
+                        activity_paint::agent_glow(window, &graph.nodes[ix as usize], *s, &vp, bounds);
+                    }
                 }
                 // Full LOD has a card for every visible node; compact LOD only for live nodes
                 // (pointer, focus, slider drag, open option list); the rest are painted.
@@ -167,6 +176,9 @@ impl Element for CanvasElement {
                 if let Some(v) = self.activity.nodes.get(&ix) {
                     activity_paint::mark(window, cx, &graph.nodes[ix as usize], v, &vp, bounds);
                 }
+                if let Some(s) = self.agent.get(&ix) {
+                    activity_paint::agent_outline(window, &graph.nodes[ix as usize], *s, &vp, bounds);
+                }
                 if lod != Lod::Silhouette {
                     let emphasis = self.decor.snap.or(self.hovered_socket);
                     paint::sockets(window, &graph, ix, &vp, bounds, emphasis, &self.decor.dim);
@@ -179,7 +191,8 @@ impl Element for CanvasElement {
             // Tags and previews go over every node, so a preview is never hidden by its neighbour.
             for &ix in &state.nodes {
                 if let Some(v) = self.activity.nodes.get(&ix) {
-                    activity_paint::tag_and_preview(window, cx, &graph.nodes[ix as usize], v, &vp, bounds, lod);
+                    let blocked = |r: Bounds<f32>| self.shared.nodes.query(r).into_iter().any(|j| j != ix && geometry::node_bounds(&graph.nodes[j as usize]).intersects(&r));
+                    activity_paint::tag_and_preview(window, cx, &graph.nodes[ix as usize], v, &vp, bounds, lod, &blocked);
                 }
             }
             decor::temp_wire(window, &self.decor, &vp, bounds, shape);
@@ -203,9 +216,29 @@ impl Element for CanvasElement {
         if self.frame_log {
             stats.maybe_log();
         }
-        if self.animate || self.activity.running() {
+        if self.animate {
             window.request_animation_frame();
+        } else if self.activity.running() || !self.agent.is_empty() {
+            self.schedule_redraw(window, cx);
         }
+    }
+}
+
+impl CanvasElement {
+    /// The glow pulse and the agent fade redraw at the pulse rate instead of every vsync: one timer
+    /// at a time, whatever number of paints ask.
+    fn schedule_redraw(&self, window: &mut Window, cx: &mut App) {
+        if self.shared.tick.replace(true) {
+            return;
+        }
+        let tick = self.shared.tick.clone();
+        window
+            .spawn(cx, async move |cx| {
+                cx.background_executor().timer(leaxer_tokens::activity::REDRAW_INTERVAL).await;
+                tick.set(false);
+                cx.update(|window, _| window.refresh()).ok();
+            })
+            .detach();
     }
 }
 

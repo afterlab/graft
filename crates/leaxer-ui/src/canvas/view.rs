@@ -49,6 +49,8 @@ pub struct CanvasOptions {
     pub fixture: bool,
     /// Open this graph document.
     pub graph: Option<PathBuf>,
+    /// More graph documents, each in its own workflow tab after the first (the first stays on screen).
+    pub extra_graphs: Vec<PathBuf>,
     /// Extra node manifests (development catalogs) and plugin folders for the node catalog.
     pub manifests: Vec<PathBuf>,
     pub plugins: Vec<PathBuf>,
@@ -85,6 +87,7 @@ impl Default for CanvasOptions {
         Self {
             fixture: false,
             graph: None,
+            extra_graphs: Vec::new(),
             manifests: Vec::new(),
             plugins: Vec::new(),
             zoom: None,
@@ -166,7 +169,17 @@ pub struct CanvasView {
     /// What the engine reported per node (the hover card).
     pub(super) runs: RunLog,
     /// The activity look derived from `runs` for one run-log and graph generation.
-    pub(super) activity_cache: Option<((u64, u64, bool), Rc<Activity>)>,
+    pub(super) activity_cache: Option<((u64, u64, leaxer_graph::Scope), Rc<Activity>)>,
+    /// The engine this canvas edits documents in (one engine document per workflow), if attached.
+    pub(super) engine: Option<Arc<leaxer_core::LocalEngine>>,
+    /// Which workflow each running job belongs to.
+    pub(super) owners: super::jobs::JobOwners,
+    /// Nodes an agent just edited in the workflow on screen.
+    pub(super) agent: super::agent::AgentMarks,
+    /// Preview images of workflows other than the one on screen that left their run logs.
+    pub(super) parked_retired: Vec<Arc<RenderImage>>,
+    /// Preview images released from the atlas so far (probe output).
+    pub(super) released: usize,
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
@@ -176,7 +189,7 @@ pub struct CanvasView {
 impl EventEmitter<CanvasEvent> for CanvasView {}
 
 /// The document and catalog the options ask for; an unreadable file starts an empty graph.
-fn open(options: &CanvasOptions) -> (Editor, Option<String>) {
+fn open(options: &CanvasOptions, engine: Option<&Arc<leaxer_core::LocalEngine>>) -> (Editor, Option<String>) {
     let mut extra = Vec::new();
     let mut problems = Vec::new();
     for path in &options.manifests {
@@ -204,12 +217,22 @@ fn open(options: &CanvasOptions) -> (Editor, Option<String>) {
         problems.push(e);
         Catalog::load(Vec::new(), &[]).expect("the built-in catalog loads")
     });
-    (Editor::new(doc, Arc::new(catalog)), (!problems.is_empty()).then(|| problems.join("; ")))
+    let catalog = Arc::new(catalog);
+    let editor = match engine {
+        Some(engine) => Editor::in_engine(engine, doc, None, catalog),
+        None => Editor::new(doc, catalog),
+    };
+    (editor, (!problems.is_empty()).then(|| problems.join("; ")))
 }
 
 impl CanvasView {
     pub fn new(options: CanvasOptions, cx: &mut Context<Self>) -> Self {
-        let (editor, problem) = open(&options);
+        Self::with_engine(options, None, cx)
+    }
+
+    /// A canvas whose workflows are documents of `engine` (none: they live in the canvas).
+    pub fn with_engine(options: CanvasOptions, engine: Option<Arc<leaxer_core::LocalEngine>>, cx: &mut Context<Self>) -> Self {
+        let (editor, problem) = open(&options, engine.as_ref());
         let issues = project::issues_by_node(&editor, editor.scope());
         let graph = project::project(&editor, &HashSet::new(), &issues);
         let mut viewport = Viewport { zoom: options.zoom.unwrap_or(1.0).clamp(zoom::MIN, zoom::MAX), ..Viewport::default() };
@@ -259,6 +282,7 @@ impl CanvasView {
             drawn_wires: Rc::new(RefCell::new(Vec::new())),
             generation: Rc::new(Cell::new(0)),
             minimap: Rc::new(RefCell::new(None)),
+            tick: Rc::new(Cell::new(false)),
         };
         let seen = (editor.revision(), editor.scope().clone());
         let seen_key = seen.clone();
@@ -305,12 +329,23 @@ impl CanvasView {
             issue_cache: (seen_key, issues),
             runs: RunLog::default(),
             activity_cache: None,
+            engine,
+            owners: Default::default(),
+            agent: Default::default(),
+            parked_retired: Vec::new(),
+            released: 0,
             dwell: None,
             pressed_live: None,
         };
         view.reindex();
         if let Some(p) = problem {
             view.notice(p);
+        }
+        for path in view.options.extra_graphs.clone() {
+            view.open_workflow_path(path, cx);
+        }
+        if !view.options.extra_graphs.is_empty() {
+            view.activate_workflow(0, cx);
         }
         view
     }
@@ -565,6 +600,7 @@ impl Render for CanvasView {
             animate: self.options.auto_pan,
             frame_log: self.options.frame_log,
             activity: self.activity(),
+            agent: self.agent_marks(),
             retired: self.take_retired_previews(),
             started,
         };

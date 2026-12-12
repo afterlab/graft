@@ -139,9 +139,9 @@ impl CanvasView {
     }
 
     pub(super) fn select(&mut self, op: SelectOp, cx: &mut Context<Self>) {
-        let before = self.editor.selection().clone();
+        let before = self.editor.selection();
         self.editor.select(op);
-        if *self.editor.selection() != before {
+        if self.editor.selection() != before {
             self.log_selection();
         }
         self.sel = self.sel_view();
@@ -153,7 +153,7 @@ impl CanvasView {
     /// Applies one transaction; a refusal becomes a notice and the view shows the document again.
     pub(super) fn transact(&mut self, tx: Transaction, cx: &mut Context<Self>) -> Option<Applied> {
         let label = tx.label.clone().unwrap_or_else(|| "Edit".into());
-        let before = self.editor.selection().clone();
+        let before = self.editor.selection();
         let result = self.editor.apply(tx);
         let applied = match result {
             Ok(applied) => {
@@ -169,14 +169,14 @@ impl CanvasView {
             }
         };
         self.refresh(cx);
-        if *self.editor.selection() != before {
+        if self.editor.selection() != before {
             self.log_selection();
         }
         applied
     }
 
     pub(super) fn log_edit(&self, label: &str) {
-        let h = self.editor.session().history();
+        let h = self.editor.history();
         self.log(format_args!("edit \"{label}\" rev={} history={} redo={}", self.editor.revision(), h.undo.len(), h.redo.len()));
     }
 
@@ -191,14 +191,14 @@ impl CanvasView {
     fn history_step(&mut self, undo: bool, cx: &mut Context<Self>) {
         self.cancel_gesture(cx);
         self.end_coalescing();
-        let before = self.editor.selection().clone();
+        let before = self.editor.selection();
         let done = if undo { self.editor.undo() } else { self.editor.redo() };
         match done {
             Some(_) => self.log_edit(if undo { "undo" } else { "redo" }),
             None => self.notice(if undo { "Nothing to undo" } else { "Nothing to redo" }),
         }
         self.refresh(cx);
-        if *self.editor.selection() != before {
+        if self.editor.selection() != before {
             self.log_selection();
         }
     }

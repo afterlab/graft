@@ -7,7 +7,23 @@ use gpui_kit::{RenderImage, SharedString};
 use image::{Frame, RgbaImage};
 use leaxer_engine::{NodeRunState, RunEvent};
 use leaxer_tokens::activity::ActivityPhase;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{collections::HashMap, rc::Rc, sync::Arc};
+
+/// Preview images made, and images the canvas dropped from the GPU atlas (`Window::drop_image`), over
+/// the life of the process: their difference is what the atlas holds for previews (`--probe` prints it).
+static CREATED: AtomicU64 = AtomicU64::new(0);
+static DROPPED: AtomicU64 = AtomicU64::new(0);
+
+/// Counts one preview image dropped from the atlas.
+pub fn count_dropped() {
+    DROPPED.fetch_add(1, Ordering::Relaxed);
+}
+
+/// `(created, dropped)` preview images so far.
+pub fn atlas_counts() -> (u64, u64) {
+    (CREATED.load(Ordering::Relaxed), DROPPED.load(Ordering::Relaxed))
+}
 
 #[derive(Clone, Debug, Default)]
 pub struct NodeRun {
@@ -65,10 +81,6 @@ pub struct RunLog {
 }
 
 impl RunLog {
-    pub fn get(&self, node: &str) -> Option<&NodeRun> {
-        self.nodes.get(node)
-    }
-
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -90,6 +102,30 @@ impl RunLog {
     /// Images no longer shown, to be released from the GPU atlas.
     pub fn take_retired(&mut self) -> Vec<Arc<RenderImage>> {
         std::mem::take(&mut self.retired)
+    }
+
+    /// Releases every preview image (the workflow's tab closed).
+    pub fn release_all(&mut self) {
+        self.retired.extend(self.previews.drain().map(|(_, p)| p.image));
+    }
+
+    /// The most telling look among `paths`: one node id can run under several paths when its
+    /// group is called from several places (running over failed over queued over the rest).
+    pub fn visual_any(&self, paths: &[String], calls: bool) -> Option<Visual> {
+        let rank = |p: ActivityPhase| match p {
+            ActivityPhase::Running => 5,
+            ActivityPhase::Failed => 4,
+            ActivityPhase::Queued => 3,
+            ActivityPhase::Done => 2,
+            ActivityPhase::Cached => 1,
+            ActivityPhase::Skipped => 0,
+        };
+        paths.iter().filter_map(|p| self.visual(p, calls)).max_by_key(|v| rank(v.phase))
+    }
+
+    /// The run record of the first of `paths` that has one.
+    pub fn get_any(&self, paths: &[String]) -> Option<&NodeRun> {
+        paths.iter().find_map(|p| self.nodes.get(p))
     }
 
     /// The card look of node `path`; a group (`calls`) summarises the nodes inside it (`path/…`).
@@ -243,6 +279,7 @@ fn render_rgb(width: u32, height: u32, rgb: &[u8]) -> Option<Arc<RenderImage>> {
         bgra.extend_from_slice(&[p[2], p[1], p[0], u8::MAX]);
     }
     let image = RgbaImage::from_raw(width, height, bgra)?;
+    CREATED.fetch_add(1, Ordering::Relaxed);
     Some(Arc::new(RenderImage::new(vec![Frame::new(image)])))
 }
 

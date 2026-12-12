@@ -57,7 +57,7 @@ impl CanvasView {
             self.notice("Select nodes to copy");
             return false;
         }
-        let json = self.editor.session().copy(self.editor.scope(), &ids).to_json();
+        let json = self.editor.with(|s| s.copy(self.editor.scope(), &ids)).to_json();
         cx.write_to_clipboard(ClipboardItem::new_string(json.clone()));
         self.clipboard = Some(json);
         self.log(format_args!("copied {}", plural(ids.len(), "node")));
@@ -88,7 +88,7 @@ impl CanvasView {
             self.notice("Select nodes to duplicate");
             return;
         }
-        let fragment = self.editor.session().copy(self.editor.scope(), &ids);
+        let fragment = self.editor.with(|s| s.copy(self.editor.scope(), &ids));
         let graph = self.shared.graph.borrow();
         let origin = ids.iter().filter_map(|id| graph.find(id.as_str())).map(|i| graph.nodes[i as usize].pos).fold(None, |acc: Option<Point<f32>>, p| {
             Some(acc.map_or(p, |a| point(a.x.min(p.x), a.y.min(p.y))))

@@ -2,7 +2,7 @@
 //! workflow bundles), import from PNG, export a bundle, and Run / Cancel for the active workflow.
 
 use gpui_kit::*;
-use leaxer_core::{DocSource, EngineApi, GraphSource, RunRequest, RunTargets};
+use leaxer_core::{DocSource, EngineApi, RunRequest, RunTargets};
 use leaxer_graph::{GraphDoc, Origin};
 use std::path::{Path, PathBuf};
 
@@ -144,10 +144,11 @@ impl Shell {
             self.tell("No engine is attached.", cx);
             return;
         };
-        let graph = (*self.panels.graph().read(cx).active_graph()).clone();
-        let title = if graph.meta.title.is_empty() { "Untitled".to_owned() } else { graph.meta.title.clone() };
+        // The workflow on screen claims the jobs this Run starts (their events show on its tab).
+        let ticket = self.panels.graph().update(cx, |canvas, _| canvas.begin_run());
+        let title = ticket.title;
         let req = RunRequest {
-            source: GraphSource::Graph { graph },
+            source: ticket.source,
             inputs: Default::default(),
             set: Vec::new(),
             targets: RunTargets::AllOutputs,
@@ -160,10 +161,14 @@ impl Shell {
         };
         rt::call(cx, async move { engine.run(req).await }, move |this, result, cx| match result {
             Ok(jobs) => {
+                this.panels.graph().update(cx, |canvas, _| canvas.run_accepted(&jobs));
                 this.bridge.update(cx, |b, cx| b.name_jobs(&jobs, &title, cx));
                 this.jobs = jobs;
             }
-            Err(e) => this.tell(format!("Not run: {e}"), cx),
+            Err(e) => {
+                this.panels.graph().update(cx, |canvas, _| canvas.run_refused());
+                this.tell(format!("Not run: {e}"), cx);
+            }
         });
     }
 

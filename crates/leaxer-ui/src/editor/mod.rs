@@ -4,8 +4,10 @@
 
 mod catalog;
 mod locks;
+mod store;
 
 pub use catalog::{Catalog, DocModels, Entry, read_bounded};
+pub use store::Store;
 
 /// Graph documents larger than this are refused rather than read.
 pub const MAX_GRAPH_BYTES: u64 = 64 << 20;
@@ -14,8 +16,13 @@ use leaxer_graph::*;
 use leaxer_types::*;
 use std::sync::Arc;
 
+/// Gives each editor (each open workflow) a number that stays with it when its tab moves.
+static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 pub struct Editor {
-    session: Session,
+    store: Store,
+    /// Identifies the workflow for run events and agent edits, whatever its tab position.
+    uid: u64,
     catalog: Arc<Catalog>,
     /// The scope the canvas shows.
     scope: Scope,
@@ -29,15 +36,64 @@ impl Editor {
     pub fn new(doc: GraphDoc, catalog: Arc<Catalog>) -> Self {
         let specs: Arc<dyn SpecSource> = catalog.clone();
         let (session, report) = Session::new(doc, specs, Arc::new(DocModels));
-        Self { session, catalog, scope: Scope::Root, tabs: vec![Scope::Root], load_diagnostics: report.diagnostics }
+        Self::with_store(Store::Local(std::cell::RefCell::new(session)), catalog, report.diagnostics)
+    }
+
+    /// An editor whose document lives in the engine's document table (one engine document per
+    /// workflow); `path` is the file it was read from. Falls back to a local session when the
+    /// engine refuses the document.
+    pub fn in_engine(engine: &Arc<leaxer_core::LocalEngine>, doc: GraphDoc, path: Option<std::path::PathBuf>, catalog: Arc<Catalog>) -> Self {
+        match Store::open_in_engine(engine, doc.clone(), path.clone(), catalog.clone()) {
+            Ok(store) => Self::with_store(store, catalog, Diagnostics::default()),
+            Err(e) => {
+                tracing::warn!("the engine did not open the document, editing it locally: {e}");
+                let mut editor = Self::new(doc, catalog);
+                if let Some(path) = path {
+                    editor.mark_saved(path);
+                }
+                editor
+            }
+        }
+    }
+
+    fn with_store(store: Store, catalog: Arc<Catalog>, load_diagnostics: Diagnostics) -> Self {
+        let uid = NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self { store, uid, catalog, scope: Scope::Root, tabs: vec![Scope::Root], load_diagnostics }
+    }
+
+    pub fn uid(&self) -> u64 {
+        self.uid
+    }
+
+    /// The engine document this workflow is, when it lives in the engine.
+    pub fn doc_id(&self) -> Option<&leaxer_core::DocId> {
+        self.store.doc_id()
+    }
+
+    /// The workflow is the one on screen now.
+    pub fn activate(&self) {
+        self.store.activate();
+    }
+
+    /// Runs `f` on the session (the engine's or the local one).
+    pub fn with<R>(&self, f: impl FnOnce(&mut Session) -> R) -> R {
+        self.store.with(f)
+    }
+
+    pub fn path(&self) -> Option<std::path::PathBuf> {
+        self.with(|s| s.path().cloned())
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.with(|s| s.is_dirty())
+    }
+
+    pub fn history(&self) -> History {
+        self.with(|s| s.history().clone())
     }
 
     pub fn doc(&self) -> Arc<GraphDoc> {
-        self.session.snapshot()
-    }
-
-    pub fn session(&self) -> &Session {
-        &self.session
+        self.with(|s| s.snapshot())
     }
 
     pub fn catalog(&self) -> &Arc<Catalog> {
@@ -45,7 +101,7 @@ impl Editor {
     }
 
     pub fn revision(&self) -> Revision {
-        self.session.revision()
+        self.with(|s| s.revision())
     }
 
     pub fn scope(&self) -> &Scope {
@@ -77,7 +133,7 @@ impl Editor {
 
     /// Drops tabs whose subgraph no longer exists (after an ungroup or an undo).
     pub fn prune_tabs(&mut self) {
-        let doc = self.session.snapshot();
+        let doc = self.with(|s| s.snapshot());
         self.tabs.retain(|s| doc.has_scope(s));
         if !doc.has_scope(&self.scope) {
             self.scope = Scope::Root;
@@ -86,7 +142,7 @@ impl Editor {
 
     /// A tab's title: the graph title for the root, the subgraph title otherwise.
     pub fn scope_title(&self, scope: &Scope) -> String {
-        let doc = self.session.snapshot();
+        let doc = self.with(|s| s.snapshot());
         match scope {
             Scope::Root if doc.meta.title.is_empty() => "Graph".to_owned(),
             Scope::Root => doc.meta.title.clone(),
@@ -96,36 +152,36 @@ impl Editor {
 
     /// One UI transaction on the current revision.
     pub fn apply(&mut self, tx: Transaction) -> Result<Applied, EditError> {
-        self.session.apply(tx, Origin::Ui, None)
+        self.with(|s| s.apply(tx, Origin::Ui, None))
     }
 
     pub fn undo(&mut self) -> Option<Applied> {
-        self.session.undo(Origin::Ui)
+        self.with(|s| s.undo(Origin::Ui))
     }
 
     pub fn redo(&mut self) -> Option<Applied> {
-        self.session.redo(Origin::Ui)
+        self.with(|s| s.redo(Origin::Ui))
     }
 
     /// The document was written to `path`: it is clean now.
     pub fn mark_saved(&mut self, path: std::path::PathBuf) {
-        self.session.mark_saved(path);
+        self.with(|s| s.mark_saved(path));
     }
 
     pub fn end_coalescing(&mut self) {
-        self.session.end_coalescing();
+        self.with(|s| s.end_coalescing());
     }
 
-    pub fn select(&mut self, op: SelectOp) -> &Selection {
-        self.session.select(op)
+    pub fn select(&mut self, op: SelectOp) -> Selection {
+        self.with(|s| s.select(op).clone())
     }
 
-    pub fn selection(&self) -> &Selection {
-        self.session.selection()
+    pub fn selection(&self) -> Selection {
+        self.with(|s| s.selection().clone())
     }
 
     pub fn can_connect(&self, from: &OutPortRef, to: &InPortRef) -> Connectable {
-        self.session.can_connect(&self.scope, from, to)
+        self.with(|s| s.can_connect(&self.scope, from, to))
     }
 
     /// The ports one node instance has: its plugin spec, a flow node's body-derived ports, or a

@@ -141,7 +141,8 @@ pub struct PanelSet {
 
 impl PanelSet {
     pub fn new(bridge: &Entity<EngineBridge>, canvas: CanvasOptions, cx: &mut App) -> Self {
-        let graph = cx.new(|cx| CanvasView::new(canvas, cx));
+        let engine = bridge.read(cx).engine().cloned();
+        let graph = cx.new(|cx| CanvasView::with_engine(canvas, engine, cx));
         let outputs = cx.new(|cx| OutputsPanel::new(bridge.clone(), cx));
         let mask_target: Rc<RefCell<Option<InputTarget>>> = Rc::default();
         let (canvas, target) = (graph.clone(), mask_target.clone());
@@ -170,8 +171,9 @@ impl PanelSet {
         // Run events reach the canvas for its node hover cards.
         let canvas = graph.clone();
         cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| {
-            if let leaxer_core::EngineEvent::Run { run } = &*event.0 {
-                canvas.update(cx, |view, cx| view.on_run_event(run, cx));
+            match &*event.0 {
+                leaxer_core::EngineEvent::Run { run } => canvas.update(cx, |view, cx| view.on_run_event(run, cx)),
+                other => canvas.update(cx, |view, cx| view.on_engine_event(other, cx)),
             }
         })
         .detach();

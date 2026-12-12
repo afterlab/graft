@@ -34,12 +34,13 @@ impl QueuePanel {
         Self { focus: cx.focus_handle(), bridge, canvas, open: None, _watch: watch }
     }
 
-    fn title_of(&self, path: &str, cx: &App) -> SharedString {
-        self.canvas.read(cx).run_node_title(path).unwrap_or_else(|| path.to_owned().into())
+    fn title_of(&self, job: &JobId, path: &str, cx: &App) -> SharedString {
+        self.canvas.read(cx).job_node_title(job, path).unwrap_or_else(|| path.to_owned().into())
     }
 
-    fn reveal(&self, path: String, cx: &mut Context<Self>) {
-        self.canvas.update(cx, |c, cx| c.reveal_node(&path, cx));
+    /// Pans to the node (and to the workflow its job runs, when that is another tab).
+    fn reveal(&self, job: JobId, path: String, cx: &mut Context<Self>) {
+        self.canvas.update(cx, |c, cx| c.reveal_job_node(&job, &path, cx));
     }
 }
 
@@ -122,10 +123,10 @@ impl QueuePanel {
             let text = if live > 0 { format!("{live} job{} waiting for the engine", if live == 1 { "" } else { "s" }) } else { "Nothing is running.".to_owned() };
             return card.child(div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Faint)).child(text));
         };
-        let title = self.title_of(&r.node, cx);
+        let title = self.title_of(&r.job, &r.node, cx);
         let frac = if r.total > 0 { (r.step as f32 / r.total as f32).clamp(0.0, 1.0) } else { 0.0 };
         let accent = theme::color(act::phase_role(ActivityPhase::Running));
-        let path = r.node.clone();
+        let (path, job) = (r.node.clone(), r.job.clone());
         let bar = div()
             .w_full()
             .h(px_size(Size::ProgressTrack))
@@ -147,7 +148,7 @@ impl QueuePanel {
                         .cursor_pointer()
                         .type_role(TypeRole::Title)
                         .child(running_text(&r, &title))
-                        .on_click(cx.listener(move |this, _, _, cx| this.reveal(path.clone(), cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| this.reveal(job.clone(), path.clone(), cx))),
                 )
                 .children(r.eta_ms.map(|ms| muted(format!("~{} left", duration_text(ms)))))
                 .child(button("queue-cancel", "Cancel").on_click(|_, window, cx| window.dispatch_action(Box::new(actions::CancelRun), cx))),
@@ -192,7 +193,7 @@ impl QueuePanel {
         };
         let len = n.ms.map(|ms| ms as f32 / total_ms).or_else(|| n.started.map(|s| s.elapsed().as_millis() as f32 / total_ms)).unwrap_or(0.0);
         let (at, len) = (at.clamp(0.0, 1.0), len.clamp(0.0, 1.0 - at.clamp(0.0, 1.0)).max(0.004));
-        let path = n.node.clone();
+        let (path, job_id) = (n.node.clone(), job.id.clone());
         let bar = div()
             .flex_1()
             .h(px_size(Size::ProgressTrack))
@@ -210,10 +211,10 @@ impl QueuePanel {
             .cursor_pointer()
             .hover(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Hover))))
             .child(chip(phase))
-            .child(div().w(px_size(Size::PanelMinWidth) * 0.6).truncate().type_role(TypeRole::Ui).child(self.title_of(&n.node, cx)))
+            .child(div().w(px_size(Size::PanelMinWidth) * 0.6).truncate().type_role(TypeRole::Ui).child(self.title_of(&job.id, &n.node, cx)))
             .child(bar)
             .child(div().w(px_size(Size::PanelMinWidth) * 0.8).truncate().type_role(TypeRole::Value).text_color(colour).child(state_text(&n.state)))
-            .on_click(cx.listener(move |this, _, _, cx| this.reveal(path.clone(), cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.reveal(job_id.clone(), path.clone(), cx)))
     }
 }
 

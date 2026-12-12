@@ -101,8 +101,9 @@ impl FrameStats {
         let (iv, im) = avg_max(&self.intervals);
         let (wv, wm) = avg_max(&self.work);
         let c = self.counts;
+        let (made, dropped) = super::runinfo::atlas_counts();
         println!(
-            "frame-stats zoom={:.2} lod={} frame_avg_ms={iv:.2} frame_max_ms={im:.2} fps={:.0} canvas_avg_ms={wv:.2} canvas_max_ms={wm:.2} nodes={}/{} cards={} wires={}/{} paths={} entities={} evicted={}",
+            "frame-stats zoom={:.2} lod={} frame_avg_ms={iv:.2} frame_max_ms={im:.2} fps={:.0} canvas_avg_ms={wv:.2} canvas_max_ms={wm:.2} nodes={}/{} cards={} wires={}/{} paths={} entities={} evicted={} previews_made={made} previews_dropped={dropped} previews_in_atlas={}",
             self.zoom,
             self.lod.map_or("-", Lod::name),
             if iv > 0.0 { 1000.0 / iv } else { 0.0 },
@@ -113,7 +114,8 @@ impl FrameStats {
             c.wires_total,
             c.paths,
             self.entities.0,
-            self.entities.1
+            self.entities.1,
+            made.saturating_sub(dropped)
         );
     }
 

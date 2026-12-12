@@ -27,6 +27,7 @@
 //! | `overlay`, `probe`, `fixture`, `fixture_doc` | frame-time overlay, evidence probes, the 1,200-node fixture (as a document) |
 
 mod activity;
+mod agent;
 mod activity_edge;
 mod activity_paint;
 mod card;
@@ -49,6 +50,7 @@ mod gesture;
 mod hit;
 mod hovercard;
 mod index;
+mod jobs;
 mod interface;
 mod labels;
 mod live;
@@ -58,6 +60,7 @@ pub mod model;
 mod node_commands;
 mod overlay;
 mod paint;
+mod runpaths;
 mod palette;
 mod panes;
 mod probe;
@@ -81,6 +84,7 @@ mod workflows;
 mod zoom_controls;
 
 pub use activity::ActiveNode;
+pub use jobs::RunTicket;
 pub use runinfo::duration_text;
 pub use controls::WidgetSet;
 pub use events::{CanvasEvent, InputTarget};

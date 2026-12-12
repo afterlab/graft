@@ -12,7 +12,14 @@ use super::view::CanvasView;
 impl CanvasView {
     /// "Reuse seed": the first unlinked seed input of `node` (an engine node path) gets `seed`, one edit.
     pub fn reuse_seed(&mut self, node: &str, seed: u64, cx: &mut Context<Self>) {
-        let id = node.split('/').next().unwrap_or(node);
+        // A node inside a group lives in the group's scope: show it, then edit it there.
+        let doc = self.editor.doc();
+        if let Some((scope, _, _)) = super::runpaths::resolve(&doc, node)
+            && &scope != self.editor.scope()
+        {
+            self.reveal_node(node, cx);
+        }
+        let id = node.rsplit('/').next().unwrap_or(node);
         let key = {
             let graph = self.shared.graph.borrow();
             let ix = graph.find(id);

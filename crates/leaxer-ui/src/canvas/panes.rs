@@ -85,7 +85,7 @@ impl CanvasView {
         if !self.history_open {
             return None;
         }
-        let h = self.editor.session().history();
+        let h = self.editor.history();
         let done = h.labels();
         let first = done.len().saturating_sub(tk::canvas::HISTORY_ROWS);
         let row = |n: String, label: String, tag: &'static str, ink: ColorRole| {
