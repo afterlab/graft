@@ -229,7 +229,8 @@ fn issues(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, 
     let h = tk::size(Size::NodeControl);
     let top = b.origin.y + b.size.height - pad - h;
     let mut x = b.origin.x + pad;
-    let labels: Vec<(SharedString, bool)> = first.fix.iter().map(|(t, _)| (t.clone(), true)).chain([("Show in log".into(), false)]).collect();
+    let locate = node.issues.iter().any(|i| i.locate.is_some()).then(|| (SharedString::from("Locate\u{2026}"), first.fix.is_none()));
+    let labels: Vec<(SharedString, bool)> = first.fix.iter().map(|(t, _)| (t.clone(), true)).chain(locate).chain([("Show in log".into(), false)]).collect();
     for (label, primary) in labels {
         let w = label.chars().count() as f32 * tk::font(role).size * tk::canvas::PROSE_ADVANCE + 2.0 * pad;
         let chip = Bounds::from_corners(pen.s(point(x, top)), pen.s(point(x + w, top + h)));

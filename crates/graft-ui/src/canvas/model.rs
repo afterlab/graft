@@ -258,6 +258,17 @@ pub struct Issue {
     pub port: Option<SharedString>,
     /// The one-click fix: its label and the transaction it applies.
     pub fix: Option<(SharedString, Rc<graft_graph::Transaction>)>,
+    /// "Locate": the input holds a file or a model that cannot be found.
+    pub locate: Option<Locate>,
+}
+
+/// What a Locate action does for a missing input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Locate {
+    /// Pick the file again in the file dialog.
+    File,
+    /// Pick an installed model in the model picker.
+    Model,
 }
 
 #[derive(Clone, Debug, Default)]

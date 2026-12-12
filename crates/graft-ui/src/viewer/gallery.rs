@@ -79,10 +79,16 @@ impl OutputsPanel {
                 MouseButton::Left,
                 cx.listener(move |this, e: &MouseDownEvent, window, cx| {
                     window.focus(&this.focus, cx);
-                    if e.modifiers.secondary(cx) { this.select_b(id, cx) } else { this.select_a(id, cx) }
+                    {
+                        this.user_picked = true;
+                        if e.modifiers.secondary(cx) { this.select_b(id, cx) } else { this.select_a(id, cx) }
+                    }
                 }),
             )
-            .on_mouse_down(MouseButton::Right, cx.listener(move |this, _: &MouseDownEvent, _, cx| this.select_b(id, cx)))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                this.user_picked = true;
+                this.select_b(id, cx)
+            }))
             .child(frame)
             .child(
                 div()

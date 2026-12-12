@@ -17,6 +17,15 @@ pub enum Gain {
 impl Gain {
     pub const ALL: [Gain; 3] = [Gain::X1, Gain::X4, Gain::X16];
 
+    /// The next gain in the cycle 1, 4, 16, 1.
+    pub fn next(self) -> Gain {
+        match self {
+            Gain::X1 => Gain::X4,
+            Gain::X4 => Gain::X16,
+            Gain::X16 => Gain::X1,
+        }
+    }
+
     pub fn factor(self) -> u32 {
         match self {
             Gain::X1 => 1,

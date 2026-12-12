@@ -13,6 +13,7 @@ use super::item::{self, ItemId, Loaded, OutputItem};
 use super::mask::MaskEditor;
 use super::options::{self, ViewerOptions};
 use super::pixel_diff::{self, Gain, PixelDiff};
+use crate::media::{CompareMedia, CompareMode, MediaEvent, MediaKind, MediaSource, MediaViewer};
 use super::surface::{PointerEvent, Xform};
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::icons::Icon;
@@ -24,12 +25,14 @@ pub enum ViewMode {
     Wipe,
     Difference,
     Manifest,
+    /// Onion skin: A and B laid over each other with an opacity (the media compare view).
+    Onion,
     Mask,
 }
 
 impl ViewMode {
-    pub const ALL: [ViewMode; 6] =
-        [ViewMode::Single, ViewMode::Side, ViewMode::Wipe, ViewMode::Difference, ViewMode::Manifest, ViewMode::Mask];
+    pub const ALL: [ViewMode; 7] =
+        [ViewMode::Single, ViewMode::Side, ViewMode::Wipe, ViewMode::Difference, ViewMode::Onion, ViewMode::Manifest, ViewMode::Mask];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -37,6 +40,7 @@ impl ViewMode {
             ViewMode::Side => "Side by side",
             ViewMode::Wipe => "Wipe",
             ViewMode::Difference => "Difference",
+            ViewMode::Onion => "Onion skin",
             ViewMode::Manifest => "Manifest diff",
             ViewMode::Mask => "Mask",
         }
@@ -48,6 +52,7 @@ impl ViewMode {
             "side" => Some(ViewMode::Side),
             "wipe" => Some(ViewMode::Wipe),
             "diff" | "difference" => Some(ViewMode::Difference),
+            "onion" => Some(ViewMode::Onion),
             "manifest" => Some(ViewMode::Manifest),
             "mask" => Some(ViewMode::Mask),
             _ => None,
@@ -56,7 +61,7 @@ impl ViewMode {
 
     /// Modes that compare A with B.
     pub fn needs_b(self) -> bool {
-        matches!(self, ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Manifest)
+        matches!(self, ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Onion | ViewMode::Manifest)
     }
 
     fn next(self) -> ViewMode {
@@ -103,6 +108,8 @@ enum After {
     Nothing,
     /// A drop or "Open": select it, and restore its embedded graph.
     Open,
+    /// The mask painter's hand-off: select it and paint, without restoring a graph.
+    Paint,
 }
 
 pub(super) struct Notice {
@@ -138,11 +145,22 @@ pub struct OutputsPanel {
     /// `JobFinished` lists them all again.
     announced: std::collections::HashSet<(String, PathBuf)>,
     pending_loads: usize,
+    /// The dock-size media viewer: video and audio players, text, and the compare views.
+    pub(super) media: Entity<MediaViewer>,
+    /// What the media viewer shows now (the selection and mode it was fed for).
+    media_key: Option<(Option<ItemId>, Option<ItemId>, ViewMode)>,
+    /// The person chose an output since the last run started: a finished run leaves the selection.
+    pub(super) user_picked: bool,
+    /// The newest output of the last finished run, until it has loaded and been selected.
+    newest: Option<PathBuf>,
+    /// The last saved output the running job announced.
+    job_last: Option<PathBuf>,
     startup: Option<ViewerOptions>,
     drag: Option<Drag>,
     /// Held so the event stream the subscription listens to lives as long as the panel.
     _bridge: Entity<EngineBridge>,
     _subscription: Subscription,
+    _media_events: Subscription,
 }
 
 impl EventEmitter<PanelEvent> for OutputsPanel {}
@@ -157,6 +175,8 @@ impl OutputsPanel {
             .or_else(|| bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone()))
             .or_else(|| graft_types::legacy::env_var_os("GRAFT_OUTPUT_DIR").map(PathBuf::from));
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_engine_event(&event.0, cx));
+        let media = cx.new(|_| MediaViewer::dock());
+        let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
         let mut panel = Self {
             focus: cx.focus_handle(),
             items: Vec::new(),
@@ -181,10 +201,16 @@ impl OutputsPanel {
             next_front: 0,
             announced: Default::default(),
             pending_loads: 0,
+            media,
+            media_key: None,
+            user_picked: false,
+            newest: None,
+            job_last: None,
             startup: None,
             drag: None,
             _bridge: bridge,
             _subscription: subscription,
+            _media_events: media_events,
         };
         let mut scan: Vec<PathBuf> = panel.outputs_dir.as_deref().map(item::scan_dir).unwrap_or_default();
         scan.extend(startup.files.iter().cloned());
@@ -250,9 +276,16 @@ impl OutputsPanel {
                 id
             }
         };
+        let newest = self.newest.as_ref().is_some_and(|p| self.items.iter().any(|i| i.id == id && i.path == *p));
         if after == After::Open {
             self.select_a(id, cx);
             self.restore_graph(id, cx);
+        } else if after == After::Paint {
+            self.select_a(id, cx);
+            self.set_mode(ViewMode::Mask, cx);
+        } else if newest && !self.user_picked {
+            self.newest = None;
+            self.select_a(id, cx);
         } else if self.a == Some(id) || self.b == Some(id) {
             self.ensure_pixels(id, cx);
         }
@@ -284,7 +317,15 @@ impl OutputsPanel {
 
     fn on_engine_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
         let EngineEvent::Run { run } = event else { return };
+        if matches!(run, RunEvent::JobStarted { .. }) {
+            self.user_picked = false;
+            self.newest = None;
+            self.job_last = None;
+        }
         let (RunEvent::NodeOutputs { outputs, .. } | RunEvent::JobFinished { outputs, .. }) = run else { return };
+        if let Some(last) = outputs.iter().rev().find(|r| r.kind == graft_engine::OutputKind::Saved) {
+            self.job_last = Some(last.path.clone());
+        }
         for record in outputs.iter().filter(|r| r.kind == graft_engine::OutputKind::Saved) {
             if !self.announced.insert((record.job.0.clone(), record.path.clone())) {
                 continue;
@@ -293,6 +334,96 @@ impl OutputsPanel {
             let seq = self.next_front;
             self.request(record.path.clone(), Some(record.clone()), seq, After::Nothing, cx);
         }
+        // A finished run shows its newest output, unless the person picked another one meanwhile.
+        if matches!(run, RunEvent::JobFinished { .. }) && !self.user_picked {
+            if let Some(path) = self.job_last.take() {
+                match self.items.iter().find(|i| i.path == path).map(|i| i.id) {
+                    Some(id) => self.select_a(id, cx),
+                    None => self.newest = Some(path),
+                }
+            }
+        }
+    }
+
+    /// Open `path` for painting a mask: select it and switch to the mask painter (nothing is restored).
+    pub fn open_for_painting(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !path.is_file() {
+            return;
+        }
+        self.next_front -= 1;
+        let seq = self.next_front;
+        self.user_picked = true;
+        self.request(path, None, seq, After::Paint, cx);
+    }
+
+    /// The media viewer's own mode switcher moved the mode.
+    fn on_media_event(&mut self, event: &MediaEvent, cx: &mut Context<Self>) {
+        if let MediaEvent::ModeChanged(mode) = event {
+            let view = match mode {
+                CompareMode::Wipe => ViewMode::Wipe,
+                CompareMode::SideBySide => ViewMode::Side,
+                CompareMode::Difference => ViewMode::Difference,
+                CompareMode::Onion => ViewMode::Onion,
+            };
+            if self.mode != view {
+                self.mode = view;
+                self.media_key = self.media_key.map(|(a, b, _)| (a, b, view));
+                cx.notify();
+            }
+        }
+    }
+
+    fn media_source(item: &OutputItem) -> MediaSource {
+        let mut meta = match &item.meta {
+            serde_json::Value::Object(m) => m.clone(),
+            _ => serde_json::Map::new(),
+        };
+        for (key, value) in [("width", item.width.map(u64::from)), ("height", item.height.map(u64::from)), ("duration_ms", item.duration_ms)] {
+            if let Some(v) = value {
+                meta.entry(key).or_insert_with(|| v.into());
+            }
+        }
+        MediaSource::new(item.path.clone(), item.mime.clone(), serde_json::Value::Object(meta))
+    }
+
+    /// Whether A and B go to the media compare view: two pictures or two clips, in the onion mode or
+    /// when either is not a PNG (the pixel viewer draws PNG pairs itself).
+    pub(super) fn media_pair(&self) -> Option<(MediaSource, MediaSource, CompareMedia, CompareMode)> {
+        let mode = match self.mode {
+            ViewMode::Side => CompareMode::SideBySide,
+            ViewMode::Wipe => CompareMode::Wipe,
+            ViewMode::Difference => CompareMode::Difference,
+            ViewMode::Onion => CompareMode::Onion,
+            _ => return None,
+        };
+        let (a, b) = (self.selected(self.a)?, self.selected(self.b)?);
+        let (sa, sb) = (Self::media_source(a), Self::media_source(b));
+        let media = match (sa.kind().is_picture(), sb.kind().is_picture(), sa.kind(), sb.kind()) {
+            (true, true, ..) => CompareMedia::Image,
+            (_, _, MediaKind::Video, MediaKind::Video) => CompareMedia::Video,
+            _ => return None,
+        };
+        let png_pair = a.viewable() && b.viewable();
+        (!png_pair || mode == CompareMode::Onion).then_some((sa, sb, media, mode))
+    }
+
+    /// Feed the media viewer what the selection and mode ask for (only when they changed).
+    pub(super) fn sync_media(&mut self, cx: &mut Context<Self>) {
+        let key = (self.a, self.b, self.mode);
+        if self.media_key == Some(key) {
+            return;
+        }
+        self.media_key = Some(key);
+        if let Some((a, b, media, mode)) = self.media_pair() {
+            if media == CompareMedia::Video && !CompareMedia::Video.modes().contains(&mode) {
+                self.media.update(cx, |m, cx| m.set_sources(Vec::new(), cx));
+            } else {
+                self.media.update(cx, |m, cx| m.set_compare(vec![a], vec![b], media, mode, cx));
+            }
+            return;
+        }
+        let single = self.selected(self.a).filter(|i| !i.viewable() && i.media() != super::route::MediaKind::Other).map(Self::media_source);
+        self.media.update(cx, |m, cx| m.set_sources(single.into_iter().collect(), cx));
     }
 
     /// Files opened with the file dialog or dropped on the window.
@@ -373,6 +504,7 @@ impl OutputsPanel {
         if self.mode == ViewMode::Mask {
             self.start_mask(cx);
         }
+        self.sync_media(cx);
         cx.notify();
     }
 
@@ -387,6 +519,7 @@ impl OutputsPanel {
         }
         self.diff = None;
         self.recompute_diff(cx);
+        self.sync_media(cx);
         cx.notify();
     }
 
@@ -400,6 +533,7 @@ impl OutputsPanel {
             None => 0,
         };
         let id = self.items[next].id;
+        self.user_picked = true;
         self.select_a(id, cx);
     }
 
@@ -411,6 +545,7 @@ impl OutputsPanel {
             ViewMode::Mask => self.start_mask(cx),
             _ => {}
         }
+        self.sync_media(cx);
         cx.notify();
     }
 

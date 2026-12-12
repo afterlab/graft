@@ -222,6 +222,12 @@ impl PanelSet {
         self.outputs.update(cx, |panel, cx| panel.drop_paths(paths, cx));
     }
 
+    /// The mask painter's hand-off: open `path` in the outputs panel for painting, without the
+    /// graph restore a dropped file gets.
+    pub fn paint_file(&self, path: &std::path::Path, cx: &mut App) {
+        self.outputs.update(cx, |panel, cx| panel.open_for_painting(path.to_path_buf(), cx));
+    }
+
     pub fn entity_id(&self, kind: PanelKind) -> EntityId {
         match kind {
             PanelKind::Graph => self.graph.entity_id(),

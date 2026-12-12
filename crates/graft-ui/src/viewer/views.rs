@@ -58,6 +58,10 @@ impl OutputsPanel {
     fn media_slot(&self, item: &OutputItem, cx: &mut Context<Self>) -> AnyElement {
         let id = item.id;
         let kind = item.media();
+        // Video, audio, text, JSON and values are shown by the media viewer (players, waveform, text).
+        if kind != super::route::MediaKind::Other && kind != super::route::MediaKind::Image {
+            return div().size_full().child(self.media.clone()).into_any_element();
+        }
         let facts = super::route::facts(&item.meta, item.width, item.height, item.duration_ms);
         let title = if facts.is_empty() { format!("{} ({})", item.name, kind.label()) } else { format!("{} ({}, {})", item.name, kind.label(), facts.join(", ")) };
         let open = text_button("open-file-card", "Open with system app", false, true).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_external(id, cx)));
@@ -120,11 +124,18 @@ impl OutputsPanel {
             return message(Icon::Gallery, "Finished images and their manifests appear here. Drop a PNG to open its graph.", tk::ColorRole::Faint)
                 .into_any_element();
         }
+        if let Some((_, _, media, mode)) = self.media_pair() {
+            if media == crate::media::CompareMedia::Video && !crate::media::CompareMedia::Video.modes().contains(&mode) {
+                return message(Icon::Info, "Video compare has wipe and side by side. Pick one of those modes.", tk::ColorRole::Muted).into_any_element();
+            }
+            return div().size_full().child(self.media.clone()).into_any_element();
+        }
         match self.mode {
             ViewMode::Single => self.single(cx),
             ViewMode::Side => self.side(cx),
             ViewMode::Wipe => self.wipe_view(cx),
             ViewMode::Difference => self.difference(cx),
+            ViewMode::Onion => message(Icon::Gallery, "Choose A and B (Ctrl+click a thumbnail) to lay them over each other.", tk::ColorRole::Faint).into_any_element(),
             ViewMode::Manifest => self.manifest_table(),
             ViewMode::Mask => self.mask_view(cx),
         }
@@ -191,7 +202,7 @@ impl OutputsPanel {
         };
         let result = diff.result.clone();
         let spec = self.spec(result.size, vec![Layer { image: result.image.clone(), clip: Clip::Full }], false, CursorStyle::OpenHand);
-        let resampled = if result.resampled { " \u{b7} B resampled to A" } else { "" };
+        let resampled = if result.cropped { format!(" \u{b7} overlap {}\u{d7}{} only", result.size.0, result.size.1) } else { String::new() };
         let stats = format!(
             "mean \u{394} {:.2} / 255 \u{b7} max {} \u{b7} {:.1} % of pixels differ \u{b7} gain {}{resampled}",
             result.mean,

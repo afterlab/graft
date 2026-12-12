@@ -72,6 +72,8 @@ pub enum RowAct {
     Fold(u32),
     /// Apply the one-click fix of a node's issue (node, issue index).
     Fix(u32, usize),
+    /// Locate the file or model a node's issue is about (node, issue index).
+    Locate(u32, usize),
     /// Show the log panel.
     ShowLog,
     /// Open the model picker for a model input, anchored at a window position.

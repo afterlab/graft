@@ -57,6 +57,7 @@ mod interface;
 mod labels;
 mod live;
 mod loader;
+mod locate;
 mod media_slots;
 mod menu_tree;
 mod minimap;

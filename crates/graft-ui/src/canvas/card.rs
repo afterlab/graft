@@ -122,6 +122,10 @@ fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
     let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
     let key = |n: u64| ElementId::NamedInteger("issue".into(), (u64::from(ix) << 8) | n);
     let (act_log, act_fix) = (actions.act.clone(), actions.act.clone());
+    let act_locate = actions.act.clone();
+    let locate = node.issues.iter().position(|i| i.locate.is_some()).map(|n| {
+        button(key(2), "Locate\u{2026}".into(), first.fix.is_none()).on_click(move |_, window, cx| act_locate(RowAct::Locate(ix, n), window, cx))
+    });
     let fix = first.fix.as_ref().map(|(text, _)| {
         button(key(0), text.clone(), true).on_click(move |_, window, cx| act_fix(RowAct::Fix(ix, 0), window, cx))
     });
@@ -151,6 +155,7 @@ fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
                 .flex()
                 .gap(rem_space(Space::Xs))
                 .children(fix)
+                .children(locate)
                 .child(button(key(1), "Show in log".into(), false).on_click(move |_, window, cx| act_log(RowAct::ShowLog, window, cx))),
         )
         .into_any_element()

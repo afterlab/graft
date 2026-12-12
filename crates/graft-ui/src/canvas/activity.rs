@@ -48,7 +48,7 @@ fn join(prefix: &str, id: &str) -> String {
 
 impl CanvasView {
     /// The engine path prefixes the nodes of the scope on screen run under.
-    fn run_prefixes(&self) -> Vec<String> {
+    pub(super) fn run_prefixes(&self) -> Vec<String> {
         runpaths::scope_prefixes(&self.editor.doc(), self.editor.scope())
     }
 
@@ -85,12 +85,15 @@ impl CanvasView {
     /// (the message, the engine's one-click fix and "Show in log" come with the issue band).
     pub(super) fn issues_with_failures(&self) -> HashMap<String, Vec<Issue>> {
         let mut issues = self.issue_cache.1.clone();
+        for (node, list) in self.files.issues() {
+            issues.entry(node.clone()).or_default().extend(list.iter().cloned());
+        }
         let prefixes = self.run_prefixes();
         let ids: Vec<String> = self.shared.graph.borrow().nodes.iter().map(|n| n.id.to_string()).collect();
         for (path, failure) in self.runs.failures() {
             let Some(node) = runpaths::locate(&prefixes, ids.iter().map(String::as_str), path) else { continue };
             let list = issues.entry(node.to_owned()).or_default();
-            list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone() });
+            list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone(), locate: None });
         }
         issues
     }

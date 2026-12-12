@@ -253,7 +253,7 @@ impl Shell {
                 // The mask painter lives in the output viewer: open the node's image there.
                 self.show_panel(PanelKind::Outputs, window, cx);
                 if let Some(image) = image {
-                    self.panels.drop_files(std::slice::from_ref(image), cx);
+                    self.panels.paint_file(image, cx);
                 }
             }
         }
