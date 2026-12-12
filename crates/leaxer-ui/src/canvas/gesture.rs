@@ -2,9 +2,10 @@
 //! pending click; past the drag threshold it becomes a move (nodes, reroutes, frames with what they
 //! contain), a frame resize, a wire drag (from an output, from an empty input, or picking up the
 //! wire of a connected input) or a marquee. Middle drags pan anywhere; a rem slider drag is its own
-//! state. Move and up are window-level (the element listens on the window), so a drag never loses
-//! its pointer; Escape cancels any gesture and the document, never touched mid-drag, is projected
-//! again. What a finished gesture commits is in `finish`.
+//! state (its value moves only the view-model until release). Move and up are window-level (the
+//! element listens on the window), so a drag never loses its pointer; Escape cancels any gesture,
+//! slider drags included, and the document, never touched mid-drag, is projected again. What a
+//! finished gesture commits is in `finish`.
 
 use gpui_kit::*;
 use leaxer_graph::SelectOp;
@@ -15,7 +16,7 @@ use std::collections::HashMap;
 use super::controls::Key;
 use super::geometry;
 use super::hit::{Hit, sockets_of};
-use super::model::{Side, Socket};
+use super::model::{Side, Socket, Value};
 use super::project::{OUTPUTS_ID, is_fixed};
 use super::view::CanvasView;
 
@@ -65,7 +66,8 @@ pub enum Gesture {
     Move(MoveDrag),
     Resize(ResizeDrag),
     Wire(WireDrag),
-    Slider { key: Key },
+    /// `start`: the row's value when the press began (the document's), restored by Escape.
+    Slider { key: Key, start: Value },
 }
 
 impl Gesture {
@@ -138,7 +140,7 @@ impl CanvasView {
                 self.viewport.pan_by(delta);
                 cx.notify();
             }
-            Gesture::Slider { key } => {
+            Gesture::Slider { key, .. } => {
                 let key = *key;
                 self.slide(key, e.position, window, cx);
             }
@@ -156,7 +158,7 @@ impl CanvasView {
             return;
         }
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
-            Gesture::Slider { .. } => self.end_coalescing(),
+            Gesture::Slider { key, start } => self.finish_slider(key, start, cx),
             Gesture::Pan { .. } | Gesture::Idle => {}
             g => self.finish(g, e.position, canvas, window, cx),
         }
@@ -168,10 +170,6 @@ impl CanvasView {
         let g = std::mem::replace(&mut self.gesture, Gesture::Idle);
         match g {
             Gesture::Idle => false,
-            Gesture::Slider { .. } => {
-                self.end_coalescing();
-                true
-            }
             g => {
                 self.log(format_args!("gesture cancelled: {}", g.name()));
                 self.refresh(cx);

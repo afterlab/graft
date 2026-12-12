@@ -1,8 +1,9 @@
 //! The canvas's write path: every change is a transaction on the editor's session (one per gesture
 //! or command, labelled for the history list), the selection is session state, and widget values
-//! become `SetInput` edits (typing into a field and scrubbing a slider coalesce into one history
-//! entry per visit). After each change the scope is projected again; widget entities follow their
-//! rows by node id and port name.
+//! become `SetInput` edits (typing into a field coalesces into one history entry per visit; a slider
+//! drag moves only the view-model and commits once on release, so Escape leaves no entry). After
+//! each change the scope is projected again; widget entities follow their rows by node id and port
+//! name.
 
 use gpui_kit::*;
 use leaxer_graph::{Applied, CoalesceKey, EditOp, Input, Item, SelectOp, Transaction};
@@ -248,16 +249,42 @@ impl CanvasView {
 
     // ----- widget values -----
 
-    /// A value set by a control (step buttons, toggle, option pick, slider drag).
+    /// A value set by a control (step buttons, toggle, option pick, slider drag). During a drag of
+    /// that row's slider the value only moves the view-model; `finish_slider` commits it.
     pub(super) fn set_value(&mut self, key: Key, value: Value, _: &mut Window, cx: &mut Context<Self>) {
-        let scrub = matches!(self.gesture, Gesture::Slider { key: k } if k == key);
-        self.commit_value(key, value, scrub, cx);
+        if !matches!(self.gesture, Gesture::Slider { key: k, .. } if k == key) {
+            self.commit_value(key, value, false, cx);
+            return;
+        }
+        let mut graph = self.shared.graph.borrow_mut();
+        let Some(node) = graph.nodes.get_mut(key.0 as usize) else { return };
+        let id = node.id.clone();
+        let Some(row) = node.inputs.get_mut(key.1 as usize) else { return };
+        let line = format!("value {id}.{} = {} (drag)", row.port.name, value.display(row.widget.as_ref()));
+        row.value = value;
+        drop(graph);
+        self.log(format_args!("{line}"));
+        cx.notify();
     }
 
+    /// A slider press: remembers the row's value (the document's) and follows the pointer. The
+    /// canvas takes focus, so Escape (cancel) and the editing keys reach it during the drag.
     pub(super) fn begin_slider(&mut self, key: Key, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
         self.end_coalescing();
-        self.gesture = Gesture::Slider { key };
+        let row = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).map(|r| r.value.clone());
+        let Some(start) = row else { return };
+        self.gesture = Gesture::Slider { key, start };
         self.slide(key, at, window, cx);
+    }
+
+    /// A slider released: one `SetInput` when the value moved, none when it is back where it began.
+    pub(super) fn finish_slider(&mut self, key: Key, start: Value, cx: &mut Context<Self>) {
+        let row = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).map(|r| r.value.clone());
+        match row {
+            Some(value) if value != start => self.commit_value(key, value, false, cx),
+            _ => self.refresh(cx),
+        }
     }
 
     /// Map a pointer x on a slider's track to its value (snapped to the step).
@@ -274,7 +301,7 @@ impl CanvasView {
         }
     }
 
-    /// One `SetInput` for a row; `coalesce`: part of the current typing visit or slider scrub.
+    /// One `SetInput` for a row; `coalesce`: part of the current typing visit.
     pub(super) fn commit_value(&mut self, key: Key, value: Value, coalesce: bool, cx: &mut Context<Self>) {
         let graph = self.shared.graph.borrow();
         let Some(kind) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.widget.clone()) else { return };
@@ -305,7 +332,7 @@ impl CanvasView {
         }
     }
 
-    /// Ends a typing visit or slider scrub: the next value change is a new history entry.
+    /// Ends a typing visit: the next value change is a new history entry.
     pub(super) fn end_coalescing(&mut self) {
         self.coalesce = None;
         self.editor.end_coalescing();

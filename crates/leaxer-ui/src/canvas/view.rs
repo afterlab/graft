@@ -309,7 +309,7 @@ impl CanvasView {
             self.hover.node,
             self.widgets.focused_key(window, cx).map(|k| k.0),
             match self.gesture {
-                Gesture::Slider { key } => Some(key.0),
+                Gesture::Slider { key, .. } => Some(key.0),
                 _ => None,
             },
             self.menu.as_ref().map(|m| m.key.0),
