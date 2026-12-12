@@ -18,22 +18,23 @@ SILENT_RATE = 44100
     id="LoadVideo",
     version="1.0",
     title="Load video",
-    category="media",
+    category="video",
+    keywords=["VHS_LoadVideo", "load video", "video file", "movie", "mp4"],
     description="Decode a video file (ffmpeg) into a batch of frames. The frame range (start, count, every nth frame) and a resize are applied "
                 "while decoding; fps is the source fps divided by every_nth (or the forced fps). The audio output is the matching time range "
                 "as FLAC, or a silent track of the same length when the file has no audio (has_audio is false). A batch above the memory "
                 "budget is refused with a message naming every_nth, frame_count and resize.",
     inputs=[
-        In("file", "File<video/*>", widget=common.widget("video", common.VIDEO_EXTENSIONS)),
+        In("file", "File<video/*>", widget=lx.w.video()),
         In("start_frame", "Int", default=0, min=0, step=1, description="First source frame to keep."),
         In("frame_count", "Int", default=0, min=0, step=1, description="Frames to keep after every_nth; 0 = to the end."),
         In("every_nth", "Int", default=1, min=1, step=1, description="Keep one frame out of this many (the output fps is divided by it)."),
         In("resize", "String", default="none", choices=["none", "to_width", "to_height", "to_size"]),
         In("width", "Int", default=0, min=0, max=ff.MAX_SIDE, step=1, description="Target width for to_width / to_size (0 on to_size keeps the aspect)."),
         In("height", "Int", default=0, min=0, max=ff.MAX_SIDE, step=1, description="Target height for to_height / to_size."),
-        In("force_fps", "Float", default=0.0, min=0.0, max=1000.0, advanced=True, description="Resample to this frame rate before the range is cut; 0 = the source rate."),
+        In("force_fps", "Float", label="Force FPS", default=0.0, min=0.0, max=1000.0, advanced=True, description="Resample to this frame rate before the range is cut; 0 = the source rate."),
     ],
-    outputs=[Out("frames", "Image"), Out("fps", "Float"), Out("frame_count", "Int"), Out("width", "Int"), Out("height", "Int"),
+    outputs=[Out("frames", "Image"), Out("fps", "Float", label="FPS"), Out("frame_count", "Int"), Out("width", "Int"), Out("height", "Int"),
              Out("duration", "Float"), Out("audio", "File<audio/*>"), Out("has_audio", "Bool"), Out("source", "File<video/*>")],
     device="cpu",
 )
@@ -65,13 +66,14 @@ def load_video(ctx: lx.Context, *, file, start_frame, frame_count, every_nth, re
     id="SaveVideo",
     version="1.0",
     title="Save video",
-    category="media",
+    category="video",
+    keywords=["VHS_VideoCombine", "video combine", "export video", "write video", "mp4"],
     description="Encode the frames to `<prefix>_NNNNN.mp4` or `.webm` in the output folder (ffmpeg: H.264 yuv420p with fast start, "
                 "or VP9; H.265 and AV1 when the build has them). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). "
                 "Odd sizes are padded to even. An audio track is muxed (AAC in mp4, Opus in webm) and cut to the video length.",
     inputs=[
         In("frames", "Image"),
-        In("fps", "Float", default=24.0, min=0.01, max=1000.0),
+        In("fps", "Float", label="FPS", default=24.0, min=0.01, max=1000.0),
         In("audio", "File<audio/*>", optional=True),
         In("filename_prefix", "String", default="graft", description="May name sub-folders (a/b/name); only plain names are used."),
         In("format", "String", default="mp4", choices=["mp4", "webm"]),
@@ -103,10 +105,11 @@ def save_video(ctx: lx.Context, *, frames, fps, audio, filename_prefix, format, 
     id="PreviewVideo",
     version="1.0",
     title="Preview video",
-    category="media",
+    category="preview",
+    keywords=["play video", "video preview"],
     description="Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a "
                 "poster frame, so the viewer can play them without saving to the output folder.",
-    inputs=[In("frames", "Image"), In("fps", "Float", default=24.0, min=0.01, max=1000.0), In("audio", "File<audio/*>", optional=True)],
+    inputs=[In("frames", "Image"), In("fps", "Float", label="FPS", default=24.0, min=0.01, max=1000.0), In("audio", "File<audio/*>", optional=True)],
     outputs=[Out("file", "File<video/*>")],
     device="cpu",
     cache="none",
