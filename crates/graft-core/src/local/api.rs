@@ -159,6 +159,27 @@ impl EngineApi for LocalEngine {
         self.remove_plugin_named(name).await
     }
 
+    async fn plugin_versions(&self, source: String) -> Result<crate::PluginVersions> {
+        self.plugin_versions_of(source).await
+    }
+
+    async fn resolve_plugin(&self, req: crate::ResolvePlugin) -> Result<crate::ResolvedPlugin> {
+        self.resolve_plugin_req(req).await
+    }
+
+    async fn check_plugins(&self, graph: GraphSource) -> Result<crate::PluginCheck> {
+        let doc = self.graph_for(&graph).await?;
+        Ok(self.check_requires(&doc.requires))
+    }
+
+    async fn sync_plugins(&self, req: crate::PluginSync) -> Result<crate::SyncReport> {
+        self.sync_plugins_req(req).await
+    }
+
+    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: crate::ExportOptions) -> Result<crate::BundleReport> {
+        self.export_bundle_with(&doc, &target, &opts)
+    }
+
     fn subscribe(&self) -> EventStream {
         self.stream()
     }

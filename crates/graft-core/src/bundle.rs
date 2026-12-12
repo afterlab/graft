@@ -24,6 +24,9 @@ pub struct BundleReport {
     pub files: Vec<BundleFile>,
     /// Total bytes of the input files.
     pub bytes: u64,
+    /// Plugins whose source the bundle carries (`<name> <source> <version> <commit>`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugins: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -86,7 +89,7 @@ fn write_zip(path: &Path, doc_json: &str, files: &[(String, PathBuf)]) -> io::Re
 }
 
 /// Unpacks a zip bundle into `dest` (created; must be new or empty) and returns the document's path.
-/// Only `workflow.graft.json` and files under `inputs/` are accepted; absolute names, `..` and
+/// Only `workflow.graft.json` and files under `inputs/` and `plugins/` (vendored plugin sources) are accepted; absolute names, `..` and
 /// anything else refuse the whole archive before a byte is written.
 pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
     let mut zip = zip::ZipArchive::new(fs::File::open(zip_path)?).map_err(|e| bad(format!("{}: {e}", zip_path.display())))?;
@@ -102,7 +105,7 @@ pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
         let name = entry.name().map_err(io::Error::other)?.into_owned();
         let safe = entry.enclosed_name().is_some() && graft_types::FileRef::is_portable(&name);
         let doc_name = name == BUNDLE_DOC || name == graft_types::legacy::OLD_BUNDLE_DOC;
-        if !safe || !(doc_name || name.starts_with("inputs/")) {
+        if !safe || !(doc_name || name.starts_with("inputs/") || name.starts_with("plugins/")) {
             return Err(bad(format!("the bundle holds an unexpected entry {name:?}")));
         }
         has_doc |= doc_name;

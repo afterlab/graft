@@ -39,6 +39,28 @@ pub struct InstallSource {
     pub commit: Option<String>,
     /// RFC 3339 time of the install or last update.
     pub installed: String,
+    /// Git installs into the store (`plugins.lock`): the version asked for (`latest`, `v1.2`, a tag,
+    /// a branch or a commit).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// The tag the commit was chosen through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag: Option<String>,
+    /// The branch the commit was chosen through.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// The fetch URL, when the git path does not imply it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Content hash of the store entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    /// Pinned: "update" leaves it alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
+    /// Installed into the commit-addressed store (as opposed to a folder of its own).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub store: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -138,12 +160,41 @@ pub struct ReloadReport {
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct AddPlugin {
-    /// A git URL (`https://…`, `ssh://…`, `git@host:…`), the path of a git repository, or the path of
-    /// a plugin folder.
+    /// A git path (`github.com/owner/repo`, `owner/repo`, any `host/path`, optional `//subdir`), a git
+    /// URL (`https://…`, `ssh://…`, `git://…`, `file://…`, `git@host:…`), the path of a git
+    /// repository, or the path of a plugin folder. A trailing `@version` is read like `version`.
     pub source: String,
     /// For a plugin folder: link to it instead of copying (development).
     #[serde(default)]
     pub link: bool,
+    /// Git sources: `latest` (default), `v1` / `v1.2` (newest matching tag), a tag, a branch or a commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Git sources: the exact commit the user was shown and agreed to (`resolve_plugin`). The install
+    /// fails when the version no longer resolves to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// Replace an installed plugin of the same name (update, pin, a workflow's version).
+    #[serde(default)]
+    pub replace: bool,
+    /// Pin it: "update" leaves it at this version.
+    #[serde(default)]
+    pub pin: bool,
+    /// Who asks. The app (`ui`) and the user's own command line (`cli`) show repo, version and commit
+    /// and ask before they send `commit`; any other origin (MCP) makes the engine ask the user
+    /// (a headless engine denies with the command to run).
+    #[serde(default = "default_origin")]
+    pub origin: graft_graph::Origin,
+}
+
+fn default_origin() -> graft_graph::Origin {
+    graft_graph::Origin::System
+}
+
+impl AddPlugin {
+    pub fn new(source: impl Into<String>) -> Self {
+        Self { source: source.into(), link: false, version: None, commit: None, replace: false, pin: false, origin: default_origin() }
+    }
 }
 
 /// The result of installing, updating or removing a plugin.

@@ -69,7 +69,7 @@ struct Fetched {
     source: InstallSource,
 }
 
-fn read_plugin(dir: &Path, what: &str) -> Result<PluginManifest> {
+pub(crate) fn read_plugin(dir: &Path, what: &str) -> Result<PluginManifest> {
     if !dir.join(graft_registry::MANIFEST_FILE).is_file() {
         return Err(other(format!(
             "{what} has no {}: a plugin folder needs one (`python -m graft build-manifest <folder>` writes it; commit it)",
@@ -124,7 +124,8 @@ fn fetch(req: &AddPlugin, stage_root: &Path) -> Result<Fetched> {
     let probe = if kind == SourceKind::Link { Path::new(&location) } else { stage.as_path() };
     let manifest = read_plugin(probe, &req.source).map_err(cleanup)?;
     let commit = (kind == SourceKind::Git).then(|| head_commit(&stage)).flatten();
-    Ok(Fetched { dir: stage, manifest, source: InstallSource { kind, location, commit, installed: rfc3339_now() } })
+    let source = InstallSource { kind, location, commit, installed: rfc3339_now(), version: None, tag: None, branch: None, url: None, hash: None, pinned: false, store: false };
+    Ok(Fetched { dir: stage, manifest, source })
 }
 
 fn write_source(dir: &Path, source: &InstallSource) -> Result<()> {
@@ -148,6 +149,14 @@ impl LocalEngine {
     }
 
     pub async fn add_plugin_from(&self, req: AddPlugin) -> Result<PluginAction> {
+        // Git sources (paths, URLs, local repositories) go to the commit-addressed store; plain
+        // folders are copied and links point at the developer's folder, as before.
+        let local = Path::new(&req.source);
+        let plain_folder = local.is_dir() && !crate::gitsrc::store::is_git_repo(local);
+        if !plain_folder && !req.link {
+            let (src, at) = crate::gitsrc::from_user_input(&req.source).map_err(other)?;
+            return self.add_git_plugin(req, src, at).await;
+        }
         let user_dir = self.config.user_plugin_dir();
         let fetched = {
             let (req, user_dir) = (req.clone(), user_dir.clone());
@@ -187,6 +196,9 @@ impl LocalEngine {
 
     pub async fn update_plugin_named(&self, name: String) -> Result<PluginAction> {
         let root = self.installed_root(&name)?;
+        if let Some((_, entry)) = self.store_entry_of(&root) {
+            return self.update_git_plugin(&name, entry).await;
+        }
         let source = read_source(&root).or_else(|| linked_source(&self.config.user_plugin_dir(), &name)).ok_or_else(|| other(format!("{name} has no install record; remove it and add it again")))?;
         {
             let (root, source, user_dir) = (root.clone(), source.clone(), self.config.user_plugin_dir());
@@ -198,6 +210,9 @@ impl LocalEngine {
 
     pub async fn remove_plugin_named(&self, name: String) -> Result<PluginAction> {
         let root = self.installed_root(&name)?;
+        if self.store_entry_of(&root).is_some() {
+            return self.remove_git_plugin(&name).await;
+        }
         let env_before = self.runtime.workers.envs.env_of(&name);
         let meta = root.symlink_metadata().map_err(|e| io_err(root.display(), e))?;
         if meta.file_type().is_symlink() {
