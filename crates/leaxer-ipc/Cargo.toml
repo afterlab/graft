@@ -13,10 +13,19 @@ workspace = true
 leaxer-types.workspace = true
 leaxer-core.workspace = true
 leaxer-protocol.workspace = true
+leaxer-engine.workspace = true
 interprocess.workspace = true
 tokio.workspace = true
 serde.workspace = true
 rmp-serde.workspace = true
 serde_json.workspace = true
 async-trait.workspace = true
+async-channel.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
+sha2.workspace = true
+rand.workspace = true
+png.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+widestring = "1"

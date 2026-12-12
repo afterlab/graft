@@ -1,0 +1,129 @@
+//! The document, node and model tools (everything except runs and outputs).
+
+use crate::{
+    args::{self, parse},
+    call::Call,
+    reply::{Reply, ToolResult, bad_args},
+};
+use leaxer_core::{
+    DocSource, GraphSource, ModelQuery, NodeQuery,
+    graph::{EditOp, SelectOp, Transaction},
+    types::NodeTypeRef,
+};
+use serde_json::{Map, Value, json};
+
+type Args = Option<Map<String, Value>>;
+
+pub async fn search_nodes(c: &Call<'_>, a: Args) -> ToolResult {
+    let q: NodeQuery = parse("search_nodes", a)?;
+    Ok(Reply::json(&c.engine.search_nodes(q).await?))
+}
+
+pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::DescribeNode = parse("describe_node", a)?;
+    let ty: NodeTypeRef = a.ty.parse().map_err(|e| bad_args("describe_node", e))?;
+    Ok(Reply::json(&c.engine.describe_node(ty).await?))
+}
+
+pub async fn list_documents(c: &Call<'_>) -> ToolResult {
+    Ok(Reply::json(&c.engine.list_documents().await?))
+}
+
+pub async fn open_graph(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::OpenGraph = parse("open_graph", a)?;
+    let src = match (a.path, a.new_title, a.png) {
+        (Some(path), None, None) => DocSource::Path { path },
+        (None, Some(title), None) => DocSource::New { title },
+        (None, None, Some(path)) => DocSource::Png { path },
+        _ => return Err(bad_args("open_graph", "give exactly one of path, new_title or png")),
+    };
+    let doc = c.engine.open_document(src).await?;
+    Ok(Reply::json(&json!({"doc": doc})))
+}
+
+pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::GetGraph = parse("get_graph", a)?;
+    let doc = c.doc(a.doc).await?;
+    let (revision, graph) = c.engine.get_graph(doc.clone()).await?;
+    let mut graph = serde_json::to_value(&graph).map_err(|e| Reply::error(e.to_string()))?;
+    if !a.include_layout
+        && let Some(o) = graph.as_object_mut()
+    {
+        o.remove("layout");
+    }
+    Ok(Reply::json(&json!({"doc": doc, "revision": revision, "graph": graph})))
+}
+
+pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::EditGraph = parse("edit_graph", a)?;
+    let doc = c.doc(a.doc).await?;
+    let mut ops = Vec::with_capacity(a.ops.len());
+    for (i, v) in a.ops.into_iter().enumerate() {
+        ops.push(serde_json::from_value::<EditOp>(v).map_err(|e| bad_args("edit_graph", format!("ops[{i}]: {e}")))?);
+    }
+    let tx = Transaction { ops, label: a.label, coalesce: None };
+    let applied = c.engine.edit_graph(doc.clone(), tx, a.base_revision, c.origin()).await?;
+    Ok(Reply::json(&json!({
+        "doc": doc,
+        "revision": applied.revision,
+        "id_map": applied.id_map,
+        "changes": applied.changes,
+        "diagnostics": applied.diagnostics,
+    })))
+}
+
+/// The wire form is `{"op": "set", "items": [...]}`; the `op` argument may hold that whole object
+/// or just the op name with `items` as its own argument.
+pub async fn set_selection(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::SetSelection = parse("set_selection", a)?;
+    let op_value = match (a.op, a.items) {
+        (obj @ Value::Object(_), None) => obj,
+        (Value::String(op), items) => json!({"op": op, "items": items}),
+        _ => return Err(bad_args("set_selection", "op is a name (with items beside it) or the whole {op, items} object")),
+    };
+    let op: SelectOp = serde_json::from_value(op_value).map_err(|e| bad_args("set_selection", e))?;
+    let doc = c.doc(a.doc).await?;
+    let selection = c.engine.set_selection(doc, op, c.origin()).await?;
+    Ok(Reply::json(&json!({"selection": selection})))
+}
+
+pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::Validate = parse("validate_graph", a)?;
+    let src = match a.graph {
+        Some(graph) => GraphSource::Graph { graph },
+        None => GraphSource::Doc { doc: c.doc(a.doc).await? },
+    };
+    let diagnostics = c.engine.validate(src).await?;
+    Ok(Reply::json(&json!({"ok": !diagnostics.has_errors(), "diagnostics": diagnostics})))
+}
+
+pub async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::Save = parse("save_graph", a)?;
+    let doc = c.doc(a.doc).await?;
+    let path = c.engine.save_document(doc, a.path).await?;
+    Ok(Reply::json(&json!({"path": path})))
+}
+
+/// Registry entries as the agent needs them (the display path is the host path the user sees).
+pub async fn list_models(c: &Call<'_>, a: Args) -> ToolResult {
+    let q: ModelQuery = parse("list_models", a)?;
+    let models = c.engine.list_models(q).await?;
+    let rows: Vec<Value> = models
+        .iter()
+        .map(|m| {
+            json!({
+                "name": m.name,
+                "kind": m.detected.kind,
+                "arch": m.detected.arch,
+                "prediction": m.detected.prediction,
+                "dtype": m.detected.dtype,
+                "adapter": m.detected.adapter,
+                "unsupported": m.detected.unsupported,
+                "size": m.size,
+                "sha256": m.sha256,
+                "path": m.path,
+            })
+        })
+        .collect();
+    Ok(Reply::json(&rows))
+}

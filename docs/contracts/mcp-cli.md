@@ -20,13 +20,30 @@ server, no HTTP, no ports; named pipes on Windows).
   variant per `EngineApi` method), `subscribe`, `handover`. Server: `welcome {version, headless}`,
   `response {id, result}`, `event {EngineEvent}`, `handover {reconnect_after_ms}`. `IpcEngine` implements
   `EngineApi` on top, so `leaxer mcp` and `leaxer run --attach` share code with the in-process path.
+- **Implementation notes (M1).** The first frame (`hello`) is limited to 4 KiB and must arrive within
+  5 s; a wrong token, protocol or major version closes the connection without a reply (the client reports
+  `PermissionDenied`). Later frames are limited to 64 MiB. Requests run concurrently, so a waiting `run`
+  never blocks a `cancel`; `subscribe` starts the event stream (`IpcEngine::subscribe` sends it
+  lazily). A `run` whose origin is not `cli` has its `approvals` cleared by the server. The token is
+  replaced on every serve and removed on release. `<data>/run/engine.info` (pid, headless, label) names the
+  lock holder in error messages, because a held lock file cannot be read on Windows. The Unix socket
+  directory and file are 0700 / 0600; a path over 100 bytes is refused with a hint to shorten
+  `LEAXER_DATA_DIR`. The Windows pipe name hashes the user's domain and name (not the SID) and the DACL
+  is `D:P(A;;GA;;;OW)` (owner rights only).
 - **Ownership and handover.** The engine that serves the socket holds `<data>/engine.lock`. `leaxer mcp`
   connects if the socket answers (attach: edits appear live in the editor through `doc_changed`);
   otherwise it starts a headless `LocalEngine` that takes the lock and serves the same socket. When the
   GUI starts and finds a headless engine, it sends `handover`: the headless engine stops accepting jobs,
   lets running jobs finish (or the user cancels them), saves its open documents to the recovery area,
   releases the lock and switches itself to attach mode; the GUI takes the lock and opens those
-  documents. The MCP session continues against the GUI after a short pause. Fallback if handover proves
+  documents. The MCP session continues against the GUI after a short pause. Mechanics: the GUI calls
+  `handover::request`; the headless server (a `ServeOptions { headless: true, .. }` server) refuses new
+  `run` calls with an explanation, waits for running jobs (cancelling the rest after
+  `handover_job_wait`), writes every dirty or unsaved document to `<data>/recovery/<graph id>.json` plus a
+  `handover.json` list, sends `handover {reconnect_after_ms}` to every client, stops listening, removes the
+  token and releases the lock. `IpcServer::handed_over()` resolves with the report so the headless
+  process can switch to `IpcEngine`; `IpcEngine` re-reads the token and reconnects for up to 30 s (calls in
+  flight at that moment fail with `io`, later calls wait). Fallback if handover proves
   fragile: the GUI refuses to start while a headless engine runs and says how to stop the agent session.
 
 ## 2. MCP server (`leaxer mcp`, rmcp 3.13 over stdio)
@@ -82,6 +99,13 @@ not protocol errors.
   So a graph with a pickle detector runs headless once its file was approved with "remember" in the app,
   or from the CLI with `--approve load_unsafe_model=<sha256>`.
 - Agents never get live remote-API calls through Leaxer in the prototype (no such nodes exist).
+- **Implementation notes (M2).**
+  - Arguments: unknown fields are refused (`invalid arguments for <tool>: unknown field …`), so a tool can never be handed approval grants; `edit_graph` names the failing op (`ops[2]: …`). Every error meant for the agent is a tool result with `is_error` (the display sentence first, then the structured `CoreError` as JSON); only an unknown tool name is a protocol error.
+  - `set_selection`: `op` is the op name with `items` beside it, or the whole `SelectOp` object. `run.targets` is a list of node ids, `"interface"` or `"all_outputs"`; `count` is capped at 64. Requests always carry origin `mcp{client}` (the client's name from `initialize`) and no grants.
+  - `run` with `wait`, `job_status` with `wait` and recipe calls return `{job_ids, status, jobs: [JobSnapshot…], approvals?}` (`job_status`: the snapshot, plus `approvals` and `timed_out`); `is_error` is set for a failed or cancelled job and the engine's error message (including a denial's explanation) is verbatim. `approvals` lists each request raised for this session with its state (`requested`, `approved`, `denied` + reason). Attached, the progress message reads "waiting for approval in the Leaxer app: …".
+  - Progress: `progress` counts nodes (a running node adds its step fraction; values only grow), `total` is the node count of the jobs, `message` is `node: activity step/total`. Cancelling the request cancels the waited jobs.
+  - `get_outputs`: one JSON block (every output with path, manifest, mime, size, dimensions; `image_block` names its image block) plus PNG image blocks for `image/png` outputs, downscaled to `max_side` (16–2048, default 512), at most 8 blocks, sources over 64 MiB by path only. Other image types and all media are listed by path.
+  - Recipe tools: built from `list_recipes` (every entry that declares an interface; the engine lists published recipes) and from open documents with `meta.recipe.publish`; an open document replaces a recipe of the same slug. `Seed` accepts an integer or `"random"` (sent as `{"mode": …}`), `ModelFile<kind>` is an enum of registry names (sent as a `ModelRef` with name and kind), `File<mime>` is a path string (sent as `{"path": …}`); types without a constant form are left out and named in the description. The server watches engine events (recipes, models, documents opened/closed, interface or meta changes) and sends `notifications/tools/list_changed` when the tool list or a schema changed.
 
 ## 3. CLI (`leaxer`, clap)
 
@@ -102,6 +126,14 @@ leaxer graph migrate <in> [-o out] | graph from-png <png> -o <out>
 and the output paths at the end. Default is attach-if-running, else headless; `--attach` submits to the
 running app's queue (outputs appear in its gallery). Exit codes: 0 success, 1 run failed, 2 validation
 errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 usage error.
+
+**Implementation notes (M3).**
+- `run` / `validate` read the file (or the graph embedded in a PNG, with a fresh graph id) and submit it as `GraphSource::Graph`, so attaching never opens documents in the running app. `--input name=value` / `--set node:port=value`: the value is JSON when it parses, else text. `--targets` takes node ids or `interface`; `--out` sets the outputs folder of a headless run and copies the files of an attached one. `--approve side_effect` also sets `approve_effects` (a side-effect node runs only when the command line asks for it); without it the node is skipped.
+- Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews, logs and worker states left out) including approval events. Logs go to stderr (`LEAXER_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
+- Default mode attaches when an engine serves the data directory (app or another headless process), else starts a headless `LocalEngine`. `run`, `mcp` and `env sync` also serve the socket and hold the engine lock (so a second command attaches and an app can take over); `validate`, `nodes`, `models` and `graph migrate` do not. `models scan` / `env` work on an in-process engine; with an app running, `models scan` says the app keeps the index current and `env sync` refuses (the lock is taken).
+- Ctrl-C: the first cancels the jobs and waits for them (exit 3); the second exits at once (exit 3) and the workers die with the host (parent-death signal / job object).
+- `leaxer` (GUI): asks a headless engine to hand over, builds the app `LocalEngine`, opens the handed-over documents (unsaved ones through the core recovery file the headless engine wrote in `ServeOptions::before_handover`, clean ones from their file), serves the socket, then runs the UI. An app already running for the data directory is refused with a message.
+- `leaxer mcp` headless wraps its engine in a `SwitchEngine`: after `handed_over()` it connects to the app, maps the document ids the agent holds to the app's (same title and path), keeps one event stream, sends `tools/list_changed` through the recipe watcher and flips the attached state of the instructions and progress wording.
 
 Windows console: one GUI-subsystem `leaxer.exe` that attaches to the parent console for subcommands
 (`AttachConsole(ATTACH_PARENT_PROCESS)`) so double-clicking never flashes a console; a separate
