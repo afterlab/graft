@@ -100,6 +100,20 @@ def latent_upscale(ctx: lx.Context, *, latent: lx.LatentValue, method: str, mode
     return {"latent": lx.LatentValue(samples=samples, arch=latent.arch, noise_mask=mask, batch_index=latent.batch_index)}
 
 
+# Peak activation memory of a KL decoder per output pixel, in elements: the 128-channel full-resolution blocks hold
+# about nine such maps at once (measured: a 1344x1728 SDXL decode in bf16 peaks near 5 GiB).
+DECODE_MAPS_PER_PIXEL = 128 * 9
+
+
+def decode_workspace(shape, multiple: int, module) -> int:
+    """The activation estimate of a whole-image decode, for the model manager (`use(workspace=)`)."""
+    b, _, h, w = (int(n) for n in shape)
+    params = getattr(module, "parameters", None)
+    first = next(params(), None) if params else None
+    itemsize = first.element_size() if first is not None else 4
+    return b * h * multiple * w * multiple * DECODE_MAPS_PER_PIXEL * itemsize
+
+
 def _check_vae(vae: lx.ModelHandle, channels: int | None = None) -> None:
     want = vae.descriptor.get("latent_channels")
     if channels is not None and want is not None and channels != want:
@@ -168,7 +182,8 @@ def vae_encode(ctx: lx.Context, *, vae: lx.ModelHandle, image: lx.ImageValue, ti
 def vae_decode(ctx: lx.Context, *, vae: lx.ModelHandle, latent: lx.LatentValue, tiled: bool, tile_size: int, overlap: int) -> dict:
     _check_vae(vae, latent.samples.shape[1])
     entry = ctx.models.materialize(vae)
-    with ctx.models.use(entry):
+    workspace = 0 if tiled else decode_workspace(latent.samples.shape, DOWNSCALE, entry.module)
+    with ctx.models.use(entry, workspace=workspace):
         nchw = kl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap)
     return {"image": lx.ImageValue(tensor=nchw.permute(0, 2, 3, 1).contiguous())}
 
