@@ -27,6 +27,10 @@ pub struct Slots {
     pub media: Option<Span>,
     /// The error band under the rows.
     pub issues: Option<Span>,
+    /// Where the media slot starts (under the rows and the fold), with or without a slot.
+    pub media_top: f32,
+    /// The content's height before rounding to the grid (no hand-set height).
+    pub content: f32,
     pub height: f32,
 }
 
@@ -111,15 +115,71 @@ pub fn relayout(node: &mut CanvasNode) {
     node.slots = compute(node);
 }
 
+/// Whether the node resizes in height as well as width: it has a media slot, or a file input with
+/// an inline image preview (the preview takes the extra height). Other nodes follow their content.
+pub fn resizes_height(node: &CanvasNode) -> bool {
+    node.media.is_some() || image_row(node).is_some()
+}
+
+/// The first unlinked image file input.
+fn image_row(node: &CanvasNode) -> Option<usize> {
+    node.inputs.iter().position(|r| matches!(r.widget, Some(WidgetKind::File { kind: FileKind::Image, .. })) && !r.linked)
+}
+
+/// The image file input whose preview shows now (it has a file): a hand-set height grows it.
+fn growing_preview(node: &CanvasNode) -> Option<usize> {
+    image_row(node).filter(|i| node.media.is_none() && has_text(&node.inputs[*i].value))
+}
+
+/// The smallest picture area a hand-set height leaves a media slot, with the slot's own rows.
+fn min_fill(node: &CanvasNode) -> f32 {
+    node.media_overhead + tk::size(Size::NodePreviewMin)
+}
+
+/// The media slot's content height that the node's hand-set height leaves under its rows (never
+/// less than the slot's rows and `NodePreviewMin`); `None` without a hand-set height or a slot.
+pub fn media_fill(node: &CanvasNode) -> Option<f32> {
+    let h = node.height.filter(|_| node.media.is_some() && !node.collapsed)?;
+    let issues = if node.issues.is_empty() { 0.0 } else { issue_height() };
+    let room = h - node.slots.media_top - 2.0 * media_pad() - issues - tk::space(Space::S);
+    Some(room.max(min_fill(node)))
+}
+
+/// The shortest a node resizing in height may be: its rows and, for a media node, the slot's rows
+/// and `NodePreviewMin` (an image preview keeps its default height).
+pub fn min_height(node: &CanvasNode) -> f32 {
+    let media = node.media.is_some().then(|| min_fill(node));
+    super::snap::round_up(layout(node, 0.0, media).content)
+}
+
 pub fn compute(node: &CanvasNode) -> Slots {
+    let slots = layout(node, 0.0, None);
+    match node.height {
+        Some(h) if !node.collapsed => {
+            let mut slots = match growing_preview(node) {
+                Some(_) if h > slots.content => layout(node, h - slots.content, None),
+                _ => slots,
+            };
+            slots.height = super::snap::round_up(slots.height.max(h));
+            slots
+        }
+        _ => slots,
+    }
+}
+
+/// The card's parts with `extra` height given to the growing image preview, and the media slot's
+/// content at `media` (else `node.media_height`).
+fn layout(node: &CanvasNode, extra: f32, media: Option<f32>) -> Slots {
     let mut slots = Slots { inputs: vec![None; node.inputs.len()], ..Slots::default() };
     if node.collapsed {
         slots.height = title();
+        slots.content = title();
         return slots;
     }
+    let grow = growing_preview(node);
     let mut y = title() + node.outputs.len() as f32 * row();
     let place = |slots: &mut Slots, y: &mut f32, i: usize| {
-        let height = input_height(&node.inputs[i], node.width);
+        let height = input_height(&node.inputs[i], node.width) + if grow == Some(i) { extra } else { 0.0 };
         slots.inputs[i] = Some(Span { top: *y, height });
         *y += height;
     };
@@ -141,8 +201,10 @@ pub fn compute(node: &CanvasNode) -> Slots {
             slots.hidden = advanced.len();
         }
     }
-    if node.media.is_some() && node.media_height > 0.0 {
-        let height = node.media_height + 2.0 * media_pad();
+    slots.media_top = y;
+    let media_height = media.unwrap_or(node.media_height);
+    if node.media.is_some() && media_height > 0.0 {
+        let height = media_height + 2.0 * media_pad();
         slots.media = Some(Span { top: y, height });
         y += height;
     }
@@ -150,6 +212,7 @@ pub fn compute(node: &CanvasNode) -> Slots {
         slots.issues = Some(Span { top: y, height: issue_height() });
         y += issue_height();
     }
-    slots.height = super::snap::round_up(y + tk::space(Space::S));
+    slots.content = y + tk::space(Space::S);
+    slots.height = super::snap::round_up(slots.content);
     slots
 }

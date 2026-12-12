@@ -111,6 +111,8 @@ pub struct Hover {
     pub wire: Option<u32>,
     /// The node whose hover card the pointer rests on (over its title or body, not a control).
     pub card: Option<u32>,
+    /// A resize handle under the pointer: the node and handle (`u32::MAX` for a frame corner).
+    pub resize: Option<(u32, super::hit::Handle)>,
 }
 
 type Rebind = Box<dyn Fn(Key) -> Option<Key>>;
@@ -619,6 +621,7 @@ impl Render for CanvasView {
             agent: self.agent_marks(),
             retired: self.take_retired_previews(),
             started,
+            cursor: self.resize_cursor(),
         };
         let root = div()
             .id("canvas-view")

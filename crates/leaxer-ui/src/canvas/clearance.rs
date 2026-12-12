@@ -27,8 +27,12 @@ struct Saved {
 
 fn saved(node: &CanvasNode) -> Saved {
     let top = node.pos.y - node.shift;
-    let media = node.slots.media.map_or(0.0, |s| s.height);
-    Saved { left: node.pos.x, right: node.pos.x + node.width, top, rows_bottom: top + geometry::node_height(node) - media }
+    // A node sized by hand saved its height: only growth past it pushes.
+    let bottom = match node.height {
+        Some(h) => top + h.min(geometry::node_height(node)),
+        None => top + geometry::node_height(node) - node.slots.media.map_or(0.0, |s| s.height),
+    };
+    Saved { left: node.pos.x, right: node.pos.x + node.width, top, rows_bottom: bottom }
 }
 
 /// For a transaction that moves `nodes`: the extra moves that land each pushed one where it was

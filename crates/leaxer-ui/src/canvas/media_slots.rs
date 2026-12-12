@@ -18,7 +18,7 @@ use super::rows;
 use super::runpaths;
 use super::view::CanvasView;
 use super::viewport::Lod;
-use crate::media::{CompareMedia, CompareMode, FrameRange, HostSize, MediaEvent, MediaKind, MediaSource, NodeMedia};
+use crate::media::{CompareMedia, CompareMode, FrameRange, MediaEvent, MediaKind, MediaSource, NodeMedia};
 
 struct Slot {
     id: SharedString,
@@ -116,7 +116,8 @@ fn make_host(id: SharedString, cx: &mut Context<CanvasView>) -> (Entity<NodeMedi
     let watched = id.clone();
     let events = cx.subscribe(&host, move |this: &mut CanvasView, _, event: &MediaEvent, cx| this.on_media_event(&id, event, cx));
     let resized = cx.observe(&host, move |this: &mut CanvasView, host, cx| {
-        let height = host.read(cx).preferred_height(HostSize::Node.width(), cx).ceil();
+        let host = host.read(cx);
+        let height = host.preferred_height(host.width(), cx).ceil();
         let graph = this.shared.graph.borrow();
         let stale = graph.find(&watched).is_some_and(|ix| {
             let node = &graph.nodes[ix as usize];
@@ -239,7 +240,6 @@ impl CanvasView {
 
 /// Feeds every slot and sets the node heights; true when a node's height changed.
 fn feed_all(slots: &mut MediaSlots, runs: &RunLog, graph: &mut CanvasGraph, prefixes: &[String], cx: &mut Context<CanvasView>) -> bool {
-    let width = HostSize::Node.width();
     let mut changed = false;
     slots.by_ix.clear();
     for (ix, node) in graph.nodes.iter_mut().enumerate() {
@@ -261,6 +261,11 @@ fn feed_all(slots: &mut MediaSlots, runs: &RunLog, graph: &mut CanvasGraph, pref
                 true
             }
         };
+        // The slot fills the card's width, and a hand-set height less the rows above it.
+        let width = super::geometry::media_width(node);
+        node.media_overhead = slot.host.read(cx).overhead(cx);
+        let fill = rows::media_fill(node);
+        slot.host.update(cx, |h, cx| h.set_frame(width, fill, cx));
         let height = if shows && !node.collapsed { slot.host.read(cx).preferred_height(width, cx).ceil() } else { 0.0 };
         if (node.media_height - height).abs() > 0.5 {
             node.media_height = height;

@@ -69,6 +69,9 @@ pub struct CanvasElement {
     pub retired: Vec<Arc<RenderImage>>,
     /// When the view began building this frame (cards included): the overlay's "canvas" time.
     pub started: Instant,
+    /// The resize cursor over a resize handle (`false`), or for the whole window while a resize
+    /// drag is under way (`true`).
+    pub cursor: Option<(CursorStyle, bool)>,
 }
 
 pub struct Prepaint {
@@ -223,6 +226,11 @@ impl Element for CanvasElement {
             }
         });
         *self.shared.drawn_wires.borrow_mut() = std::mem::take(&mut state.wires);
+        match self.cursor {
+            Some((style, true)) => window.set_window_cursor_style(style),
+            Some((style, false)) => window.set_cursor_style(style, &state.hitbox),
+            None => {}
+        }
         self.listen(window, bounds, &state.hitbox);
         let mut stats = self.shared.stats.borrow_mut();
         stats.record(state.started);

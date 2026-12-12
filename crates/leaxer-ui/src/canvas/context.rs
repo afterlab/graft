@@ -129,7 +129,7 @@ impl CanvasView {
         let hit = self.hit_at(at, canvas);
         let graph_at = self.viewport.to_graph(at, canvas);
         let item = match hit {
-            Hit::Node(ix) | Hit::Widget((ix, _)) => self.node_item(ix),
+            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) => self.node_item(ix),
             Hit::Reroute(r) => self.reroute_item(r),
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_item(f),
             Hit::Wire(w) => self.link_item(w),
@@ -141,7 +141,7 @@ impl CanvasView {
         use Command as C;
         let canvas_menu = matches!(hit, Hit::Canvas | Hit::Socket(_));
         let items = match hit {
-            Hit::Node(ix) | Hit::Widget((ix, _)) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
+            Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
             Hit::Reroute(_) | Hit::FrameTitle(_) | Hit::FrameCorner(_) => vec![C::Delete],
             _ => vec![C::Category(0), C::AddNode, C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],

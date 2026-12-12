@@ -213,6 +213,7 @@ fn place(nodes: &mut [CanvasNode], layout: &ScopeLayout) {
             Some(l) if !is_fixed(&n.id) => {
                 n.pos = point(l.pos[0], l.pos[1]);
                 n.width = l.width.unwrap_or(n.width);
+                n.height = l.height.filter(|_| rows::resizes_height(n));
                 n.collapsed = l.collapsed;
                 n.label = l.color.as_ref().and_then(label_index);
                 rows::relayout(n);

@@ -62,6 +62,61 @@ impl CanvasView {
         self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
     }
 
+    /// A node resize: the size the drag showed, as one `SetNodeLayout` (height only for a node that
+    /// resizes in height). Nothing is committed when the size did not change.
+    pub(super) fn finish_node_resize(&mut self, ix: u32, height: bool, cx: &mut Context<Self>) {
+        let (id, title, w, h) = {
+            let graph = self.shared.graph.borrow();
+            let Some(n) = graph.nodes.get(ix as usize) else { return };
+            (NodeId::new(n.id.as_ref()), n.title.to_string(), n.width, n.height)
+        };
+        let doc_layout = self.editor.doc().scope_layout(self.editor.scope()).and_then(|l| l.nodes.get(&id)).cloned();
+        let same = doc_layout.as_ref().is_some_and(|l| l.width == Some(w) && (!height || l.height == h));
+        if same {
+            self.refresh(cx);
+            return;
+        }
+        self.log(format_args!("resized {} to {}x{}", id, w, h.map_or_else(|| "auto".to_owned(), |h| h.to_string())));
+        self.layout_edit(vec![id], format!("Resize {title}"), move |l| {
+            l.width = Some(w);
+            if height {
+                l.height = h;
+            }
+        }, cx);
+    }
+
+    /// The cursor over a resize handle, or for the window during a resize drag: both ways for a
+    /// frame corner or a node that resizes in height, left and right for width only.
+    pub(super) fn resize_cursor(&self) -> Option<(CursorStyle, bool)> {
+        use super::gesture::{Gesture, ResizeTarget};
+        use super::hit::Handle;
+        let both = CursorStyle::ResizeUpLeftDownRight;
+        match &self.gesture {
+            Gesture::Resize(r) => Some((if matches!(r.target, ResizeTarget::Node { height: false, .. }) { CursorStyle::ResizeLeftRight } else { both }, true)),
+            Gesture::Idle => {
+                let (ix, handle) = self.hover.resize?;
+                let graph = self.shared.graph.borrow();
+                let tall = graph.nodes.get(ix as usize).is_none_or(super::rows::resizes_height);
+                Some((if handle == Handle::Corner && tall { both } else { CursorStyle::ResizeLeftRight }, false))
+            }
+            _ => None,
+        }
+    }
+
+    /// Double-click on a resize handle: the node goes back to its default width and height.
+    pub(super) fn reset_size(&mut self, ix: u32, cx: &mut Context<Self>) {
+        let Some((id, title)) = self.shared.graph.borrow().nodes.get(ix as usize).map(|n| (NodeId::new(n.id.as_ref()), n.title.to_string())) else { return };
+        let doc_layout = self.editor.doc().scope_layout(self.editor.scope()).and_then(|l| l.nodes.get(&id)).cloned();
+        if doc_layout.as_ref().is_some_and(|l| l.width.is_none() && l.height.is_none()) {
+            return;
+        }
+        self.log(format_args!("reset size of {id}"));
+        self.layout_edit(vec![id], format!("Reset size of {title}"), |l| {
+            l.width = None;
+            l.height = None;
+        }, cx);
+    }
+
     /// Colour the selected nodes with label colour `label` (none: no colour).
     pub(super) fn set_colour(&mut self, label: Option<u8>, cx: &mut Context<Self>) {
         let ids = self.selected_nodes();

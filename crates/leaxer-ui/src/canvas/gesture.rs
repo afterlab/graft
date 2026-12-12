@@ -40,8 +40,17 @@ pub struct MoveDrag {
     pub fits: RefCell<HashMap<u32, bool>>,
 }
 
+/// What a resize drag sizes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ResizeTarget {
+    Frame(u32),
+    /// A node: its width, and its height too when `height` (a corner drag on a node that resizes in
+    /// height).
+    Node { ix: u32, height: bool },
+}
+
 pub struct ResizeDrag {
-    pub frame: u32,
+    pub target: ResizeTarget,
     pub origin: Bounds<f32>,
     pub start: Point<f32>,
     pub delta: Point<f32>,
@@ -217,7 +226,14 @@ impl CanvasView {
             Hit::FrameTitle(f) => self.start_move(start, p.extend, |v| v.frame_item(f), cx),
             Hit::FrameCorner(f) => {
                 let origin = self.shared.graph.borrow().frames[f as usize].bounds;
-                Gesture::Resize(ResizeDrag { frame: f, origin, start, delta: point(0.0, 0.0) })
+                Gesture::Resize(ResizeDrag { target: ResizeTarget::Frame(f), origin, start, delta: point(0.0, 0.0) })
+            }
+            Hit::NodeSize(ix, handle) => {
+                let graph = self.shared.graph.borrow();
+                let node = &graph.nodes[ix as usize];
+                let height = handle == super::hit::Handle::Corner && super::rows::resizes_height(node);
+                let origin = geometry::node_bounds(node);
+                Gesture::Resize(ResizeDrag { target: ResizeTarget::Node { ix, height }, origin, start, delta: point(0.0, 0.0) })
             }
             Hit::Socket(s) => self.start_wire(s, start),
             _ => Gesture::Marquee { from: start, to: start, additive: p.extend },
@@ -318,7 +334,20 @@ impl CanvasView {
                     // The dragged corner (bottom right) lands on the grid.
                     r.delta = super::snap::snapped_delta(r.origin.bottom_right(), r.delta);
                 }
-                self.shared.graph.borrow_mut().frames[r.frame as usize].bounds = resized(r);
+                match r.target {
+                    ResizeTarget::Frame(f) => self.shared.graph.borrow_mut().frames[f as usize].bounds = resized(r),
+                    ResizeTarget::Node { ix, height } => {
+                        let mut graph = self.shared.graph.borrow_mut();
+                        let node = &mut graph.nodes[ix as usize];
+                        node.width = node_size(node, r, false).0;
+                        if height {
+                            node.height = Some(node_size(node, r, true).1);
+                        }
+                        super::rows::relayout(node);
+                        drop(graph);
+                        self.reindex();
+                    }
+                }
             }
             Gesture::Wire(w) => {
                 w.cursor = p;
@@ -389,6 +418,15 @@ impl CanvasView {
     fn is_fixed_node(&self, ix: u32) -> bool {
         is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id)
     }
+}
+
+/// A resized node's width and height: the drag on its start size, clamped to its content minimum
+/// (`geometry::resize_min_width`, `rows::min_height`) and whole grid cells, as every node size is.
+/// The height is the start height when `height` is false.
+pub fn node_size(node: &super::model::CanvasNode, r: &ResizeDrag, height: bool) -> (f32, f32) {
+    let w = super::snap::snap(r.origin.size.width + r.delta.x).max(geometry::resize_min_width(node));
+    let h = if height { super::snap::snap(r.origin.size.height + r.delta.y).max(super::rows::min_height(node)) } else { r.origin.size.height };
+    (w, h)
 }
 
 /// A resized frame keeps at least a title band and a node's minimum width.

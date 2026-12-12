@@ -224,7 +224,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
             div().px(rem_space(Space::M)).pb(rem_space(Space::Xs)).child(
                 img(PathBuf::from(path.as_ref()))
                     .w_full()
-                    .h(rem_size(Size::NodeImagePreview))
+                    .h(rem_of(geometry::preview_height(node, i)))
                     .object_fit(ObjectFit::Contain)
                     .rounded(rem_radius(Radius::Small)),
             ),

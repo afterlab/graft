@@ -237,6 +237,10 @@ pub struct CanvasNode {
     /// Top-left corner in graph units.
     pub pos: Point<f32>,
     pub width: f32,
+    /// The height saved in the layout for a node sized by hand; only nodes that resize in height
+    /// (`rows::resizes_height`: a media slot or an inline image preview) keep one. The card is never
+    /// shorter than its content.
+    pub height: Option<f32>,
     pub outputs: Vec<PortSpec>,
     pub inputs: Vec<InputRow>,
     /// The node type's category from its manifest, shown muted at the right of the header.
@@ -255,6 +259,9 @@ pub struct CanvasNode {
     /// Height of the media slot's content in graph units, from the slot's `preferred_height` (0 while
     /// it has nothing to show); the canvas view sets it, `rows::compute` places it.
     pub media_height: f32,
+    /// What the media slot needs besides its picture (loader row, captions, transport, compare rows),
+    /// from the slot; a hand-set height keeps room for it and `NodePreviewMin`.
+    pub media_overhead: f32,
     /// How far `clearance::keep_clear` pushed the node down from its saved position (graph units,
     /// already in `pos`): a grown media slot above it would otherwise cover it.
     pub shift: f32,

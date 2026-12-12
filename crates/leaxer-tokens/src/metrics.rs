@@ -110,6 +110,12 @@ pub enum Size {
     NodePreviewMax,
     /// Inline image preview under a file picker on a node.
     NodeImagePreview,
+    /// The narrowest a node with a media slot may be resized to (the video transport fits).
+    NodeMediaMinWidth,
+    /// The smallest picture area a resized media node keeps.
+    NodePreviewMin,
+    /// The resize handle at a node's bottom-right corner and along its right edge (hit size).
+    NodeResizeHandle,
     /// Height of the curve plot on a node.
     NodeCurveHeight,
     /// The colour swatch beside a colour field.
@@ -210,6 +216,9 @@ pub fn size(s: Size) -> f32 {
         NodeRowGap => 24.0,
         NodePreviewMax => 320.0,
         NodeImagePreview => 96.0,
+        NodeMediaMinWidth => 224.0,
+        NodePreviewMin => 96.0,
+        NodeResizeHandle => 16.0,
         NodeCurveHeight => 84.0,
         NodeColorSwatch => 14.0,
         NodeCaption => 20.0,

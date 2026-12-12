@@ -324,6 +324,10 @@ impl CanvasView {
                 self.open_palette(at, None, window, cx);
                 true
             }
+            Hit::NodeSize(ix, _) => {
+                self.reset_size(ix, cx);
+                true
+            }
             Hit::Wire(w) => {
                 let p = self.viewport.to_graph(at, canvas);
                 self.add_reroute(w, p, cx);

@@ -9,7 +9,7 @@ use leaxer_types::{FrameId, InPortRef, NodeId, OutPortRef, RerouteId};
 
 use super::commit::{in_ref, out_ref};
 use super::geometry;
-use super::gesture::{Gesture, MoveDrag, Pending, ResizeDrag, WireDrag, resized};
+use super::gesture::{Gesture, MoveDrag, Pending, ResizeDrag, ResizeTarget, WireDrag, resized};
 use super::hit::Hit;
 use super::labels::{self, plural};
 use super::model::{Side, Socket};
@@ -31,7 +31,7 @@ impl CanvasView {
 
     fn click(&mut self, p: Pending, cx: &mut Context<Self>) {
         let item = match p.hit {
-            Hit::Node(ix) => self.node_item(ix),
+            Hit::Node(ix) | Hit::NodeSize(ix, _) => self.node_item(ix),
             Hit::Reroute(r) => self.reroute_item(r),
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_item(f),
             Hit::Wire(w) => self.link_item(w),
@@ -163,8 +163,12 @@ impl CanvasView {
     }
 
     fn finish_resize(&mut self, r: &ResizeDrag, cx: &mut Context<Self>) {
+        let f = match r.target {
+            ResizeTarget::Frame(f) => f,
+            ResizeTarget::Node { ix, height } => return self.finish_node_resize(ix, height, cx),
+        };
         let rect = resized(r);
-        let Some((id, frame)) = self.doc_frame(r.frame, rect) else { return };
+        let Some((id, frame)) = self.doc_frame(f, rect) else { return };
         let label = format!("Resize {}", labels::frame(&frame.title));
         let op = EditOp::UpdateFrame { scope: self.editor.scope().clone(), id, frame };
         self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx);
