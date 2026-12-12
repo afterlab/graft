@@ -70,7 +70,9 @@ pub fn mark(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp
         ActivityPhase::Cached | ActivityPhase::Done => {
             outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA));
         }
-        ActivityPhase::Failed => outline(window, r, rad, edge(act::ACTIVE_EDGE), ink(v.phase)),
+        // A failure stays compact: a thin settled outline, the title accent and the tag (the message
+        // is in the hover card).
+        ActivityPhase::Failed => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA)),
         ActivityPhase::Skipped => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA)),
     }
 }
