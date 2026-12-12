@@ -23,11 +23,12 @@ def _audio_info(path: Path) -> ff.MediaInfo:
     id="LoadAudio",
     version="1.0",
     title="Load audio",
-    category="media",
+    category="audio",
+    keywords=["audio file", "import audio", "sound"],
     description="Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one "
                 "(or the sound of a video file) becomes a FLAC in the session temp folder.",
     inputs=[
-        In("file", "File<audio/*>", widget=common.widget("audio", common.AUDIO_EXTENSIONS)),
+        In("file", "File<audio/*>", widget=lx.w.audio()),
         In("start", "Float", default=0.0, min=0.0, step=0.01, description="Start in seconds."),
         In("duration", "Float", default=0.0, min=0.0, step=0.01, description="Length in seconds; 0 = to the end."),
     ],
@@ -56,7 +57,8 @@ def load_audio(ctx: lx.Context, *, file, start, duration) -> dict:
     id="SaveAudio",
     version="1.0",
     title="Save audio",
-    category="media",
+    category="audio",
+    keywords=["export audio", "write audio", "wav"],
     description="Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100).",
     inputs=[
         In("audio", "File<audio/*>"),
@@ -89,7 +91,8 @@ def save_audio(ctx: lx.Context, *, audio, filename_prefix, format, quality) -> d
     id="PreviewAudio",
     version="1.0",
     title="Preview audio",
-    category="media",
+    category="preview",
+    keywords=["play audio", "listen"],
     description="Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is "
                 "transcoded to FLAC so the app can decode it.",
     inputs=[In("audio", "File<audio/*>")],

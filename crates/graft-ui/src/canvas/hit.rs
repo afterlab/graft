@@ -1,5 +1,6 @@
-//! Hit testing in one priority order: widget > socket > reroute > node > frame (resize corner, then
-//! title band) > wire > canvas. Everything is decided from token geometry, never from layout, so a
+//! Hit testing in one priority order: node resize corner > widget > socket > node right edge (resize,
+//! for nodes that resize in width only) > reroute > node > frame (resize corner, then title band) >
+//! wire > canvas. Everything is decided from token geometry, never from layout, so a
 //! press on a control is the control's, a press on a card's header or body background moves the
 //! node, and a press on a frame's body falls through to the canvas (marquee).
 
@@ -20,11 +21,22 @@ pub enum Hit {
     Socket(Socket),
     Reroute(u32),
     Node(u32),
+    /// A node's resize handle: its bottom-right corner, or its right edge.
+    NodeSize(u32, Handle),
     /// The bottom-right resize corner of a frame.
     FrameCorner(u32),
     FrameTitle(u32),
     Wire(u32),
     Canvas,
+}
+
+/// Which resize handle of a node a press is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handle {
+    /// The bottom-right corner: width, and height for a node that resizes in height.
+    Corner,
+    /// The right edge: width only.
+    Edge,
 }
 
 /// Graph-unit radius for a screen-px hit size at this zoom (never smaller than the graph size).
@@ -56,6 +68,19 @@ impl CanvasView {
         let near = Bounds::new(point(p.x - r, p.y - r), size(2.0 * r, 2.0 * r));
         let candidates = self.shared.nodes.query(near);
         let node = candidates.iter().rev().copied().find(|i| geometry::node_bounds(&graph.nodes[*i as usize]).contains(&p));
+        let handle = reach(Size::NodeResizeHandle, vp.zoom);
+        let sizable = |i: &u32| {
+            let n = &graph.nodes[*i as usize];
+            !n.collapsed && !super::project::is_fixed(&n.id)
+        };
+        // The corner of the topmost node there (inside the card or just past it) wins over its controls.
+        let corner = candidates.iter().rev().copied().filter(sizable).find(|i| {
+            let b = geometry::node_bounds(&graph.nodes[*i as usize]);
+            (b.right() - p.x).abs() <= handle && (b.bottom() - p.y).abs() <= handle && node.is_none_or(|top| top == *i)
+        });
+        if let Some(ix) = corner {
+            return Hit::NodeSize(ix, Handle::Corner);
+        }
         if lod != Lod::Silhouette {
             if let Some(ix) = node.filter(|i| !graph.nodes[*i as usize].collapsed) {
                 let n = &graph.nodes[ix as usize];
@@ -83,6 +108,19 @@ impl CanvasView {
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             if let Some((s, _)) = socket {
                 return Hit::Socket(s);
+            }
+            // The right edge of a node that resizes in width only (under its title band).
+            let edge = candidates.iter().rev().copied().filter(sizable).find(|i| {
+                let n = &graph.nodes[*i as usize];
+                let b = geometry::node_bounds(n);
+                !super::rows::resizes_height(n)
+                    && (b.right() - p.x).abs() <= handle / 2.0
+                    && p.y > b.top() + geometry::title_band()
+                    && p.y < b.bottom()
+                    && node.is_none_or(|top| top == *i)
+            });
+            if let Some(ix) = edge {
+                return Hit::NodeSize(ix, Handle::Edge);
             }
             let dot = reach(Size::NodeRerouteDot, vp.zoom).max(reach(Size::NodeSocketHit, vp.zoom));
             if let Some(i) = graph.reroutes.iter().position(|rr| (rr.pos.x - p.x).hypot(rr.pos.y - p.y) <= dot) {
@@ -141,7 +179,7 @@ impl CanvasView {
         let graph = self.shared.graph.borrow();
         let p = self.viewport.to_graph(at, canvas);
         let node = match hit {
-            Hit::Widget((ix, _)) | Hit::Node(ix) => Some(ix),
+            Hit::Widget((ix, _)) | Hit::Node(ix) | Hit::NodeSize(ix, _) => Some(ix),
             _ => self.shared.nodes.query(Bounds::new(p, size(0.0, 0.0))).into_iter().rev().find(|i| geometry::node_bounds(&graph.nodes[*i as usize]).contains(&p)),
         };
         let socket = match hit {
@@ -156,6 +194,23 @@ impl CanvasView {
             Hit::Node(ix) => Some(ix),
             _ => None,
         };
-        Hover { node, socket, wire, card }
+        let resize = match hit {
+            Hit::NodeSize(ix, handle) => Some((ix, handle)),
+            Hit::FrameCorner(_) => Some((u32::MAX, Handle::Corner)),
+            _ => None,
+        };
+        let link = wire.or_else(|| {
+            socket
+                .filter(|s| s.side == Side::Input)
+                .and_then(|s| graph.input_link(s.node, s.index))
+        });
+        Hover {
+            node,
+            socket,
+            wire,
+            card,
+            link,
+            resize,
+        }
     }
 }

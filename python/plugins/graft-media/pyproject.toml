@@ -36,6 +36,14 @@ modules = ["graft_media.nodes"]
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
 
+[tool.graft.category_labels]
+"audio" = "Audio"
+"preview" = "Preview and Compare"
+"preview/compare" = "Compare"
+"text" = "Text and Prompts"
+"text/load" = "Load"
+"video" = "Video"
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"

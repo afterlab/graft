@@ -53,12 +53,13 @@ def split_lines(text: str, skip_empty: bool, comment_prefix: str) -> list[str]:
     id="LoadText",
     version="1.0",
     title="Load text",
-    category="media",
+    category="text/load",
+    keywords=["text file", "read text", "import text"],
     description="Read a text file (txt, md, json, csv) and/or pasted text. The text output is the file's text, then the pasted text after a "
                 "newline; at least one of the two must be given. The lines output splits it into lines, dropping comment lines "
                 "(starting with the comment prefix) and, when skip_empty is on, blank lines.",
     inputs=[
-        In("file", "File<text/*>", optional=True, widget=common.widget("text_file", TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS),
+        In("file", "File<text/*>", optional=True, widget=lx.w.text_file(*TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS),
         In("text", "String", optional=True, multiline=True, description="Pasted text, appended after the file's text."),
         In("skip_empty", "Bool", default=True, description="Drop blank lines from the lines output."),
         In("comment_prefix", "String", default="#", description="Lines starting with this are dropped from the lines output; empty keeps them."),

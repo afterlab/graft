@@ -10,7 +10,6 @@ from graft_core.sampling.extensions import region_of
 from graft_core.sampling.model_sampling import BASE_SHIFT, MAX_SHIFT
 from graft_core.sampling.run import Request, sample
 
-CATEGORY = "sampling"
 
 
 def _common_inputs() -> list[In]:
@@ -21,12 +20,12 @@ def _common_inputs() -> list[In]:
         In("latent", "Latent<A>"),
         In("seed", "Seed", default=lx.seed("random"), widget=lx.w.seed()),
         In("steps", "Int", default=28, min=1, max=200, widget=lx.w.slider()),
-        In("cfg", "Float", default=6.0, min=0.0, max=30.0, step=0.1,
+        In("cfg", "Float", label="CFG", default=6.0, min=0.0, max=30.0, step=0.1,
            description="Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning)."),
         In("sampler", "String", default="euler", choices=lx.SAMPLERS),
         In("scheduler", "String", default="normal", choices=lx.SCHEDULERS),
         In("denoise", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
-        In("cfg_rescale", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
+        In("cfg_rescale", "Float", label="CFG Rescale", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
            description="CFG rescale (phi): pull the guided prediction back to the conditional one's spread."),
         In("region", f"Opaque<{CROP}>", optional=True, advanced=True,
            description="Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter "
@@ -41,7 +40,8 @@ _RESOURCES = {"type_params": {"A": lx.arch()}, "device": "gpu", "models": ["mode
     id="Sampler",
     version="1.1",
     title="Sampler",
-    category=CATEGORY,
+    category="sampling",
+    keywords=["KSampler", "ksampler", "sample", "denoise", "txt2img", "img2img"],
     description="Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
     inputs=_common_inputs(),
     outputs=[Out("latent", "Latent<A>")],
@@ -63,7 +63,8 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
     id="SamplerAdvanced",
     version="1.1",
     title="Sampler (advanced)",
-    category=CATEGORY,
+    category="sampling/advanced",
+    keywords=["KSamplerAdvanced", "ksampler advanced", "start at step", "leftover noise"],
     description="Sampler over a slice of the step schedule: start and end step, optional initial noise, "
                 "and the latent at the end step with its leftover noise for chaining samplers.",
     inputs=[
@@ -96,7 +97,8 @@ def sampler_advanced(ctx: lx.Context, *, model, positive, negative, latent, seed
     id="SetFlowShift",
     version="1.0",
     title="Set flow shift",
-    category=CATEGORY,
+    category="sampling/schedulers",
+    keywords=["ModelSamplingFlux", "ModelSamplingSD3", "flow shift", "sigma shift"],
     description="Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 "
                 "to max_shift at 4096) or fixed (mu = shift at every size). Changes the descriptor only.",
     type_params={"A": lx.arch(bound="flux1")},

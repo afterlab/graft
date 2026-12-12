@@ -32,7 +32,18 @@ modules = ["graft_utils.nodes"]
 # Shares the core pack's environment group; the nodes use the core pack's image helpers and numbering.
 requires = { "graft.core" = "^0.1" }
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
-category_labels = { "text" = "Text", "text/combine" = "Combine", "text/select" = "Select", "text/io" = "Load", "image" = "Image", "image/blend" = "Blend and color", "image/effects" = "Effects", "image/transform" = "Transform", "image/io" = "Save and compress" }
+
+[tool.graft.category_labels]
+"image" = "Image"
+"image/adjust" = "Adjust"
+"image/blend" = "Blend and Composite"
+"image/effects" = "Effects"
+"image/io" = "Load and Save"
+"image/transform" = "Transform"
+"text" = "Text and Prompts"
+"text/combine" = "Combine"
+"text/load" = "Load"
+"text/select" = "Select and Random"
 
 [build-system]
 requires = ["hatchling>=1.27"]

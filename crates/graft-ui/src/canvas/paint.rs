@@ -88,6 +88,14 @@ pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, vp: &Viewport, canvas
     let pad = scaled(tk::space(Space::S), vp.zoom);
     let at = point(r.origin.x + pad, r.origin.y + scaled(title_band() / 2.0, vp.zoom));
     text(window, cx, &f.title, TypeRole::UiSmallStrong, size, at, theme::hsla(label), false);
+    // A locked frame shows the lock glyph at the right end of its title band.
+    let side = tk::size(Size::IconSmall) * vp.zoom;
+    if f.locked && side >= tk::canvas::MIN_TEXT_PX {
+        let c = point(r.right() - pad - px(side / 2.0), at.y);
+        let b = Bounds::new(point(c.x - px(side / 2.0), c.y - px(side / 2.0)), gpui_kit::size(px(side), px(side)));
+        let glyph = Icon::Lock;
+        window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::hsla(label), cx).ok();
+    }
 }
 
 /// A node's title band and body fills: the surface roles, tinted by its colour when it has one.
@@ -104,11 +112,12 @@ pub fn fills(label: Option<u8>) -> (Hsla, Hsla) {
 
 /// The card body and title band (every painted level of detail starts with this). A collapsed
 /// node is all title band.
-/// The border of a card: its error or warning colour while it has an issue, else the state colour.
+/// The border of a card: its error or warning colour while it has a banded issue (missing inputs
+/// and run failures leave it calm), else the state colour.
 pub fn border_role(node: &CanvasNode, hovered: bool) -> ColorRole {
-    if node.issues.iter().any(|i| i.error) {
+    if node.issues.iter().any(|i| i.banded() && i.error) {
         ColorRole::Error
-    } else if !node.issues.is_empty() {
+    } else if node.issues.iter().any(|i| i.banded()) {
         ColorRole::Warn
     } else if hovered {
         ColorRole::BorderHover
@@ -162,10 +171,26 @@ pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Vie
     window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::color(ColorRole::Muted), cx).ok();
 }
 
+/// The slim Error accent along the top of a node that failed in the last run (its message is in the
+/// hover card).
+pub fn fail_accent(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
+    if !node.failed() {
+        return;
+    }
+    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
+    let radius = scaled(tk::radius(Radius::Medium), vp.zoom);
+    let h = scaled(tk::activity::FAIL_ACCENT, vp.zoom).max(px(tk::activity::FAIL_ACCENT / 2.0));
+    let strip = Bounds::new(r.origin, size(r.size.width, h));
+    let corners = Corners { top_left: radius, top_right: radius, bottom_left: Pixels::ZERO, bottom_right: Pixels::ZERO };
+    window.paint_quad(quad(strip, corners, theme::color(ColorRole::Error), Edges::default(), transparent_black(), BorderStyle::Solid));
+}
+
 /// The sockets of one node: shape and colour from the socket palette, faded when optional and
 /// unconnected or when a dragged wire cannot connect to them (`dim`), enlarged when hovered or
-/// snapped to.
-pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>, dim: &std::collections::HashSet<Socket>) {
+/// snapped to. A required input with no value or link gets a calm Error ring; `pulse` is the socket a
+/// refused Run points at and how far its pulse has gone (0 to 1).
+#[allow(clippy::too_many_arguments)]
+pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>, dim: &std::collections::HashSet<Socket>, pulse: Option<(Socket, f32)>) {
     let node = &graph.nodes[ix as usize];
     let outputs = node.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, p, graph.output_used(ix, i as u16)));
     let inputs = node.inputs.iter().enumerate().filter(|(i, _)| geo::input_visible(node, *i)).map(|(i, r)| (Side::Input, i, &r.port, graph.input_link(ix, i as u16).is_some()));
@@ -179,8 +204,29 @@ pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport,
         if dim.contains(&here) {
             ink = ink.with_alpha(ink.a * (1.0 - tk::DIM_OPACITY));
         }
-        dot(window, vp.to_screen(geo::socket_anchor(node, side, i), canvas), tk::size(token) * vp.zoom, port.shape, theme::hsla(ink));
+        let c = vp.to_screen(geo::socket_anchor(node, side, i), canvas);
+        let d = tk::size(token) * vp.zoom;
+        dot(window, c, d, port.shape, theme::hsla(ink));
+        let missing = side == Side::Input && !connected && node.inputs[i].missing;
+        if missing {
+            missing_ring(window, c, d, 1.0, socket::MISSING_ALPHA);
+        }
+        if let Some((_, t)) = pulse.filter(|(s, _)| *s == here) {
+            // Each swell grows the ring and fades it out.
+            let phase = (t * socket::MISSING_PULSE_COUNT).fract();
+            let grow = 1.0 + (socket::MISSING_PULSE_GROWTH - 1.0) * phase;
+            missing_ring(window, c, d, grow, socket::MISSING_ALPHA * (1.0 - phase));
+        }
     }
+}
+
+/// A ring around a socket dot of diameter `d`, `grow` times the missing-ring size.
+fn missing_ring(window: &mut Window, c: Point<Pixels>, d: f32, grow: f32, alpha: f32) {
+    let ring = d * socket::MISSING_RING * grow;
+    let r = Bounds::new(point(c.x - px(ring / 2.0), c.y - px(ring / 2.0)), size(px(ring), px(ring)));
+    let ink = theme::hsla(tk::color(ColorRole::Error).with_alpha(alpha));
+    let stroke = Edges::all(px(d * socket::MISSING_STROKE));
+    window.paint_quad(quad(r, Corners::all(px(ring / 2.0)), transparent_black(), stroke, ink, BorderStyle::Solid));
 }
 
 fn dot(window: &mut Window, c: Point<Pixels>, d: f32, shape: SocketShape, ink: Hsla) {

@@ -42,7 +42,8 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
     id="Detect",
     version="1.0",
     title="Detect",
-    category="mask",
+    category="detail/detect",
+    keywords=["UltralyticsDetectorProvider", "BboxDetectorSEGS", "bbox detector", "yolo", "object detection", "face detect", "detector"],
     description="Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the "
                 "score threshold as detections and the union of their masks (filled boxes for a box detector). "
                 "`labels` keeps only the listed classes (comma separated names). The file is read as plain weights or "
@@ -53,18 +54,19 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
         In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=lx.w.slider()),
         In("labels", "String", default="", description="Comma separated class names to keep; empty keeps all."),
         In("max_detections", "Int", default=20, min=1, max=300),
+        lx.residency_input(),
     ],
     outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
     device="gpu", models=["model"],
     cache="memory",
 )
-def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections) -> dict:
+def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections, residency: str = "auto") -> dict:
     frames = rgb_of(image)
     if frames.shape[0] != 1:
         raise lx.UserError(f"Detect takes a single image, got a batch of {frames.shape[0]}; convert the batch to a list and map over it")
     path = Path(ctx.resolve_model(model))
     entry = ctx.models.get(_model_key("graft.detect.yolo", model, path), arch="detector", label=model.name or path.name,
-                           load=lambda: yolo.checkpoint_network(load_checkpoint(ctx, model, path)))
+                           load=lambda: yolo.checkpoint_network(load_checkpoint(ctx, model, path)), residency=residency)
     device = compute_device(ctx)
     h, w = frames.shape[1:3]
     with ctx.models.use(entry, device=device):
@@ -83,20 +85,22 @@ def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections) 
     id="SamSegment",
     version="1.0",
     title="SAM segment",
-    category="mask",
+    category="detail/detect",
+    keywords=["SAMDetector", "SAMLoader", "segment anything", "sam", "refine masks"],
     description="Refine detections with Segment Anything: every box (plus a point at its centre) becomes the prompt of one mask. Without a SAM file the "
                 "detections pass through unchanged. `mask_threshold` is the logit above which a pixel belongs to the mask.",
     inputs=[
         In("image", "Image"),
-        In("sam", "ModelFile<sam>", optional=True, widget=lx.w.model("sam")),
+        In("sam", "ModelFile<sam>", label="SAM", optional=True, widget=lx.w.model("sam")),
         In("detections", DET_TYPE),
         In("mask_threshold", "Float", default=0.0, min=-10.0, max=10.0, step=0.1),
+        lx.residency_input(),
     ],
     outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
     device="gpu", models=["sam"],
     cache="memory",
 )
-def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold) -> dict:
+def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold, residency: str = "auto") -> dict:
     frames = rgb_of(image)
     if frames.shape[0] != 1:
         raise lx.UserError(f"SamSegment takes a single image, got a batch of {frames.shape[0]}")
@@ -110,7 +114,7 @@ def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold) -> d
     def load() -> torch.nn.Module:
         return build_sam(load_checkpoint(ctx, sam, path), sam.name or path.name)
 
-    entry = ctx.models.get(_model_key("graft.detect.sam", sam, path), arch="sam", label=sam.name or path.name, load=load)
+    entry = ctx.models.get(_model_key("graft.detect.sam", sam, path), arch="sam", label=sam.name or path.name, load=load, residency=residency)
     device = compute_device(ctx)
     with ctx.models.use(entry, device=device):
         masks = refine(entry.module, frames[0], detections.boxes, mask_threshold)
@@ -124,6 +128,7 @@ def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold) -> d
     version="1.0",
     title="Split detections",
     category="mask",
+    keywords=["SEGSToMaskList", "detections to masks", "split masks", "instances"],
     description="One mask per detected instance, as a list: ordered left to right, by area (largest first) or by confidence, "
                 "keeping at most `limit` (0 keeps all). The list feeds per-item processing and counting.",
     inputs=[

@@ -15,15 +15,6 @@ VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "webm", "mkv", "avi", "gif", "mpg", "mp
 AUDIO_EXTENSIONS = ["wav", "flac", "mp3", "ogg", "opus", "m4a", "aac", "wma", "mka"]
 
 
-def widget(kind: str, extensions: list[str]) -> dict:
-    """The app's `video` / `audio` / `text_file` widget (contract section 6). The SDK helper is used when it has one; the closed
-    widget set of the manifest has the kinds since the core spec change, so the plain declaration dict is emitted otherwise."""
-    make = getattr(lx.w, kind, None)
-    if make:
-        return make(*extensions) if kind == "text_file" else make()
-    return {kind: {"extensions": list(extensions)}} if kind == "text_file" else {kind: {}}
-
-
 def frames_of(value: lx.ImageValue | torch.Tensor, name: str = "frames") -> torch.Tensor:
     t = value.tensor if isinstance(value, lx.ImageValue) else value
     if t.ndim == 3:

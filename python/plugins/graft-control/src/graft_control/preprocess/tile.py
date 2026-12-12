@@ -25,7 +25,8 @@ def tile_frame(frame: np.ndarray, downscale: float, blur: float) -> np.ndarray:
     id="TileResample",
     version="1.0",
     title="Tile resample",
-    category="control/preprocess",
+    category="control/preprocessors",
+    keywords=["TilePreprocessor", "tile", "blur tile"],
     description="The control image of a tile ControlNet: the image scaled down by `downscale` and back up, then blurred by "
                 "`blur` (sigma in pixels at the working resolution). With the defaults the map is the image itself. Runs on the CPU.",
     inputs=[

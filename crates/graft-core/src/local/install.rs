@@ -239,7 +239,14 @@ fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 
 #[cfg(windows)]
 fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::os::windows::fs::symlink_dir(from, to)
+    const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
+    std::os::windows::fs::symlink_dir(from, to).map_err(|e| {
+        if e.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
+            std::io::Error::new(e.kind(), "Windows allows folder links only with Developer Mode on (Settings > System > For developers) or from an administrator prompt; turn it on, or add the folder without --link (Graft keeps a copy)")
+        } else {
+            e
+        }
+    })
 }
 
 fn linked_source(user_dir: &Path, name: &str) -> Option<InstallSource> {

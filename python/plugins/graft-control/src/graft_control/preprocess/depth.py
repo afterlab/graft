@@ -63,7 +63,8 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
     id="DepthMap",
     version="1.0",
     title="Depth map",
-    category="control/preprocess",
+    category="control/preprocessors",
+    keywords=["DepthAnythingPreprocessor", "depth anything", "depth", "midas", "zoe"],
     description="Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. "
                 "Needs the annotator in Hugging Face layout (config.json next to model.safetensors).",
     inputs=[
@@ -71,15 +72,16 @@ def depth_frames(model: torch.nn.Module, frames: np.ndarray, resolution: int, de
         c.model_input("model", "Depth Anything V2 annotator (Hugging Face layout)."),
         c.resolution_input(),
         c.device_input(),
+        lx.residency_input(),
     ],
     outputs=[Out("map", "Image")],
     device="gpu",
 )
-def depth_map(ctx: lx.Context, *, image, model, resolution, device) -> dict:
+def depth_map(ctx: lx.Context, *, image, model, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)
     dev = c.torch_device(ctx, device)
     frames = c.frames_u8(image)
-    entry = c.manager_entry(ctx, model, TAG, build)
+    entry = c.manager_entry(ctx, model, TAG, build, residency=residency)
     with ctx.models.use(entry, device=dev), torch.inference_mode():
         depth = depth_frames(entry.module, frames, resolution, dev, ctx)
     return {"map": c.map_value(depth)}

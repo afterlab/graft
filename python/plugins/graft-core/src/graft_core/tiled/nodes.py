@@ -14,7 +14,8 @@ from graft_core.tiled.run import Settings, tiled_upscale
     id="TiledUpscale",
     version="1.0",
     title="Tiled upscale",
-    category="image",
+    category="image/upscale",
+    keywords=["UltimateSDUpscale", "ultimate sd upscale", "sd upscale", "tiled diffusion", "upscale in tiles"],
     description="Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile "
                 "with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered "
                 "mask. Seam fix modes re-render the tile boundaries afterwards: band (a strip along each seam), "
@@ -26,7 +27,7 @@ from graft_core.tiled.run import Settings, tiled_upscale
         In("model", "Model<A>"),
         In("positive", "Conditioning<A>"),
         In("negative", "Conditioning<A>", optional=True),
-        In("vae", "Vae<A>", requires=["encoder"]),
+        In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
         In("upscale_model", "Opaque<graft.core.upscale_model>", optional=True,
            description="Upscales first (then Lanczos to the exact size); without it the image is scaled with Lanczos."),
         In("upscale_by", "Float", default=2.0, min=1.0, max=8.0, step=0.05),
@@ -40,7 +41,7 @@ from graft_core.tiled.run import Settings, tiled_upscale
         In("seam_fix_padding", "Int", default=32, min=0, max=512, step=8),
         In("seed", "Seed", default=lx.seed("random"), widget=lx.w.seed()),
         In("steps", "Int", default=20, min=1, max=200, widget=lx.w.slider()),
-        In("cfg", "Float", default=6.0, min=0.0, max=30.0, step=0.1),
+        In("cfg", "Float", label="CFG", default=6.0, min=0.0, max=30.0, step=0.1),
         In("sampler", "String", default="dpmpp_2m", choices=lx.SAMPLERS),
         In("scheduler", "String", default="karras", choices=lx.SCHEDULERS),
         In("denoise", "Float", default=0.35, min=0.0, max=1.0, step=0.01),

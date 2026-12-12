@@ -96,6 +96,10 @@ pub fn apply(cx: &mut App) {
     let value = tk::font(tk::TypeRole::Value);
     Theme::update(cx, |theme| {
         theme.colors = colors();
+        // Components that read the resolved tokens (the active folder tab, dock tab panels) get the
+        // same values: a token the loaded dark theme left at its own colour would otherwise stay
+        // (the active workflow tab one shade off the canvas it joins).
+        theme.tokens = gpui_kit::component::theme::ThemeTokens::from(&theme.colors);
         theme.font_family = tk::FONT_UI.into();
         theme.mono_font_family = tk::FONT_MONO.into();
         theme.font_size = px(tk::REM_PX);

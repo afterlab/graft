@@ -660,6 +660,13 @@
             "$ref": "#/$defs/PortSpec"
           }
         },
+        "keywords": {
+          "description": "Extra search words: synonyms and the names other tools use for this node (\"KSampler\" for Sampler).\nNode search and the palette match them like a title; `comfy.class_type` is searched too.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "migrations": {
           "type": "array",
           "default": [],

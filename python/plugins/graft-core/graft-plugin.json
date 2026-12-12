@@ -82,7 +82,7 @@
       "id": "ApplyLUT",
       "version": "1.0",
       "title": "Apply LUT",
-      "category": "image",
+      "category": "image/adjust",
       "description": "Apply a .cube colour lookup table (3-D with trilinear interpolation, or 1-D) and blend it in by strength.",
       "inputs": [
         {
@@ -93,6 +93,7 @@
         {
           "name": "lut",
           "ty": "ModelFile<lut>",
+          "label": "LUT",
           "widget": {
             "model": {
               "kind": "lut",
@@ -140,13 +141,24 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "3dlut",
+        "color grading",
+        "color lookup",
+        "cube lut",
+        "lut"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/adjust": "Adjust"
+      }
     },
     {
       "id": "BatchToList",
       "version": "1.0",
       "title": "Batch to list",
-      "category": "image",
+      "category": "image/batch",
       "description": "Turn a batch (images, masks or latents) into a list with one item per batch entry, so downstream nodes run once per entry.",
       "inputs": [
         {
@@ -193,18 +205,28 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "image batch to list",
+        "split batch",
+        "unbatch"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/batch": "Batch and List"
+      }
     },
     {
       "id": "ClipSetLastLayer",
       "version": "1.0",
       "title": "Set CLIP last layer",
-      "category": "loaders",
+      "category": "loaders/text-encoders",
       "description": "Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default). Changes the descriptor only; the weights stay shared.",
       "inputs": [
         {
           "name": "clip",
           "ty": "Clip<A>",
+          "label": "CLIP",
           "constraints": {}
         },
         {
@@ -225,7 +247,8 @@
       "outputs": [
         {
           "name": "clip",
-          "ty": "Clip<A>"
+          "ty": "Clip<A>",
+          "label": "CLIP"
         }
       ],
       "type_params": [
@@ -269,13 +292,22 @@
         "widgets": [
           "last_layer"
         ]
+      },
+      "keywords": [
+        "clip skip",
+        "CLIPSetLastLayer",
+        "last layer"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/text-encoders": "Text Encoders"
       }
     },
     {
       "id": "ColorAdjust",
       "version": "1.0",
       "title": "Adjust colors",
-      "category": "image",
+      "category": "image/adjust",
       "description": "Basic colour correction. Exposure is in stops, hue in degrees; temperature (warm +) and tint (magenta +) scale red/blue and green; contrast pivots on mid grey; saturation works on Rec. 709 luma. The optional curve is a master tone curve (control points, evaluated as a monotone cubic).",
       "inputs": [
         {
@@ -439,13 +471,25 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "brightness",
+        "contrast",
+        "exposure",
+        "gamma",
+        "hue",
+        "saturation"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/adjust": "Adjust"
+      }
     },
     {
       "id": "ConditioningCombine",
       "version": "1.0",
       "title": "Combine conditioning",
-      "category": "conditioning",
+      "category": "conditioning/combine",
       "description": "Several conditionings as one: every entry is evaluated at sampling and the predictions are averaged by their strengths.",
       "inputs": [
         {
@@ -491,13 +535,22 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "add prompts",
+        "ConditioningCombine",
+        "merge conditioning"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/combine": "Combine and Concat"
+      }
     },
     {
       "id": "ConditioningConcat",
       "version": "1.0",
       "title": "Concat conditioning",
-      "category": "conditioning",
+      "category": "conditioning/combine",
       "description": "Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; pooled output and extras stay those of `to`.",
       "inputs": [
         {
@@ -554,13 +607,21 @@
           "conditioning"
         ],
         "widgets": []
+      },
+      "keywords": [
+        "ConditioningConcat",
+        "join conditioning"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/combine": "Combine and Concat"
       }
     },
     {
       "id": "CropToMask",
       "version": "1.0",
       "title": "Crop to mask",
-      "category": "mask",
+      "category": "detail/crop-stitch",
       "description": "Cut the part of the image around a mask (its bounding box plus padding, widened to a square where the image allows) and resize it so its long side is the target side, each side a multiple of `multiple_of`. Returns the crop, the mask cut the same way and the crop region for StitchCrops. An empty mask is an error.",
       "inputs": [
         {
@@ -635,13 +696,23 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "crop by mask",
+        "crop for inpaint",
+        "cropped inpainting",
+        "InpaintCrop"
+      ],
+      "category_labels": {
+        "detail": "Detail and Restore",
+        "detail/crop-stitch": "Crop and Stitch"
+      }
     },
     {
       "id": "EmptyLatent",
       "version": "1.0",
       "title": "Empty latent",
-      "category": "latent",
+      "category": "latent/empty",
       "description": "A zero latent of the given size for text-to-image. A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
       "inputs": [
         {
@@ -760,13 +831,24 @@
           "height",
           "batch"
         ]
+      },
+      "keywords": [
+        "blank latent",
+        "empty latent image",
+        "EmptyLatentImage",
+        "EmptySD3LatentImage",
+        "latent size"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/empty": "Empty Latent"
       }
     },
     {
       "id": "FluxGuidance",
       "version": "1.0",
       "title": "FLUX guidance",
-      "category": "conditioning",
+      "category": "conditioning/guidance",
       "description": "Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it).",
       "inputs": [
         {
@@ -817,13 +899,22 @@
         "widgets": [
           "guidance"
         ]
+      },
+      "keywords": [
+        "distilled guidance",
+        "FluxGuidance",
+        "guidance scale"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/guidance": "Guidance"
       }
     },
     {
       "id": "ImageBatch",
       "version": "1.0",
       "title": "Image batch",
-      "category": "image",
+      "category": "image/batch",
       "description": "Join images and batches into one batch, in input order. Images of another size are resized to the first.",
       "inputs": [
         {
@@ -868,13 +959,22 @@
           "image"
         ],
         "widgets": []
+      },
+      "keywords": [
+        "batch images",
+        "combine images",
+        "ImageBatch"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/batch": "Batch and List"
       }
     },
     {
       "id": "ImageComposite",
       "version": "1.0",
       "title": "Composite images",
-      "category": "image",
+      "category": "image/blend",
       "description": "Place a source image on a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). The source may reach past the edges.",
       "inputs": [
         {
@@ -984,13 +1084,23 @@
           "x",
           "y"
         ]
+      },
+      "keywords": [
+        "composite masked",
+        "ImageCompositeMasked",
+        "overlay",
+        "paste"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/blend": "Blend and Composite"
       }
     },
     {
       "id": "ImageCrop",
       "version": "1.0",
       "title": "Crop image",
-      "category": "image",
+      "category": "image/transform",
       "description": "Cut a rectangle out of an image. The rectangle must start inside the image; a width or height that runs past the edge is trimmed to it.",
       "inputs": [
         {
@@ -1072,13 +1182,21 @@
           "x",
           "y"
         ]
+      },
+      "keywords": [
+        "crop image",
+        "ImageCrop"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
       }
     },
     {
       "id": "ImageScale",
       "version": "1.0",
       "title": "Scale image",
-      "category": "image",
+      "category": "image/transform",
       "description": "Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the box and trims the overflow.",
       "inputs": [
         {
@@ -1199,13 +1317,23 @@
           "height",
           "crop"
         ]
+      },
+      "keywords": [
+        "ImageScale",
+        "ImageScaleBy",
+        "resize image",
+        "scale image by"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/transform": "Transform"
       }
     },
     {
       "id": "LatentBatch",
       "version": "1.0",
       "title": "Batch latents",
-      "category": "latent",
+      "category": "latent/batch",
       "description": "Concatenate latents into one batch; later items are resized to the first one's size (bilinear).",
       "inputs": [
         {
@@ -1251,13 +1379,22 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "batch latents",
+        "combine latents",
+        "LatentBatch"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/batch": "Batch"
+      }
     },
     {
       "id": "LatentUpscale",
       "version": "1.0",
       "title": "Upscale latent",
-      "category": "latent",
+      "category": "latent/upscale",
       "description": "Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it.",
       "inputs": [
         {
@@ -1359,13 +1496,23 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "hires fix",
+        "LatentUpscale",
+        "LatentUpscaleBy",
+        "upscale latent by"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/upscale": "Upscale"
+      }
     },
     {
       "id": "ListToBatch",
       "version": "1.0",
       "title": "List to batch",
-      "category": "image",
+      "category": "image/batch",
       "description": "Join a list of images, masks or latents into one batch, in list order (sizes follow the first item).",
       "inputs": [
         {
@@ -1412,18 +1559,28 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "image list to batch",
+        "merge list",
+        "stack images"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/batch": "Batch and List"
+      }
     },
     {
       "id": "LoadCheckpoint",
       "version": "1.0",
       "title": "Load checkpoint",
-      "category": "loaders",
+      "category": "loaders/checkpoint",
       "description": "Load an SDXL single-file checkpoint as UNet, both text encoders and VAE. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers unless set.",
       "inputs": [
         {
           "name": "ckpt",
           "ty": "ModelFile<checkpoint>",
+          "label": "Checkpoint",
           "widget": {
             "model": {
               "kind": "checkpoint",
@@ -1492,11 +1649,13 @@
         },
         {
           "name": "clip",
-          "ty": "Clip<A>"
+          "ty": "Clip<A>",
+          "label": "CLIP"
         },
         {
           "name": "vae",
           "ty": "Vae<A>",
+          "label": "VAE",
           "caps_from": "ckpt"
         }
       ],
@@ -1542,13 +1701,24 @@
         "widgets": [
           "ckpt"
         ]
+      },
+      "keywords": [
+        "checkpoint loader",
+        "CheckpointLoader",
+        "CheckpointLoaderSimple",
+        "load model",
+        "sdxl checkpoint"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/checkpoint": "Checkpoint"
       }
     },
     {
       "id": "LoadDiffusionModel",
       "version": "1.0",
       "title": "Load diffusion model",
-      "category": "loaders",
+      "category": "loaders/diffusion-model",
       "description": "Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.",
       "inputs": [
         {
@@ -1613,6 +1783,23 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -1662,18 +1849,30 @@
           "file",
           "weight_dtype"
         ]
+      },
+      "keywords": [
+        "diffusion model loader",
+        "flux transformer",
+        "load unet",
+        "unet loader",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
       }
     },
     {
       "id": "LoadFluxTextEncoders",
       "version": "1.0",
       "title": "Load FLUX text encoders",
-      "category": "loaders",
+      "category": "loaders/text-encoders",
       "description": "Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. t5_dtype re-stores plain weights; device auto runs the encoders on the CPU when they are too big for the card.",
       "inputs": [
         {
           "name": "clip_l",
           "ty": "ModelFile<text_encoder>",
+          "label": "CLIP-L",
           "widget": {
             "model": {
               "kind": "text_encoder",
@@ -1685,6 +1884,7 @@
         {
           "name": "t5",
           "ty": "ModelFile<text_encoder>",
+          "label": "T5",
           "widget": {
             "model": {
               "kind": "text_encoder",
@@ -1696,6 +1896,7 @@
         {
           "name": "t5_dtype",
           "ty": "String",
+          "label": "T5 Dtype",
           "description": "Storage of the T5 linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.",
           "advanced": true,
           "constraints": {
@@ -1726,12 +1927,30 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
         {
           "name": "clip",
-          "ty": "Clip<flux1>"
+          "ty": "Clip<flux1>",
+          "label": "CLIP"
         }
       ],
       "type_params": [],
@@ -1764,13 +1983,24 @@
           "clip_l",
           "t5"
         ]
+      },
+      "keywords": [
+        "clip l",
+        "CLIPLoader",
+        "dual clip loader",
+        "DualCLIPLoader",
+        "t5 loader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/text-encoders": "Text Encoders"
       }
     },
     {
       "id": "LoadImage",
       "version": "1.0",
       "title": "Load image",
-      "category": "image",
+      "category": "image/io",
       "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected), otherwise from the image's transparency (transparent = selected), otherwise it is empty.",
       "inputs": [
         {
@@ -1833,13 +2063,22 @@
           "file",
           "~upload"
         ]
+      },
+      "keywords": [
+        "import image",
+        "LoadImage",
+        "open image"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
       }
     },
     {
       "id": "LoadLoRA",
       "version": "1.0",
       "title": "Load LoRA",
-      "category": "loaders",
+      "category": "loaders/lora",
       "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
       "inputs": [
         {
@@ -1850,6 +2089,7 @@
         {
           "name": "clip",
           "ty": "Clip<A>",
+          "label": "CLIP",
           "description": "Leave empty to patch the model only.",
           "optional": true,
           "constraints": {}
@@ -1857,6 +2097,7 @@
         {
           "name": "lora",
           "ty": "ModelFile<lora>",
+          "label": "LoRA",
           "widget": {
             "model": {
               "kind": "lora",
@@ -1883,6 +2124,7 @@
         {
           "name": "strength_clip",
           "ty": "Float",
+          "label": "Strength CLIP",
           "constraints": {
             "min": -4.0,
             "max": 4.0,
@@ -1910,6 +2152,23 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -1919,7 +2178,8 @@
         },
         {
           "name": "clip",
-          "ty": "Clip<A>"
+          "ty": "Clip<A>",
+          "label": "CLIP"
         }
       ],
       "type_params": [
@@ -1967,13 +2227,22 @@
           "strength_model",
           "strength_clip"
         ]
+      },
+      "keywords": [
+        "lora loader",
+        "LoraLoader",
+        "LoraLoaderModelOnly"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
       }
     },
     {
       "id": "LoadUpscaleModel",
       "version": "1.0",
       "title": "Load upscale model",
-      "category": "loaders",
+      "category": "loaders/upscale-model",
       "description": "Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). Only plain weights are read; files that need arbitrary code to load are refused.",
       "inputs": [
         {
@@ -1986,6 +2255,23 @@
             }
           },
           "constraints": {}
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
@@ -2022,18 +2308,30 @@
         "widgets": [
           "file"
         ]
+      },
+      "keywords": [
+        "esrgan",
+        "real-esrgan",
+        "swinir",
+        "UpscaleModelLoader",
+        "upscaler loader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/upscale-model": "Upscale Model"
       }
     },
     {
       "id": "LoadVAE",
       "version": "1.0",
       "title": "Load VAE",
-      "category": "loaders",
+      "category": "loaders/vae",
       "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode.",
       "inputs": [
         {
           "name": "vae",
           "ty": "ModelFile<vae>",
+          "label": "VAE",
           "widget": {
             "model": {
               "kind": "vae",
@@ -2058,12 +2356,30 @@
             "select": {}
           },
           "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
         }
       ],
       "outputs": [
         {
           "name": "vae",
           "ty": "Vae<A>",
+          "label": "VAE",
           "caps_from": "vae"
         }
       ],
@@ -2107,6 +2423,15 @@
         "widgets": [
           "vae"
         ]
+      },
+      "keywords": [
+        "autoencoder",
+        "vae loader",
+        "VAELoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/vae": "VAE"
       }
     },
     {
@@ -2163,6 +2488,14 @@
         "widgets": [
           "radius"
         ]
+      },
+      "keywords": [
+        "blur mask",
+        "FeatherMask",
+        "soften mask"
+      ],
+      "category_labels": {
+        "mask": "Mask"
       }
     },
     {
@@ -2229,13 +2562,23 @@
           "pixels",
           "tapered"
         ]
+      },
+      "keywords": [
+        "dilate",
+        "erode",
+        "expand mask",
+        "GrowMask",
+        "shrink mask"
+      ],
+      "category_labels": {
+        "mask": "Mask"
       }
     },
     {
       "id": "PreviewImage",
       "version": "1.0",
       "title": "Preview image",
-      "category": "image",
+      "category": "preview",
       "description": "Show images in the viewer without saving them to the output folder (temporary PNG files, no embedded graph).",
       "inputs": [
         {
@@ -2274,6 +2617,14 @@
         },
         "outputs": [],
         "widgets": []
+      },
+      "keywords": [
+        "PreviewImage",
+        "show image",
+        "view image"
+      ],
+      "category_labels": {
+        "preview": "Preview and Compare"
       }
     },
     {
@@ -2333,6 +2684,7 @@
         {
           "name": "cfg",
           "ty": "Float",
+          "label": "CFG",
           "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
           "constraints": {
             "min": 0.0,
@@ -2392,6 +2744,7 @@
         {
           "name": "cfg_rescale",
           "ty": "Float",
+          "label": "CFG Rescale",
           "description": "CFG rescale (phi): pull the guided prediction back to the conditional one's spread.",
           "advanced": true,
           "constraints": {
@@ -2465,13 +2818,24 @@
           "scheduler",
           "denoise"
         ]
+      },
+      "keywords": [
+        "denoise",
+        "img2img",
+        "KSampler",
+        "ksampler",
+        "sample",
+        "txt2img"
+      ],
+      "category_labels": {
+        "sampling": "Sampling"
       }
     },
     {
       "id": "SamplerAdvanced",
       "version": "1.1",
       "title": "Sampler (advanced)",
-      "category": "sampling",
+      "category": "sampling/advanced",
       "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
       "inputs": [
         {
@@ -2524,6 +2888,7 @@
         {
           "name": "cfg",
           "ty": "Float",
+          "label": "CFG",
           "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
           "constraints": {
             "min": 0.0,
@@ -2583,6 +2948,7 @@
         {
           "name": "cfg_rescale",
           "ty": "Float",
+          "label": "CFG Rescale",
           "description": "CFG rescale (phi): pull the guided prediction back to the conditional one's spread.",
           "advanced": true,
           "constraints": {
@@ -2701,13 +3067,23 @@
           "end_step",
           "return_leftover_noise"
         ]
+      },
+      "keywords": [
+        "ksampler advanced",
+        "KSamplerAdvanced",
+        "leftover noise",
+        "start at step"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
       }
     },
     {
       "id": "SaveImage",
       "version": "1.0",
       "title": "Save image",
-      "category": "image",
+      "category": "image/io",
       "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); webp and jpeg carry no embedded workflow, only the sidecar manifest the app writes.",
       "inputs": [
         {
@@ -2781,13 +3157,23 @@
         "widgets": [
           "filename_prefix"
         ]
+      },
+      "keywords": [
+        "export png",
+        "output image",
+        "SaveImage",
+        "write image"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/io": "Load and Save"
       }
     },
     {
       "id": "SetFlowShift",
       "version": "1.0",
       "title": "Set flow shift",
-      "category": "sampling",
+      "category": "sampling/schedulers",
       "description": "Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). Changes the descriptor only.",
       "inputs": [
         {
@@ -2877,13 +3263,23 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "flow shift",
+        "ModelSamplingFlux",
+        "ModelSamplingSD3",
+        "sigma shift"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/schedulers": "Schedulers and Sigmas"
+      }
     },
     {
       "id": "SetLatentNoiseMask",
       "version": "1.0",
       "title": "Set latent noise mask",
-      "category": "latent",
+      "category": "latent/inpaint",
       "description": "Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original.",
       "inputs": [
         {
@@ -2939,13 +3335,23 @@
           "latent"
         ],
         "widgets": []
+      },
+      "keywords": [
+        "inpaint mask",
+        "latent mask",
+        "SetLatentNoiseMask",
+        "VAEEncodeForInpaint"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/inpaint": "Inpaint"
       }
     },
     {
       "id": "StitchCrops",
       "version": "1.0",
       "title": "Stitch crops",
-      "category": "mask",
+      "category": "detail/crop-stitch",
       "description": "Paste processed crops back into the base image, each resized to the region it was cut from and blended with its mask softened by `feather` pixels. The three lists pair up by position; an empty list leaves the base unchanged.",
       "inputs": [
         {
@@ -3001,23 +3407,35 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "InpaintStitch",
+        "paste back",
+        "stitch",
+        "stitch crop"
+      ],
+      "category_labels": {
+        "detail": "Detail and Restore",
+        "detail/crop-stitch": "Crop and Stitch"
+      }
     },
     {
       "id": "TextEncodeFlux",
       "version": "1.0",
       "title": "Text encode (FLUX)",
-      "category": "conditioning",
+      "category": "conditioning/text-encode",
       "description": "Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens (512 for dev, 256 for schnell; auto picks it from the sampler's model). guidance is the distilled guidance value for dev and is ignored by schnell.",
       "inputs": [
         {
           "name": "clip",
           "ty": "Clip<flux1>",
+          "label": "CLIP",
           "constraints": {}
         },
         {
           "name": "clip_text",
           "ty": "String",
+          "label": "CLIP Text",
           "description": "Prompt for CLIP-L (pooled).",
           "constraints": {
             "multiline": true
@@ -3030,6 +3448,7 @@
         {
           "name": "t5_text",
           "ty": "String",
+          "label": "T5 Text",
           "description": "Prompt for T5; empty uses the CLIP-L text.",
           "constraints": {
             "multiline": true
@@ -3093,7 +3512,7 @@
         ],
         "chain": true
       },
-      "cache": "memory",
+      "cache": "disk",
       "pure": false,
       "effect": null,
       "output_node": false,
@@ -3110,18 +3529,28 @@
           "t5_text",
           "guidance"
         ]
+      },
+      "keywords": [
+        "CLIPTextEncodeFlux",
+        "flux prompt",
+        "t5 prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
       }
     },
     {
       "id": "TextEncodeSDXL",
       "version": "1.0",
       "title": "Text encode (SDXL)",
-      "category": "conditioning",
+      "category": "conditioning/text-encode",
       "description": "Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, and the size / crop / target micro-conditioning. A negative prompt is a second encode.",
       "inputs": [
         {
           "name": "clip",
           "ty": "Clip<sdxl>",
+          "label": "CLIP",
           "constraints": {}
         },
         {
@@ -3240,7 +3669,7 @@
         ],
         "chain": true
       },
-      "cache": "memory",
+      "cache": "disk",
       "pure": false,
       "effect": null,
       "output_node": false,
@@ -3255,13 +3684,25 @@
         "widgets": [
           "text"
         ]
+      },
+      "keywords": [
+        "clip text encode",
+        "CLIPTextEncode",
+        "CLIPTextEncodeSDXL",
+        "negative prompt",
+        "positive prompt",
+        "prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
       }
     },
     {
       "id": "TiledUpscale",
       "version": "1.0",
       "title": "Tiled upscale",
-      "category": "image",
+      "category": "image/upscale",
       "description": "Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered mask. Seam fix modes re-render the tile boundaries afterwards: band (a strip along each seam), half_tile (tiles centred on the seams), half_tile_intersections (plus tiles on the crossings). Tile k uses seed + k.",
       "inputs": [
         {
@@ -3288,6 +3729,7 @@
         {
           "name": "vae",
           "ty": "Vae<A>",
+          "label": "VAE",
           "requires": [
             "encoder"
           ],
@@ -3427,6 +3869,7 @@
         {
           "name": "cfg",
           "ty": "Float",
+          "label": "CFG",
           "constraints": {
             "min": 0.0,
             "max": 30.0,
@@ -3532,13 +3975,24 @@
       "output_node": false,
       "deprecated": null,
       "migrations": [],
-      "comfy": null
+      "comfy": null,
+      "keywords": [
+        "sd upscale",
+        "tiled diffusion",
+        "ultimate sd upscale",
+        "UltimateSDUpscale",
+        "upscale in tiles"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/upscale": "Upscale"
+      }
     },
     {
       "id": "UpscaleWithModel",
       "version": "1.0",
       "title": "Upscale with model",
-      "category": "image",
+      "category": "image/upscale",
       "description": "Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile of 0 runs the whole image at once; an out-of-memory error halves the tile and retries.",
       "inputs": [
         {
@@ -3606,18 +4060,28 @@
           "image"
         ],
         "widgets": []
+      },
+      "keywords": [
+        "esrgan",
+        "ImageUpscaleWithModel",
+        "upscale image using model"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/upscale": "Upscale"
       }
     },
     {
       "id": "VAEDecode",
       "version": "1.0",
       "title": "VAE decode",
-      "category": "latent",
+      "category": "latent/vae",
       "description": "Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE).",
       "inputs": [
         {
           "name": "vae",
           "ty": "Vae<A>",
+          "label": "VAE",
           "constraints": {}
         },
         {
@@ -3705,18 +4169,29 @@
           "image"
         ],
         "widgets": []
+      },
+      "keywords": [
+        "decode latent",
+        "latent to image",
+        "VAEDecode",
+        "VAEDecodeTiled"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
       }
     },
     {
       "id": "VAEEncode",
       "version": "1.0",
       "title": "VAE encode",
-      "category": "latent",
+      "category": "latent/vae",
       "description": "Encode an image into a latent (the distribution mean, so it is deterministic). Sides are cropped to the VAE's multiple. A decoder-only VAE is a compile-time error (vae.no_encoder).",
       "inputs": [
         {
           "name": "vae",
           "ty": "Vae<A>",
+          "label": "VAE",
           "requires": [
             "encoder"
           ],
@@ -3796,10 +4271,53 @@
           "latent"
         ],
         "widgets": []
+      },
+      "keywords": [
+        "encode image",
+        "image to latent",
+        "VAEEncode",
+        "VAEEncodeTiled"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
       }
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "ce01c16baad63e478fdacb58c138da876690112ebb14b28a81b843a35bb57136",
-  "code_hash": "852ed082662cb7c8d674d2f28652cfd8ab164ca59f3c8ff25ce7c4b8d1141c8c"
+  "category_labels": {
+    "conditioning": "Conditioning",
+    "conditioning/combine": "Combine and Concat",
+    "conditioning/guidance": "Guidance",
+    "conditioning/text-encode": "Text Encode",
+    "detail": "Detail and Restore",
+    "detail/crop-stitch": "Crop and Stitch",
+    "image": "Image",
+    "image/adjust": "Adjust",
+    "image/batch": "Batch and List",
+    "image/blend": "Blend and Composite",
+    "image/io": "Load and Save",
+    "image/transform": "Transform",
+    "image/upscale": "Upscale",
+    "latent": "Latent",
+    "latent/batch": "Batch",
+    "latent/empty": "Empty Latent",
+    "latent/inpaint": "Inpaint",
+    "latent/upscale": "Upscale",
+    "latent/vae": "VAE Encode and Decode",
+    "loaders": "Loaders",
+    "loaders/checkpoint": "Checkpoint",
+    "loaders/diffusion-model": "Diffusion Model",
+    "loaders/lora": "LoRA",
+    "loaders/text-encoders": "Text Encoders",
+    "loaders/upscale-model": "Upscale Model",
+    "loaders/vae": "VAE",
+    "mask": "Mask",
+    "preview": "Preview and Compare",
+    "sampling": "Sampling",
+    "sampling/advanced": "Advanced",
+    "sampling/schedulers": "Schedulers and Sigmas"
+  },
+  "manifest_hash": "bdb951942abc73715800edf8b833a95ac99002a66709b5577971fbd4432e669c",
+  "code_hash": "183d15a94d082c33ce6923b6d2f8df61359adf52d0aa878fd5a93afc42e30620"
 }

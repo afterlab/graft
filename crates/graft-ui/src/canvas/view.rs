@@ -8,7 +8,7 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_graph::{GraphDoc, NodeMode};
-use graft_tokens::{self as tk, Size, zoom};
+use graft_tokens::{self as tk, zoom};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -22,14 +22,13 @@ use super::commit::SelView;
 use super::context_menu::ContextMenu;
 use super::controls::{Key, RowActions, WidgetCache, WidgetSet};
 use super::events::CanvasEvent;
-use super::model::Issue;
 use super::runinfo::RunLog;
 use super::decor::Decor;
 use super::element::{CanvasElement, Shared};
 use super::geometry;
 use super::gesture::Gesture;
 use super::index::GridIndex;
-use super::model::{Side, Socket};
+use super::model::{Issue, Side, Socket};
 use super::overlay::FrameStats;
 use super::palette::Palette;
 use super::rem_zoom::RemZoom;
@@ -111,6 +110,10 @@ pub struct Hover {
     pub wire: Option<u32>,
     /// The node whose hover card the pointer rests on (over its title or body, not a control).
     pub card: Option<u32>,
+    /// The wire under the pointer, or feeding the input socket under it: its hover card names the source.
+    pub link: Option<u32>,
+    /// A resize handle under the pointer: the node and handle (`u32::MAX` for a frame corner).
+    pub resize: Option<(u32, super::hit::Handle)>,
 }
 
 type Rebind = Box<dyn Fn(Key) -> Option<Key>>;
@@ -183,9 +186,11 @@ pub struct CanvasView {
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
-    pub(super) dwell: Option<(u32, Instant)>,
+    pub(super) dwell: Option<(u64, Instant)>,
     /// File diagnostics of the engine document on screen (missing inputs: Locate).
     pub(super) files: super::locate::FileIssues,
+    /// The socket a refused Run points at (it pulses briefly).
+    pub(super) pulse: Option<super::blocked::Pulse>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
 }
@@ -340,6 +345,7 @@ impl CanvasView {
             released: 0,
             dwell: None,
             files: Default::default(),
+            pulse: None,
             pressed_live: None,
             media_slots: Default::default(),
         };
@@ -623,6 +629,8 @@ impl Render for CanvasView {
             agent: self.agent_marks(),
             retired: self.take_retired_previews(),
             started,
+            cursor: self.resize_cursor(),
+            socket_pulse: self.socket_pulse(),
         };
         let root = div()
             .id("canvas-view")

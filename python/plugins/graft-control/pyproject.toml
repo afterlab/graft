@@ -47,6 +47,13 @@ dev = [
     "graft-worker",
 ]
 
+[tool.graft.category_labels]
+"conditioning" = "Conditioning"
+"conditioning/controlnet" = "ControlNet"
+"conditioning/ip-adapter" = "IP-Adapter"
+"control" = "Control"
+"control/preprocessors" = "Preprocessors"
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"

@@ -24,7 +24,6 @@ from graft_core.flux.encode import encode, resolve_length
 from graft_core.flux.transformer import UnsupportedTransformer, inspect_transformer
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf, read_header
 
-CATEGORY = "loaders"
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 _T5_PROBES = ("encoder.block.0.layer.0.SelfAttention.q.weight", "enc.blk.0.attn_q.weight")
 _CLIP_PROBE = "text_model.encoder.layers.0.self_attn.q_proj.weight"
@@ -34,7 +33,8 @@ _CLIP_PROBE = "text_model.encoder.layers.0.self_attn.q_proj.weight"
     id="LoadDiffusionModel",
     version="1.0",
     title="Load diffusion model",
-    category=CATEGORY,
+    category="loaders/diffusion-model",
+    keywords=["UNETLoader", "unet loader", "load unet", "flux transformer", "diffusion model loader"],
     description="Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). "
                 "weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, "
                 "memory_mode overrides the worker's mode for this model.",
@@ -47,13 +47,15 @@ _CLIP_PROBE = "text_model.encoder.layers.0.self_attn.q_proj.weight"
            description="nf4: bitsandbytes 4-bit weights for the double and single blocks (about 6.5 GiB resident; needs CUDA)."),
         In("memory_mode", "String", default="auto", choices=MEMORY_MODES, advanced=True,
            description="auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload."),
+        lx.residency_input(),
     ],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
     cache="memory",
     comfy=lx.comfy("UNETLoader", inputs={"unet_name": "file"}, outputs=["model"], widgets=["file", "weight_dtype"]),
 )
-def load_diffusion_model(ctx: lx.Context, *, file: lx.ModelFileRef, weight_dtype: str, quantize: str, memory_mode: str) -> dict:
+def load_diffusion_model(ctx: lx.Context, *, file: lx.ModelFileRef, weight_dtype: str, quantize: str, memory_mode: str,
+                         residency: str = "auto") -> dict:
     path = ctx.resolve_model(file)
     try:
         info = inspect_transformer(path)
@@ -74,9 +76,11 @@ def load_diffusion_model(ctx: lx.Context, *, file: lx.ModelFileRef, weight_dtype
     desc = component(TRANSFORMER_LOADER, "transformer", ref=file, path=path, identity=file_identity(file, path), dtype=tag, arch=info.arch,
                      nbytes=nbytes, sampling=flow_sampling(info.variant), compute_dtype="bf16", weight_dtype=weight_dtype,
                      quantize=quantize, memory_mode=memory_mode, storage=info.storage)
+    desc = lx.with_residency(desc, residency)
     ctx.log.info("transformer %s: FLUX.1 %s, file storage %s, held as %s%s, about %.2f GiB, memory mode %s", file.name or path.name,
                  info.variant, info.storage, weight_dtype, " + NF4 blocks" if quantize == "nf4" else "", nbytes / 2**30, memory_mode)
-    ctx.models.get(desc["key"], load=lambda: lx.loaders.lookup(TRANSFORMER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch)
+    ctx.models.get(desc["key"], load=lambda: lx.loaders.lookup(TRANSFORMER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch=info.arch,
+                   residency=residency)
     return {"model": handle(desc)}
 
 
@@ -89,23 +93,26 @@ def _has_key(path, *names: str, suffix: bool = False) -> bool:
     id="LoadFluxTextEncoders",
     version="1.0",
     title="Load FLUX text encoders",
-    category=CATEGORY,
+    category="loaders/text-encoders",
+    keywords=["DualCLIPLoader", "CLIPLoader", "t5 loader", "clip l", "dual clip loader"],
     description="Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. "
                 "t5_dtype re-stores plain weights; device auto runs the encoders on the CPU when they are too big for the card.",
     inputs=[
-        In("clip_l", "ModelFile<text_encoder>", widget=lx.w.model("text_encoder")),
-        In("t5", "ModelFile<text_encoder>", widget=lx.w.model("text_encoder")),
-        In("t5_dtype", "String", default="auto", choices=["auto", "fp16", "fp8_e4m3fn"], advanced=True,
+        In("clip_l", "ModelFile<text_encoder>", label="CLIP-L", widget=lx.w.model("text_encoder")),
+        In("t5", "ModelFile<text_encoder>", label="T5", widget=lx.w.model("text_encoder")),
+        In("t5_dtype", "String", label="T5 Dtype", default="auto", choices=["auto", "fp16", "fp8_e4m3fn"], advanced=True,
            description="Storage of the T5 linear weights (auto: as the file; GGUF stays quantised). Compute is bf16."),
         In("device", "String", default="auto", choices=["auto", "gpu", "cpu"], advanced=True,
            description="cpu keeps both encoders off the card; auto picks cpu when their weights exceed half of it."),
+        lx.residency_input(),
     ],
-    outputs=[Out("clip", "Clip<flux1>")],
+    outputs=[Out("clip", "Clip<flux1>", label="CLIP")],
     device="cpu",
     cache="memory",
     comfy=lx.comfy("DualCLIPLoader", inputs={"clip_name1": "clip_l", "clip_name2": "t5"}, outputs=["clip"], widgets=["clip_l", "t5"]),
 )
-def load_flux_text_encoders(ctx: lx.Context, *, clip_l: lx.ModelFileRef, t5: lx.ModelFileRef, t5_dtype: str, device: str) -> dict:
+def load_flux_text_encoders(ctx: lx.Context, *, clip_l: lx.ModelFileRef, t5: lx.ModelFileRef, t5_dtype: str, device: str,
+                            residency: str = "auto") -> dict:
     if t5_dtype not in ("auto", "fp16", "fp8_e4m3fn") or device not in ("auto", "gpu", "cpu"):
         raise lx.UserError(f"t5_dtype must be auto, fp16 or fp8_e4m3fn and device auto, gpu or cpu, got {t5_dtype!r} / {device!r}")
     clip_path, t5_path = ctx.resolve_model(clip_l), ctx.resolve_model(t5)
@@ -121,9 +128,11 @@ def load_flux_text_encoders(ctx: lx.Context, *, clip_l: lx.ModelFileRef, t5: lx.
     desc = component(ENCODER_LOADER, "text encoders", ref=t5, path=t5_path, identity=ident, dtype=t5_dtype, arch="flux1", nbytes=nbytes,
                      clip_path=str(clip_path), t5_dtype=t5_dtype, device=device, last_layer=-1)
     desc["name"] = "FLUX text encoders"
+    desc = lx.with_residency(desc, residency)
     ctx.log.info("text encoders: CLIP-L %s + T5-XXL %s, T5 held as %s, about %.2f GiB, device %s", clip_l.name or clip_path.name,
                  t5.name or t5_path.name, t5_dtype, nbytes / 2**30, device)
-    ctx.models.get(desc["key"], load=lambda: lx.loaders.lookup(ENCODER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="flux1")
+    ctx.models.get(desc["key"], load=lambda: lx.loaders.lookup(ENCODER_LOADER)(desc), bytes_hint=nbytes, label=desc["name"], arch="flux1",
+                   residency=residency)
     return {"clip": handle(desc)}
 
 
@@ -131,14 +140,15 @@ def load_flux_text_encoders(ctx: lx.Context, *, clip_l: lx.ModelFileRef, t5: lx.
     id="TextEncodeFlux",
     version="1.0",
     title="Text encode (FLUX)",
-    category="conditioning",
+    category="conditioning/text-encode",
+    keywords=["CLIPTextEncodeFlux", "flux prompt", "t5 prompt"],
     description="Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens "
                 "(512 for dev, 256 for schnell; auto picks it from the sampler's model). guidance is the distilled "
                 "guidance value for dev and is ignored by schnell.",
     inputs=[
-        In("clip", "Clip<flux1>"),
-        In("clip_text", "String", default="", multiline=True, widget=lx.w.prompt(), description="Prompt for CLIP-L (pooled)."),
-        In("t5_text", "String", default="", multiline=True, widget=lx.w.prompt(), description="Prompt for T5; empty uses the CLIP-L text."),
+        In("clip", "Clip<flux1>", label="CLIP"),
+        In("clip_text", "String", label="CLIP Text", default="", multiline=True, widget=lx.w.prompt(), description="Prompt for CLIP-L (pooled)."),
+        In("t5_text", "String", label="T5 Text", default="", multiline=True, widget=lx.w.prompt(), description="Prompt for T5; empty uses the CLIP-L text."),
         In("guidance", "Float", default=3.5, min=0.0, max=100.0, step=0.1, description="Distilled guidance (FLUX dev)."),
         In("max_length", "String", default="auto", choices=["auto", "256", "512"], advanced=True,
            arch_defaults={"flux1": 512, "flux1.schnell": 256},
@@ -148,6 +158,7 @@ def load_flux_text_encoders(ctx: lx.Context, *, clip_l: lx.ModelFileRef, t5: lx.
     device="gpu",
     models=["clip"],
     chain=True,
+    cache="disk",
     comfy=lx.comfy("CLIPTextEncodeFlux", inputs={}, outputs=["conditioning"], widgets=["clip_text", "t5_text", "guidance"]),
 )
 def text_encode_flux(ctx: lx.Context, *, clip: lx.ModelHandle, clip_text: str, t5_text: str, guidance: float, max_length: str) -> dict:
@@ -167,7 +178,8 @@ def text_encode_flux(ctx: lx.Context, *, clip: lx.ModelHandle, clip_text: str, t
     id="FluxGuidance",
     version="1.0",
     title="FLUX guidance",
-    category="conditioning",
+    category="conditioning/guidance",
+    keywords=["FluxGuidance", "guidance scale", "distilled guidance"],
     description="Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it).",
     inputs=[
         In("conditioning", "Conditioning<flux1>"),
