@@ -377,3 +377,74 @@ sampler hook = the gate stand-in):
 
 **Honest gaps**: 1-3 above (blocked on lanes nodes / nodes-image); mask tested with hard half masks only (no feathered mask,
 no mask batch); the oom figures are for this card with 3.1 GiB held by other processes; host RAM not measured.
+
+## CT3 gap pass 2 (2026-12-12)
+
+Review gaps and what this pass did about each:
+
+1. **ControlNet on the real sampler hook: still BLOCKED (lane nodes).** lane/nodes is still at e9d83b0 with a clean worktree:
+   no `sampling/extensions.py`, no `sample(region=)`, no adapter sigma / kwargs merge, no `ModelSampling.percent_to_sigma`,
+   no `region` input on Sampler / SamplerAdvanced. The hook is lane nodes' file set; this lane must not write it. Every render
+   of this pass again ran through the gate stand-in (`seam_shim`; each console's first line says so). Status appended to the
+   nodes inbox (third time).
+2. **No `run_node` / real-worker render: still BLOCKED** by 1 (ApplyControlNet refuses without the hook, on purpose).
+3. **TiledUpscale tile rects and `CropToMask.crop -> Sampler.region`: still BLOCKED** (lane nodes-image, which needs 1 first).
+   The CT3 tiled / face evidence remains the gate's emulation of that wiring.
+4. **Closed: feathered masks and a mask batch** (new gate sections `feather`, `maskbatch`; masks reach the network through
+   ApplyControlNet's `mask` input, the hint tap now also records each mask as prepared for the latent frame).
+   - Feather: the hard left-half mask, the same mask through the core `MaskFeather` node (radius 96) and a left-to-right ramp
+     1 -> 0. As received by the control (896x1152): hard = 2 px transition, feathered = 184 px between 0.02 and 0.98 centred
+     on x=448, ramp = 860 px; band means match the input masks. Renders: hard and feathered keep the two walking figures of the
+     map on the left and leave the right free; the ramp keeps the left figures and lets the right drift (a bus appears).
+   - Batch: a latent batch of 2 with the mask batch [left, right] gives row 0 bit-identical to the [left]-repeated run's row 0
+     and row 1 bit-identical to the [right]-repeated run's row 1; a mask batch of 3 on a latent batch of 2 is refused
+     ("the control mask has a batch of 3 but the latent has 2 (a batch of 1 repeats)").
+5. **OOM, re-measured:** section `oom` now records VRAM held by other processes (nvidia-smi: total used minus this process),
+   host RAM per mode (RSS, peak RSS since the mode started via `clear_refs`, pinned host memory from torch's caching host
+   allocator), allocator retries and caught torch OOMs per decode, a tiled decode (512/64) next to the full one in gpu and
+   auto, and runs on emulated smaller cards (`--vram-cap-gib`: the manager's budget plus torch's per-process fraction, so
+   other processes' VRAM does not change the result). Every sampler and decode in the gate now goes through the host's
+   behaviour: an `out_of_memory` failure in auto mode is retried once with `hints.oom_retry`.
+   - Real card (other processes held 2.9 GiB): gpu and auto: 0 retries this time, decode peak 15.18 GiB. The earlier pass's
+     1 retry came after more sections had filled the cache: the retry depends on cache state, not on the mode.
+   - 16 GiB emulated: decode succeeds in every mode; gpu 20 allocator retries / 18 caught torch OOMs inside the decode,
+     auto 2 retries; offload modes 0-1.
+   - 12 GiB emulated: **real OOM errors.** gpu: VAEDecode 1344x1728 fails (CUDA OOM, UNet + both ControlNets + encoders
+     resident). auto: the same failure, then the host's `oom_retry` succeeds (the manager offloaded the unpinned models).
+     model_offload and sequential_offload: no error.
+   - 8 GiB emulated: auto fails even on the base 896x1152 decode (UNet + text encoders resident, the reserve is 0.8 GiB),
+     retry succeeds. Stacked controls: gpu fails ("cannot fit union ControlNet ... every resident model is in use", correct
+     for an explicit gpu mode); **model_offload fails the same way** (UNet and both ControlNets are pinned together in one
+     use scope, so moving them one at a time cannot help); auto picks model_offload first (the largest model fits), fails,
+     and only the host's retry (sequential) renders, for both passes. sequential_offload renders at 5.3 GiB peak.
+   - Tiled decode: 0 retries and 0.87-10.5 GiB peak in every case, same picture (mean diff 1.1/255 to the full decode, no
+     visible seam at 1:1). All full decodes across caps and modes give the same picture (mean diff <= 0.05/255).
+   - Host RAM: gpu / auto / model_offload keep the gate at about 11-14 GiB RSS; sequential_offload pins 9.5 GiB of host
+     memory (UNet + two ControlNets) and RSS reaches 23.5 GiB; after auto escalated to sequential on 8 GiB, pinned 14.6 GiB
+     and RSS 28 GiB. The pinned buffers are not returned after the mode ends.
+   These are memory-manager and VAEDecode behaviours (lanes workers and nodes), not control code: requests with these numbers
+   appended to the workers inbox (auto workspace headroom, model_offload for jointly pinned entries, pinned host memory) and
+   the nodes inbox (VAEDecode workspace estimate / automatic tiling).
+
+Run: `... -m leaxer_control.tools.gate_ct3 <CT3 arguments> --only one,feather,maskbatch,oom,leak` (real card) and
+`--only oom,leak --vram-cap-gib 16|12|8`.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/CT3/gap-pass-2/`; every image named here opened and looked at; same checkpoint, seed and
+sampler as CT3; sampler hook = the gate stand-in):
+
+- `full/gate-console.log`, `full/gate_ct3.log`: the real-card run (feather, maskbatch, oom, leak); `full/gpu-before.txt`:
+  VRAM and processes before the run.
+- `full/feather-compare.png`: the three masks and their renders next to the unmasked canny render;
+  `full/render-mask-{hard-left-half,left-half,ramp-1-0-left-to-right}.png` the renders alone.
+- `full/maskbatch-compare.png`: both rows of the three batch-2 runs; `full/render-maskbatch-*.png` each row alone.
+- `full/oom-hires-{gpu,auto,model_offload,sequential_offload}.png`, `full/oom-hires-{gpu,auto}-tiled.png`: the hires decodes.
+- `cap16/`, `cap12/`, `cap8/`: console logs, gate logs, gpu-before and hires decodes of the emulated cards (`cap8` has no
+  gpu / model_offload image: those modes failed with out_of_memory, as logged).
+- `oom-compare.png`: real-card gpu, real-card tiled, 16 GiB gpu, 12 GiB auto (after the retry), 8 GiB auto (after the
+  retry), 8 GiB sequential: the same picture. `decode-tiled-crop.png`: 512 px 1:1 crops, full vs tiled decode.
+- Leak check in every run: the plain render after everything equals the baseline latent (891d38808e0fab31).
+
+**Honest gaps**: 1-3 above stay blocked on lanes nodes and nodes-image, so ControlNet in the real sampler, a `run_node` render
+and the shipped tiled / face wiring are still not evidenced. The OOM findings are reported, not fixed (they are in other
+lanes' files). The emulated caps limit this process only; the real card was not shared with a real second workload.
+
