@@ -22,9 +22,11 @@ pub struct CardCtx<'a> {
     pub hovered: Option<u32>,
     /// The media slots by node (previews, compares, loader files).
     pub media: &'a std::collections::HashMap<u32, Entity<crate::media::NodeMedia>>,
+    /// The node whose title an open rename field stands in for (its title is left out).
+    pub renaming: Option<u32>,
 }
 
-fn title_band(node: &CanvasNode) -> Div {
+fn title_band(node: &CanvasNode, title: bool) -> Div {
     let (fill, _) = fills(node.label);
     div()
         .h(rem_size(Size::NodeTitleBand))
@@ -35,7 +37,7 @@ fn title_band(node: &CanvasNode) -> Div {
         .px(rem_space(Space::S))
         .bg(fill)
         .text_color(theme::color(ColorRole::Foreground))
-        .child(div().flex_1().min_w_0().truncate().type_role_rem(tk::canvas::NODE_TITLE_TYPE).child(node.title.clone()))
+        .child(div().flex_1().min_w_0().truncate().type_role_rem(tk::canvas::NODE_TITLE_TYPE).when(title, |d| d.child(node.title.clone())))
         .when(!node.category.is_empty(), |d| {
             d.child(
                 div()
@@ -238,7 +240,7 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
         .border_color(theme::color(border_role(node, ctx.hovered == Some(ix))))
         .overflow_hidden()
         .text_color(theme::color(ColorRole::Foreground))
-        .child(title_band(node));
+        .child(title_band(node, ctx.renaming != Some(ix)));
     if node.collapsed {
         return shell.into_any_element();
     }

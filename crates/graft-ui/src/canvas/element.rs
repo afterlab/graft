@@ -74,6 +74,8 @@ pub struct CanvasElement {
     pub cursor: Option<(CursorStyle, bool)>,
     /// The socket a refused Run points at and how far its pulse has gone (0 to 1).
     pub socket_pulse: Option<(Socket, f32)>,
+    /// The node and the frame whose title an open rename field stands in for: not painted.
+    pub renaming: (Option<u32>, Option<u32>),
 }
 
 pub struct Prepaint {
@@ -149,8 +151,8 @@ impl Element for CanvasElement {
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             paint::grid(window, bounds, &vp, self.grid);
             let vis = vp.visible(bounds);
-            for f in graph.frames.iter().filter(|f| f.bounds.intersects(&vis)) {
-                paint::frame(window, cx, f, &vp, bounds);
+            for (i, f) in graph.frames.iter().enumerate().filter(|(_, f)| f.bounds.intersects(&vis)) {
+                paint::frame(window, cx, f, self.renaming.1 != Some(i as u32), &vp, bounds);
             }
             decor::frame_selected(window, &graph, &self.decor, &vp, bounds);
             counts.wires = state.wires.len();
@@ -180,7 +182,7 @@ impl Element for CanvasElement {
                         counts.cards += 1;
                     }
                     (_, None) => {
-                        compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), &vp, bounds);
+                        compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), self.renaming.0 != Some(ix), &vp, bounds);
                         if let Some((_, media)) = self.media_cards.iter_mut().find(|(c, _)| *c == ix) {
                             let clip = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[ix as usize]), bounds);
                             window.with_content_mask(Some(ContentMask { bounds: clip }), |window| media.paint(window, cx));
