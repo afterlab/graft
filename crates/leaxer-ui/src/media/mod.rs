@@ -1,0 +1,48 @@
+//! Media for the UI (contract control-media.md §7, §10): ffmpeg discovery, bounded probes and the
+//! video player. Decoding runs in child processes and threads, never on the UI thread; frames are
+//! decoded at display size and shown as `RenderImage`s that are released with `drop_image`.
+
+pub mod ffmpeg;
+pub mod pool;
+pub mod probe;
+pub mod video;
+
+pub use ffmpeg::{FfmpegPaths, MediaConfig, ffmpeg};
+pub use probe::{StreamInfo, VideoInfo, probe};
+
+use std::fmt;
+
+/// Every failure of the media layer, worded for the user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MediaError {
+    /// No ffmpeg (or ffprobe) binary was found; names the config key that sets it.
+    Missing {
+        tool: &'static str,
+        config_key: &'static str,
+    },
+    /// The binary could not be started.
+    Spawn { tool: &'static str, reason: String },
+    /// ffmpeg / ffprobe ran but failed; carries the captured stderr.
+    Failed { tool: &'static str, stderr: String },
+    /// The file is not a media file this player accepts (no video stream, out of bounds).
+    Unsupported(String),
+}
+
+impl fmt::Display for MediaError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MediaError::Missing { tool, config_key } => write!(
+                f,
+                "{tool} was not found: set `{config_key}` in the config, the LEAXER_{} environment variable, or put {tool} on PATH",
+                tool.to_ascii_uppercase()
+            ),
+            MediaError::Spawn { tool, reason } => {
+                write!(f, "{tool} could not be started: {reason}")
+            }
+            MediaError::Failed { tool, stderr } => write!(f, "{tool} failed: {}", stderr.trim()),
+            MediaError::Unsupported(why) => write!(f, "unsupported media: {why}"),
+        }
+    }
+}
+
+impl std::error::Error for MediaError {}
