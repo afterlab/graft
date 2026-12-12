@@ -152,6 +152,8 @@ pub struct CanvasView {
     pub(super) refused: Option<(Key, super::model::Value)>,
     /// Wire style and minimap, kept between sessions.
     pub(super) settings: CanvasSettings,
+    /// Alt is held during a drag: snapping is bypassed.
+    pub(super) snap_bypass: bool,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
     /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
@@ -289,6 +291,7 @@ impl CanvasView {
             gesture_seq: 0,
             refused: None,
             settings,
+            snap_bypass: false,
             rename: None,
             folds: HashSet::new(),
             issue_cache: (seen_key, issues),

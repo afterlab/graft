@@ -138,6 +138,6 @@ pub fn compute(node: &CanvasNode) -> Slots {
         slots.issues = Some(Span { top: y, height: issue_height() });
         y += issue_height();
     }
-    slots.height = y + tk::space(Space::S);
+    slots.height = super::snap::round_up(y + tk::space(Space::S));
     slots
 }

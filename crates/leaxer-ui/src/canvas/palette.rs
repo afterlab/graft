@@ -185,7 +185,7 @@ impl CanvasView {
             id: Some(id.clone()),
             ty: entry.ty.clone(),
             inputs: BTreeMap::new(),
-            pos: Some([x, at.y]),
+            pos: Some(self.placed([x, at.y])),
             title: None,
             props: BTreeMap::new(),
         };

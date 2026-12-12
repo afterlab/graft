@@ -101,7 +101,7 @@ impl CanvasView {
 
     fn paste_fragment(&mut self, fragment: Fragment, at: [f32; 2], label: String, cx: &mut Context<Self>) {
         let scope = self.editor.scope().clone();
-        let op = EditOp::Paste { scope: scope.clone(), fragment, at: Some(at) };
+        let op = EditOp::Paste { scope: scope.clone(), fragment, at: Some(self.placed(at)) };
         if let Some(applied) = self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx) {
             let added: Vec<Item> = applied.changes.nodes_added.into_iter().filter(|(s, _)| *s == scope).map(|(s, id)| Item::Node(s, id)).collect();
             self.select(SelectOp::Set(added), cx);

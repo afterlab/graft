@@ -28,6 +28,11 @@ impl CanvasView {
             .on_action(cx.listener(|this, _: &actions::WireStyleAngled, _, cx| this.set_wire_style(WireStyle::Angled, cx)))
             .on_action(cx.listener(|this, _: &actions::WireStyleStraight, _, cx| this.set_wire_style(WireStyle::Straight, cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleMinimap, _, cx| this.toggle_minimap(cx)))
+            .on_action(cx.listener(|this, _: &actions::ToggleSnap, _, cx| this.toggle_snap(cx)))
+            .on_action(cx.listener(|this, _: &actions::NudgeLeft, _, cx| this.nudge(-1.0, 0.0, cx)))
+            .on_action(cx.listener(|this, _: &actions::NudgeRight, _, cx| this.nudge(1.0, 0.0, cx)))
+            .on_action(cx.listener(|this, _: &actions::NudgeUp, _, cx| this.nudge(0.0, -1.0, cx)))
+            .on_action(cx.listener(|this, _: &actions::NudgeDown, _, cx| this.nudge(0.0, 1.0, cx)))
     }
 
     /// One `SetNodeLayout` per node with `change` applied to its layout (a node placed
@@ -123,7 +128,7 @@ impl CanvasView {
         cx.notify();
     }
 
-    fn save_settings(&mut self) {
+    pub(super) fn save_settings(&mut self) {
         let Some(path) = self.options.settings.clone() else { return };
         if let Err(e) = settings::save(&path, &self.settings) {
             self.notice(format!("Could not save the canvas settings: {e}"));

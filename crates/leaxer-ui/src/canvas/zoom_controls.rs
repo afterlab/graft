@@ -2,6 +2,7 @@
 //! zoom percentage (click: back to 100 %), zoom in and Fit (the selection, or the whole graph). They
 //! run the same commands as the View actions and their shortcuts.
 
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use leaxer_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole, zoom};
 
@@ -57,7 +58,8 @@ impl CanvasView {
                     .child(icon_button("zoom-out", Icon::Minus, false, true).on_click(cx.listener(|this, _, _, cx| this.zoom_step(false, cx))))
                     .child(text_button("zoom-reset", percent).min_w(px_size(Size::NodeSliderValue)).on_click(cx.listener(|this, _, _, cx| this.zoom_reset(cx))))
                     .child(icon_button("zoom-in", Icon::Plus, false, true).on_click(cx.listener(|this, _, _, cx| this.zoom_step(true, cx))))
-                    .child(text_button("zoom-fit", "Fit").on_click(cx.listener(|this, _, _, cx| this.fit(cx)))),
+                    .child(text_button("zoom-fit", "Fit").on_click(cx.listener(|this, _, _, cx| this.fit(cx))))
+                    .child(text_button("zoom-snap", "Snap").when(self.settings.snap_to_grid, |d| d.bg(theme::hsla(tk::selection_wash()))).on_click(cx.listener(|this, _, _, cx| this.toggle_snap(cx)))),
             )
             .into_any_element()
     }

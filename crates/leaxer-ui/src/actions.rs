@@ -90,6 +90,12 @@ actions!(
         WireStyleAngled,
         WireStyleStraight,
         ToggleMinimap,
+        ToggleSnap,
+        // Arrow keys: move the selection one grid cell.
+        NudgeLeft,
+        NudgeRight,
+        NudgeUp,
+        NudgeDown,
     ]
 );
 
@@ -157,6 +163,11 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100 %", ZoomReset),
     shortcut!("f", Some(ctx::CANVAS_KEYS), "Fit view", FitView),
     shortcut!("secondary-alt-m", Some(ctx::CANVAS), "Minimap", ToggleMinimap),
+    shortcut!("secondary-alt-g", Some(ctx::CANVAS), "Snap to grid", ToggleSnap),
+    shortcut!("left", Some(ctx::CANVAS_KEYS), "Nudge left", NudgeLeft),
+    shortcut!("right", Some(ctx::CANVAS_KEYS), "Nudge right", NudgeRight),
+    shortcut!("up", Some(ctx::CANVAS_KEYS), "Nudge up", NudgeUp),
+    shortcut!("down", Some(ctx::CANVAS_KEYS), "Nudge down", NudgeDown),
     shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
 ];
 

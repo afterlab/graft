@@ -290,7 +290,7 @@ impl CanvasGraph {
             linked[w.to.0 as usize][w.to.1 as usize] = Some(i as u32);
         }
         for node in &mut nodes {
-            node.width = node.width.max(super::geometry::min_width(node));
+            node.width = super::snap::round_up(node.width.max(super::geometry::min_width(node)));
         }
         for (n, row_links) in nodes.iter_mut().zip(&linked) {
             for (row, link) in n.inputs.iter_mut().zip(row_links) {

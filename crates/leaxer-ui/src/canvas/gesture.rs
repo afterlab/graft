@@ -130,6 +130,7 @@ impl CanvasView {
 
     pub(super) fn on_move(&mut self, e: &MouseMoveEvent, canvas: Bounds<Pixels>, over: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.pointer = e.position;
+        self.snap_bypass = e.modifiers.alt;
         match &mut self.gesture {
             Gesture::Idle => {
                 let hover = if over && !self.over_minimap(e.position, canvas) { self.hover_at(e.position, canvas) } else { Default::default() };
@@ -270,10 +271,14 @@ impl CanvasView {
 
     fn drag_to(&mut self, at: Point<Pixels>, canvas: Bounds<Pixels>, cx: &mut Context<Self>) {
         let p = self.viewport.to_graph(at, canvas);
+        let snapping = self.snapping();
         match &mut self.gesture {
             Gesture::Marquee { to, .. } => *to = p,
             Gesture::Move(m) => {
                 m.delta = point(p.x - m.start.x, p.y - m.start.y);
+                if snapping && let Some(anchor) = m.nodes.first().map(|n| n.1).or_else(|| m.reroutes.first().map(|r| r.1)).or_else(|| m.frames.first().map(|f| f.1.origin)) {
+                    m.delta = super::snap::snapped_delta(anchor, m.delta);
+                }
                 let d = m.delta;
                 {
                     let mut graph = self.shared.graph.borrow_mut();
@@ -299,6 +304,10 @@ impl CanvasView {
             }
             Gesture::Resize(r) => {
                 r.delta = point(p.x - r.start.x, p.y - r.start.y);
+                if snapping {
+                    // The dragged corner (bottom right) lands on the grid.
+                    r.delta = super::snap::snapped_delta(r.origin.bottom_right(), r.delta);
+                }
                 self.shared.graph.borrow_mut().frames[r.frame as usize].bounds = resized(r);
             }
             Gesture::Wire(w) => {

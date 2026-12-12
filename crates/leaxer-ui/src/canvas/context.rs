@@ -47,6 +47,7 @@ pub enum Command {
     WireStyleMenu,
     WireStyle(WireStyle),
     Minimap,
+    Snap,
     FitView,
     Separator,
 }
@@ -82,6 +83,7 @@ impl Command {
             Command::WireStyleMenu => "Wire style",
             Command::WireStyle(w) => w.label(),
             Command::Minimap => "Minimap",
+            Command::Snap => "Snap to grid",
             Command::FitView => "Fit view",
             Command::Separator => "",
         };
@@ -163,7 +165,7 @@ impl CanvasView {
             Hit::Node(ix) | Hit::Widget((ix, _)) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix),
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
             Hit::Reroute(_) | Hit::FrameTitle(_) | Hit::FrameCorner(_) => vec![C::Delete],
-            _ => vec![C::AddNode, C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::FitView],
+            _ => vec![C::AddNode, C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -269,6 +271,7 @@ impl CanvasView {
             Command::DeleteLink(w) => self.delete_link(w, cx),
             Command::WireStyle(style) => self.set_wire_style(style, cx),
             Command::Minimap => self.toggle_minimap(cx),
+            Command::Snap => self.toggle_snap(cx),
             Command::FitView => self.fit(cx),
             Command::ColourMenu | Command::WireStyleMenu | Command::Separator => {}
         }
@@ -279,6 +282,7 @@ impl CanvasView {
             Command::Colour(label) => Mark::Swatch(label),
             Command::WireStyle(w) => Mark::Check(w == self.settings.wire_style),
             Command::Minimap => Mark::Check(self.settings.minimap),
+            Command::Snap => Mark::Check(self.settings.snap_to_grid),
             _ => Mark::None,
         }
     }

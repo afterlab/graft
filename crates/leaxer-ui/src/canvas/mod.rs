@@ -61,6 +61,7 @@ mod row_acts;
 mod runinfo;
 pub mod rows;
 mod select_menu;
+mod snap;
 pub mod settings;
 pub mod values;
 mod view;
