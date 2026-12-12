@@ -87,6 +87,21 @@ pub(crate) struct Flat {
     /// Outputs replaced by another value: bypassed nodes (their passed-through input) and folded
     /// nodes (a constant).
     pub alias: BTreeMap<(Idx, PortName), FIn>,
+    /// Diagnostics found while inlining, held until pruning knows which nodes a target needs
+    /// (`prune::report_needed`): a branch no output uses reports nothing.
+    pub deferred: Vec<Deferred>,
+    /// Links that read a node that could not be inlined: (reading node's path, that node's path).
+    pub dangling: Vec<(NodePath, NodePath)>,
+}
+
+/// An inlining diagnostic on the node (or call) at `path`.
+pub(crate) struct Deferred {
+    pub path: NodePath,
+    /// Set for a node that could not be inlined (unknown type, cycle, flow interface): whether it is
+    /// needed by itself (an output or side-effect node, an unknown node nothing reads). Otherwise it
+    /// is needed when a needed node reads it.
+    pub failed: Option<bool>,
+    pub diag: graft_graph::Diagnostic,
 }
 
 impl Flat {

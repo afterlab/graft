@@ -61,7 +61,12 @@ pub(super) fn compare_view(
     if let Body::Compare(view) = body {
         return view.clone();
     }
-    let view = cx.new(|cx| CompareView::new(size.player(), cx));
+    let view = cx.new(|cx| {
+        let mut view = CompareView::new(size.player(), cx);
+        // A node's mode input picks the mode; only the dock viewer has mode buttons.
+        view.set_mode_bar(size == HostSize::Dock, cx);
+        view
+    });
     *body = Body::Compare(view.clone());
     view
 }
@@ -115,8 +120,11 @@ impl MediaHost {
             Body::Video(p) => p.read(cx).preferred_height(width),
             Body::Audio(p) => p.read(cx).preferred_height(),
             Body::Compare(v) => v.read(cx).preferred_height(width),
-            Body::Empty if self.loader.is_some() => tk::size(tk::Size::MediaSlotLoaderEmpty),
-            Body::Empty => tk::size(tk::Size::MediaSlotEmpty),
+            Body::Empty => match self.body_fill() {
+                Some(fill) => fill.max(tk::size(tk::Size::NodeControl)),
+                None if self.loader.is_some() => tk::size(tk::Size::MediaSlotLoaderEmpty),
+                None => tk::size(tk::Size::MediaSlotEmpty),
+            },
         }
     }
 

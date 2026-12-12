@@ -35,6 +35,9 @@ pub struct AudioLayout {
     pub width: f32,
     pub wave_height: f32,
     pub zoom: f32,
+    /// The player's whole height when its node was sized by hand: the waveform takes what the
+    /// transport leaves. `None`: `wave_height`.
+    pub fill: Option<f32>,
 }
 
 impl AudioLayout {
@@ -45,6 +48,7 @@ impl AudioLayout {
             width: tk::size(tk::Size::NodeCardWidth) - inset,
             wave_height: tk::size(tk::Size::NodePreviewMax) / 4.0,
             zoom: 1.0,
+            fill: None,
         }
     }
 
@@ -55,6 +59,7 @@ impl AudioLayout {
             width: crate::media::dock_width() - inset,
             wave_height: tk::size(tk::Size::NodePreviewMax) / 2.0,
             zoom: 1.0,
+            fill: None,
         }
     }
 }
@@ -169,6 +174,20 @@ impl AudioPlayer {
         }
     }
 
+    /// The width and the hand-set whole height (`AudioLayout::fill`) the player lays out at.
+    pub fn set_frame(&mut self, width: f32, fill: Option<f32>, cx: &mut Context<Self>) {
+        let layout = AudioLayout { width, fill, ..self.layout };
+        self.set_layout(layout, cx);
+    }
+
+    /// The waveform's height: the layout's, or what a hand-set height leaves under the transport.
+    pub fn wave_height(&self) -> f32 {
+        match self.layout.fill {
+            Some(total) => (total - super::view::audio_transport_height()).max(tk::size(tk::Size::NodeControl)),
+            None => self.layout.wave_height,
+        }
+    }
+
     /// Hidden or culled players pause (and close their output); shown again, they resume.
     pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
         if self.visible == visible {
@@ -210,7 +229,7 @@ impl AudioPlayer {
 
     /// Design height for the player: the waveform plus the transport.
     pub fn preferred_height(&self) -> f32 {
-        self.layout.wave_height + super::view::audio_transport_height()
+        self.wave_height() + super::view::audio_transport_height()
     }
 
     pub fn set_looping(&mut self, looping: bool, cx: &mut Context<Self>) {

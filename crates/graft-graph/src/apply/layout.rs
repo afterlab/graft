@@ -34,6 +34,9 @@ pub(super) fn set_node_layout(w: &mut Work, scope: &Scope, id: &NodeId, layout: 
     if let Some(c) = layout.as_ref().and_then(|l| l.color.as_ref()) {
         color_ok(c)?;
     }
+    if let Some(l) = layout {
+        size_ok(id, l)?;
+    }
     // A locked node keeps its place: only a layout that unlocks it may move it.
     let current = w.doc.scope_layout(scope).and_then(|l| l.nodes.get(id));
     if current.is_some_and(|c| c.locked) && layout.as_ref().is_none_or(|l| l.locked && l.pos != current.map_or(l.pos, |c| c.pos)) {
@@ -45,6 +48,18 @@ pub(super) fn set_node_layout(w: &mut Work, scope: &Scope, id: &NodeId, layout: 
         None => nodes.remove(id),
     };
     Ok(vec![EditOp::SetNodeLayout { scope: scope.clone(), id: id.clone(), layout: prev }])
+}
+
+/// A hand-set width or height is a positive, finite number of graph units.
+fn size_ok(id: &NodeId, l: &NodeLayout) -> Result<(), EditError> {
+    for (name, v) in [("width", l.width), ("height", l.height)] {
+        if let Some(v) = v
+            && !(v.is_finite() && v > 0.0)
+        {
+            return Err(EditError::InvalidSize { id: id.clone(), reason: format!("{name} {v} is not a positive size") });
+        }
+    }
+    Ok(())
 }
 
 fn color_ok(color: &TokenName) -> Result<(), EditError> {

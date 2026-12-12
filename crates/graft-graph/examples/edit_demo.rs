@@ -465,7 +465,7 @@ fn main() {
     banner("11. every edit op inverts exactly");
     let r = Scope::Root;
     let known = |s: &str| s.parse::<NodeTypeRef>().expect("type ref");
-    let frame = |title: &str| Frame { rect: [0.0, 0.0, 400.0, 300.0], title: title.into(), color: TokenName::new("label3") };
+    let frame = |title: &str| Frame { rect: [0.0, 0.0, 400.0, 300.0], title: title.into(), color: TokenName::new("label3"), locked: false };
     let setup = vec![
         EditOp::AddReroute { scope: r.clone(), id: Some(RerouteId::new("r_demo")), pos: [10.0, 20.0] },
         EditOp::SetRoute { scope: r.clone(), to: inp("n_pos", "clip"), via: vec![RerouteId::new("r_demo")] },

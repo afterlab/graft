@@ -75,7 +75,7 @@ pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds
         let title_y = b.origin.y + px(geometry::title_band() * vp.zoom / 2.0);
         let colour = n.label.map_or_else(|| "none".to_owned(), |l| format!("label{l}"));
         println!(
-            "probe node={} title_x={} title_y={} x={} y={} w={} h={} collapsed={} locked={} colour={colour}",
+            "probe node={} title_x={} title_y={} x={} y={} w={} h={} collapsed={} locked={} colour={colour} size={}x{} saved_height={}",
             n.id,
             r(b.center().x),
             r(title_y),
@@ -84,7 +84,10 @@ pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds
             r(b.size.width),
             r(b.size.height),
             n.collapsed,
-            n.locked
+            n.locked,
+            n.width,
+            geometry::node_height(n),
+            n.height.map_or_else(|| "none".to_owned(), |h| h.to_string())
         );
         let outs = n.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, &p.name));
         let ins = n.inputs.iter().enumerate().filter(|(i, _)| geometry::input_visible(n, *i)).map(|(i, row)| (Side::Input, i, &row.port.name));
@@ -136,7 +139,7 @@ fn controls(n: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
         let c = vp.to_screen(point(b.origin.x + geometry::row_inset() + tk::size(Size::NodeStepButton), b.center().y), canvas);
         println!("probe fold={} x={} y={}", n.id, r(c.x), r(c.y));
     }
-    if let (Some(b), Some(first)) = (geometry::issue_rect(n), n.issues.first()) {
+    if let (Some(b), Some((_, first, _))) = (geometry::issue_rect(n), n.band()) {
         let pad = tk::space(Space::S);
         let y = b.origin.y + b.size.height - pad - tk::size(Size::NodeControl) / 2.0;
         let fix_w = first.fix.as_ref().map_or(0.0, |(t, _)| t.chars().count() as f32 * tk::font(tk::canvas::NODE_LABEL_TYPE).size * tk::canvas::PROSE_ADVANCE + 2.0 * pad + tk::space(Space::Xs));
