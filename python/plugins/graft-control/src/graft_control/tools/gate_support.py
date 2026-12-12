@@ -1,10 +1,12 @@
 """Plumbing of the control gates: a task context on the in-process host, the controlled UNet callable and
 one sampler run on the core pack's pieces (sigmas, `ctx.noise`, `Guided`, `SAMPLERS`).
 
-The core sampler has no extension hook yet (requested from lane nodes, contract section 8), so the gate
-drives the same pieces `graft_core.sampling.run.sample` uses with its own model callable: the core
-pack's `UnetAdapter` on a thin wrapper of the UNet that adds the residual kwargs `SdxlControls`
-computes for the rows of each call. With no active control the wrapper adds nothing.
+The CT1 gate (`gate_sdxl`) deliberately drives its own UNet callable instead of the core sampler's
+extension hook (`graft_core.sampling.extensions`, contract section 8; the gates from CT3 on use the hook),
+so it can capture single calls' inputs and residuals for the differential against the reference
+implementation. It drives the same pieces `graft_core.sampling.run.sample` uses: the core pack's
+`UnetAdapter` on a thin wrapper of the UNet that adds the residual kwargs `SdxlControls` computes for
+the rows of each call. With no active control the wrapper adds nothing.
 """
 
 from __future__ import annotations
