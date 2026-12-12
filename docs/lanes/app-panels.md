@@ -46,3 +46,40 @@ Deviations and notes:
 Inbox: `app-panels.md` held no requests. Sent: `app.md` (consume `ViewerEvent`; viewer tokens).
 
 Open items: consumers of `ViewerEvent` (A3/A7/A8, first-light); live runs end to end (checked in A7/A8 and first-light); the model-browser, log, app-mode, approvals and start screen belong to A7.
+
+## A7: models, log, app mode, approvals, start screen
+
+Built (`crates/leaxer-ui/src/{models,logs,appmode,approvals,start}/`, every file under 700 lines; example `panels_app`):
+
+- `models/`: the model browser over the engine's model registry: kind filter chips, search, badges (architecture, prediction type, precision, adapter, unsupported, pickle), the matched detection rule as a tooltip ("why"), a hashing progress strip (smallest files first, polled while files wait), a details pane (header metadata, sha256, copy hash, reveal, add loader) and drag-to-create-loader (`LoaderRequest`, `ModelDrag`). Under the no-sidebar layout it appears in two shapes, both wrappers over the same `ModelsPanel` entity:
+  - **Models dialog** (`dialog.rs`): a floating, non-modal window (status bar "Models" or Ctrl+5; Escape or the close button closes it). It has no scrim so a row can be dragged out of it onto the canvas.
+  - **Loader picker popover** (`ModelsPanel::picker`, `picker_popover`, `Shell::show_model_picker(kind, current, at, ..)`): one model kind, search, badges, why tooltip, hashing strip, the current value highlighted, no details or drag; a click picks (`ModelsEvent::Picked`) and closes, an outside click or Escape closes. Closing returns focus to the shell.
+- `logs/`: the Log tab in the bottom dock: level toggles (debug off by default), worker/source tag chips with counts, search, pause, copy, auto-follow.
+- `approvals/`: modal dialog per request (download, install plugin, sync environment, side effect, load unsafe model) showing who asked (this app, the CLI, or the named MCP client), "remember" checkbox, Deny/Approve, keyboard (left/right/tab/enter/escape), a status bar entry for waiting requests and the remembered approvals list with Forget.
+- `start/`: start screen with the template cards (model slots filled from the registry), recent graphs, New graph / Open / Close; opening a graph hands it to the engine as the active document and enters app mode when it declares inputs.
+- `appmode/`: the form from the graph interface (groups, text, prompt, select, slider, number, toggle, seed with fixed/random/increment, model slots), Run (starts a job on the engine), live status, and the outputs viewer (the A6 viewer) beside the form (below it at narrow widths).
+- Shared files, additive: `lib.rs` (mods, `Launch.models_dialog/model_picker`), `shell.rs`, `panels.rs`, `actions.rs`, `arrangement.rs`, `layout_store.rs` (layout version 2), `bridge.rs`.
+- No-sidebar layout, the parts that were mine: the Models side panel and the left dock are gone (`arrangement.rs`), Outputs moved to the bottom dock (Queue, Outputs, Log), `ToggleLeftDock` and its shortcut removed, the narrow left sheet removed, `PanelKind::Models` is no longer docked (its name stays registered so old persisted layouts do not break; the layout version bump discards them anyway).
+- `examples/panels_app.rs`: `--models`, `--picker KIND`, `--start`, `--app-mode`, `--template N`, `--graph FILE`, `--approval KIND [--origin ui|mcp:NAME|cli] [--approval-after N]`, `--no-engine --feed log|approval`, `--check-templates`.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A7/, all looked at; nested headless compositor under the display lock, pointer from the virtual-pointer client, keys from `wtype`; real engine with the real model folders for the models shots; the earlier single-layout shots were deleted and re-shot in the no-sidebar layout):
+
+- `models-dialog-2000-s1.5.png`, `models-dialog-900-s1.0.png`, `models-dialog-closed-2000-s1.0.png`: the dialog at two widths and scales, then closed with its close button. `models-kind-filter-*`, `models-search-flux-*`: kind chip "checkpoint" and the search "flux". `models-details-*`: a selected row with the details pane. `models-why-tooltip-*`: the rule tooltip. The hashing strip with its counter is visible in every dialog shot (it counts up between shots).
+- `models-drag-mid-2000-s1.0.png` (the drag ghost over the canvas) and `models-drop-log-2000-s1.0.png` (the drop on the canvas logged as "loader requested through a drop on the window: ... LoadCheckpoint, input ckpt" in the Log tab).
+- `picker-open/-search/-picked-closed/-picked-log-2000-s1.0.png`, `picker-900-s1.0.png`: the checkpoint picker, a typed search, a click on a row (popover closes), and the log line "model picked: ... (checkpoint)" reached with Ctrl+6 afterwards (this exposed a focus bug, fixed: focus returns to the shell when an overlay closes). 900 px shows the lora picker.
+- `log-tab-2000/900`, `log-debug-on-*`, `log-level-filter-*`, `log-worker-tag-filter-*`, `log-search-*`: the Log tab in the bottom dock on a synthetic event feed (all levels, several sources).
+- `approval-pending/-remember-checked/-approved/-remembered-list/-download-2000`, `approval-download-900`, `approval-denied-mcp-2000`: a download approval, ticking "remember", approving, the remembered list; an MCP-origin plugin approval denied ("the MCP client ..."). The requests came from a real `request_approval` call on the engine.
+- `start-screen-2000-s1.0/-s1.5/900`, `template-opened-app-mode-2000/900`: the start screen at both scales and widths; a template opened into app mode with the checkpoint slot filled from the real registry.
+- `appmode-form-2000/900`, `appmode-edited-2000`, `appmode-run-done-2000`: the form for a std-nodes-only graph, an edited value, and a run started from the Run button that ends with "Finished: 0 outputs." (that graph only produces values; see open items).
+
+Deviations and notes:
+
+- Escape could not be verified in the harness: `wtype` Escape does not reach the app at all (it fails the same way on the approval dialog and the start screen, whose handlers pre-date this pass). Escape is wired in three places (a shell-level `CloseOverlay` action bound to Escape, a capture action on the panel for the focused search field, a key handler); the close button, an outside click on the popover and a pick were exercised for real. Keyboard shortcuts via Ctrl+digit work in the harness.
+- The pointer in the harness stops working about 8 to 10 s after launch (every click scripted later is ignored, keys still work), so every click script runs inside the first seconds.
+- A shared cargo target directory across worktrees produced stale rlibs for `leaxer-tokens`/`leaxer-types` in a workspace build; building this worktree with its own target directory is clean.
+- The top row (menus, run icon, tabs), removal of the Inspector side panel, the node hover card and inline errors are A8/A4/A5 per the app lane's ruling request; the Window menu entry for Models does not exist because there is no menu bar yet. The Models dialog is reachable through the status bar entry and Ctrl+5 (action `ShowModels`) until the menu lands.
+- Running a template needs a GPU and models, which this lane does not use; no model was run.
+
+Inbox: `app-panels.md` held the no-sidebar and title-bar decisions: the Models panel removal, the Models dialog and the picker popover are DONE here; the menu row, tabs, bottom-dock-only layout, inspector removal and status bar content belong to A8/A4/A5 (listed in the app lane's ruling request). Sent: `app.md`.
+
+Open items: (1) canvas integration of the picker: a loader node's model field calls `Shell::show_model_picker` (or mounts `ModelsPanel::picker` + `picker_popover`) and applies `ModelsEvent::Picked(entry)` as a `SetInput`; dropping a `ModelDrag` on the canvas must create the loader from `LoaderRequest` (today it is logged); (2) the Window menu item for Models and the menu row (A8); (3) app mode lists value outputs only as chips: showing them needs `RunEvent::NodeOutputs` (core lane) and file outputs go to the Outputs viewer; (4) `ViewerEvent` consumers (A6 item) are still open.
