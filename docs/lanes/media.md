@@ -130,3 +130,85 @@ inline previews are lane app-media.
 - No FLUX diffusion sample was run; the FLUX latent comes from an encode. The mask is painted, not from a detector.
 - The app was not started: no compare viewer, `text_file` widget or mode switching was exercised.
 
+## MD3: media through the engine, example graphs, Windows review
+
+**Built**
+
+- Merged lane/control, lane/core (twice), lane/mcp (the CLI), lane/nodes and lane/nodes-image into this branch. The generated core and detect manifests were
+  regenerated after the merge, never hand-merged (the `modules` list of the core pack is the union of both sides).
+- `uv.lock` of the media plugin re-locked so its pins no longer clash with the core pack (one transitive package was one patch version apart). Before this the
+  environment planner gave the media plugin an environment of its own, in which `leaxer_core` (imported by the output helpers) did not exist, so every media node
+  would have failed to import in a real worker. Now `leaxer env status` shows one shared environment for core, detect and media.
+- Widgets adopted: `File<video/*>` uses `video {}`, `File<audio/*>` uses `audio {}`, LoadText uses `text_file {extensions}`; `common.widget` uses the SDK helper when it
+  exists and otherwise writes the declaration dict itself (the SDK helpers `w.video`, `w.audio`, `w.text_file` are not in lane/workers yet; the core spec has the kinds).
+  The compare views were already in the manifest (MD2). Manifest regenerated (11 nodes), `python -m leaxer check` clean.
+- `ffmpeg.py`: `LEAXER_FFMPEG` / `LEAXER_FFPROBE` accept a quoted path and, on Windows, a path without `.exe`.
+- Example graphs in `python/plugins/leaxer-media/examples/` (placeholder file and model names; paths are set per run with `--set`):
+  `video-scale-save` (LoadVideo, ImageScale per frame, SaveVideo with the source audio, PreviewVideo), `sdxl-seed-compare` (one prompt, two seeds, CompareImages),
+  `detect-mask-preview` (LoadImage, Detect, PreviewMask overlay), `loadtext-prompt-map` (LoadText lines into TextEncodeSDXL, Sampler, VAEDecode, PreviewImage by implicit list mapping).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/MD3/`; every image and the video frames were opened and looked at)
+
+- `check-graph.txt`: `cargo xtask check-graph` per example (all four parse and resolve). `check-manifest.txt`: `cargo xtask check-manifest` on the media manifest (it prints
+  the plugin, node count and hash; it does not print widgets). `manifest-widgets-views.txt`: the media widgets and compare views of the generated manifest per node
+  (`video`, `audio`, `text_file`, two `compare` views). `views_demo.txt`: the core lane's registry example showing the same kinds resolved by the new Rust spec.
+- `video/`: `leaxer run` of video-scale-save on the MD1 clip (48 frames from frame 0): `events.jsonl` (all engine events), `scaled_00001.mp4` with its sidecar manifest,
+  `ffprobe-scaled.json` (h264 320x180 24 fps 48 frames, AAC audio 2.000 s), `frames.png` (frames 0, 24, 47 re-extracted; correct and scaled).
+- `compare/`: `leaxer run` of sdxl-seed-compare (20 steps, 1024x1024, two seeds): `compare-a.png`, `compare-b.png`, `compare-sheet.png` (two different lighthouse renders), records in `events.jsonl`.
+- `text/`: `leaxer run` of loadtext-prompt-map: pasted text with a comment line and a blank line gives three lines, three images (`line-*.png`, `text-lines-sheet.png`: lighthouse, market street,
+  fox, each matching its prompt).
+- `detect/`: `leaxer run` of detect-mask-preview: `input-fox.png`, `preview-mask-overlay.png` (the detector's face box tinted red over the image, as intended).
+- `outputrecords.txt`: every OutputRecord of the four runs (mime, bytes, width, height, duration).
+
+**Requirement checklist** (contract requirements of the group)
+
+| Requirement | State |
+|---|---|
+| 3 previews: video, audio | PreviewVideo ran through the engine (temp mp4 recorded); PreviewAudio and SaveAudio were run in MD1 through the node host only, not through the engine in MD3. Inline display is lane app-media. |
+| 3 previews: masks | PreviewMask overlay through the engine with a real detector mask (looked at). |
+| 3 previews: latents | PreviewLatent: MD2 evidence only (node host, SDXL and FLUX latents); no engine run in MD3. |
+| 3 previews: text, any value | core `PreviewText` / `PreviewAny` are Rust nodes of the core lane (merged, not exercised here). |
+| 4 compare images | CompareImages through the engine (two records a and b, same size); the `compare` view is in the manifest. |
+| 4 compare videos | CompareVideos: MD2 only (node host); not run through the engine. |
+| 5 load/save video, load/save audio, Windows-aware | LoadVideo, ImageScale, SaveVideo (with source audio) through the engine; ffmpeg discovery and the Windows review below; LoadAudio and SaveAudio MD1 only. |
+| 5 loader widgets and Load Text | manifest carries `video`, `audio`, `text_file`; the LoadText graph ran through the engine. App rendering is lane app-media / app. |
+
+**Windows review** (nothing here was executed on Windows; this is a read-through of every call, with the verdict and what to test there)
+
+| Call | Where | Review |
+|---|---|---|
+| ffmpeg / ffprobe discovery | `ffmpeg.find` | Order: `LEAXER_FFMPEG` / `LEAXER_FFPROBE` (the host fills them from `[media]`), `shutil.which` (honours PATHEXT, so `ffmpeg.exe`), the optional `imageio-ffmpeg` binary, ffprobe next to ffmpeg (`.exe` kept). A directory is completed with the tool name, a quoted value is unquoted, an extension-less value gets `.exe`. The result is cached per process: a changed setting needs a worker restart. |
+| ffmpeg version probe | `ffmpeg._version` | `subprocess.run` with an argument vector, `CREATE_NO_WINDOW`, `stdin=DEVNULL`, timeout. No console window flashes. |
+| every ffmpeg / ffprobe child | `ffmpeg.Proc` | `Popen` with an argument vector (no shell), `CREATE_NO_WINDOW`, stderr into an unnamed temp file (a full pipe cannot stall), pipes are binary (no newline translation). The cancel watchdog calls `kill()`, which is `TerminateProcess`; ffmpeg starts no children, so none are left. Writes to a dead child are caught as `OSError` (Windows reports EINVAL, not only EPIPE). |
+| input and output paths | `ffmpeg.url`, `long_path` | Every path is passed as `file:<absolute path>` after `-i` or as the output, so a name starting with `-` is never an option and `pipe:`, `http:`, `concat:` names are plain files. At 240 characters or more the `\\?\` (or `\\?\UNC\`) form is used. Untested on Windows: ffmpeg's handling of `file:\\?\C:\...`; if it fails, drop the prefix for the output and rely on the host enabling long paths. No path is ever placed inside a filter graph (the drive-letter colon problem does not arise); the poster frame is written by Pillow. |
+| temp outputs and file locking | `Proc.__exit__`, node `except` blocks | A failed or cancelled encode deletes its partial file only after the `with Proc` block ended (`kill`, `wait`, stdin/stdout closed), so ffmpeg no longer holds the handle and `unlink` works on Windows. Output files are created exclusively (`next_path`) and never overwritten. Preview files are new unique temp files; removing them while a viewer still has one open can fail on Windows (the host's cleanup must retry or skip). `PreviewAudio` copies with `shutil.copyfile` (read-only open of the source, no rename onto an existing file). |
+| output folder and prefix | `sinks.output_path` | Uses the core prefix rules: no drive, no root, no `..`; trailing dots and spaces stripped. Not covered: a reserved device name used as a sub-folder segment (`CON`, `NUL`, `COM1`) is accepted by the helper and fails on Windows; reported to the owning lane. |
+| memory budget env | `video_io` | `LEAXER_MEDIA_MEMORY_MB` read with `os.environ`; no platform code. |
+| text files | `LoadText` | Opened in binary and decoded (BOM aware), so Windows newline conventions and UTF-16 files with BOM behave as on Linux. |
+| encoding of paths | all | Python passes `str` paths; `CreateProcessW` carries Unicode. ffmpeg builds before 4.x had trouble with non-ASCII command lines; the plugin does not work around old builds. |
+
+**Deviations**
+
+- The `leaxer` binary used for the four engine runs was built before the second merge of lane/core (the commit that adds concrete mimes, `OutputRecord.meta` and `NodeOutputs`
+  was merged afterwards). The records therefore show the declared pattern `video/*` and no width, height or duration for the video files, and no `node_outputs` event was seen.
+- After that merge `cargo build --workspace` does not build here: `crates/leaxer-ipc/src/stub.rs` (lane mcp) builds an `OutputRecord` without the new `meta` field.
+  Every other crate builds (`cargo build --workspace --exclude leaxer-ipc --exclude leaxer-mcp --exclude leaxer` passes; xtask, registry and the examples used above ran from it).
+  Not edited here (not this lane's file); the exact one-line change is in the mcp inbox. Merging lane/core into lane/mcp has the same break.
+- Even with a working binary, mimes and meta would not reach the engine yet: `leaxer_worker/values.py` still returns `meta={}` for file values and the SDK has no `w.video` /
+  `w.audio` / `w.text_file` / `views` helpers (lane workers, request in its inbox from the control scoping; repeated below).
+- The detector is a pickle model: the run used no `--approve`; it loaded through the detect plugin's restricted weights-only loader.
+- Incident: running the core registry example `plugins` with the plugin folder as its argument replaced that folder's contents with its own fixture plugins (it writes
+  fixtures into the folder it is given). It was caught before the commit landed and the folder restored from git; nothing of this lane was lost. The example should write to a scratch folder (inbox core).
+- Examples carry no `interface` inputs; the file paths are placeholders replaced with `--set node:port=<json>` at run time.
+
+**Inbox handled**: the loader request is complete (LoadVideo, LoadAudio, LoadText with their widgets in the manifest). Requests sent: mcp (the stub field), workers (file meta, SDK helpers,
+re-run MD3 evidence), core (mapped output records), nodes-image (reserved Windows names), integration (shared build directory collisions).
+
+**Open items / honest gaps**
+
+- Re-run the four engine runs once the stub compiles and workers forward file meta: expected records `video/mp4` with width, height, duration, and `node_outputs` events.
+- No engine run for CompareVideos, PreviewAudio, LoadAudio/SaveAudio, PreviewLatent (node-host evidence of MD1 and MD2 stands).
+- With implicit list mapping the output records of a mapped preview node all have `index` 0 and arrive in completion order, not in list order (the text example shows lines 2, 3, 1).
+- Nothing was run on Windows; the review above is by reading.
+- The shared build directory is keyed so that worktrees with different sources reuse each other's artefacts: after another lane compiled, `cargo build` here picked up
+  their `leaxer-types` (no `NodeView`) because their output was newer than my sources. Touching the sources forced a rebuild; the integration inbox has the note.

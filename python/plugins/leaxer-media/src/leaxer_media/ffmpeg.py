@@ -44,12 +44,14 @@ _CONFIG_HINT = {
 
 
 def _from_env(tool: str) -> Path | None:
-    value = os.environ.get(f"LEAXER_{tool.upper()}", "").strip()
+    value = os.environ.get(f"LEAXER_{tool.upper()}", "").strip().strip('"')  # a quoted Windows path is common in config files
     if not value:
         return None
     p = Path(value)
     if p.is_dir():
         p = p / (tool + (".exe" if sys.platform == "win32" else ""))
+    elif sys.platform == "win32" and not p.suffix and not p.is_file():
+        p = p.with_name(p.name + ".exe")  # `C:\tools\ffmpeg` for `ffmpeg.exe`
     if not p.is_file():
         raise lx.UserError(f"LEAXER_{tool.upper()} points to {value!r}, which is not a file; {_CONFIG_HINT[tool]}")
     return p

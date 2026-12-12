@@ -7,6 +7,8 @@ from pathlib import Path
 import leaxer as lx
 from leaxer import In, Out
 
+from leaxer_media import common
+
 TEXT_EXTENSIONS = ["txt", "md", "json", "csv"]
 MAX_BYTES = 8 * 1024 * 1024  # a text input this large is not text a prompt or a list node wants
 BOMS = [(b"\xef\xbb\xbf", "utf-8-sig"), (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16")]
@@ -47,11 +49,6 @@ def split_lines(text: str, skip_empty: bool, comment_prefix: str) -> list[str]:
     return out
 
 
-def _text_widget() -> dict:
-    make = getattr(lx.w, "text_file", None)
-    return make(*TEXT_EXTENSIONS) if make else lx.w.file(*TEXT_EXTENSIONS)
-
-
 @lx.node(
     id="LoadText",
     version="1.0",
@@ -61,7 +58,7 @@ def _text_widget() -> dict:
                 "newline; at least one of the two must be given. The lines output splits it into lines, dropping comment lines "
                 "(starting with the comment prefix) and, when skip_empty is on, blank lines.",
     inputs=[
-        In("file", "File<text/*>", optional=True, widget=_text_widget(), extensions=TEXT_EXTENSIONS),
+        In("file", "File<text/*>", optional=True, widget=common.widget("text_file", TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS),
         In("text", "String", optional=True, multiline=True, description="Pasted text, appended after the file's text."),
         In("skip_empty", "Bool", default=True, description="Drop blank lines from the lines output."),
         In("comment_prefix", "String", default="#", description="Lines starting with this are dropped from the lines output; empty keeps them."),

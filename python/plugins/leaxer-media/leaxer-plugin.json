@@ -35,19 +35,7 @@
           "name": "file",
           "ty": "File<audio/*>",
           "widget": {
-            "file": {
-              "extensions": [
-                "wav",
-                "flac",
-                "mp3",
-                "ogg",
-                "opus",
-                "m4a",
-                "aac",
-                "wma",
-                "mka"
-              ]
-            }
+            "audio": {}
           },
           "constraints": {}
         },
@@ -529,7 +517,7 @@
             ]
           },
           "widget": {
-            "file": {
+            "text_file": {
               "extensions": [
                 "txt",
                 "md",
@@ -620,20 +608,7 @@
           "name": "file",
           "ty": "File<video/*>",
           "widget": {
-            "file": {
-              "extensions": [
-                "mp4",
-                "m4v",
-                "mov",
-                "webm",
-                "mkv",
-                "avi",
-                "gif",
-                "mpg",
-                "mpeg",
-                "ts"
-              ]
-            }
+            "video": {}
           },
           "constraints": {}
         },
@@ -947,6 +922,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "1dc70aafda3d744e651fb71fb3ccace1fe298984f77c8f17fd0b2d260046b3b6",
-  "code_hash": "1e62bcb0ba8e7968554cbf8c7d1e32279db074f9df8a1b5c9a3c9094f0edb341"
+  "manifest_hash": "7f4ca661470b07418888bc1ae5be75ae12a4ff994367afc56a4446ebd34995eb",
+  "code_hash": "676ea6a451105a788449da7717f3f80e2257c109fb02bc53dbfce529a30c5a1c"
 }
