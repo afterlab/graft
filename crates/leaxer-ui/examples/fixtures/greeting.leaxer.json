@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000099",
   "meta": {
     "title": "Greeting form (std nodes only)",
-    "description": "Exercises every app mode editor with Rust nodes: no worker, no model.",
+    "description": "Exercises every interface input editor with Rust nodes: no worker, no model.",
     "tags": [
       "demo"
     ]

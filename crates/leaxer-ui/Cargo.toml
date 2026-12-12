@@ -1,6 +1,6 @@
 [package]
 name = "leaxer-ui"
-description = "Native UI on gpui-kit: shell, dock, node canvas, panels, app mode."
+description = "Native UI on gpui-kit: shell, dock, node canvas, panels, interface and recipe dialog."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

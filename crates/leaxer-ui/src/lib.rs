@@ -1,6 +1,6 @@
 //! The native UI on gpui-kit. Draws and turns input into edit operations; it never owns graph state
 //! (the core session does). Panels: graph canvas, outputs (viewer/gallery/compare), inspector,
-//! queue, model browser, log console; app mode. See `docs/PLAN.md` lane "app".
+//! queue, model browser, log console, interface and recipe dialog. See `docs/PLAN.md` lane "app".
 
 use gpui_kit::*;
 use leaxer_core::{EngineApi, EngineEvent, LocalEngine};
@@ -8,7 +8,6 @@ use leaxer_tokens as tk;
 use std::{path::PathBuf, sync::Arc};
 
 pub mod actions;
-pub mod appmode;
 pub mod approvals;
 mod arrangement;
 pub mod assets;
@@ -17,6 +16,7 @@ pub mod canvas;
 mod chrome;
 pub mod editor;
 pub mod icons;
+pub mod interface;
 pub mod layout_store;
 pub mod logs;
 pub mod models;
@@ -47,8 +47,8 @@ pub struct Launch {
     pub canvas: canvas::CanvasOptions,
     /// Open the start screen (templates, recent graphs) over the window at launch.
     pub start_screen: bool,
-    /// Open in app mode (the form over the open graph's interface).
-    pub app_mode: bool,
+    /// Open the interface and recipe dialog at launch.
+    pub interface_dialog: bool,
     /// Open the Models dialog at launch.
     pub models_dialog: bool,
     /// Open the loader picker for this model kind at launch (a dev preset for the screenshots).
@@ -65,7 +65,7 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas, start_screen, app_mode, models_dialog, model_picker } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas, start_screen, interface_dialog, models_dialog, model_picker } = launch;
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -96,8 +96,8 @@ pub fn run_with(launch: Launch) {
                 if start_screen {
                     shell.show_start_first(window, cx);
                 }
-                if app_mode {
-                    shell.show_app_mode(cx);
+                if interface_dialog {
+                    shell.show_interface(true, window, cx);
                 }
                 if models_dialog {
                     shell.show_models(true, window, cx);

@@ -9,7 +9,8 @@ use gpui_kit::*;
 use std::rc::Rc;
 
 use crate::actions::{self, ctx};
-use crate::appmode::{AppModeEvent, AppModePanel};
+use crate::canvas::CanvasEvent;
+use crate::interface::{InterfaceDialog, InterfaceEvent};
 use crate::approvals::ApprovalCenter;
 use crate::arrangement;
 use crate::bridge::EngineBridge;
@@ -45,9 +46,8 @@ pub struct Shell {
     sheet_tab: PanelKind,
     save_generation: u64,
     focus: FocusHandle,
-    /// App mode (the form over the graph's interface) replaces the dock area.
-    app_mode: bool,
-    app: Entity<AppModePanel>,
+    /// The floating interface and recipe dialog.
+    interface: Option<(Entity<InterfaceDialog>, Subscription)>,
     approvals: Entity<ApprovalCenter>,
     start: Entity<StartScreen>,
     start_open: bool,
@@ -71,17 +71,15 @@ impl Shell {
             DockSkin::dock_area("leaxer", Some(LAYOUT_VERSION), window, cx);
         skin.set_panel_style(PanelStyle::TabBar, cx);
 
-        let app = cx.new(|cx| AppModePanel::new(bridge.clone(), cx));
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
         let recent = RecentStore::in_dir(store.path().parent().unwrap_or_else(|| std::path::Path::new(".")));
         let start = cx.new(|cx| StartScreen::new(bridge.clone(), recent, cx));
         let subscriptions = vec![
-            cx.subscribe(&app, |this, _, event: &AppModeEvent, cx| match event {
-                AppModeEvent::ShowGraph => this.set_app_mode(false, cx),
-                AppModeEvent::ShowStart => this.set_start(true, cx),
+            cx.subscribe_in(panels.graph(), window, |this, _, event: &CanvasEvent, window, cx| match event {
+                CanvasEvent::PickModel { kind, current, at } => this.show_model_picker(kind, current.clone(), *at, window, cx),
             }),
-            cx.subscribe(&start, |this, _, event: &StartEvent, cx| match event {
-                StartEvent::Open { graph, title, .. } => this.open_graph(graph.clone(), title.clone(), cx),
+            cx.subscribe_in(&start, window, |this, _, event: &StartEvent, window, cx| match event {
+                StartEvent::Open { graph, title, .. } => this.open_graph(graph.clone(), title.clone(), window, cx),
                 StartEvent::Dismissed => this.set_start(false, cx),
             }),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
@@ -106,8 +104,7 @@ impl Shell {
             sheet_tab: PanelKind::Inspector,
             save_generation: 0,
             focus: cx.focus_handle(),
-            app_mode: false,
-            app,
+            interface: None,
             approvals,
             start,
             start_open: false,
@@ -250,15 +247,6 @@ impl Shell {
         cx.notify();
     }
 
-    /// Switch between the dock area and app mode.
-    fn set_app_mode(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.app_mode = on;
-        if on {
-            self.app.update(cx, |app, cx| app.follow_engine(cx));
-        }
-        cx.notify();
-    }
-
     pub fn set_start(&mut self, open: bool, cx: &mut Context<Self>) {
         self.start_open = open;
         if open {
@@ -274,18 +262,27 @@ impl Shell {
         window.focus(&focus, cx);
     }
 
-    /// Start in app mode (launch option).
-    pub fn show_app_mode(&mut self, cx: &mut Context<Self>) {
-        self.set_app_mode(true, cx);
+    /// Show or hide the interface and recipe dialog.
+    pub fn show_interface(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if !open {
+            self.interface = None;
+            window.focus(&self.focus, cx);
+        } else if self.interface.is_none() {
+            let dialog = cx.new(|cx| InterfaceDialog::new(self.panels.graph().clone(), window, cx));
+            let sub = cx.subscribe_in(&dialog, window, |this, _, _: &InterfaceEvent, window, cx| this.show_interface(false, window, cx));
+            self.interface = Some((dialog, sub));
+        }
+        cx.notify();
     }
 
-    /// The start screen chose a graph: hand it to the engine as a new active document. A graph with
-    /// a declared interface opens in app mode (the graph panel follows engine documents when the app
-    /// lane connects it).
-    fn open_graph(&mut self, graph: Arc<GraphDoc>, title: String, cx: &mut Context<Self>) {
+    /// The start screen chose a graph: hand it to the engine as a new active document; the graph
+    /// panel follows the engine's active document and shows it on the canvas.
+    fn open_graph(&mut self, graph: Arc<GraphDoc>, title: String, window: &mut Window, cx: &mut Context<Self>) {
         self.start_open = false;
         self.doc_title = title;
-        let has_form = !graph.interface.inputs.is_empty();
+        let shown = (*graph).clone();
+        self.panels.graph().update(cx, |canvas, cx| canvas.open_document(shown, cx));
+        self.show_panel(PanelKind::Graph, window, cx);
         if let Some(engine) = self.bridge.read(cx).engine().cloned() {
             use leaxer_core::{DocSource, EngineApi};
             let source = DocSource::Json { graph: (*graph).clone() };
@@ -296,20 +293,15 @@ impl Shell {
                     engine.set_active_document(&doc)?;
                     Ok::<_, leaxer_core::CoreError>(doc)
                 },
-                move |this, result, cx| {
-                    match result {
-                        Ok(_) => {
-                            this.app.update(cx, |app, cx| app.follow_engine(cx));
-                            this.app_mode = has_form;
-                        }
-                        Err(e) => tracing::warn!("could not open the graph: {e}"),
+                move |_, result, cx| {
+                    if let Err(e) = result {
+                        tracing::warn!("could not open the graph: {e}");
                     }
                     cx.notify();
                 },
             );
         } else {
-            self.app.update(cx, |app, cx| app.set_graph(graph, cx));
-            self.app_mode = has_form;
+            tracing::warn!("no engine: the graph {} cannot be opened", self.doc_title);
         }
         cx.notify();
     }
@@ -340,8 +332,8 @@ impl Render for Shell {
             .min_h_0()
             .w_full()
             .relative()
-            .child(if self.app_mode { self.app.clone().into_any_element() } else { self.area.clone().into_any_element() })
-            .children(self.sheet.filter(|_| !self.app_mode).map(|side| self.render_sheet(side, cx)))
+            .child(self.area.clone())
+            .children(self.sheet.map(|side| self.render_sheet(side, cx)))
             .children(self.start_open.then(|| self.start.clone()));
 
         div()
@@ -376,6 +368,8 @@ impl Render for Shell {
                     window.focus(&this.focus, cx);
                 } else if this.picker.is_some() {
                     this.close_picker(window, cx);
+                } else if this.interface.is_some() {
+                    this.show_interface(false, window, cx);
                 } else {
                     this.show_models(false, window, cx);
                 }
@@ -398,9 +392,9 @@ impl Render for Shell {
                 this.show_models(open, w, cx);
             }))
             .on_action(cx.listener(|this, _: &actions::ShowLog, w, cx| this.show_panel(PanelKind::Log, w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ToggleAppMode, _, cx| {
-                let on = !this.app_mode;
-                this.set_app_mode(on, cx);
+            .on_action(cx.listener(|this, _: &actions::ShowInterface, w, cx| {
+                let open = this.interface.is_none();
+                this.show_interface(open, w, cx);
             }))
             .on_action(cx.listener(|this, _: &actions::ShowStart, w, cx| {
                 this.show_start_first(w, cx);
@@ -421,6 +415,7 @@ impl Render for Shell {
                     weak.update(cx, |this, cx| this.close_picker(window, cx)).ok();
                 })
             }))
+            .children(self.interface.as_ref().map(|(dialog, _)| dialog.clone()))
             .child(self.approvals.clone())
     }
 }
@@ -449,10 +444,6 @@ impl Shell {
                 } else {
                     this.set_start(false, cx);
                 }
-            })))
-            .child(text_button("app-mode", "App mode", self.app_mode, true).on_click(cx.listener(|this, _, _, cx| {
-                let on = !this.app_mode;
-                this.set_app_mode(on, cx);
             })))
             .child(icon_button("run", Icon::Play, false, has_engine))
             .child(self.dock_button("toggle-bottom", Icon::DockBottom, DockPlacement::Bottom, Sheet::Right, cx))
@@ -488,6 +479,16 @@ impl Shell {
                         this.show_models(open, w, cx);
                     }))
                     .child(chrome::status_text("Models")),
+            )
+            .child(
+                div()
+                    .id("interface-badge")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        let open = this.interface.is_none();
+                        this.show_interface(open, w, cx);
+                    }))
+                    .child(chrome::status_text("Interface")),
             )
             .child(self.approvals_badge(cx))
             .child(chrome::status_text(format!("{layout} layout, {width} px")))

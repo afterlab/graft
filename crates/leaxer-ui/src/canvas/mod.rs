@@ -40,7 +40,9 @@ mod gesture;
 mod hit;
 mod index;
 mod labels;
+mod interface;
 mod loader;
+mod open;
 mod minimap;
 pub mod model;
 mod node_commands;
@@ -61,6 +63,8 @@ mod wires;
 mod zoom_controls;
 
 pub use controls::WidgetSet;
+pub use interface::InterfaceState;
+pub use loader::CanvasEvent;
 pub use wires::WireStyle;
 pub use view::{CanvasOptions, CanvasView};
 

@@ -33,7 +33,7 @@
           "from": "n_load:image"
         },
         "filename_prefix": {
-          "value": "a7-appmode"
+          "value": "a7-interface"
         },
         "format": {
           "value": "png"
@@ -51,7 +51,7 @@
         "bind": [
           "n_save:filename_prefix"
         ],
-        "default": "a7-appmode"
+        "default": "a7-interface"
       }
     ],
     "outputs": [

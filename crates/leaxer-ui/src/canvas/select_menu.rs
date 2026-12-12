@@ -121,6 +121,9 @@ impl CanvasView {
 
     /// Open the option list of a select row, or close it when it is already open.
     pub(super) fn toggle_menu(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open_model_picker(key, cx) {
+            return;
+        }
         if self.menu.as_ref().is_some_and(|m| m.key == key) {
             self.close_menu(window, cx);
             return;

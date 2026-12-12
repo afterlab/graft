@@ -1,11 +1,11 @@
-//! Dev launcher for the A7 panels: model browser, log console, app mode, approval dialogs and the
+//! Dev launcher for the A7 panels: model browser, log console, interface and recipe dialog, approval dialogs and the
 //! start screen, in the whole shell, on a real engine (or a synthetic event feed).
 //!
 //! `cargo run -p leaxer-ui --example panels_app -- [options]`
 //!
 //! - `--no-engine`: no engine; `--feed log|approval` sends synthetic events instead.
 //! - `--models`: open the Models dialog. `--picker KIND`: open the loader picker for one model kind.
-//! - `--start`: open the start screen at launch. `--app-mode`: open in app mode.
+//! - `--start`: open the start screen at launch. `--interface`: open the interface and recipe dialog.
 //! - `--template N`: open the Nth template (0 = first) as the engine's active document before the
 //!   window opens (model slots are filled from the engine's model registry), `--graph FILE` opens a file.
 //! - `--approval KIND`: after `--approval-after N` (units of the dev feed interval, default 10) the engine is asked for an approval of
@@ -205,10 +205,10 @@ fn main() {
         data_dir: value("--data-dir").map(PathBuf::from),
         window_size,
         start_screen: flag("--start"),
-        app_mode: flag("--app-mode"),
+        interface_dialog: flag("--interface"),
         models_dialog: flag("--models"),
         model_picker: value("--picker"),
-        canvas: leaxer_ui::canvas::CanvasOptions { plugins: all_values("--plugins"), ..Default::default() },
+        canvas: leaxer_ui::canvas::CanvasOptions { plugins: all_values("--plugins"), graph: value("--graph").map(PathBuf::from), ..Default::default() },
         ..Default::default()
     });
 }
