@@ -7,7 +7,7 @@ use crate::{
     exit::{self, CliError, CliResult},
     graph_io,
 };
-use graft_core::{graph::GraphDoc, GraphSource, ModelQuery, NodeQuery};
+use graft_core::{graph::GraphDoc, DocSource, GraphSource, ModelQuery, NodeQuery};
 use std::path::{Path, PathBuf};
 
 fn print_json<T: serde::Serialize>(value: &T) {
@@ -105,6 +105,8 @@ pub async fn env(cmd: EnvCmd) -> CliResult {
 
 pub async fn graph(cmd: GraphCmd) -> CliResult {
     match cmd {
+        GraphCmd::Export { graph, out } => export(graph, out).await,
+        GraphCmd::Import { bundle, into } => import(bundle, into).await,
         GraphCmd::FromPng { png, o } => {
             let doc = GraphDoc::load(&graph_io::png_graph_text(&png)?).map_err(|e| CliError::failed(format!("{}: {e}", png.display())))?;
             write_graph(&doc, &o)?;
@@ -124,6 +126,66 @@ pub async fn graph(cmd: GraphCmd) -> CliResult {
             Ok(exit::OK)
         }
     }
+}
+
+/// Absolute paths: the engine that serves the request may be the app, in another working directory.
+fn absolute(path: &Path) -> CliResult<PathBuf> {
+    std::path::absolute(path).map_err(|e| CliError::failed(format!("{}: {e}", path.display())))
+}
+
+async fn export(graph: PathBuf, out: PathBuf) -> CliResult {
+    let (graph, out) = (absolute(&graph)?, absolute(&out)?);
+    let session = engine::open(Mode::Auto, false, "graft graph export", engine::load_config()?).await?;
+    let source = if graph_io::is_png(&graph) { DocSource::Png { path: graph } } else { DocSource::Path { path: graph } };
+    let result = async {
+        // Opening a file that is open already returns that document: leave it open afterwards.
+        let open_before: Vec<_> = session.api.list_documents().await?.into_iter().map(|d| d.doc).collect();
+        let doc = session.api.open_document(source).await?;
+        let report = session.api.export_workflow(doc.clone(), out).await;
+        if !open_before.contains(&doc) {
+            let _ = session.api.close_document(doc).await;
+        }
+        report
+    }
+    .await;
+    session.close().await;
+    match result {
+        Ok(report) => {
+            println!("{}: {} input file(s), {} bytes", report.path.display(), report.files.len(), report.bytes);
+            for f in &report.files {
+                println!("  {}\t{}\t{} bytes", f.path, &f.sha256.as_str()[..12.min(f.sha256.as_str().len())], f.bytes);
+            }
+            Ok(exit::OK)
+        }
+        Err(graft_core::CoreError::Invalid { diagnostics }) => {
+            diag::print(&diagnostics, false);
+            Err(CliError::failed("the workflow cannot be exported: input files are missing (see above)"))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+async fn import(bundle: PathBuf, into: Option<PathBuf>) -> CliResult {
+    let bundle = absolute(&bundle)?;
+    let into = into.as_deref().map(absolute).transpose()?;
+    let session = engine::open(Mode::Auto, false, "graft graph import", engine::load_config()?).await?;
+    let result = async {
+        let doc = session.api.import_workflow(bundle, into).await?;
+        let info = session.api.list_documents().await?.into_iter().find(|d| d.doc == doc);
+        // In the app the imported workflow stays open as a tab; otherwise it was opened only to unpack it.
+        if !session.app {
+            let _ = session.api.close_document(doc).await;
+        }
+        Ok::<_, graft_core::CoreError>(info)
+    }
+    .await;
+    session.close().await;
+    let info = result?;
+    match info.and_then(|i| i.path) {
+        Some(path) => println!("{}", path.display()),
+        None => println!("imported"),
+    }
+    Ok(exit::OK)
 }
 
 fn write_graph(doc: &GraphDoc, path: &Path) -> CliResult<()> {

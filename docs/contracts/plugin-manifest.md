@@ -37,7 +37,8 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 | `opaque_types` | `{kind, title, description}` |
 | `nodes` | `NodeSpec`s (§3) |
 | `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost) |
-| `manifest_hash` | sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace), computed by the SDK at build time and again by the worker at start; a mismatch means a stale manifest and the worker refuses the plugin |
+| `category_labels` | optional `{category path or segment: display label}` (`"image/io": "Image I/O"`, `"io": "I/O"`) for categories the app's title-casing and terms table would not label right; categories stay lowercase ids. The SDK reads it from `[tool.graft].category_labels` and also copies the entries that apply to each node into its `category_labels` |
+| `manifest_hash` | sha256 of the canonical JSON of `nodes` (ordered by `id`, sorted keys, no whitespace), computed by the SDK at build time and again by the worker at start (the registry checks it too); a mismatch means a stale manifest and the worker refuses the plugin. Ordering by id makes it independent of the order in which modules declared the nodes or a process imported them; the SDK also writes `nodes` in that order |
 | `code_hash` | sha256 over the source files at build time (informational; the host computes its own source-tree hash for cache keys) |
 
 Both hashes are sha256 and `code_hash` never enters a cache key; the doc comments on
@@ -57,7 +58,8 @@ was wrong).
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
 | `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
 | `resources` | `{device: gpu\|cpu\|any, models: [ports carrying models], vram_hint_mb, chain}`; `chain` marks GPU chain members to co-locate |
-| `cache` | `memory` (default) \| `disk` \| `none` |
+| `cache` | `memory` (default) \| `disk` \| `none` \| `passthrough` (never cached and runs whenever it is reached, but its outputs are its inputs passed on, so the nodes downstream keep their cache keys: Free VRAM, Unload Model) |
+| `category_labels` | optional `{category path or segment: display label}` for this node's category (the app uses the whole path first, then the last segment, then title-casing) |
 | `pure` | Rust only: may be constant-folded |
 | `effect` | `{kind, requires_approval}`: side-effect node |
 | `output_node` | default compile target (save, preview) |

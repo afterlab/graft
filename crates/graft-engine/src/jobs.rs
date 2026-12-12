@@ -47,6 +47,10 @@ pub struct JobSnapshot {
     pub eta_ms: Option<u64>,
     pub error: Option<ErrorSummary>,
     pub outputs: Vec<OutputRecord>,
+    /// Node path → run info beyond the state (the Free VRAM node: `{"mode", "freed_bytes",
+    /// "vram_free_bytes", "vram_total_bytes", "moved"}`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub info: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -67,7 +71,9 @@ pub struct OutputRecord {
     pub job: JobId,
     pub node: String,
     pub port: String,
-    /// Batch index.
+    /// Position among the files of this output: the file's index in a list; for a node run once per
+    /// element of a mapped list (map, loop), the element index (times the files each run made, plus the
+    /// file's own index), so records sort in list order whatever order the elements finished in.
     pub index: u32,
     pub path: PathBuf,
     pub mime: String,

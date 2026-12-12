@@ -3,9 +3,12 @@
 Tiers: `gpu` (on the accelerator), `cpu` (in RAM), `mmap` (the RAM copy dropped; `loader` rebuilds it from
 the memory-mapped weight file, which the OS page cache keeps cheap). Moves are logged on the
 `graft.models` logger with their reason. Eviction takes the least recently used *unpinned* entry; a model
-pinned by `use()` is never moved, whatever the pressure. `ram_budget_bytes` caps the `cpu` tier (excess goes
-to `mmap`), `vram_budget_bytes` caps the accelerator (it emulates a smaller card). Public methods may be
-called from the executor thread and from the prefetch thread; `on_change` runs after the lock is released.
+pinned by `use()` is never moved, whatever the pressure. `ram_budget_bytes` caps the `cpu` tier plus the pinned
+host copies group offloading makes (excess goes to `mmap`), `vram_budget_bytes` caps the accelerator (it
+emulates a smaller card). Residency (`graft.memory`): `keep_loaded` entries are never dropped to `mmap` or
+evicted for headroom, skipped by `free_vram`, and leave the accelerator only when a call cannot fit otherwise;
+`unload_after_use` is the engine's (it sends `unload` after the last consumer). Public methods may be called
+from the executor thread and from the prefetch thread; `on_change` runs after the lock is released.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from typing import Any, Callable, Iterator
 
 import graft as lx
 from graft import loaders
+from graft.memory import residency_of
 
 from graft_worker import _protocol as p
 from graft_worker import system
@@ -66,20 +70,32 @@ class ModelManager:
         """The memory mode of the task about to run (`auto | gpu | model_offload | sequential_offload`)."""
         self._mode, self._escalate = (mode if mode in modes.MODES else "auto"), escalate
 
+    def end_task(self) -> None:
+        """After every task: pinned host blocks group offloading left in torch's host cache go back to the
+        system (they are not reused by the next call and would otherwise stay with the process)."""
+        if self.backend.pinned_host_bytes():
+            with self._lock:
+                gc.collect()
+                self.backend.release_host_cache()
+
     def _notify(self) -> None:
         if self._dirty:
             self._dirty = False
             self.on_change()
 
-    def _lru(self, keep: Callable[[Entry], bool]) -> Entry | None:
+    def _lru(self, keep: Callable[[Entry], bool], *, kept: bool = True) -> Entry | None:
+        """The least recently used unpinned entry `keep` accepts; `keep_loaded` entries only when nothing
+        else qualifies, and never when `kept` is False."""
         pool = [e for e in self._entries.values() if e.pins == 0 and keep(e)]
-        return min(pool, key=lambda e: e.last_used, default=None)
+        normal = [e for e in pool if e.residency != "keep_loaded"]
+        return min(normal or (pool if kept else []), key=lambda e: e.last_used, default=None)
 
     def _gpu_used(self) -> int:
         return sum(e.bytes for e in self._entries.values() if e.tier == "gpu")
 
     def _ram_used(self) -> int:
-        return sum(e.bytes for e in self._entries.values() if e.tier == "cpu")
+        """cpu-tier models plus the pinned host copies (group offloading), which count against the RAM budget."""
+        return sum(e.bytes for e in self._entries.values() if e.tier == "cpu") + self.backend.pinned_host_bytes()
 
     # -- tier moves --
 
@@ -106,6 +122,8 @@ class ModelManager:
         if tier != "gpu" and src == "gpu":
             gc.collect()
             self.backend.release_cache()
+        if tier == "mmap":
+            self.backend.release_host_cache()
 
     def _reload(self, e: Entry) -> None:
         """mmap -> cpu: rebuild the module from its loader (the weight file's pages are in the page cache)."""
@@ -126,12 +144,15 @@ class ModelManager:
             e.tier = "mmap"
         log.info("removed group offloading from %s", e.label)
         e.hooks = None
+        # The pinned copies of the offloaded groups are garbage now: hand them back to the system.
+        gc.collect()
+        self.backend.release_host_cache()
 
     def _enforce_ram(self, extra: int = 0, keep: Entry | None = None) -> None:
         if not self.ram_budget:
             return
         while self._ram_used() + extra > self.ram_budget:
-            victim = self._lru(lambda e: e.tier == "cpu" and e.loader is not None and e is not keep)
+            victim = self._lru(lambda e: e.tier == "cpu" and e.loader is not None and e is not keep, kept=False)
             if victim is None:
                 log.warning("RAM budget of %d MiB exceeded by %d MiB: every cpu-tier model is pinned or cannot be reloaded",
                             self.ram_budget // _MIB, (self._ram_used() + extra - self.ram_budget) // _MIB)
@@ -151,14 +172,35 @@ class ModelManager:
             if victim is None:
                 raise ModelOutOfMemory(f"cannot fit {for_label} ({need // _MIB} MiB): {free // _MIB} MiB free on {self.backend.name} "
                                        "and every resident model is in use")
-            self._move(victim, "cpu", f"make room for {for_label} ({need // _MIB} MiB)")
+            kept = " (kept loaded: it stays in RAM)" if victim.residency == "keep_loaded" else ""
+            self._move(victim, "cpu", f"make room for {for_label} ({need // _MIB} MiB){kept}")
+
+    def _headroom(self, entries: tuple[Entry, ...], level: str, device: Any, workspace: int) -> None:
+        """Before a call: models not in it leave the accelerator until the call's models that still have to
+        come in plus its workspace (auto without an estimate: the auto headroom) are free. Best effort: what
+        cannot be freed is left to `_make_room` (models) and the allocator (activations)."""
+        cap = self.backend.capacity()
+        if cap is None or not self.backend.accelerated or self._on_cpu(device):
+            return
+        want = workspace or (modes.auto_headroom(cap) if self._mode == "auto" else 0)
+        if not want:
+            return
+        incoming = sum(e.bytes for e in entries if e.tier != "gpu" and self._action(e, level) == "whole")
+        reason = f"{want // _MIB} MiB {'workspace' if workspace else 'headroom'} for the call"
+        while (free := self.backend.free(self._gpu_used())) is not None and free < incoming + want:
+            victim = self._lru(lambda e: e.tier == "gpu" and e not in entries, kept=bool(workspace))
+            if victim is None:
+                return
+            self._move(victim, "cpu", reason)
 
     # -- the SDK surface --
 
     def get(self, key: str, *, load: Callable[[], Any], bytes_hint: int | None = None, label: str = "", arch: str | None = None,
-            offload: str | None = None) -> Entry:
+            offload: str | None = None, residency: str | None = None) -> Entry:
         """The entry for `key`, loading it with `load()` (called without the lock held) when it is not
-        resident. `offload` overrides the memory mode for this entry: whole, sequential or none."""
+        resident. `offload` overrides the memory mode for this entry: whole, sequential or none. `residency`
+        (auto | keep_loaded | unload_after_use) is set when given, also on an entry already loaded."""
+        wanted = None if residency is None else residency_of(residency)
         with self._lock:
             entry = self._known(key)
         if entry is None:
@@ -171,13 +213,24 @@ class ModelManager:
                     module = load()
                     with self._lock:
                         size = int(bytes_hint or module_nbytes(module))
-                        entry = Entry(key=key, label=label or key, bytes=size, module=module, arch=arch, loader=load, policy=_policy(offload))
+                        entry = Entry(key=key, label=label or key, bytes=size, module=module, arch=arch, loader=load, policy=_policy(offload),
+                                      residency=wanted or "auto")
                         self._entries[key] = entry
                         self._dirty = True
                         log.info("loaded %s (%d MiB) into the cpu tier", entry.label, size // _MIB)
                         self._enforce_ram(keep=entry)
+        if wanted is not None:
+            self.set_residency(entry, wanted)
         self._notify()
         return entry
+
+    def set_residency(self, entry: Entry, residency: str) -> None:
+        with self._lock:
+            name = residency_of(residency)
+            if entry.residency != name:
+                log.info("%s: residency %s -> %s", entry.label, entry.residency, name)
+                entry.residency = name
+                self._dirty = True
 
     def _known(self, key: str) -> Entry | None:
         entry = self._entries.get(key)
@@ -198,14 +251,19 @@ class ModelManager:
             if not name:
                 raise lx.Unsupported(f"{handle.key} is not loaded and its descriptor names no loader")
             fn = loaders.lookup(str(name))
-            entry = self.get(handle.key, load=lambda: fn(d), bytes_hint=d.get("bytes"), label=str(d.get("name") or handle.key), arch=handle.arch)
+            entry = self.get(handle.key, load=lambda: fn(d), bytes_hint=d.get("bytes"), label=str(d.get("name") or handle.key), arch=handle.arch,
+                             residency=d.get("residency"))
+        elif "residency" in handle.descriptor:
+            self.set_residency(entry, handle.descriptor["residency"])
         self._notify()
         return entry
 
     @contextmanager
-    def use(self, *entries: Entry, device: Any = None) -> Iterator[None]:
+    def use(self, *entries: Entry, device: Any = None, workspace: int = 0) -> Iterator[None]:
         """Pin `entries` for the call: make room by offloading the least recently used unpinned entries,
-        place them per the memory mode (`device` = the CPU runs them in RAM), unpin on exit."""
+        place them per the memory mode (`device` = the CPU runs them in RAM), unpin on exit. `workspace`:
+        the call's activation estimate in bytes (see `modes`)."""
+        workspace = max(0, int(workspace or 0))
         with self._lock:
             for e in entries:
                 e.pins += 1
@@ -214,7 +272,8 @@ class ModelManager:
         try:
             try:
                 with self._lock:
-                    level = self._level(entries, device)
+                    level = self._level(entries, device, workspace)
+                    self._headroom(entries, level, device, workspace)
                     for e in entries:
                         self._ready(e, level, device)
                 self._notify()
@@ -238,14 +297,31 @@ class ModelManager:
     def _on_cpu(self, device: Any) -> bool:
         return device is not None and getattr(device, "type", device) == "cpu"
 
-    def _level(self, entries: tuple[Entry, ...], device: Any) -> str:
+    def _level(self, entries: tuple[Entry, ...], device: Any, workspace: int = 0) -> str:
         cap = self.backend.capacity()
         if cap is None or self._on_cpu(device):
             return "gpu"
-        pinned_elsewhere = sum(e.bytes for e in self._entries.values() if e.tier == "gpu" and e.pins > 0 and e not in entries)
         sizes = [e.bytes for e in entries]
-        return modes.choose(self._mode, total=sum(sizes), largest=max(sizes, default=0), available=cap - modes.reserve(cap) - pinned_elsewhere,
-                            escalate=self._escalate)
+        level = modes.choose(self._mode, total=sum(sizes), largest=max(sizes, default=0), available=self._available(entries, cap),
+                             escalate=self._escalate, workspace=workspace, joined=len(entries) > 1)
+        if level == "sequential_offload" and self._mode != level:
+            log.info("%s run in sequential offload (%s mode%s): %d MiB of models%s", ", ".join(e.label for e in entries), self._mode,
+                     ", retry" if self._escalate else "", sum(sizes) // _MIB, f" + {workspace // _MIB} MiB workspace" if workspace else "")
+        return level
+
+    def _available(self, entries: tuple[Entry, ...], cap: int) -> int:
+        """What a call may plan for: capacity minus the reserve minus models in use by other calls."""
+        pinned_elsewhere = sum(e.bytes for e in self._entries.values() if e.tier == "gpu" and e.pins > 0 and e not in entries)
+        return cap - modes.reserve(cap) - pinned_elsewhere
+
+    def fits(self, workspace: int, *entries: Entry) -> bool:
+        """Whether `entries` (whole) plus `workspace` bytes fit once every model not in use leaves the
+        accelerator. True without an accelerator."""
+        cap = self.backend.capacity()
+        if cap is None or not self.backend.accelerated:
+            return True
+        with self._lock:
+            return sum(e.bytes for e in entries) + max(0, int(workspace)) <= self._available(tuple(entries), cap)
 
     def _action(self, e: Entry, level: str) -> str:
         return e.policy or ("sequential" if level == "sequential_offload" else "whole")
@@ -299,32 +375,66 @@ class ModelManager:
                 self._enforce_ram(keep=e)
         self._notify()
 
+    def _drop(self, e: Entry, reason: str) -> None:
+        self._detach(e)
+        e.module = None
+        del self._entries[e.key]
+        self._dirty = True
+        log.info("unloaded %s (%d MiB, %s): %s", e.label, e.bytes // _MIB, e.tier, reason)
+
     def unload(self, key: str) -> None:
+        """Drop one model (kept-loaded ones too: this is an explicit request); one in use stays."""
         with self._lock:
             e = self._entries.get(key)
-            if e is not None and not e.pins:
-                self._detach(e)
-                del self._entries[key]
-                self._dirty = True
-                log.info("unloaded %s", e.label)
+            if e is not None and e.pins:
+                log.warning("not unloading %s: it is in use", e.label)
+            elif e is not None:
+                self._drop(e, "requested")
         self._free_memory()
         self._notify()
 
     def unload_all(self) -> None:
         with self._lock:
-            for key in [k for k, e in self._entries.items() if not e.pins]:
-                self._detach(self._entries[key])
-                del self._entries[key]
+            for e in [e for e in self._entries.values() if not e.pins]:
+                self._drop(e, "unload all models")
             self._dirty = True
-            log.info("unloaded all models")
         self._free_memory()
         self._notify()
 
+    def free_vram(self, mode: str, target_free: int | None = None) -> None:
+        """The Free VRAM node and action. `offload`: accelerator models go to the cpu tier; `unload`: models
+        leave the worker; `trim`: offload least recently used accelerator models until `target_free` bytes
+        are free. Models in use or kept loaded stay. Then the accelerator cache and the pinned host cache are
+        emptied."""
+        with self._lock:
+            idle = [e for e in self._entries.values() if not e.pins and e.residency != "keep_loaded"]
+            if mode == "offload":
+                for e in [e for e in idle if e.tier == "gpu"]:
+                    self._move(e, "cpu", "free VRAM (offload)")
+            elif mode == "unload":
+                for e in idle:
+                    self._drop(e, "free VRAM (unload)")
+            elif mode == "trim":
+                target = int(target_free or 0)
+                while (free := self.backend.free(self._gpu_used())) is not None and free < target:
+                    victim = self._lru(lambda e: e.tier == "gpu", kept=False)
+                    if victim is None:
+                        log.info("free VRAM (trim): %d MiB short of %d MiB free; the rest is in use or kept loaded", (target - free) // _MIB, target // _MIB)
+                        break
+                    self._move(victim, "cpu", f"free VRAM (trim to {target // _MIB} MiB free)")
+            else:
+                raise lx.UserError(f"free_vram mode must be offload, unload or trim, got {mode!r}")
+            self._free_memory()
+            self._enforce_ram()
+            self._dirty = True
+        self._notify()
+
     def trim(self, target_free: int) -> None:
-        """Offload the least recently used unpinned accelerator entries until `target_free` bytes are free."""
+        """Offload the least recently used unpinned accelerator entries until `target_free` bytes are free
+        (the scheduler's estimate before a task; kept-loaded models stay)."""
         with self._lock:
             while (free := self.backend.free(self._gpu_used())) is not None and free < target_free:
-                victim = self._lru(lambda e: e.tier == "gpu")
+                victim = self._lru(lambda e: e.tier == "gpu", kept=False)
                 if victim is None:
                     log.warning("trim: %d MiB still short, every accelerator model is in use", (target_free - free) // _MIB)
                     break
@@ -349,7 +459,9 @@ class ModelManager:
         lines = [f"memory report: mode {self._mode}{' (escalated retry)' if self._escalate else ''}, level {level}, "
                  f"backend {self.backend.name}" + (f", {info.free // _MIB} of {info.total // _MIB} MiB free" if info else ""),
                  "in this call: " + ", ".join(f"{e.label} ({e.bytes // _MIB} MiB, {e.tier})" for e in entries)]
-        lines += [f"  {e.label}: {e.tier}, {e.bytes // _MIB} MiB, {'pinned' if e.pins else 'unpinned'}" for e in self._entries.values()]
+        lines += [f"  {e.label}: {e.tier}, {e.bytes // _MIB} MiB, {'pinned' if e.pins else 'unpinned'}, {e.residency}" for e in self._entries.values()]
+        if pinned := self.backend.pinned_host_bytes():
+            lines.append(f"pinned host memory: {pinned // _MIB} MiB")
         return "\n".join(lines)
 
     def _recover(self) -> None:
@@ -361,14 +473,16 @@ class ModelManager:
     def _free_memory(self) -> None:
         gc.collect()
         self.backend.release_cache()
+        self.backend.release_host_cache()
 
     def state(self) -> p.ModelState:
         with self._lock:
             now = time.monotonic()
             entries = [p.ModelEntryState(key=e.key, label=e.label, arch=e.arch, bytes=e.bytes, tier=e.tier, pinned=e.pins > 0,
-                                         last_used_ms=int((now - e.last_used) * 1000))
+                                         last_used_ms=int((now - e.last_used) * 1000), residency=e.residency)
                        for e in sorted(self._entries.values(), key=lambda e: e.last_used)]
-            return p.ModelState(entries=entries, vram=self.backend.mem_info(self._gpu_used()), ram=system.ram_info())
+            return p.ModelState(entries=entries, vram=self.backend.mem_info(self._gpu_used()), ram=system.ram_info(),
+                                pinned_host_bytes=self.backend.pinned_host_bytes() or None)
 
 
 def _policy(offload_name: str | None) -> str | None:

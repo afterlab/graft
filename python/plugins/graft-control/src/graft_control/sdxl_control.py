@@ -9,8 +9,7 @@ rows of that entry. Rows of entries without (active) controls get zeros. Several
 
 - Union models run one forward per control with the control's type: a one-hot `control_type` vector and
   its index (the single-condition path, as the reference implementation applies union controls).
-- Rows that share a control (same model, same hint tensor, same type, e.g. the positive and the negative
-  side after one ApplyControlNet) run in one forward; strength and mask are applied per row afterwards.
+- Rows that share a control run in one forward (`control_base`); strength and mask are applied per row.
 - A control at strength 0 is skipped (no forward); when no control is active the call gets no residual
   arguments at all, so the UNet runs exactly as without controls.
 - Hints are prepared once per (control, latent size) for the run: cut to the sampler's region, resized per
@@ -21,17 +20,14 @@ rows of that entry. Rows of entries without (active) controls get zeros. Several
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import Any
 
 import graft as lx
 import torch
-import torch.nn.functional as F
 
 from graft_control import hint as hints
-from graft_control.controls import UNION_FAMILIES, Control, controls_of
-from graft_control.window import Window
-from graft_core.sampling.model_sampling import ModelSampling
+from graft_control.control_base import ControlsBase, expand_rows
+from graft_control.controls import UNION_FAMILIES, Control
 from graft_core.sampling.models import size_ids
 
 DOWN = "down_block_additional_residuals"
@@ -39,74 +35,11 @@ MID = "mid_block_additional_residual"
 SDXL_FAMILIES = ("sdxl", "sdxl_union")
 
 
-def _ident(t: torch.Tensor) -> tuple:
-    """Identity of a hint or mask tensor: entries that got the same control share its storage (copies of an
-    entry's extras keep the tensor), so the positive and negative side of one ApplyControlNet group."""
-    return (t.data_ptr(), tuple(t.shape), t.dtype)
-
-
-def _expand(t: torch.Tensor, b: int) -> torch.Tensor:
-    return t.expand(b, *t.shape[1:]) if t.shape[0] == 1 else t
-
-
-class SdxlControls:
+class SdxlControls(ControlsBase):
     """Residual kwargs for UNet calls; `modules` maps ControlNet descriptor keys to modules on `device`."""
 
-    def __init__(self, modules: Mapping[str, torch.nn.Module], ms: ModelSampling, device: torch.device, *,
-                 dtype: torch.dtype = torch.float16, region: hints.RegionLike | None = None,
-                 dtypes: Mapping[str, torch.dtype] | None = None, out_dtype: torch.dtype | None = None):
-        self.modules, self.ms, self.device, self.dtype, self.region = dict(modules), ms, torch.device(device), dtype, region
-        self.dtypes, self.out_dtype = dict(dtypes or {}), out_dtype
-        self.sizes: set[tuple[int, int]] = set()  # hint sizes prepared in this run (evidence and logs)
-        self._parsed: dict[int, tuple[lx.CondEntry, list[Control]]] = {}
-        self._windows: dict[tuple[float, float], Window] = {}
-        self._prepared: dict[tuple, torch.Tensor] = {}
-        self.forwards = 0
-
-    # -- per-entry state --
-
-    def _controls(self, entry: lx.CondEntry) -> list[Control]:
-        hit = self._parsed.get(id(entry))
-        if hit is None or hit[0] is not entry:
-            controls = controls_of(entry)
-            for c in controls:
-                if c.family not in SDXL_FAMILIES:
-                    raise lx.UserError(f"a {c.family} ControlNet cannot drive an SDXL UNet")
-                if c.model["key"] not in self.modules:
-                    raise lx.ModelLoadError(f"ControlNet {c.model.get('name', c.model['key'])} is not loaded for this run")
-            hit = self._parsed[id(entry)] = (entry, controls)
-        return hit[1]
-
-    def _active(self, c: Control, sigma: torch.Tensor) -> bool:
-        if c.strength == 0.0:
-            return False
-        key = (c.start_percent, c.end_percent)
-        if key not in self._windows:
-            self._windows[key] = Window.of(self.ms, *key)
-        return self._windows[key].active(sigma)
-
-    def dtype_of(self, c: Control) -> torch.dtype:
-        return self.dtypes.get(c.model["key"], self.dtype)
-
-    def _hint(self, c: Control, width: int, height: int) -> torch.Tensor:
-        dt = self.dtype_of(c)
-        key = ("hint", _ident(c.hint), c.resize, width, height, dt)
-        if key not in self._prepared:
-            self._prepared[key] = hints.prepare(c.hint, width, height, c.resize, self.region).to(self.device, dt)
-            self.sizes.add((width, height))
-        return self._prepared[key]
-
-    def _mask(self, c: Control, b: int, size: tuple[int, int], latent: tuple[int, int]) -> torch.Tensor | None:
-        if c.mask is None:
-            return None
-        key = ("mask", _ident(torch.as_tensor(c.mask)), c.resize, latent, size)
-        if key not in self._prepared:
-            m = hints.prepare(torch.as_tensor(c.mask), latent[1] * 8, latent[0] * 8, c.resize, self.region)
-            m = F.interpolate(m, size=size, mode="bilinear", align_corners=False, antialias=True)
-            self._prepared[key] = m.to(self.device, torch.float32)
-        return hints.batch_rows(self._prepared[key], b, "control mask")
-
-    # -- the call --
+    families = SDXL_FAMILIES
+    network = "SDXL UNet"
 
     def _forward(self, c: Control, x: torch.Tensor, t: torch.Tensor, context: torch.Tensor, pooled: torch.Tensor,
                  ids: torch.Tensor, hint: torch.Tensor) -> tuple[list[torch.Tensor], torch.Tensor]:
@@ -133,25 +66,21 @@ class SdxlControls:
         n = len(rows)
         b = x_in.shape[0] // n
         h, w = x_in.shape[-2:]
-        groups: dict[tuple, list[tuple[int, Control]]] = {}
-        for r, entry in enumerate(rows):
-            for c in self._controls(entry):
-                if self._active(c, sigma):
-                    groups.setdefault((c.model["key"], _ident(c.hint), c.control_type, c.resize), []).append((r, c))
+        groups = self.groups(rows, sigma)
         if not groups:
             return {}
         down_sum: list[torch.Tensor] | None = None
         mid_sum: torch.Tensor | None = None
         dev = self.device
-        for members in groups.values():
+        for members in groups:
             first = members[0][1]
             dt = self.dtype_of(first)
-            hint = self._hint(first, w * 8, h * 8)
+            hint = self.pixel_hint(first, w * 8, h * 8)
             sl = [slice(r * b, (r + 1) * b) for r, _ in members]
             x = torch.cat([x_in[s] for s in sl]).to(dev, dt)
-            context = torch.cat([_expand(rows[r].cross_attn, b) for r, _ in members]).to(dev, dt)
-            pooled = torch.cat([_expand(rows[r].pooled, b) for r, _ in members]).to(dev, dt)
-            ids = torch.cat([_expand(torch.as_tensor(rows[r].extras.get("time_ids", size_ids(h * 8, w * 8))).reshape(-1, 6), b)
+            context = torch.cat([expand_rows(rows[r].cross_attn, b) for r, _ in members]).to(dev, dt)
+            pooled = torch.cat([expand_rows(rows[r].pooled, b) for r, _ in members]).to(dev, dt)
+            ids = torch.cat([expand_rows(torch.as_tensor(rows[r].extras.get("time_ids", size_ids(h * 8, w * 8))).reshape(-1, 6), b)
                              for r, _ in members]).to(dev, dt)
             hint_rows = torch.cat([hints.batch_rows(hint, b)] * len(members))
             down, mid = self._forward(first, x, t, context, pooled, ids, hint_rows)
@@ -163,6 +92,6 @@ class SdxlControls:
                 part = slice(k * b, (k + 1) * b)
                 for acc, res in zip([*down_sum, mid_sum], [*down, mid]):
                     piece = res[part].to(acc.dtype) * c.strength
-                    mask = self._mask(c, b, tuple(res.shape[-2:]), (h, w))
-                    acc[s] += piece if mask is None else piece * mask.to(acc.dtype)
+                    mask = self.mask_at(c, tuple(res.shape[-2:]), (h, w))
+                    acc[s] += piece if mask is None else piece * hints.batch_rows(mask, b, "control mask").to(acc.dtype)
         return {DOWN: tuple(down_sum), MID: mid_sum}

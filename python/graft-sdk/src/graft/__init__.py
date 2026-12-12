@@ -12,9 +12,11 @@ from graft.decl import (
     node,
     seed,
     tvar,
+    views,
     w,
 )
 from graft.loaders import model_loader
+from graft.memory import RESIDENCY, residency_input, residency_of, with_residency
 from graft.opaque_registry import Bundle, opaque, opaque_classes
 from graft.errors import Cancelled, Dependency, ModelLoadError, Unsupported, UserError
 from graft.values import (
@@ -31,6 +33,7 @@ from graft.values import (
 __version__ = "0.1.0"
 
 __all__ = [
+    "RESIDENCY",
     "SAMPLERS",
     "SCHEDULERS",
     "Bundle",
@@ -60,7 +63,11 @@ __all__ = [
     "node",
     "opaque",
     "opaque_classes",
+    "residency_input",
+    "residency_of",
     "seed",
     "tvar",
+    "views",
     "w",
+    "with_residency",
 ]

@@ -3,7 +3,11 @@
 Plugin metadata lives in the plugin's pyproject.toml under [tool.graft]:
     name, title, license, sdk, requires {plugin: semver range}, modules (imported to collect
     declarations), environment {group, python, torch_indexes}, archs [{id, parent, title, latent}],
-    opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}].
+    opaque_types [{kind, title, description}], subgraph_nodes [{id, version, file}],
+    category_labels {category path or segment = display label} (e.g. "image/io" = "Image I/O", "io" = "I/O").
+
+Nodes are written ordered by id and hashed in that order, so neither the order of `modules` nor the order in
+which a process imported them changes the manifest or its hash.
 
 Consistency checks live in `graft.manifest_check`.
 """
@@ -36,9 +40,25 @@ def canonical(value: Any) -> bytes:
 
 
 def manifest_hash(nodes: list[dict[str, Any]]) -> str:
-    """sha256 over the canonical node list. Computed in Python at build time and again at worker
-    start; a mismatch means the manifest is stale and the worker refuses the plugin."""
-    return hashlib.sha256(canonical(nodes)).hexdigest()
+    """sha256 over the canonical node list ordered by id. Computed in Python at build time and again at
+    worker start (the Rust registry checks the same); a mismatch means the manifest is stale and the
+    worker refuses the plugin."""
+    return hashlib.sha256(canonical(sorted(nodes, key=lambda n: n["id"]))).hexdigest()
+
+
+def labels_for(category: str, table: dict[str, str]) -> dict[str, str]:
+    """The entries of a category label table that apply to `category`: its path prefixes
+    (`image`, `image/io`) and its single segments (`io`)."""
+    parts = [s for s in category.split("/") if s]
+    keys = {"/".join(parts[: i + 1]) for i in range(len(parts))} | set(parts)
+    return {k: v for k, v in sorted(table.items()) if k in keys}
+
+
+def _with_labels(spec: dict[str, Any], table: dict[str, str]) -> dict[str, Any]:
+    labels = labels_for(spec["category"], table) | spec.get("category_labels", {})
+    if not labels:
+        return spec
+    return {**spec, "category_labels": dict(sorted(labels.items()))}
 
 
 def code_hash(src_dir: Path) -> str:
@@ -77,7 +97,9 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
     for module in tool["modules"]:
         importlib.import_module(module)
     prefix = tuple(m.split(".")[0] for m in tool["modules"])
-    nodes = [d.spec for d in declarations() if d.spec["implementations"][0]["entry"].startswith(prefix)]
+    labels = _category_labels(tool, plugin_dir)
+    nodes = sorted((_with_labels(d.spec, labels) for d in declarations() if d.spec["implementations"][0]["entry"].startswith(prefix)),
+                   key=lambda n: n["id"])
     env = tool.get("environment", {})
     return {
         "manifest_version": MANIFEST_VERSION,
@@ -98,9 +120,20 @@ def collect(plugin_dir: Path) -> dict[str, Any]:
         "opaque_types": tool.get("opaque_types", []),
         "nodes": nodes,
         "subgraph_nodes": tool.get("subgraph_nodes", []),
+        **({"category_labels": labels} if labels else {}),
         "manifest_hash": manifest_hash(nodes),
         "code_hash": code_hash(src),
     }
+
+
+def _category_labels(tool: dict[str, Any], plugin_dir: Path) -> dict[str, str]:
+    table = tool.get("category_labels", {})
+    if not isinstance(table, dict) or not all(isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in table.items()):
+        raise ManifestError(f"{plugin_dir / 'pyproject.toml'}: [tool.graft].category_labels maps category paths or segments to non-empty labels")
+    bad = [k for k in table if k != k.lower() or not k.strip("/") or " " in k]
+    if bad:
+        raise ManifestError(f"{plugin_dir / 'pyproject.toml'}: category_labels keys are lowercase category ids, got {', '.join(sorted(bad))}")
+    return dict(sorted(table.items()))
 
 
 def render(manifest: dict[str, Any]) -> str:

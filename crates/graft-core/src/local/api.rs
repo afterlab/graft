@@ -13,12 +13,13 @@ use std::path::PathBuf;
 #[async_trait::async_trait]
 impl EngineApi for LocalEngine {
     async fn search_nodes(&self, q: NodeQuery) -> Result<Vec<NodeSummary>> {
-        self.nodes.try_search(&q).map_err(|e| other(e.to_string()))
+        self.nodes.get().try_search(&q).map_err(|e| other(e.to_string()))
     }
 
     async fn describe_node(&self, ty: NodeTypeRef) -> Result<NodeSpec> {
         // A plugin's subgraph node (FaceDetailer) is described by its document's interface.
-        let spec = self.nodes.resolve(&ty).or_else(|| graft_graph::resolve_spec(&*self.nodes, &*self.models, &ty));
+        let reg = self.nodes.get();
+        let spec = reg.resolve(&ty).or_else(|| graft_graph::resolve_spec(&*reg, &*self.models, &ty));
         spec.map(|s| (*s).clone()).ok_or(CoreError::UnknownNodeType { ty: ty.to_string() })
     }
 
@@ -60,6 +61,7 @@ impl EngineApi for LocalEngine {
                 let mut d = self.with_session(&doc, |s| s.validate()).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
                 let (_, graph) = self.graph_of(&doc)?;
                 d.0.extend(self.file_diagnostics(&graph, self.doc_dir(&doc).as_deref()));
+                d.label_ports(&graph, &*self.specs());
                 Ok(d)
             }
             GraphSource::Graph { graph } => Ok(self.new_session(graph).1.diagnostics),
@@ -115,6 +117,46 @@ impl EngineApi for LocalEngine {
 
     async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
         self.import_bundle(&bundle, dest)
+    }
+
+    async fn model_state(&self) -> Result<graft_engine::MemoryState> {
+        Ok(self.runtime.memory_state())
+    }
+
+    async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free_gb: Option<f64>) -> Result<graft_engine::FreeReport> {
+        let target = target_free_gb.map(|gb| (gb.max(0.0) * (1u64 << 30) as f64) as u64);
+        self.runtime.free_vram(mode, target).await.map_err(other)
+    }
+
+    async fn unload_all(&self) -> Result<()> {
+        self.runtime.unload_all().await.map_err(other)
+    }
+
+    async fn unload_model(&self, env: String, key: String) -> Result<()> {
+        match self.runtime.unload_model(&env, &key).await.map_err(other)? {
+            true => Ok(()),
+            false => Err(other(format!("no worker of environment {env} is running"))),
+        }
+    }
+
+    async fn list_plugins(&self) -> Result<Vec<crate::PluginInfo>> {
+        Ok(self.plugin_infos())
+    }
+
+    async fn reload_plugins(&self, opts: crate::ReloadOptions) -> Result<crate::ReloadReport> {
+        self.reload(opts).await
+    }
+
+    async fn add_plugin(&self, req: crate::AddPlugin) -> Result<crate::PluginAction> {
+        self.add_plugin_from(req).await
+    }
+
+    async fn update_plugin(&self, name: String) -> Result<crate::PluginAction> {
+        self.update_plugin_named(name).await
+    }
+
+    async fn remove_plugin(&self, name: String) -> Result<crate::PluginAction> {
+        self.remove_plugin_named(name).await
     }
 
     fn subscribe(&self) -> EventStream {

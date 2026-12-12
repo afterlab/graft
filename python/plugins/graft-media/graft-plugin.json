@@ -25,189 +25,6 @@
   "opaque_types": [],
   "nodes": [
     {
-      "id": "LoadAudio",
-      "version": "1.0",
-      "title": "Load audio",
-      "category": "media",
-      "description": "Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one (or the sound of a video file) becomes a FLAC in the session temp folder.",
-      "inputs": [
-        {
-          "name": "file",
-          "ty": "File<audio/*>",
-          "widget": {
-            "audio": {}
-          },
-          "constraints": {}
-        },
-        {
-          "name": "start",
-          "ty": "Float",
-          "description": "Start in seconds.",
-          "constraints": {
-            "min": 0.0,
-            "step": 0.01
-          },
-          "default": 0.0
-        },
-        {
-          "name": "duration",
-          "ty": "Float",
-          "description": "Length in seconds; 0 = to the end.",
-          "constraints": {
-            "min": 0.0,
-            "step": 0.01
-          },
-          "default": 0.0
-        }
-      ],
-      "outputs": [
-        {
-          "name": "audio",
-          "ty": "File<audio/*>"
-        },
-        {
-          "name": "sample_rate",
-          "ty": "Int"
-        },
-        {
-          "name": "channels",
-          "ty": "Int"
-        },
-        {
-          "name": "duration",
-          "ty": "Float"
-        }
-      ],
-      "type_params": [],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_media.audio_nodes:load_audio",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "memory",
-      "pure": false,
-      "effect": null,
-      "output_node": false,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null
-    },
-    {
-      "id": "SaveAudio",
-      "version": "1.0",
-      "title": "Save audio",
-      "category": "media",
-      "description": "Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100).",
-      "inputs": [
-        {
-          "name": "audio",
-          "ty": "File<audio/*>",
-          "constraints": {}
-        },
-        {
-          "name": "filename_prefix",
-          "ty": "String",
-          "description": "May name sub-folders (a/b/name); only plain names are used.",
-          "constraints": {},
-          "default": "graft"
-        },
-        {
-          "name": "format",
-          "ty": "String",
-          "constraints": {
-            "choices": [
-              "flac",
-              "wav",
-              "mp3",
-              "opus"
-            ]
-          },
-          "widget": {
-            "select": {}
-          },
-          "default": "flac"
-        },
-        {
-          "name": "quality",
-          "ty": "Int",
-          "description": "mp3 and opus only.",
-          "constraints": {
-            "min": 0,
-            "max": 100,
-            "step": 1
-          },
-          "default": 80
-        }
-      ],
-      "outputs": [
-        {
-          "name": "file",
-          "ty": "File<audio/*>"
-        }
-      ],
-      "type_params": [],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_media.audio_nodes:save_audio",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "none",
-      "pure": false,
-      "effect": null,
-      "output_node": true,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null
-    },
-    {
-      "id": "PreviewAudio",
-      "version": "1.0",
-      "title": "Preview audio",
-      "category": "media",
-      "description": "Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is transcoded to FLAC so the app can decode it.",
-      "inputs": [
-        {
-          "name": "audio",
-          "ty": "File<audio/*>",
-          "constraints": {}
-        }
-      ],
-      "outputs": [
-        {
-          "name": "file",
-          "ty": "File<audio/*>"
-        }
-      ],
-      "type_params": [],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_media.audio_nodes:preview_audio",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "none",
-      "pure": false,
-      "effect": null,
-      "output_node": true,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null
-    },
-    {
       "id": "CompareImages",
       "version": "1.0",
       "title": "Compare images",
@@ -379,120 +196,74 @@
       }
     },
     {
-      "id": "PreviewMask",
+      "id": "LoadAudio",
       "version": "1.0",
-      "title": "Preview mask",
+      "title": "Load audio",
       "category": "media",
-      "description": "Show a mask as an 8-bit grayscale PNG (white = 1), or, in overlay mode, as the image with the mask tinted on top (the colour's alpha scales the tint). Masks of a different size than the image are resized to it; a batch of one repeats.",
+      "description": "Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one (or the sound of a video file) becomes a FLAC in the session temp folder.",
       "inputs": [
         {
-          "name": "mask",
-          "ty": "Mask",
+          "name": "file",
+          "ty": "File<audio/*>",
+          "widget": {
+            "audio": {}
+          },
           "constraints": {}
         },
         {
-          "name": "image",
-          "ty": "Image",
-          "description": "The picture the overlay is drawn on; required by overlay mode.",
-          "optional": true,
-          "constraints": {}
-        },
-        {
-          "name": "mode",
-          "ty": "String",
+          "name": "start",
+          "ty": "Float",
+          "description": "Start in seconds.",
           "constraints": {
-            "choices": [
-              "mask",
-              "overlay"
-            ]
+            "min": 0.0,
+            "step": 0.01
           },
-          "widget": {
-            "select": {}
-          },
-          "default": "mask"
+          "default": 0.0
         },
         {
-          "name": "color",
-          "ty": "String",
-          "description": "Overlay tint, #RRGGBBAA.",
-          "widget": {
-            "color": {
-              "alpha": true
-            }
+          "name": "duration",
+          "ty": "Float",
+          "description": "Length in seconds; 0 = to the end.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
           },
-          "constraints": {},
-          "default": "#FF3B30AA"
+          "default": 0.0
         }
       ],
       "outputs": [
         {
-          "name": "files",
-          "ty": "List<File<image/png>>"
+          "name": "audio",
+          "ty": "File<audio/*>"
+        },
+        {
+          "name": "sample_rate",
+          "ty": "Int"
+        },
+        {
+          "name": "channels",
+          "ty": "Int"
+        },
+        {
+          "name": "duration",
+          "ty": "Float"
         }
       ],
       "type_params": [],
       "implementations": [
         {
           "worker": "python",
-          "entry": "graft_media.preview_nodes:preview_mask",
+          "entry": "graft_media.audio_nodes:load_audio",
           "priority": 0
         }
       ],
       "resources": {
         "device": "cpu"
       },
-      "cache": "none",
+      "cache": "memory",
       "pure": false,
       "effect": null,
-      "output_node": true,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null
-    },
-    {
-      "id": "PreviewLatent",
-      "version": "1.0",
-      "title": "Preview latent",
-      "category": "media",
-      "description": "A fast approximate picture of a latent, with no VAE: the architecture's linear latent-to-RGB map (the core pack's fitted preview matrices), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. An architecture without a map shows structure only.",
-      "inputs": [
-        {
-          "name": "latent",
-          "ty": "Latent<A>",
-          "constraints": {}
-        }
-      ],
-      "outputs": [
-        {
-          "name": "files",
-          "ty": "List<File<image/png>>"
-        }
-      ],
-      "type_params": [
-        {
-          "name": "A",
-          "kind": {
-            "arch": {
-              "bound": null
-            }
-          },
-          "bind": null
-        }
-      ],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_media.preview_nodes:preview_latent",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "none",
-      "pure": false,
-      "effect": null,
-      "output_node": true,
+      "output_node": false,
       "deprecated": null,
       "migrations": [],
       "comfy": null
@@ -750,6 +521,288 @@
       "comfy": null
     },
     {
+      "id": "PreviewAudio",
+      "version": "1.0",
+      "title": "Preview audio",
+      "category": "media",
+      "description": "Show audio in the viewer: wav, flac, mp3 and ogg vorbis are copied to the temp folder as they are, anything else is transcoded to FLAC so the app can decode it.",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_nodes:preview_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "PreviewLatent",
+      "version": "1.0",
+      "title": "Preview latent",
+      "category": "media",
+      "description": "A fast approximate picture of a latent, with no VAE: the architecture's linear latent-to-RGB map (the core pack's fitted preview matrices), enlarged 8x with bilinear filtering. Colours and detail are approximate; use a VAE decode for the real image. An architecture without a map shows structure only.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<image/png>>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.preview_nodes:preview_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "PreviewMask",
+      "version": "1.0",
+      "title": "Preview mask",
+      "category": "media",
+      "description": "Show a mask as an 8-bit grayscale PNG (white = 1), or, in overlay mode, as the image with the mask tinted on top (the colour's alpha scales the tint). Masks of a different size than the image are resized to it; a batch of one repeats.",
+      "inputs": [
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The picture the overlay is drawn on; required by overlay mode.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "mask",
+              "overlay"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "mask"
+        },
+        {
+          "name": "color",
+          "ty": "String",
+          "description": "Overlay tint, #RRGGBBAA.",
+          "widget": {
+            "color": {
+              "alpha": true
+            }
+          },
+          "constraints": {},
+          "default": "#FF3B30AA"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<image/png>>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.preview_nodes:preview_mask",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "PreviewVideo",
+      "version": "1.0",
+      "title": "Preview video",
+      "category": "media",
+      "description": "Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a poster frame, so the viewer can play them without saving to the output folder.",
+      "inputs": [
+        {
+          "name": "frames",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.01,
+            "max": 1000.0
+          },
+          "default": 24.0
+        },
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.video_nodes:preview_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "SaveAudio",
+      "version": "1.0",
+      "title": "Save audio",
+      "category": "media",
+      "description": "Write audio to `<prefix>_NNNNN.<format>` in the output folder: flac and wav are lossless, mp3 and opus follow the quality (0-100).",
+      "inputs": [
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "flac",
+              "wav",
+              "mp3",
+              "opus"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "flac"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "mp3 and opus only.",
+          "constraints": {
+            "min": 0,
+            "max": 100,
+            "step": 1
+          },
+          "default": 80
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<audio/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.audio_nodes:save_audio",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
       "id": "SaveVideo",
       "version": "1.0",
       "title": "Save video",
@@ -866,62 +919,9 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null
-    },
-    {
-      "id": "PreviewVideo",
-      "version": "1.0",
-      "title": "Preview video",
-      "category": "media",
-      "description": "Encode the frames to a temporary mp4 (H.264, or webm VP9 when the build has no libx264) with an optional audio track and a poster frame, so the viewer can play them without saving to the output folder.",
-      "inputs": [
-        {
-          "name": "frames",
-          "ty": "Image",
-          "constraints": {}
-        },
-        {
-          "name": "fps",
-          "ty": "Float",
-          "constraints": {
-            "min": 0.01,
-            "max": 1000.0
-          },
-          "default": 24.0
-        },
-        {
-          "name": "audio",
-          "ty": "File<audio/*>",
-          "optional": true,
-          "constraints": {}
-        }
-      ],
-      "outputs": [
-        {
-          "name": "file",
-          "ty": "File<video/*>"
-        }
-      ],
-      "type_params": [],
-      "implementations": [
-        {
-          "worker": "python",
-          "entry": "graft_media.video_nodes:preview_video",
-          "priority": 0
-        }
-      ],
-      "resources": {
-        "device": "cpu"
-      },
-      "cache": "none",
-      "pure": false,
-      "effect": null,
-      "output_node": true,
-      "deprecated": null,
-      "migrations": [],
-      "comfy": null
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "c0540f5f31512f4960702f4b5eaf2af506b8a91ef2c2697d3aa05c9f0957d7a2",
+  "manifest_hash": "c983f8f80efe22471c69b5e44b858bf31df621c27dd91bfd25c8dc44b6de23a3",
   "code_hash": "8aeb85647f708fe3d042def23c13abfbf5d7aff01c7bd8a5ea2e00bc1f0d4547"
 }

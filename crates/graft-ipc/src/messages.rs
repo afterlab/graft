@@ -54,6 +54,16 @@ pub enum ApiCall {
     ListModels { q: ModelQuery },
     ListRecipes,
     RequestApproval { req: ApprovalRequest },
+    CloseDocument { doc: DocId },
+    SetActiveDocument { doc: DocId },
+    LocateFile { doc: DocId, target: FileTarget, file: PathBuf, origin: graph::Origin },
+    ExportWorkflow { doc: DocId, target: PathBuf },
+    ImportWorkflow { bundle: PathBuf, dest: Option<PathBuf> },
+    ListPlugins,
+    ReloadPlugins { opts: ReloadOptions },
+    AddPlugin { req: AddPlugin },
+    UpdatePlugin { name: String },
+    RemovePlugin { name: String },
 }
 
 impl ApiCall {
@@ -78,6 +88,16 @@ impl ApiCall {
             Self::ListModels { .. } => "list_models",
             Self::ListRecipes => "list_recipes",
             Self::RequestApproval { .. } => "request_approval",
+            Self::CloseDocument { .. } => "close_document",
+            Self::SetActiveDocument { .. } => "set_active_document",
+            Self::LocateFile { .. } => "locate_file",
+            Self::ExportWorkflow { .. } => "export_workflow",
+            Self::ImportWorkflow { .. } => "import_workflow",
+            Self::ListPlugins => "list_plugins",
+            Self::ReloadPlugins { .. } => "reload_plugins",
+            Self::AddPlugin { .. } => "add_plugin",
+            Self::UpdatePlugin { .. } => "update_plugin",
+            Self::RemovePlugin { .. } => "remove_plugin",
         }
     }
 }
@@ -113,5 +133,15 @@ pub async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_
         ApiCall::ListModels { q } => value(engine.list_models(q).await?),
         ApiCall::ListRecipes => value(engine.list_recipes().await?),
         ApiCall::RequestApproval { req } => value(engine.request_approval(req).await?),
+        ApiCall::CloseDocument { doc } => value(engine.close_document(doc).await?),
+        ApiCall::SetActiveDocument { doc } => value(engine.set_active_document(doc).await?),
+        ApiCall::LocateFile { doc, target, file, origin } => value(engine.locate_file(doc, target, file, origin).await?),
+        ApiCall::ExportWorkflow { doc, target } => value(engine.export_workflow(doc, target).await?),
+        ApiCall::ImportWorkflow { bundle, dest } => value(engine.import_workflow(bundle, dest).await?),
+        ApiCall::ListPlugins => value(engine.list_plugins().await?),
+        ApiCall::ReloadPlugins { opts } => value(engine.reload_plugins(opts).await?),
+        ApiCall::AddPlugin { req } => value(engine.add_plugin(req).await?),
+        ApiCall::UpdatePlugin { name } => value(engine.update_plugin(name).await?),
+        ApiCall::RemovePlugin { name } => value(engine.remove_plugin(name).await?),
     }
 }

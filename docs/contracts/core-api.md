@@ -93,7 +93,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 
 ## 4. Validation and diagnostics
 
-`Diagnostic { severity, code, message, scope, node?, port?, hint?, fix? }`. Codes: `type.mismatch`,
+`Diagnostic { severity, code, message, scope, node?, port?, port_label?, hint?, fix? }` (`port` is the port name, always set when the message is about a port; `port_label` the label its node type declares for it, filled in by `validate` and compile). Codes: `type.mismatch`,
 `type.arch`, `type.unbound`, `input.required`, `input.range`, `input.choice`, `model.missing`,
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
@@ -260,6 +260,14 @@ hit equals a miss.
 | `cancel`, `job_status`, `outputs` | |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |
+| `model_state() -> MemoryState` | the memory picture for the status bar and the resident-model card: `vram` and `ram` `{used, total}` (VRAM `None` while no accelerator worker runs), `models[{env, key, label, arch, tier: gpu\|cpu\|mmap, bytes, in_use, residency}]`, `pinned_host_bytes`; from the live workers' last `model_state` reports |
+| `free_vram(mode, target_free_gb?) -> FreeReport` | Run menu → Free VRAM: `offload` \| `unload` \| `trim` (to `target_free_gb` free) in every live worker; models in use or kept loaded stay; `FreeReport {mode, before, after, freed_bytes, moved}` |
+| `unload_all()` | Run menu → Unload All Models: every model not in use, kept-loaded ones included |
+| `unload_model(env, key)` | the unload button of one resident model (`ResidentModel.env`, `.key`) |
+| `list_plugins() -> Vec<PluginInfo>` | every plugin: name, version, origin (`builtin` / `pack` / `user`), install source (`git` / `path` / `link`, location, commit), Python environment and its state, node count, `active`, issues per plugin (manifest problems, disabled reason) |
+| `reload_plugins(ReloadOptions { plugins, regenerate }) -> ReloadReport` | re-reads every plugin folder; manifests whose code changed (`code_hash`, `manifest_hash`) are rebuilt first with `python -m graft build-manifest` in the plugin's environment; the node registry is replaced (`SharedRegistry`: open documents, `describe_node`, `validate` and the runtime see the new specs at once); the workers of changed plugins are stopped so the next run starts them on the new code (not while a job runs: reported as an issue). The report lists added / updated / removed plugins, rebuilt manifests, stopped workers and every manifest problem per plugin. Emits `plugins_changed` |
+| `add_plugin(AddPlugin { source, link }) -> PluginAction` | installs into `<data>/plugins/<plugin name>/`: a git URL or the path of a git repository is cloned, a plain folder is copied (`link`: symlinked). `.graft-source.json` records where it came from. The environment is built through the usual approval at the first run (or `graft env sync`); installing never downloads Python packages by itself |
+| `update_plugin(name)`, `remove_plugin(name)` | pull (git) or copy again (path) from the recorded source; remove deletes the folder and the environment nobody else uses. Only plugins installed by the user can be updated or removed |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
 The last five methods were added after the first implementations; their default bodies answer "not supported by this engine connection" until an implementation forwards them. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
@@ -270,10 +278,14 @@ repaint per frame).
 
 `EngineEvent`: `doc_changed {doc, revision, origin, label, changes}` (agent edits appear live through
 this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `models_changed`,
-`recipes_changed`, `approval_requested`, `approval_resolved`. `RunEvent`: `job_queued`, `job_started`,
+`recipes_changed`, `plugins_changed` (node specs, categories or environments may differ: ask again), `approval_requested`, `approval_resolved`, `memory {state: MemoryState}` (after every worker report and
+worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it). `RunEvent`: `job_queued`, `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Skipped}`, `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
-{status, outputs, error}`, `worker_state`, `log`.
+{status, outputs, error}`, `worker_state`, `log`. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
+freed and remaining VRAM and the models that moved; Unload Model: what it unloaded), for the node hover card.
+Approved pickle model files (`load_unsafe_model`, asked before the job is queued) travel to every worker task of the
+job as `ExecHints.approved_models` (sha256 and file names).
 
 ## 8. Execution
 
@@ -403,7 +415,7 @@ them back.
 Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --example drive`.
 
 - **Start.** `LocalEngine::start(config, headless)` builds the node registry (`graft.std`, `graft.flow`
-  and the plugin folders of the configuration, plus `<data>/plugins`), the model registry (index in
+  and the plugin roots: `Config::plugin_roots()` = the configured `plugin_dirs` / `GRAFT_PLUGIN_DIRS`, else the built-in packs found without configuration (`plugins` or `../share/graft/plugins` next to the executable, `python/plugins` above the executable or the working directory, in a development build the checkout it was built in), then the user's folder `<data>/plugins` when it exists), the model registry (index in
   `<data>/model-index.json`, scanned and watched in the background; `scan_models()` awaits a scan), the worker
   pool (idle timeout, memory mode, device index and the RAM / VRAM budgets from `[workers]`) and the runtime,
   and loads the JSON seed store `<data>/seed-state.json`. It owns a multi-thread tokio runtime, so it can be

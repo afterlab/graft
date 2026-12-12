@@ -170,9 +170,17 @@ ErrorKind = Literal["invalid_input", "out_of_memory", "cancelled", "dependency",
 ERROR_KIND_VALUES: tuple[str, ...] = ("invalid_input", "out_of_memory", "cancelled", "dependency", "model_load", "unsupported", "worker_crashed", "protocol", "internal", "unknown",)
 _dec_ErrorKind = _enum("ErrorKind", ERROR_KIND_VALUES, "unknown")
 
+FreeMode = Literal["offload", "unload", "trim"]
+FREE_MODE_VALUES: tuple[str, ...] = ("offload", "unload", "trim",)
+_dec_FreeMode = _enum("FreeMode", FREE_MODE_VALUES, None)
+
 QueryKind = Literal["model_state", "memory", "values"]
 QUERY_KIND_VALUES: tuple[str, ...] = ("model_state", "memory", "values",)
 _dec_QueryKind = _enum("QueryKind", QUERY_KIND_VALUES, None)
+
+Residency = Literal["auto", "keep_loaded", "unload_after_use"]
+RESIDENCY_VALUES: tuple[str, ...] = ("auto", "keep_loaded", "unload_after_use",)
+_dec_Residency = _enum("Residency", RESIDENCY_VALUES, None)
 
 Tier = Literal["gpu", "cpu", "mmap"]
 TIER_VALUES: tuple[str, ...] = ("gpu", "cpu", "mmap",)
@@ -295,6 +303,10 @@ class ErrorInfo:
 
 @dataclass(kw_only=True, slots=True)
 class ExecHints:
+    # Model files the user approved for this job (`load_unsafe_model`): sha256 hex digests and file
+    # names. A node that would load a pickle file outside its restricted loader checks this list
+    # (`ctx.approved_models`); empty means nothing beyond the safe loaders is approved.
+    approved_models: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
     device_index: int | None = None
     dtype: str | None = None
     memory_mode: str | None = None
@@ -305,6 +317,7 @@ class ExecHints:
     def from_wire(cls, d: Any) -> ExecHints:
         d = _map_of(d)
         return cls(
+            approved_models=_field_or(d, "approved_models", _list(_str), "ExecHints", lambda: _list(_str)(_json.loads("[]"))),
             device_index=_field_or(d, "device_index", _opt(_int), "ExecHints", None),
             dtype=_field_or(d, "dtype", _opt(_str), "ExecHints", None),
             memory_mode=_field_or(d, "memory_mode", _opt(_str), "ExecHints", None),
@@ -313,6 +326,7 @@ class ExecHints:
 
     def to_wire(self) -> dict[str, Any]:
         return {
+            "approved_models": self.approved_models,
             "device_index": self.device_index,
             "dtype": self.dtype,
             "memory_mode": self.memory_mode,
@@ -327,7 +341,7 @@ class Execute:
     effect: EffectCtx | None = None
     # Implementation entry from the manifest: `graft_core.sampling.nodes:sampler`.
     entry: str
-    hints: ExecHints = field(default_factory=lambda: ExecHints.from_wire(_json.loads("{\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}")))
+    hints: ExecHints = field(default_factory=lambda: ExecHints.from_wire(_json.loads("{\"approved_models\":[],\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}")))
     inputs: dict[str, ValueDesc]
     job: str
     node_path: str
@@ -347,7 +361,7 @@ class Execute:
             cache_key=_field_or(d, "cache_key", _opt(_str), "Execute", None),
             effect=_field_or(d, "effect", _opt(EffectCtx.from_wire), "Execute", None),
             entry=_field(d, "entry", _str, "Execute"),
-            hints=_field_or(d, "hints", ExecHints.from_wire, "Execute", lambda: ExecHints.from_wire(_json.loads("{\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}"))),
+            hints=_field_or(d, "hints", ExecHints.from_wire, "Execute", lambda: ExecHints.from_wire(_json.loads("{\"approved_models\":[],\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}"))),
             inputs=_field(d, "inputs", _map(ValueDesc.from_wire), "Execute"),
             job=_field(d, "job", _str, "Execute"),
             node_path=_field(d, "node_path", _str, "Execute"),
@@ -513,7 +527,9 @@ class ModelEntryState:
     key: str
     label: str
     last_used_ms: int
+    # In use by the running call (cannot move right now).
     pinned: bool
+    residency: Residency = "auto"
     tier: Tier
 
     @classmethod
@@ -526,6 +542,7 @@ class ModelEntryState:
             label=_field(d, "label", _str, "ModelEntryState"),
             last_used_ms=_field(d, "last_used_ms", _int, "ModelEntryState"),
             pinned=_field(d, "pinned", _bool, "ModelEntryState"),
+            residency=_field_or(d, "residency", _dec_Residency, "ModelEntryState", "auto"),
             tier=_field(d, "tier", _dec_Tier, "ModelEntryState"),
         )
 
@@ -537,6 +554,7 @@ class ModelEntryState:
             "label": self.label,
             "last_used_ms": self.last_used_ms,
             "pinned": self.pinned,
+            "residency": self.residency,
             "tier": self.tier,
         }
 
@@ -544,6 +562,9 @@ class ModelEntryState:
 @dataclass(kw_only=True, slots=True)
 class ModelState:
     entries: list[ModelEntryState]
+    # Host memory the worker holds pinned (page-locked) for accelerator transfers, group offloading's
+    # copies included; counted against `ram_budget_bytes`.
+    pinned_host_bytes: int | None = None
     ram: MemInfo
     # Set when this frame answers a `model_cmd` or `query` (its `req`); `None` for the frames that
     # follow a task or a residency change.
@@ -555,6 +576,7 @@ class ModelState:
         d = _map_of(d)
         return cls(
             entries=_field(d, "entries", _list(ModelEntryState.from_wire), "ModelState"),
+            pinned_host_bytes=_field_or(d, "pinned_host_bytes", _opt(_int), "ModelState", None),
             ram=_field(d, "ram", MemInfo.from_wire, "ModelState"),
             reply_to=_field_or(d, "reply_to", _opt(_int), "ModelState", None),
             vram=_field_or(d, "vram", _opt(MemInfo.from_wire), "ModelState", None),
@@ -563,6 +585,7 @@ class ModelState:
     def to_wire(self) -> dict[str, Any]:
         return {
             "entries": _elist(ModelEntryState.to_wire)(self.entries),
+            "pinned_host_bytes": self.pinned_host_bytes,
             "ram": MemInfo.to_wire(self.ram),
             "reply_to": self.reply_to,
             "vram": _eopt(MemInfo.to_wire)(self.vram),
@@ -1191,6 +1214,30 @@ class ModelCmdPrefetch:
         return {
             "descriptor": self.descriptor,
             "tier": self.tier,
+        }
+
+
+@dataclass(kw_only=True, slots=True)
+class ModelCmdFreeVram:
+    """The Free VRAM node and the app's Free VRAM action: move (or drop) every unpinned model that is
+    not kept loaded, then empty the accelerator cache and the pinned host cache. `target_free`
+    (bytes) is used by `trim` only."""
+
+    mode: FreeMode
+    target_free: int | None = None
+
+    @classmethod
+    def from_wire(cls, d: Any) -> ModelCmdFreeVram:
+        d = _map_of(d)
+        return cls(
+            mode=_field(d, "mode", _dec_FreeMode, "ModelCmdFreeVram"),
+            target_free=_field_or(d, "target_free", _opt(_int), "ModelCmdFreeVram", None),
+        )
+
+    def to_wire(self) -> dict[str, Any]:
+        return {
+            "mode": self.mode,
+            "target_free": self.target_free,
         }
 
 
@@ -1833,13 +1880,14 @@ _enc_HostMsg = _union_enc("HostMsg", "type", {
 })
 _TAGS_HostMsg = {Init: "init", Execute: "execute", HostCancel: "cancel", HostRelease: "release", HostExport: "export", HostImport: "import", Chunk: "chunk", HostTransferDone: "transfer_done", HostModelCmd: "model_cmd", HostQuery: "query", HostPing: "ping", HostShutdown: "shutdown"}
 
-ModelCmd = ModelCmdUnload | ModelCmdUnloadAll | ModelCmdOffload | ModelCmdTrimVram | ModelCmdPrefetch
+ModelCmd = ModelCmdUnload | ModelCmdUnloadAll | ModelCmdOffload | ModelCmdTrimVram | ModelCmdPrefetch | ModelCmdFreeVram
 _dec_ModelCmd = _union_dec("ModelCmd", "cmd", {
     "unload": ModelCmdUnload.from_wire,
     "unload_all": ModelCmdUnloadAll.from_wire,
     "offload": ModelCmdOffload.from_wire,
     "trim_vram": ModelCmdTrimVram.from_wire,
     "prefetch": ModelCmdPrefetch.from_wire,
+    "free_vram": ModelCmdFreeVram.from_wire,
 })
 _enc_ModelCmd = _union_enc("ModelCmd", "cmd", {
     ModelCmdUnload: "unload",
@@ -1847,8 +1895,9 @@ _enc_ModelCmd = _union_enc("ModelCmd", "cmd", {
     ModelCmdOffload: "offload",
     ModelCmdTrimVram: "trim_vram",
     ModelCmdPrefetch: "prefetch",
+    ModelCmdFreeVram: "free_vram",
 })
-_TAGS_ModelCmd = {ModelCmdUnload: "unload", ModelCmdUnloadAll: "unload_all", ModelCmdOffload: "offload", ModelCmdTrimVram: "trim_vram", ModelCmdPrefetch: "prefetch"}
+_TAGS_ModelCmd = {ModelCmdUnload: "unload", ModelCmdUnloadAll: "unload_all", ModelCmdOffload: "offload", ModelCmdTrimVram: "trim_vram", ModelCmdPrefetch: "prefetch", ModelCmdFreeVram: "free_vram"}
 
 ValueMeta = ValueMetaNone | ValueMetaImage | ValueMetaMask | ValueMetaLatent | ValueMetaConditioning | ValueMetaModel | ValueMetaVae | ValueMetaAudio | ValueMetaVideo | ValueMetaOpaque | ValueMetaOther
 _dec_ValueMeta = _union_dec("ValueMeta", "meta", {

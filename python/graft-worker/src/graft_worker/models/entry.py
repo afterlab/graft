@@ -25,6 +25,7 @@ class Entry:
     # offload hooks), none (the manager only keeps it pinned and loaded; the node places it).
     policy: str | None = None
     hooks: Any = None  # the installed group-offload handle, if any
+    residency: str = "auto"  # auto | keep_loaded | unload_after_use (graft.memory)
 
     def touch(self) -> None:
         self.last_used = time.monotonic()

@@ -35,9 +35,15 @@ pub struct PluginManifest {
     pub nodes: Vec<NodeSpec>,
     #[serde(default)]
     pub subgraph_nodes: Vec<SubgraphNodeSpec>,
-    /// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace), computed by the SDK at
-    /// build time and again by the worker at start; a mismatch means a stale manifest and the worker
-    /// refuses the plugin.
+    /// Display labels for category paths or single segments (`"image/io": "Image I/O"`, `"io": "I/O"`)
+    /// where title-casing with the app's terms table would not give the right words. Categories stay
+    /// lowercase ids; the SDK also copies the labels that apply to each node into its
+    /// `NodeSpec.category_labels`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub category_labels: BTreeMap<String, String>,
+    /// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by
+    /// `id`, computed by the SDK at build time and again by the worker at start; a mismatch means a
+    /// stale manifest and the worker refuses the plugin. Declaration and import order do not matter.
     pub manifest_hash: String,
     /// sha256 over the plugin's source files at build time. Informational only: cache keys use the
     /// host's own source-tree hash (`impl_hash`, `docs/contracts/core-api.md` §6), never this field.
@@ -148,6 +154,19 @@ pub struct NodeSpec {
     /// unknown view kind reads as absent.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_view")]
     pub view: Option<NodeView>,
+    /// Display labels for this node's category path or its segments (`"utils/memory": "Memory"`,
+    /// `"io": "I/O"`); the app title-cases whatever has no label here.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub category_labels: BTreeMap<String, String>,
+}
+
+impl NodeSpec {
+    /// The display label of a category path prefix or segment, when the spec gives one: the whole path
+    /// (`"loaders/flux"`) first, then the last segment (`"flux"`).
+    pub fn category_label(&self, path: &str) -> Option<&str> {
+        let last = path.rsplit('/').next().unwrap_or(path);
+        self.category_labels.get(path).or_else(|| self.category_labels.get(last)).map(String::as_str)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -421,7 +440,11 @@ pub enum CachePolicy {
     #[default]
     Memory,
     Disk,
+    /// Never cached, and everything downstream is recomputed.
     None,
+    /// Runs every time it is reached and is never cached, but its outputs are its inputs passed on, so
+    /// the nodes downstream keep their cache keys (Free VRAM, Unload Model).
+    Passthrough,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

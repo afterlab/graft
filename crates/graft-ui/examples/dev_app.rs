@@ -250,6 +250,8 @@ fn main() {
                 config.plugin_dirs.push(dir);
             }
         }
+        // The `[media]` paths reach the UI's players and probes too (workers get them from the engine).
+        graft_ui::media::ffmpeg::configure(graft_ui::media::MediaConfig { ffmpeg: config.media.ffmpeg.clone(), ffprobe: config.media.ffprobe.clone() });
         graft_core::LocalEngine::start(config, false).expect("engine start")
     });
     if let (Some(engine), Some(spec)) = (&engine, arg_value("--demo-agent")) {

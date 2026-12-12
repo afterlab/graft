@@ -167,7 +167,7 @@ crates/
   graft-engine/              compiler, Rust primitive nodes, control flow, scheduler, cache store,
                               manifests/PNG metadata, worker supervisor
   graft-core/                the facade: Session API, events, approvals, app IPC endpoint
-  graft-ui/                  gpui-kit application: theme bridge, canvas, panels, app mode
+  graft-ui/                  gpui-kit application: theme bridge, canvas, panels
   graft-mcp/                 rmcp server (attach or headless)
   graft/                     the single binary: GUI by default, `run` and `mcp` subcommands
 protocol/

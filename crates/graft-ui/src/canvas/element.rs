@@ -49,6 +49,8 @@ pub struct CanvasElement {
     pub shared: Shared,
     pub viewport: Viewport,
     pub cards: Vec<(u32, RemZoom)>,
+    /// Media slots of painted (compact) nodes, laid out at the slot's rectangle.
+    pub media_cards: Vec<(u32, RemZoom)>,
     pub hovered_wire: Option<u32>,
     pub hovered_node: Option<u32>,
     pub hovered_socket: Option<Socket>,
@@ -115,6 +117,11 @@ impl Element for CanvasElement {
                 let r = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[*ix as usize]), bounds);
                 card.prepaint(r, window, cx);
             }
+            for (ix, card) in &mut self.media_cards {
+                if let Some(rect) = geometry::media_rect(&graph.nodes[*ix as usize]) {
+                    card.prepaint(vp.rect_to_screen(rect, bounds), window, cx);
+                }
+            }
         });
         Prepaint { hitbox, nodes, wires, started }
     }
@@ -167,7 +174,13 @@ impl Element for CanvasElement {
                         card.paint(window, cx);
                         counts.cards += 1;
                     }
-                    (_, None) => compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), &vp, bounds),
+                    (_, None) => {
+                        compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), &vp, bounds);
+                        if let Some((_, media)) = self.media_cards.iter_mut().find(|(c, _)| *c == ix) {
+                            let clip = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[ix as usize]), bounds);
+                            window.with_content_mask(Some(ContentMask { bounds: clip }), |window| media.paint(window, cx));
+                        }
+                    }
                 }
                 if lod != Lod::Silhouette {
                     paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);

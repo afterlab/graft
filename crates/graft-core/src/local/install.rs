@@ -1,0 +1,267 @@
+//! Installing, updating and removing plugins in the user's plugin folder.
+//!
+//! A plugin is installed as `<data>/plugins/<plugin name>/`. A git source is cloned there (update pulls
+//! it), a plain folder is copied (update copies it again), a link points at the developer's own folder.
+//! What was installed from where is recorded in `.graft-source.json` inside the folder. The plugin's
+//! Python environment is not built here: it is built through the usual approval at the first run, or by
+//! `graft env sync`.
+
+use super::{plugins::{read_source, SOURCE_FILE}, LocalEngine};
+use crate::{
+    plugins::*,
+    util::{io_err, other, rfc3339_now, short_id, write_atomic},
+    CoreError, Result,
+};
+use graft_registry::{is_plugin_name, read_manifest};
+use graft_types::PluginManifest;
+use std::{
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+/// Folders never copied from a plugin folder (version control, caches, environments, build output).
+const SKIP: &[&str] = &[".git", "__pycache__", ".venv", "node_modules", "target", ".mypy_cache", ".pytest_cache", ".ruff_cache"];
+
+fn looks_like_url(s: &str) -> bool {
+    s.contains("://") || s.starts_with("git@") || (s.ends_with(".git") && !Path::new(s).exists())
+}
+
+fn git(args: &[&str], cwd: Option<&Path>) -> Result<String> {
+    let mut cmd = Command::new("git");
+    cmd.args(args).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null());
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+    let out = cmd.output().map_err(|e| other(format!("cannot run git: {e}")))?;
+    if out.status.success() {
+        return Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned());
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    Err(other(format!("git {}: {}", args.first().copied().unwrap_or_default(), err.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("failed"))))
+}
+
+fn head_commit(dir: &Path) -> Option<String> {
+    git(&["rev-parse", "HEAD"], Some(dir)).ok()
+}
+
+fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let (src, dst) = (entry.path(), to.join(&name));
+        let ty = entry.file_type()?;
+        if ty.is_dir() {
+            if !SKIP.contains(&name.to_string_lossy().as_ref()) {
+                copy_tree(&src, &dst)?;
+            }
+        } else if ty.is_file() && !name.to_string_lossy().ends_with(".pyc") {
+            std::fs::copy(&src, &dst)?;
+        }
+    }
+    Ok(())
+}
+
+/// A plugin folder ready to be moved into place.
+struct Fetched {
+    dir: PathBuf,
+    manifest: PluginManifest,
+    source: InstallSource,
+}
+
+fn read_plugin(dir: &Path, what: &str) -> Result<PluginManifest> {
+    if !dir.join(graft_registry::MANIFEST_FILE).is_file() {
+        return Err(other(format!(
+            "{what} has no {}: a plugin folder needs one (`python -m graft build-manifest <folder>` writes it; commit it)",
+            graft_registry::MANIFEST_FILE
+        )));
+    }
+    let manifest = read_manifest(dir).map_err(|e| other(format!("{what}: cannot read the manifest: {e}")))?;
+    if !is_plugin_name(manifest.name.as_str()) {
+        return Err(other(format!("{what}: {:?} is not a dotted lower-case plugin name", manifest.name.as_str())));
+    }
+    Ok(manifest)
+}
+
+/// Gets the plugin into a staging folder under `stage_root` (same filesystem as the final place).
+fn fetch(req: &AddPlugin, stage_root: &Path) -> Result<Fetched> {
+    std::fs::create_dir_all(stage_root).map_err(|e| io_err(stage_root.display(), e))?;
+    let stage = stage_root.join(format!(".staging-{}", short_id('s')));
+    let local = Path::new(&req.source);
+    let (kind, location) = if looks_like_url(&req.source) {
+        (SourceKind::Git, req.source.clone())
+    } else if local.is_dir() {
+        let abs = std::path::absolute(local).map_err(|e| io_err(local.display(), e))?;
+        let location = abs.to_string_lossy().into_owned();
+        if req.link {
+            (SourceKind::Link, location)
+        } else if abs.join(".git").exists() {
+            (SourceKind::Git, location)
+        } else {
+            (SourceKind::Path, location)
+        }
+    } else {
+        return Err(other(format!("{:?} is neither a git URL nor an existing folder", req.source)));
+    };
+    let cleanup = |e: CoreError| {
+        let _ = std::fs::remove_dir_all(&stage);
+        e
+    };
+    match kind {
+        SourceKind::Git => {
+            let depth: &[&str] = if looks_like_url(&location) { &["--depth", "1"] } else { &[] };
+            let stage_text = stage.to_string_lossy().into_owned();
+            let mut args = vec!["clone", "--quiet"];
+            args.extend(depth);
+            args.extend([location.as_str(), stage_text.as_str()]);
+            git(&args, None).map_err(cleanup)?;
+        }
+        SourceKind::Path => copy_tree(Path::new(&location), &stage).map_err(|e| cleanup(io_err(&location, e)))?,
+        SourceKind::Link => {
+            std::fs::create_dir_all(&stage).map_err(|e| io_err(stage.display(), e))?;
+        }
+    }
+    let probe = if kind == SourceKind::Link { Path::new(&location) } else { stage.as_path() };
+    let manifest = read_plugin(probe, &req.source).map_err(cleanup)?;
+    let commit = (kind == SourceKind::Git).then(|| head_commit(&stage)).flatten();
+    Ok(Fetched { dir: stage, manifest, source: InstallSource { kind, location, commit, installed: rfc3339_now() } })
+}
+
+fn write_source(dir: &Path, source: &InstallSource) -> Result<()> {
+    let text = serde_json::to_vec_pretty(source).map_err(|e| other(e.to_string()))?;
+    write_atomic(&dir.join(SOURCE_FILE), &text).map_err(|e| io_err(dir.display(), e))
+}
+
+impl LocalEngine {
+    fn installed_root(&self, name: &str) -> Result<PathBuf> {
+        let info = self.plugin_infos().into_iter().find(|p| p.name == name).ok_or_else(|| other(format!("no plugin named {name:?}")))?;
+        match (info.origin, info.root) {
+            (PluginOrigin::User, Some(root)) => Ok(root),
+            (PluginOrigin::User, None) => Err(other(format!("plugin {name} has no folder"))),
+            (PluginOrigin::Builtin, _) => Err(CoreError::Denied { reason: format!("{name} is built into Graft") }),
+            (PluginOrigin::Pack, _) => Err(CoreError::Denied { reason: format!("{name} comes from a plugin folder that is not Graft's own install folder (`graft plugin add`): change or remove it there") }),
+        }
+    }
+
+    fn info_of(&self, name: &str) -> Option<PluginInfo> {
+        self.plugin_infos().into_iter().find(|p| p.name == name && p.active).or_else(|| self.plugin_infos().into_iter().find(|p| p.name == name))
+    }
+
+    pub async fn add_plugin_from(&self, req: AddPlugin) -> Result<PluginAction> {
+        let user_dir = self.config.user_plugin_dir();
+        let fetched = {
+            let (req, user_dir) = (req.clone(), user_dir.clone());
+            tokio::task::spawn_blocking(move || fetch(&req, &user_dir)).await.map_err(|e| other(e.to_string()))??
+        };
+        let name = fetched.manifest.name.to_string();
+        let target = user_dir.join(&name);
+        let refuse = |why: String| {
+            let _ = std::fs::remove_dir_all(&fetched.dir);
+            Err(CoreError::Denied { reason: why })
+        };
+        if target.exists() || target.symlink_metadata().is_ok() {
+            return refuse(format!("{name} is already installed: `graft plugin update {name}` refreshes it, `graft plugin remove {name}` removes it"));
+        }
+        if let Some(other_plugin) = self.nodes.get().plugin(&fetched.manifest.name)
+            && other_plugin.root.as_deref() != Some(target.as_path())
+        {
+            let from = other_plugin.root.as_ref().map_or("Graft itself".to_owned(), |r| r.display().to_string());
+            return refuse(format!("a plugin named {name} is already provided by {from}"));
+        }
+        let placed = if fetched.source.kind == SourceKind::Link {
+            let _ = std::fs::remove_dir_all(&fetched.dir);
+            link_dir(Path::new(&fetched.source.location), &target)
+        } else {
+            write_source(&fetched.dir, &fetched.source)?;
+            std::fs::rename(&fetched.dir, &target)
+        };
+        placed.map_err(|e| io_err(target.display(), e))?;
+        if fetched.source.kind == SourceKind::Link {
+            // Linked folders keep their record next to them, not inside the developer's folder.
+            let record = user_dir.join(format!(".{name}.source.json"));
+            let _ = write_atomic(&record, &serde_json::to_vec_pretty(&fetched.source).unwrap_or_default());
+        }
+        let report = self.reload(ReloadOptions::default()).await?;
+        Ok(PluginAction { plugin: self.info_of(&name), report })
+    }
+
+    pub async fn update_plugin_named(&self, name: String) -> Result<PluginAction> {
+        let root = self.installed_root(&name)?;
+        let source = read_source(&root).or_else(|| linked_source(&self.config.user_plugin_dir(), &name)).ok_or_else(|| other(format!("{name} has no install record; remove it and add it again")))?;
+        {
+            let (root, source, user_dir) = (root.clone(), source.clone(), self.config.user_plugin_dir());
+            tokio::task::spawn_blocking(move || refresh(&root, &source, &user_dir)).await.map_err(|e| other(e.to_string()))??;
+        }
+        let report = self.reload(ReloadOptions::default()).await?;
+        Ok(PluginAction { plugin: self.info_of(&name), report })
+    }
+
+    pub async fn remove_plugin_named(&self, name: String) -> Result<PluginAction> {
+        let root = self.installed_root(&name)?;
+        let env_before = self.runtime.workers.envs.env_of(&name);
+        let meta = root.symlink_metadata().map_err(|e| io_err(root.display(), e))?;
+        if meta.file_type().is_symlink() {
+            std::fs::remove_file(&root).map_err(|e| io_err(root.display(), e))?;
+            let _ = std::fs::remove_file(self.config.user_plugin_dir().join(format!(".{name}.source.json")));
+        } else {
+            std::fs::remove_dir_all(&root).map_err(|e| io_err(root.display(), e))?;
+        }
+        let report = self.reload(ReloadOptions { regenerate: false, ..ReloadOptions::default() }).await?;
+        // The plugin's own environment has no use any more.
+        if let Some(env) = env_before
+            && self.runtime.workers.envs.info(&env).is_none()
+        {
+            let _ = std::fs::remove_dir_all(self.config.data_dir.join("e").join(&env.0));
+        }
+        Ok(PluginAction { plugin: None, report })
+    }
+}
+
+#[cfg(unix)]
+fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(from, to)
+}
+
+#[cfg(windows)]
+fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::os::windows::fs::symlink_dir(from, to)
+}
+
+fn linked_source(user_dir: &Path, name: &str) -> Option<InstallSource> {
+    serde_json::from_slice(&std::fs::read(user_dir.join(format!(".{name}.source.json"))).ok()?).ok()
+}
+
+/// Brings an installed plugin up to date with where it came from.
+fn refresh(root: &Path, source: &InstallSource, user_dir: &Path) -> Result<()> {
+    match source.kind {
+        SourceKind::Link => Ok(()),
+        SourceKind::Git => {
+            // A reload may have rebuilt the manifest (and written a lock file) in this clone: those are ours, not the author's.
+            let _ = git(&["checkout", "--", graft_registry::MANIFEST_FILE], Some(root));
+            let _ = git(&["clean", "-fq", "--", "uv.lock"], Some(root));
+            git(&["pull", "--quiet", "--ff-only"], Some(root))?;
+            let updated = InstallSource { commit: head_commit(root), installed: rfc3339_now(), ..source.clone() };
+            write_source(root, &updated)
+        }
+        SourceKind::Path => {
+            let from = Path::new(&source.location);
+            if !from.is_dir() {
+                return Err(other(format!("{} no longer exists", from.display())));
+            }
+            let stage = user_dir.join(format!(".staging-{}", short_id('s')));
+            copy_tree(from, &stage).map_err(|e| io_err(from.display(), e))?;
+            read_plugin(&stage, &source.location).inspect_err(|_| {
+                let _ = std::fs::remove_dir_all(&stage);
+            })?;
+            write_source(&stage, &InstallSource { installed: rfc3339_now(), ..source.clone() })?;
+            let old = user_dir.join(format!(".old-{}", short_id('o')));
+            std::fs::rename(root, &old).map_err(|e| io_err(root.display(), e))?;
+            if let Err(e) = std::fs::rename(&stage, root) {
+                let _ = std::fs::rename(&old, root);
+                return Err(io_err(root.display(), e));
+            }
+            let _ = std::fs::remove_dir_all(&old);
+            Ok(())
+        }
+    }
+}

@@ -57,7 +57,7 @@ impl WorkerPool {
                 tracing::info!(target: "graft::worker", "removed {swept} shared-memory segment(s) left by hosts that no longer run");
             }
         });
-        let shared = Arc::new(Shared { config: config.clone(), envs: envs.clone(), lifecycle: Fanout::default(), logs: Fanout::default() });
+        let shared = Arc::new(Shared { config: config.clone(), envs: envs.clone(), lifecycle: Fanout::default(), logs: Fanout::default(), models: Fanout::default() });
         Self { config, envs, shared, slots: Mutex::default(), shm_prefix: format!("lx{}", std::process::id()), seq: AtomicU64::new(0) }
     }
 
@@ -133,6 +133,23 @@ impl WorkerPool {
     /// Worker stderr lines, worker log frames and host notes, for the log console (`worker:<env>`).
     pub fn subscribe_logs(&self) -> mpsc::UnboundedReceiver<(EnvId, String)> {
         self.shared.logs.subscribe()
+    }
+
+    /// Every `model_state` a worker reports, with its environment (after each task, on residency changes
+    /// and in answer to model commands).
+    pub fn subscribe_models(&self) -> mpsc::UnboundedReceiver<(EnvId, ModelState)> {
+        self.shared.models.subscribe()
+    }
+
+    /// The live worker of an environment, when one is running (never starts one).
+    pub fn live(&self, env: &EnvId) -> Option<WorkerHandle> {
+        let slot = lock(&self.slots).get(env).cloned()?;
+        slot.live().map(|conn| WorkerHandle { env: env.clone(), conn })
+    }
+
+    /// Every environment with a live worker.
+    pub fn live_envs(&self) -> Vec<EnvId> {
+        lock(&self.slots).iter().filter(|(_, s)| s.live().is_some()).map(|(e, _)| e.clone()).collect()
     }
 
     /// The last stderr lines of the environment's current (or last) worker; up to 200.

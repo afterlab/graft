@@ -167,9 +167,13 @@ pub fn compile(doc: &GraphDoc, specs: &dyn SpecSource, opts: &CompileOptions<'_>
     let tgts = prune::root_targets(&flat, &opts.targets, &mut st.diags);
     let built = pipeline::run(&cx, &mut st, flat, &tgts);
     if st.diags.has_errors() {
-        return Err(st.diags.take());
+        let mut errors = st.diags.take();
+        errors.label_ports(doc, specs);
+        return Err(errors);
     }
     let resolved = resolved::apply((*cx.doc).clone(), &st.edits, &mut st.diags);
     let Body { nodes, regions, outputs } = built.body;
-    Ok(Plan { graph_id: doc.id.clone(), nodes, regions, outputs, resolved, seeds: st.seeds, diagnostics: st.diags.take() })
+    let mut diagnostics = st.diags.take();
+    diagnostics.label_ports(doc, specs);
+    Ok(Plan { graph_id: doc.id.clone(), nodes, regions, outputs, resolved, seeds: st.seeds, diagnostics })
 }

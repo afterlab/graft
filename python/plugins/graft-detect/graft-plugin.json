@@ -104,7 +104,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "model"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -173,7 +176,10 @@
         }
       ],
       "resources": {
-        "device": "gpu"
+        "device": "gpu",
+        "models": [
+          "sam"
+        ]
       },
       "cache": "memory",
       "pure": false,
@@ -253,6 +259,6 @@
       "file": "subgraphs/face_detailer.graft.json"
     }
   ],
-  "manifest_hash": "e5ecfa26b8890094ac127f6b29cbae2e022003d7c4076c4689299cb2d1140b29",
-  "code_hash": "369dab63b9999a4fa2ef3a1bba3f4a8d98a789bbde796fb1b92010cd873cf40a"
+  "manifest_hash": "c3b26aa4306609234b6049199a26c4d0364f478440c12acde2b0751f606c942f",
+  "code_hash": "43ce10620309bfdbc18adaa4a422bf55fe40bfecf86855489e29c0df23e41700"
 }

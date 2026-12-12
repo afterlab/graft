@@ -141,7 +141,7 @@ impl LocalEngine {
         let input = Arc::new(self.compile_input(graph, dir, &parts)?);
         let plan = self.compile_blocking(input.clone(), 0).await?;
         let consent = RunConsent { origin: req.origin.clone(), grants: req.approvals.clone() };
-        let downloads = self.approve_plan(&plan, &req, &consent).await?;
+        let (downloads, approved_models) = self.approve_plan(&plan, &req, &consent).await?;
 
         let me = self.me.clone();
         let mut ids = Vec::new();
@@ -161,6 +161,7 @@ impl LocalEngine {
                     scope: Scope::Root,
                     node: None,
                     port: None,
+                    port_label: None,
                     hint: None,
                     fix: None,
                 }])),
@@ -173,6 +174,7 @@ impl LocalEngine {
                 cache: req.cache,
                 approve_effects: req.approve_effects,
                 input_dir: Some(input.input_dir.clone()),
+                approved_models: approved_models.clone(),
             });
             ids.push(job);
         }
@@ -183,8 +185,9 @@ impl LocalEngine {
     }
 
     /// Asks for what the plan needs: side effects (only when the run asked for them), pickle model
-    /// files, environment builds. Returns true when a build that may download was approved.
-    async fn approve_plan(&self, plan: &Plan, req: &RunRequest, consent: &RunConsent) -> Result<bool> {
+    /// files, environment builds. Returns whether a build that may download was approved, and the
+    /// approved pickle files (sha256 and file name) the workers see as `ctx.approved_models`.
+    async fn approve_plan(&self, plan: &Plan, req: &RunRequest, consent: &RunConsent) -> Result<(bool, Vec<String>)> {
         let facts = Facts::of(plan);
         if req.approve_effects {
             for (ty, (kind, requires)) in &facts.effects {
@@ -194,12 +197,19 @@ impl LocalEngine {
                 }
             }
         }
+        let mut approved = Vec::new();
         if !facts.models.is_empty() {
             for e in self.models.list(&ModelQuery::default()) {
                 let sha = e.sha256.as_ref().map(ToString::to_string);
                 if e.format == graft_registry::FileFormat::Pickle && sha.as_ref().is_some_and(|s| facts.models.contains(s)) {
                     let summary = format!("{} is a pickle file: loading it can run code", e.name);
-                    self.ask(req, consent, ApprovalKind::LoadUnsafeModel { name: e.name.clone(), sha256: sha.unwrap_or_default() }, summary).await?;
+                    let sha = sha.unwrap_or_default();
+                    self.ask(req, consent, ApprovalKind::LoadUnsafeModel { name: e.name.clone(), sha256: sha.clone() }, summary).await?;
+                    approved.push(sha);
+                    approved.push(e.name.clone());
+                    if let Some(file) = e.path.file_name() {
+                        approved.push(file.to_string_lossy().into_owned());
+                    }
                 }
             }
         }
@@ -218,7 +228,9 @@ impl LocalEngine {
                 }
             }
         }
-        Ok(downloads)
+        approved.sort();
+        approved.dedup();
+        Ok((downloads, approved))
     }
 
     async fn ask(&self, run: &RunRequest, consent: &RunConsent, kind: ApprovalKind, summary: String) -> Result<()> {

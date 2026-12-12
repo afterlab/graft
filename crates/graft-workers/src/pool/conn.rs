@@ -33,6 +33,8 @@ pub(crate) struct Shared {
     pub envs: Arc<EnvManager>,
     pub lifecycle: Fanout<(EnvId, WorkerLifecycle)>,
     pub logs: Fanout<(EnvId, String)>,
+    /// Every `model_state` a worker reports (status bar, resident-model card).
+    pub models: Fanout<(EnvId, ModelState)>,
 }
 
 /// Crash history of one environment: backoff 1 s → 2 s → 5 s, three crashes in 60 s disable it.
@@ -360,7 +362,9 @@ impl Conn {
                 if let Some(tx) = state.reply_to.and_then(|r| st.reqs.remove(&r)) {
                     let _ = tx.send(Ok(WorkerMsg::ModelState(state.clone())));
                 }
-                st.models = Some(state);
+                st.models = Some(state.clone());
+                drop(st);
+                self.shared.models.send((self.env.clone(), state));
             }
             WorkerMsg::Pong { .. } => {
                 st.last_pong = Instant::now();
@@ -556,7 +560,9 @@ impl Conn {
                         self.set_lifecycle(&mut st, WorkerLifecycle::Unresponsive);
                     }
                 }
-                let idle = st.tasks.is_empty() && st.reqs.is_empty() && now.duration_since(st.last_activity) >= cfg.idle_timeout;
+                // A model the user keeps loaded holds the worker: its idle shutdown would drop it.
+                let kept = st.models.as_ref().is_some_and(|m| m.entries.iter().any(|e| e.residency == Residency::KeepLoaded));
+                let idle = !kept && st.tasks.is_empty() && st.reqs.is_empty() && now.duration_since(st.last_activity) >= cfg.idle_timeout;
                 (ping, idle)
             };
             if let Some(nonce) = ping {

@@ -162,6 +162,38 @@ class w:
     def model(kind: str, arch: str | None = None) -> dict[str, Any]:
         return {"model": {"kind": kind, "arch": arch}}
 
+    @staticmethod
+    def video() -> dict[str, Any]:
+        """`File<video/*>`: pick / drop, poster and an inline player."""
+        return {"video": {}}
+
+    @staticmethod
+    def audio() -> dict[str, Any]:
+        """`File<audio/*>`: pick / drop, waveform and playback."""
+        return {"audio": {}}
+
+    @staticmethod
+    def text_file(*extensions: str) -> dict[str, Any]:
+        """`File<text/*>`: pick / drop and a monospace preview of the first lines."""
+        return {"text_file": {"extensions": list(extensions)}}
+
+
+class views:
+    """The closed set of node views (`NodeSpec.view`)."""
+
+    MEDIA = ("image", "video")
+
+    @staticmethod
+    def compare(a: str, b: str, media: str = "image", mode_input: str | None = None) -> dict[str, Any]:
+        """Output ports `a` and `b` shown against each other (wipe, side by side, difference, onion);
+        `mode_input` names the input that holds the initial mode."""
+        if media not in views.MEDIA:
+            raise ValueError(f"compare media must be image or video, got {media!r}")
+        view: dict[str, Any] = {"a": a, "b": b, "media": media}
+        if mode_input:
+            view["mode_input"] = mode_input
+        return {"compare": view}
+
 
 def arch(bound: str | None = None, *, from_input: str | None = None, from_model_file: str | None = None) -> dict[str, Any]:
     """An architecture type parameter, optionally bound from a constant input or a model file."""
@@ -208,8 +240,12 @@ def node(
     deprecated: str | None = None,
     migrations: list[dict[str, Any]] | None = None,
     comfy: dict[str, Any] | None = None,
+    view: dict[str, Any] | None = None,
+    category_labels: dict[str, str] | None = None,
 ) -> Callable[[Callable[..., dict[str, Any]]], Callable[..., dict[str, Any]]]:
-    """Declare a Python node. The entry is `<module>:<function name>`."""
+    """Declare a Python node. The entry is `<module>:<function name>`. `view` comes from `views`
+    (`views.compare(...)`); `category_labels` gives display labels for this node's category path or its
+    segments (the plugin-wide table in `[tool.graft].category_labels` is merged in by the manifest builder)."""
 
     def wrap(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
         spec = {
@@ -231,6 +267,10 @@ def node(
             "migrations": migrations or [],
             "comfy": comfy,
         }
+        if view:
+            spec["view"] = view
+        if category_labels:
+            spec["category_labels"] = dict(sorted(category_labels.items()))
         _REGISTRY.append({"spec": spec, "fn": fn})
         fn.__graft_spec__ = spec  # type: ignore[attr-defined]
         return fn

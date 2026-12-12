@@ -160,13 +160,15 @@ impl EngineBridge {
             EngineEvent::DocClosed { .. } => self.push_log(Severity::Info, "doc", "document closed"),
             EngineEvent::ModelsChanged => self.push_log(Severity::Info, "models", "model list changed"),
             EngineEvent::RecipesChanged => self.push_log(Severity::Info, "recipes", "recipes changed"),
+            EngineEvent::PluginsChanged => self.push_log(Severity::Info, "plugins", "plugins changed"),
             EngineEvent::ApprovalRequested { req } => {
                 self.push_log(Severity::Warn, "approval", format!("requested: {}", req.summary));
             }
             EngineEvent::ApprovalResolved { id, .. } => {
                 self.push_log(Severity::Info, "approval", format!("resolved {id}"));
             }
-            EngineEvent::SelectionChanged { .. } => {}
+            // The status bar reads the memory picture from the forwarded event.
+            EngineEvent::SelectionChanged { .. } | EngineEvent::Memory { .. } => {}
         }
         cx.emit(BridgeEvent(Arc::new(event)));
         cx.notify();

@@ -176,4 +176,55 @@ pub trait EngineApi: Send + Sync {
         let _ = (bundle, dest);
         Err(unsupported("import_workflow"))
     }
+
+    // Memory control (status bar, Run menu, resident-model card). The scheduler still swaps models by
+    // itself; these are overrides. `EngineEvent::Memory` streams every change.
+
+    /// VRAM and RAM used / total and every resident model (tier, size, in use, residency).
+    async fn model_state(&self) -> Result<graft_engine::MemoryState> {
+        Err(unsupported("model_state"))
+    }
+    /// Frees VRAM in every running worker: `offload` (to RAM), `unload` (out of the worker) or `trim`
+    /// (offload until `target_free_gb` is free). Models in use or kept loaded stay.
+    async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free_gb: Option<f64>) -> Result<graft_engine::FreeReport> {
+        let _ = (mode, target_free_gb);
+        Err(unsupported("free_vram"))
+    }
+    /// Unloads every model not in use, kept-loaded ones included ("Unload All Models").
+    async fn unload_all(&self) -> Result<()> {
+        Err(unsupported("unload_all"))
+    }
+    /// Unloads one resident model (`ResidentModel.env` and `.key` from `model_state`).
+    async fn unload_model(&self, env: String, key: String) -> Result<()> {
+        let _ = (env, key);
+        Err(unsupported("unload_model"))
+    }
+
+    // Plugin management (contract: core-api.md §7).
+
+    /// Every plugin found: built-in, from the plugin folders and installed by the user.
+    async fn list_plugins(&self) -> Result<Vec<crate::PluginInfo>> {
+        Err(unsupported("list_plugins"))
+    }
+    /// Re-reads the plugin folders: rebuilds manifests whose code changed, replaces the node registry
+    /// (open documents see the new specs at once) and stops the workers of changed plugins.
+    async fn reload_plugins(&self, opts: crate::ReloadOptions) -> Result<crate::ReloadReport> {
+        let _ = opts;
+        Err(unsupported("reload_plugins"))
+    }
+    /// Installs a plugin from a git URL or a local path into the user's plugin folder.
+    async fn add_plugin(&self, req: crate::AddPlugin) -> Result<crate::PluginAction> {
+        let _ = req;
+        Err(unsupported("add_plugin"))
+    }
+    /// Pulls (git) or copies again (path) an installed plugin from where it came from.
+    async fn update_plugin(&self, name: String) -> Result<crate::PluginAction> {
+        let _ = name;
+        Err(unsupported("update_plugin"))
+    }
+    /// Removes a plugin installed by the user.
+    async fn remove_plugin(&self, name: String) -> Result<crate::PluginAction> {
+        let _ = name;
+        Err(unsupported("remove_plugin"))
+    }
 }

@@ -42,12 +42,17 @@ host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash}], 
               path_map, shm_prefix, log_level}
 worker: ready {nodes, warnings}        (or init_failed: e.g. a plugin's manifest hash is stale)
 host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?}
+        hints: {memory_mode?, device_index?, dtype?, oom_retry, approved_models[]}
 worker: started → progress* / preview* / log* → result | failed | cancelled
 worker: model_state
 ```
 
 At `init` the worker imports each plugin by path (`sys.path` insertion of `<plugin>/src`), re-derives
-its declarations and refuses a plugin whose manifest hash differs from the one the host sent.
+its declarations and refuses a plugin whose manifest hash differs from the one the host sent (the hash orders the
+nodes by id, so the import order does not matter). `hints.approved_models` lists the model files the user approved
+for the job (`load_unsafe_model`: sha256 digests and file names); a node sees it as `ctx.approved_models`. A task
+on a CUDA worker initialises CUDA before it resets the peak-memory statistics, so a CPU node may be a fresh
+worker's first task.
 
 Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `dependency`,
 `model_load`, `unsupported`, `worker_crashed`, `protocol`, `internal`; each with a one-sentence
@@ -102,7 +107,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 | `resident {id, worker, descriptor?}` | results normally stay in the worker; the host holds the handle |
 | `shm` | tensor bundle in a shared-memory segment (`ShmRef { segment, len, tensors[TensorView], meta }`) |
 | `chunked {stream, bytes, tensors, meta}` | the same bundle as `chunk` frames (stream id = the `req` of the export or import); used where shared memory is unavailable (WSL2) |
-| `file {path, delete_after, tensors, meta}` | a plain file under a shared folder (`tensors` empty), or a bundle file (`tensors` set; WSL2 via `path_map`) |
+| `file {path, delete_after, tensors, meta}` | a plain file under a shared folder (`tensors` empty), or a bundle file (`tensors` set; WSL2 via `path_map`). For a plain file value `meta` is the producer's `FileValue.meta` plus `mime` (the concrete type, control-media.md §5.1), in both directions: a returned `FileValue` keeps its mime and metadata, and a `File` input arrives with them; the `ValueDesc.meta` of such a value is `video {fps, frames, width, height, audio}` or `audio {sample_rate, channels, samples}` when the metadata describes one |
 | `bytes` | ≤ 1 MiB inline |
 | `list {items}` | `List<T>` of descriptors |
 
@@ -227,8 +232,16 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
 ## 7. Model manager commands
 
 `model_cmd`: `unload {key}`, `unload_all`, `offload {key, tier: gpu|cpu|mmap}`, `trim_vram {target_free}`
-(offload LRU unpinned models until free ≥ target), `prefetch {descriptor, tier}`. `model_state`:
-`reply_to` (the `req` it answers, else empty), entries `{key, label, arch, bytes, tier, pinned, last_used_ms}`, VRAM `{total, free, reserved}`, RAM.
+(offload LRU unpinned models until free ≥ target; kept-loaded models stay), `prefetch {descriptor, tier}`,
+`free_vram {mode: offload|unload|trim, target_free?}` (the Free VRAM node and action: `offload` moves accelerator
+models to the `cpu` tier, `unload` drops models from the worker, `trim` offloads least recently used ones until
+`target_free` bytes are free; models in use or kept loaded stay; afterwards the accelerator cache and torch's pinned
+host cache are emptied). `model_state`: `reply_to` (the `req` it answers, else empty), entries `{key, label, arch,
+bytes, tier, pinned, last_used_ms, residency}` (`pinned` = in use by the running call; `residency` = `auto |
+keep_loaded | unload_after_use`, python-sdk.md §4), VRAM `{total, free, reserved}`, RAM, `pinned_host_bytes`
+(page-locked host memory the worker holds, group offloading's copies included).
+`unload {key}` drops kept-loaded models too (an explicit request); `unload_all` likewise. The host's idle shutdown
+skips a worker whose last `model_state` lists a kept-loaded model.
 Commands are served on the executor thread between tasks, except `prefetch`, which loads on a helper thread
 (its `model_state` reply comes when the load is done) so the next model set warms while a task runs. A descriptor
 names its `loader`, `key` and `arch` (see [python-sdk.md §4](python-sdk.md)); `unload` / `unload_all` skip models that

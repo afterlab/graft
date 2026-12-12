@@ -31,8 +31,21 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
 - The decorator only records a declaration (`graft.decl`); importing a plugin has no other side effects.
   The entry is `<module>:<function>`.
 - Helpers: `lx.arch(bound=None, from_input=…, from_model_file=…)`, `lx.tvar()`, `lx.seed(mode, value)`,
-  `lx.w.<widget>(…)` (the closed widget set), `lx.comfy(class_type, inputs, outputs, widgets)`,
-  `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`, `In(..., variadic=(min, max))`.
+  `lx.w.<widget>(…)` (the closed widget set, including `lx.w.video()`, `lx.w.audio()`, `lx.w.text_file(*extensions)`),
+  `lx.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
+  `In(..., variadic=(min, max))`, `node(..., view=lx.views.compare(a, b, media="image"|"video", mode_input=None))`
+  (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`.
+- Residency (`graft.memory`): every model loader declares `lx.residency_input()` (input `residency`: `auto |
+  keep_loaded | unload_after_use`), stores the choice in its descriptors with `lx.with_residency(descriptor,
+  residency)` and passes it to `ctx.models.get(…, residency=residency)`. `auto`: the manager decides.
+  `keep_loaded`: stays loaded across runs (never dropped from the worker or to `mmap`, skipped by Free VRAM and the
+  scheduler's trim, off the accelerator only when a call cannot fit otherwise; its worker skips the idle shutdown);
+  Unload Model and Unload All Models still drop it. `unload_after_use`: the engine unloads the loader's models once the
+  last node of the run that uses them has finished (also when the loader was a cache hit).
+- Manifests list nodes ordered by id and hash them in that order (`manifest_hash`), so the order in which modules
+  declare nodes, or in which a process imported them, never makes a manifest stale. `[tool.graft].category_labels`
+  (category path or segment → display label) is written to the manifest, and the entries that apply to a node's
+  category (its path prefixes and segments) are copied into the node's `category_labels`.
 - Inputs arrive as keyword arguments: scalars as `int/float/str/bool`; `Seed` as `int` (resolved);
   `ModelFile` as `lx.ModelFileRef(path, sha256, name, kind, arch)` (path host-translated and long-path
   safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in
@@ -66,7 +79,9 @@ Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE sca
 ## 3. Context (`graft.context.Context`, implemented by `graft_worker`)
 
 `task_id`, `node_path`, `device`, `memory_mode` (`auto | gpu | model_offload | sequential_offload`),
-`oom_retry` (the host's one retry after an out-of-memory failure), `effect` (`graft.EffectInfo(approved, idempotency_key)`
+`oom_retry` (the host's one retry after an out-of-memory failure), `approved_models` (frozenset of the sha256 digests
+and file names the user approved for this run with `load_unsafe_model`: a node loads a pickle file outside its
+restricted loader only when the file is listed), `effect` (`graft.EffectInfo(approved, idempotency_key)`
 for a side-effect node, else `None`: do the effect only when approved, and at most once per key), `log` (forwarded as
 `log` frames), `models: ModelManager`, and:
 
@@ -82,8 +97,9 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 
 ## 4. Model manager (`ctx.models`)
 
-`get(key, load=…, bytes_hint, label, arch, offload)`, `materialize(handle)`, `use(*entries, device)`, `offload(key, tier)`,
-`unload(key)`, `trim(target_free)`. Implemented by `graft_worker.models.ModelManager`.
+`get(key, load=…, bytes_hint, label, arch, offload, residency)`, `materialize(handle)`, `use(*entries, device, workspace)`,
+`fits(workspace, *entries)`, `offload(key, tier)`, `unload(key)`, `trim(target_free)`, `free_vram(mode, target_free)`.
+Implemented by `graft_worker.models.ModelManager`.
 
 - **Entries and tiers.** `get` returns the entry for `key`, calling `load()` (without any lock held) when it is not
   resident; `load` is kept as the entry's loader. Tiers: `gpu` (on the accelerator), `cpu` (in RAM), `mmap` (the RAM
@@ -94,18 +110,32 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
   the call, makes room (offloading LRU unpinned accelerator entries to the CPU), places the entries per the memory
   mode, and unpins on exit; a pinned entry is never moved, whatever the pressure. `device=torch.device("cpu")` runs the
   entries on the CPU (encoders on the CPU) and keeps them off the accelerator.
-- **Budgets.** `WorkerSettings.ram_budget_bytes` caps the `cpu` tier: when loads or reloads exceed it, LRU unpinned
-  entries that have a loader drop to `mmap` (if everything left is pinned a warning is logged and the budget is
-  exceeded rather than failing the task). `vram_budget_bytes` emulates a smaller card: free accelerator memory is the
-  budget minus what torch has allocated (also bounded by the real free memory).
+- **Budgets.** `WorkerSettings.ram_budget_bytes` caps the `cpu` tier plus the pinned host copies group offloading makes:
+  when loads or reloads exceed it, LRU unpinned entries that have a loader drop to `mmap` (kept-loaded ones never; if
+  everything left is pinned a warning is logged and the budget is exceeded rather than failing the task).
+  `vram_budget_bytes` emulates a smaller card: free accelerator memory is the budget minus what torch has allocated
+  (also bounded by the real free memory), and torch's allocator is capped at the budget, so an allocation past it fails
+  as it would on that card.
+- **Workspace.** `use(…, workspace=bytes)` is the call's activation estimate (a VAE decode computes one from the
+  latent size). Before the call, models not in it leave the accelerator until its incoming models plus the workspace
+  are free (kept-loaded ones last). In `auto` without an estimate the call still gets the auto headroom (a quarter of
+  the card, at least the reserve) by moving idle non-kept models off, so a large decode after a sampler does not run
+  out of memory with the sampler's model resident. `fits(workspace, *entries)` says whether the entries plus the
+  workspace fit once every model not in use has moved off; a node switches to a tiled path when it does not.
+- **Pinned host memory.** Diffusers group offloading pins host copies; it runs with `low_cpu_mem_usage` (a group is
+  pinned when it moves in, not the whole model up front). Taking hooks off, unloading, dropping to `mmap` and the end
+  of every task hand torch's cached pinned blocks back (`torch._C._host_emptyCache`); `model_state` reports
+  `pinned_host_bytes`.
 - **Memory modes** (`ctx.memory_mode`, `auto | gpu | model_offload | sequential_offload`): `gpu` keeps models on the
   accelerator after the call (offloaded only to make room), `model_offload` moves the whole module there for the call
   and back to the CPU after it, `sequential_offload` leaves the module on the CPU and runs it through group-offload
   hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading
   with CUDA streams, any other `torch.nn.Module` the generic hooks in `models/offload.py`; replace
-  `ModelManager.group_offload_hook` to use another). `auto` takes the first that fits the call's models with a
-  reserve for activations (a tenth of the card, at least 512 MiB). `ExecHints.oom_retry` (the host's one retry after
-  `out_of_memory`) moves the choice one step down. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
+  `ModelManager.group_offload_hook` to use another). `auto` takes `gpu` when the call's models plus its workspace fit
+  in the card minus the reserve (a tenth of the card, at least 512 MiB) minus models in use elsewhere, else
+  `sequential_offload` (`model_offload` would hold the same bytes during the call, and models joined in one call
+  cannot be placed by it); explicit `model_offload` also goes sequential for joined models that do not fit together.
+  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) moves the choice one step down. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
   for one entry (`none`: the manager only pins and reloads it; the node places it). Diffusers' hooks cannot be taken
   off, so an entry that leaves sequential mode is dropped and rebuilt through its loader. Without an accelerator
   (the CPU-only worker) models stay in the `cpu` tier and only `mmap` moves happen.
@@ -119,8 +149,11 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
   `resident` handle (it names the dead worker and carries the descriptor) is turned into a `ModelHandle` the same way,
   so descriptor-backed models survive restarts; `model_cmd prefetch` loads a descriptor's model into the `cpu` tier
   (or `mmap`) on a helper thread while a task runs.
-- Residency changes and `model_cmd` replies are reported as `model_state` (entries with tier, pinned, last use; VRAM
-  `{total, free, reserved}` where `total` and `free` honour the budget; RAM).
+- **Free VRAM.** `free_vram(mode, target_free)`: `offload` (accelerator models to the `cpu` tier), `unload` (models
+  leave the worker), `trim` (least recently used accelerator models to the `cpu` tier until `target_free` bytes are
+  free); models in use or kept loaded stay; then both caches are emptied.
+- Residency changes and `model_cmd` replies are reported as `model_state` (entries with tier, pinned, last use,
+  residency; VRAM `{total, free, reserved}` where `total` and `free` honour the budget; RAM; pinned host bytes).
 
 ## 5. Entry points
 

@@ -1,0 +1,536 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c03",
+  "meta": {
+    "title": "FLUX dev union ControlNet + IP-Adapter, sequential offload",
+    "description": "FLUX.1 dev (fp8) with a union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (CLIP ViT-L/14 encoder) on one conditioning, the transformer under sequential offload so it runs on a small card. Model names are placeholders: pick your own files.",
+    "tags": [
+      "flux",
+      "controlnet",
+      "ip-adapter",
+      "offload",
+      "example"
+    ],
+    "recipe": {
+      "slug": "flux_union_ip_adapter",
+      "description": "FLUX.1 dev (fp8) with a union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (CLIP ViT-L/14 encoder) on one conditioning, the transformer under sequential offload so it runs on a small card. Model names are placeholders: pick your own files.",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.control": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "flux1-dev-fp8.safetensors",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "sequential_offload"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "clip-l-text-encoder.safetensors",
+            "kind": "text_encoder",
+            "arch": "flux1"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "t5xxl-fp8.safetensors",
+            "kind": "text_encoder",
+            "arch": "flux1"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "flux-autoencoder.safetensors",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_shift": {
+      "type": "graft.core@1.0/SetFlowShift",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "mode": {
+          "value": "dynamic"
+        },
+        "base_shift": {
+          "value": 0.5
+        },
+        "max_shift": {
+          "value": 1.15
+        }
+      }
+    },
+    "n_layout": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "reference/street.png"
+          }
+        }
+      }
+    },
+    "n_ref": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "reference/style.png"
+          }
+        }
+      }
+    },
+    "n_fit": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_layout:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 896
+        },
+        "height": {
+          "value": 1152
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "center"
+        }
+      }
+    },
+    "n_canny": {
+      "type": "graft.control@1.0/Canny",
+      "inputs": {
+        "image": {
+          "from": "n_fit:image"
+        },
+        "low": {
+          "value": 100
+        },
+        "high": {
+          "value": 200
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "a woman in a red kimono standing in front of a blue city bus, sunny street"
+        },
+        "t5_text": {
+          "value": "A woman in a red kimono with a gold obi bow stands on a sunny city street in front of a blue electric minibus, bright daylight, detailed illustration."
+        },
+        "guidance": {
+          "value": 3.5
+        },
+        "max_length": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_cn": {
+      "type": "graft.control@1.0/ApplyControlNet",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "control_net": {
+          "value": {
+            "name": "flux-union-controlnet.safetensors",
+            "kind": "controlnet",
+            "arch": "flux1"
+          }
+        },
+        "image": {
+          "from": "n_canny:map"
+        },
+        "strength": {
+          "value": 0.6
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 0.65
+        },
+        "control_type": {
+          "value": "canny"
+        },
+        "vae": {
+          "from": "n_ae:vae"
+        }
+      }
+    },
+    "n_ip": {
+      "type": "graft.control@1.0/ApplyIPAdapter",
+      "inputs": {
+        "positive": {
+          "from": "n_cn:positive"
+        },
+        "ipadapter": {
+          "value": {
+            "name": "flux-ip-adapter-v2.safetensors",
+            "kind": "ipadapter",
+            "arch": "flux1"
+          }
+        },
+        "clip_vision": {
+          "value": {
+            "name": "clip-vision-vit-l-14.safetensors",
+            "kind": "clip_vision"
+          }
+        },
+        "images": {
+          "from": "n_ref:image"
+        },
+        "image_weights": {
+          "value": ""
+        },
+        "combine": {
+          "value": "concat"
+        },
+        "weight": {
+          "value": 0.8
+        },
+        "weight_type": {
+          "value": "linear"
+        },
+        "weight_composition": {
+          "value": 1
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 1
+        },
+        "crop": {
+          "value": "center"
+        },
+        "noise": {
+          "value": 0
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "896x1152"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_ip:positive"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261212
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "control-flux-union-ip"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_prev_canny": {
+      "type": "graft.core@1.0/PreviewImage",
+      "inputs": {
+        "images": {
+          "from": "n_canny:map"
+        }
+      },
+      "title": "Control map"
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "default": {
+          "mode": "fixed",
+          "value": 20261212
+        }
+      },
+      {
+        "name": "control_strength",
+        "type": "Float",
+        "label": "Control strength",
+        "group": "Control",
+        "bind": [
+          "n_cn:strength"
+        ],
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2,
+          "step": 0.05
+        },
+        "default": 0.6
+      },
+      {
+        "name": "reference_weight",
+        "type": "Float",
+        "label": "Reference weight",
+        "group": "Control",
+        "bind": [
+          "n_ip:weight"
+        ],
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": -1,
+          "max": 3,
+          "step": 0.05
+        },
+        "default": 0.8
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_dec:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            -700,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            -700,
+            320
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            -700,
+            640
+          ]
+        },
+        "n_shift": {
+          "pos": [
+            -320,
+            0
+          ]
+        },
+        "n_layout": {
+          "pos": [
+            -320,
+            320
+          ]
+        },
+        "n_ref": {
+          "pos": [
+            -320,
+            640
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            60,
+            0
+          ]
+        },
+        "n_canny": {
+          "pos": [
+            440,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            440,
+            320
+          ]
+        },
+        "n_cn": {
+          "pos": [
+            820,
+            0
+          ]
+        },
+        "n_ip": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1580,
+            0
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            1580,
+            320
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1960,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2340,
+            0
+          ]
+        },
+        "n_prev_canny": {
+          "pos": [
+            820,
+            0
+          ]
+        }
+      },
+      "viewport": {
+        "center": [
+          0,
+          0
+        ],
+        "zoom": 0.5
+      }
+    }
+  }
+}

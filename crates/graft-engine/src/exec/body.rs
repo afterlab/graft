@@ -117,6 +117,11 @@ impl Instance {
         })
     }
 
+    /// The index of the element this instance evaluates (map element, loop iteration), `None` at the root.
+    pub fn element(&self) -> Option<u64> {
+        self.region.as_ref().map(|(_, index)| *index)
+    }
+
     /// Remembers the resident values of outputs no cache keeps: the root's are released when the job
     /// ends, a region instance's when it ends (`finish`).
     pub fn unkept(&self, outs: &Outs) {

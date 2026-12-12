@@ -11,9 +11,11 @@ without this plugin. Otherwise the run's state is:
 - `install()`: binds the live modules (after the manager placed them) to an `SdxlControls` for this run, with the
   run's region (a tile or a detection crop: hints and masks are cut to it), the compute dtype per ControlNet and
   the UNet's dtype for the residual sums; hints are prepared once per latent size (a hires pass gets its own);
-- `kwargs()`: batch-aligned `down_block_additional_residuals` / `mid_block_additional_residual` for the rows of
-  one network call (zeros for rows without an active control; an empty dict when nothing is active, so the UNet
-  call is unchanged), each control windowed by `percent_to_sigma`;
+- `kwargs()`: batch-aligned residuals for the rows of one network call (zeros for rows without an active
+  control; an empty dict when nothing is active, so the network call is unchanged), each control windowed by
+  `percent_to_sigma`: SDXL `down_block_additional_residuals` / `mid_block_additional_residual`
+  (`sdxl_control`), FLUX `controlnet_block_samples` / `controlnet_single_block_samples` expanded to the
+  transformer's block counts (`flux_control`; diffusers-layout hints are VAE-encoded when the run is built);
 - `restore()`: logs what ran and drops the per-run state (no module is changed, nothing outlives the run).
 
 `register_control()` registers the factory when the core pack has the hook; `REGISTERED` says whether it did.
@@ -29,7 +31,9 @@ import torch
 
 from graft_control import hint as hints
 from graft_control.controls import KEY, controls_of
-from graft_control.loaders.controlnet import compute_dtype
+from graft_control.flux_control import FluxControls, encode_latent_hints
+from graft_control.loaders import compute_of
+from graft_control.loaders.flux_controlnet import FLUX_FAMILIES
 from graft_control.sdxl_control import SDXL_FAMILIES, SdxlControls
 
 REGISTERED = False
@@ -48,11 +52,14 @@ def active_descriptors(entries: list[lx.CondEntry]) -> list[dict[str, Any]]:
 class ControlExtension:
     """Per-run state of the control extension (module docstring)."""
 
-    def __init__(self, info: Any, descriptors: list[dict[str, Any]]):
+    def __init__(self, info: Any, descriptors: list[dict[str, Any]], rows: list[lx.CondEntry] | None = None):
         self.info, self.descriptors = info, descriptors
+        self.flux = info.arch.startswith("flux1")
+        # diffusers-layout FLUX hints are VAE latents: encoded now, before the network and ControlNets are placed.
+        self.latents = encode_latent_hints(info.ctx, rows or [], info.latent_shape, info.region) if self.flux else {}
         models = info.ctx.models
         self._entries = [models.materialize(lx.ModelHandle(descriptor=d, key=d["key"], arch=d["arch"])) for d in descriptors]
-        self.controls: SdxlControls | None = None
+        self.controls: SdxlControls | FluxControls | None = None
         self.calls = 0
 
     def entries(self) -> list[Any]:
@@ -61,8 +68,12 @@ class ControlExtension:
     def install(self) -> None:
         info = self.info
         modules = {d["key"]: e.module for d, e in zip(self.descriptors, self._entries)}
-        dtypes = {d["key"]: compute_dtype(d["dtype"]) for d in self.descriptors}
-        self.controls = SdxlControls(modules, info.ms, info.device, region=info.region, dtypes=dtypes, out_dtype=info.dtype)
+        dtypes = {d["key"]: compute_of(d) for d in self.descriptors}
+        if self.flux:
+            self.controls = FluxControls(modules, info.ms, info.device, region=info.region, dtypes=dtypes, out_dtype=info.dtype,
+                                         latents=self.latents)
+        else:
+            self.controls = SdxlControls(modules, info.ms, info.device, region=info.region, dtypes=dtypes, out_dtype=info.dtype)
         names = ", ".join(f"{d.get('name', d['key'][:12])} ({d['dtype']})" for d in self.descriptors)
         info.ctx.log.info("control: %d ControlNet(s) on %s: %s", len(self.descriptors), hints.describe(info.region), names)
 
@@ -75,8 +86,8 @@ class ControlExtension:
     def restore(self) -> None:
         if self.controls is not None:
             sizes = ", ".join(f"{w}x{h}" for w, h in sorted(self.controls.sizes)) or "none"
-            self.info.ctx.log.info("control: %d ControlNet forwards over %d UNet calls; hints prepared at %s",
-                                   self.controls.forwards, self.calls, sizes)
+            self.info.ctx.log.info("control: %d ControlNet forwards over %d %s calls; hints prepared at %s",
+                                   self.controls.forwards, self.calls, "transformer" if self.flux else "UNet", sizes)
         self.controls = None
 
 
@@ -86,9 +97,10 @@ def control_factory(info: Any, entries: list[lx.CondEntry]) -> ControlExtension 
     if not descriptors:
         return None
     families = {d["family"] for d in descriptors}
-    if info.arch != "sdxl" or not families <= set(SDXL_FAMILIES):
-        raise lx.Unsupported(f"{', '.join(sorted(families))} ControlNets cannot drive a {info.arch} model in this release of graft.control")
-    return ControlExtension(info, descriptors)
+    allowed = FLUX_FAMILIES if info.arch.startswith("flux1") else SDXL_FAMILIES if info.arch == "sdxl" else ()
+    if not families <= set(allowed):
+        raise lx.Unsupported(f"{', '.join(sorted(families))} ControlNets cannot drive a {info.arch} model")
+    return ControlExtension(info, descriptors, entries)
 
 
 def register_control() -> bool:

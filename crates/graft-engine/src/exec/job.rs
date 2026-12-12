@@ -97,6 +97,7 @@ impl JobState {
             eta_ms: None,
             error: None,
             outputs: Vec::new(),
+            info: BTreeMap::new(),
         };
         Self {
             id,
@@ -123,6 +124,8 @@ pub(crate) struct JobCtx {
     pub approve_effects: bool,
     pub banks: BankSource,
     pub input_dir: Option<PathBuf>,
+    /// `ExecHints.approved_models` of every worker task of the job.
+    pub approved_models: Vec<String>,
     pub graph_json: String,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,
@@ -248,6 +251,12 @@ impl JobCtx {
     /// for the worker).
     pub fn running_ms(&self, path: &str) -> Option<u64> {
         crate::lock(&self.state.started).get(path).map(|t| t.elapsed().as_millis() as u64)
+    }
+
+    /// Run info of a node beyond its state (Free VRAM: freed and remaining VRAM), for the node's hover
+    /// card and `job_status`.
+    pub fn node_info(&self, path: &str, info: serde_json::Value) {
+        crate::lock(&self.state.snap).info.insert(path.to_owned(), info);
     }
 
     pub fn timing(&self, path: &str, ms: u64) {

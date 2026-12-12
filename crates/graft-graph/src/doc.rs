@@ -60,7 +60,7 @@ pub struct GraphMeta {
     pub description: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
-    /// Present when the graph is published as a recipe (app mode form, MCP recipe tool).
+    /// Present when the graph is published as a recipe (MCP recipe tool).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recipe: Option<RecipeMeta>,
     #[serde(flatten)]
@@ -211,7 +211,7 @@ pub struct SubgraphOutput {
     pub from: OutPortRef,
 }
 
-/// Root interface: app mode, recipes, MCP recipe tools and `graft run --input`.
+/// Root interface: recipes, MCP recipe tools and `graft run --input`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Interface {
     #[serde(default)]

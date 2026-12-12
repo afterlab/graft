@@ -8,7 +8,7 @@
 pub fn compile(doc: &Document, req: RunRequest, cat: &Catalog, reg: &dyn ModelTypes,
                seeds: &mut SeedState) -> Result<Plan, Vec<Diagnostic>>;
 pub struct RunRequest { pub targets: Targets,            // AllOutputs | UpTo(NodeId) | Interface
-                        pub overrides: Vec<Override>,    // CLI --set, app-mode form, recipe tool args
+                        pub overrides: Vec<Override>,    // CLI --set, recipe tool args
                         pub batch_count: u32 }
 ~~~
 

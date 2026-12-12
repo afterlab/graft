@@ -77,7 +77,7 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         } else {
             Slot::Free(None)
         };
-        let bits = Bits { cache: spec.cache, approve_effects: spec.approve_effects, input_dir: spec.input_dir };
+        let bits = Bits { cache: spec.cache, approve_effects: spec.approve_effects, input_dir: spec.input_dir, approved_models: spec.approved_models };
         tokio::spawn(start_job(inner.clone(), state, plan, bits, slot));
     }
 }
@@ -144,6 +144,7 @@ struct Bits {
     cache: CacheMode,
     approve_effects: bool,
     input_dir: Option<std::path::PathBuf>,
+    approved_models: Vec<String>,
 }
 
 fn walk<'a>(nodes: &'a [PlanNode], regions: &'a [graft_compile::Region], out: &mut Vec<&'a PlanNode>) {
@@ -162,6 +163,7 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
     walk(&plan.nodes, &plan.regions, &mut all);
     let mut models: Vec<ModelRef> = Vec::new();
     let mut plugins = BTreeMap::new();
+    let registry = inner.nodes.get();
     for n in &all {
         for c in n.inputs.values() {
             if let graft_compile::PlanInput::Const(ConstValue::ModelFile(m)) = c {
@@ -175,7 +177,7 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
             }
         }
         if let graft_types::NodeTypeRef::Plugin { plugin, .. } = &n.ty
-            && let Some(p) = inner.nodes.plugin(plugin)
+            && let Some(p) = registry.plugin(plugin)
         {
             let m = &p.manifest;
             plugins.insert(m.name.to_string(), PluginRecord { name: m.name.to_string(), version: m.version.to_string(), manifest_hash: m.manifest_hash.clone(), code_hash: m.code_hash.clone() });
@@ -215,6 +217,7 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
         approve_effects: bits.approve_effects,
         banks,
         input_dir: bits.input_dir,
+        approved_models: bits.approved_models,
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         manifest: Mutex::new(manifest),
         outputs: Mutex::default(),

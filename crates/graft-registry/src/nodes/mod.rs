@@ -4,10 +4,14 @@ mod discover;
 mod impl_hash;
 mod load;
 mod search;
+mod code_hash;
+mod shared;
 
 pub use discover::{plugin_dirs, read_manifest, read_manifest_checked, MANIFEST_FILE};
 pub use impl_hash::{builtin_impl_hash, impl_hash, lock_hash, source_tree_hash};
-pub use load::LoadOptions;
+pub use code_hash::python_code_hash;
+pub use load::{is_plugin_name, LoadOptions};
+pub use shared::SharedRegistry;
 
 use graft_types::*;
 use std::{
@@ -39,6 +43,9 @@ pub enum Severity {
 pub struct PluginDiagnostic {
     pub severity: Severity,
     pub plugin: Option<PluginName>,
+    /// The plugin folder the message is about (`None` for built-in plugins and general notes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub root: Option<PathBuf>,
     pub message: String,
 }
 

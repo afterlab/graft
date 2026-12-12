@@ -69,7 +69,7 @@ fn host_messages() -> Vec<HostMsg> {
         want: vec![PortName::new("latent")],
         cache_key: Some("k".repeat(8)),
         preview: PreviewSpec { enabled: true, max_side: 320, min_interval_ms: 250 },
-        hints: ExecHints { memory_mode: Some("model_offload".into()), device_index: None, dtype: Some("bf16".into()), oom_retry: true },
+        hints: ExecHints { memory_mode: Some("model_offload".into()), device_index: None, dtype: Some("bf16".into()), oom_retry: true, approved_models: vec!["0".repeat(64), "detector.pt".into()] },
         sink: Some(SinkCtx { manifest_json: "{}".into(), graph_json: "{\"nodes\":{}}".into(), output_dir: "<outputs>".into(), filename_prefix: "graft".into() }),
         effect: Some(EffectCtx { idempotency_key: "idem-1".into(), approved: false }),
     };
@@ -93,6 +93,7 @@ fn host_messages() -> Vec<HostMsg> {
         HostMsg::ModelCmd { req: 4, cmd: ModelCmd::UnloadAll },
         HostMsg::ModelCmd { req: 5, cmd: ModelCmd::Offload { key: "base".into(), tier: Tier::Cpu } },
         HostMsg::ModelCmd { req: 6, cmd: ModelCmd::TrimVram { target_free: 4 << 30 } },
+        HostMsg::ModelCmd { req: 8, cmd: ModelCmd::FreeVram { mode: FreeMode::Trim, target_free: Some(8 << 30) } },
         HostMsg::ModelCmd { req: 7, cmd: ModelCmd::Prefetch { descriptor: Descriptor(serde_json::json!({"loader": "checkpoint"})), tier: Tier::Mmap } },
         HostMsg::Query { req: 8, what: QueryKind::ModelState },
         HostMsg::Ping { nonce: 99 },
@@ -129,9 +130,10 @@ fn worker_messages() -> Vec<WorkerMsg> {
         WorkerMsg::TransferDone { segment: "lx-1-w1-3".into() },
         WorkerMsg::ModelState(ModelState {
             reply_to: Some(5),
-            entries: vec![ModelEntryState { key: "base".into(), label: "base".into(), arch: Some("sdxl".into()), bytes: 6 << 30, tier: Tier::Gpu, pinned: true, last_used_ms: 1000 }],
+            entries: vec![ModelEntryState { key: "base".into(), label: "base".into(), arch: Some("sdxl".into()), bytes: 6 << 30, tier: Tier::Gpu, pinned: true, last_used_ms: 1000, residency: Residency::KeepLoaded }],
             vram: Some(MemInfo { total: 24 << 30, free: 10 << 30, reserved: Some(1 << 30) }),
             ram: MemInfo { total: 64 << 30, free: 32 << 30, reserved: None },
+            pinned_host_bytes: Some(2 << 30),
         }),
         WorkerMsg::ReqError { req: 9, error: err(ErrorKind::Protocol) },
         WorkerMsg::Pong { nonce: 99, busy: Some(42) },

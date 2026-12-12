@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use super::controls::pin;
 use super::geometry;
-use super::model::{CanvasGraph, CanvasNode, Frame, InputRow, Issue, PortSpec as Port, Reroute, Value, WidgetKind, Wire};
+use super::model::{CanvasGraph, CanvasNode, FileKind, Frame, InputRow, Issue, MediaSpec, PortSpec as Port, Reroute, Value, WidgetKind, Wire};
 use super::rows;
 use super::values;
 use crate::editor::Editor;
@@ -104,6 +104,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
             outputs.extend(used_outputs.iter().map(|n| port(n, None, &unknown, None, false)));
         }
     }
+    let media = spec.as_ref().and_then(|s| media_spec(s, &inputs));
     let title = node.title.clone().or_else(|| spec.as_ref().map(|s| s.title.clone())).unwrap_or_else(|| node.ty.to_string());
     let call = match &node.ty {
         NodeTypeRef::Subgraph(sg) => Some(sg.to_string().into()),
@@ -122,8 +123,33 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         summary: spec.as_ref().map(|s| s.description.clone()).unwrap_or_default().into(),
         type_id: node.ty.to_string().into(),
         output: spec.as_ref().is_some_and(|s| s.output_node),
+        media,
         ..CanvasNode::default()
     }
+}
+
+/// What the node's media slot shows: a compare view (`view: compare`), the files of an output node,
+/// or the file of its first unlinked `video` / `audio` / `text_file` input; `None` for other nodes.
+fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
+    if let Some(NodeView::Compare { a, b, media, mode_input }) = &spec.view {
+        let mode = mode_input.as_ref().and_then(|m| inputs.iter().find(|r| r.port.name.as_ref() == m.as_str())).map(|r| r.value.display(r.widget.as_ref()));
+        return Some(MediaSpec::Compare {
+            a: a.to_string().into(),
+            b: b.to_string().into(),
+            video: *media == CompareMedia::Video,
+            mode_input: mode_input.as_ref().map(|m| m.to_string().into()),
+            mode,
+        });
+    }
+    if spec.output_node {
+        return Some(MediaSpec::Output);
+    }
+    inputs.iter().enumerate().find_map(|(i, r)| match &r.widget {
+        Some(WidgetKind::File { kind: kind @ (FileKind::Video | FileKind::Audio | FileKind::Text), extensions }) if !r.linked => {
+            Some(MediaSpec::Loader { input: i, kind: *kind, extensions: extensions.clone() })
+        }
+        _ => None,
+    })
 }
 
 /// A stored constant that reads differently from the manifest default (no constant: unchanged).
@@ -292,6 +318,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             bounds: Bounds { origin: point(f.rect[0], f.rect[1]), size: size(f.rect[2], f.rect[3]) },
             title: f.title.clone().into(),
             label: label_index(&f.color).unwrap_or(1),
+            grown: 0.0,
         })
         .collect();
     for w in &wires {

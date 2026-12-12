@@ -312,6 +312,7 @@ impl EngineApi for StubEngine {
                     eta_ms: None,
                     error: None,
                     outputs: vec![],
+                    info: Default::default(),
                 };
                 st.jobs.insert(job.clone(), snap);
                 job

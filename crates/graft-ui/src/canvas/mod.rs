@@ -16,6 +16,7 @@
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
 //! | `geometry` | node, row and socket positions from tokens |
+//! | `media_slots`, `clearance` | previews, compares and loader files in node bodies; grown nodes push the nodes below them clear |
 //! | `viewport` | pan/zoom transform and level-of-detail bands |
 //! | `index` | uniform-grid spatial index for culling |
 //! | `wires` | wires through reroutes in three styles (spline, angled, straight), batched per colour; hit-testing |
@@ -31,6 +32,7 @@ mod agent;
 mod activity_edge;
 mod activity_paint;
 mod card;
+mod clearance;
 mod commands;
 mod compact;
 mod commit;
@@ -55,6 +57,7 @@ mod interface;
 mod labels;
 mod live;
 mod loader;
+mod media_slots;
 mod menu_tree;
 mod minimap;
 pub mod model;

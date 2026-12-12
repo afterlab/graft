@@ -10,6 +10,13 @@
         "$ref": "#/$defs/ArchSpec"
       }
     },
+    "category_labels": {
+      "description": "Display labels for category paths or single segments (`\"image/io\": \"Image I/O\"`, `\"io\": \"I/O\"`)\nwhere title-casing with the app's terms table would not give the right words. Categories stay\nlowercase ids; the SDK also copies the labels that apply to each node into its\n`NodeSpec.category_labels`.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "code_hash": {
       "description": "sha256 over the plugin's source files at build time. Informational only: cache keys use the\nhost's own source-tree hash (`impl_hash`, `docs/contracts/core-api.md` §6), never this field.",
       "type": "string",
@@ -31,7 +38,7 @@
       "type": "string"
     },
     "manifest_hash": {
-      "description": "sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace), computed by the SDK at\nbuild time and again by the worker at start; a mismatch means a stale manifest and the worker\nrefuses the plugin.",
+      "description": "sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by\n`id`, computed by the SDK at build time and again by the worker at start; a mismatch means a\nstale manifest and the worker refuses the plugin. Declaration and import order do not matter.",
       "type": "string"
     },
     "manifest_version": {
@@ -157,11 +164,24 @@
       ]
     },
     "CachePolicy": {
-      "type": "string",
-      "enum": [
-        "memory",
-        "disk",
-        "none"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "memory",
+            "disk"
+          ]
+        },
+        {
+          "description": "Never cached, and everything downstream is recomputed.",
+          "type": "string",
+          "const": "none"
+        },
+        {
+          "description": "Runs every time it is reached and is never cached, but its outputs are its inputs passed on, so\nthe nodes downstream keep their cache keys (Free VRAM, Unload Model).",
+          "type": "string",
+          "const": "passthrough"
+        }
       ]
     },
     "ComfyAlias": {
@@ -522,6 +542,13 @@
         },
         "category": {
           "type": "string"
+        },
+        "category_labels": {
+          "description": "Display labels for this node's category path or its segments (`\"utils/memory\": \"Memory\"`,\n`\"io\": \"I/O\"`); the app title-cases whatever has no label here.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "comfy": {
           "description": "ComfyUI import mapping (product scope, declared now).",

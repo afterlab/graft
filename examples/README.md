@@ -10,6 +10,7 @@ Reference graphs for the node library. Model names are placeholders: pick your o
 | `flux-schnell-fp8-offload` | FLUX schnell, fp8, sequential offload, T5 on the CPU, 4 steps |
 | `flux-dev-gguf-q4ks` | FLUX dev with a Q4_K_S GGUF transformer, dynamic shift, distilled guidance |
 | `flux-dev-gguf-sdxl-detail` | FLUX base pass, SDXL face detail, model upscale (contract example) |
+| `flux-free-vram-sdxl` | FLUX base pass, Free VRAM, SDXL img2img refine (explicit VRAM control between families) |
 | `flux-inpaint` | FLUX masked inpaint: grown and feathered mask, noise mask, composite over the original |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in `docs/contracts/graph-format.md`.

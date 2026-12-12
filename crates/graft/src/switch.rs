@@ -6,8 +6,9 @@ use async_channel::{Receiver, Sender};
 use graft_core::{
     graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction},
     types::{NodeSpec, NodeTypeRef},
-    ApprovalDecision, ApprovalRequest, DocId, DocInfo, DocSource, EngineApi, EngineEvent, EventStream, GraphSource, JobId, JobSnapshot,
-    ModelEntry, ModelQuery, NodeQuery, NodeSummary, OutputRecord, RecipeInfo, Result, RunRequest,
+    AddPlugin, ApprovalDecision, ApprovalRequest, BundleReport, DocId, DocInfo, DocSource, EngineApi, EngineEvent, EventStream, FileTarget, GraphSource,
+    JobId, JobSnapshot, ModelEntry, ModelQuery, NodeQuery, NodeSummary, OutputRecord, PluginAction, PluginInfo, RecipeInfo, ReloadOptions,
+    ReloadReport, Result, RunRequest,
 };
 use std::{
     collections::HashMap,
@@ -144,6 +145,48 @@ impl EngineApi for SwitchEngine {
     }
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         self.engine().request_approval(req).await
+    }
+    async fn model_state(&self) -> Result<graft_core::MemoryState> {
+        self.engine().model_state().await
+    }
+    async fn free_vram(&self, mode: graft_core::FreeMode, target_free_gb: Option<f64>) -> Result<graft_core::FreeReport> {
+        self.engine().free_vram(mode, target_free_gb).await
+    }
+    async fn unload_all(&self) -> Result<()> {
+        self.engine().unload_all().await
+    }
+    async fn unload_model(&self, env: String, key: String) -> Result<()> {
+        self.engine().unload_model(env, key).await
+    }
+    async fn close_document(&self, doc: DocId) -> Result<()> {
+        self.engine().close_document(self.doc(doc)).await
+    }
+    async fn set_active_document(&self, doc: DocId) -> Result<()> {
+        self.engine().set_active_document(self.doc(doc)).await
+    }
+    async fn locate_file(&self, doc: DocId, target: FileTarget, file: PathBuf, origin: Origin) -> Result<Applied> {
+        self.engine().locate_file(self.doc(doc), target, file, origin).await
+    }
+    async fn export_workflow(&self, doc: DocId, target: PathBuf) -> Result<BundleReport> {
+        self.engine().export_workflow(self.doc(doc), target).await
+    }
+    async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
+        self.engine().import_workflow(bundle, dest).await
+    }
+    async fn list_plugins(&self) -> Result<Vec<PluginInfo>> {
+        self.engine().list_plugins().await
+    }
+    async fn reload_plugins(&self, opts: ReloadOptions) -> Result<ReloadReport> {
+        self.engine().reload_plugins(opts).await
+    }
+    async fn add_plugin(&self, req: AddPlugin) -> Result<PluginAction> {
+        self.engine().add_plugin(req).await
+    }
+    async fn update_plugin(&self, name: String) -> Result<PluginAction> {
+        self.engine().update_plugin(name).await
+    }
+    async fn remove_plugin(&self, name: String) -> Result<PluginAction> {
+        self.engine().remove_plugin(name).await
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx): (Sender<EngineEvent>, Receiver<EngineEvent>) = async_channel::unbounded();

@@ -55,7 +55,7 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
     let events = api.subscribe();
     let ids = api.run(request).await?;
     let mut pending: HashSet<JobId> = ids.iter().cloned().collect();
-    let mut printer = Printer { ids: ids.clone(), json: args.json, logs: args.logs };
+    let mut printer = Printer { ids: ids.clone(), json: args.json, logs: args.logs, last_memory: None };
     let mut tick = tokio::time::interval(Duration::from_millis(1500));
     let mut interrupts = 0u32;
     while !pending.is_empty() {
@@ -151,11 +151,35 @@ fn copy_if_attached(path: &Path, args: &RunArgs, session: &Session) -> CliResult
     Ok(target)
 }
 
+/// "memory: VRAM 8.10 of 23.53 GiB used, RAM ..., resident: name (gpu, 6490 MiB, keep_loaded), ..."
+fn memory_line(m: &graft_core::MemoryState) -> String {
+    let gib = |b: u64| b as f64 / (1u64 << 30) as f64;
+    let mem = |u: &Option<graft_core::MemUse>| u.map_or_else(|| "n/a".to_owned(), |u| format!("{:.2} of {:.2} GiB used", gib(u.used), gib(u.total)));
+    let models: Vec<String> = m
+        .models
+        .iter()
+        .map(|r| format!("{} ({}, {} MiB{}{})", r.label, format!("{:?}", r.tier).to_lowercase(), r.bytes >> 20, if r.in_use { ", in use" } else { "" }, match r.residency {
+            graft_core::Residency::Auto => "",
+            graft_core::Residency::KeepLoaded => ", keep loaded",
+            graft_core::Residency::UnloadAfterUse => ", unload after use",
+        }))
+        .collect();
+    format!(
+        "memory: VRAM {}, RAM {}, pinned host {} MiB; resident: {}",
+        mem(&m.vram),
+        mem(&m.ram),
+        m.pinned_host_bytes >> 20,
+        if models.is_empty() { "none".to_owned() } else { models.join(", ") }
+    )
+}
+
 struct Printer {
     ids: Vec<JobId>,
     json: bool,
     /// Log and worker-state events carry no job id; they are shown only on request.
     logs: bool,
+    /// The last memory line printed (the picture repeats after every worker report).
+    last_memory: Option<String>,
 }
 
 impl Printer {
@@ -173,6 +197,13 @@ impl Printer {
             EngineEvent::ApprovalRequested { req } => eprintln!("approval requested: {}", req.summary),
             EngineEvent::ApprovalResolved { decision: ApprovalDecision::Denied { reason }, .. } => {
                 eprintln!("approval denied: {}", reason.as_deref().unwrap_or("not approved"));
+            }
+            EngineEvent::Memory { state } if self.logs => {
+                let line = memory_line(state);
+                if self.last_memory.as_deref() != Some(line.as_str()) {
+                    eprintln!("{line}");
+                    self.last_memory = Some(line);
+                }
             }
             _ => {}
         }
@@ -216,6 +247,7 @@ impl Printer {
                 | RunEvent::JobFinished { job, .. } => self.ids.contains(job),
             },
             EngineEvent::ApprovalRequested { .. } | EngineEvent::ApprovalResolved { .. } => true,
+            EngineEvent::Memory { .. } => self.logs,
             _ => false,
         };
         if ours && let Ok(line) = serde_json::to_string(event) {

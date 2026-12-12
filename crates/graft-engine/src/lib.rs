@@ -7,6 +7,7 @@ mod exec;
 pub mod jobs;
 mod ledger;
 pub mod manifest;
+pub mod memory;
 mod outputs;
 pub mod png_meta;
 mod queue;
@@ -17,6 +18,7 @@ mod value;
 pub use jobs::*;
 pub use ledger::LedgerEntry;
 pub use manifest::*;
+pub use memory::{FreeReport, MemUse, MemoryState, ResidentModel};
 pub use runtime::*;
 pub use sched::RunOrder;
 

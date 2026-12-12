@@ -1,4 +1,4 @@
-//! The recipes folder: graphs with `meta.recipe` published as one-form tools (app mode, MCP
+//! The recipes folder: graphs with `meta.recipe` published as one-form tools (MCP
 //! `recipe_<slug>`). The folder is watched; a change clears the cache and sends `RecipesChanged`.
 
 use super::LocalEngine;

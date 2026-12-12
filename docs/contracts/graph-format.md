@@ -82,7 +82,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   everything only it feeds are pruned, as is a node that would lose a required input to it; an optional
   input is left out). Both apply to subgraph calls too (the call is then not inlined).
 - **`props`**: spec-defined non-port settings (flow node bodies).
-- **`interface`** declares the root graph's inputs and outputs for app mode, recipes, MCP recipe tools
+- **`interface`** declares the root graph's inputs and outputs for recipes, MCP recipe tools
   and `graft run --input`. Interface input types must have a constant form ([types.md §5](types.md):
   scalars, `Seed`, `ModelFile`, `File`, lists of those); `Image`, `Mask`, `Latent` and model handles
   cannot be interface inputs (`interface.type`), so an image input is a `File<image/*>` bound to

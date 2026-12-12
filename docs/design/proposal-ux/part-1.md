@@ -41,7 +41,7 @@ these concrete improvements and treats each one as a requirement on the architec
 | Batch item 3 was the good one but cannot be reproduced alone | Each batch item has its own recorded seed; "reuse this seed" reproduces exactly | Per-item CPU noise generation (5.6) |
 | An agent "helped" and now nobody knows what changed | Agent edits appear live, are highlighted, labelled in undo history and undoable | Edit operations are the only write path, carry an origin, and stream change sets (3.4) |
 | Out of VRAM on a FLUX run is a crash | The node turns red with "Out of memory at 1536×1536 — switch FLUX to model offload?" and a one-click fix | Typed error kinds with hints and suggested edit operations (3.7, 6.12) |
-| Sharing a workflow with someone else means "install these 9 custom node packs" | Static plugin manifests, one locked environment per compatible plugin set, app mode forms for non-graph users | Plugin manifests + uv lockfiles + graph interface (3.5, 5.1, 6.11) |
+| Sharing a workflow with someone else means "install these 9 custom node packs" | Static plugin manifests, one locked environment per compatible plugin set, recipes that expose a graph as one typed tool | Plugin manifests + uv lockfiles + graph interface (3.5, 5.1, 6.11) |
 
 Experience principles that the rest of this document applies:
 
@@ -282,7 +282,7 @@ pub enum EditOp {
     SetFrame   { id: Option<FrameId>, frame: Option<Frame> },      // add / update / remove
     Collapse   { ids: Vec<NodeId>, name: String },        // selection → subgraph + call node ("group")
     Expand     { id: NodeId },                            // call node → inlined nodes ("ungroup")
-    SetInterface { interface: GraphInterface },           // app-mode / recipe inputs and outputs
+    SetInterface { interface: GraphInterface },           // recipe inputs and outputs
     SetMeta    { meta: GraphMeta },
     Upgrade    { id: NodeId, to: NodeTypeId },            // explicit version migration
 }

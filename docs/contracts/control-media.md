@@ -101,12 +101,22 @@ GPU per `device: auto|gpu|cpu` (advanced). A pre-made map needs no node: wire an
 | `vae` | `Vae<A>` (optional) | required by `flux_diffusers` ControlNets (the hint is VAE-encoded at sampling size); error naming the port otherwise |
 | `mask` | `Mask` (optional, advanced) | spatial weight on the residuals, frame space |
 | `resize` | `String = crop` (`crop`, `fit`, `stretch`; advanced) | how the hint meets a latent of another aspect |
-| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16; fp8 = linear weights stored in fp8, cast to fp16 per call (`loading.quant.CastLinear`) |
+| `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16 for SDXL, bf16 for FLUX; fp8 = linear weights stored in fp8, cast per call to the compute dtype (fp16 SDXL, bf16 FLUX; `loading.quant.CastLinear`) |
 | out `positive`, `negative` | `Conditioning<A>` | the inputs with one more control appended to every entry |
 
 As built (CT3): the node runs on the CPU and loads nothing (it reads the file header into the descriptor); it
 declares `models: [control_net]`; with `negative` unwired its `negative` output is empty (null). It refuses to run
 when the core sampler has no extension hook, since the control would be ignored.
+
+As built (CT4, FLUX.1): `control_net` may be an XLabs-layout or a diffusers-layout FLUX ControlNet (`describe_controlnet`
+dispatches on the header). XLabs files are rebuilt as diffusers' `FluxControlNetModel` with a pixel `input_hint_block`
+and 2x2 hint patches, through a key map checked against the module (a file tensor that maps nowhere, a module tensor
+left unfilled or a shape mismatch is a load error listing them); config from the shapes. Diffusers-layout files read the
+sibling `config.json` when it fits, else the shapes. `control_type`: XLabs files are single-type (ignored with an Info
+line); diffusers-layout union files without `controlnet_mode_embedder` read the map as it is (type ignored with an Info
+line); with the embedder, `control_type` is required and maps to the mode rows canny 0, tile 1, depth 2, openpose 4
+(other names are refused with the list). `vae` missing on a diffusers-layout file is a `UserError` naming `vae`; on other
+families it is ignored with an Info line.
 
 Chaining ApplyControlNet stacks controls (residuals summed, each with its own strength and window). The
 same conditioning works in a hires pass (hint resized to the new latent), in `TiledUpscale` (hint
@@ -134,6 +144,33 @@ cropped per tile) and in `FaceDetailer` (hint cropped to each detection) through
 
 Image encoding and projection run in this node (cached with it); the per-layer key/value projections run
 in the sampler extension. Chaining stacks adapters (several references with different weights/types).
+
+As built (CT5, SDXL): one adapter file gives two model-manager entries with their own loaders: the image projection
+(`graft_control.ip_adapter_proj`: base `ImageProj`, image embeds -> 4 tokens; plus / plus-face `Resampler`, penultimate
+hidden states -> 16 tokens; sizes from the shapes, the release key layout loaded as it is) runs in this node with the vision
+encoder (`graft_control.clip_vision`: Hugging Face `CLIPVisionModelWithProjection`, or a full CLIP file whose text tower is
+skipped; config from the sibling `config.json` when its shapes fit, else from the shapes) in fp16 on a GPU, fp32 on the CPU;
+the per-layer projections (`graft_control.ip_adapter_layers`, fp16) are the descriptor on the `ip_adapter` record and load
+with the UNet. `crop`: `center` sizes the short side to the encoder's `image_size` with the long side truncated (as the
+reference CLIP image processor does) and crops the middle; `pad` pads to a square with the CLIP mean colour (zero after
+normalisation); `stretch` resizes; bicubic with antialiasing, CLIP normalisation. Uncond: plus adapters encode an all-zero
+encoder input (the reference implementation's zero image), base adapters use zero embeddings; `noise` > 0 replaces the zero
+input by `noise` x a fixed-seed Gaussian image in normalised space (both kinds encode it). Several references: each is
+projected, scaled by its `image_weights` entry, then `concat` joins the tokens (the uncond side repeats per reference),
+`average` divides the weighted sum by the count, `norm_average` by the weight sum. `attn_mask` keeps its first mask when given
+a batch. An encoder whose width does not fit the adapter (e.g. ViT-L for an SDXL adapter) is a `UserError` naming
+`clip_vision`. The node runs on the GPU (`device: gpu`), declares `models: [ipadapter, clip_vision]`, and refuses to run
+without the sampler hook.
+
+As built (CT6, FLUX.1): `flux_xlabs` files (XLabs v2 layout, verified from the release's shapes) give the same two entries: the
+projection is the base `ImageProj` read from `ip_adapter_proj_model.*` (ViT-L/14 `image_embeds` 768 -> 16 tokens x 4096, the T5
+width), the layers are `double_blocks.<n>.processor.ip_adapter_double_stream_{k,v}_proj` (4096 -> 3072 with biases, one per double
+block, bf16, the transformer's compute dtype). The release has no single-stream projections; a file with
+`single_blocks.*.processor.*` tensors is refused as `Unsupported`. Encoding, crop, uncond (zero image embeds, or the noise input),
+`image_weights` and `combine` are the SDXL base path's. `weight_type` takes `linear`, `ease_in`, `ease_out`, `ease_in_out` and
+`reverse_in_out` along the 19 double blocks (the SDXL block selections are a `UserError` naming `weight_type`); a ViT-H encoder is
+a `UserError` naming `clip_vision` (image embedding width 768 needed); an SDXL adapter on FLUX conditioning, or the reverse, is
+refused by the arch check.
 
 ### 4.4 Previews and loaders (`graft.media`, `graft.std`)
 
@@ -165,6 +202,36 @@ directory (`ctx.sink()`) with the usual sidecar manifest.
 
 `mode` is the initial mode; switching modes in a viewer is a `SetInput` on `mode` (one undo entry). Wipe
 position, onion opacity, zoom and the playback position are view state, not document state.
+
+### 4.6 Control node catalog as built (CT7)
+
+From the generated `graft.control` manifest (manifest_hash 13237fce9b98); where it differs from the tables above, the
+manifest is right. Add Node shows two sections:
+
+| section | node (title) | runs on | declared models |
+|---|---|---|---|
+| `control` | ApplyControlNet (Apply ControlNet) | CPU (reads the file header; the weights load with the sampler) | `control_net` |
+| `control` | ApplyIPAdapter (Apply IP-Adapter) | GPU (vision encoder and projection) | `ipadapter`, `clip_vision` |
+| `control/preprocess` | Canny (Canny edges) | CPU always | — |
+| `control/preprocess` | DepthMap (Depth map) | GPU when there is one | annotator (`model`) |
+| `control/preprocess` | Lineart (Line art) | GPU when there is one | annotator (`model`) |
+| `control/preprocess` | OpenPose (OpenPose (DWPose)) | onnxruntime: CPU unless its CUDA provider is installed | annotators (`detector`, `pose`) |
+| `control/preprocess` | SoftEdge (Soft edges (HED)) | GPU when there is one | annotator (`model`) |
+| `control/preprocess` | TileResample (Tile resample) | CPU always | — |
+
+- Every node is cached in memory and none is an output node: the maps are shown by wiring a `PreviewImage` (the example
+  graphs do).
+- Every preprocessor has `resolution: Int = 1024` (0–16384, step 8; 0 = input size) and an advanced `device`
+  (`auto|gpu|cpu`), also Canny and TileResample, which ignore it. TileResample: `downscale` 1–16 (step 0.1), `blur` 0–64
+  (Gaussian sigma in pixels). Canny `low` / `high` 0–255.
+- The annotator pickers filter by kind only (`ModelFile<annotator>`, every annotator file is listed); a file without the layout
+  the node needs (checked on its tensors or folder, not on the registry subtype) is a `UserError` naming the file when the node runs.
+- ApplyControlNet: `strength` is a 0–2 slider; `mask`, `resize` and `dtype` are advanced; `vae` is an ordinary optional
+  input. It carries an import mapping from the reference `ControlNetApplyAdvanced` (strength, start, end).
+- ApplyIPAdapter: `weight` is a −1–3 slider; `image_weights`, `weight_composition` (−1–3), `crop` and `noise` (0–1) are
+  advanced; `combine`, `weight_type` and `attn_mask` are not. No import mapping.
+- Both apply nodes take `A` from their model file (`from_model_file`), so `graft validate` refuses a ControlNet or
+  IP-Adapter of another family than the conditioning (`type.arch`, exit 2), before any worker starts.
 
 ## 5. Value formats
 
@@ -282,6 +349,8 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   `mid_block_additional_residual` summed across extensions, `cross_attention_kwargs` merged; FLUX
   `controlnet_block_samples` / `controlnet_single_block_samples` expanded by each extension to the full
   block count (zeros where untouched), summed, passed with `controlnet_blocks_repeat=False`,
+  (as built, CT4: XLabs residuals repeat in turn, block i gets residual `i % n`; diffusers-layout residual j covers blocks
+  from `j * ceil(19 / n)`, block i gets `i // ceil(19 / n)`, as the reference applies each layout; dev guidance from the entry),
   `joint_attention_kwargs` merged. Rows without the extension's data get zeros.
 - `Sampler` and `SamplerAdvanced` gain an optional `region: Opaque<graft.core.crop>` input (minor 1.1);
   `TiledUpscale` passes each tile's rectangle; the `FaceDetailer` subgraph wires `CropToMask.crop` to it.
@@ -291,6 +360,35 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   IP-Adapter extension: decoupled cross attention `out = attn(q, k, v) + w_block · attn(q, k_ip, v_ip) ⊙
   mask` on every cross-attention layer (SDXL) or the image stream of double/single blocks (FLUX), weight
   per block from `weight_type`, window by sigma; processors swapped in `install`, restored in `restore`.
+  (as built, CT5, SDXL: every `attn2` processor is wrapped, the layer's own processor runs unchanged and the image attention
+  is added through `to_out` without its bias; adapter layers map to the UNet's cross-attention processors in registration
+  order (down, up, mid, as the reference releases number them; checked against diffusers' converter on the whole UNet). Block
+  identities come from the processor names: the 11 SDXL spatial transformers numbered in forward order (down, mid, up);
+  `ease_*` / `reverse_in_out` scale 1.0 to 0.05 along that index, `weak_*` / `strong_middle` x0.2 per block kind, the
+  InstantStyle types use `up_blocks.0.attentions.1` (style) and `down_blocks.2.attentions.1` (layout). Per call, rows sharing
+  an adapter slot (same file, same position in the entry's list) run in one attention; rows without it get nothing. The mask
+  is cut to `region` and resized (stretch, bilinear with antialiasing) to each layer's token grid. `kwargs` returns `{}`, so it
+  merges with ControlNet residuals; a run whose adapters all have weight 0 builds no extension.)
+  (as built, CT6, FLUX.1: the processor of every double block (`transformer_blocks.<i>.attn`) is wrapped; the block's own processor
+  runs unchanged, then `w_block * attn(norm_q(to_q(x)), k_ip, v_ip) * mask` on the image stream (query after its RMS norm, before
+  RoPE; no output projection) is returned as the block's third attention output, which diffusers' `FluxTransformerBlock` adds to
+  the image stream after the feed-forward. This is the XLabs formula and diffusers 0.43's `FluxIPAdapterAttnProcessor` (bit-identical
+  in the CT6 differential); that class is not used as it is because it keeps the adapter weights inside the transformer, recomputes
+  the joint attention and has no per-row batching, per-block weights or masks. Adapter layer i = double block i; single blocks are
+  untouched. Per-block weights are applied in float32 as the references do. The mask is cut to `region` and resized to the packed
+  token grid (`h/2 x w/2`, row-major as `pack`) and bounds where the image attention is injected. Works with fp8 and GGUF bases
+  (the block's own `to_q` / `norm_q` are called), every memory mode, and a FLUX ControlNet in the same run.)
+  (as built, CT6b, FLUX.1 masks: injection masking alone does not confine a reference on FLUX, because the joint attention of later
+  blocks lets the unmasked tokens read the changed masked ones. Calls with masked adapter slots are therefore composited on the
+  packed tokens (`ipadapter/flux_regional.py`, forward hooks on the transformer installed and removed with the processors): one
+  pass per masked slot on the sampler's latent (unmasked slots plus that slot), one adapter-free context pass whose input is the
+  sampler's latent outside the masks and a per-row shadow latent inside them (the masked region as it would be without the masked
+  adapters: it starts as the sampler's latent and follows the context prediction by an Euler step in sigma between calls), and
+  `v = (1 - U) * v_ctx + sum_k U * m_k / sum_j m_j * v_k` (`m_k` per batch item, `U` the union clamped to 1). Outside the masks the
+  prediction is that of a picture that never saw the reference (exact for euler without CFG; other samplers drift by their
+  difference to an Euler step); inside, the reference applies with the rest as context. Cost: one extra transformer pass per masked
+  slot and call; rows that the sampler puts in another batch chunk than the masked rows are not composited. Unmasked adapters run
+  once as before. SDXL is unchanged: its cross attention keeps a mask local.)
 - Low VRAM: control and adapter weights are model-manager entries (fp16/bf16, fp8 cast-on-call option)
   that follow the sampler's memory mode (`model_offload` moves them with the network; sequential offload
   applies the same block-level group offloading); annotators and the vision encoder run before sampling
@@ -300,7 +398,7 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
 
 | Lane | File / API | Request | Needed by | Fallback |
 |---|---|---|---|---|
-| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT6 | gates install `graft_control.tools.seam_shim` (the §8 API and the tile/crop region wiring, in the gate process only; a reference for the real hook) |
+| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT7 | gates install `graft_control.tools.seam_shim` (the §8 API and the tile/crop region wiring, in the gate process only; a reference for the real hook); CT7's engine runs install it inside the worker through `graft_control.tools.engine_shim` (§12), which also turns a `CropToMask` result into the sampler `region` that the missing input would carry. Still open on lane/nodes at CT7 |
 | nodes | `sampling/nodes.py` | `region: Opaque<graft.core.crop>` optional input on Sampler / SamplerAdvanced (1.1) | CT3, CT5 | control applies to the whole crop (no per-detection hint crop) |
 | nodes-image | `tiled/run.py`, `subgraphs/face_detailer.graft.json` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | as above |
 | core | `graft-registry` detection + hints | §3 rules, kinds, `.onnx`, annotator pickles weights-only | CT2–CT7 engine runs | gates resolve files by path through the node harness |
@@ -344,3 +442,54 @@ ONNX through onnxruntime; any file that needs code execution is refused or goes 
 path. No network access at load (no hub calls; configs vendored or read from the sibling `config.json`).
 ffmpeg runs without a shell (§7). Dropped and picked media files are untrusted: probes are bounded
 (duration, frame count, dimensions ≤ 16384), and the app's decoders run off the UI thread.
+
+## 12. Example graphs and engine runs (CT7)
+
+Three example graphs ship with the plugin (`python/plugins/graft-control/examples/`, placeholder model names, `PreviewImage`
+nodes on the control maps). Each one opens with `cargo xtask check-graph` and validates in `graft validate`; the model pickers
+resolve through the registry rules of §3 and run through `graft run` headless with the real files.
+
+| file | shows |
+|---|---|
+| `sdxl-canny-depth-hires-face` | Canny and DepthMap maps of one photo, two stacked ApplyControlNet (a canny ControlNet at 0.7 until 80 %, a union ControlNet set to `depth` at 0.5 until 70 %), a 1.5x hires pass and FaceDetailer, all on the same conditioning; the detailer's face crop cuts the maps to its region |
+| `sdxl-ip-adapter-control` | canny ControlNet for the layout of one photo, IP-Adapter plus (ViT-H) for the look of another image, one sampler; needs an epsilon-prediction checkpoint to look clean (see below) |
+| `flux-union-ip-adapter-offload` | FLUX.1 dev fp8 with a diffusers-layout union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (ViT-L/14), transformer under `sequential_offload` |
+
+As built (CT7):
+
+- **Environment sharing needs matching locks.** The host puts `graft.control` into the core environment only while the locks agree
+  on every shared package. `graft-control/uv.lock` had drifted (two packages newer than the core pack's pins), so the planner gave
+  control its own environment and its own worker, where the core sampler can never see the control extensions. The lock is now
+  resolved with the core pack's versions (`uv lock -P <package>==<core version>`); `graft env status` shows one environment for
+  `graft.core`, `graft.detect` and `graft.control`. Whoever bumps a pin in core or detect must re-lock control the same way.
+- **Hook stand-in.** Lane nodes has not landed §8, so `ApplyControlNet` refused to run in the engine ("this graft.core sampler has no
+  extension hook"), as designed. The CT7 runs start the worker with a `sitecustomize` outside the repository that calls
+  `graft_control.tools.engine_shim.watch()`: just before the worker's first node it installs `seam_shim` and, for the face crop, queues
+  the `CropToMask` region and hands it to the next sampler call whose latent has the crop's output size (the real wiring is the
+  `region` input of `Sampler`); when that call fails and the host retries it (the retry does not re-run `CropToMask`), the retry gets
+  the same crop. Logs (`stand-in hook: ...`, with the PyTorch peak per sampler attempt and the error of a failed one) go to a file
+  named by `CT7_SHIM_LOG`. With the real hook, `install()` returns False and the shim does nothing.
+- **Emulated cards.** The worker setting `vram_budget_mb` only steers model placement; activations could still use the whole card.
+  For the 8 / 12 / 16 GB runs `CT7_VRAM_CAP_MB` also caps the PyTorch allocator at the same size (`set_per_process_memory_fraction`),
+  so an attempt that would not fit such a card fails with an out-of-memory error as it would there (the CUDA context is not counted).
+- **Engine runs.** Each example runs headless through `graft run --cache off` with the model pickers set (`--set`) to names
+  relative to the model roots; the registry resolves them and its rules give the kinds, subtypes and archs of §3. Memory mode
+  `auto` everywhere; the FLUX transformer is fixed to `sequential_offload` by the graph. Peak PyTorch allocation of the sampler attempts that completed (largest call of the graph):
+
+  | example | 8 GB | 12 GB | 16 GB | no cap |
+  |---|---|---|---|---|
+  | `sdxl-canny-depth-hires-face` | 4.9 GiB (each of the three sampler calls retried once) | 11.5 GiB (hires call retried once) | 12.3 GiB | 12.3 GiB |
+  | `sdxl-ip-adapter-control` | 4.7 GiB (retried once) | 11.0 GiB | 11.0 GiB | 11.0 GiB |
+  | `flux-union-ip-adapter-offload` | 2.6 GiB | 7.4 GiB | 7.4 GiB | 7.4 GiB |
+
+  Every run completes and the pictures agree across caps to rounding (SDXL at most 2/255 per pixel; FLUX at 8 GB 1.7/255 on
+  average, same picture). The retries are the host's one out-of-memory retry, which moves `auto` one level down (`model_offload`):
+  at 8 GB the manager places the UNet and the first ControlNet on the GPU and then cannot fit the second ("cannot fit ... every
+  resident model is in use"); at 12 GB the 1.5x hires latent with both ControlNets resident exceeds the allocator. Planning all
+  models of one sampler call together (the workers' joined-entries rule) removes these retries; until then they cost one failed
+  attempt each (3 to 5 s).
+- **Family check.** Pointing the ControlNet and IP-Adapter pickers of the SDXL IP-Adapter graph at FLUX files is refused by
+  `graft validate` and by `graft run` before any worker starts (`type.arch` on the first apply node and on the sampler, exit 2).
+- **Checkpoint and IP-Adapter.** The IP-Adapter (plus and base) on the v-prediction SDXL checkpoint tried gives streaky, over-textured
+  images from weight 0.5 on, with or without a ControlNet; on an epsilon-prediction checkpoint the same graph is clean. The IP-Adapter
+  example therefore names an epsilon checkpoint. ControlNet alone works on both.
