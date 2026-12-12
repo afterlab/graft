@@ -66,7 +66,7 @@ fn const_type(c: &ConstValue) -> String {
         ConstValue::Float(_) => "Float".into(),
         ConstValue::String(_) => "String".into(),
         ConstValue::Seed(_) => "Seed".into(),
-        ConstValue::ModelFile(m) => format!("ModelFile<{}>", m.kind),
+        ConstValue::ModelFile(m) => m.port_type().to_string(),
         ConstValue::File(_) => "File".into(),
         ConstValue::List(items) => format!("List<{}>", items.first().map_or("T".into(), const_type)),
     }

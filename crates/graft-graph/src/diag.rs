@@ -26,6 +26,10 @@ pub struct Diagnostic {
     /// model offload after an out-of-memory failure).
     #[serde(default)]
     pub fix: Option<crate::Transaction>,
+    /// `model.missing` for a model a plugin declares: the app offers "Download", MCP and the CLI name
+    /// `download_models` / `graft models download <plugin> <model>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub download: Option<crate::DeclaredModelRef>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]

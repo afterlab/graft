@@ -18,6 +18,7 @@ pub enum ConstValue {
     Float(f64),
     String(String),
     Seed(SeedSpec),
+    /// A model file or, with `ModelRef.folder`, a model folder.
     ModelFile(ModelRef),
     File(FileRef),
     List(Vec<ConstValue>),
@@ -52,6 +53,10 @@ pub struct ModelRef {
     pub arch: Option<ArchId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
+    /// The reference names a model folder (`ModelDir<kind>`): `name` is the folder's root-relative
+    /// path and `sha256` the content hash over its files.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folder: bool,
     /// Download sources (recipes; product scope).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<ModelSource>,
@@ -62,6 +67,15 @@ pub struct ModelRef {
 pub enum ModelSource {
     HuggingFace { repo: String, file: String, #[serde(default)] revision: Option<String> },
     Url { url: String },
+    /// A model a plugin declares (`PluginManifest.models`): `graft models download <plugin> <model>`.
+    Plugin { plugin: String, model: String },
+}
+
+impl ModelRef {
+    /// The port type this reference fits: `ModelDir<kind>` for a folder, else `ModelFile<kind>`.
+    pub fn port_type(&self) -> crate::Type {
+        if self.folder { crate::Type::ModelDir(self.kind.clone()) } else { crate::Type::ModelFile(self.kind.clone()) }
+    }
 }
 
 /// A user file (input image, LUT, wildcard bank, painted mask). Saved documents hold paths relative

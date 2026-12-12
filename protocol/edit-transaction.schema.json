@@ -1468,6 +1468,27 @@
             "kind",
             "url"
           ]
+        },
+        {
+          "description": "A model a plugin declares (`PluginManifest.models`): `graft models download <plugin> <model>`.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "plugin"
+            },
+            "model": {
+              "type": "string"
+            },
+            "plugin": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "plugin",
+            "model"
+          ]
         }
       ]
     },

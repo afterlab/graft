@@ -213,6 +213,7 @@ pub fn socket_for(ty: &Type) -> (SocketRole, SocketShape) {
             (role, Square)
         }
         Type::ModelFile(_) => (S::ModelFile, Circle),
+        Type::ModelDir(_) => (S::ModelFile, Square),
         Type::Audio => (S::Audio, Circle),
         Type::Video => (S::Video, Circle),
     }

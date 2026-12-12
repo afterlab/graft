@@ -24,6 +24,7 @@ impl Diags {
             port_label: None,
             hint: None,
             fix: None,
+            download: None,
         });
     }
     pub fn error(&mut self, code: &str, message: impl Into<String>, origin: &Origin, path: &NodePath, port: Option<&PortName>) {
@@ -44,6 +45,7 @@ impl Diags {
             port_label: None,
             hint: None,
             fix: None,
+            download: None,
         });
     }
     pub fn has_errors(&self) -> bool {

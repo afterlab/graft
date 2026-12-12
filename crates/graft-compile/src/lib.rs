@@ -55,6 +55,11 @@ pub trait SeedState: Send + Sync {
 /// Resolves a model reference to its hash, size and detected architecture.
 pub trait ModelResolver: Send + Sync {
     fn resolve(&self, model: &ModelRef) -> Option<ResolvedModel>;
+    /// For a missing model a plugin declares: how to download it (`graft models download <plugin> <id>`).
+    fn download_hint(&self, model: &ModelRef) -> Option<String> {
+        let _ = model;
+        None
+    }
 }
 
 #[derive(Clone, Debug)]

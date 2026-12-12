@@ -90,6 +90,7 @@ impl Session {
                 port_label: None,
                 hint: None,
                 fix: None,
+                download: None,
             });
         }
         (session, LoadReport { migrated, diagnostics })

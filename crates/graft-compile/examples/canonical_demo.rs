@@ -50,6 +50,7 @@ fn main() {
     println!("== typed constants");
     let seed = ConstValue::Seed(SeedSpec { mode: SeedMode::Fixed, value: 1234 });
     let model = ConstValue::ModelFile(ModelRef {
+        folder: false,
         sha256: Some("ab".repeat(32).as_str().into()), name: "checkpoint-a.safetensors".into(), kind: "checkpoint".into(),
         arch: Some("sdxl".into()), size: None, sources: vec![],
     });
