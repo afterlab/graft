@@ -18,7 +18,7 @@ pub struct Entry {
 }
 
 pub struct Catalog {
-    registry: NodeRegistry,
+    registry: Arc<NodeRegistry>,
     /// Node types from extra manifests that the registry does not have.
     extra: Vec<(PluginName, Arc<NodeSpec>)>,
     /// Architecture parents declared by extra manifests.
@@ -56,9 +56,18 @@ impl Catalog {
                 }
             }
         }
-        let mut catalog = Self { registry, extra: specs, extra_archs, entries: Vec::new() };
+        let mut catalog = Self { registry: Arc::new(registry), extra: specs, extra_archs, entries: Vec::new() };
         catalog.entries = catalog.collect_entries();
         Ok(catalog)
+    }
+
+    /// The same catalog over `registry` (the engine's, after plugins were installed, updated or
+    /// removed); the extra manifests still stand in for what it lacks.
+    pub fn with_registry(&self, registry: Arc<NodeRegistry>) -> Self {
+        let extra = self.extra.iter().filter(|(p, s)| registry.versions(p, &s.id).is_empty()).cloned().collect();
+        let mut catalog = Self { registry, extra, extra_archs: self.extra_archs.clone(), entries: Vec::new() };
+        catalog.entries = catalog.collect_entries();
+        catalog
     }
 
     fn collect_entries(&self) -> Vec<Entry> {
@@ -121,7 +130,7 @@ impl SpecSource for Catalog {
     }
 
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
-        let real = SpecSource::versions(&self.registry, plugin, name);
+        let real = SpecSource::versions(&*self.registry, plugin, name);
         if !real.is_empty() {
             return real;
         }

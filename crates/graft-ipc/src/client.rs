@@ -348,6 +348,21 @@ impl EngineApi for IpcEngine {
     async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
         self.rpc(ApiCall::CancelModelDownload { plugin, model }).await
     }
+    async fn plugin_versions(&self, source: String) -> Result<PluginVersions> {
+        self.rpc(ApiCall::PluginVersions { source }).await
+    }
+    async fn resolve_plugin(&self, req: ResolvePlugin) -> Result<ResolvedPlugin> {
+        self.rpc(ApiCall::ResolvePlugin { req }).await
+    }
+    async fn check_plugins(&self, graph: GraphSource) -> Result<PluginCheck> {
+        self.rpc(ApiCall::CheckPlugins { graph }).await
+    }
+    async fn sync_plugins(&self, req: PluginSync) -> Result<SyncReport> {
+        self.rpc(ApiCall::SyncPlugins { req }).await
+    }
+    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: ExportOptions) -> Result<BundleReport> {
+        self.rpc(ApiCall::ExportWorkflowWith { doc, target, opts }).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();
         self.inner.subscribers.lock().expect("subscribers").push(tx);

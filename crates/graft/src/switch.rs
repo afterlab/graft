@@ -197,6 +197,22 @@ impl EngineApi for SwitchEngine {
     async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
         self.engine().cancel_model_download(plugin, model).await
     }
+    async fn plugin_versions(&self, source: String) -> Result<graft_core::PluginVersions> {
+        self.engine().plugin_versions(source).await
+    }
+    async fn resolve_plugin(&self, req: graft_core::ResolvePlugin) -> Result<graft_core::ResolvedPlugin> {
+        self.engine().resolve_plugin(req).await
+    }
+    async fn check_plugins(&self, graph: GraphSource) -> Result<graft_core::PluginCheck> {
+        self.engine().check_plugins(self.source(graph)).await
+    }
+    async fn sync_plugins(&self, mut req: graft_core::PluginSync) -> Result<graft_core::SyncReport> {
+        req.graph = self.source(req.graph);
+        self.engine().sync_plugins(req).await
+    }
+    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: graft_core::ExportOptions) -> Result<BundleReport> {
+        self.engine().export_workflow_with(self.doc(doc), target, opts).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx): (Sender<EngineEvent>, Receiver<EngineEvent>) = async_channel::unbounded();
         self.subscribers.lock().expect("subscribers lock").push(tx);

@@ -34,6 +34,12 @@ pub async fn run(args: RunArgs) -> CliResult {
     }
     let mode = Mode::from_flags(args.attach, args.headless);
     let session = engine::open(mode, true, "graft run", config).await?;
+    if let GraphSource::Graph { graph } = &request.source
+        && let Err(e) = crate::plugin_git_cmd::run_check(&session.api, graph, &args.graph).await
+    {
+        session.close().await;
+        return Err(e);
+    }
     if !args.json {
         eprintln!("{}", if session.local.is_some() { "running headless" } else if session.app { "attached to the running app" } else { "attached to a running headless engine" });
     }

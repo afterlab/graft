@@ -138,6 +138,12 @@ impl Shell {
 
     /// File > Export Workflow: the document and every input file it names, as a .zip.
     pub(crate) fn export_workflow(&mut self, cx: &mut Context<Self>) {
+        self.export_workflow_with(false, cx);
+    }
+
+    /// File > Export Workflow (with plugin sources when `vendor`: the bundle then opens and installs
+    /// its git plugins without a network).
+    pub(crate) fn export_workflow_with(&mut self, vendor: bool, cx: &mut Context<Self>) {
         let preset = EXPORT_TARGET.get().cloned();
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.tell("Exporting a workflow needs the engine.", cx);
@@ -158,7 +164,7 @@ impl Shell {
             };
             let done = rt::spawn(async move {
                 let doc = engine.open_document(DocSource::Json { graph }).await?;
-                let report = engine.export_workflow(doc.clone(), target.clone()).await;
+                let report = engine.export_workflow_with(doc.clone(), target.clone(), graft_core::ExportOptions { vendor_plugins: vendor }).await;
                 engine.close_document(&doc).ok();
                 report.map(|_| target)
             });

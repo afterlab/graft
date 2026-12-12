@@ -50,6 +50,12 @@ impl Config {
         if user.is_dir() && !roots.contains(&user) {
             roots.push(user);
         }
+        // Git installs: the store folder of each `plugins.lock` entry (the store itself is never scanned).
+        for root in crate::gitsrc::lock::active_roots(&self.data_dir) {
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
         roots
     }
 

@@ -67,6 +67,11 @@ pub enum ApiCall {
     ListDeclaredModels,
     DownloadModels { req: graft_core::ModelDownloadRequest },
     CancelModelDownload { plugin: String, model: String },
+    PluginVersions { source: String },
+    ResolvePlugin { req: ResolvePlugin },
+    CheckPlugins { graph: GraphSource },
+    SyncPlugins { req: PluginSync },
+    ExportWorkflowWith { doc: DocId, target: PathBuf, opts: ExportOptions },
 }
 
 impl ApiCall {
@@ -104,6 +109,11 @@ impl ApiCall {
             Self::ListDeclaredModels => "list_declared_models",
             Self::DownloadModels { .. } => "download_models",
             Self::CancelModelDownload { .. } => "cancel_model_download",
+            Self::PluginVersions { .. } => "plugin_versions",
+            Self::ResolvePlugin { .. } => "resolve_plugin",
+            Self::CheckPlugins { .. } => "check_plugins",
+            Self::SyncPlugins { .. } => "sync_plugins",
+            Self::ExportWorkflowWith { .. } => "export_workflow_with",
         }
     }
 }
@@ -158,5 +168,10 @@ pub async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_
             value(engine.download_models(req).await?)
         }
         ApiCall::CancelModelDownload { plugin, model } => value(engine.cancel_model_download(plugin, model).await?),
+        ApiCall::PluginVersions { source } => value(engine.plugin_versions(source).await?),
+        ApiCall::ResolvePlugin { req } => value(engine.resolve_plugin(req).await?),
+        ApiCall::CheckPlugins { graph } => value(engine.check_plugins(graph).await?),
+        ApiCall::SyncPlugins { req } => value(engine.sync_plugins(req).await?),
+        ApiCall::ExportWorkflowWith { doc, target, opts } => value(engine.export_workflow_with(doc, target, opts).await?),
     }
 }

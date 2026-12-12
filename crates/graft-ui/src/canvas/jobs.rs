@@ -151,6 +151,7 @@ impl CanvasView {
                 cx.notify();
             }
             EngineEvent::SelectionChanged { doc } if self.editor.doc_id() == Some(doc) => self.refresh(cx),
+            EngineEvent::PluginsChanged => self.plugins_changed(cx),
             // A model arrived or went away (a download finished, a folder was copied in): the
             // model.missing issues and their Download / Locate buttons follow at once.
             EngineEvent::ModelsChanged => {

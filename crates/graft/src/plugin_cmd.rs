@@ -14,11 +14,26 @@ pub async fn run(cmd: PluginCmd) -> CliResult {
     match cmd {
         PluginCmd::New { name, dir, no_build } => new(&name, dir, no_build).await,
         PluginCmd::List { json } => list(json).await,
-        PluginCmd::Add { source, link } => {
+        PluginCmd::Add { source, link, version, pin, yes } => {
             let source = local_source(&source);
-            act("add", AddOrName::Add(AddPlugin { source, link })).await
+            let folder = Path::new(&source).is_dir() && !graft_core::gitsrc::store::is_git_repo(Path::new(&source));
+            if folder || link {
+                if !crate::plugin_git_cmd::confirm(&format!("Install the plugin folder {source}{}?", if link { " (linked)" } else { "" }), yes) {
+                    return Ok(exit::FAILED);
+                }
+                return act("add", AddOrName::Add(AddPlugin { link, ..AddPlugin::new(source) })).await;
+            }
+            crate::plugin_git_cmd::add(source, version, pin, yes).await
         }
-        PluginCmd::Update { name } => act("update", AddOrName::Update(name)).await,
+        PluginCmd::Versions { source, json } => crate::plugin_git_cmd::versions(local_source(&source), json).await,
+        PluginCmd::Pin { name, version, yes } => crate::plugin_git_cmd::change(name, Some(version), true, yes).await,
+        PluginCmd::Sync { workflow, yes } => crate::plugin_git_cmd::sync(workflow, yes).await,
+        PluginCmd::Update { name, to, yes } => {
+            if crate::plugin_git_cmd::is_git_install(&name).await? {
+                return crate::plugin_git_cmd::change(name, to, false, yes).await;
+            }
+            act("update", AddOrName::Update(name)).await
+        }
         PluginCmd::Remove { name } => act("remove", AddOrName::Remove(name)).await,
         PluginCmd::Reload { plugins, no_regenerate, json } => reload(plugins, no_regenerate, json).await,
     }
@@ -39,7 +54,7 @@ enum AddOrName {
     Remove(String),
 }
 
-async fn open(label: &str) -> CliResult<Session> {
+pub(crate) async fn open(label: &str) -> CliResult<Session> {
     engine::open(Mode::Auto, false, label, engine::load_config()?).await
 }
 
@@ -56,7 +71,7 @@ async fn act(verb: &str, what: AddOrName) -> CliResult {
     Ok(exit::OK)
 }
 
-fn print_action(verb: &str, action: &PluginAction) {
+pub(crate) fn print_action(verb: &str, action: &PluginAction) {
     match &action.plugin {
         Some(p) => {
             let source = p.source.as_ref().map(|s| format!(" from {:?} {}{}", s.kind, s.location, s.commit.as_deref().map(|c| format!(" @ {}", &c[..c.len().min(10)])).unwrap_or_default())).unwrap_or_default();
@@ -128,7 +143,7 @@ async fn list(json: bool) -> CliResult {
     Ok(exit::OK)
 }
 
-fn source_text(p: &PluginInfo) -> String {
+pub(crate) fn source_text(p: &PluginInfo) -> String {
     use graft_core::{PluginOrigin, SourceKind};
     match (&p.origin, &p.source) {
         (PluginOrigin::Builtin, _) => "built-in".into(),
@@ -139,7 +154,9 @@ fn source_text(p: &PluginInfo) -> String {
                 SourceKind::Path => "path",
                 SourceKind::Link => "link",
             };
-            format!("{kind} {}{}", s.location, s.commit.as_deref().map(|c| format!(" @{}", &c[..c.len().min(8)])).unwrap_or_default())
+            let version = s.tag.as_deref().or(s.branch.as_deref()).map(|v| format!(" {v}")).unwrap_or_default();
+            let pinned = if s.pinned { " (pinned)" } else { "" };
+            format!("{kind} {}{version}{}{pinned}", s.location, s.commit.as_deref().map(|c| format!(" @{}", &c[..c.len().min(12)])).unwrap_or_default())
         }
         (PluginOrigin::User, None) => "installed".into(),
     }

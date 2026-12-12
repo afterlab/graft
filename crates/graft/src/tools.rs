@@ -117,7 +117,7 @@ pub async fn env(cmd: EnvCmd) -> CliResult {
 
 pub async fn graph(cmd: GraphCmd) -> CliResult {
     match cmd {
-        GraphCmd::Export { graph, out } => export(graph, out).await,
+        GraphCmd::Export { graph, out, vendor_plugins } => export(graph, out, vendor_plugins).await,
         GraphCmd::Import { bundle, into } => import(bundle, into).await,
         GraphCmd::FromPng { png, o } => {
             let doc = GraphDoc::load(&graph_io::png_graph_text(&png)?).map_err(|e| CliError::failed(format!("{}: {e}", png.display())))?;
@@ -145,7 +145,7 @@ fn absolute(path: &Path) -> CliResult<PathBuf> {
     std::path::absolute(path).map_err(|e| CliError::failed(format!("{}: {e}", path.display())))
 }
 
-async fn export(graph: PathBuf, out: PathBuf) -> CliResult {
+async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult {
     let (graph, out) = (absolute(&graph)?, absolute(&out)?);
     let session = engine::open(Mode::Auto, false, "graft graph export", engine::load_config()?).await?;
     let source = if graph_io::is_png(&graph) { DocSource::Png { path: graph } } else { DocSource::Path { path: graph } };
@@ -153,7 +153,7 @@ async fn export(graph: PathBuf, out: PathBuf) -> CliResult {
         // Opening a file that is open already returns that document: leave it open afterwards.
         let open_before: Vec<_> = session.api.list_documents().await?.into_iter().map(|d| d.doc).collect();
         let doc = session.api.open_document(source).await?;
-        let report = session.api.export_workflow(doc.clone(), out).await;
+        let report = session.api.export_workflow_with(doc.clone(), out, graft_core::ExportOptions { vendor_plugins }).await;
         if !open_before.contains(&doc) {
             let _ = session.api.close_document(doc).await;
         }
@@ -166,6 +166,9 @@ async fn export(graph: PathBuf, out: PathBuf) -> CliResult {
             println!("{}: {} input file(s), {} bytes", report.path.display(), report.files.len(), report.bytes);
             for f in &report.files {
                 println!("  {}\t{}\t{} bytes", f.path, &f.sha256.as_str()[..12.min(f.sha256.as_str().len())], f.bytes);
+            }
+            for p in &report.plugins {
+                println!("  vendored plugin {p}");
             }
             Ok(exit::OK)
         }

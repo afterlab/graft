@@ -54,6 +54,21 @@ impl Workflows {
 }
 
 impl CanvasView {
+    /// Plugins were installed, updated or removed: every workflow types against the engine's new
+    /// registry, so nodes of a plugin installed just now draw (and validate) at once.
+    pub(super) fn plugins_changed(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = &self.engine else { return };
+        let catalog = Arc::new(self.editor.catalog().with_registry(engine.registry()));
+        self.editor.set_catalog(catalog.clone());
+        for parked in self.flows.parked.iter_mut().flatten() {
+            parked.editor.set_catalog(catalog.clone());
+        }
+        // The issues were worked out against the old specs.
+        self.issue_cache.0.0 = u64::MAX;
+        self.refresh(cx);
+        cx.notify();
+    }
+
     /// A workflow's editor: its document lives in the engine's document table when an engine is
     /// attached (one engine document per tab), else in the editor.
     pub(super) fn make_editor(&self, doc: GraphDoc, path: Option<PathBuf>) -> Editor {
@@ -194,6 +209,10 @@ impl CanvasView {
         {
             self.activate_workflow(i, cx);
             return;
+        }
+        if !doc.requires.plugins.is_empty() {
+            let title = path.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| if doc.meta.title.is_empty() { "This workflow".into() } else { doc.meta.title.clone() });
+            cx.emit(CanvasEvent::WorkflowOpened { graph: Arc::new(doc.clone()), title });
         }
         let editor = self.make_editor(doc, path);
         let blank_alone = self.flows.parked.len() == 1 && !self.editor.is_dirty() && self.editor.path().is_none() && self.shared.graph.borrow().is_empty();
@@ -377,7 +396,15 @@ impl CanvasView {
     }
 
     fn write_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        let text = self.editor.doc().to_json_pretty();
+        // The plugins it uses are recorded as installed now (source, version, commit).
+        let text = match &self.engine {
+            Some(engine) => {
+                let mut doc = (*self.editor.doc()).clone();
+                engine.stamp_requires(&mut doc);
+                doc.to_json_pretty()
+            }
+            None => self.editor.doc().to_json_pretty(),
+        };
         let tmp = path.with_extension("json.tmp");
         match std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path)) {
             Ok(()) => {

@@ -91,3 +91,11 @@ Merged in order: core (with workers), nodes-image (with nodes), mcp, cli-light, 
 - The media plugin uses the SDK's widget and compare-view helpers; `NodeHost.run(sink=)` replaces the gates' wrapper.
 - Known: `examples/check_ports.py` takes the graft.std ports from std-nodes.md and does not parse the Free VRAM and Unload Model rows, so it reports `flux-free-vram-sdxl` as having an unknown node type (the graph itself passes `cargo xtask check-graph`).
 
+## XG: Go-style plugin installs from git
+
+- Identity, versions, store and lock: core-api.md section 7a; `requires.plugins` pins: graph-format.md section 2; CLI and MCP: mcp-cli.md; the author's and user's view: plugins.md "Sharing a plugin". Code: `graft-core/src/gitsrc/` (git path, ls-remote, resolution, store, lock), `local/gitplug.rs` (resolve, ask, fetch, activate), `local/requires.rs` (record on save, check, sync, vendoring), `plugin_git.rs` (the API types).
+- Store plugins are loaded from `plugins.lock` only (`Config::plugin_roots`); the store keeps every fetched commit. Removing deactivates; nothing deletes store entries yet (there is no garbage collection).
+- Consent: the CLI and the app resolve and ask, then send `AddPlugin.commit` with origin `cli` / `ui`; everything else (MCP `install_plugin` / `sync_plugins`, `update_plugin`) goes through the approval queue and is denied headless with the exact command.
+- The app's Plugins window (Window > Plugins: Add from git, versions, confirmation with repository, folder, version, commit; Update, Pin, Remove; source, version and commit per plugin) and the missing-plugins prompt on opening a workflow live in `graft-ui/src/plugins/`. The X7 Plugins window was not in the integration branch when XG was built, so this is a minimal window kept in separate pieces (`window.rs` state and engine calls, `view.rs` rendering, `prompt.rs`, `shell.rs` wiring) for X7 to extend or fold into its own; it uses only `EngineApi` calls.
+- The canvas now follows `PluginsChanged` (every open workflow retypes against the engine's registry), so nodes of a plugin installed at runtime draw at once.
+- Known: a fresh data directory needs the plugin's Python environment built (a download, asked for) before a git plugin's nodes run; a vendored bundle carries the plugin source, not its environment.

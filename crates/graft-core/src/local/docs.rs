@@ -123,7 +123,10 @@ impl LocalEngine {
         }
         let mut t = lock(&self.docs);
         let entry = t.docs.get_mut(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
-        write_atomic(&target, entry.session.snapshot().to_json_pretty().as_bytes()).map_err(|e| io_err(target.display(), e))?;
+        // The plugins it uses are recorded as installed now (source, version, commit).
+        let mut snapshot = (*entry.session.snapshot()).clone();
+        self.stamp_requires(&mut snapshot);
+        write_atomic(&target, snapshot.to_json_pretty().as_bytes()).map_err(|e| io_err(target.display(), e))?;
         entry.session.mark_saved(target.clone());
         entry.recovered = false;
         entry.recovery_rev = None;

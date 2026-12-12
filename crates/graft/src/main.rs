@@ -15,6 +15,7 @@ mod logfile;
 mod mcp_cmd;
 mod models_cmd;
 mod plugin_cmd;
+mod plugin_git_cmd;
 mod run_cmd;
 mod scaffold;
 mod switch;
