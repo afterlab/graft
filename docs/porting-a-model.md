@@ -1,0 +1,219 @@
+# Porting a model to Graft: the checklist
+
+A step-by-step checklist for turning a model (an official repository, a research release, a file already on
+disk) into a native Graft plugin. It is written so an agent can follow it unattended: every step says what to
+do and how to check it, and every step ends ticked or marked N/A with the reason. The plugin guide
+([plugins.md](plugins.md)) explains the pieces; this file is the order to do them in.
+
+Copy the [checklist block](#checklist-block) into the plugin's `PORTING.md` and tick it as you go. The agent
+skill [`docs/skills/port-a-model/SKILL.md`](skills/port-a-model/SKILL.md) wraps this file (copy or link the folder into an
+agent's skills folder).
+
+Ground rules for the whole port:
+
+- **Nothing is downloaded behind the user's back.** Use files already on disk. When the port needs weights,
+  configs or packages that are not there, stop and ask; Graft's own environment builds go through approvals.
+- **Model code stays Python, behind the SDK.** No changes to the engine, no Python bindings, no private
+  imports from `graft_worker`: node code imports `graft` (and other plugins' public modules when the plugin
+  declares them in `requires`).
+- **Respect licences.** Read the reference implementation; copy code only when its licence allows it in your
+  plugin, and keep its notice. Vendored configs and tokenizers carry their licence files.
+- **Run the real thing.** Each check below is a real command or a real run whose output you look at, not a
+  test suite.
+
+## 0. Scope the port
+
+- [ ] Name the model, its licence, the files on disk (weights, config, tokenizer) and their formats
+      (safetensors, GGUF, pickle). Check each with `graft models list --json`: kind, arch, dtype, and
+      `unsupported` with the reason.
+- [ ] Read the reference inference code and write down the pipeline as stages (load, encode text, encode
+      image, sample, decode, post-process) with the tensors that flow between them.
+- [ ] List what Graft already has for each stage: `graft nodes list`, `search_nodes` over MCP, the core pack's
+      modules (`graft_core.configs` tokenizers and configs, `graft_core.loading` safetensors / GGUF / fp8
+      loaders, samplers and schedulers, LoRA engine). Reuse beats re-implementing.
+- [ ] Decide the node split (step 9) before writing code.
+
+Check: a short plan in `PORTING.md`: files, stages, reused pieces, nodes.
+
+## 1. Scaffold
+
+```sh
+graft plugin new <publisher>.<name> --dir <dev folder> --no-build
+cd <dev folder>/<publisher>.<name> && git init && git add -A && git commit -m "chore: scaffold"
+```
+
+- [ ] Plugin name: dotted lower case, publisher first (`acme.depth`). It prefixes every node type id.
+- [ ] `[tool.graft] modules` lists every module that declares nodes.
+
+Check: `graft plugin add --link .` then `graft run example.graft.json` runs the scaffold's Greeting node.
+
+## 2. Dependencies and environment
+
+- [ ] List what the nodes import in `[project].dependencies` (`graft-sdk` plus torch, transformers, ...).
+- [ ] Choose the environment group. `group = "torch"` shares the built-in packs' environment and worker
+      (no second torch, GPU tensors stay in one process); the plugin's pins must then agree with the core
+      pack's. A group of its own isolates a plugin whose pins cannot agree.
+- [ ] For the torch group, mirror the core pack's `[tool.uv.sources]` (graft-sdk path, the PyTorch index for
+      `torch`) and `torch_indexes`, then lock with the core pack's lock as the preference so versions agree:
+      `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock --offline`.
+- [ ] Commit `uv.lock`. Without it Graft warns that the environment cannot be built reproducibly.
+
+Check: `graft env status` lists the plugin in the shared environment (a clash is reported with the package
+that split it off), and `graft env sync <plugin>` ends `ready` without downloading.
+
+## 3. Architecture id and types
+
+- [ ] A new family gets an arch in `[tool.graft] archs` (`{ id, title, latent = { channels, downscale } }`;
+      dotted children for variants: `myfam.v2`). Reuse an existing id when the model really is that family.
+- [ ] Model-carrying ports are typed `Model<A>`, `Clip<A>`, `Vae<A>`, `Latent<A>`, `Conditioning<A>`, so a
+      wrong-family link is refused while editing. Bind `A` from the file (`lx.arch(from_model_file=...)`) in
+      loaders and bound it (`lx.arch(bound="myfam")`) in nodes that only serve that family.
+- [ ] Latent previews: ship `preview_matrices.json` (`{"<arch>": {"factors": [[r, g, b] per channel], "bias"}}`).
+
+Check: `describe_node` shows the type parameters; linking an SDXL model into the new nodes is rejected.
+
+## 4. Registry rule
+
+- [ ] `graft models list --json`: if the file is listed with a supported kind and arch that fit, reuse them
+      and mark this step N/A (say which built-in rule matched).
+- [ ] Otherwise add `[[tool.graft.model_rules]]` to `pyproject.toml`: `kind` (the `ModelFile<kind>` it
+      becomes), `arch`, optional `subtype` / `capabilities` / `prefixes`, and `tensors` with names and
+      shapes that only this family has (`-1` = any size; a name ending in `*` is a prefix). GGUF shapes are
+      in torch order. Plugin rules see files no built-in rule supports: unrecognised ones and ones a
+      built-in rule lists unsupported.
+- [ ] Rebuild the manifest and reload; the registry re-detects every file when the rules change.
+
+Check: `graft models list --kind <kind>` shows the files with `arch` set and the rule "plugin <name>: ...".
+
+## 5. Loader
+
+- [ ] A loader node with a `ModelFile<kind>` input (`widget=lx.w.model(kind)`), `lx.residency_input()` and a
+      `Model<A>` output. Inspect the header only (safetensors `safe_open`, GGUF reader); refuse wrong files
+      with `lx.ModelLoadError` and valid-but-unsupported ones with `lx.Unsupported`.
+- [ ] A descriptor (plain JSON): `loader`, `key` (from `ref.sha256` plus anything that changes the weights,
+      such as dtype), `arch`, `name`, `bytes`, `path`, and what the loader needs; then
+      `lx.with_residency(descriptor, residency)`.
+- [ ] `@lx.model_loader("<package>.<what>")` registers `descriptor -> module`: memory-mapped reads, build on
+      the meta device and assign weights when the module is large, CPU only (the manager places it).
+- [ ] The node registers the entry lazily: `ctx.models.get(key, load=lambda: build(descriptor),
+      bytes_hint=..., label=..., arch=..., residency=residency)` and returns `lx.ModelHandle(descriptor, key, arch)`.
+
+Check: the loader node runs in a graph and its log names the file, the format and the storage dtype.
+
+## 6. Model manager integration and offload
+
+- [ ] Compute nodes take the handle: `entry = ctx.models.materialize(handle)` then `with
+      ctx.models.use(entry, workspace=<activation bytes>):` around the forward pass; read the device from the
+      module's parameters inside the block. Never move modules yourself or keep them past the block.
+- [ ] Several models in one call: `use(a, b)`. Large activations: pass `workspace`, and when
+      `ctx.models.fits(workspace, entry)` is false switch to a tiled path.
+- [ ] Declare `models=[...]` (the ports that carry models), `device`, `chain=True` for GPU chains, `cache`.
+
+Check: run with `[workers] memory_mode` `gpu`, `model_offload` and `sequential_offload` (or `auto` with an
+emulated `vram_budget_mb`): same images, and `graft run --logs` shows the memory picture each time.
+
+## 7. Quantised variants (fp8, GGUF)
+
+- [ ] When fp8 or GGUF files of the model exist: keep the storage format (cast or dequantise per call, never
+      expand the whole model). On the core environment reuse `graft_core.loading.quant.load_quantized` and
+      `graft_core.loading.gguf`; GGUF dimensions are reversed against torch.
+- [ ] The registry shows the dtype (`fp8_e4m3fn`, `Q8_0`, `Q4_K_S`); the loader logs what it kept.
+- [ ] N/A when no quantised file exists or the model is small enough that it would not help (say which).
+
+Check: the same seed through each variant gives near-identical images; print the mean difference.
+
+## 8. LoRA hooks
+
+- [ ] When LoRAs for the family exist: a LoRA node derives a new descriptor (`patches` / `loras` list with
+      file, hash and strength) and keeps the base `key`, so the base weights stay shared and cached. The
+      compute node applies the patch set for its own call (side path, or merge with CPU backups) and restores
+      the base afterwards.
+- [ ] A registry rule gives the LoRA files `kind = "lora"` and the arch (step 4).
+- [ ] Families the core LoRA engine maps (SDXL, FLUX) use `graft.core` LoadLoRA as is.
+- [ ] N/A when no LoRA format exists for the model.
+
+Check: the same seed with and without the LoRA, side by side; strength 0 equals no LoRA.
+
+## 9. Split into reusable nodes
+
+- [ ] One node per stage with typed ports (loader, encoders, sampler, decoder, post-process), named the way the
+      built-in nodes are, so graphs can mix them with core nodes (Image in and out at the edges).
+- [ ] Loaders return handles; expensive pure stages use `cache="disk"`; side effects only in output nodes.
+- [ ] Nested categories (`category="mypack/sampling"`), `label=` on acronym ports, `description` on every
+      non-obvious input, `advanced=True` for rarely changed ones.
+
+Check: `search_nodes` finds each node by what it does; every input has a sensible default.
+
+## 10. Previews and cancel
+
+- [ ] Sampling loops: `step = ctx.step_callback(total, arch=handle.arch)` and `step(i, x0)` after every step
+      (progress, throttled preview, cancel check). Other loops: `ctx.progress(i, total, activity)` and
+      `ctx.check_cancelled()` per item, tile or weight shard. Never catch `graft.Cancelled`.
+- [ ] N/A for previews when no intermediate image exists (say so); cancel checks still apply to any loop.
+
+Check: `python -m graft_worker.run_node <plugin> --chain chain.json --out <dir> --preview-ms 500
+--cancel-after 3` writes preview PNGs and ends with `cancelled` within a step.
+
+## 11. Manifest and checks
+
+```sh
+<env python> -m graft build-manifest .      # writes graft-plugin.json (commit it)
+<env python> -m graft check .               # imports, stale manifest, ports, entries
+```
+
+- [ ] In a Graft checkout, `cargo xtask check-manifest <plugin>/graft-plugin.json` parses it with the engine's
+      types. `<env python>` is the environment's interpreter (`graft env status` names the environment).
+
+Check: both commands print ok; `graft plugin reload` reports no manifest errors.
+
+## 12. Install from git
+
+```sh
+git add -A && git commit -m "feat: <model> nodes"
+graft plugin add <git URL or repository path>      # a copy into the user plugin folder
+graft plugin list                                  # version, source, environment ready, node count, 0 errors
+```
+
+- [ ] Pickle weights still go through approvals (`load_unsafe_model`); never load them outside a restricted
+      loader unless `ctx.approved_models` lists the file.
+
+Check: the plugin is listed from its git source with its environment ready and no errors.
+
+## 13. Verify end to end over MCP
+
+Start `graft mcp` (attached to the app, or headless) and drive it as an agent would:
+
+- [ ] `search_nodes` finds the new nodes; `describe_node` shows ports, defaults and types.
+- [ ] `open_graph {new_title}`, then `edit_graph` with `add_node`, `connect` and `set_input` ops to build a
+      real graph that mixes the new nodes with core nodes; `validate_graph` has no errors.
+- [ ] `run`, then `job_status {wait: true}` until it finishes; per-node states and timings are listed.
+- [ ] `get_outputs {thumbnails: true}`: open every image and check it shows what the model should produce.
+- [ ] `save_graph` into the plugin as an example graph.
+
+Check: a transcript of the session and the output images, looked at, in the port notes.
+
+## 14. Done
+
+- [ ] Every step above ticked or N/A with the reason.
+- [ ] README: what the nodes do, which files they need (placeholders, never local names), licence notes.
+- [ ] Example graph(s) in the plugin; `graft plugin reload` after the last edit shows no errors.
+
+## Checklist block
+
+```md
+- [ ] 0 scope: files, licence, stages, reused pieces, node split
+- [ ] 1 scaffold: plugin new, git, Greeting runs
+- [ ] 2 environment: dependencies, group, uv.lock, env sync ready offline
+- [ ] 3 arch and types: arch id, typed ports, preview matrix
+- [ ] 4 registry rule: models list shows kind + arch (or N/A: built-in rule ...)
+- [ ] 5 loader: header check, descriptor, model_loader, lazy get, residency
+- [ ] 6 model manager: materialize + use(workspace), memory modes checked
+- [ ] 7 quantised variants: fp8 / GGUF kept in storage (or N/A: ...)
+- [ ] 8 LoRA hooks: descriptor patches, base key shared (or N/A: ...)
+- [ ] 9 reusable nodes: one node per stage, categories, labels
+- [ ] 10 previews and cancel: step_callback / progress, cancel within a step
+- [ ] 11 manifest: build-manifest, check, check-manifest
+- [ ] 12 install: plugin add from git, list shows ready, 0 errors
+- [ ] 13 MCP: search_nodes, edit_graph, validate, run, job_status, get_outputs, images looked at
+- [ ] 14 done: README, example graph, reload clean
+```
