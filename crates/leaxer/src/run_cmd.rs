@@ -55,7 +55,7 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
     let events = api.subscribe();
     let ids = api.run(request).await?;
     let mut pending: HashSet<JobId> = ids.iter().cloned().collect();
-    let mut printer = Printer { ids: ids.clone(), json: args.json };
+    let mut printer = Printer { ids: ids.clone(), json: args.json, logs: args.logs };
     let mut tick = tokio::time::interval(Duration::from_millis(1500));
     let mut interrupts = 0u32;
     while !pending.is_empty() {
@@ -154,6 +154,8 @@ fn copy_if_attached(path: &Path, args: &RunArgs, session: &Session) -> CliResult
 struct Printer {
     ids: Vec<JobId>,
     json: bool,
+    /// Log and worker-state events carry no job id; they are shown only on request.
+    logs: bool,
 }
 
 impl Printer {
@@ -183,6 +185,8 @@ impl Printer {
                     eprintln!("{t}job {} started", job.0);
                 }
             }
+            RunEvent::Log { level, source, message } if self.logs => eprintln!("[{level}] {source}: {message}"),
+            RunEvent::WorkerState { env, state } if self.logs => eprintln!("worker {env}: {state}"),
             RunEvent::NodeState { job, node, state } => {
                 let Some(t) = self.tag(job) else { return };
                 match state {
@@ -198,11 +202,12 @@ impl Printer {
         }
     }
 
-    /// One `EngineEvent` per line for this run's jobs (previews carry pixels and are left out).
+    /// One `EngineEvent` per line for this run's jobs (previews carry pixels and are left out; logs only with --logs).
     fn json_line(&self, event: &EngineEvent) {
         let ours = match event {
             EngineEvent::Run { run } => match run {
-                RunEvent::NodePreview { .. } | RunEvent::Log { .. } | RunEvent::WorkerState { .. } => false,
+                RunEvent::NodePreview { .. } => false,
+                RunEvent::Log { .. } | RunEvent::WorkerState { .. } => self.logs,
                 RunEvent::JobQueued { job }
                 | RunEvent::JobStarted { job }
                 | RunEvent::NodeState { job, .. }

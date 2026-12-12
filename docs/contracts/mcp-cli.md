@@ -112,7 +112,7 @@ not protocol errors.
 ```
 leaxer                                        start the GUI
 leaxer run <graph|png> [--input name=value]… [--set node:port=<json>]… [--targets n1,n2]
-                       [--count N] [--out DIR] [--cache use|refresh|off] [--json] [--attach | --headless]
+                       [--count N] [--out DIR] [--cache use|refresh|off] [--json] [--logs] [--attach | --headless]
                        [--approve <kind>[=<subject>]]…
 leaxer validate <graph> [--json]
 leaxer mcp [--attach-only | --headless]
@@ -129,7 +129,7 @@ errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 u
 
 **Implementation notes (M3).**
 - `run` / `validate` read the file (or the graph embedded in a PNG, with a fresh graph id) and submit it as `GraphSource::Graph`, so attaching never opens documents in the running app. `--input name=value` / `--set node:port=value`: the value is JSON when it parses, else text. `--targets` takes node ids or `interface`; `--out` sets the outputs folder of a headless run and copies the files of an attached one. `--approve side_effect` also sets `approve_effects` (a side-effect node runs only when the command line asks for it); without it the node is skipped.
-- Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews, logs and worker states left out) including approval events. Logs go to stderr (`LEAXER_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
+- Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews left out; logs and worker states only with `--logs`, which prints them on stderr without `--json`) including approval events. Logs go to stderr (`LEAXER_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
 - Default mode attaches when an engine serves the data directory (app or another headless process), else starts a headless `LocalEngine`. `run`, `mcp` and `env sync` also serve the socket and hold the engine lock (so a second command attaches and an app can take over); `validate`, `nodes`, `models` and `graph migrate` do not. `models scan` / `env` work on an in-process engine; with an app running, `models scan` says the app keeps the index current and `env sync` refuses (the lock is taken).
 - Ctrl-C: the first cancels the jobs and waits for them (exit 3); the second exits at once (exit 3) and the workers die with the host (parent-death signal / job object).
 - `leaxer` (GUI): asks a headless engine to hand over, builds the app `LocalEngine`, opens the handed-over documents (unsaved ones through the core recovery file the headless engine wrote in `ServeOptions::before_handover`, clean ones from their file), serves the socket, then runs the UI. An app already running for the data directory is refused with a message.

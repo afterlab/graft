@@ -74,6 +74,9 @@ pub struct RunArgs {
     /// JSON-lines events on stdout.
     #[arg(long)]
     pub json: bool,
+    /// Also report worker and engine log lines and worker state changes (stderr, or JSON lines with --json).
+    #[arg(long)]
+    pub logs: bool,
     /// Submit to the running app's queue; fail when none runs.
     #[arg(long, conflicts_with = "headless")]
     pub attach: bool,
