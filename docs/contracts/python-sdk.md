@@ -46,11 +46,15 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   declare nodes, or in which a process imported them, never makes a manifest stale. `[tool.graft].category_labels`
   (category path or segment → display label) is written to the manifest, and the entries that apply to a node's
   category (its path prefixes and segments) are copied into the node's `category_labels`. `[[tool.graft.model_rules]]`
-  (header rules for the model registry: kind, arch, tensors with shapes) is written to the manifest's `model_rules`
-  ([plugin-manifest.md §2](plugin-manifest.md)). The developer guide is [docs/plugins.md](../plugins.md).
+  (header rules for the model registry: kind, arch, tensors with shapes; `folder = true` with `config` and `files`
+  for model folders) is written to the manifest's `model_rules` and `[[tool.graft.models]]` (models Graft downloads
+  for the user, `graft.model_decl`) to its `models` ([plugin-manifest.md §2](plugin-manifest.md)).
+  `python -m graft resolve-models <plugin>` prints a declared Hugging Face repo's files matching its patterns, with
+  sizes and sha256 and the revision pinned to its commit, as TOML to paste. The developer guide is [docs/plugins.md](../plugins.md).
 - Inputs arrive as keyword arguments: scalars as `int/float/str/bool`; `Seed` as `int` (resolved);
-  `ModelFile` as `lx.ModelFileRef(path, sha256, name, kind, arch)` (path host-translated and long-path
-  safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in
+  `ModelFile` as `lx.ModelFileRef(path, sha256, name, kind, arch)` and `ModelDir` as
+  `lx.ModelDirRef(path, sha256, name, kind, arch)` (the folder; `ref.file("tokenizer.json")`,
+  `ref.config()`, `ref.shards()`; paths host-translated and long-path safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in
   index order. Return a dict keyed by output port name (only `want`ed outputs are required).
 - `@lx.opaque("graft.detect.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
   and `from_bundle(tensors, meta)` — the only way an opaque value crosses a process (no pickle). The
@@ -73,6 +77,7 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
 | `ConditioningValue` | `arch`, `entries: [CondEntry(cross_attn [B,T,D], pooled [B,P]?, extras: time_ids / guidance / mask / area / strength)]` |
 | `ModelHandle` | `descriptor`, `key`, `arch` — models, CLIPs, VAEs, upscalers; derive new descriptors, never mutate |
 | `ModelFileRef` | `path`, `sha256`, `name`, `kind`, `arch` |
+| `ModelDirRef` | `path` (the folder), `sha256` (content hash over its files), `name`, `kind`, `arch`; `file(*parts)`, `config(name="config.json")`, `shards(pattern="*.safetensors")` |
 | `FileValue` | `path`, `mime`, `meta` |
 
 Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE scale 0.3611, shift

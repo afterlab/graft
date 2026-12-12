@@ -84,7 +84,12 @@ Check: `describe_node` shows the type parameters; linking an SDXL model into the
       built-in rule lists unsupported.
 - [ ] Rebuild the manifest and reload; the registry re-detects every file when the rules change.
 
-Check: `graft models list --kind <kind>` shows the files with `arch` set and the rule "plugin <name>: ...".
+- [ ] A model that ships as a repo (config.json, sharded safetensors, tokenizer, sub-models) is a
+      `ModelDir<kind>`: add a folder rule (`folder = true`, `config = { model_type = ... }`, `files = [...]`,
+      `tensors` across the shards; a sub-model folder's tensors carry its path, `unet/...`).
+
+Check: `graft models list --kind <kind>` shows the files (`--folders`: the folders) with `arch` set and the rule
+"plugin <name>: ...".
 
 ## 5. Loader
 
@@ -99,7 +104,32 @@ Check: `graft models list --kind <kind>` shows the files with `arch` set and the
 - [ ] The node registers the entry lazily: `ctx.models.get(key, load=lambda: build(descriptor),
       bytes_hint=..., label=..., arch=..., residency=residency)` and returns `lx.ModelHandle(descriptor, key, arch)`.
 
-Check: the loader node runs in a graph and its log names the file, the format and the storage dtype.
+- [ ] For a folder model the input is `ModelDir<kind>`: the node gets `lx.ModelDirRef` (`ref.path` is the
+      folder; `ref.config()`, `ref.file("tokenizer.json")`, `ref.shards()`), keyed by `ref.sha256` (the
+      content hash over the folder's files). Load from the folder only: workers run with `HF_HUB_OFFLINE=1`,
+      so `from_pretrained(ref.path)` works and a hub id never does.
+- [ ] Declare the weights the port needs in `[[tool.graft.models]]` (id, title, kind, arch, `folder`,
+      `required`, licence, `gated`, a `huggingface = {repo, revision = <commit>, patterns}` source or per-file
+      `url`s, and every file with size and sha256: `python -m graft resolve-models <plugin>` lists them).
+      Never a gated model in examples or tests.
+
+Example (a sentence encoder folder):
+
+```toml
+[[tool.graft.models]]
+id = "all-minilm-l6-v2"
+title = "all-MiniLM-L6-v2 sentence encoder"
+kind = "sentence_encoder"
+folder = true
+required = true
+license = { name = "apache-2.0" }
+huggingface = { repo = "sentence-transformers/all-MiniLM-L6-v2", revision = "<commit>", patterns = ["*.json", "model.safetensors", "vocab.txt"] }
+files = [{ path = "config.json", size = 612, sha256 = "953f9c0d..." }, { path = "model.safetensors", size = 90868376, sha256 = "53aa5117..." }]
+```
+
+Check: the loader node runs in a graph and its log names the file, the format and the storage dtype; for a
+declared model, `graft models download <plugin> <id>` installs it, `graft models list --folders` shows it with the
+declared kind and arch, and a workflow that names it runs on a machine that downloaded it the same way.
 
 ## 6. Model manager integration and offload
 
@@ -207,8 +237,8 @@ Check: a transcript of the session and the output images, looked at, in the port
 - [ ] 1 scaffold: plugin new, git, Greeting runs
 - [ ] 2 environment: dependencies, group, uv.lock, env sync ready offline
 - [ ] 3 arch and types: arch id, typed ports, preview matrix
-- [ ] 4 registry rule: models list shows kind + arch (or N/A: built-in rule ...)
-- [ ] 5 loader: header check, descriptor, model_loader, lazy get, residency
+- [ ] 4 registry rule: models list shows kind + arch (or N/A: built-in rule ...); folder rule for a ModelDir
+- [ ] 5 loader: header check, descriptor, model_loader, lazy get, residency; declared models download and run
 - [ ] 6 model manager: materialize + use(workspace), memory modes checked
 - [ ] 7 quantised variants: fp8 / GGUF kept in storage (or N/A: ...)
 - [ ] 8 LoRA hooks: descriptor patches, base key shared (or N/A: ...)

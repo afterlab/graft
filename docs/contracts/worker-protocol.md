@@ -106,7 +106,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 
 | repr | use |
 |---|---|
-| `inline {value}` | scalars, resolved seeds, `ModelRef` (+ host-translated path), `FileRef`, small lists |
+| `inline {value}` | scalars, resolved seeds, `ModelRef` (+ host-translated path), `FileRef`, small lists. A model file or folder arrives as `{path, sha256, name, kind, arch, folder}` with `ty` `ModelFile<kind>` or `ModelDir<kind>` (the folder path, its content hash); the host translates every path it sends (`graft_workers::worker_path`: on Windows an absolute path of 248 characters or more gets the `\\?\` / `\\?\UNC\` prefix, so deep model folders stay openable; a `wsl2` worker applies `path_map`) |
 | `resident {id, worker, descriptor?}` | results normally stay in the worker; the host holds the handle |
 | `shm` | tensor bundle in a shared-memory segment (`ShmRef { segment, len, tensors[TensorView], meta }`) |
 | `chunked {stream, bytes, tensors, meta}` | the same bundle as `chunk` frames (stream id = the `req` of the export or import); used where shared memory is unavailable (WSL2) |

@@ -116,6 +116,7 @@ model output (a VAE that cannot encode refuses an encode node at compile time).
 | `Conditioning<A>` | `lx.ConditioningValue(arch, entries=[lx.CondEntry(cross_attn, pooled, extras)])` |
 | `Model<A>`, `Clip<A>`, `Vae<A>` | `lx.ModelHandle(descriptor, key, arch)`: a description the model manager can (re)build, never a live module |
 | `ModelFile<kind>` | `lx.ModelFileRef(path, sha256, name, kind, arch)`; call `ctx.resolve_model(ref)` for the path |
+| `ModelDir<kind>` | `lx.ModelDirRef(path, sha256, name, kind, arch)`: a model folder (a Hugging Face or diffusers-style repo); `ref.file("tokenizer.json")`, `ref.config()`, `ref.shards()` |
 | `File<mime>` | `lx.FileValue(path, mime, meta)` (`File<image/*>`, `File<video/*>`, ...) |
 | `List<T>` | `list`; a list reaching an input that wants one item maps the node over it |
 | `Opaque<"pkg.kind">` | any class registered with `@lx.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
@@ -258,6 +259,88 @@ GGUF shapes are in torch order). Rules apply to files no built-in rule supports:
 built-in rule names but lists as unsupported. A file the built-in nodes load keeps its built-in answer. The
 registry detects every file again when the installed rules change; `graft models list --kind <kind>` shows the
 result and the rule that matched.
+
+A model that ships as a repo (`config.json`, sharded safetensors, tokenizer files, sub-model folders) is a
+`ModelDir<kind>`, and a folder rule tells the registry which folders are yours. It sees the folder's
+`config.json`, its files, and the tensors of every shard together (a sub-model folder's tensors carry its path,
+`text_encoder/...`):
+
+```toml
+[[tool.graft.model_rules]]
+kind = "sentence_encoder"             # ModelDir<sentence_encoder>
+arch = "bert"
+folder = true
+config = { model_type = "bert", architectures = "BertModel" }     # config.json fields (arrays: contains)
+files = ["tokenizer.json", "*.safetensors"]                         # must exist (* within one path part)
+tensors = [{ name = "embeddings.word_embeddings.weight", shape = [-1, -1] }]
+description = "BERT sentence encoder folder"
+```
+
+`graft models list --folders` lists model folders with their file count and content hash (SHA-256 over the
+`sha256sum` listing of the folder).
+
+## Model folders and declared downloads
+
+A node takes a model folder with a `ModelDir<kind>` input; the picker on it lists model folders only, and the
+node receives the folder path (host-translated, long-path safe on Windows). Graphs store the reference as a
+registry name plus the content hash, never a path, so a workflow opens on another machine:
+
+```python
+@lx.node(
+    id="SentenceSimilarity", version="1.0", title="Sentence similarity", category="acme/text",
+    inputs=[In("encoder", "ModelDir<sentence_encoder>"), In("a", "String"), In("b", "String")],
+    outputs=[Out("similarity", "Float")],
+    device="cpu",
+)
+def sentence_similarity(ctx, *, encoder: lx.ModelDirRef, a, b):
+    cfg = encoder.config()                                   # config.json, parsed
+    tok = Tokenizer.from_file(str(encoder.file("tokenizer.json")))
+    weights = {}
+    for shard in encoder.shards():                           # model-00001-of-00002.safetensors, ...
+        weights.update(safetensors.numpy.load_file(str(shard)))
+    ...
+```
+
+The plugin can also declare the models it needs or recommends, so users get them with one click instead of a
+download page. Graft asks first (size, source, licence and its page; gated sources say so), checks the free
+space, downloads resumably with hash checks into its own model folder (`<data>/models/<kind>/<plugin>/<id>`), and
+the picker shows the model right after:
+
+```toml
+[[tool.graft.models]]
+id = "all-minilm-l6-v2"
+title = "all-MiniLM-L6-v2 sentence encoder"
+kind = "sentence_encoder"
+arch = "bert"
+folder = true                          # a ModelDir; false (default) for one file
+required = true                        # needed by the nodes; false: recommended
+license = { name = "apache-2.0", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2" }
+huggingface = { repo = "sentence-transformers/all-MiniLM-L6-v2", revision = "<commit sha>", patterns = ["*.json", "model.safetensors", "vocab.txt", "1_Pooling/config.json"] }
+files = [
+    { path = "config.json", size = 612, sha256 = "953f9c0d..." },
+    { path = "model.safetensors", size = 90868376, sha256 = "53aa5117..." },
+    # every file of the folder, with its size and sha256
+]
+```
+
+`python -m graft resolve-models <plugin>` prints the `files` list (and the revision pinned to a commit) for every
+declaration with a `huggingface` source, ready to paste. Plain URLs work too: leave out `huggingface` and give
+each file a `url`. Set `gated = true` for sources that need accepted terms; Graft then uses the user's Hugging
+Face token from the OS keychain (`graft models token set`), sends it to huggingface.co only, and never writes
+it to a workflow or a log.
+
+Users get declared models from the picker ("Available to download"), from a node whose model is missing
+("Download" in its issue band), from Window > Models, or from the command line and MCP:
+
+```sh
+graft models declared                        # what plugins declare: size, source, licence, installed or not
+graft models download acme.text all-minilm-l6-v2   # prompt, then progress; Ctrl+C keeps what arrived
+graft models download acme.text all-minilm-l6-v2   # resumes where it stopped
+```
+
+A run of a workflow whose declared model is missing fails with the exact `graft models download` command;
+MCP agents see `download: {plugin, model}` on the `model.missing` diagnostic and call `download_models` (the
+user still approves it in the app).
 
 ## Worked example 1: an image node
 

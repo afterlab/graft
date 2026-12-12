@@ -72,7 +72,9 @@ not protocol errors.
 | `export_workflow` | `{doc?, path}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes}`; `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing |
 | `list_plugins` | `{}` | `PluginInfo[]` (core-api.md §7) |
 | `reload_plugins` | `{plugins?: string[], regenerate?: bool}` | `ReloadReport`: what changed, manifests rebuilt, workers stopped, problems per plugin. Open documents see the new node specs at once (`describe_node`, `search_nodes`, `validate_graph`); the tool list is unchanged |
-| `list_models` | `{kind?, arch?, query?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed), display path |
+| `list_models` | `{kind?, arch?, query?, folder?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed; a folder's content hash), folder, display path |
+| `list_declared_models` | `{}` | the models plugins declare: plugin, model id, title, kind, arch, folder, required, name, sha256, installed, downloading, size, left to download, source, page, licence, gated |
+| `download_models` | `{plugin, model?}` | downloads after the user's consent (attached: the app's dialog shows size, source and licence and the call waits; headless: denied unless remembered), with progress notifications (bytes); the `ModelDownloadReport`, `is_error` when a model was not installed. A `validate_graph` diagnostic `model.missing` names the declared model in `download: {plugin, model}` |
 
 - **Progress.** When `run` (with `wait`) or `job_status` (with `wait`) carries a progress token, node
   progress events are forwarded as MCP progress notifications (`progress`, `total`, `message` = node and
@@ -122,7 +124,11 @@ graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--tar
 graft validate <graph> [--json]
 graft mcp [--attach-only | --headless]
 graft nodes list [--json] | graft nodes describe <type>
-graft models scan | list [--kind K] [--json] | hash <file>
+graft models scan | list [--kind K] [--folders | --files] [--json] | hash <file|folder>
+graft models declared [--json]                       what plugins declare: size, source, licence, installed or not
+graft models download <plugin> [<model>] [--yes] [--json]   prompt (size, source, licence), then resumable, hash-checked download
+graft models cancel <plugin> <model>                 stop a download in the running app (it resumes next time)
+graft models token set | clear | status              the Hugging Face token for gated models (OS keychain only; set reads stdin)
 graft env status | sync [<plugin>]
 graft graph migrate <in> [-o out] | graph from-png <png> -o <out>
 graft graph export <graph|png> <out.zip|folder>      portable bundle: the graph and every input file it names
