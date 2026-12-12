@@ -33,6 +33,22 @@ pub fn hash_file(path: &Path, cancel: Option<&AtomicBool>) -> io::Result<graft_t
     Ok(graft_types::Sha256::new(format!("{:x}", hasher.finalize())))
 }
 
+/// The content hash of a model folder: SHA-256 over `"<sha256>  <relative path>\n"` for every file,
+/// sorted by path (the `sha256sum` listing of the folder). `known` returns a file's hash when the
+/// registry already has it for that (size, mtime), so shards indexed as files are not read twice.
+pub fn hash_folder(dir: &Path, files: &[super::FolderFile], known: &dyn Fn(&Path, u64, u128) -> Option<graft_types::Sha256>, cancel: Option<&AtomicBool>) -> io::Result<graft_types::Sha256> {
+    let mut listed = Vec::with_capacity(files.len());
+    for f in files {
+        let path = f.rel.split('/').fold(dir.to_path_buf(), |p, part| p.join(part));
+        let sha = match known(&path, f.size, f.mtime_ns) {
+            Some(h) => h,
+            None => hash_file(&path, cancel)?,
+        };
+        listed.push((f.rel.clone(), sha));
+    }
+    Ok(super::folder_digest(listed.iter().map(|(r, s)| (r.as_str(), s))))
+}
+
 /// Reported after each file that was hashed.
 #[derive(Clone, Debug)]
 pub struct HashProgress {

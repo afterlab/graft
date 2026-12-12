@@ -24,10 +24,13 @@ fn constant(job: &JobCtx, c: &ConstValue, ty: Option<Type>, path: &str) -> Resul
     Ok(match c {
         ConstValue::Seed(s) => inline(Type::Seed, json!(s.value)),
         ConstValue::ModelFile(m) => {
-            let entry = job.rt.models.resolve(m).ok_or_else(|| Fail::error(path, "model_load", format!("model file {} is not installed", m.name)))?;
+            let what = if m.folder || matches!(ty, Type::ModelDir(_)) { "model folder" } else { "model file" };
+            let entry = job.rt.models.resolve(m).ok_or_else(|| Fail::error(path, "model_load", format!("{what} {} is not installed", m.name)))?;
             let sha = m.sha256.clone().or(entry.sha256.clone());
-            let body = json!({"path": entry.path, "sha256": sha, "name": m.name, "kind": m.kind, "arch": m.arch.clone().or(entry.detected.arch.clone())});
-            inline(Type::ModelFile(m.kind.clone()), body)
+            let folder = entry.is_folder();
+            // Host-translated (long-path safe on Windows); never written into a manifest or graph.
+            let body = json!({"path": graft_workers::worker_path(&entry.path), "sha256": sha, "name": m.name, "kind": m.kind, "arch": m.arch.clone().or(entry.detected.arch.clone()), "folder": folder});
+            inline(if folder { Type::ModelDir(m.kind.clone()) } else { Type::ModelFile(m.kind.clone()) }, body)
         }
         ConstValue::File(f) => {
             let abs = match &job.input_dir {
@@ -35,7 +38,7 @@ fn constant(job: &JobCtx, c: &ConstValue, ty: Option<Type>, path: &str) -> Resul
                 None => Path::new(&f.path).to_path_buf(),
             };
             let ty = if matches!(ty, Type::File(_)) { ty } else { Type::File(Mime::new("application/octet-stream")) };
-            inline(ty, json!({"path": abs, "sha256": f.sha256}))
+            inline(ty, json!({"path": graft_workers::worker_path(&abs), "sha256": f.sha256}))
         }
         ConstValue::List(items) => {
             let elem = match &ty {

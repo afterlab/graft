@@ -10,6 +10,7 @@ pub mod shm;
 pub mod transfer;
 
 pub use env::*;
+pub use platform::{long_path, worker_path};
 pub use pool::*;
 pub use transfer::{HostData, HostTensor, HostValue, TensorBundle};
 

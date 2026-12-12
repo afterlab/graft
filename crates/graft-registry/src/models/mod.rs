@@ -4,7 +4,9 @@
 
 mod detect;
 mod detect_adapter;
+mod declared;
 mod detect_control;
+mod detect_folder;
 mod detect_plugin;
 mod detect_text;
 mod fingerprint;
@@ -14,10 +16,13 @@ mod hint;
 mod index;
 mod registry;
 mod walk;
+pub mod download;
 
 pub use detect::{detect, detect_with, DETECT_VERSION};
+pub use declared::{declared_digest, folder_digest, DeclaredEntry, DeclaredStatus};
 pub use detect_plugin::{rules_fingerprint, PluginModelRule};
-pub use hash::{hash_file, HashJob, HashProgress, HashReport};
+pub use hash::{hash_file, hash_folder, HashJob, HashProgress, HashReport};
+pub use walk::{folder_files, FolderFile};
 pub use header::{read_gguf_header, read_safetensors_header, GgufInfo, Header, TensorMeta};
 pub use hint::{folder_hint, FolderHint};
 pub use registry::{ModelRegistry, ModelWatcher};
@@ -58,10 +63,34 @@ pub struct ModelEntry {
     pub name: String,
     pub size: u64,
     pub mtime_ns: u128,
+    /// For a folder: the content hash over its files (`folder_digest`).
     #[serde(default)]
     pub sha256: Option<Sha256>,
     pub format: FileFormat,
     pub detected: Detected,
+    /// Set for a model folder (`format == Folder`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<FolderSummary>,
+}
+
+/// What a model folder holds (shown in the model browser).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct FolderSummary {
+    pub files: u32,
+    /// Weights files (safetensors and GGUF shards, other weights formats).
+    pub shards: u32,
+    /// Sub-model folders (`text_encoder`, `unet`, …): sub-folders with their own `config.json`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub components: Vec<String>,
+    /// `model_type` / `architectures[0]` of `config.json`, or the pipeline `_class_name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config: Option<String>,
+}
+
+impl ModelEntry {
+    pub fn is_folder(&self) -> bool {
+        self.format == FileFormat::Folder
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -75,6 +104,8 @@ pub enum FileFormat {
     /// `.onnx`: never parsed (an ONNX graph runs no arbitrary code; onnxruntime executes it).
     Onnx,
     Other,
+    /// A model folder (Hugging Face / diffusers layout), indexed as a whole.
+    Folder,
 }
 
 impl FileFormat {
@@ -157,6 +188,9 @@ pub struct ModelQuery {
     pub arch: Option<String>,
     #[serde(default)]
     pub query: Option<String>,
+    /// `Some(true)`: only model folders; `Some(false)`: only files.
+    #[serde(default)]
+    pub folder: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default)]

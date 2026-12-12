@@ -8,6 +8,29 @@ use std::{
     process::{Child, Command, ExitStatus},
 };
 
+/// A host path as a worker opens it (model files and folders, input files): on Windows an absolute
+/// path of 248 characters or more gets the verbatim `\\?\` prefix (`\\?\UNC\` for a share), so the
+/// 260-character limit cannot cut a deep model folder; elsewhere the path is unchanged.
+pub fn worker_path(path: &Path) -> String {
+    let s = path.to_string_lossy().into_owned();
+    if cfg!(windows) { long_path(&s) } else { s }
+}
+
+/// The Windows long-path form of an absolute path (see [`worker_path`]).
+pub fn long_path(s: &str) -> String {
+    if s.len() < 248 || s.starts_with(r"\\?\") {
+        return s.to_owned();
+    }
+    let s2 = s.replace('/', "\\");
+    if let Some(share) = s2.strip_prefix(r"\\") {
+        return format!(r"\\?\UNC\{share}");
+    }
+    if s2.as_bytes().get(1) == Some(&b':') {
+        return format!(r"\\?\{s2}");
+    }
+    s.to_owned()
+}
+
 /// `<env>/.venv/bin/python`, `<env>\.venv\Scripts\python.exe` on Windows.
 pub(crate) fn venv_python(env_dir: &Path) -> PathBuf {
     if cfg!(windows) {

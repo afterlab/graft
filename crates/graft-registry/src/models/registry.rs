@@ -1,9 +1,11 @@
 //! The model registry: scan, list, resolve, hash.
 
 use super::{
+    declared::{self, from_declaration, DeclaredEntry},
     detect::{detect_unreadable, detect_with, DETECT_VERSION},
+    detect_folder::detect_folder,
     detect_plugin::{rules_fingerprint, PluginModelRule},
-    hash::{hash_file, HashJob, HashProgress, HashReport},
+    hash::{hash_file, hash_folder, HashJob, HashProgress, HashReport},
     header::{read_gguf_header, read_safetensors_header},
     hint::folder_hint,
     index,
@@ -11,7 +13,7 @@ use super::{
     FileFormat, ModelEntry, ModelQuery, ModelRoot, ScanReport,
 };
 use crate::{FolderWatcher, RegistryError};
-use graft_graph::{ModelStatus, ModelTypes};
+use graft_graph::{DeclaredModelRef, ModelStatus, ModelTypes};
 use graft_types::{ArchId, ModelRef, Sha256};
 use std::{
     collections::BTreeMap,
@@ -27,26 +29,36 @@ use std::{
 /// Cheap to clone: every clone shares the same index.
 #[derive(Clone)]
 pub struct ModelRegistry {
-    inner: Arc<Inner>,
+    pub(super) inner: Arc<Inner>,
 }
 
-struct Inner {
+pub(super) struct Inner {
     roots: Vec<ModelRoot>,
     index_path: PathBuf,
-    state: RwLock<State>,
+    pub(super) state: RwLock<State>,
     save_lock: Mutex<()>,
     hashing: AtomicBool,
 }
 
 #[derive(Default)]
-struct State {
-    entries: BTreeMap<PathBuf, ModelEntry>,
+pub(super) struct State {
+    pub(super) entries: BTreeMap<PathBuf, ModelEntry>,
     /// The index was written under older detection rules: detect every file again on the next scan.
     redetect: bool,
     /// Detection rules of the loaded plugins ([`ModelRegistry::set_plugin_rules`]).
     rules: Arc<Vec<PluginModelRule>>,
-    /// Fingerprint of the plugin rules `entries` were detected under.
+    /// Fingerprint of the plugin rules (and declared models) `entries` were detected under.
     detected_rules: String,
+    /// Models the loaded plugins declare ([`ModelRegistry::set_declared`]).
+    pub(super) declared: Arc<Vec<DeclaredEntry>>,
+}
+
+/// The fingerprint of everything detection depends on besides the files.
+fn detection_fingerprint(rules: &[PluginModelRule], declared: &[DeclaredEntry]) -> String {
+    if declared.is_empty() {
+        return rules_fingerprint(rules);
+    }
+    format!("{}+{}", rules_fingerprint(rules), declared::fingerprint(declared))
 }
 
 impl ModelRegistry {
@@ -58,6 +70,7 @@ impl ModelRegistry {
             redetect: !loaded.detection_current,
             rules: Arc::default(),
             detected_rules: loaded.plugin_rules,
+            declared: Arc::default(),
         };
         Ok(Self { inner: Arc::new(Inner { roots, index_path, state: RwLock::new(state), save_lock: Mutex::new(()), hashing: AtomicBool::new(false) }) })
     }
@@ -81,9 +94,9 @@ impl ModelRegistry {
     /// persists the index. Hashing is separate ([`Self::start_hashing`], [`Self::hash_pending`]).
     pub fn scan(&self) -> Result<ScanReport, io::Error> {
         let found = walk::collect(&self.inner.roots);
-        let (old, redetect, rules) = {
+        let (old, redetect, rules, declared) = {
             let s = self.inner.state.read().expect("registry state");
-            (s.entries.clone(), s.redetect || s.detected_rules != rules_fingerprint(&s.rules), s.rules.clone())
+            (s.entries.clone(), s.redetect || s.detected_rules != detection_fingerprint(&s.rules, &s.declared), s.rules.clone(), s.declared.clone())
         };
         let mut report = ScanReport { files: found.len(), ..ScanReport::default() };
         let mut next = BTreeMap::new();
@@ -98,7 +111,7 @@ impl ModelRegistry {
             let entry = match prev {
                 Some(p) if unchanged && !redetect => ModelEntry { name: c.name(), ..p.clone() },
                 _ => {
-                    let (detected, readable) = self.inspect(c, &rules);
+                    let (detected, readable, folder) = self.inspect(c, &rules, &declared);
                     report.unreadable += usize::from(!readable);
                     ModelEntry {
                         path: c.path.clone(),
@@ -108,6 +121,7 @@ impl ModelRegistry {
                         sha256: prev.filter(|_| unchanged).and_then(|p| p.sha256.clone()),
                         format: c.format,
                         detected,
+                        folder,
                     }
                 }
             };
@@ -125,25 +139,51 @@ impl ModelRegistry {
             report.pending_hash = next.values().filter(|e| e.sha256.is_none()).count();
             s.entries = next;
             s.redetect = false;
-            s.detected_rules = rules_fingerprint(&rules);
+            s.detected_rules = detection_fingerprint(&rules, &declared);
         }
         self.save()?;
         Ok(report)
     }
 
-    /// Header read plus detection for one file; `false` when the header was unreadable.
-    fn inspect(&self, c: &Candidate, rules: &[PluginModelRule]) -> (super::Detected, bool) {
+    /// Header read plus detection for one file or folder; `false` when the header was unreadable.
+    fn inspect(&self, c: &Candidate, rules: &[PluginModelRule], declared: &[DeclaredEntry]) -> (super::Detected, bool, Option<super::FolderSummary>) {
         let hint = folder_hint(self.inner.roots[c.root].layout, &c.relative);
+        if c.format == FileFormat::Folder {
+            let (d, summary) = detect_folder(c, &hint, rules, declared);
+            return (d, true, Some(summary));
+        }
         let header = match c.format {
             FileFormat::Safetensors => Some(read_safetensors_header(&c.path)),
             FileFormat::Gguf => Some(read_gguf_header(&c.path)),
             _ => None,
         };
-        match header {
+        let (mut d, readable) = match header {
             Some(Err(e)) => (detect_unreadable(&e, &hint), false),
             Some(Ok(h)) => (detect_with(c.format, Some(&h), &hint, rules), true),
             None => (detect_with(c.format, None, &hint, rules), true),
+        };
+        // A downloaded single-file model no rule claims takes what its plugin declares.
+        if readable && d.unsupported.is_some() && !d.rule.starts_with("plugin ") {
+            if let Some(mut decl) = from_declaration(&c.name(), false, declared) {
+                decl.dtype = d.dtype.take();
+                d = decl;
+            }
         }
+        (d, readable, None)
+    }
+
+    /// The hash of an indexed entry: a file's SHA-256, or a folder's content hash (its files' hashes the
+    /// index already holds are reused).
+    fn hash_entry(&self, entry: &ModelEntry, cancel: Option<&AtomicBool>) -> io::Result<Sha256> {
+        if !entry.is_folder() {
+            return hash_file(&entry.path, cancel);
+        }
+        let files = walk::folder_files(&entry.path).ok_or_else(|| io::Error::other("the model folder holds too many files"))?;
+        let known = |p: &Path, size: u64, mtime: u128| {
+            let s = self.inner.state.read().ok()?;
+            s.entries.get(p).filter(|e| e.size == size && e.mtime_ns == mtime).and_then(|e| e.sha256.clone())
+        };
+        hash_folder(&entry.path, &files, &known, cancel)
     }
 
     /// Every indexed file matching the query, by name.
@@ -157,6 +197,7 @@ impl ModelRegistry {
             .filter(|e| q.kind.as_ref().is_none_or(|k| e.detected.kind.as_str() == k))
             .filter(|e| arch.as_ref().is_none_or(|a| e.detected.arch.as_ref().is_some_and(|ea| ea.is_within(a))))
             .filter(|e| needle.as_ref().is_none_or(|n| e.name.to_lowercase().contains(n)))
+            .filter(|e| q.folder.is_none_or(|f| e.is_folder() == f))
             .cloned()
             .collect();
         out.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.path.cmp(&b.path)));
@@ -196,7 +237,7 @@ impl ModelRegistry {
                 return Ok(h.clone());
             }
         }
-        let hash = hash_file(path, None)?;
+        let hash = self.hash_entry(&entry, None)?;
         if !self.store_hash(&entry, hash.clone()) {
             return Err(io::Error::other("the file changed since the last scan; rescan first"));
         }
@@ -205,7 +246,7 @@ impl ModelRegistry {
     }
 
     /// Records a hash when the file still has the stamp the entry was scanned with.
-    fn store_hash(&self, entry: &ModelEntry, hash: Sha256) -> bool {
+    pub(super) fn store_hash(&self, entry: &ModelEntry, hash: Sha256) -> bool {
         if walk::stamp(&entry.path) != Some((entry.size, entry.mtime_ns)) {
             return false;
         }
@@ -235,7 +276,7 @@ impl ModelRegistry {
             for _ in 0..threads.clamp(1, 16) {
                 scope.spawn(|| {
                     while let Some(entry) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let hash = match hash_file(&entry.path, Some(cancel)) {
+                        let hash = match self.hash_entry(entry, Some(cancel)) {
                             Ok(h) => h,
                             Err(e) if e.kind() == io::ErrorKind::Interrupted => return,
                             Err(_) => {
@@ -276,6 +317,10 @@ impl ModelRegistry {
         HashJob { cancel, handle }
     }
 
+    pub(super) fn persist(&self) -> io::Result<()> {
+        self.save()
+    }
+
     fn save(&self) -> io::Result<()> {
         let _serial = self.inner.save_lock.lock().expect("index lock");
         let (entries, rules) = {
@@ -305,9 +350,11 @@ pub struct ModelWatcher {
     _watcher: FolderWatcher,
 }
 
+/// Model files, and anything else that is not hidden: a model folder changes through its `config.json`,
+/// tokenizer files or a finished download being moved into place (a folder rename).
 fn is_model_path(path: &Path) -> bool {
     let hidden = path.components().any(|c| c.as_os_str().to_str().is_some_and(|s| s.starts_with('.') && s.len() > 1));
-    !hidden && path.extension().and_then(|e| e.to_str()).and_then(FileFormat::from_extension).is_some()
+    !hidden
 }
 
 struct Guard<'a>(&'a AtomicBool);
@@ -330,5 +377,8 @@ impl ModelTypes for ModelRegistry {
             Some((_, false)) => ModelStatus::HashChanged,
             Some((_, true)) => ModelStatus::Present,
         }
+    }
+    fn declared(&self, model: &ModelRef) -> Option<DeclaredModelRef> {
+        self.declared_for(model).map(|d| d.as_ref())
     }
 }

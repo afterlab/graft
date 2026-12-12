@@ -144,6 +144,11 @@ impl NodeRegistry {
             .collect()
     }
 
+    /// The models every loaded plugin declares for download (`PluginManifest.models`), plugin name order.
+    pub fn declared_models(&self) -> Vec<(graft_types::PluginName, graft_types::DeclaredModel)> {
+        self.plugins().flat_map(|p| p.manifest.models.iter().map(|m| (p.manifest.name.clone(), m.clone()))).collect()
+    }
+
     /// Same major, highest installed minor ≥ requested.
     pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };

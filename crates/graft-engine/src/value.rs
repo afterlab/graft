@@ -147,6 +147,7 @@ pub(crate) fn typed_const(ty: Option<&Type>, v: &serde_json::Value) -> ConstValu
     match ty {
         Some(t) if is_scalar(t) => scalar(t, v),
         Some(Type::ModelFile(_)) => serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::ModelFile),
+        Some(Type::ModelDir(_)) => serde_json::from_value::<graft_types::ModelRef>(v.clone()).map_or(ConstValue::Null, |m| ConstValue::ModelFile(graft_types::ModelRef { folder: true, ..m })),
         Some(Type::File(_)) => serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::File),
         Some(Type::List(e)) => match v.as_array() {
             Some(items) => ConstValue::List(items.iter().map(|i| typed_const(Some(e), i)).collect()),
@@ -164,7 +165,7 @@ pub(crate) fn const_type(c: &ConstValue) -> Option<Type> {
         ConstValue::Float(_) => Type::Float,
         ConstValue::String(_) => Type::String,
         ConstValue::Seed(_) => Type::Seed,
-        ConstValue::ModelFile(m) => Type::ModelFile(m.kind.clone()),
+        ConstValue::ModelFile(m) => m.port_type(),
         ConstValue::File(_) => Type::from_str("File<application/octet-stream>").ok()?,
         ConstValue::List(items) => Type::List(Box::new(items.first().and_then(const_type)?)),
     })
