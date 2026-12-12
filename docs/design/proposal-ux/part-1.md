@@ -1,4 +1,4 @@
-# Leaxer prototype — design proposal: experience first
+# Afterlab Graft prototype — design proposal: experience first
 
 Status: proposal (one of three independent architect proposals). Binding input: [REQUIREMENTS.md](../../REQUIREMENTS.md).
 Section numbers in the form "R§7" refer to that document.
@@ -26,11 +26,11 @@ Contents
 
 ## 1. The switch test: what the daily user gets
 
-A user who already has a working ComfyUI setup switches only if Leaxer is clearly better at the loop they
+A user who already has a working ComfyUI setup switches only if Graft is clearly better at the loop they
 repeat hundreds of times a day: *tweak → run → look → compare → keep or tweak again*. The design targets
 these concrete improvements and treats each one as a requirement on the architecture.
 
-| Daily friction | Leaxer answer | Architectural consequence |
+| Daily friction | Graft answer | Architectural consequence |
 | --- | --- | --- |
 | A wire to the wrong model family only fails at run time, deep in a traceback | Sockets are typed by architecture (`Model<sdxl>` vs `Model<flux1>`); a wrong wire never snaps | Parametric port types with type variables; architecture known from the model registry before Python starts (3.1, 3.6) |
 | "Which of these 400 files is v-pred? Which LoRA is LoCon? Is this a FLUX fp8 or GGUF?" | The model browser shows architecture, prediction type, precision and adapter kind as badges, from file headers | Rust header parsing for safetensors and GGUF, hash cache keyed by path+size+mtime (3.6) |
@@ -67,39 +67,39 @@ One Cargo workspace, one Python package, one plugin directory. Every file stays 
 module lists below are sized with that in mind.
 
 ~~~text
-leaxer/
+graft/
 ├─ Cargo.toml                      workspace; edition 2024; shared lints
 ├─ crates/
-│  ├─ leaxer-types/                ids, PortType + Arch, Value, NodeDef / manifest schema, widget hints
-│  ├─ leaxer-core/                 graph document, edit ops, undo/redo, selection, validation, typing,
+│  ├─ graft-types/                ids, PortType + Arch, Value, NodeDef / manifest schema, widget hints
+│  ├─ graft-core/                 graph document, edit ops, undo/redo, selection, validation, typing,
 │  │                               compiler (prune, fold, seeds, Merkle keys), Rust primitive nodes,
 │  │                               output manifest model, migrations
-│  ├─ leaxer-protocol/             worker protocol + control protocol messages (serde + schemars),
+│  ├─ graft-protocol/             worker protocol + control protocol messages (serde + schemars),
 │  │                               length-prefixed msgpack framing, schema export
-│  ├─ leaxer-registry/             model folders, safetensors/GGUF header readers, architecture
+│  ├─ graft-registry/             model folders, safetensors/GGUF header readers, architecture
 │  │                               detection, hashing service, SQLite index
-│  ├─ leaxer-engine/               job queue, scheduler, value store + caches, worker supervisor,
+│  ├─ graft-engine/               job queue, scheduler, value store + caches, worker supervisor,
 │  │                               uv environment manager, output store, control-flow runtime
-│  ├─ leaxer-host/                 the Host trait: one facade over core+engine used by UI, CLI, MCP;
+│  ├─ graft-host/                 the Host trait: one facade over core+engine used by UI, CLI, MCP;
 │  │                               LocalHost (in-process) and RemoteHost (attached over local socket);
 │  │                               ControlServer (the app side of the local socket)
-│  ├─ leaxer-ui/                   GPUI app via gpui-kit: tokens, theme, shell, canvas, panels
-│  ├─ leaxer-mcp/                  rmcp stdio server built on leaxer-host
-│  └─ leaxer/                      the one binary: `leaxer` (GUI), `leaxer run`, `leaxer mcp`,
-│                                  `leaxer schema`, `leaxer models`
+│  ├─ graft-ui/                   GPUI app via gpui-kit: tokens, theme, shell, canvas, panels
+│  ├─ graft-mcp/                  rmcp stdio server built on graft-host
+│  └─ graft/                      the one binary: `graft` (GUI), `graft run`, `graft mcp`,
+│                                  `graft schema`, `graft models`
 ├─ protocol/
-│  ├─ worker.schema.json           generated from leaxer-protocol, committed: THE protocol contract
-│  └─ plugin-manifest.schema.json  generated from leaxer-types, committed
+│  ├─ worker.schema.json           generated from graft-protocol, committed: THE protocol contract
+│  └─ plugin-manifest.schema.json  generated from graft-types, committed
 ├─ python/
-│  └─ leaxer-sdk/                  pure-Python SDK + worker runtime (package `leaxer_sdk`)
-│     ├─ leaxer_sdk/_proto.py      generated from worker.schema.json (committed)
-│     ├─ leaxer_sdk/{node.py, ctx.py, types.py, handles.py, models/, worker/, manifest.py}
+│  └─ graft-sdk/                  pure-Python SDK + worker runtime (package `graft_sdk`)
+│     ├─ graft_sdk/_proto.py      generated from worker.schema.json (committed)
+│     ├─ graft_sdk/{node.py, ctx.py, types.py, handles.py, models/, worker/, manifest.py}
 │     └─ tools/gen_proto.py        schema → _proto.py generator
 ├─ plugins/
 │  └─ core/                        the built-in node pack, an ordinary plugin
-│     ├─ leaxer-plugin.json        static manifest (generated by the SDK from decorators, committed)
+│     ├─ graft-plugin.json        static manifest (generated by the SDK from decorators, committed)
 │     ├─ pyproject.toml, uv.lock
-│     ├─ leaxer_core_nodes/        Python implementations (sdxl/, flux/, sampling/, image/, mask/, …)
+│     ├─ graft_core_nodes/        Python implementations (sdxl/, flux/, sampling/, image/, mask/, …)
 │     ├─ configs/                  local model configs (no gated downloads; see 5.8)
 │     ├─ assets/                   tokenizer files with their licenses
 │     ├─ subgraphs/                composite nodes defined as graphs (Face Detailer)
@@ -109,10 +109,10 @@ leaxer/
 └─ docs/                           REQUIREMENTS.md, design/, protocol notes
 ~~~
 
-Dependency direction (no cycles): `types ← core ← protocol ← registry ← engine ← host ← {ui, mcp} ← leaxer`.
-`leaxer-core` has no async runtime and no I/O beyond (de)serialisation, so the UI, the CLI and the MCP
-server all use the same document logic. Only `leaxer-ui` depends on `gpui-kit` (and only on `gpui-kit`; GPUI
-is reached as `gpui_kit::*`, never added directly). Switching UI toolkits means rewriting `leaxer-ui` only.
+Dependency direction (no cycles): `types ← core ← protocol ← registry ← engine ← host ← {ui, mcp} ← graft`.
+`graft-core` has no async runtime and no I/O beyond (de)serialisation, so the UI, the CLI and the MCP
+server all use the same document logic. Only `graft-ui` depends on `gpui-kit` (and only on `gpui-kit`; GPUI
+is reached as `gpui_kit::*`, never added directly). Switching UI toolkits means rewriting `graft-ui` only.
 
 Key third-party crates (all permissive): `serde`, `serde_json`, `rmp-serde`, `schemars`, `blake3`, `sha2`
 (asm feature), `rusqlite` (bundled), `memmap2`, `image` + `png`, `fast_image_resize`, `tokio` (engine and
@@ -121,20 +121,20 @@ MCP only), `interprocess` (local sockets / named pipes), `rmcp` 3.13 (`server`, 
 
 Runtime data locations (via `directories`): config (`config.toml`, layouts, keymap), data (`python/` uv-managed
 interpreters, `e/<8hex>/` environments — deliberately short for MAX_PATH, `cache/`, `outputs/`,
-`registry.sqlite`, `outputs.sqlite`, `recovery/`). In development, `LEAXER_DEV=1` (or running from the repo)
-redirects config and data into the gitignored `.leaxer-dev/` folder; model folders come from
-`.leaxer-dev/config.toml` or `LEAXER_MODEL_DIRS`. Nothing machine-specific is ever tracked.
+`registry.sqlite`, `outputs.sqlite`, `recovery/`). In development, `GRAFT_DEV=1` (or running from the repo)
+redirects config and data into the gitignored `.graft-dev/` folder; model folders come from
+`.graft-dev/config.toml` or `GRAFT_MODEL_DIRS`. Nothing machine-specific is ever tracked.
 
 ---
 
 ## 3. Contracts
 
-Contracts are Rust types in `leaxer-types` / `leaxer-protocol` with `serde` and `schemars` derives. The
+Contracts are Rust types in `graft-types` / `graft-protocol` with `serde` and `schemars` derives. The
 generated JSON Schemas under `protocol/` are committed and are the single cross-language definition; the
-Python SDK's `_proto.py` is generated from them. `leaxer schema check` regenerates and diffs (a one-command
+Python SDK's `_proto.py` is generated from them. `graft schema check` regenerates and diffs (a one-command
 consistency check, not a test suite). Every protocol frame carries `protocol: u32` and the worker's
 `Ready` reports the schema hash it was generated from; a mismatch fails the worker start with
-"SDK is out of date with this Leaxer build".
+"SDK is out of date with this Graft build".
 
 ### 3.1 Identifiers, architectures and port types
 
@@ -168,7 +168,7 @@ pub enum PortType {
 }
 ~~~
 
-Compatibility (`leaxer_core::typing::can_connect(from: &PortType, to: &PortType, env) -> Connectable`):
+Compatibility (`graft_core::typing::can_connect(from: &PortType, to: &PortType, env) -> Connectable`):
 
 - Same constructor and unifiable architectures (`sdxl`≠`flux1` is rejected at edit time).
 - Coercions: `Int → Float`, `Int → Seed`, `Seed → Int`, `Enum → String`, `Image → Mask` is *not* implicit
@@ -213,9 +213,9 @@ than the one this graph was made with").
 
 ~~~json
 {
-  "format": "leaxer.graph/1",
+  "format": "graft.graph/1",
   "id": "01JF…",
-  "meta": { "name": "SDXL portrait", "description": "", "created_with": "leaxer 0.1.0" },
+  "meta": { "name": "SDXL portrait", "description": "", "created_with": "graft 0.1.0" },
   "plugins": { "core": "1.0.0" },
   "nodes": {
     "ckpt":     { "type": "core@1.0/CheckpointLoader",
@@ -344,7 +344,7 @@ The manifest is static JSON so the app lists, type-checks and renders every node
 
 ~~~rust
 pub struct PluginManifest {
-    pub name: SmolStr, pub version: semver::Version, pub sdk: SmolStr,       // "leaxer-sdk>=0.1,<0.2"
+    pub name: SmolStr, pub version: semver::Version, pub sdk: SmolStr,       // "graft-sdk>=0.1,<0.2"
     pub worker: WorkerKind,              // Python | Native | Wsl2 | ComfyCompat (only Python implemented)
     pub env: EnvSpec,                    // pyproject + uv.lock paths, python ">=3.12,<3.14", torch channel
     pub nodes: Vec<NodeDef>,
@@ -359,7 +359,7 @@ pub struct NodeDef {
     pub description: String,             // markdown, shown in inspector and describe_node
     pub inputs: Vec<PortDef>, pub outputs: Vec<OutputDef>,
     pub variadic: Option<Variadic>,      // { prefix: "in", ty, min, max }: "+" rows grow as you connect
-    pub exec: Exec,                      // Rust(PrimitiveId) | Worker { entry: "leaxer_core_nodes.sampling:sampler" }
+    pub exec: Exec,                      // Rust(PrimitiveId) | Worker { entry: "graft_core_nodes.sampling:sampler" }
     pub resources: Resources,
     pub caching: Caching,                // Memory | MemoryAndDisk | Never
     pub side_effect: bool,               // never cached; runs only on approved outputs; idempotency key
@@ -440,7 +440,7 @@ pub enum HostMsg {
 }
 
 pub struct TaskSpec {
-    pub task: TaskId, pub node: NodeId, pub impl_id: SmolStr,     // "leaxer_core_nodes.sampling:sampler"
+    pub task: TaskId, pub node: NodeId, pub impl_id: SmolStr,     // "graft_core_nodes.sampling:sampler"
     pub inputs: BTreeMap<PortName, InValue>,
     pub bindings: BTreeMap<SmolStr, Arch>,          // resolved type variables ($A = sdxl)
     pub cache_key: Hash32, pub retain: bool,        // keep outputs as handles for later reuse
@@ -489,7 +489,7 @@ pub struct TaskStats { pub seconds: f32, pub peak_vram_mb: u32, pub loaded_model
 is implemented (R§4). A `Wsl2` worker would speak the same frames over the stdio of `wsl.exe`; a native
 worker speaks them from Rust or C++. Nothing in the protocol is Python-specific except `impl_id` strings.
 
-### 3.8 Control protocol (`leaxer mcp` ⇄ running app)
+### 3.8 Control protocol (`graft mcp` ⇄ running app)
 
 Same framing, separate enum, carried over a local socket (Unix domain socket in a per-user runtime
 directory with mode 0700, or a Windows named pipe restricted to the current user; see 8). This is what
@@ -518,8 +518,8 @@ pub enum ControlRequest {
 
 ~~~json
 {
-  "format": "leaxer.manifest/1",
-  "job": "01JF…", "created": "2026-…Z", "leaxer": "0.1.0",
+  "format": "graft.manifest/1",
+  "job": "01JF…", "created": "2026-…Z", "graft": "0.1.0",
   "graph": { …resolved graph: constants folded, seeds resolved, layout stripped… },
   "graph_hash": "blake3:…",
   "seeds": { "sampler.seed": 1240 },
@@ -532,7 +532,7 @@ pub enum ControlRequest {
 }
 ~~~
 
-PNG outputs embed two compressed iTXt chunks, `leaxer.manifest` and `leaxer.graph` (the editable graph
+PNG outputs embed two compressed iTXt chunks, `graft.manifest` and `graft.graph` (the editable graph
 with layout). Dropping such a PNG onto the window opens the graph in a new tab with a banner "Restored
 from output — seeds fixed to the values that produced it".
 

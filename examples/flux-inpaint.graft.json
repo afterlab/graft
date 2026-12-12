@@ -1,0 +1,462 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a05",
+  "meta": {
+    "title": "FLUX.1-dev masked inpaint",
+    "description": "Inpaint the masked region of an image with FLUX.1-dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact. Model names are placeholders.",
+    "tags": [
+      "flux",
+      "inpaint",
+      "example"
+    ],
+    "recipe": {
+      "slug": "flux_inpaint",
+      "description": "Inpaint the masked region of an image with FLUX.1-dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact. Model names are placeholders.",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        },
+        "mask_file": {
+          "value": {
+            "path": "input/mask.png"
+          }
+        }
+      }
+    },
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "flux1-dev-fp8.safetensors",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "fp8_e4m3fn"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "clip-l-text-encoder.safetensors",
+            "kind": "text_encoder",
+            "arch": "flux1"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "t5xxl-fp8.safetensors",
+            "kind": "text_encoder",
+            "arch": "flux1"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "flux-autoencoder.safetensors",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_grow": {
+      "type": "graft.core@1.0/MaskGrow",
+      "inputs": {
+        "mask": {
+          "from": "n_load:mask"
+        },
+        "pixels": {
+          "value": 16
+        },
+        "tapered": {
+          "value": true
+        }
+      }
+    },
+    "n_feather": {
+      "type": "graft.core@1.0/MaskFeather",
+      "inputs": {
+        "mask": {
+          "from": "n_grow:mask"
+        },
+        "radius": {
+          "value": 8
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_noise": {
+      "type": "graft.core@1.0/SetLatentNoiseMask",
+      "inputs": {
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "mask": {
+          "from": "n_feather:mask"
+        }
+      }
+    },
+    "n_shift": {
+      "type": "graft.core@1.0/SetFlowShift",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "mode": {
+          "value": "dynamic"
+        },
+        "base_shift": {
+          "value": 0.5
+        },
+        "max_shift": {
+          "value": 1.15
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "a red fox wearing round black sunglasses, fresh snow, photograph"
+        },
+        "t5_text": {
+          "value": ""
+        },
+        "guidance": {
+          "value": 3.5
+        },
+        "max_length": {
+          "value": "auto"
+        }
+      },
+      "title": "Prompt"
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_shift:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_noise:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        "steps": {
+          "value": 24
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_paste": {
+      "type": "graft.core@1.0/ImageComposite",
+      "inputs": {
+        "destination": {
+          "from": "n_load:image"
+        },
+        "source": {
+          "from": "n_dec:image"
+        },
+        "x": {
+          "value": 0
+        },
+        "y": {
+          "value": 0
+        },
+        "mask": {
+          "from": "n_feather:mask"
+        },
+        "blend": {
+          "value": "normal"
+        },
+        "opacity": {
+          "value": 1
+        }
+      },
+      "title": "Keep the original outside the mask"
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_paste:image"
+        },
+        "filename_prefix": {
+          "value": "flux-inpaint"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Image",
+        "group": "Input",
+        "bind": [
+          "n_load:file"
+        ],
+        "default": {
+          "path": "input/source.png"
+        }
+      },
+      {
+        "name": "mask",
+        "type": "File<image/png>",
+        "label": "Mask",
+        "group": "Input",
+        "bind": [
+          "n_load:mask_file"
+        ],
+        "widget": {
+          "mask_painter": {}
+        },
+        "default": {
+          "path": "input/mask.png"
+        }
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:clip_text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "a red fox wearing round black sunglasses, fresh snow, photograph"
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "default": {
+          "mode": "random",
+          "value": 0
+        }
+      },
+      {
+        "name": "grow",
+        "type": "Int",
+        "label": "Grow mask",
+        "group": "Mask",
+        "bind": [
+          "n_grow:pixels"
+        ],
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 128,
+          "step": 1
+        },
+        "default": 16
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_paste:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            -700,
+            0
+          ]
+        },
+        "n_unet": {
+          "pos": [
+            -700,
+            300
+          ]
+        },
+        "n_te": {
+          "pos": [
+            -700,
+            600
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            -700,
+            900
+          ]
+        },
+        "n_grow": {
+          "pos": [
+            -340,
+            0
+          ]
+        },
+        "n_feather": {
+          "pos": [
+            20,
+            0
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            -340,
+            300
+          ]
+        },
+        "n_noise": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_shift": {
+          "pos": [
+            -340,
+            600
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            -340,
+            900
+          ],
+          "width": 340
+        },
+        "n_samp": {
+          "pos": [
+            740,
+            0
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1100,
+            0
+          ]
+        },
+        "n_paste": {
+          "pos": [
+            1460,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1820,
+            0
+          ]
+        }
+      },
+      "viewport": {
+        "center": [
+          0,
+          0
+        ],
+        "zoom": 0.6
+      }
+    }
+  }
+}

@@ -1,0 +1,51 @@
+[project]
+name = "graft-detect-nodes"
+version = "0.1.0"
+description = "Graft detection nodes: ultralytics bbox/segm detectors and SAM segmentation. Separate plugin to keep the AGPL-3.0 ultralytics dependency and pickle-format approval explicit."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "torchvision>=0.24",
+    "ultralytics>=8.3",
+    "segment-anything>=1.0",
+    "numpy>=2.2",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.detect"
+title = "Graft detection"
+sdk = ">=0.1, <0.2"
+modules = ["graft_detect.nodes"]
+# FaceDetailer (a subgraph node) calls core nodes, so this plugin needs the core pack.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+opaque_types = [
+    { kind = "graft.detect.detections", title = "Detections", description = "Boxes, scores, labels and optional per-instance masks." },
+]
+subgraph_nodes = [{ id = "FaceDetailer", version = "1.0", file = "subgraphs/face_detailer.graft.json" }]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_detect"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]

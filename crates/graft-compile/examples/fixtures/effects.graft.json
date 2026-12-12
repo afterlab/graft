@@ -1,0 +1,410 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "0193c6a8-0000-7000-8000-00000000f11e",
+ "meta": {
+  "title": "Effects demo: a side-effect node, a cache: none node, and regions holding them"
+ },
+ "nodes": {
+  "n_seed": {
+   "type": "graft.std@1.0/Seed",
+   "inputs": {
+    "seed": {
+     "value": {
+      "mode": "fixed",
+      "value": 3
+     }
+    }
+   }
+  },
+  "n_word": {
+   "type": "graft.std@1.0/Wildcard",
+   "inputs": {
+    "text": {
+     "value": "{fox|owl}"
+    },
+    "seed": {
+     "from": "n_seed:seed"
+    }
+   }
+  },
+  "n_list": {
+   "type": "graft.std@1.0/MakeList",
+   "inputs": {
+    "items.0": {
+     "from": "n_word:text"
+    },
+    "items.1": {
+     "value": "heron"
+    }
+   }
+  },
+  "n_msg": {
+   "type": "graft.std@1.0/String",
+   "inputs": {
+    "value": {
+     "value": "render finished"
+    }
+   }
+  },
+  "n_notify": {
+   "type": "graft.demo@1.0/Notify",
+   "inputs": {
+    "text": {
+     "from": "n_msg:value"
+    }
+   }
+  },
+  "n_after": {
+   "type": "graft.std@1.0/StringConcat",
+   "inputs": {
+    "parts.0": {
+     "from": "n_notify:receipt"
+    },
+    "parts.1": {
+     "value": "sent"
+    },
+    "separator": {
+     "value": " "
+    }
+   }
+  },
+  "n_show_after": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_after:text"
+    }
+   }
+  },
+  "n_clock": {
+   "type": "graft.demo@1.0/Clock",
+   "inputs": {}
+  },
+  "n_show_clock": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_clock:text"
+    }
+   }
+  },
+  "n_show_word": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_word:text"
+    }
+   }
+  },
+  "n_each": {
+   "type": "graft.demo@1.0/Notify",
+   "inputs": {
+    "text": {
+     "from": "n_list:list"
+    }
+   }
+  },
+  "n_show_each": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_each:receipt"
+    }
+   }
+  },
+  "n_map_fx": {
+   "type": "graft.flow@1.0/Map",
+   "props": {
+    "body": "sg_fx",
+    "over": [
+     "text"
+    ]
+   },
+   "inputs": {
+    "text": {
+     "from": "n_list:list"
+    }
+   }
+  },
+  "n_show_map_fx": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_map_fx:receipt"
+    }
+   }
+  },
+  "n_map_side": {
+   "type": "graft.flow@1.0/Map",
+   "props": {
+    "body": "sg_side",
+    "over": [
+     "text"
+    ]
+   },
+   "inputs": {
+    "text": {
+     "from": "n_list:list"
+    }
+   }
+  },
+  "n_show_map_side": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_map_side:text"
+    }
+   }
+  },
+  "n_map_pure": {
+   "type": "graft.flow@1.0/Map",
+   "props": {
+    "body": "sg_pure",
+    "over": [
+     "text"
+    ]
+   },
+   "inputs": {
+    "text": {
+     "from": "n_list:list"
+    }
+   }
+  },
+  "n_show_map_pure": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_map_pure:text"
+    }
+   }
+  },
+  "n_loop": {
+   "type": "graft.flow@1.0/Loop",
+   "props": {
+    "body": "sg_tick"
+   },
+   "inputs": {
+    "count": {
+     "value": 2
+    },
+    "state_text": {
+     "from": "n_word:text"
+    }
+   }
+  },
+  "n_show_loop": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_loop:collect_text"
+    }
+   }
+  },
+  "n_if": {
+   "type": "graft.flow@1.0/If",
+   "props": {
+    "then": "sg_now",
+    "else": "sg_keep"
+   },
+   "inputs": {
+    "cond": {
+     "value": true
+    },
+    "x": {
+     "from": "n_word:text"
+    }
+   }
+  },
+  "n_show_if": {
+   "type": "graft.demo@1.0/ShowText",
+   "inputs": {
+    "value": {
+     "from": "n_if:text"
+    }
+   }
+  }
+ },
+ "subgraphs": {
+  "sg_fx": {
+   "title": "Notify each",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "String"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "receipt",
+     "type": "String",
+     "from": "n_n:receipt"
+    }
+   ],
+   "nodes": {
+    "n_n": {
+     "type": "graft.demo@1.0/Notify",
+     "inputs": {
+      "text": {
+       "from": "$in:text"
+      }
+     }
+    }
+   }
+  },
+  "sg_side": {
+   "title": "Style and notify",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "String"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "String",
+     "from": "n_c:text"
+    }
+   ],
+   "nodes": {
+    "n_c": {
+     "type": "graft.std@1.0/StringConcat",
+     "inputs": {
+      "parts.0": {
+       "from": "$in:text"
+      },
+      "parts.1": {
+       "value": "!"
+      }
+     }
+    },
+    "n_n": {
+     "type": "graft.demo@1.0/Notify",
+     "inputs": {
+      "text": {
+       "from": "$in:text"
+      }
+     }
+    }
+   }
+  },
+  "sg_pure": {
+   "title": "Style",
+   "inputs": [
+    {
+     "name": "text",
+     "type": "String"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "String",
+     "from": "n_c:text"
+    }
+   ],
+   "nodes": {
+    "n_c": {
+     "type": "graft.std@1.0/StringConcat",
+     "inputs": {
+      "parts.0": {
+       "from": "$in:text"
+      },
+      "parts.1": {
+       "value": "!"
+      }
+     }
+    }
+   }
+  },
+  "sg_tick": {
+   "title": "Tick",
+   "inputs": [
+    {
+     "name": "state_text",
+     "type": "String"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "state_text",
+     "type": "String",
+     "from": "n_c:text"
+    },
+    {
+     "name": "collect_text",
+     "type": "String",
+     "from": "n_c:text"
+    }
+   ],
+   "nodes": {
+    "n_t": {
+     "type": "graft.demo@1.0/Clock",
+     "inputs": {}
+    },
+    "n_c": {
+     "type": "graft.std@1.0/StringConcat",
+     "inputs": {
+      "parts.0": {
+       "from": "$in:state_text"
+      },
+      "parts.1": {
+       "from": "n_t:text"
+      }
+     }
+    }
+   }
+  },
+  "sg_now": {
+   "title": "Stamp",
+   "inputs": [
+    {
+     "name": "x",
+     "type": "String"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "String",
+     "from": "n_c:text"
+    }
+   ],
+   "nodes": {
+    "n_t": {
+     "type": "graft.demo@1.0/Clock",
+     "inputs": {}
+    },
+    "n_c": {
+     "type": "graft.std@1.0/StringConcat",
+     "inputs": {
+      "parts.0": {
+       "from": "$in:x"
+      },
+      "parts.1": {
+       "from": "n_t:text"
+      }
+     }
+    }
+   }
+  },
+  "sg_keep": {
+   "title": "Keep",
+   "inputs": [
+    {
+     "name": "x",
+     "type": "String"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "String",
+     "from": "$in:x"
+    }
+   ],
+   "nodes": {}
+  }
+ }
+}

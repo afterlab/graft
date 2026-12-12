@@ -1,7 +1,7 @@
 # Contract: worker protocol
 
-Code: `crates/leaxer-protocol` (single definition); generated `protocol/worker.schema.json` and
-`python/leaxer-worker/src/leaxer_worker/_protocol.py`. Traces to R§4 (supervised child processes,
+Code: `crates/graft-protocol` (single definition); generated `protocol/worker.schema.json` and
+`python/graft-worker/src/graft_worker/_protocol.py`. Traces to R§4 (supervised child processes,
 framed msgpack over stdio, no ports, no PyO3, protocol defined once, worker kinds, Windows shared
 memory), R§6 (progress, previews, cancel, model manager commands).
 
@@ -17,7 +17,7 @@ memory), R§6 (progress, previews, cancel, model manager commands).
   fd 1 to a private descriptor used for frames, points fd 1 at fd 2 (`os.dup2(2, 1)`) and sets
   `sys.stdout = sys.stderr`. Prints from Python or native libraries land in the log, never in frames.
   The same code works on Windows (CRT descriptors, binary mode).
-- Identity `"leaxer-worker"`, version `(1, 0)`. A major mismatch makes the host refuse the worker with
+- Identity `"graft-worker"`, version `(1, 0)`. A major mismatch makes the host refuse the worker with
   an actionable error (environment needs an SDK update). Unknown fields are ignored; an unknown
   message type gets `ReqError` or a log line, never a crash.
 - The worker exits when stdin reaches EOF (orphan safety on every OS).
@@ -53,7 +53,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
 `model_load`, `unsupported`, `worker_crashed`, `protocol`, `internal`; each with a one-sentence
 `message`, optional `detail` (traceback or last stderr lines) and `hint`.
 
-### Worker runtime behaviour (implemented in `leaxer_worker`)
+### Worker runtime behaviour (implemented in `graft_worker`)
 
 - Two threads. The **reader thread** decodes frames and answers what must not wait for a running node: `ping`
   (→ `pong {busy}`), `cancel` (sets the task's flag), `shutdown` (cancels everything, the worker sends `bye`
@@ -68,12 +68,12 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   `execute` before `init` fails with `protocol`; a second `init` is answered with `init_failed`.
 - `hello` is sent before any plugin is imported (torch is imported first, so `devices` and `runtime.torch`
   are real); plugin imports happen at `init`, and slow ones are visible as stderr lines
-  (`leaxer_worker: importing plugin <name>`) before `ready`. A plugin whose re-derived manifest hash differs
+  (`graft_worker: importing plugin <name>`) before `ready`. A plugin whose re-derived manifest hash differs
   from the host's, whose name differs, or that cannot be imported yields `init_failed` (kinds `dependency`,
   `internal`), with the hint to rebuild the manifest. Node type ids are `<plugin>@<node version>/<id>`.
-- Error mapping: `leaxer.UserError` → `invalid_input`; `MemoryError` / torch `OutOfMemoryError` →
-  `out_of_memory` (after `gc.collect()` and `torch.cuda.empty_cache()`); `leaxer.Dependency` / `ImportError` →
-  `dependency`; `leaxer.ModelLoadError` → `model_load`; `leaxer.Unsupported` → `unsupported`; `Cancelled` →
+- Error mapping: `graft.UserError` → `invalid_input`; `MemoryError` / torch `OutOfMemoryError` →
+  `out_of_memory` (after `gc.collect()` and `torch.cuda.empty_cache()`); `graft.Dependency` / `ImportError` →
+  `dependency`; `graft.ModelLoadError` → `model_load`; `graft.Unsupported` → `unsupported`; `Cancelled` →
   `cancelled`; anything else → `internal` with `ExcType: message` and the traceback as `detail`. Scalar
   inputs (`Int`, `Float`, `String`, `Bool`) are checked against the port type before the node runs.
 - Resident outputs get worker-local ids (`resident {id, worker}`); a `ModelHandle` also carries its
@@ -84,7 +84,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   leave `reply_to` empty, so the host never mistakes a task's trailing state for a command's answer. Not served (answered with `req_error unsupported`): `query values` (the protocol has no reply message
   for a value listing).
 - `hello.transfer` lists what the worker offers: `inline`, `chunked`, `file`, and `shm` when a probe segment can be
-  created. `LEAXER_TRANSFER_DISABLE=shm,chunked,file` (comma list) turns modes off, which is how a host without
+  created. `GRAFT_TRANSFER_DISABLE=shm,chunked,file` (comma list) turns modes off, which is how a host without
   shared memory is simulated on one machine. `export` / `import` are served on the executor thread, so they wait
   for a running task; see §4 for what they do.
 - Preview matrices: a plugin may ship `preview_matrices.json` in its root
@@ -169,7 +169,7 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
   shipped with the core pack), ≤ `max_side` (default 320), RGB8 inline.
 - **Cancel**: a reader thread decodes frames while the executor thread runs a node. `cancel` sets the
   task's flag at once; `ctx.check_cancelled()` (every sampler step, between model-load shards, per tile)
-  raises `leaxer.Cancelled` → `cancelled`. No reply within `cancel_grace` (default 5 s) → the host kills
+  raises `graft.Cancelled` → `cancelled`. No reply within `cancel_grace` (default 5 s) → the host kills
   the worker; the task still reports cancelled (not a crash); the worker restarts on demand.
 - **Ping** every 10 s while executing; the reader thread answers even when CUDA work holds the executor.
   No pong for 60 s marks the worker `unresponsive` in the UI (the user may kill it); it is not
@@ -188,9 +188,9 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
 - Orphan prevention: Linux `PR_SET_PDEATHSIG`; Windows Job Object with
   `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; every OS: exit on stdin EOF.
 
-### Supervisor behaviour (implemented in `leaxer-workers`, `WorkerPool`)
+### Supervisor behaviour (implemented in `graft-workers`, `WorkerPool`)
 
-- **Launch.** `<env python> -I -X utf8 -m leaxer_worker`, working directory the environment folder, the variables
+- **Launch.** `<env python> -I -X utf8 -m graft_worker`, working directory the environment folder, the variables
   of §8 plus `WorkersConfig.extra_env`, with `PYTHONPATH`, `PYTHONHOME`, `PYTHONSTARTUP`, `VIRTUAL_ENV` removed.
   Unix: own process group (a Ctrl+C in the host's terminal does not reach it); Linux: `PR_SET_PDEATHSIG=SIGKILL`,
   forked from one long-lived spawner thread because the death signal follows the forking thread; Windows: one
@@ -239,14 +239,14 @@ a smaller card.
 
 | Kind | Launch | Prototype |
 |---|---|---|
-| `python` | `<env>/bin/python -I -X utf8 -m leaxer_worker` (Windows: `<env>\Scripts\python.exe`) | implemented |
+| `python` | `<env>/bin/python -I -X utf8 -m graft_worker` (Windows: `<env>\Scripts\python.exe`) | implemented |
 | `native` | an executable speaking the same protocol | declared; refused at launch with `unsupported` |
-| `wsl2` | `wsl.exe -d <distro> -- <python> -m leaxer_worker`, `path_map` + chunked/file transfer | declared |
+| `wsl2` | `wsl.exe -d <distro> -- <python> -m graft_worker`, `path_map` + chunked/file transfer | declared |
 | `comfy_compat` | adapter worker hosting ComfyUI nodes, node set from a scan | declared |
 
 Environment set by the host: `PYTHONNOUSERSITE=1`, `PYTHONUTF8=1`, `HF_HUB_OFFLINE=1`,
 `TRANSFORMERS_OFFLINE=1` (configs are vendored; nothing gated is ever fetched; nodes never download
-silently), `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` (Linux), `LEAXER_WORKER=1`.
+silently), `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` (Linux), `GRAFT_WORKER=1`.
 
 ## 9. Noise (determinism contract)
 
@@ -271,5 +271,5 @@ generate. The generated module is plain dataclasses over dicts (`decode_host_msg
 `decode_worker_msg` / `encode_worker_msg`, `message_type`); msgpack and framing stay in `io.py`. `bin`
 fields (`serde_bytes`) appear in the schema as `{"type": "string", "format": "binary"}` and map to
 `bytes`. An unknown message type raises `UnknownVariant`; an enum with an `unknown` member (error kinds,
-worker kinds) maps unrecognised strings to it. `cargo run -p leaxer-protocol --example roundtrip -- <dir>`
+worker kinds) maps unrecognised strings to it. `cargo run -p graft-protocol --example roundtrip -- <dir>`
 is the Rust ↔ Python frame round trip.

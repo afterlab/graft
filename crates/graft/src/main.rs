@@ -1,0 +1,75 @@
+//! `graft`: the GUI by default; `run`, `validate`, `mcp` and tool subcommands share one core.
+//!
+//! Exit codes: 0 success, 1 run failed, 2 validation errors, 3 cancelled, 4 usage error.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
+mod cli;
+mod console;
+mod diag;
+mod engine;
+mod env_cmd;
+mod exit;
+mod graph_io;
+mod gui;
+mod mcp_cmd;
+mod run_cmd;
+mod switch;
+mod tools;
+
+use clap::Parser;
+use cli::{Cli, Command};
+use exit::{CliError, CliResult};
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) => {
+            console::attach();
+            let code = if e.use_stderr() { exit::USAGE } else { exit::OK };
+            let _ = e.print();
+            return ExitCode::from(code);
+        }
+    };
+    let Some(command) = cli.command else {
+        return finish(gui::start());
+    };
+    console::attach();
+    init_logging();
+    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        Ok(rt) => rt,
+        Err(e) => return finish(Err(CliError::failed(format!("cannot start the async runtime: {e}")))),
+    };
+    let result = runtime.block_on(dispatch(command));
+    // Background tasks (event pumps, the MCP watcher) must not delay the exit.
+    runtime.shutdown_background();
+    finish(result)
+}
+
+fn init_logging() {
+    let filter = tracing_subscriber::EnvFilter::try_from_env("GRAFT_LOG").or_else(|_| tracing_subscriber::EnvFilter::try_from_env(graft_types::legacy::old_env_name("GRAFT_LOG").unwrap_or_default())).unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
+    // stdout belongs to the command's output (JSON lines, MCP): logs go to stderr.
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr())).try_init();
+}
+
+async fn dispatch(command: Command) -> CliResult {
+    match command {
+        Command::Run(args) => run_cmd::run(args).await,
+        Command::Validate { graph, json } => tools::validate(graph, json).await,
+        Command::Mcp { attach_only, headless } => mcp_cmd::run(attach_only, headless).await,
+        Command::Nodes { cmd } => tools::nodes(cmd).await,
+        Command::Models { cmd } => tools::models(cmd).await,
+        Command::Env { cmd } => tools::env(cmd).await,
+        Command::Graph { cmd } => tools::graph(cmd).await,
+    }
+}
+
+fn finish(result: CliResult) -> ExitCode {
+    match result {
+        Ok(code) => ExitCode::from(code),
+        Err(e) => {
+            eprintln!("graft: {}", e.message);
+            ExitCode::from(e.code)
+        }
+    }
+}

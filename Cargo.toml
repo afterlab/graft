@@ -13,20 +13,20 @@ publish = false
 unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.dependencies]
-# Leaxer crates
-leaxer-types = { path = "crates/leaxer-types" }
-leaxer-graph = { path = "crates/leaxer-graph" }
-leaxer-compile = { path = "crates/leaxer-compile" }
-leaxer-std = { path = "crates/leaxer-std" }
-leaxer-registry = { path = "crates/leaxer-registry" }
-leaxer-protocol = { path = "crates/leaxer-protocol" }
-leaxer-workers = { path = "crates/leaxer-workers" }
-leaxer-engine = { path = "crates/leaxer-engine" }
-leaxer-core = { path = "crates/leaxer-core" }
-leaxer-ipc = { path = "crates/leaxer-ipc" }
-leaxer-mcp = { path = "crates/leaxer-mcp" }
-leaxer-tokens = { path = "crates/leaxer-tokens" }
-leaxer-ui = { path = "crates/leaxer-ui" }
+# Graft crates
+graft-types = { path = "crates/graft-types" }
+graft-graph = { path = "crates/graft-graph" }
+graft-compile = { path = "crates/graft-compile" }
+graft-std = { path = "crates/graft-std" }
+graft-registry = { path = "crates/graft-registry" }
+graft-protocol = { path = "crates/graft-protocol" }
+graft-workers = { path = "crates/graft-workers" }
+graft-engine = { path = "crates/graft-engine" }
+graft-core = { path = "crates/graft-core" }
+graft-ipc = { path = "crates/graft-ipc" }
+graft-mcp = { path = "crates/graft-mcp" }
+graft-tokens = { path = "crates/graft-tokens" }
+graft-ui = { path = "crates/graft-ui" }
 
 # UI: gpui-kit only; GPUI is reached as gpui_kit::* and is never listed directly.
 # gpui-kit 0.13 (and the GPUI it pins) needs Rust >= 1.100; see rust-toolchain.toml.

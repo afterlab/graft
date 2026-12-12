@@ -1,13 +1,13 @@
 # Lane control — notes
 
-Owned by lane control: `python/plugins/leaxer-control` (plugin `leaxer.control`), the group contract
+Owned by lane control: `python/plugins/graft-control` (plugin `graft.control`), the group contract
 [control-media.md](../contracts/control-media.md) and plan [control-media-plan.md](control-media-plan.md).
-Each package agent appends one section: what was built, evidence under `$LEAXER_EVIDENCE_DIR/<package>/`,
+Each package agent appends one section: what was built, evidence under `$GRAFT_EVIDENCE_DIR/<package>/`,
 deviations, inbox requests handled, open items.
 
 ## Scoping — control and media group (2026-12-12)
 
-Built: the contract (nodes and ports of `leaxer.control`, `leaxer.media` and two `leaxer.std` previews,
+Built: the contract (nodes and ports of `graft.control`, `graft.media` and two `graft.std` previews,
 type decision for video/audio, model kinds and detection rules, conditioning `control` / `ip_adapter`
 extras, file metadata keys, preview encodings, the value-summary format, three widget kinds and
 `NodeSpec.view`, ffmpeg discovery, the sampler extension seam, the UI media module API) and the plan
@@ -19,7 +19,7 @@ Decisions:
 - ControlNet and IP-Adapter ride on conditioning entries (`extras`), applied by sampler extensions that
   lane nodes hosts; model files are `ModelFile<kind>` inputs whose detected arch binds `A`, so wrong-family
   wiring is refused while editing. No new opaque or model-handle types.
-- `PreviewText` / `PreviewAny` are Rust nodes in `leaxer.std` (R§4: primitive graphs never start Python).
+- `PreviewText` / `PreviewAny` are Rust nodes in `graft.std` (R§4: primitive graphs never start Python).
 - Compare mode is a node input (persisted, agent-settable); wipe position and playback are view state.
 
 Inbox requests sent (2026-12-12): nodes (sampling extension hook, `percent_to_sigma`, Sampler `region`),
@@ -40,9 +40,9 @@ Open items: every package of the plan; the seams above.
 
 ## CT1 — SDXL ControlNet end to end (2026-12-12)
 
-**Built** (`python/plugins/leaxer-control`, plugin `leaxer.control`, requires `leaxer.core ^0.1`, environment group `torch`;
-uv lock consistent, manifest generated with `python -m leaxer build-manifest .` and parsed by `cargo xtask check-manifest`,
-`python -m leaxer check .` clean):
+**Built** (`python/plugins/graft-control`, plugin `graft.control`, requires `graft.core ^0.1`, environment group `torch`;
+uv lock consistent, manifest generated with `python -m graft build-manifest .` and parsed by `cargo xtask check-manifest`,
+`python -m graft check .` clean):
 
 - `loaders/controlnet.py`: header-only detection of SDXL single-type and union ControlNets (diffusers and LDM layouts,
   optional `control_model.` / `controlnet.` prefixes, contract section 3), config from the sibling `config.json` read as JSON
@@ -80,7 +80,7 @@ uv lock consistent, manifest generated with `python -m leaxer build-manifest .` 
 and optional `control.<i>.mask` = float32 `[B or 1, H, W]`. Union indices: openpose 0, depth 1, hed/softedge 2, canny/lineart 3,
 normal 4, segment 5, tile 6, repaint 7.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/CT1/`; every image opened and looked at). Main set: an eps SDXL checkpoint of the
+**Evidence** (`$GRAFT_EVIDENCE_DIR/CT1/`; every image opened and looked at). Main set: an eps SDXL checkpoint of the
 Illustrious family (`<sdxl-eps.safetensors>`), `<controlnet-sdxl-canny.safetensors>` (single type, tuned for an anime SDXL
 family), `<controlnet-sdxl-union.safetensors>` (eight-type union), `<controlnet-sdxl-tile.safetensors>`; source = a real
 landscape photograph (1500x1000, not generated); 1024x1024, seed 20261212, dpmpp_2m / karras, 24 steps, cfg 5, fp16.
@@ -149,13 +149,13 @@ matches.
 
 **Honest gaps**: `fit` / `stretch` and region cuts are checked as prepared hints, not in renders; masks only in one render;
 union types other than canny and depth were not rendered; the vendored union config was not exercised (only the vendored
-single-type config, through the LDM copy); Canny ran through the in-process harness, not `leaxer run` (CT7); step times are
+single-type config, through the LDM copy); Canny ran through the in-process harness, not `graft run` (CT7); step times are
 from a shared GPU.
 
 
 ## CT2 — ControlNet preprocessors (2026-12-12)
 
-**Built** (`python/plugins/leaxer-control`, `preprocess/`): nodes DepthMap, Lineart, OpenPose, SoftEdge, TileResample and a polished
+**Built** (`python/plugins/graft-control`, `preprocess/`): nodes DepthMap, Lineart, OpenPose, SoftEdge, TileResample and a polished
 Canny (all category `control/preprocess`; `image`, `resolution` short side with 0 = input size and the map resized back,
 `device` auto|gpu|cpu advanced; annotators are `ModelFile<annotator>` inputs).
 
@@ -179,11 +179,11 @@ Canny (all category `control/preprocess`; `image`, `resolution` short side with 
 - `tile.py`: downscale by a factor and back up, then blur; the defaults return the image unchanged. `canny.py`: shared ports and
   helpers, `low`/`high` validated, the map is built from the 8-bit luminance as before.
 - Dependencies: `onnxruntime-gpu` (linux, windows; carries the CPU provider too) / `onnxruntime` (macOS), `transformers`; `uv.lock`
-  regenerated. Manifest regenerated (`python -m leaxer build-manifest .`, `python -m leaxer check .`, `cargo xtask check-manifest`
+  regenerated. Manifest regenerated (`python -m graft build-manifest .`, `python -m graft check .`, `cargo xtask check-manifest`
   all clean), `cargo build --workspace` passes.
 - Gate: `tools/gate_preprocess.py` (in-process node host, same path as the worker; CPU and GPU, first run with model load and a warm run).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/CT2/`; every sheet opened and looked at). Inputs: a street photograph with several people (810x1080),
+**Evidence** (`$GRAFT_EVIDENCE_DIR/CT2/`; every sheet opened and looked at). Inputs: a street photograph with several people (810x1080),
 a studio portrait (512x600) and an anime-style SDXL render from earlier evidence (1152x1152); resolution 1024 everywhere. Annotator files:
 `<depth-anything-v2-small>` (HF layout), `<lineart-realistic.pth>`, `<lineart-coarse.pth>`, `<hed.pth>`, `<dwpose-detector.onnx>`, `<dwpose-pose.onnx>`.
 
@@ -201,7 +201,7 @@ a studio portrait (512x600) and an anime-style SDXL render from earlier evidence
   and arms only.
 - `refused-pickle.log`: a scratch pickle holding a custom class (and a callable via `__reduce__`) refused by Lineart and a whole-model
   pickle refused by SoftEdge, both with the "never executed" message; the callable did not run.
-- `manifest-check.txt`: `cargo xtask check-manifest`, `python -m leaxer check`, `build-manifest` (hash ea20d96f7a57).
+- `manifest-check.txt`: `cargo xtask check-manifest`, `python -m graft check`, `build-manifest` (hash ea20d96f7a57).
 
 **Deviations**
 - The input of the DWPose pose model is fed RGB (compared with BGR on the three images: mean body confidence is equal on the portrait, higher with RGB on the anime render (0.49 against 0.42) and mixed per person on the street photo; the reference normalisation is RGB-ordered).
@@ -223,13 +223,13 @@ frame at very small resolution is unchecked.
 
 **Honest gaps**: batches larger than one were not run (the loops are per frame; batch 2 is untested); only the small Depth Anything
 variant exists locally; HED and lineart were compared by eye, not numerically against a reference implementation; DWPose was not
-compared against the reference keypoints numerically; no run through `leaxer run` (CT7); no memory-pressure test of the manager
+compared against the reference keypoints numerically; no run through `graft run` (CT7); no memory-pressure test of the manager
 entries (peak VRAM of the depth node 0.8 GiB, lineart and HED about 1.2 GiB at 1024); the CUDA onnxruntime build was only verified
 in the dev environment.
 
 ## CT3 — ControlNet in the real sampler paths (2026-12-12)
 
-**Built** (`python/plugins/leaxer-control`; merged lane/nodes, lane/nodes-image and lane/core first, all clean):
+**Built** (`python/plugins/graft-control`; merged lane/nodes, lane/nodes-image and lane/core first, all clean):
 
 - `sampling.py`: the `control` sampler extension. `control_factory(info, rows)` returns None when no control on any row has a
   non-zero strength (a plain render is untouched and loads no ControlNet); otherwise `ControlExtension`: `entries()` = one
@@ -238,7 +238,7 @@ in the dev environment.
   UNet dtype for the residual sums; `kwargs()` = batch-aligned residuals per call (zeros for rows without control, empty
   when nothing is active, windows by `percent_to_sigma`); `restore()` logs forwards / calls / hint sizes and drops the
   per-run state. FLUX models or FLUX ControlNet families are refused (CT4). `register_control()` registers on
-  `leaxer_core.sampling.extensions` when it exists (`REGISTERED`).
+  `graft_core.sampling.extensions` when it exists (`REGISTERED`).
 - `apply.py`: ApplyControlNet per contract 4.2 (A bound by `control_net`, optional negative / vae / mask, control_type with the
   union names, resize, dtype); it reads only the file header (descriptor) and appends the control with `with_control_all`
   (5.4); chaining stacks; it refuses to run when the core sampler has no hook (a control would be silently ignored).
@@ -252,14 +252,14 @@ in the dev environment.
 - `tools/gate_ct3.py` + `gate_ct3_support.py`: the gate (sections base, one, stack, union, hires, fp8, tiled, face, modes,
   leak) on real core nodes through the worker executor (in-process node harness, as nodes-image's N7/N8 gates), the
   FaceDetailer file node by node through nodes-image's `GraphRun`, a tap on hint preparation. Run:
-  `PYTHONPATH=../leaxer-detect/src:../leaxer-detect/.venv/lib/python3.13/site-packages flock "$LEAXER_GPU_LOCK" .venv/bin/python -m
-  leaxer_control.tools.gate_ct3 --ckpt <sdxl.safetensors> --canny-cn <controlnet-sdxl-canny> --union-cn <controlnet-sdxl-union>
+  `PYTHONPATH=../graft-detect/src:../graft-detect/.venv/lib/python3.13/site-packages flock "$GRAFT_GPU_LOCK" .venv/bin/python -m
+  graft_control.tools.gate_ct3 --ckpt <sdxl.safetensors> --canny-cn <controlnet-sdxl-canny> --union-cn <controlnet-sdxl-union>
   --tile-cn <controlnet-sdxl-tile> --depth-model <depth-anything-v2-small> --photo <photo> --faces <multi-face.png> --detector
   <face-detector.pt> --sam <sam.pth> --out <dir>` from the plugin folder (the detect environment made with `uv sync --frozen`).
 - Manifest regenerated (7 nodes, manifest_hash 6e0969a90646); contract 4.2 dtype row (+ fp32) and an "as built" note; 9's
   nodes fallback names the stand-in. `cargo build --workspace` passes after the lane/core merge.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/CT3/`, every image opened and looked at; SDXL eps checkpoint of the anime family,
+**Evidence** (`$GRAFT_EVIDENCE_DIR/CT3/`, every image opened and looked at; SDXL eps checkpoint of the anime family,
 896x1152, seed fixed, dpmpp_2m / karras 24 steps, cfg 5; sampler hook = the gate stand-in):
 
 - `gate-ct3-console.log` (`gate_ct3.log` the same lines): the whole run with every node's worker log lines, times and peak VRAM.
@@ -298,13 +298,13 @@ in the dev environment.
   conditioning validates clean and `can_connect` = Exact; on FLUX conditioning `validate` gives `type.arch` "architecture
   mismatch: expected Conditioning<sdxl>, found Conditioning<flux1>", the session's `can_connect` = No(Arch ...), and the
   editor's Connect transaction is refused with the same message.
-- `manifest-check.txt`: build-manifest, `python -m leaxer check`, `cargo xtask check-manifest`.
+- `manifest-check.txt`: build-manifest, `python -m graft check`, `cargo xtask check-manifest`.
 - `contact-sheet.png`: inputs and every render, labelled.
 
 **Deviations**
 - The sampler hook and the region wiring are lane nodes' and nodes-image's; they have not landed, so every render above runs
   through the gate stand-in (`seam_shim`), not the real hook. ApplyControlNet refuses to run in a real worker until the hook
-  exists, so nothing here ran through `leaxer run` or `run_node`.
+  exists, so nothing here ran through `graft run` or `run_node`.
 - Tile region = the padded tile rectangle; TiledUpscale reflect-pads the tile to a multiple of 8, so the hint is resized by at
   most 7 px over about 960 px.
 - dtype gains `fp32`; an unwired `negative` gives a null `negative` output; ApplyControlNet declares `models: [control_net]`.
@@ -318,9 +318,9 @@ in the dev environment.
 with the stand-in as a reference; nodes-image, the tile / crop region wiring (blocked on nodes).
 
 **Open items**: the real hook (nodes) and region wiring (nodes-image), then re-run this gate unchanged (the stand-in switches
-off) and CT7's `leaxer run` examples; FLUX ControlNets (CT4).
+off) and CT7's `graft run` examples; FLUX ControlNets (CT4).
 
-**Honest gaps**: not evidenced through the real hook or a real worker / `leaxer run` (see above); SamplerAdvanced not
+**Honest gaps**: not evidenced through the real hook or a real worker / `graft run` (see above); SamplerAdvanced not
 exercised; ApplyControlNet's `mask` and the `fit` / `stretch` resize modes not rendered in CT3 (masks were rendered in CT1's
 gate); fp8 rendered once, no differential; peak VRAM on the real card only (no emulated caps); host RAM of the gate process
 not measured; pinned host memory after the sequential run is not released by the gate.
@@ -334,10 +334,10 @@ Review gaps of CT3 and what this pass did about each:
    worktree has no work in progress. The hook belongs to lane nodes; this lane must not write it. Every render of this pass
    again ran through the gate stand-in (`seam_shim`, the console's first line says so). CT3 cannot be accepted or landed until
    the gate runs unchanged on the real hook (the stand-in switches itself off then). Status line appended to the nodes inbox.
-2. **No `python -m leaxer_worker.run_node` render: still BLOCKED** by 1 (ApplyControlNet refuses in a real worker on purpose).
+2. **No `python -m graft_worker.run_node` render: still BLOCKED** by 1 (ApplyControlNet refuses in a real worker on purpose).
 3. **nodes-image region wiring (TiledUpscale tile rects, FaceDetailer `CropToMask.crop -> Sampler.region`): still BLOCKED** on
    lane nodes' `sample(region=)`; the request stays open in the nodes-image inbox. The tiled and face evidence of CT3 still
-   shows the emulated wiring, not the shipped `tiled/run.py` / `face_detailer.leaxer.json`.
+   shows the emulated wiring, not the shipped `tiled/run.py` / `face_detailer.graft.json`.
 4. **Closed (in-package, through the node, gate stand-in hook):** new gate sections `mask`, `resize`, `advanced` in
    `tools/gate_ct3.py` render ApplyControlNet's `mask` input and the three `resize` modes through the node, and drive
    SamplerAdvanced with a control.
@@ -350,9 +350,9 @@ Review gaps of CT3 and what this pass did about each:
    warning is the allocator flushing its cache and retrying, the images are complete and look the same in all four modes.
    Information sent to the workers inbox (memory manager's `auto` reserve vs a large decode).
 
-Run (same arguments as CT3, without the face inputs): `... -m leaxer_control.tools.gate_ct3 ... --only one,mask,resize,advanced,oom,leak`.
+Run (same arguments as CT3, without the face inputs): `... -m graft_control.tools.gate_ct3 ... --only one,mask,resize,advanced,oom,leak`.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/CT3/gap-pass/`; every image opened and looked at; same checkpoint, seed and sampler as CT3;
+**Evidence** (`$GRAFT_EVIDENCE_DIR/CT3/gap-pass/`; every image opened and looked at; same checkpoint, seed and sampler as CT3;
 sampler hook = the gate stand-in):
 
 - `gate-console.log`: the whole run incl. stderr (the two allocator warnings appear in the gpu and auto decodes only);
@@ -426,10 +426,10 @@ Review gaps and what this pass did about each:
    appended to the workers inbox (auto workspace headroom, model_offload for jointly pinned entries, pinned host memory) and
    the nodes inbox (VAEDecode workspace estimate / automatic tiling).
 
-Run: `... -m leaxer_control.tools.gate_ct3 <CT3 arguments> --only one,feather,maskbatch,oom,leak` (real card) and
+Run: `... -m graft_control.tools.gate_ct3 <CT3 arguments> --only one,feather,maskbatch,oom,leak` (real card) and
 `--only oom,leak --vram-cap-gib 16|12|8`.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/CT3/gap-pass-2/`; every image named here opened and looked at; same checkpoint, seed and
+**Evidence** (`$GRAFT_EVIDENCE_DIR/CT3/gap-pass-2/`; every image named here opened and looked at; same checkpoint, seed and
 sampler as CT3; sampler hook = the gate stand-in):
 
 - `full/gate-console.log`, `full/gate_ct3.log`: the real-card run (feather, maskbatch, oom, leak); `full/gpu-before.txt`:

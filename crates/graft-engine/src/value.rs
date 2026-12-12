@@ -1,0 +1,184 @@
+//! Run-time values. Scalars live on the host as constants; tensors, models and opaque values stay in
+//! the worker that made them (the host holds the descriptor); a disk-cache hit is a host bundle that is
+//! imported into a worker only when one reads it. Every value carries an identity digest (a Merkle hash
+//! of the node type and its inputs) that names it in the effects ledger.
+
+use graft_compile::canonical_const;
+use graft_protocol::{ValueDesc, ValueRepr};
+use graft_types::*;
+use graft_workers::{EnvId, HostValue};
+use std::{str::FromStr, sync::Arc};
+
+pub(crate) type Ident = [u8; 32];
+
+#[derive(Clone, Debug)]
+pub(crate) enum Val {
+    Const(ConstValue),
+    /// Produced by a worker of `env` (resident handle, file, bytes, structured inline value).
+    Worker { env: EnvId, desc: Arc<ValueDesc> },
+    /// Materialised on the host (a disk-cache hit).
+    Host(Arc<HostValue>),
+    List(Vec<Value>),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Value {
+    pub v: Val,
+    pub id: Ident,
+}
+
+pub(crate) fn digest(parts: &[&[u8]]) -> Ident {
+    let mut h = blake3::Hasher::new();
+    for p in parts {
+        h.update(&(p.len() as u64).to_le_bytes());
+        h.update(p);
+    }
+    *h.finalize().as_bytes()
+}
+
+/// Lower-case hex of an identity digest.
+pub(crate) fn hex(id: &Ident) -> String {
+    id.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The identity of a node or region run: its type and its inputs' identities; `fresh` (a `cache: none`
+/// node, whose output is not a function of its inputs) mixes in a new UUID every time.
+pub(crate) fn run_ident(ty: &str, inputs: &std::collections::BTreeMap<PortName, Value>, fresh: bool) -> Ident {
+    let mut parts: Vec<Vec<u8>> = vec![ty.as_bytes().to_vec()];
+    for (p, v) in inputs {
+        parts.push(p.as_str().as_bytes().to_vec());
+        parts.push(v.id.to_vec());
+    }
+    if fresh {
+        parts.push(uuid::Uuid::now_v7().as_bytes().to_vec());
+    }
+    digest(&parts.iter().map(Vec::as_slice).collect::<Vec<_>>())
+}
+
+/// The identity of item `index` of a list (or of output `tag` of a node).
+pub(crate) fn sub_ident(id: &Ident, tag: &str, index: u64) -> Ident {
+    digest(&[id, tag.as_bytes(), &index.to_le_bytes()])
+}
+
+impl Value {
+    pub fn constant(c: ConstValue) -> Self {
+        let id = digest(&[b"const", &canonical_const(&c)]);
+        Self { v: Val::Const(c), id }
+    }
+
+    pub fn from_items(items: Vec<Value>, id: Ident) -> Self {
+        Self { v: Val::List(items), id }
+    }
+
+    /// A worker result: scalar inline values become constants, lists are split into items.
+    pub fn from_worker(env: &EnvId, desc: ValueDesc, id: Ident) -> Self {
+        match desc.repr {
+            ValueRepr::Inline { ref value } if is_scalar(&desc.ty) => Self { v: Val::Const(scalar(&desc.ty, value)), id },
+            ValueRepr::List { items } => {
+                let items = items.into_iter().enumerate().map(|(i, d)| Self::from_worker(env, d, sub_ident(&id, "item", i as u64))).collect();
+                Self { v: Val::List(items), id }
+            }
+            _ => Self { v: Val::Worker { env: env.clone(), desc: Arc::new(desc) }, id },
+        }
+    }
+
+    pub fn ty(&self) -> Option<Type> {
+        match &self.v {
+            Val::Const(c) => const_type(c),
+            Val::Worker { desc, .. } => Some(desc.ty.clone()),
+            Val::Host(h) => Some(h.ty.clone()),
+            Val::List(items) => items.first().and_then(Value::ty).map(|t| Type::List(Box::new(t))),
+        }
+    }
+
+    /// The items of a list value (a constant list, a list of values or a worker list).
+    pub fn items(&self) -> Option<Vec<Value>> {
+        match &self.v {
+            Val::List(items) => Some(items.clone()),
+            Val::Const(ConstValue::List(items)) => {
+                Some(items.iter().enumerate().map(|(i, c)| Self { v: Val::Const(c.clone()), id: sub_ident(&self.id, "item", i as u64) }).collect())
+            }
+            _ => None,
+        }
+    }
+
+    pub fn as_const(&self) -> Option<&ConstValue> {
+        match &self.v {
+            Val::Const(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// Worker values that a stale worker id makes unreadable: resident values without a descriptor.
+    pub fn residents(&self, out: &mut Vec<(EnvId, String, u64, bool)>) {
+        match &self.v {
+            Val::Worker { env, desc } => {
+                if let ValueRepr::Resident { id, worker, descriptor } = &desc.repr {
+                    out.push((env.clone(), worker.clone(), *id, descriptor.is_some()));
+                }
+            }
+            Val::List(items) => items.iter().for_each(|i| i.residents(out)),
+            _ => {}
+        }
+    }
+
+}
+
+pub(crate) fn is_scalar(ty: &Type) -> bool {
+    matches!(ty, Type::Int | Type::Float | Type::String | Type::Bool | Type::Seed)
+}
+
+fn scalar(ty: &Type, v: &serde_json::Value) -> ConstValue {
+    match ty {
+        Type::Int => v.as_i64().map_or(ConstValue::Null, ConstValue::Int),
+        Type::Float => v.as_f64().map_or(ConstValue::Null, ConstValue::Float),
+        Type::Bool => v.as_bool().map_or(ConstValue::Null, ConstValue::Bool),
+        Type::String => v.as_str().map_or(ConstValue::Null, |s| ConstValue::String(s.to_owned())),
+        Type::Seed => match v.as_u64() {
+            Some(value) => ConstValue::Seed(SeedSpec { mode: SeedMode::Fixed, value }),
+            None => serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::Seed),
+        },
+        _ => ConstValue::Null,
+    }
+}
+
+/// A JSON constant read back against its type (the inverse of serialising a `ConstValue`).
+pub(crate) fn typed_const(ty: Option<&Type>, v: &serde_json::Value) -> ConstValue {
+    match ty {
+        Some(t) if is_scalar(t) => scalar(t, v),
+        Some(Type::ModelFile(_)) => serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::ModelFile),
+        Some(Type::File(_)) => serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::File),
+        Some(Type::List(e)) => match v.as_array() {
+            Some(items) => ConstValue::List(items.iter().map(|i| typed_const(Some(e), i)).collect()),
+            None => ConstValue::Null,
+        },
+        _ => serde_json::from_value(v.clone()).unwrap_or(ConstValue::Null),
+    }
+}
+
+pub(crate) fn const_type(c: &ConstValue) -> Option<Type> {
+    Some(match c {
+        ConstValue::Null => return None,
+        ConstValue::Bool(_) => Type::Bool,
+        ConstValue::Int(_) => Type::Int,
+        ConstValue::Float(_) => Type::Float,
+        ConstValue::String(_) => Type::String,
+        ConstValue::Seed(_) => Type::Seed,
+        ConstValue::ModelFile(m) => Type::ModelFile(m.kind.clone()),
+        ConstValue::File(_) => Type::from_str("File<application/octet-stream>").ok()?,
+        ConstValue::List(items) => Type::List(Box::new(items.first().and_then(const_type)?)),
+    })
+}
+
+/// Applies a link coercion to a constant (`IntToFloat`, `SeedToInt`, `IntToSeed`).
+pub(crate) fn coerce(v: Value, c: Coercion) -> Value {
+    let id = v.id;
+    let out = match (c, v.as_const()) {
+        (Coercion::IntToFloat, Some(ConstValue::Int(i))) => ConstValue::Float(*i as f64),
+        (Coercion::SeedToInt, Some(ConstValue::Seed(s))) => ConstValue::Int(s.value as i64),
+        (Coercion::IntToSeed, Some(ConstValue::Int(i))) => ConstValue::Seed(SeedSpec { mode: SeedMode::Fixed, value: (*i).max(0) as u64 }),
+        _ => return v,
+    };
+    Value { v: Val::Const(out), id }
+}
+

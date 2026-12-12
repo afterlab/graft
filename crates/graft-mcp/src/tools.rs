@@ -1,0 +1,114 @@
+//! The static tool definitions: names, descriptions (written for the agent) and input schemas.
+
+use graft_core::graph::{Item, Transaction};
+use rmcp::model::{JsonObject, Tool, ToolAnnotations};
+use schemars::JsonSchema;
+use serde_json::{Map, Value, json};
+use std::sync::Arc;
+
+pub fn schema_object(v: Value) -> Arc<JsonObject> {
+    match v {
+        Value::Object(m) => Arc::new(m),
+        _ => Arc::new(Map::new()),
+    }
+}
+
+fn tool(name: &'static str, description: &str, schema: Value, read_only: bool) -> Tool {
+    Tool::new(name, description.to_owned(), schema_object(schema)).annotate(ToolAnnotations::new().read_only(read_only).open_world(false))
+}
+
+/// A schemars schema as plain JSON; its `$defs` are moved into `defs` so several can share one root.
+fn schema_of<T: JsonSchema>(defs: &mut Map<String, Value>) -> Value {
+    let mut v = serde_json::to_value(schemars::schema_for!(T)).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.remove("$schema");
+        if let Some(Value::Object(d)) = o.remove("$defs") {
+            defs.extend(d);
+        }
+    }
+    v
+}
+
+const DOC: &str = "Document id (see list_documents). Default: the document the user has active.";
+
+fn object(props: Value, required: &[&str]) -> Value {
+    json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
+}
+
+fn edit_graph_schema() -> Value {
+    let mut defs = Map::new();
+    let tx = schema_of::<Transaction>(&mut defs);
+    let ops = tx.pointer("/properties/ops").cloned().unwrap_or_else(|| json!({"type": "array", "items": {"type": "object"}}));
+    let mut s = object(
+        json!({
+            "doc": {"type": "string", "description": DOC},
+            "base_revision": {"type": "integer", "minimum": 0, "description": "The revision you read (get_graph). The edit is refused with stale_revision when the document moved on."},
+            "label": {"type": "string", "description": "Shown in the editor's undo history and toasts, e.g. 'add hires fix'."},
+            "ops": ops,
+        }),
+        &["ops"],
+    );
+    s["$defs"] = Value::Object(defs);
+    s
+}
+
+fn set_selection_schema() -> Value {
+    let mut defs = Map::new();
+    let item = schema_of::<Item>(&mut defs);
+    let mut s = object(
+        json!({
+            "doc": {"type": "string", "description": DOC},
+            "op": {"description": "set | add | remove | toggle | clear | all. (The whole {\"op\": ..., \"items\": ...} object is accepted here too.)", "anyOf": [{"type": "string", "enum": ["set", "add", "remove", "toggle", "clear", "all"]}, {"type": "object"}]},
+            "items": {"description": "For set/add/remove/toggle: the items. For all: the scope (\"root\" or a subgraph id).", "anyOf": [{"type": "array", "items": item}, {"type": "string"}]},
+        }),
+        &["op"],
+    );
+    s["$defs"] = Value::Object(defs);
+    s
+}
+
+/// The fourteen static tools, in the order of `STATIC_TOOLS`.
+pub fn static_tools() -> Vec<Tool> {
+    let graph_arg = json!({"type": "object", "description": "A whole graph document (graft.graph JSON), instead of an open document."});
+    vec![
+        tool("search_nodes", "Find node types by title, id or category; filter by an accepted or produced port type. Returns the full type id (use it in add_node ops), title, category and port signature.",
+            object(json!({
+                "query": {"type": "string", "description": "Fuzzy text; empty lists everything (use limit)."},
+                "category": {"type": "string"},
+                "accepts": {"type": "string", "description": "Only nodes with an input accepting this type, e.g. 'Latent<flux1>'."},
+                "produces": {"type": "string", "description": "Only nodes with an output of this type."},
+                "limit": {"type": "integer", "minimum": 1},
+            }), &[]), true),
+        tool("describe_node", "The full spec of one node type: ports with types, defaults, constraints, widgets, docs. Read it before setting inputs.",
+            object(json!({"type": {"type": "string", "description": "Full type id, e.g. 'graft.core@1.0/Sampler'."}}), &["type"]), true),
+        tool("list_documents", "The open documents: id, title, path, revision, dirty, and which one the user has active.", object(json!({}), &[]), true),
+        tool("open_graph", "Open a graph file (path), restore the graph embedded in a Graft PNG (png), or start an empty one (new_title). Give exactly one. Returns the document id.",
+            object(json!({"path": {"type": "string"}, "new_title": {"type": "string"}, "png": {"type": "string"}}), &[]), false),
+        tool("get_graph", "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true.",
+            object(json!({"doc": {"type": "string", "description": DOC}, "include_layout": {"type": "boolean", "default": false}}), &[]), true),
+        tool("edit_graph", "Apply edit operations to a document as one atomic, undoable transaction (all or nothing; a refusal names the failing op and leaves the document unchanged). Later ops may use ids that earlier ops of the same call chose. Returns the new revision, the id map, what changed and warnings. The user sees the edit appear live in the editor.",
+            edit_graph_schema(), false),
+        tool("set_selection", "Select nodes, reroutes, frames or links in the editor to point the user at something. Not an edit: not recorded in undo history.",
+            set_selection_schema(), false),
+        tool("validate_graph", "Check a document (or a whole graph given inline) without running it. Returns ok and the diagnostics, each with code, message, node, port and an optional one-click fix.",
+            object(json!({"doc": {"type": "string", "description": DOC}, "graph": graph_arg}), &[]), true),
+        tool("save_graph", "Save a document to its path, or to a new path.",
+            object(json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string"}}), &[]), false),
+        tool("run", "Queue a run of a document (or an inline graph). Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (downloads, installs, pickle model files, side-effect nodes) need approval: see the server instructions.",
+            object(json!({
+                "doc": {"type": "string", "description": DOC},
+                "graph": graph_arg,
+                "inputs": {"type": "object", "description": "Interface input overrides by name."},
+                "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
+                "count": {"type": "integer", "minimum": 1, "maximum": 64, "default": 1, "description": "Queue N runs; increment seeds advance per run."},
+                "wait": {"type": "boolean", "default": false},
+            }), &[]), false),
+        tool("job_status", "Per-node states, progress, errors and outputs of a job. With wait=true it blocks until the job ends (or timeout_s passes), sending progress notifications.",
+            object(json!({"job_id": {"type": "string"}, "wait": {"type": "boolean", "default": false}, "timeout_s": {"type": "number", "minimum": 0}}), &["job_id"]), true),
+        tool("cancel_job", "Cancel a queued or running job. Produced values stay cached.", object(json!({"job_id": {"type": "string"}}), &["job_id"]), false),
+        tool("get_outputs", "The outputs of a job: image blocks (PNG thumbnails no larger than max_side) plus a JSON block with paths, mime, size and manifest paths. Large media come by path only.",
+            object(json!({"job_id": {"type": "string"}, "thumbnails": {"type": "boolean", "default": true}, "max_side": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 512}}), &["job_id"]), true),
+        tool("list_models", "The model files the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed). Use the name in ModelRef inputs.",
+            object(json!({"kind": {"type": "string"}, "arch": {"type": "string"}, "query": {"type": "string"}}), &[]), true),
+    ]
+}

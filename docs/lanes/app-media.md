@@ -1,6 +1,6 @@
 # Lane app-media
 
-Owns `crates/leaxer-ui/src/media/`, `crates/leaxer-ui/examples/media_*.rs` and this file. Contract:
+Owns `crates/graft-ui/src/media/`, `crates/graft-ui/examples/media_*.rs` and this file. Contract:
 `docs/contracts/control-media.md` (§7 ffmpeg, §10 UI media module, §11 security); plan:
 `docs/lanes/control-media-plan.md` (AM1–AM5).
 
@@ -9,7 +9,7 @@ Owns `crates/leaxer-ui/src/media/`, `crates/leaxer-ui/examples/media_*.rs` and t
 **Built**
 
 - `media/ffmpeg.rs`: contract §7 discovery: config `[media] ffmpeg` / `ffprobe` (the host passes them with
-  `media::ffmpeg::configure(MediaConfig)`), then `LEAXER_FFMPEG` / `LEAXER_FFPROBE`, then a sibling of the
+  `media::ffmpeg::configure(MediaConfig)`), then `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, then a sibling of the
   other binary, then `PATH` (`.exe` names on Windows). Resolved once, logged once with the version line.
   `std::process::Command` with argument vectors only (no shell); `-nostdin -hide_banner -loglevel error`;
   user paths go in as `file:` URLs (a name starting with `-` is never an option); `CREATE_NO_WINDOW` and the
@@ -39,11 +39,11 @@ Owns `crates/leaxer-ui/src/media/`, `crates/leaxer-ui/examples/media_*.rs` and t
   players (`--budget N`); `--autoplay`, `--poster`, `--no-loop`, `--log FILE` (one JSON line per second:
   present intervals mean/p50/p95/max per player, frames presented/dropped, loops, decode size, RSS, held
   images and bytes, running decoders), `--quit-after N`, Hide/Show per player.
-- Shared-file wiring (additive): `pub mod media;` in `crates/leaxer-ui/src/lib.rs`. No media dependency
-  block was needed in `crates/leaxer-ui/Cargo.toml`: everything uses dependencies the crate already has
-  (`gpui-kit`, `async-channel`, `image`, `serde_json`, `tracing`, `leaxer-tokens`).
+- Shared-file wiring (additive): `pub mod media;` in `crates/graft-ui/src/lib.rs`. No media dependency
+  block was needed in `crates/graft-ui/Cargo.toml`: everything uses dependencies the crate already has
+  (`gpui-kit`, `async-channel`, `image`, `serde_json`, `tracing`, `graft-tokens`).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/AM1/`, all looked at; nested headless sway under the display lock, started
+**Evidence** (`$GRAFT_EVIDENCE_DIR/AM1/`, all looked at; nested headless sway under the display lock, started
 and killed by its own PID, nothing on a visible output; clip: three SDXL renders from the N1 evidence encoded
 with ffmpeg into a scratch directory as a 1280×720, 24 fps, 7.5 s, 180-frame H.264 clip with pan/zoom,
 crossfades and a burned-in `f <frame> t <seconds>` label, so every shot shows which frame is on screen)
@@ -74,7 +74,7 @@ crossfades and a burned-in `f <frame> t <seconds>` label, so every shot shows wh
   30 s clip (flat until the first loop): frame buffers allocated by a fresh reader thread per decode land
   in a new glibc arena each restart. Fix: readers run on the fixed worker pool and every frame buffer is
   allocated on the player's thread and handed to the reader (`Decoder` refills one per frame taken).
-- `check-tokens.txt` — `cargo xtask check-tokens`: no raw design literals in crates/leaxer-ui or crates/leaxer.
+- `check-tokens.txt` — `cargo xtask check-tokens`: no raw design literals in crates/graft-ui or crates/graft.
 
 **Deviations**
 
@@ -94,7 +94,7 @@ noted for AM5 (`NodeMedia::set_input_file` and the `video` / `audio` / `text_fil
 **Open items**
 
 - Lane core already has `[media]` in its config (`MediaSection`), but merging lane/core into this branch
-  breaks `crates/leaxer-ui/src/bridge.rs` (non-exhaustive match on the new `RunEvent::NodeOutputs`, lane app's
+  breaks `crates/graft-ui/src/bridge.rs` (non-exhaustive match on the new `RunEvent::NodeOutputs`, lane app's
   file), so the merge was undone. The host passes the paths with `media::ffmpeg::configure`; asked lane app to
   handle the new event and call `configure` from the core config at start-up.
 - AM2 (audio, shared clock), AM3–AM5 as planned.
@@ -108,7 +108,7 @@ noted for AM5 (`NodeMedia::set_input_file` and the `video` / `audio` / `text_fil
 
 ## AM2 — audio decode, waveform and playback (2026-12-12)
 
-**Built** (`crates/leaxer-ui/src/media/audio/`, media block in the crate `Cargo.toml`: `symphonia` 0.5 with only
+**Built** (`crates/graft-ui/src/media/audio/`, media block in the crate `Cargo.toml`: `symphonia` 0.5 with only
 `wav`, `flac`, `mp3`, `ogg`, `vorbis`, `pcm`, and `cpal` 0.15)
 
 - `decode.rs`: `decode_file` (symphonia, pure Rust) runs on a media worker, never the UI thread; it stops at
@@ -123,7 +123,7 @@ noted for AM5 (`NodeMedia::set_input_file` and the `video` / `audio` / `text_fil
 - `waveform.rs`: the waveform element from tokens only: peak range dimmed, RMS range full strength, played part
   `Accent`, rest `Faint`, a cursor line, a centre hairline; it publishes its bounds for pointer maths.
 - `output.rs`: `AudioOutput` plays a decode on the default device (cpal; f32, i16 and u16 formats; linear
-  resampling when the device rate differs) or on a null sink when `LEAXER_AUDIO_OUT=null` (a thread that pulls
+  resampling when the device rate differs) or on a null sink when `GRAFT_AUDIO_OUT=null` (a thread that pulls
   samples at the real-time rate and discards them). Both pull through one `fill` that advances a cursor in output
   frames: that cursor is the audio clock. It also counts delivered frames and the largest delivered sample (the
   delivered-samples log). An output exists only while playing; pausing drops it and the clock keeps the position.
@@ -145,8 +145,8 @@ noted for AM5 (`NodeMedia::set_input_file` and the `video` / `audio` / `text_fil
 - `cargo build --workspace` and `cargo xtask check-tokens` are clean. `rustfmt` was applied to the new files only
   (`cargo fmt -p` rewrites other lanes' files in this crate, so it was not used on the crate).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/AM2/`, every PNG looked at; nested headless sway under the display lock, started
-and killed by its own PID, nothing on a visible output; every run with `LEAXER_AUDIO_OUT=null`, no sound was played).
+**Evidence** (`$GRAFT_EVIDENCE_DIR/AM2/`, every PNG looked at; nested headless sway under the display lock, started
+and killed by its own PID, nothing on a visible output; every run with `GRAFT_AUDIO_OUT=null`, no sound was played).
 The three files and the video are synthesised with ffmpeg in the scratch directory (there are no recordings in the
 work area): a stereo wav (decaying notes), a mono 48 kHz flac (swept tone under a slow envelope) and a stereo mp3
 (pink noise pulses plus a gated tone); a 40 s clip made by looping the AM1 labelled clip five times with an AAC track
@@ -191,7 +191,7 @@ that has a 1 kHz click every second.
 
 - No sound was ever played on a real device: cpal's device path (default output, f32 / i16 / u16 callbacks, resampling
   when the device rate is not the file's) compiles and is exercised only through the same `fill` as the null sink.
-  `LEAXER_AUDIO_OUT` unset on a machine without an output device falls back to a silent wall clock with a warning.
+  `GRAFT_AUDIO_OUT` unset on a machine without an output device falls back to a silent wall clock with a warning.
 - A/V drift was measured on the null sink in the nested compositor (frames reach the screen about every 35 ms there),
   not against a real display and speaker.
 - Test media is synthetic; no recorded music or speech was available in the work area.
@@ -201,7 +201,7 @@ that has a 1 kHz click every second.
 
 ## AM3 — viewer registry and still viewers (2026-12-12)
 
-**Built** (`crates/leaxer-ui/src/media/kind.rs`, `media/still/`; no new dependencies, `pub mod media;` was already in place)
+**Built** (`crates/graft-ui/src/media/kind.rs`, `media/still/`; no new dependencies, `pub mod media;` was already in place)
 
 - `kind.rs`: `MediaKind` (Image, Mask, LatentPreview, Video, Audio, Text, Json, Value, Unknown), `kind_for(mime, meta)`
   (concrete mime, parameters and case ignored; `meta.role` `mask` / `latent_preview` pick the PNG kinds; the value mime picks
@@ -223,7 +223,7 @@ that has a 1 kHz click every second.
   pinned "N more rows" footer; strings, numbers, booleans and null take token colours; files over 4 MiB are refused.
 - `still/value.rs`: contract §5.3 summaries: type chip, summary, the value (scalar, list items or object members, 8 shown
   and a "more" count) and the `ValueMeta` flattened to a key / value table (16 rows and a "more" count). A document whose
-  `format` is not `leaxer.value` is refused with a message.
+  `format` is not `graft.value` is refused with a message.
 - `still/size.rs`: size rules in design px from tokens and file metadata: pictures from `meta.width` / `meta.height` (else the
   decoded size, square until known) capped at `NodePreviewMax` in a node; text from the file size before the read lands and
   the line count after (12 rows in a node, 24 in the dock); JSON from the rows at load; values from the summary wrap, the value
@@ -236,7 +236,7 @@ that has a 1 kHz click every second.
   `visible`, held `textures` and `preferred_height` for each still viewer.
 - `cargo xtask check-tokens` is clean. New files are formatted with `rustfmt`; the largest is 439 lines.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/AM3/`, every PNG looked at; nested headless sway under the display lock, started and
+**Evidence** (`$GRAFT_EVIDENCE_DIR/AM3/`, every PNG looked at; nested headless sway under the display lock, started and
 killed by its own PID, nothing on a visible output). Inputs are real files kept in the scratch area: a render, a mask and a latent
 preview from the MD2 evidence, a second render, the control/media contract as the text file (346 lines), an ffprobe JSON as the
 JSON file (134 lines), and four value summaries in the §5.3 format with the shapes the core lane writes (Int, List<String>, an
@@ -263,7 +263,7 @@ Image `ValueMeta` copied from the K8 PreviewAny run, a Model `ValueMeta` with a 
 
 **Deviations**
 
-- The Outputs viewer (`crates/leaxer-ui/src/viewer`, lane app-panels) is not on this branch (merging it would bring the whole
+- The Outputs viewer (`crates/graft-ui/src/viewer`, lane app-panels) is not on this branch (merging it would bring the whole
   app and its canvas into the lane), so its PNG decode and `RenderImage` helpers could not be reused. `still/image.rs` carries a
   small equivalent with the same bounds (and posters / masks the viewer does not have). When app-panels routes records to
   `MediaViewer` (AM5) the two decoders can be folded into one.
@@ -283,13 +283,13 @@ call `StillViewer::set_visible` and `set_lod` from the canvas culling state and 
 
 **Honest gaps**
 
-- `cargo build --workspace` does not pass on this branch: `crates/leaxer-ui/src/bridge.rs` (lane app's file) has a
+- `cargo build --workspace` does not pass on this branch: `crates/graft-ui/src/bridge.rs` (lane app's file) has a
   non-exhaustive `match` on `RunEvent` since the merge of lane/control brought `RunEvent::NodeOutputs`. Editing that file was
   refused, so the fix is requested in the app inbox (one more arm, `| RunEvent::NodeOutputs { .. }`). Everything else in the
   workspace builds. The evidence binary was built from a scratch copy of the tree with that one arm added; the tracked tree has
   no such change.
 - Cargo's shared target directory makes worktrees with the same layout overwrite each other's workspace-crate artefacts; after
-  another lane builds, `touch crates/leaxer-tokens/src/lib.rs` forces a rebuild (I hit stale-token errors once).
+  another lane builds, `touch crates/graft-tokens/src/lib.rs` forces a rebuild (I hit stale-token errors once).
 - Wrapped-line estimates (summary text) are heuristics; the text view's fixed box scrolls when the estimate is short.
 - Pointer evidence covers fold clicks and list selection; scrolling inside the text and JSON views by wheel was not exercised
   (the compositor seat has a virtual pointer with a wheel, but no run used it here).
@@ -297,7 +297,7 @@ call `StillViewer::set_visible` and `set_lod` from the canvas culling state and 
 
 ## AM4 — compare elements (2026-12-12)
 
-**Built** (`crates/leaxer-ui/src/media/compare/`, `media/event.rs`; no new dependencies)
+**Built** (`crates/graft-ui/src/media/compare/`, `media/event.rs`; no new dependencies)
 
 - `CompareView` entity (contract §4.5, §10): `set_images(a, b, mode)` (lists paired by batch index, the shorter repeats its last
   item), `set_videos(a, b, mode)`, `set_mode` (from a `SetInput` on `mode`, no event), `select(pair)`, `set_layout(PlayerLayout)`
@@ -326,7 +326,7 @@ call `StillViewer::set_visible` and `set_lod` from the canvas culling state and 
   `cargo build --workspace` passes again); conflicts were `lib.rs` (kept all four `pub mod` lines) and `Cargo.lock`.
   `cargo xtask check-tokens` is clean. New files formatted with `rustfmt`; the largest is `view.rs` (579 lines).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/AM4/`; nested headless sway under the display lock, started and killed by its own PID, nothing on a
+**Evidence** (`$GRAFT_EVIDENCE_DIR/AM4/`; nested headless sway under the display lock, started and killed by its own PID, nothing on a
 visible output; pointer input through the virtual-pointer client; logs are `media_lab --log` lines, one per second). Inputs: two real
 SDXL renders (832x832, one prompt, different seeds), a soft copy of the first (blur and brightness step, to get small differences), the
 second resized to 640x704, and two clips made from the AM1 clip with ffmpeg in the scratch area: A 1280x720 at 24 fps and B 960x540 at
@@ -393,7 +393,7 @@ second resized to 640x704, and two clips made from the AM1 clip with ffmpeg in t
   without changing anything. This is the owner's loader-preview request: Load Video, Load Audio and Load Text preview their file before any run.
 - Levels of detail: full = the live player / viewer; compact = the still frame of a clip (or "Audio, duration" tile) without transport; silhouette = a plain box; the node
   height does not change. Players pause when culled or hidden (`set_visible`); the still and compare views handle compact and silhouette themselves (AM3, AM4).
-- `examples/media_cards.rs`: node-sized cards (or dock-sized panels with `--dock`) hosting the entities with the OutputRecords of a real `leaxer run --json`
+- `examples/media_cards.rs`: node-sized cards (or dock-sized panels with `--dock`) hosting the entities with the OutputRecords of a real `graft run --json`
   (`--events`, `--card NODE[:TITLE[:cmp-image|cmp-video]]`) and loader cards (`--loader video|audio|text=PATH`); mode switches and picked files are written as the
   `SetInput` the canvas would send to a panel, stderr and `--log`.
 - `media::dock_width()`: lane app removed the side docks (`tk::dock::RIGHT_WIDTH` is gone), so the viewer widths in `still/item.rs`, `video/model.rs` and
@@ -409,9 +409,9 @@ second resized to 640x704, and two clips made from the AM1 clip with ffmpeg in t
 - lane workers: `FileValue.meta` still does not cross the worker boundary, so clip and sound records have `width` / `height` / `duration_ms` null and no `meta`
   (the viewers probe the file instead; poster paths are lost, so the player decodes frame 0).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/AM5/`; nested headless sway under the display lock, started and killed by its own PID, `LEAXER_AUDIO_OUT=null`, CPU only; all
+**Evidence** (`$GRAFT_EVIDENCE_DIR/AM5/`; nested headless sway under the display lock, started and killed by its own PID, `GRAFT_AUDIO_OUT=null`, CPU only; all
 shots below were looked at; 1600x1000 logical, scale 1.0). Input: a 6 s clip with a 330 Hz tone (480 px wide after LoadVideo `resize`, 72 frames), a 5 s flac, a text
-file, one still. One `leaxer run` of the graph (`run/graph.leaxer.json`: LoadVideo to PreviewVideo, LoadAudio to PreviewAudio, LoadText to std PreviewText, LoadImage and
+file, one still. One `graft run` of the graph (`run/graph.graft.json`: LoadVideo to PreviewVideo, LoadAudio to PreviewAudio, LoadText to std PreviewText, LoadImage and
 ColorAdjust to CompareImages, LoadVideo and ColorAdjust to CompareVideos), `run/events.jsonl` has the five `node_outputs` events (video/mp4, audio/flac, text/plain, a and b
 for each compare) that the cards read.
 
@@ -467,5 +467,5 @@ for each compare) that the cards read.
 - Scale 1.5 and 900 px windows were not shot; one window size (1600x1000) and scale (1.0).
 - The environment for the run was reused through hard links from another lane's data directory and a read-only look at the media lane's plugin sources (the shared worker project hash depends on the
   checkout path); nothing was downloaded (`UV_OFFLINE`). The `download` approval did not need to be granted.
-- `cargo build -p leaxer-ui --examples` fails on lane app-panels' `viewer_app.rs` (missing `meta`), not touched here.
+- `cargo build -p graft-ui --examples` fails on lane app-panels' `viewer_app.rs` (missing `meta`), not touched here.
 

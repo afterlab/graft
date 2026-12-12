@@ -72,7 +72,7 @@ Not verified (from memory or to be confirmed by the first real run of the packag
 - Whether spandrel loads `.pth` with `weights_only=True` (decides how often the unsafe-model approval
   appears).
 - `interprocess` support for a custom named-pipe DACL (fallback: create the pipe with `windows-sys`).
-- Windows `AttachConsole` ergonomics for `leaxer run` in `cmd.exe`.
+- Windows `AttachConsole` ergonomics for `graft run` in `cmd.exe`.
 
 
 ---
@@ -94,19 +94,19 @@ element.
 
 | id | package | deliverable | needs | size | model |
 |---|---|---|---|---|---|
-| L1.1 | Contract crates | `leaxer-types` (Type/TypeExpr + text form + assignability/unification, ArchRegistry, ConstValue, ModelRef, NodeSpec/PortSpec/WidgetHint/ImplSpec/manifest structs), `leaxer-protocol` (§7 messages, framing codec sync+tokio), `xtask schema` emitting the four schemas and `_protocol.py` | — | M | Sonnet |
-| L1.2 | Graph document and sessions | `leaxer-graph`: GraphDoc serde with extra-field preservation, ids, every `EditOp` with inverse, transactions, coalescing history, selection, validation + diagnostics, declarative migrations, fragments/paste, collapse/expand subgraph | L1.1 | L | Sonnet |
-| L1.3 | Compiler | `leaxer-compile`: resolve, inline, modes, type check with arch binding, implicit-map lifting/fusion, regions, seeds + SeedState, constant folding hook, pruning incl. lazy ports, cache keys, placement | L1.2 | L | Opus |
-| L1.4 | Std and flow nodes | `leaxer-std`: all Rust primitive specs + `RustNode` impls (wildcards with banks, ChaCha8, templates, math, compare, lists, switch), flow node specs (Map/Loop/If/Retry ports-from-body) | L1.3 | M | Sonnet |
-| L1.5 | Engine facade and IPC | `leaxer-core` (LocalEngine, EngineApi, DocumentStore, config layering, approvals, events, recipes folder) and `leaxer-ipc` (socket/pipe server, IpcEngine, token, handover) | L1.4, L2.4 | M | Sonnet |
-| L1.6 | MCP and CLI | `leaxer-mcp` (static + recipe tools, progress, cancellation, thumbnails, approvals) and `leaxer-app` subcommands (§10.3, Windows console attach); example graphs runnable headless | L1.5 | M | Sonnet |
+| L1.1 | Contract crates | `graft-types` (Type/TypeExpr + text form + assignability/unification, ArchRegistry, ConstValue, ModelRef, NodeSpec/PortSpec/WidgetHint/ImplSpec/manifest structs), `graft-protocol` (§7 messages, framing codec sync+tokio), `xtask schema` emitting the four schemas and `_protocol.py` | — | M | Sonnet |
+| L1.2 | Graph document and sessions | `graft-graph`: GraphDoc serde with extra-field preservation, ids, every `EditOp` with inverse, transactions, coalescing history, selection, validation + diagnostics, declarative migrations, fragments/paste, collapse/expand subgraph | L1.1 | L | Sonnet |
+| L1.3 | Compiler | `graft-compile`: resolve, inline, modes, type check with arch binding, implicit-map lifting/fusion, regions, seeds + SeedState, constant folding hook, pruning incl. lazy ports, cache keys, placement | L1.2 | L | Opus |
+| L1.4 | Std and flow nodes | `graft-std`: all Rust primitive specs + `RustNode` impls (wildcards with banks, ChaCha8, templates, math, compare, lists, switch), flow node specs (Map/Loop/If/Retry ports-from-body) | L1.3 | M | Sonnet |
+| L1.5 | Engine facade and IPC | `graft-core` (LocalEngine, EngineApi, DocumentStore, config layering, approvals, events, recipes folder) and `graft-ipc` (socket/pipe server, IpcEngine, token, handover) | L1.4, L2.4 | M | Sonnet |
+| L1.6 | MCP and CLI | `graft-mcp` (static + recipe tools, progress, cancellation, thumbnails, approvals) and `graft-app` subcommands (§10.3, Windows console attach); example graphs runnable headless | L1.5 | M | Sonnet |
 
 ### Lane 2 — Runtime (Rust)
 
 | id | package | deliverable | needs | size | model |
 |---|---|---|---|---|---|
 | L2.1 | Environments | uv discovery, managed Python, environment grouping + generated project + lock/sync, short paths, env locks, `WorkerLaunch::Python` | L1.1 | M | Sonnet |
-| L2.2 | Model registry | roots/config (`LEAXER_MODEL_DIRS`, `.leaxer-dev/config.toml`), scanner + watcher, safetensors and GGUF header parsers, detection table §12.3, SHA-256 hashing with cache, index persistence, query API | L1.1 | M | Sonnet |
+| L2.2 | Model registry | roots/config (`GRAFT_MODEL_DIRS`, `.graft-dev/config.toml`), scanner + watcher, safetensors and GGUF header parsers, detection table §12.3, SHA-256 hashing with cache, index persistence, query API | L1.1 | M | Sonnet |
 | L2.3 | Worker supervisor | spawn with job object / pdeathsig, handshake, framed IO tasks, request routing, shm segments (POSIX + Windows) with ownership protocol, chunked/file transfer, ping, cancel/kill, crash/restart/backoff, idle shutdown, stderr capture | L2.1 | L | Opus |
 | L2.4 | Scheduler, executor, caches, outputs | job queue, executor actor incl. regions, run-queue scoring, GPU lease + TrimVram/Prefetch, memory LRU + disk safetensors cache, output records + manifests + sidecars, PNG chunk reader, effects ledger | L1.3, L2.2, L2.3 | L | Opus |
 
@@ -114,8 +114,8 @@ element.
 
 | id | package | deliverable | needs | size | model |
 |---|---|---|---|---|---|
-| L3.1 | SDK and worker runtime | `leaxer` package: decorators → manifest, `check`, `run-node` fake host, fd redirection, framing, reader thread + executor, ValueStore, transfer (shm/chunk/file, tensor bundles, opaque registry), Context (progress/preview/cancel/noise), error mapping | L1.1 | L | Sonnet |
-| L3.2 | Model manager and component loading | ModelManager (tiers, pinning, LRU, memory modes, group offload hook, ModelState), `leaxer_core/loading` (state-dict split, converters, meta init + assign), vendored configs/tokenizers (with licences), descriptors | L3.1 | M | Sonnet |
+| L3.1 | SDK and worker runtime | `graft` package: decorators → manifest, `check`, `run-node` fake host, fd redirection, framing, reader thread + executor, ValueStore, transfer (shm/chunk/file, tensor bundles, opaque registry), Context (progress/preview/cancel/noise), error mapping | L1.1 | L | Sonnet |
+| L3.2 | Model manager and component loading | ModelManager (tiers, pinning, LRU, memory modes, group offload hook, ModelState), `graft_core/loading` (state-dict split, converters, meta init + assign), vendored configs/tokenizers (with licences), descriptors | L3.1 | M | Sonnet |
 | L3.3 | Sampling core | discrete eps/v/v-ztsnr and flow model sampling, six schedulers, eight samplers, CPU noise + Brownian tree, CFG + rescale, conditioning entry averaging, inpaint blending, advanced slicing, preview matrices + fit tool, Sampler/SamplerAdvanced/SetFlowShift nodes | L3.2 | L | Opus |
 | L3.4 | SDXL loaders, conditioning, latents | LoadCheckpoint (prediction detection), LoadVAE (decoder-only, FLUX AE), ClipSetLastLayer, prompt parser/weighting/BREAK/chunking, TextEncodeSDXL, Combine/Concat, EmptyLatent presets, LatentUpscale, VAE encode/decode (tiled), SetLatentNoiseMask, LatentBatch | L3.3 | L | Sonnet |
 | L3.5 | LoRA engine | LDM→diffusers key map, te1/te2 mapping, LoRA/LoCon/LoHa/LoKr/DoRA math, merge-with-backup vs side-path hooks, stacking, LoadLoRA node; FLUX format mapping (kohya/XLabs/diffusers) | L3.4 | M | Sonnet |
@@ -133,7 +133,7 @@ element.
 
 | id | package | deliverable | needs | size | model |
 |---|---|---|---|---|---|
-| L5.1 | Tokens, theme, shell | `leaxer-tokens` (full §14.1 API with values), `xtask check-tokens`, theme bridge, fonts, window + dock layout with placeholder panels, actions/keymap, EngineBridge, persisted layout, breakpoints | — (L1.5 for live data) | M | Sonnet |
+| L5.1 | Tokens, theme, shell | `graft-tokens` (full §14.1 API with values), `xtask check-tokens`, theme bridge, fonts, window + dock layout with placeholder panels, actions/keymap, EngineBridge, persisted layout, breakpoints | — (L1.5 for live data) | M | Sonnet |
 | L5.2 | Canvas core | CanvasElement, viewport/zoom with rem scaling, deterministic metrics, spatial index + culling, three LOD levels, sockets/wires/reroutes/frames painting, gesture FSM, hit testing, marquee, multi-drag, wire snapping to compatible ports, Esc semantics | L1.2, L5.1 | L | Opus |
 | L5.3 | Node content | WidgetPool + all widget kinds (seed, model, file, image, color, curve, mask painter editor), SetInput coalescing, linked-input display, previews (RenderImage + drop_image), per-node progress/error states | L5.2 | L | Sonnet |
 | L5.4 | Editing UX | add-node palette (incl. wire-drop filtering + auto-connect), copy/paste/duplicate/delete, undo/redo, context menus, subgraph body tabs + collapse/expand, frames commands, PNG/model/image drops | L5.3 | M | Sonnet |
@@ -143,7 +143,7 @@ element.
 
 | id | package | deliverable | needs | size | model |
 |---|---|---|---|---|---|
-| V.1 | End-to-end validation | Run every `examples/` graph from the GUI, `leaxer run` and an MCP session (attach and headless): SDXL v-pred + zero-terminal-SNR, kohya LoRA + LoCon stack, wildcards, hires fix, face detailer, tiled upscale, LUT, retry loop; FLUX dev fp8; FLUX schnell GGUF Q4_K_S with sequential offload and T5 on CPU; FLUX→SDXL mixed graph; cached re-run; cancel mid-sampling; kill a worker mid-run (job fails cleanly, next run restarts it); PNG drop restores the graph; UI captures at both widths and scale factors; 1000-node generated graph pans/zooms smoothly. Produce a gap list against every R§ item; each gap goes to a new package/agent; then one landing. | all | M | Opus |
+| V.1 | End-to-end validation | Run every `examples/` graph from the GUI, `graft run` and an MCP session (attach and headless): SDXL v-pred + zero-terminal-SNR, kohya LoRA + LoCon stack, wildcards, hires fix, face detailer, tiled upscale, LUT, retry loop; FLUX dev fp8; FLUX schnell GGUF Q4_K_S with sequential offload and T5 on CPU; FLUX→SDXL mixed graph; cached re-run; cancel mid-sampling; kill a worker mid-run (job fails cleanly, next run restarts it); PNG drop restores the graph; UI captures at both widths and scale factors; 1000-node generated graph pans/zooms smoothly. Produce a gap list against every R§ item; each gap goes to a new package/agent; then one landing. | all | M | Opus |
 
 
 ---
@@ -174,9 +174,9 @@ element.
 
 ## Open questions for the maintainers
 
-1. Leaxer's own licence, and whether the AGPL-3.0 ultralytics dependency is acceptable in the bundled
+1. Graft's own licence, and whether the AGPL-3.0 ultralytics dependency is acceptable in the bundled
    detect plugin (it is isolated in its own plugin; the alternative is shipping detection only as an
    optional download, or a non-AGPL detector).
-2. Windows console behaviour: one GUI-subsystem `leaxer.exe` that attaches to the parent console for CLI
+2. Windows console behaviour: one GUI-subsystem `graft.exe` that attaches to the parent console for CLI
    subcommands (no console flash; `cmd.exe` prompt returns before output ends), or an additional tiny
-   console-subsystem `leaxer-cli.exe` added by the installer.
+   console-subsystem `graft-cli.exe` added by the installer.

@@ -1,0 +1,57 @@
+"""VAE encode and decode of one tile through the model manager.
+
+A `Vae<A>` handle's manager entry holds a diffusers `AutoencoderKL`. Latents are in model space,
+`(z - shift) * scale`, as everywhere else; the encoder uses the distribution mean, so a tile encodes the same
+way every time.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from typing import Iterator
+
+import graft as lx
+import torch
+
+from graft_core.loading.vae import decode as vae_decode
+
+
+class TileCodec:
+    def __init__(self, ctx: lx.Context, vae: lx.ModelHandle, *, tiled_decode: bool):
+        if not vae.descriptor.get("can_encode", True):
+            raise lx.UserError("vae.no_encoder: this VAE has no encoder, so it cannot encode tiles for the upscale")
+        self.ctx, self.handle, self.tiled_decode = ctx, vae, tiled_decode
+        self.entry = ctx.models.materialize(vae)
+
+    @contextmanager
+    def active(self) -> Iterator["TileCodec"]:
+        """Keep the VAE resident for the whole upscale."""
+        with self.ctx.models.use(self.entry):
+            yield self
+
+    @property
+    def vae(self):
+        return self.entry.module
+
+    @torch.inference_mode()
+    def encode(self, image: torch.Tensor) -> torch.Tensor:
+        """`[1, 3, H, W]` in 0..1 (H and W multiples of 8) to a model-space latent."""
+        vae = self.vae
+        param = next(vae.encoder.parameters())
+        x = (image.to(param.device, param.dtype) * 2.0 - 1.0)
+        z = vae.encode(x).latent_dist.mean.float()
+        shift = getattr(vae.config, "shift_factor", None) or 0.0
+        return (z - shift) * vae.config.scaling_factor
+
+    @torch.inference_mode()
+    def decode(self, latent: torch.Tensor) -> torch.Tensor:
+        """A model-space latent to `[1, 3, H, W]` in 0..1 on the CPU, through the VAE's own tiling when asked."""
+        vae = self.vae
+        was = bool(getattr(vae, "use_tiling", False))
+        if self.tiled_decode and not was:
+            vae.enable_tiling()
+        try:
+            return vae_decode(vae, latent)
+        finally:
+            if self.tiled_decode and not was:
+                vae.disable_tiling()

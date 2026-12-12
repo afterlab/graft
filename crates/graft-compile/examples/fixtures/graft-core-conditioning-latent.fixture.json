@@ -1,0 +1,576 @@
+{
+ "manifest_version": 1,
+ "name": "graft.core",
+ "version": "0.1.0",
+ "title": "Core conditioning, latent and sampling nodes not yet declared by the generated manifest (fixture from node-catalog.md)",
+ "license": "",
+ "sdk": ">=0.1, <0.2",
+ "environment": {
+  "kind": "python",
+  "python": "3.13",
+  "group": "torch",
+  "lock": "uv.lock"
+ },
+ "manifest_hash": "fixture",
+ "code_hash": "",
+ "nodes": [
+  {
+   "id": "ClipSetLastLayer",
+   "version": "1.0",
+   "title": "Clip set last layer",
+   "category": "conditioning",
+   "inputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<A>"
+    },
+    {
+     "name": "last_layer",
+     "ty": "Int",
+     "default": -1,
+     "constraints": {
+      "min": -24,
+      "max": -1
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.conditioning.nodes:clip_set_last_layer"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ]
+  },
+  {
+   "id": "TextEncodeSDXL",
+   "version": "1.0",
+   "title": "Text encode (SDXL)",
+   "category": "conditioning",
+   "inputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<sdxl>"
+    },
+    {
+     "name": "text",
+     "ty": "String",
+     "widget": {
+      "prompt": {}
+     },
+     "constraints": {
+      "multiline": true
+     }
+    },
+    {
+     "name": "width",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "height",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "crop_w",
+     "ty": "Int",
+     "default": 0
+    },
+    {
+     "name": "crop_h",
+     "ty": "Int",
+     "default": 0
+    },
+    {
+     "name": "target_width",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "target_height",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "weighting",
+     "ty": "String",
+     "default": "comfy",
+     "constraints": {
+      "choices": [
+       "comfy",
+       "a1111"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "conditioning",
+     "ty": "Conditioning<sdxl>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.conditioning.nodes:encode_sdxl"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "clip"
+    ],
+    "chain": true
+   },
+   "cache": "disk"
+  },
+  {
+   "id": "TextEncodeFlux",
+   "version": "1.0",
+   "title": "Text encode (FLUX)",
+   "category": "conditioning",
+   "inputs": [
+    {
+     "name": "clip",
+     "ty": "Clip<flux1>"
+    },
+    {
+     "name": "clip_text",
+     "ty": "String",
+     "widget": {
+      "prompt": {}
+     }
+    },
+    {
+     "name": "t5_text",
+     "ty": "String",
+     "default": ""
+    },
+    {
+     "name": "guidance",
+     "ty": "Float",
+     "default": 3.5
+    },
+    {
+     "name": "max_length",
+     "ty": "String",
+     "default": "auto",
+     "advanced": true,
+     "constraints": {
+      "choices": [
+       "auto",
+       "256",
+       "512"
+      ]
+     },
+     "arch_defaults": {
+      "flux1": 512,
+      "flux1.schnell": 256
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "conditioning",
+     "ty": "Conditioning<flux1>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.flux.nodes:encode_flux"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "clip"
+    ],
+    "chain": true
+   },
+   "cache": "disk"
+  },
+  {
+   "id": "EmptyLatent",
+   "version": "1.0",
+   "title": "Empty latent",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "arch",
+     "ty": "String",
+     "default": "sdxl",
+     "constraints": {
+      "choices": [
+       "sdxl",
+       "flux1"
+      ]
+     }
+    },
+    {
+     "name": "preset",
+     "ty": "String",
+     "default": "1024x1024"
+    },
+    {
+     "name": "width",
+     "ty": "Int",
+     "default": 1024,
+     "constraints": {
+      "min": 64,
+      "max": 8192
+     }
+    },
+    {
+     "name": "height",
+     "ty": "Int",
+     "default": 1024,
+     "constraints": {
+      "min": 64,
+      "max": 8192
+     }
+    },
+    {
+     "name": "batch",
+     "ty": "Int",
+     "default": 1,
+     "constraints": {
+      "min": 1,
+      "max": 64
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.latent.nodes:empty"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     },
+     "bind": {
+      "from_input": "arch"
+     }
+    }
+   ],
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "LatentUpscale",
+   "version": "1.0",
+   "title": "Latent upscale",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    },
+    {
+     "name": "method",
+     "ty": "String",
+     "default": "bicubic",
+     "constraints": {
+      "choices": [
+       "nearest",
+       "bilinear",
+       "bicubic",
+       "area"
+      ]
+     }
+    },
+    {
+     "name": "mode",
+     "ty": "String",
+     "default": "by_factor",
+     "constraints": {
+      "choices": [
+       "by_factor",
+       "to_size"
+      ]
+     }
+    },
+    {
+     "name": "factor",
+     "ty": "Float",
+     "default": 1.5
+    },
+    {
+     "name": "width",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "height",
+     "ty": "Int",
+     "default": 1024
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.latent.nodes:upscale"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [],
+    "chain": true
+   }
+  },
+  {
+   "id": "VAEEncode",
+   "version": "1.0",
+   "title": "VAE encode",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "vae",
+     "ty": "Vae<A>",
+     "requires": [
+      "encoder"
+     ]
+    },
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "tiled",
+     "ty": "Bool",
+     "default": false
+    },
+    {
+     "name": "tile_size",
+     "ty": "Int",
+     "default": 512
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.latent.vae:encode"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "vae"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "VAEDecode",
+   "version": "1.0",
+   "title": "VAE decode",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "vae",
+     "ty": "Vae<A>"
+    },
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    },
+    {
+     "name": "tiled",
+     "ty": "Bool",
+     "default": false
+    },
+    {
+     "name": "tile_size",
+     "ty": "Int",
+     "default": 512
+    },
+    {
+     "name": "overlap",
+     "ty": "Int",
+     "default": 64
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.latent.vae:decode"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "vae"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "SetLatentNoiseMask",
+   "version": "1.0",
+   "title": "Set latent noise mask",
+   "category": "latent",
+   "inputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    },
+    {
+     "name": "mask",
+     "ty": "Mask"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Latent<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.latent.nodes:set_noise_mask"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [],
+    "chain": true
+   }
+  },
+  {
+   "id": "SetFlowShift",
+   "version": "1.0",
+   "title": "Set flow shift",
+   "category": "sampling",
+   "inputs": [
+    {
+     "name": "model",
+     "ty": "Model<A: flux1>"
+    },
+    {
+     "name": "mode",
+     "ty": "String",
+     "default": "dynamic",
+     "constraints": {
+      "choices": [
+       "dynamic",
+       "fixed"
+      ]
+     }
+    },
+    {
+     "name": "base_shift",
+     "ty": "Float",
+     "default": 0.5
+    },
+    {
+     "name": "max_shift",
+     "ty": "Float",
+     "default": 1.15
+    },
+    {
+     "name": "shift",
+     "ty": "Float",
+     "default": 3
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.flux.nodes:set_flow_shift"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {
+       "bound": "flux1"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

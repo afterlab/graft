@@ -1,0 +1,155 @@
+//! What a node card's controls ask the canvas view for: open or close the "Advanced" fold, apply
+//! the one-click fix of an error band, show the log, pick a model or a file, launch the mask
+//! painter, edit a prompt. Values themselves go through `commit_value`.
+
+use gpui_kit::*;
+use graft_graph::{EditOp, Transaction};
+use graft_registry::ModelEntry;
+use graft_types::{InPortRef, ModelRef, NodeId, PortName};
+use std::path::PathBuf;
+
+use super::controls::{Key, RowAct};
+use super::events::{CanvasEvent, InputTarget};
+use super::model::{Value, WidgetKind};
+use super::view::CanvasView;
+
+impl CanvasView {
+    pub(super) fn target_of(&self, key: Key) -> Option<InputTarget> {
+        let graph = self.shared.graph.borrow();
+        let node = graph.nodes.get(key.0 as usize)?;
+        Some(InputTarget { node: node.id.clone(), port: node.inputs.get(key.1 as usize)?.port.name.clone() })
+    }
+
+    pub(super) fn key_of(&self, target: &InputTarget) -> Option<Key> {
+        let graph = self.shared.graph.borrow();
+        let ix = graph.find(&target.node)?;
+        let input = graph.nodes[ix as usize].inputs.iter().position(|r| r.port.name == target.port)?;
+        Some((ix, input as u16))
+    }
+
+    pub(super) fn row_act(&mut self, act: RowAct, window: &mut Window, cx: &mut Context<Self>) {
+        match act {
+            RowAct::Fold(ix) => self.toggle_fold(ix, cx),
+            RowAct::Fix(ix, n) => self.apply_fix(ix, n, cx),
+            RowAct::ShowLog => cx.emit(CanvasEvent::ShowLog),
+            RowAct::PickModel(key, at) => self.request_model(key, at, cx),
+            RowAct::PickFile(key) => self.pick_file(key, cx),
+            RowAct::PaintMask(key) => self.request_mask(key, cx),
+            RowAct::CurveDown(key, at, clicks) => self.begin_curve(key, at, clicks, window, cx),
+            RowAct::CurveChannel(key, channel) => {
+                self.actions.curve_channel.borrow_mut().insert(key, channel);
+                cx.notify();
+            }
+            RowAct::EditPrompt(key) => {
+                self.widgets.focus(key, window, cx);
+                cx.notify();
+            }
+        }
+    }
+
+    fn toggle_fold(&mut self, ix: u32, cx: &mut Context<Self>) {
+        let Some(id) = self.shared.graph.borrow().nodes.get(ix as usize).map(|n| n.id.to_string()) else { return };
+        if !self.folds.remove(&id) {
+            self.folds.insert(id.clone());
+        }
+        self.log(format_args!("fold {id} {}", if self.folds.contains(&id) { "open" } else { "closed" }));
+        self.refresh(cx);
+    }
+
+    fn apply_fix(&mut self, ix: u32, n: usize, cx: &mut Context<Self>) {
+        let tx = self
+            .shared
+            .graph
+            .borrow()
+            .nodes
+            .get(ix as usize)
+            .and_then(|node| node.issues.get(n))
+            .and_then(|issue| issue.fix.as_ref().map(|(_, tx)| (**tx).clone()));
+        if let Some(tx) = tx {
+            self.transact(tx, cx);
+        }
+    }
+
+    fn request_model(&mut self, key: Key, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let (Some(target), Some(row)) = (self.target_of(key), self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).cloned()) else { return };
+        let Some(WidgetKind::Model { kind }) = row.widget else { return };
+        let current = match &row.value {
+            Value::Text(t) if !t.is_empty() => Some(t.to_string()),
+            _ => None,
+        };
+        self.log(format_args!("model picker {}.{} kind={kind}", target.node, target.port));
+        cx.emit(CanvasEvent::PickModel { target, kind: kind.to_string(), current, at });
+    }
+
+    fn request_mask(&mut self, key: Key, cx: &mut Context<Self>) {
+        let Some(target) = self.target_of(key) else { return };
+        let graph = self.shared.graph.borrow();
+        let node = &graph.nodes[key.0 as usize];
+        let image_port = match &node.inputs[key.1 as usize].widget {
+            Some(WidgetKind::Mask { image_port }) => image_port.clone(),
+            _ => None,
+        };
+        let image = image_port
+            .and_then(|port| node.inputs.iter().find(|r| r.port.name == port))
+            .and_then(|r| match &r.value {
+                Value::Text(p) if !p.is_empty() && !r.linked => Some(PathBuf::from(p.as_ref())),
+                _ => None,
+            });
+        drop(graph);
+        self.log(format_args!("mask painter {}.{}", target.node, target.port));
+        cx.emit(CanvasEvent::PaintMask { target, image });
+    }
+
+    /// The file dialog; the chosen path becomes one edit of the input.
+    fn pick_file(&mut self, key: Key, cx: &mut Context<Self>) {
+        let Some(target) = self.target_of(key) else { return };
+        let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: None };
+        let picked = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = picked.await else { return };
+            let Some(path) = paths.into_iter().next() else { return };
+            this.update(cx, |view, cx| {
+                if let Some(key) = view.key_of(&target) {
+                    view.commit_value(key, Value::Text(path.to_string_lossy().into_owned().into()), false, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A model chosen in the picker becomes the input's constant, one edit.
+    pub fn apply_model(&mut self, target: &InputTarget, entry: &ModelEntry, cx: &mut Context<Self>) {
+        let to = InPortRef { node: NodeId::new(target.node.as_ref()), port: PortName::new(target.port.as_ref()) };
+        let model = ModelRef {
+            sha256: entry.sha256.clone(),
+            name: entry.name.clone(),
+            kind: entry.detected.kind.clone(),
+            arch: entry.detected.arch.clone(),
+            size: Some(entry.size),
+            sources: Vec::new(),
+        };
+        let Ok(value) = serde_json::to_value(&model) else { return };
+        let label = format!("Choose {} for {} · {}", entry.name, self.node_title(&target.node), target.port);
+        let tx = Transaction { ops: vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value }], label: Some(label), coalesce: None };
+        self.end_coalescing();
+        self.transact(tx, cx);
+    }
+
+    /// A model dropped on the canvas becomes its loader node at the drop point, one edit.
+    pub(super) fn drop_loader(&mut self, request: &crate::models::LoaderRequest, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let p = self.graph_point(at);
+        match request.transaction(self.editor.scope().clone(), None, [p.x, p.y]) {
+            Ok(tx) => {
+                self.end_coalescing();
+                self.transact(tx, cx);
+            }
+            Err(e) => self.notice(format!("Cannot add a loader for {}: {e}", request.model.name)),
+        }
+    }
+
+    fn node_title(&self, id: &str) -> SharedString {
+        let graph = self.shared.graph.borrow();
+        graph.find(id).map(|ix| graph.nodes[ix as usize].title.clone()).unwrap_or_default()
+    }
+}

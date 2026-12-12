@@ -1,6 +1,6 @@
 # Contract: type system, values, model detection
 
-Code: `crates/leaxer-types` (`types.rs`, `value.rs`). Traces to R§4 (model references, widget kinds),
+Code: `crates/graft-types` (`types.rs`, `value.rs`). Traces to R§4 (model references, widget kinds),
 R§5 (parametric types, lists vs batches), R§7 (model families).
 
 ## 1. Types
@@ -21,7 +21,7 @@ R§5 (parametric types, lists vs batches), R§7 (model families).
 | `Audio`, `Video` | declared for product scope; the prototype's media are `File<video/*>` / `File<audio/*>` files plus `Image` frame batches with an `fps: Float` (reasons in control-media.md §2) |
 
 **Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
-`Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<leaxer.detect.detections>`,
+`Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<graft.detect.detections>`,
 `File<image/*>`, `ModelFile<lora>`, `T`. An identifier that starts with an upper-case ASCII letter
 (other than a built-in scalar name) is a type variable.
 
@@ -41,7 +41,7 @@ Architecture ids are dotted paths; a descendant is accepted where an ancestor is
 | `flux1.schnell` | `flux1` | inherits | timestep-distilled, no shift, no guidance |
 | `flux1.fill`, `flux1.depth`, `flux1.canny`, `flux1.kontext` | `flux1` | inherits | registered for product scope; no prototype loader produces them |
 
-**Registry** (`ArchRegistry`, `crates/leaxer-types/src/arch.rs`): built from the plugin manifests'
+**Registry** (`ArchRegistry`, `crates/graft-types/src/arch.rs`): built from the plugin manifests'
 `archs`, parents before children. A declared `parent` must equal the id's dotted prefix and must
 already be registered, so the registry and the dotted rule of `ArchId::is_within` always agree; a
 duplicate id, a mismatched or unknown parent and an id that is not a dotted lower-case path are
@@ -74,7 +74,7 @@ canvas uses to rank snap candidates and to explain refusals.
 | `T` → variable `V` | binds `V := T`, or checks the existing binding; a bounded variable (`TypeParamKind::Type { one_of }`) refuses types outside its bound (`Mismatch::Bound`) |
 | anything else | `Mismatch::Kind` with a readable reason |
 
-Precedence and details (`crates/leaxer-types/src/assign.rs`):
+Precedence and details (`crates/graft-types/src/assign.rs`):
 
 - A direct fit (equal, coercion, variable binding) wins over an implicit map. A list maps into a
   non-list port only when its element fits exactly (possibly binding a variable): `List<Int>` into a
@@ -149,7 +149,7 @@ Documents store constants as plain JSON, interpreted against the port type durin
 | `List<T>` | JSON array of T's form |
 
 Types with a row here are **constant-capable**. Only these may be graph interface inputs (app mode,
-recipes, MCP recipe tools, `leaxer run --input`); `Image`, `Mask`, `Latent`, `Conditioning`, model
+recipes, MCP recipe tools, `graft run --input`); `Image`, `Mask`, `Latent`, `Conditioning`, model
 handles, `Opaque` and `Audio`/`Video` have no constant form, so validation reports `interface.type` and an
 image input is declared as `File<image/*>` bound to a `LoadImage.file` port.
 

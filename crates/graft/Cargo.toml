@@ -1,0 +1,32 @@
+[package]
+name = "graft"
+description = "The Graft binary: GUI by default, `run`, `mcp` and tool subcommands."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+graft-types.workspace = true
+graft-graph.workspace = true
+graft-core.workspace = true
+graft-engine.workspace = true
+graft-registry.workspace = true
+graft-ui.workspace = true
+graft-ipc.workspace = true
+graft-mcp.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
+clap.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[[bin]]
+name = "graft"
+path = "src/main.rs"

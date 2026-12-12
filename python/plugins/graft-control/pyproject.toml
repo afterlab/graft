@@ -1,0 +1,55 @@
+[project]
+name = "graft-control-nodes"
+version = "0.1.0"
+description = "Graft control nodes: ControlNet loaders, preprocessors and the residual computation that applies controls while sampling."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "diffusers==0.43.*",
+    "safetensors>=0.6",
+    "accelerate>=1.10",
+    "opencv-python-headless>=4.10",
+    # CPU or CUDA provider: the GPU build carries both; macOS has the CPU build only.
+    "onnxruntime-gpu>=1.22; sys_platform == 'linux' or sys_platform == 'win32'",
+    "onnxruntime>=1.22; sys_platform == 'darwin'",
+    "transformers>=4.57",
+    "blake3>=1.0",
+    "numpy>=2.2",
+    "pillow>=11",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.control"
+title = "Graft control"
+sdk = ">=0.1, <0.2"
+# Modules imported to collect node declarations (python -m graft build-manifest .).
+modules = ["graft_control.nodes"]
+# The residual computation runs on the core pack's networks and conditioning, in the same environment.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_control"]

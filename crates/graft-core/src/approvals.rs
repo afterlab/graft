@@ -1,0 +1,155 @@
+//! Risky actions (downloads, installs, environment syncs, side-effect nodes, pickle model files)
+//! require approval. Policy (normative prose: `docs/contracts/mcp-cli.md` §2 Approvals):
+//!
+//! 1. **App engine** (GUI): the app shows the request and waits; the user approves or denies, and may
+//!    tick "remember".
+//! 2. **Remembered approvals** persist in `<data>/approvals.json` per (kind tag, subject hash) and are
+//!    honoured by every engine, headless included. Only the app UI writes them.
+//! 3. **The user's own CLI invocation** may grant consent: `graft run --approve <kind>[=<subject>]`
+//!    puts [`ApprovalGrant`]s into `RunRequest.approvals`; a headless engine honours them only when the
+//!    request's origin is `Origin::Cli`, for that invocation only (never persisted).
+//! 4. **Everything else on a headless engine is denied** with an explanation, headless MCP included: an
+//!    agent can never grant itself consent (MCP has no approval input; grants with an MCP origin are
+//!    ignored).
+
+use graft_graph::Origin;
+use serde::{Deserialize, Serialize};
+use std::{fmt, str::FromStr};
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ApprovalRequest {
+    pub id: String,
+    pub kind: ApprovalKind,
+    pub summary: String,
+    #[serde(default)]
+    pub details: serde_json::Value,
+    pub origin: Origin,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ApprovalKind {
+    Download { url_or_repo: String, bytes: Option<u64> },
+    InstallPlugin { name: String },
+    SyncEnvironment { env: String },
+    SideEffect { node: String, effect: String },
+    LoadUnsafeModel { name: String, sha256: String },
+}
+
+/// The kind of an approval without its subject: the CLI flag value and half of the remembered key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalKindTag {
+    Download,
+    InstallPlugin,
+    SyncEnvironment,
+    SideEffect,
+    LoadUnsafeModel,
+}
+
+impl ApprovalKindTag {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Download => "download",
+            Self::InstallPlugin => "install_plugin",
+            Self::SyncEnvironment => "sync_environment",
+            Self::SideEffect => "side_effect",
+            Self::LoadUnsafeModel => "load_unsafe_model",
+        }
+    }
+}
+
+impl fmt::Display for ApprovalKindTag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for ApprovalKindTag {
+    type Err = String;
+    fn from_str(s: &str) -> Result<Self, String> {
+        Ok(match s {
+            "download" => Self::Download,
+            "install_plugin" => Self::InstallPlugin,
+            "sync_environment" => Self::SyncEnvironment,
+            "side_effect" => Self::SideEffect,
+            "load_unsafe_model" => Self::LoadUnsafeModel,
+            _ => return Err(format!("unknown approval kind {s:?}")),
+        })
+    }
+}
+
+impl ApprovalKind {
+    pub fn tag(&self) -> ApprovalKindTag {
+        match self {
+            Self::Download { .. } => ApprovalKindTag::Download,
+            Self::InstallPlugin { .. } => ApprovalKindTag::InstallPlugin,
+            Self::SyncEnvironment { .. } => ApprovalKindTag::SyncEnvironment,
+            Self::SideEffect { .. } => ApprovalKindTag::SideEffect,
+            Self::LoadUnsafeModel { .. } => ApprovalKindTag::LoadUnsafeModel,
+        }
+    }
+
+    /// What the approval is about: the URL or repo, plugin name, environment, `node:effect`, or the
+    /// model file's sha256. A CLI grant's subject is compared with this (for `load_unsafe_model` the
+    /// file name is accepted too); the remembered key stores its hash.
+    pub fn subject(&self) -> String {
+        match self {
+            Self::Download { url_or_repo, .. } => url_or_repo.clone(),
+            Self::InstallPlugin { name } => name.clone(),
+            Self::SyncEnvironment { env } => env.clone(),
+            Self::SideEffect { node, effect } => format!("{node}:{effect}"),
+            Self::LoadUnsafeModel { sha256, .. } => sha256.clone(),
+        }
+    }
+}
+
+/// Consent given by the user's own command line (`--approve <kind>[=<subject>]`). `subject: None`
+/// covers every subject of that kind for this one invocation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ApprovalGrant {
+    pub kind: ApprovalKindTag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
+}
+
+impl ApprovalGrant {
+    pub fn covers(&self, kind: &ApprovalKind) -> bool {
+        self.kind == kind.tag()
+            && self.subject.as_deref().is_none_or(|s| {
+                s == kind.subject() || matches!(kind, ApprovalKind::LoadUnsafeModel { name, .. } if name == s)
+            })
+    }
+}
+
+impl FromStr for ApprovalGrant {
+    type Err = String;
+    /// `load_unsafe_model`, `load_unsafe_model=<sha256 or file name>`, `sync_environment=torch`.
+    fn from_str(s: &str) -> Result<Self, String> {
+        let (kind, subject) = match s.split_once('=') {
+            Some((k, v)) => (k, Some(v.to_owned())),
+            None => (s, None),
+        };
+        Ok(Self { kind: kind.parse()?, subject })
+    }
+}
+
+/// One entry of `<data>/approvals.json`, written only by the app when the user ticks "remember".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RememberedApproval {
+    pub kind: ApprovalKindTag,
+    /// blake3 of `ApprovalKind::subject()`; the subject itself is not stored.
+    pub subject_hash: String,
+    /// The request summary shown when it was approved (for the settings list).
+    pub summary: String,
+    /// RFC 3339 time of the decision.
+    pub decided_at: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "decision", rename_all = "snake_case")]
+pub enum ApprovalDecision {
+    /// `remember` persists per (kind, subject hash).
+    Approved { remember: bool },
+    Denied { reason: Option<String> },
+}

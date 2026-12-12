@@ -1,0 +1,38 @@
+[package]
+name = "graft-engine"
+description = "Job queue, scheduler, executor, caches, outputs and manifests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+graft-types.workspace = true
+serde_bytes.workspace = true
+graft-graph.workspace = true
+graft-compile.workspace = true
+graft-std.workspace = true
+graft-registry.workspace = true
+graft-protocol.workspace = true
+graft-workers.workspace = true
+tokio.workspace = true
+blake3.workspace = true
+png.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+schemars.workspace = true
+tracing.workspace = true
+futures.workspace = true
+sha2.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+png.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

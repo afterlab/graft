@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Leaxer
-Comment=Local generative-media node graphs
-Exec=leaxer
-Icon=leaxer
-Terminal=false
-Categories=Graphics;
-StartupWMClass=leaxer

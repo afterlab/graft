@@ -1,0 +1,261 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a22",
+  "meta": {
+    "title": "SDXL: two seeds side by side",
+    "description": "Renders one prompt with two seeds and compares them with a wipe. The checkpoint name is a placeholder.",
+    "tags": [
+      "media",
+      "compare",
+      "sdxl",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "sdxl-checkpoint.safetensors",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "lowres, blurry, watermark"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "target_width": {
+          "value": 1024
+        },
+        "target_height": {
+          "value": 1024
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a lighthouse on a cliff at dusk, painterly, detailed"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "target_width": {
+          "value": 1024
+        },
+        "target_height": {
+          "value": 1024
+        }
+      }
+    },
+    "n_sample_a": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1234
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "euler"
+        }
+      }
+    },
+    "n_decode_a": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_sample_a:latent"
+        }
+      }
+    },
+    "n_sample_b": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 98765
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "euler"
+        }
+      }
+    },
+    "n_decode_b": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_sample_b:latent"
+        }
+      }
+    },
+    "n_compare": {
+      "type": "graft.media@1.0/CompareImages",
+      "inputs": {
+        "a": {
+          "from": "n_decode_a:image"
+        },
+        "b": {
+          "from": "n_decode_b:image"
+        },
+        "mode": {
+          "value": "wipe"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            380,
+            300
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            380,
+            600
+          ]
+        },
+        "n_sample_a": {
+          "pos": [
+            760,
+            0
+          ]
+        },
+        "n_sample_b": {
+          "pos": [
+            760,
+            300
+          ]
+        },
+        "n_decode_a": {
+          "pos": [
+            1140,
+            0
+          ]
+        },
+        "n_decode_b": {
+          "pos": [
+            1140,
+            300
+          ]
+        },
+        "n_compare": {
+          "pos": [
+            1520,
+            0
+          ]
+        }
+      }
+    }
+  }
+}

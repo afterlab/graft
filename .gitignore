@@ -2,7 +2,7 @@
 **/__pycache__/
 *.pyc
 .venv/
-/.leaxer-dev/
+/.graft-dev/
 
 # Model weights never enter the repo (configs and tokenizers are vendored as JSON/text).
 *.safetensors
@@ -13,7 +13,7 @@
 *.bin
 *.onnx
 
-# Stray run output and scratch outside .leaxer-dev/ (evidence lives outside the repo).
+# Stray run output and scratch outside .graft-dev/ (evidence lives outside the repo).
 /outputs/
 /scratch/
 /evidence/
@@ -24,4 +24,4 @@
 *.webp
 !/assets/**/*.png
 !/docs/**/*.png
-*.leaxer-manifest.json
+*.graft-manifest.json

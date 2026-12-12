@@ -1,0 +1,166 @@
+//! The activity look of nodes while a workflow runs and after it ran: what the view hands the
+//! element each frame (`Activity`), and the view's side of it (revealing a node, naming the
+//! running one, the failure issues the cards show). Painting is in `activity_paint`, the edge
+//! indicator in `activity_edge`, the engine's node paths against the document in `runpaths`.
+//!
+//! Every workflow has its own run log; the canvas reads the one of the workflow on screen. The nodes
+//! of a group scope run under the call chain's path (`group/inner`), so each scope maps its nodes
+//! through the prefixes of the groups that contain it.
+
+use gpui_kit::*;
+use graft_graph::{Item, SelectOp};
+use graft_types::NodeId;
+use graft_tokens::activity::ActivityPhase;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use super::geometry;
+use super::model::Issue;
+use super::runinfo::Visual;
+use super::runpaths;
+use super::view::CanvasView;
+
+/// The nodes with something to show, by index in the view-model, for one run-log and graph generation.
+#[derive(Default)]
+pub struct Activity {
+    pub nodes: HashMap<u32, Visual>,
+    /// The node being executed now (a group while a node inside it runs).
+    pub active: Option<u32>,
+}
+
+impl Activity {
+    pub fn running(&self) -> bool {
+        self.nodes.values().any(|v| v.phase == ActivityPhase::Running)
+    }
+}
+
+/// The node being executed, as the status bar and the queue name it.
+#[derive(Clone, Debug)]
+pub struct ActiveNode {
+    pub path: String,
+    pub title: SharedString,
+}
+
+fn join(prefix: &str, id: &str) -> String {
+    if prefix.is_empty() { id.to_owned() } else { format!("{prefix}/{id}") }
+}
+
+impl CanvasView {
+    /// The engine path prefixes the nodes of the scope on screen run under.
+    fn run_prefixes(&self) -> Vec<String> {
+        runpaths::scope_prefixes(&self.editor.doc(), self.editor.scope())
+    }
+
+    /// The activity of the nodes in view (rebuilt only when a run event, the graph or the scope changed).
+    pub(super) fn activity(&mut self) -> Rc<Activity> {
+        let key = (self.runs.generation(), self.shared.generation.get(), self.editor.scope().clone());
+        if let Some((k, a)) = &self.activity_cache {
+            if *k == key {
+                return a.clone();
+            }
+        }
+        let prefixes = self.run_prefixes();
+        let mut activity = Activity::default();
+        {
+            let graph = self.shared.graph.borrow();
+            for (ix, node) in graph.nodes.iter().enumerate().filter(|(_, n)| !super::project::is_fixed(&n.id)) {
+                let paths: Vec<String> = prefixes.iter().map(|p| join(p, &node.id)).collect();
+                if let Some(v) = self.runs.visual_any(&paths, node.call.is_some()) {
+                    activity.nodes.insert(ix as u32, v);
+                }
+            }
+            activity.active = self
+                .runs
+                .active()
+                .and_then(|path| runpaths::locate(&prefixes, graph.nodes.iter().map(|n| &*n.id), path))
+                .and_then(|id| graph.find(id));
+        }
+        let activity = Rc::new(activity);
+        self.activity_cache = Some((key, activity.clone()));
+        activity
+    }
+
+    /// The failures of the latest run as issues, merged into the validation issues the cards show
+    /// (the message, the engine's one-click fix and "Show in log" come with the issue band).
+    pub(super) fn issues_with_failures(&self) -> HashMap<String, Vec<Issue>> {
+        let mut issues = self.issue_cache.1.clone();
+        let prefixes = self.run_prefixes();
+        let ids: Vec<String> = self.shared.graph.borrow().nodes.iter().map(|n| n.id.to_string()).collect();
+        for (path, failure) in self.runs.failures() {
+            let Some(node) = runpaths::locate(&prefixes, ids.iter().map(String::as_str), path) else { continue };
+            let list = issues.entry(node.to_owned()).or_default();
+            list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone() });
+        }
+        issues
+    }
+
+    /// The run records of the node `id` of the scope on screen (under every path it can have).
+    pub(super) fn node_run(&self, id: &str) -> Option<super::runinfo::NodeRun> {
+        let paths: Vec<String> = self.run_prefixes().iter().map(|p| join(p, id)).collect();
+        self.runs.get_any(&paths).cloned()
+    }
+
+    /// The title of the node an engine path names in the workflow on screen.
+    pub fn run_node_title(&self, path: &str) -> Option<SharedString> {
+        runpaths::title_of(&self.editor.doc(), self.editor.catalog(), path).map(Into::into)
+    }
+
+    /// The title of the node `path` of job `job`, in the workflow that job runs.
+    pub fn job_node_title(&self, job: &graft_engine::JobId, path: &str) -> Option<SharedString> {
+        let doc = self.owners.owner(job).and_then(|uid| self.doc_of(uid)).unwrap_or_else(|| self.editor.doc());
+        runpaths::title_of(&doc, self.editor.catalog(), path).map(Into::into)
+    }
+
+    /// The node being executed now in the workflow on screen.
+    pub fn active_node(&self) -> Option<ActiveNode> {
+        let path = self.runs.active()?;
+        Some(ActiveNode { path: path.to_owned(), title: self.run_node_title(path).unwrap_or_else(|| path.to_owned().into()) })
+    }
+
+    /// Preview images the run logs replaced or dropped: the element releases them from the GPU atlas.
+    pub(super) fn take_retired_previews(&mut self) -> Vec<Arc<RenderImage>> {
+        let mut retired = self.runs.take_retired();
+        retired.append(&mut self.parked_retired);
+        if self.options.probe && !retired.is_empty() {
+            self.released += retired.len();
+            println!("preview images to release {} (queued so far {}, held by run logs {})", retired.len(), self.released, self.alive_previews());
+        }
+        retired
+    }
+
+    /// Preview images the workflows hold now (the atlas should hold no more than these).
+    pub fn alive_previews(&self) -> usize {
+        self.runs.previews_alive() + self.flows_previews()
+    }
+
+    /// Centre the view on a node of the workflow on screen and select it. A node inside a group
+    /// opens the group's scope first; the view zooms in to at least a readable level.
+    pub fn reveal_node(&mut self, path: &str, cx: &mut Context<Self>) {
+        let Some((scope, id, _)) = runpaths::resolve(&self.editor.doc(), path).map(|(s, i, n)| (s, i, n.ty.clone())) else { return };
+        if self.editor.scope() != &scope {
+            self.cancel_gesture(cx);
+            self.editor.open_scope(scope);
+            self.refresh(cx);
+        }
+        let ix = self.shared.graph.borrow().find(id.as_str());
+        let (Some(ix), Some(canvas)) = (ix, self.shared.bounds.get()) else { return };
+        let r = geometry::node_bounds(&self.shared.graph.borrow().nodes[ix as usize]);
+        self.viewport.center = r.center();
+        self.viewport.zoom = self.viewport.zoom.max(graft_tokens::activity::REVEAL_MIN_ZOOM);
+        // Zoom out again when the node would not fit the canvas.
+        let fits = |z: f32| r.size.width * z <= f32::from(canvas.size.width) && r.size.height * z <= f32::from(canvas.size.height);
+        while !fits(self.viewport.zoom) && self.viewport.zoom > graft_tokens::zoom::LOD_COMPACT {
+            self.viewport.zoom *= 0.9;
+        }
+        self.select(SelectOp::Set(vec![Item::Node(self.editor.scope().clone(), NodeId::new(id.as_str()))]), cx);
+    }
+
+    /// Show the node `path` of job `job`: switches to the workflow the job runs when it is another tab.
+    pub fn reveal_job_node(&mut self, job: &graft_engine::JobId, path: &str, cx: &mut Context<Self>) {
+        if let Some(tab) = self.owners.owner(job).and_then(|uid| self.tab_of(uid)) {
+            self.activate_workflow(tab, cx);
+        }
+        self.reveal_node(path, cx);
+    }
+}

@@ -1,25 +1,25 @@
 # Contract: app IPC, MCP tools, CLI
 
-Code: `crates/leaxer-ipc`, `crates/leaxer-mcp`, `crates/leaxer` (binary). Traces to R§9 (MCP over stdio
-with rmcp, attach to the running app, tool list, recipe tools, approvals, `leaxer run`) and R§4 (no
+Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary). Traces to R§9 (MCP over stdio
+with rmcp, attach to the running app, tool list, recipe tools, approvals, `graft run`) and R§4 (no
 server, no HTTP, no ports; named pipes on Windows).
 
 ## 1. App IPC (attach)
 
-- **Endpoint.** Linux: `$XDG_RUNTIME_DIR/leaxer/engine.sock` (fallback `<data>/run/engine.sock`, directory
-  mode 0700). When `LEAXER_DATA_DIR` is set explicitly, every OS uses `<data>/run/engine.sock` (Windows:
+- **Endpoint.** Linux: `$XDG_RUNTIME_DIR/graft/engine.sock` (fallback `<data>/run/engine.sock`, directory
+  mode 0700). When `GRAFT_DATA_DIR` is set explicitly, every OS uses `<data>/run/engine.sock` (Windows:
   the pipe name adds a hash of the data dir), so isolated instances with their own data dir (several
   development checkouts, a portable install) never attach to each other. macOS: `<data>/run/engine.sock`. Windows: named pipe
-  `\\.\pipe\leaxer-engine-<hash of user SID>` created with a DACL granting only the current user.
+  `\\.\pipe\graft-engine-<hash of user SID>` created with a DACL granting only the current user.
   Implemented with `interprocess` local sockets. No TCP, no ports.
 - **Token.** The server writes a random 32-byte token to `<data>/run/engine.token` (user-only
   permissions); clients send it in `hello`. Wrong token → connection closed.
-- **Framing** = the worker protocol framing (u32 LE length + named msgpack). Protocol `"leaxer-ipc"`
+- **Framing** = the worker protocol framing (u32 LE length + named msgpack). Protocol `"graft-ipc"`
   version `(1, 0)`.
 - **Messages.** Client: `hello {protocol, version, token, client}`, `request {id, call: ApiCall}` (one
   variant per `EngineApi` method), `subscribe`, `handover`. Server: `welcome {version, headless}`,
   `response {id, result}`, `event {EngineEvent}`, `handover {reconnect_after_ms}`. `IpcEngine` implements
-  `EngineApi` on top, so `leaxer mcp` and `leaxer run --attach` share code with the in-process path.
+  `EngineApi` on top, so `graft mcp` and `graft run --attach` share code with the in-process path.
 - **Implementation notes (M1).** The first frame (`hello`) is limited to 4 KiB and must arrive within
   5 s; a wrong token, protocol or major version closes the connection without a reply (the client reports
   `PermissionDenied`). Later frames are limited to 64 MiB. Requests run concurrently, so a waiting `run`
@@ -28,9 +28,9 @@ server, no HTTP, no ports; named pipes on Windows).
   replaced on every serve and removed on release. `<data>/run/engine.info` (pid, headless, label) names the
   lock holder in error messages, because a held lock file cannot be read on Windows. The Unix socket
   directory and file are 0700 / 0600; a path over 100 bytes is refused with a hint to shorten
-  `LEAXER_DATA_DIR`. The Windows pipe name hashes the user's domain and name (not the SID) and the DACL
+  `GRAFT_DATA_DIR`. The Windows pipe name hashes the user's domain and name (not the SID) and the DACL
   is `D:P(A;;GA;;;OW)` (owner rights only).
-- **Ownership and handover.** The engine that serves the socket holds `<data>/engine.lock`. `leaxer mcp`
+- **Ownership and handover.** The engine that serves the socket holds `<data>/engine.lock`. `graft mcp`
   connects if the socket answers (attach: edits appear live in the editor through `doc_changed`);
   otherwise it starts a headless `LocalEngine` that takes the lock and serves the same socket. When the
   GUI starts and finds a headless engine, it sends `handover`: the headless engine stops accepting jobs,
@@ -46,7 +46,7 @@ server, no HTTP, no ports; named pipes on Windows).
   flight at that moment fail with `io`, later calls wait). Fallback if handover proves
   fragile: the GUI refuses to start while a headless engine runs and says how to stop the agent session.
 
-## 2. MCP server (`leaxer mcp`, rmcp 3.13 over stdio)
+## 2. MCP server (`graft mcp`, rmcp 3.13 over stdio)
 
 A hand-written `ServerHandler` (`list_tools` / `call_tool`) because recipe tools are dynamic. Errors
 meant for the agent are returned as tool results with `is_error` (edit errors and diagnostics verbatim),
@@ -82,44 +82,44 @@ not protocol errors.
   `notifications/tools/list_changed`.
 - **Approvals.** Downloads, plugin/environment installs, side-effect nodes and loading pickle-based
   model files (e.g. ultralytics `.pt` detectors that are not weights-only loadable) raise an
-  `ApprovalRequest`. The policy (`crates/leaxer-core/src/approvals.rs`), in order:
+  `ApprovalRequest`. The policy (`crates/graft-core/src/approvals.rs`), in order:
   1. **Remembered approvals** (`<data>/approvals.json`, keyed by kind and the hash of the subject: URL or
      repo, plugin, environment, `node:effect`, model sha256) are honoured by every engine, attached or
      headless. Only the app writes them, when the user ticks "remember".
   2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied).
-  3. **Headless `leaxer run`**: the user's own invocation may grant consent with
+  3. **Headless `graft run`**: the user's own invocation may grant consent with
      `--approve <kind>[=<subject>]` (kind = `download`, `install_plugin`, `sync_environment`,
      `side_effect`, `load_unsafe_model`; subject = the sha256 or file name for models). Grants travel in
      `RunRequest.approvals`, count only for requests with origin `cli`, last for that invocation and are
-     never persisted. `leaxer env sync` is itself consent for the environment it names.
+     never persisted. `graft env sync` is itself consent for the environment it names.
   4. **Headless MCP** denies everything not already remembered, with a message naming both ways to
-     approve (the app with "remember", or `leaxer run --approve`). MCP tools have no approval input, and
+     approve (the app with "remember", or `graft run --approve`). MCP tools have no approval input, and
      grants carried by an MCP-origin request are ignored: an agent never grants itself consent.
 
   So a graph with a pickle detector runs headless once its file was approved with "remember" in the app,
   or from the CLI with `--approve load_unsafe_model=<sha256>`.
-- Agents never get live remote-API calls through Leaxer in the prototype (no such nodes exist).
+- Agents never get live remote-API calls through Graft in the prototype (no such nodes exist).
 - **Implementation notes (M2).**
   - Arguments: unknown fields are refused (`invalid arguments for <tool>: unknown field …`), so a tool can never be handed approval grants; `edit_graph` names the failing op (`ops[2]: …`). Every error meant for the agent is a tool result with `is_error` (the display sentence first, then the structured `CoreError` as JSON); only an unknown tool name is a protocol error.
   - `set_selection`: `op` is the op name with `items` beside it, or the whole `SelectOp` object. `run.targets` is a list of node ids, `"interface"` or `"all_outputs"`; `count` is capped at 64. Requests always carry origin `mcp{client}` (the client's name from `initialize`) and no grants.
-  - `run` with `wait`, `job_status` with `wait` and recipe calls return `{job_ids, status, jobs: [JobSnapshot…], approvals?}` (`job_status`: the snapshot, plus `approvals` and `timed_out`); `is_error` is set for a failed or cancelled job and the engine's error message (including a denial's explanation) is verbatim. `approvals` lists each request raised for this session with its state (`requested`, `approved`, `denied` + reason). Attached, the progress message reads "waiting for approval in the Leaxer app: …".
+  - `run` with `wait`, `job_status` with `wait` and recipe calls return `{job_ids, status, jobs: [JobSnapshot…], approvals?}` (`job_status`: the snapshot, plus `approvals` and `timed_out`); `is_error` is set for a failed or cancelled job and the engine's error message (including a denial's explanation) is verbatim. `approvals` lists each request raised for this session with its state (`requested`, `approved`, `denied` + reason). Attached, the progress message reads "waiting for approval in the Graft app: …".
   - Progress: `progress` counts nodes (a running node adds its step fraction; values only grow), `total` is the node count of the jobs, `message` is `node: activity step/total`. Cancelling the request cancels the waited jobs.
   - `get_outputs`: one JSON block (every output with path, manifest, mime, size, dimensions; `image_block` names its image block) plus PNG image blocks for `image/png` outputs, downscaled to `max_side` (16–2048, default 512), at most 8 blocks, sources over 64 MiB by path only. Other image types and all media are listed by path.
   - Recipe tools: built from `list_recipes` (every entry that declares an interface; the engine lists published recipes) and from open documents with `meta.recipe.publish`; an open document replaces a recipe of the same slug. `Seed` accepts an integer or `"random"` (sent as `{"mode": …}`), `ModelFile<kind>` is an enum of registry names (sent as a `ModelRef` with name and kind), `File<mime>` is a path string (sent as `{"path": …}`); types without a constant form are left out and named in the description. The server watches engine events (recipes, models, documents opened/closed, interface or meta changes) and sends `notifications/tools/list_changed` when the tool list or a schema changed.
 
-## 3. CLI (`leaxer`, clap)
+## 3. CLI (`graft`, clap)
 
 ```
-leaxer                                        start the GUI
-leaxer run <graph|png> [--input name=value]… [--set node:port=<json>]… [--targets n1,n2]
+graft                                        start the GUI
+graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--targets n1,n2]
                        [--count N] [--out DIR] [--cache use|refresh|off] [--json] [--logs] [--attach | --headless]
                        [--approve <kind>[=<subject>]]…
-leaxer validate <graph> [--json]
-leaxer mcp [--attach-only | --headless]
-leaxer nodes list [--json] | leaxer nodes describe <type>
-leaxer models scan | list [--kind K] [--json] | hash <file>
-leaxer env status | sync [<plugin>]
-leaxer graph migrate <in> [-o out] | graph from-png <png> -o <out>
+graft validate <graph> [--json]
+graft mcp [--attach-only | --headless]
+graft nodes list [--json] | graft nodes describe <type>
+graft models scan | list [--kind K] [--json] | hash <file>
+graft env status | sync [<plugin>]
+graft graph migrate <in> [-o out] | graph from-png <png> -o <out>
 ```
 
 `run` prints one progress line per node on stderr (or JSON-lines `EngineEvent`s on stdout with `--json`)
@@ -129,13 +129,13 @@ errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 u
 
 **Implementation notes (M3).**
 - `run` / `validate` read the file (or the graph embedded in a PNG, with a fresh graph id) and submit it as `GraphSource::Graph`, so attaching never opens documents in the running app. `--input name=value` / `--set node:port=value`: the value is JSON when it parses, else text. `--targets` takes node ids or `interface`; `--out` sets the outputs folder of a headless run and copies the files of an attached one. `--approve side_effect` also sets `approve_effects` (a side-effect node runs only when the command line asks for it); without it the node is skipped.
-- Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews left out; logs and worker states only with `--logs`, which prints them on stderr without `--json`) including approval events. Logs go to stderr (`LEAXER_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
+- Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews left out; logs and worker states only with `--logs`, which prints them on stderr without `--json`) including approval events. Logs go to stderr (`GRAFT_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
 - Default mode attaches when an engine serves the data directory (app or another headless process), else starts a headless `LocalEngine`. `run`, `mcp` and `env sync` also serve the socket and hold the engine lock (so a second command attaches and an app can take over); `validate`, `nodes`, `models` and `graph migrate` do not. `models scan` / `env` work on an in-process engine; with an app running, `models scan` says the app keeps the index current and `env sync` refuses (the lock is taken).
 - Ctrl-C: the first cancels the jobs and waits for them (exit 3); the second exits at once (exit 3) and the workers die with the host (parent-death signal / job object).
-- `leaxer` (GUI): asks a headless engine to hand over, builds the app `LocalEngine`, opens the handed-over documents (unsaved ones through the core recovery file the headless engine wrote in `ServeOptions::before_handover`, clean ones from their file), serves the socket, then runs the UI. An app already running for the data directory is refused with a message.
-- `leaxer mcp` headless wraps its engine in a `SwitchEngine`: after `handed_over()` it connects to the app, maps the document ids the agent holds to the app's (same title and path), keeps one event stream, sends `tools/list_changed` through the recipe watcher and flips the attached state of the instructions and progress wording.
+- `graft` (GUI): asks a headless engine to hand over, builds the app `LocalEngine`, opens the handed-over documents (unsaved ones through the core recovery file the headless engine wrote in `ServeOptions::before_handover`, clean ones from their file), serves the socket, then runs the UI. An app already running for the data directory is refused with a message.
+- `graft mcp` headless wraps its engine in a `SwitchEngine`: after `handed_over()` it connects to the app, maps the document ids the agent holds to the app's (same title and path), keeps one event stream, sends `tools/list_changed` through the recipe watcher and flips the attached state of the instructions and progress wording.
 
-Windows console: one GUI-subsystem `leaxer.exe` that attaches to the parent console for subcommands
+Windows console: one GUI-subsystem `graft.exe` that attaches to the parent console for subcommands
 (`AttachConsole(ATTACH_PARENT_PROCESS)`) so double-clicking never flashes a console; a separate
-console-subsystem `leaxer-cli.exe` is the installer's option if prompt-return behaviour is a problem
+console-subsystem `graft-cli.exe` is the installer's option if prompt-return behaviour is a problem
 (open question in PLAN.md).

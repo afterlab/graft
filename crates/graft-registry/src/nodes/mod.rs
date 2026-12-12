@@ -1,0 +1,189 @@
+//! Plugin discovery and the node catalog. Lists and type-checks nodes without starting Python.
+
+mod discover;
+mod impl_hash;
+mod load;
+mod search;
+
+pub use discover::{plugin_dirs, read_manifest, read_manifest_checked, MANIFEST_FILE};
+pub use impl_hash::{builtin_impl_hash, impl_hash, lock_hash, source_tree_hash};
+pub use load::LoadOptions;
+
+use graft_types::*;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+#[derive(Clone, Debug)]
+pub struct LoadedPlugin {
+    pub manifest: Arc<PluginManifest>,
+    /// Plugin root (contains `graft-plugin.json`). `None` for built-in Rust plugins.
+    pub root: Option<PathBuf>,
+    /// plugin version + code hash + environment lock hash; part of every cache key.
+    pub impl_hash: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    Info,
+    Warning,
+    Error,
+}
+
+/// Something about the installed plugins the user should be able to see (UI diagnostics, `graft
+/// nodes`): a plugin that was disabled and why, a shadowed version, a stale manifest.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct PluginDiagnostic {
+    pub severity: Severity,
+    pub plugin: Option<PluginName>,
+    pub message: String,
+}
+
+/// A plugin that was found but is not active.
+#[derive(Clone, Debug)]
+pub struct DisabledPlugin {
+    pub name: PluginName,
+    pub version: semver::Version,
+    pub root: Option<PathBuf>,
+    pub reason: String,
+}
+
+/// A node type implemented by a bundled graph (`subgraph_nodes` in the manifest).
+#[derive(Clone, Debug)]
+pub struct SubgraphNode {
+    pub plugin: PluginName,
+    pub id: String,
+    pub version: NodeVersion,
+    /// Absolute path of the graph document inside the plugin folder.
+    pub file: PathBuf,
+    /// The parsed document (read once at load); its root `interface` is the node's ports.
+    pub doc: Arc<graft_graph::GraphDoc>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct NodeRegistry {
+    plugins: BTreeMap<PluginName, LoadedPlugin>,
+    /// Every installed version of each node type, oldest first.
+    nodes: BTreeMap<(PluginName, String), Vec<Arc<NodeSpec>>>,
+    archs: ArchRegistry,
+    subgraph_nodes: Vec<SubgraphNode>,
+    disabled: Vec<DisabledPlugin>,
+    diagnostics: Vec<PluginDiagnostic>,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct NodeSummary {
+    /// Full type id: `graft.core@1.0/Sampler`.
+    pub ty: String,
+    pub title: String,
+    pub category: String,
+    pub description: String,
+    /// `model: Model<A>, positive: Conditioning<A>, … -> latent: Latent<A>`.
+    pub signature: String,
+}
+
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct NodeQuery {
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub category: Option<String>,
+    /// Only nodes with an input that accepts this type (text form).
+    #[serde(default)]
+    pub accepts: Option<String>,
+    /// Only nodes with an output of this type.
+    #[serde(default)]
+    pub produces: Option<String>,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+pub use crate::RegistryError;
+
+impl NodeRegistry {
+    /// Built-in Rust plugins plus every plugin directory found under `roots`. A plugin that cannot
+    /// be used (bad manifest, missing requirement, version clash) is left out and reported in
+    /// [`Self::diagnostics`]; it never fails the load.
+    pub fn load(builtin: Vec<PluginManifest>, roots: &[PathBuf]) -> Result<Self, RegistryError> {
+        Self::load_with(builtin, roots, &LoadOptions::default())
+    }
+
+    pub fn plugins(&self) -> impl Iterator<Item = &LoadedPlugin> {
+        self.plugins.values()
+    }
+    pub fn plugin(&self, name: &PluginName) -> Option<&LoadedPlugin> {
+        self.plugins.get(name)
+    }
+    pub fn disabled(&self) -> &[DisabledPlugin] {
+        &self.disabled
+    }
+    pub fn diagnostics(&self) -> &[PluginDiagnostic] {
+        &self.diagnostics
+    }
+    pub fn subgraph_nodes(&self) -> &[SubgraphNode] {
+        &self.subgraph_nodes
+    }
+    pub fn archs(&self) -> &ArchRegistry {
+        &self.archs
+    }
+
+    /// Same major, highest installed minor ≥ requested.
+    pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
+        let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
+        self.versions(plugin, name).into_iter().filter(|s| s.version.major == version.major && s.version.minor >= version.minor).max_by_key(|s| s.version.minor)
+    }
+
+    /// Every installed version of one node type, oldest first.
+    pub fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
+        self.nodes.get(&(plugin.clone(), name.to_owned())).cloned().unwrap_or_default()
+    }
+
+    /// Every node's newest version, in plugin then name order.
+    pub fn latest_nodes(&self) -> impl Iterator<Item = (&PluginName, &Arc<NodeSpec>)> {
+        self.nodes.iter().filter_map(|((p, _), v)| v.last().map(|s| (p, s)))
+    }
+
+    pub fn search(&self, q: &NodeQuery) -> Vec<NodeSummary> {
+        self.try_search(q).unwrap_or_default()
+    }
+
+    /// [`Self::search`] that reports a type filter it cannot parse instead of matching nothing.
+    pub fn try_search(&self, q: &NodeQuery) -> Result<Vec<NodeSummary>, RegistryError> {
+        search::run(self, q)
+    }
+
+    pub fn arch(&self, id: &ArchId) -> Option<&ArchSpec> {
+        self.archs.get(id).map(|e| &e.spec)
+    }
+
+    /// The plugin root of a node's plugin (`None` for built-ins), e.g. to find its worker.
+    pub fn root_of(&self, plugin: &PluginName) -> Option<&Path> {
+        self.plugins.get(plugin).and_then(|p| p.root.as_deref())
+    }
+}
+
+impl graft_graph::SpecSource for NodeRegistry {
+    /// Exactly this version; see [`NodeRegistry::resolve`] for the compatible-minor rule.
+    fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
+        let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
+        self.versions(plugin, name).into_iter().find(|s| s.version == *version)
+    }
+    fn arch_parent(&self, arch: &ArchId) -> Option<ArchId> {
+        self.archs.parent(arch)
+    }
+    fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
+        NodeRegistry::versions(self, plugin, name)
+    }
+    /// Same major, highest installed minor ≥ requested (like [`NodeRegistry::resolve`]).
+    fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<graft_graph::GraphDoc>> {
+        let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
+        self.subgraph_nodes
+            .iter()
+            .filter(|s| &s.plugin == plugin && s.id == *name && s.version.major == version.major && s.version.minor >= version.minor)
+            .max_by_key(|s| s.version.minor)
+            .map(|s| s.doc.clone())
+    }
+}

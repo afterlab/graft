@@ -1,4 +1,4 @@
-# Leaxer prototype — risk-first architecture proposal
+# Afterlab Graft prototype — risk-first architecture proposal
 
 Status: proposal (one of three independent designs). Binding input: [REQUIREMENTS.md](../../REQUIREMENTS.md).
 Section numbers like "§7" refer to that document.
@@ -12,7 +12,7 @@ REQUIREMENTS is built and lands together; risk ordering only decides which packa
 
 1. **The node canvas zooms by rem, not by transform.** Node content is laid out inside a custom
    `WithRemSize` element (rem = base × zoom) so real gpui-kit widgets keep working hit-testing, focus and
-   text input. Node geometry (header, rows, port anchors) is computed by Leaxer from the document and
+   text input. Node geometry (header, rows, port anchors) is computed by Graft from the document and
    tokens, never read back from GPUI layout, so wires, culling, snapping and LOD never wait for a layout pass.
    Real widgets only exist in the "full" LOD band; below it nodes are painted.
 2. **Wires are batched into one GPUI path per colour per frame** (plus separate paths for hovered/selected),
@@ -39,9 +39,9 @@ REQUIREMENTS is built and lands together; risk ordering only decides which packa
 9. **Cache keys are Merkle hashes that include an implementation hash** (plugin version + hash of the plugin's
    code + environment lock hash), so editing node code or bumping diffusers invalidates stale results.
    Disk-cached tensors are stored bit-exact (safetensors in the original dtype) so a hit equals a miss.
-10. **The protocol schema is a committed artefact** (`protocol/leaxer-worker.schema.json`) generated from
-    the `leaxer-protocol` crate; the Python SDK's message structs are generated from that schema.
-11. **One core API (`Session`) serves the UI, the CLI and MCP.** `leaxer mcp` attaches to a running app over a
+10. **The protocol schema is a committed artefact** (`protocol/graft-worker.schema.json`) generated from
+    the `graft-protocol` crate; the Python SDK's message structs are generated from that schema.
+11. **One core API (`Session`) serves the UI, the CLI and MCP.** `graft mcp` attaches to a running app over a
     local socket / named pipe and sends the same requests; otherwise it hosts a headless `Session`.
 
 ## 1. Risk register
@@ -51,7 +51,7 @@ Each risk has a gate package (§12) that must produce the named evidence before 
 
 | # | Risk | Why it could sink the prototype | Retired by (evidence) | Gate | Fallback |
 |---|------|------|------|------|------|
-| R1 | Real gpui-kit widgets inside zoomed nodes | GPUI has no element transforms; gpui-kit control heights and text use rems but paddings, borders, radii and icons use fixed px, so rem zoom scales them unevenly | Screenshots of a canvas with input/slider/select/toggle/prompt widgets at zoom 0.6/1.0/1.6/2.0, scale factor 1.0 and 1.5; typing, focus and slider drag work at each zoom | B2 | Leaxer-owned rem-only node controls (slider, number, toggle, select trigger, seed) styled by tokens; gpui-kit `Input` kept only for text editing; widget band narrowed |
+| R1 | Real gpui-kit widgets inside zoomed nodes | GPUI has no element transforms; gpui-kit control heights and text use rems but paddings, borders, radii and icons use fixed px, so rem zoom scales them unevenly | Screenshots of a canvas with input/slider/select/toggle/prompt widgets at zoom 0.6/1.0/1.6/2.0, scale factor 1.0 and 1.5; typing, focus and slider drag work at each zoom | B2 | Graft-owned rem-only node controls (slider, number, toggle, select trigger, seed) styled by tokens; gpui-kit `Input` kept only for text editing; widget band narrowed |
 | R2 | Canvas performance at 1000+ nodes | Per-node elements, per-wire paths and text shaping can blow the frame budget | Synthetic 1200-node / 1800-wire graph pans and zooms smoothly; frame time shown by a debug overlay; screenshots at each LOD band | B2 | Lower LOD thresholds; silhouettes for off-focus nodes; straight-line wires below a zoom threshold |
 | R3 | Gesture conflicts (widget drag vs node drag vs pan vs marquee) | Ambiguous mouse ownership produces "slider moved the node" bugs that make the editor feel broken | The gesture checklist (§8.4) exercised in the running app, with a screenshot of each gesture's end state | B3 | All widget slots stop propagation on mouse-down; node drag only from header/body background |
 | R4 | v-pred + zero-terminal-SNR SDXL correctness | Wrong sigma table, wrong denoiser or wrong noise scaling gives washed-out or fried images that look "almost right" | Image grid: eps checkpoint and v-pred/ztsnr checkpoint × {euler, dpmpp_2m karras, dpmpp_2m_sde} with identical seeds, next to ComfyUI reference renders of the same settings; numerical diff for deterministic samplers | C1 | None needed architecturally; the denoiser is one function |
@@ -65,7 +65,7 @@ Each risk has a gate package (§12) that must produce the named evidence before 
 | R12 | Windows: no CUDA IPC, MAX_PATH, file locks, Defender, named pipes, GUI vs console subsystem | Designs that assume Unix silently fail on the primary platform | Design review in the lanes; Windows behaviour is verified by the human-run Windows checks (H6); every Windows-specific path isolated in `platform/` modules with a stated behaviour (§10) | — | — |
 | R13 | Cache-key correctness | A stale hit (code changed, model file replaced, seed unresolved, in-place mutation) silently returns wrong images | Run → edit node code → re-run shows a miss; replace a model file → miss; same graph twice → full hit with identical output hash | A5, A8 | Dev flag that verifies a hit by recomputing |
 | R14 | Preview streaming throughput | Per-step previews over pipes plus new GPU textures per frame can stall the UI or leak atlas memory | Sampling with previews on for 200 steps: UI stays responsive, atlas memory flat (images dropped with `Window::drop_image`) | B5 | Lower preview rate; latent-resolution previews only |
-| R15 | Licence contamination | ComfyUI is GPL-3.0, ultralytics is AGPL-3.0; copying or hard-depending changes Leaxer's licence | Licence notes per vendored file; detection nodes isolated in their own plugin package | C8 | — |
+| R15 | Licence contamination | ComfyUI is GPL-3.0, ultralytics is AGPL-3.0; copying or hard-depending changes Graft's licence | Licence notes per vendored file; detection nodes isolated in their own plugin package | C8 | — |
 | R16 | Pickle model files | `.pt/.pth` files can execute code when loaded | Loaders use restricted unpicklers only (§11) | C7, C8 | Refuse file with message |
 
 ## 2. What was verified against source, and what was not
@@ -75,7 +75,7 @@ Verified by reading the source or file headers this proposal depends on:
 - **gpui-kit 0.13.0** (crates.io) re-exports GPUI with `pub use ::gpui::*` at the crate root; the GPUI it
   pins is published as `gpui-pre = "=0.3.16"` (exact pin) with `gpui-pre-platform` features
   `font-kit, wayland, runtime_shaders` and `x11` by default. `gpui_kit::gpui` is a hidden alias to the kit
-  itself for macro paths. Leaxer pins `gpui-kit = "=0.13.0"` and commits `Cargo.lock`.
+  itself for macro paths. Graft pins `gpui-kit = "=0.13.0"` and commits `Cargo.lock`.
 - GPUI `Window::with_rem_size(Option<Pixels>, f)` pushes a rem override and "must only be called as part
   of element drawing"; taffy styles resolve rems at `request_layout` time (`LayoutStyle::new(style,
   rem_size, …)`), so the override must wrap request_layout, prepaint and paint of the subtree — exactly
@@ -147,9 +147,9 @@ Not verified (treat as assumptions, each is exercised by a gate package):
   `norm_out` scale/shift swap) for the community GGUF FLUX files; diffusers documents this path but it was not run.
 - That `from_single_file` with `BitsAndBytesConfig(load_in_4bit, nf4)` works for FLUX in v0.43 and that
   bitsandbytes wheels exist for the chosen Python/CUDA on Windows.
-- That transformers' GGUF path dequantises T5 to the torch dtype on load (assumed; Leaxer avoids it anyway
+- That transformers' GGUF path dequantises T5 to the torch dtype on load (assumed; Graft avoids it anyway
   by wrapping T5 linears with diffusers' GGUF linear).
-- gpui-component `DockArea` layout serialisation: no `dump/load` API was found by name; Leaxer persists
+- gpui-component `DockArea` layout serialisation: no `dump/load` API was found by name; Graft persists
   its own dock layout description and rebuilds the dock from it.
 - GPUI on Windows (DirectX 11 backend) and the Windows behaviour of everything in §10: designed, not run.
 - `interprocess` 2.x local sockets (Unix sockets + Windows named pipes) — release tag confirmed, API not read.
@@ -159,48 +159,48 @@ Not verified (treat as assumptions, each is exercised by a gate package):
 ```text
 Cargo.toml                    workspace; gpui-kit = "=0.13.0"; resolver 2; edition 2024
 crates/
-  leaxer-tokens/              design tokens: the only place with colours, px, rems, durations (§8.1)
-  leaxer-graph/               types, graph document, edit ops, undo/redo, selection, validation, migrations
-  leaxer-protocol/            worker wire protocol (serde types) + schema generator binary
-  leaxer-registry/            model registry: folders, header parsing (safetensors, GGUF), arch detection, hash cache
-  leaxer-plugins/             plugin manifests, node catalog, environment specs, uv driver
-  leaxer-engine/              compiler, Rust primitive nodes, control flow, scheduler, cache store,
+  graft-tokens/              design tokens: the only place with colours, px, rems, durations (§8.1)
+  graft-graph/               types, graph document, edit ops, undo/redo, selection, validation, migrations
+  graft-protocol/            worker wire protocol (serde types) + schema generator binary
+  graft-registry/            model registry: folders, header parsing (safetensors, GGUF), arch detection, hash cache
+  graft-plugins/             plugin manifests, node catalog, environment specs, uv driver
+  graft-engine/              compiler, Rust primitive nodes, control flow, scheduler, cache store,
                               manifests/PNG metadata, worker supervisor
-  leaxer-core/                the facade: Session API, events, approvals, app IPC endpoint
-  leaxer-ui/                  gpui-kit application: theme bridge, canvas, panels, app mode
-  leaxer-mcp/                 rmcp server (attach or headless)
-  leaxer/                     the single binary: GUI by default, `run` and `mcp` subcommands
+  graft-core/                the facade: Session API, events, approvals, app IPC endpoint
+  graft-ui/                  gpui-kit application: theme bridge, canvas, panels, app mode
+  graft-mcp/                 rmcp server (attach or headless)
+  graft/                     the single binary: GUI by default, `run` and `mcp` subcommands
 protocol/
-  leaxer-worker.schema.json   generated by `cargo run -p leaxer-protocol --bin gen-schema`, committed
+  graft-worker.schema.json   generated by `cargo run -p graft-protocol --bin gen-schema`, committed
 python/
-  leaxer-sdk/                 pure-Python SDK: worker runtime, node API, model pool, generated protocol structs
-    tools/gen_protocol.py     schema → msgspec Structs (`leaxer_sdk/_protocol.py`, committed)
+  graft-sdk/                 pure-Python SDK: worker runtime, node API, model pool, generated protocol structs
+    tools/gen_protocol.py     schema → msgspec Structs (`graft_sdk/_protocol.py`, committed)
   plugins/
-    leaxer-core/              built-in node pack (SDXL, FLUX, latent, image, upscale, tiled upscale)
-      pyproject.toml, uv.lock, leaxer-plugin.json (generated manifest, committed)
-      src/leaxer_core/...
+    graft-core/              built-in node pack (SDXL, FLUX, latent, image, upscale, tiled upscale)
+      pyproject.toml, uv.lock, graft-plugin.json (generated manifest, committed)
+      src/graft_core/...
       assets/configs/...      local diffusers/transformers configs (no network, no gated repos)
       assets/tokenizers/...   CLIP BPE vocab/merges, T5 sentencepiece model
-      subgraphs/face_detailer.leaxer.json
-    leaxer-detect/            detection + SAM + detailer primitives (isolated for licence reasons, R15)
+      subgraphs/face_detailer.graft.json
+    graft-detect/            detection + SAM + detailer primitives (isolated for licence reasons, R15)
 assets/fonts/                 Inter, Geist Mono (OFL, embedded via TextSystem::add_fonts)
 tools/
-  lint-tokens.sh              fails on raw colour/px/rem/duration literals outside leaxer-tokens
+  lint-tokens.sh              fails on raw colour/px/rem/duration literals outside graft-tokens
   fit_preview_factors.py      fits latent→RGB preview matrices from real decodes (§7.10)
 docs/design/
-.leaxer-dev/                  gitignored: dev config (model dirs), scratch outputs, screenshots, logs
+.graft-dev/                  gitignored: dev config (model dirs), scratch outputs, screenshots, logs
 ```
 
 Dependency direction (no cycles, UI-toolkit-free core):
 
 ```text
-leaxer-tokens ──────────────────────────────┐
-leaxer-graph ── leaxer-plugins ── leaxer-engine ── leaxer-core ── leaxer-ui ── leaxer (bin)
-leaxer-protocol ──┘   leaxer-registry ──┘                  └──── leaxer-mcp ──┘
+graft-tokens ──────────────────────────────┐
+graft-graph ── graft-plugins ── graft-engine ── graft-core ── graft-ui ── graft (bin)
+graft-protocol ──┘   graft-registry ──┘                  └──── graft-mcp ──┘
 ```
 
-Only `leaxer-ui` depends on gpui-kit. `leaxer-core` and below build without a GPU or a display, which is what
-lets `leaxer run` and headless MCP share one code path. Async runtime: tokio in `leaxer-engine`/`leaxer-core`
+Only `graft-ui` depends on gpui-kit. `graft-core` and below build without a GPU or a display, which is what
+lets `graft run` and headless MCP share one code path. Async runtime: tokio in `graft-engine`/`graft-core`
 (child processes, pipes, timers); the UI bridges core events into GPUI with a futures channel drained by
 `cx.spawn` on the foreground executor.
 
@@ -211,11 +211,11 @@ Main third-party crates: `serde`, `serde_json`, `rmp-serde` (msgpack), `schemars
 
 Python: torch (CUDA build from an explicit index), diffusers 0.43, transformers, safetensors, gguf,
 accelerate, torchsde, spandrel, pillow, numpy, msgspec, bitsandbytes (optional extra); ultralytics and
-segment-anything only in `leaxer-detect`.
+segment-anything only in `graft-detect`.
 
 ## 4. Contracts
 
-### 4.1 Types (`leaxer-graph::types`)
+### 4.1 Types (`graft-graph::types`)
 
 ```rust
 /// Architecture families are open strings so new families need no enum change.
@@ -230,7 +230,7 @@ pub enum PortType {
     Conditioning(ArchTerm), Latent(ArchTerm),
     Image, Mask, Int, Float, String, Bool, Seed,
     List(Box<PortType>),
-    Opaque(SmolStr),          // "pkg.kind", e.g. "leaxer.detect.segs"
+    Opaque(SmolStr),          // "pkg.kind", e.g. "graft.detect.segs"
     File(MimePattern),        // "image/png", "image/*", "application/x-cube-lut"
     Audio, Video,             // declared for product scope; no nodes in this build
     Var(TypeVar),             // generic port, e.g. Switch<T>
@@ -273,16 +273,16 @@ Typing rules (checked on every edit operation and again at compile):
 
 ```json
 {
-  "format": "leaxer.graph/1",
+  "format": "graft.graph/1",
   "id": "01JF…",
   "meta": { "title": "Portrait hires", "description": "" },
-  "requires": { "leaxer.core": "^1.0", "leaxer.detect": "^1.0" },
+  "requires": { "graft.core": "^1.0", "graft.detect": "^1.0" },
   "nodes": {
-    "ckpt": { "type": "leaxer.core@1.0/LoadCheckpoint",
+    "ckpt": { "type": "graft.core@1.0/LoadCheckpoint",
               "inputs": { "ckpt": { "value": { "t": "ModelRef", "v": { "hash": "sha256:…", "name": "sdxl-vpred.safetensors", "kind": "checkpoint" } } } } },
-    "pos":  { "type": "leaxer.core@1.0/TextEncodeSdxl",
+    "pos":  { "type": "graft.core@1.0/TextEncodeSdxl",
               "inputs": { "clip": { "link": ["ckpt", "clip"] }, "text": { "value": { "t": "String", "v": "(masterpiece:1.2), …" } } } },
-    "ks":   { "type": "leaxer.core@1.0/Sampler", "title": "Base pass", "bypass": false,
+    "ks":   { "type": "graft.core@1.0/Sampler", "title": "Base pass", "bypass": false,
               "inputs": { "seed": { "link": ["seed", "seed"] }, "steps": { "value": { "t": "Int", "v": 28 } } } }
   },
   "subgraphs": {
@@ -311,9 +311,9 @@ Typing rules (checked on every edit operation and again at compile):
 - `runtime` holds seed counters for `Increment` seeds; changing it is not an undoable edit.
 - **Migrations:** each node type version may ship `migrate(from: "1.0", to: "1.1")` as a declarative rename/
   default table in the manifest (Rust-applied, no Python needed). Unknown newer versions load read-only.
-- Files: `*.leaxer.json`. PNG outputs embed the manifest, which contains this document (§4.8).
+- Files: `*.graft.json`. PNG outputs embed the manifest, which contains this document (§4.8).
 
-### 4.3 Edit operations, undo and events (`leaxer-graph::ops`)
+### 4.3 Edit operations, undo and events (`graft-graph::ops`)
 
 ```rust
 pub enum EditOp {
@@ -358,16 +358,16 @@ pub enum DocEvent { Applied(Applied), Undone(Applied), Redone(Applied), Reloaded
   not undo steps. The UI and MCP both read and set it via the Session.
 - The UI and MCP never touch `Document` fields directly; `Session::edit(graph_id, tx)` is the only write path.
 
-### 4.4 Plugin manifest (`leaxer-plugin.json`, generated from Python decorators, committed)
+### 4.4 Plugin manifest (`graft-plugin.json`, generated from Python decorators, committed)
 
 ```json
 {
-  "format": "leaxer.plugin/1",
-  "id": "leaxer.core", "version": "1.0.0", "sdk": "^1.0",
-  "worker": { "kind": "python", "python": "3.13", "package": "leaxer_core", "lock": "uv.lock",
+  "format": "graft.plugin/1",
+  "id": "graft.core", "version": "1.0.0", "sdk": "^1.0",
+  "worker": { "kind": "python", "python": "3.13", "package": "graft_core", "lock": "uv.lock",
               "extras_by_accelerator": { "cuda13": ["cu130"], "cuda12": ["cu128"], "cpu": ["cpu"] } },
   "code_hash": "blake3:…",
-  "types": [ { "id": "leaxer.core.upscale_model", "viewer": null } ],
+  "types": [ { "id": "graft.core.upscale_model", "viewer": null } ],
   "nodes": [
     { "name": "Sampler", "version": "1.0", "category": "sampling", "display": "Sampler",
       "description": "…", "keywords": ["ksampler", "denoise"],
@@ -394,9 +394,9 @@ arch: optional }` so the picker filters the registry. Plugins cannot ship UI cod
 
 The SDK verifies at worker start that the registered Python nodes match the committed manifest
 (`code_hash` and signature hash); a mismatch fails the plugin load with "manifest stale, rebuild with
-`leaxer-sdk manifest`" so the app's static view never drifts from the code.
+`graft-sdk manifest`" so the app's static view never drifts from the code.
 
-### 4.5 Model registry records (`leaxer-registry`)
+### 4.5 Model registry records (`graft-registry`)
 
 ```rust
 pub struct ModelRecord {
@@ -419,8 +419,8 @@ pub struct Variant {
 }
 ```
 
-- **Roots** come from `LEAXER_MODEL_DIRS` (OS path-list separator), the app config, and for development the
-  gitignored `.leaxer-dev/config.toml`. A root may be read-only (existing ComfyUI-style layouts are mounted
+- **Roots** come from `GRAFT_MODEL_DIRS` (OS path-list separator), the app config, and for development the
+  gitignored `.graft-dev/config.toml`. A root may be read-only (existing ComfyUI-style layouts are mounted
   read-only). Kind is inferred from folder conventions (`checkpoints/`, `diffusion_models/` and `unet/`, `vae/`,
   `loras/`, `text_encoders/` and `clip/`, `upscale_models/`, `sams/`, `ultralytics/bbox` and `ultralytics/segm`,
   `luts/`) and confirmed by headers where the format allows.
@@ -438,7 +438,7 @@ pub struct Variant {
   with a pending hash bump it to the front of the hashing queue; the manifest records the final hash.
 - File watching keeps the index live; removed files mark referencing nodes invalid.
 
-### 4.6 Worker protocol (`leaxer-protocol` → `protocol/leaxer-worker.schema.json`)
+### 4.6 Worker protocol (`graft-protocol` → `protocol/graft-worker.schema.json`)
 
 **Transport.** Child process stdio. Frames: `u32 little-endian length` + msgpack map (named fields).
 Maximum frame 256 MiB; payloads above 8 MiB travel through memory-mapped temp files (`Shm`). Protocol version
@@ -512,31 +512,31 @@ key(node, port)   = blake3(impl_hash ‖ port ‖ for each input in name order: 
   `<data>/cache/v1/ab/<key>.safetensors` with an index in redb, LRU-bounded by size. Images are never stored as
   8-bit PNG in the cache: a hit must equal a miss.
 - Python nodes must not mutate inputs. The SDK passes tensors to nodes as-is for speed; in dev mode it hashes
-  small inputs before and after each node and reports violations, and `LEAXER_VERIFY_CACHE=1` recomputes on hit
+  small inputs before and after each node and reports violations, and `GRAFT_VERIFY_CACHE=1` recomputes on hit
   and compares output hashes (R13 tooling, not a test suite).
 
 ### 4.8 Output manifest and PNG embedding
 
 ```json
 {
-  "format": "leaxer.manifest/1",
+  "format": "graft.manifest/1",
   "job": "01JF…", "created": "2026-…Z", "app": { "version": "0.1.0", "commit": "abc1234" },
   "graph": "{ resolved document: constants, resolved seeds, upgraded node versions }",
   "seeds": { "seed.seed": 1043, "detail_one/ks.seed": 1044 },
   "models": [ { "sha256": "…", "name": "sdxl-vpred.safetensors", "kind": "checkpoint", "arch": "sdxl",
                 "variant": { "prediction": "VZtsnr" }, "source": null } ],
-  "plugins": [ { "id": "leaxer.core", "version": "1.0.0", "code_hash": "blake3:…" } ],
+  "plugins": [ { "id": "graft.core", "version": "1.0.0", "code_hash": "blake3:…" } ],
   "worker_env": { "env_id": "e7c1", "python": "3.13.x", "torch": "x.y.z+cuNNN", "diffusers": "0.43.0", "lock_hash": "…" },
   "outputs": [ { "node": "save", "port": "images", "index": 0, "file": "<outputs-dir>/00012.png", "sha256": "…", "cache_key": "…" } ],
   "timings": { "total_ms": 0, "per_node": {} }
 }
 ```
 
-PNG outputs carry the manifest as a compressed `iTXt` chunk with keyword `leaxer`. Dropping such a PNG on the
-canvas, or passing it to `leaxer run`, restores the graph, with an option to pin the recorded seeds. Non-PNG
+PNG outputs carry the manifest as a compressed `iTXt` chunk with keyword `graft`. Dropping such a PNG on the
+canvas, or passing it to `graft run`, restores the graph, with an option to pin the recorded seeds. Non-PNG
 outputs get a sibling `.manifest.json`. Manifests are indexed for the gallery and the MCP `get_outputs` tool.
 
-### 4.9 Core API shared by UI, CLI and MCP (`leaxer-core`)
+### 4.9 Core API shared by UI, CLI and MCP (`graft-core`)
 
 ```rust
 pub struct Session { /* registry, catalog, engine, open graphs, approvals, event bus */ }

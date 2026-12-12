@@ -21,9 +21,9 @@ one release, one validation and one landing:
 
 | Lane | Owns | GPU |
 |---|---|---|
-| control | `python/plugins/leaxer-control`, `docs/contracts/control-media.md`, this plan, `docs/lanes/control.md` | yes |
-| media | `python/plugins/leaxer-media`, `docs/lanes/media.md` | yes (latent previews and gates only; ffmpeg is CPU) |
-| app-media | `crates/leaxer-ui/src/media/`, new `crates/leaxer-ui/examples/media_*.rs`, `docs/lanes/app-media.md`; additive one-line wiring in `crates/leaxer-ui/src/lib.rs` (`pub mod media;`) and a media dependency block in `crates/leaxer-ui/Cargo.toml` (the arrangement A6 used, recorded in the lane notes) | no (`CUDA_VISIBLE_DEVICES=`) |
+| control | `python/plugins/graft-control`, `docs/contracts/control-media.md`, this plan, `docs/lanes/control.md` | yes |
+| media | `python/plugins/graft-media`, `docs/lanes/media.md` | yes (latent previews and gates only; ffmpeg is CPU) |
+| app-media | `crates/graft-ui/src/media/`, new `crates/graft-ui/examples/media_*.rs`, `docs/lanes/app-media.md`; additive one-line wiring in `crates/graft-ui/src/lib.rs` (`pub mod media;`) and a media dependency block in `crates/graft-ui/Cargo.toml` (the arrangement A6 used, recorded in the lane notes) | no (`CUDA_VISIBLE_DEVICES=`) |
 
 Seams in other lanes (contract §9) were sent to those lanes' inboxes with this plan. Every package below
 that needs one says so and runs the part that does not need it first.
@@ -31,7 +31,7 @@ that needs one says so and runs the part that does not need it first.
 ## 2. Packages
 
 ◆ = the lane's risk-retiring package; its evidence is reviewed before the next package starts.
-Sizes are changed lines. Evidence goes to `$LEAXER_EVIDENCE_DIR/<id>/` with a one-line note per
+Sizes are changed lines. Evidence goes to `$GRAFT_EVIDENCE_DIR/<id>/` with a one-line note per
 artefact in the lane notes; every image, screenshot and transcript is looked at.
 
 ### Lane control
@@ -44,7 +44,7 @@ artefact in the lane notes; every image, screenshot and transcript is looked at.
 | CT4 | FLUX.1 ControlNet: XLabs layout (own module on diffusers blocks, hint through `input_hint_block`), diffusers `FluxControlNetModel` layout incl. union without mode embedder (VAE-encoded packed hint), expanded block residuals into the FLUX adapter, fp8 cast-on-call option, offload with fp8 and GGUF bases | CT3 | FLUX dev renders: canny and depth (XLabs), union with canny / depth / pose maps, strength and window sweeps, fp8 vs GGUF Q8_0 base, VRAM per memory mode | 1,200 | Opus |
 | CT5 | IP-Adapter SDXL: CLIP vision loader (HF layout ViT-H), image prep (center/pad/stretch), base projection + plus resampler (plus, plus-face), uncond tokens, decoupled-attention processors installed/restored through the hook, per-block weight types, sigma window, several references with combine and per-image weights, attention mask (region-aware) | CT3 | renders: reference sweep weight 0 / 0.5 / 1, linear vs style_transfer vs composition, plus-face on a portrait, two references combined, mask left half vs right half, IP-Adapter + ControlNet together; processors restored after the run (log: the next plain render equals the baseline hash) | 1,500 | Opus |
 | CT6 | IP-Adapter FLUX.1: CLIP ViT-L/14 vision encoder, XLabs v2 projection, double/single-stream image attention processors, weight / FLUX weight types, window, several references, mask on image tokens, offload | CT4, CT5 | FLUX dev renders: weight sweep, two references, mask halves, with a ControlNet; processors restored (baseline hash) | 1,000 | Opus |
-| CT7 | Control integration: example graphs (SDXL canny + depth + hires + face detail, SDXL IP-Adapter + ControlNet, FLUX union + IP-Adapter), engine runs through `leaxer run` with registry-detected models, emulated 8 / 12 / 16 GB caps, node catalog sections as built in the contract | CT2–CT6, core registry rules | `leaxer run` transcripts + outputs per example, `cargo xtask check-graph` per example, model scan excerpt showing the new kinds/subtypes/archs, peak VRAM table | 600 | Sonnet |
+| CT7 | Control integration: example graphs (SDXL canny + depth + hires + face detail, SDXL IP-Adapter + ControlNet, FLUX union + IP-Adapter), engine runs through `graft run` with registry-detected models, emulated 8 / 12 / 16 GB caps, node catalog sections as built in the contract | CT2–CT6, core registry rules | `graft run` transcripts + outputs per example, `cargo xtask check-graph` per example, model scan excerpt showing the new kinds/subtypes/archs, peak VRAM table | 600 | Sonnet |
 
 ### Lane media
 
@@ -52,7 +52,7 @@ artefact in the lane notes; every image, screenshot and transcript is looked at.
 |---|---|---|---|---|---|
 | MD1 ◆ | Plugin skeleton + ffmpeg layer (discovery, probe, decode pipe with range / nth / resize, encode pipe, audio extract / trim / transcode, cancel kills the child, Windows flags and long paths) + LoadVideo, SaveVideo, PreviewVideo, LoadAudio, SaveAudio, PreviewAudio; frame-batch memory guard | — | through the worker executor (node harness): a real clip with audio loaded with a range and every_nth (frame contact sheet, fps and audio duration printed), saved as mp4 and webm at two qualities (ffprobe JSON, file sizes, frames re-extracted and looked at), audio track preserved and cut to length (ffprobe + waveform PNG), a missing-ffmpeg run with its error, a cancelled encode leaving no child process | 1,400 | Sonnet |
 | MD2 | LoadText, PreviewMask, PreviewLatent, CompareImages, CompareVideos (meta roles, poster frames), file meta keys (§5.1) on every output | MD1 | harness runs: text file + pasted text with comment/empty options (outputs printed), mask and overlay PNGs, latent previews of an SDXL and a FLUX latent next to their VAE decodes, compare outputs (pairs and roles listed), two compare videos with ffprobe | 900 | Sonnet |
-| MD3 | Media integration: engine runs once core records concrete mimes, meta and `NodeOutputs`; example graphs (video → per-frame ImageScale → SaveVideo with audio; SDXL two seeds → CompareImages; detect mask → PreviewMask); Windows review of every subprocess and path call; widgets/view in the manifest once the SDK supports them | MD2, core outputs + spec, workers SDK + file meta | `leaxer run` transcripts with OutputRecords (mime, size, duration), outputs looked at, `cargo xtask check-manifest` with the new widget kinds and views | 500 | Sonnet |
+| MD3 | Media integration: engine runs once core records concrete mimes, meta and `NodeOutputs`; example graphs (video → per-frame ImageScale → SaveVideo with audio; SDXL two seeds → CompareImages; detect mask → PreviewMask); Windows review of every subprocess and path call; widgets/view in the manifest once the SDK supports them | MD2, core outputs + spec, workers SDK + file meta | `graft run` transcripts with OutputRecords (mime, size, duration), outputs looked at, `cargo xtask check-manifest` with the new widget kinds and views | 500 | Sonnet |
 
 ### Lane app-media
 
@@ -97,12 +97,12 @@ gate half of CT5 can run first: the gate drives `Guided` with its own denoiser c
 | Large frame batches exhaust RAM | MD1 | memory guard with an actionable message; `every_nth` / `frame_count` / `resize` |
 | ffmpeg missing or without libx264 on a user machine | MD1, AM1 | configured path; VP9 webm encode; optional `imageio-ffmpeg` binary in the worker env |
 | GPUI frame upload cost with many video nodes | AM1 | display-size decode, four-decoder budget, posters at compact LOD and when culled |
-| Audio playback in a headless evidence run | AM2 | null sink (`LEAXER_AUDIO_OUT=null`) with a delivered-samples log; never play on real speakers |
+| Audio playback in a headless evidence run | AM2 | null sink (`GRAFT_AUDIO_OUT=null`) with a delivered-samples log; never play on real speakers |
 | Spec additions (widgets, view) or output meta land late | MD3, AM5 | plain `file` widgets and per-mime viewers; app probes files |
 
 ## 5. Open questions
 
-1. ffmpeg licensing for packaging: builds with libx264 are GPL; Leaxer runs a separate binary and never
+1. ffmpeg licensing for packaging: builds with libx264 are GPL; Graft runs a separate binary and never
    links it. Whether the installer offers a download, and whether `imageio-ffmpeg` stays an optional
    worker dependency, is the maintainers' call.
 2. DWPose and the lineart/HED annotators are research-licensed weights in some distributions; the plugin

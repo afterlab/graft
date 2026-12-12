@@ -1,0 +1,242 @@
+//! Typing a document: resolves node specs and types node instances from their links, so drawing,
+//! snapping, `Connect` and validation all agree (one function, `graft_types::type_node`).
+
+use crate::flow::{flow_ports, port};
+use crate::topology::{adjacency, path};
+use crate::{EditError, GraphDoc, Input, ModelTypes, Node, Scope, SpecSource, Subgraph};
+use graft_types::*;
+use serde_json::json;
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, HashMap},
+    rc::Rc,
+    sync::Arc,
+};
+
+type TypingKey = (Scope, NodeId);
+
+/// The spec a plugin node type resolves to as the editor sees it: an installed spec (newest compatible
+/// minor), or for a plugin's subgraph node (`FaceDetailer`) the spec its document's interface implies.
+pub fn resolve_spec(specs: &dyn SpecSource, models: &dyn ModelTypes, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
+    let empty = GraphDoc::new("");
+    Typer::new(&empty, specs, models).spec(ty)
+}
+
+/// Types one document snapshot. Results are cached, so build a new `Typer` after every change.
+pub(crate) struct Typer<'a> {
+    pub doc: &'a GraphDoc,
+    specs: &'a dyn SpecSource,
+    models: &'a dyn ModelTypes,
+    spec_cache: RefCell<HashMap<NodeTypeRef, Option<Arc<NodeSpec>>>>,
+    typings: RefCell<HashMap<TypingKey, Option<Rc<NodeTyping>>>>,
+    active: RefCell<Vec<TypingKey>>,
+    /// Whether plugin subgraph nodes resolve (off while typing such a document's own outputs).
+    plugin_docs: bool,
+}
+
+impl<'a> Typer<'a> {
+    pub fn new(doc: &'a GraphDoc, specs: &'a dyn SpecSource, models: &'a dyn ModelTypes) -> Self {
+        Self { doc, specs, models, spec_cache: RefCell::default(), typings: RefCell::default(), active: RefCell::default(), plugin_docs: true }
+    }
+
+    pub fn models(&self) -> &'a dyn ModelTypes {
+        self.models
+    }
+
+    /// The spec a node type resolves to: exact version, else the newest installed minor of the same
+    /// major, or the synthesized spec of a local subgraph call or of a plugin's subgraph node (its
+    /// document's interface). Flow nodes get their per-instance ports from [`Self::instance_spec`].
+    pub fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
+        if let Some(hit) = self.spec_cache.borrow().get(ty) {
+            return hit.clone();
+        }
+        let found = match ty {
+            NodeTypeRef::Subgraph(id) => self.doc.subgraphs.get(id).map(|sg| Arc::new(call_spec(id, sg))),
+            NodeTypeRef::Plugin { plugin, version, name } => self.specs.spec(ty).or_else(|| {
+                let compatible = |s: &&Arc<NodeSpec>| s.version.major == version.major && s.version.minor >= version.minor;
+                let all = self.specs.versions(plugin, name);
+                all.iter().filter(compatible).max_by_key(|s| s.version.minor).cloned()
+            })
+            .or_else(|| {
+                let pdoc = self.specs.subgraph_node(ty).filter(|_| self.plugin_docs)?;
+                Some(Arc::new(self.subgraph_node_spec(name, *version, &pdoc)))
+            }),
+        };
+        self.spec_cache.borrow_mut().insert(ty.clone(), found.clone());
+        found
+    }
+
+    pub fn node_spec(&self, scope: &Scope, id: &NodeId) -> Result<(&'a Node, Arc<NodeSpec>), EditError> {
+        let node = self.doc.node(scope, id).ok_or_else(|| EditError::UnknownNode { scope: scope.clone(), id: id.clone() })?;
+        let spec = self.instance_spec(node).ok_or_else(|| EditError::UnknownNodeType { ty: node.ty.clone() })?;
+        Ok((node, spec))
+    }
+
+    /// The spec of one node instance: a flow node (`ports_from`) has the ports its body subgraphs imply
+    /// (`flow_ports`, as the compiler types it); a body that does not fit keeps the bare spec, and
+    /// validation reports it as `flow.interface`.
+    pub fn instance_spec(&self, node: &Node) -> Option<Arc<NodeSpec>> {
+        let spec = self.spec(&node.ty)?;
+        if spec.ports_from.is_none() {
+            return Some(spec);
+        }
+        Some(flow_ports(&spec, &node.props, &self.doc.subgraphs).map_or(spec, Arc::new))
+    }
+
+    /// A plugin's subgraph node (`FaceDetailer`): the document's interface inputs are its inputs, its
+    /// interface outputs typed by what they read inside the document.
+    fn subgraph_node_spec(&self, name: &str, version: NodeVersion, pdoc: &GraphDoc) -> NodeSpec {
+        let mut inner = Typer::new(pdoc, self.specs, self.models);
+        inner.plugin_docs = false;
+        let outputs: Vec<_> = pdoc
+            .interface
+            .outputs
+            .iter()
+            .filter_map(|o| {
+                let ty = inner.output_type(&Scope::Root, &o.from).map(TypeExpr::Concrete).or_else(|| {
+                    let (_, s) = inner.node_spec(&Scope::Root, &o.from.node).ok()?;
+                    s.outputs.iter().find(|p| p.name == o.from.port).map(|p| p.ty.clone())
+                })?;
+                Some(json!({"name": o.name, "ty": ty, "label": o.label}))
+            })
+            .collect();
+        // An input without a default is optional when every inner port it binds may stay unset
+        // (`FaceDetailer.sam`, `negative`): the compiler then leaves those ports out.
+        let inputs: Vec<PortSpec> = pdoc
+            .interface
+            .inputs
+            .iter()
+            .map(|i| {
+                let mut p = port(&i.port, i.port.ty.clone());
+                let may_stay_unset = |b: &InPortRef| {
+                    inner.node_spec(&Scope::Root, &b.node).ok().and_then(|(_, s)| s.input_port(&b.port).map(|ps| ps.optional || ps.default.is_some()))
+                };
+                if i.port.default.is_none() && !i.bind.is_empty() && i.bind.iter().all(|b| may_stay_unset(b) == Some(true)) {
+                    p.optional = true;
+                }
+                p
+            })
+            .collect();
+        let title = if pdoc.meta.title.is_empty() { name.to_owned() } else { pdoc.meta.title.clone() };
+        serde_json::from_value(json!({"id": name, "version": version, "title": title, "category": "subgraph",
+                                      "inputs": inputs, "outputs": outputs, "implementations": []}))
+        .expect("a subgraph node interface is always a valid node spec")
+    }
+
+    pub fn typing(&self, scope: &Scope, id: &NodeId) -> Option<Rc<NodeTyping>> {
+        let key = (scope.clone(), id.clone());
+        if let Some(hit) = self.typings.borrow().get(&key) {
+            return hit.clone();
+        }
+        if self.active.borrow().contains(&key) {
+            return None;
+        }
+        self.active.borrow_mut().push(key.clone());
+        let typed = self.type_instance(scope, id, None).map(Rc::new);
+        self.active.borrow_mut().pop();
+        self.typings.borrow_mut().insert(key, typed.clone());
+        typed
+    }
+
+    /// Types one node, optionally pretending the link on `skip` is absent (a link about to be replaced).
+    fn type_instance(&self, scope: &Scope, id: &NodeId, skip: Option<&PortName>) -> Option<NodeTyping> {
+        let node = self.doc.node(scope, id)?;
+        let spec = self.instance_spec(node)?;
+        let (mut links, mut consts) = (BTreeMap::new(), BTreeMap::new());
+        for (port, input) in &node.inputs {
+            match (input, skip == Some(port)) {
+                (Input::Link { from }, false) => {
+                    if let Some(t) = self.output_type(scope, from) {
+                        links.insert(port.clone(), t);
+                    }
+                }
+                (Input::Const { value }, _) if !value.is_null() => {
+                    consts.insert(port.clone(), value.clone());
+                }
+                _ => {}
+            }
+        }
+        Some(type_node_consts(&spec, &links, &consts, &self.bound_archs(&spec, node)))
+    }
+
+    /// The type an output port carries, `None` while it depends on an unbound variable.
+    pub fn output_type(&self, scope: &Scope, from: &OutPortRef) -> Option<Type> {
+        if from.node.is_subgraph_inputs() {
+            let Scope::Subgraph(sg) = scope else { return None };
+            let port = self.doc.subgraphs.get(sg)?.inputs.iter().find(|p| p.name == from.port)?;
+            return port.ty.concrete().cloned();
+        }
+        self.typing(scope, &from.node)?.outputs.iter().find(|(n, _)| n == &from.port)?.1.clone()
+    }
+
+    /// Arch variables fixed by `TypeParam.bind` rules from this node's constants.
+    fn bound_archs(&self, spec: &NodeSpec, node: &Node) -> BTreeMap<VarName, ArchId> {
+        let constant = |port: &PortName| match node.inputs.get(port) {
+            Some(Input::Const { value }) => Some(value.clone()),
+            Some(Input::Link { .. }) => None,
+            None => spec.inputs.iter().find(|p| &p.name == port).and_then(|p| p.default.clone()),
+        };
+        let mut bound = BTreeMap::new();
+        for tp in &spec.type_params {
+            let arch = match &tp.bind {
+                Some(BindRule::FromInput(port)) => constant(port).and_then(|v| v.as_str().filter(|s| ArchId::is_valid(s)).map(ArchId::new)),
+                Some(BindRule::FromModelFile(port)) => {
+                    constant(port).and_then(|v| serde_json::from_value::<ModelRef>(v).ok()).and_then(|m| self.models.arch_of(&m).or(m.arch))
+                }
+                None => None,
+            };
+            if let Some(a) = arch {
+                bound.insert(tp.name.clone(), a);
+            }
+        }
+        bound
+    }
+
+    /// What `from` → `to` would do: the one answer behind wire snapping and `Connect`.
+    /// Errors name a missing node or port, a const-only port or a cycle.
+    pub fn can_connect(&self, scope: &Scope, from: &OutPortRef, to: &InPortRef) -> Result<Connectable, EditError> {
+        let (_, to_spec) = self.node_spec(scope, &to.node)?;
+        let unknown_port = |node: &NodeId, port: &PortName| EditError::UnknownPort { node: node.clone(), port: port.clone() };
+        let port = to_spec.input_port(&to.port).ok_or_else(|| unknown_port(&to.node, &to.port))?;
+        if port.const_only {
+            return Err(EditError::ConstOnly { to: to.clone() });
+        }
+        if from.node.is_subgraph_inputs() {
+            let Scope::Subgraph(sg) = scope else { return Err(unknown_port(&from.node, &from.port)) };
+            if !self.doc.subgraphs.get(sg).is_some_and(|s| s.inputs.iter().any(|p| p.name == from.port)) {
+                return Err(unknown_port(&from.node, &from.port));
+            }
+        } else {
+            let (_, from_spec) = self.node_spec(scope, &from.node)?;
+            if !from_spec.outputs.iter().any(|o| o.name == from.port) {
+                return Err(unknown_port(&from.node, &from.port));
+            }
+            if from.node == to.node {
+                return Err(EditError::Cycle { path: vec![to.node.clone()] });
+            }
+            if let Some(p) = path(&adjacency(self.doc, scope), &to.node, &from.node) {
+                return Err(EditError::Cycle { path: p });
+            }
+        }
+        // A source that is still unresolved cannot be judged; validation re-checks the link later.
+        let Some(src) = self.output_type(scope, from) else { return Ok(Connectable::Exact) };
+        let env = self.type_instance(scope, &to.node, Some(&to.port)).map(|t| t.bindings).unwrap_or_default();
+        Ok(connectable(&src, &port.ty, &env))
+    }
+}
+
+/// The spec of a local subgraph call: its interface becomes ordinary typed ports.
+fn call_spec(id: &SubgraphId, sg: &Subgraph) -> NodeSpec {
+    let inputs: Vec<_> = sg
+        .inputs
+        .iter()
+        .map(|p| {
+            json!({"name": p.name, "ty": p.ty, "label": p.label, "default": p.default, "optional": p.default.is_some(),
+                        "constraints": p.constraints, "widget": p.widget})
+        })
+        .collect();
+    let outputs: Vec<_> = sg.outputs.iter().map(|o| json!({"name": o.name, "ty": o.ty})).collect();
+    serde_json::from_value(json!({"id": id, "version": "1.0", "title": sg.title, "category": "subgraph",
+                                  "inputs": inputs, "outputs": outputs, "implementations": []}))
+    .expect("a subgraph interface is always a valid node spec")
+}

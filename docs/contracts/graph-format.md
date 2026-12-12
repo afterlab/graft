@@ -1,17 +1,17 @@
 # Contract: graph document format
 
-Code: `crates/leaxer-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated). Traces to
+Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated). Traces to
 R§5 (one format, versioned node types, named ports, constant-or-link inputs, separate layout,
 subgraphs as functions, structured control flow).
 
-One JSON format for the editor, the engine, the CLI and MCP. Extension `.leaxer.json` (plain `.json`
+One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft.json` (plain `.json`
 is accepted). Complete examples:
 
-- [examples/sdxl-vpred-full.leaxer.json](examples/sdxl-vpred-full.leaxer.json): v-pred checkpoint,
+- [examples/sdxl-vpred-full.graft.json](examples/sdxl-vpred-full.graft.json): v-pred checkpoint,
   decoder-only VAE for the final decode, clip skip 2, a kohya LoRA and a LoCon LoRA stacked, wildcard
   banks + `BREAK` + weighted prompts, hires fix (latent upscale + second pass), face detailer, tiled
   upscale with an upscale model, LUT, save; published as a recipe with three interface inputs.
-- [examples/flux-dev-gguf-sdxl-detail.leaxer.json](examples/flux-dev-gguf-sdxl-detail.leaxer.json):
+- [examples/flux-dev-gguf-sdxl-detail.graft.json](examples/flux-dev-gguf-sdxl-detail.graft.json):
   FLUX.1-dev GGUF Q8_0 base pass at 1024² with a FLUX LoRA, dynamic shift and distilled guidance 3.5
   → decode → SDXL face-detail pass → model upscale → save. The scheduler swaps FLUX out for SDXL once.
 
@@ -21,23 +21,23 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
 
 ```json
 {
-  "format": "leaxer.graph",
+  "format": "graft.graph",
   "version": 1,
   "id": "<uuidv7>",
   "meta": { "title": "…", "description": "…", "tags": [],
             "recipe": { "slug": "sdxl_portrait", "description": "…", "publish": true } },
-  "requires": { "plugins": { "leaxer.core": "^0.1", "leaxer.std": "^0.1" } },
+  "requires": { "plugins": { "graft.core": "^0.1", "graft.std": "^0.1" } },
   "nodes": {
-    "n_ckpt": { "type": "leaxer.core@1.0/LoadCheckpoint",
+    "n_ckpt": { "type": "graft.core@1.0/LoadCheckpoint",
                 "inputs": { "ckpt": { "value": { "name": "sdxl-vpred.safetensors", "kind": "checkpoint", "arch": "sdxl" } } } },
-    "n_samp": { "type": "leaxer.core@1.0/Sampler", "title": "Base pass", "mode": "active",
+    "n_samp": { "type": "graft.core@1.0/Sampler", "title": "Base pass", "mode": "active",
                 "inputs": { "model": { "from": "n_ckpt:model" }, "steps": { "value": 28 } } }
   },
   "subgraphs": {
     "sg_detail": { "title": "Detail pass",
                    "inputs":  [ { "name": "image", "type": "Image" }, { "name": "denoise", "type": "Float", "default": 0.4 } ],
                    "outputs": [ { "name": "image", "type": "Image", "from": "n_dec:image" } ],
-                   "nodes": { "n_enc": { "type": "leaxer.core@1.0/VAEEncode", "inputs": { "image": { "from": "$in:image" } } } } }
+                   "nodes": { "n_enc": { "type": "graft.core@1.0/VAEEncode", "inputs": { "image": { "from": "$in:image" } } } } }
   },
   "interface": {
     "inputs":  [ { "name": "prompt", "type": "String", "label": "Prompt", "widget": { "prompt": {} },
@@ -65,7 +65,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   Generated ids use 6 random characters of the lower-case RFC 4648 base32 alphabet (`a–z`, `2–7`),
   redrawn until unique (`GraphDoc::fresh_node_id`, `fresh_reroute_id`, `fresh_frame_id`,
   `fresh_subgraph_id`); a caller may pass its own entropy for reproducible ids.
-- **Loading and saving.** `GraphDoc::load` refuses a different `format` tag and a newer `version`.
+- **Loading and saving.** `GraphDoc::load` refuses a different `format` tag and a newer `version`. Documents saved before the product was renamed (old `format` tag, old plugin ids in node `type` and `requires.plugins`, `.leaxer.json` files, old PNG keys and bundle document names, `LEAXER_*` variables) are read under the new names (`graft_types::legacy`); everything written uses the new ones.
   Saving leaves out defaulted fields (empty `meta`, `requires`, `subgraphs`, `interface`,
   `layout` sections, `constraints`), so a load → save round trip adds nothing and a second save is
   byte-identical.
@@ -83,7 +83,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   input is left out). Both apply to subgraph calls too (the call is then not inlined).
 - **`props`**: spec-defined non-port settings (flow node bodies).
 - **`interface`** declares the root graph's inputs and outputs for app mode, recipes, MCP recipe tools
-  and `leaxer run --input`. Interface input types must have a constant form ([types.md §5](types.md):
+  and `graft run --input`. Interface input types must have a constant form ([types.md §5](types.md):
   scalars, `Seed`, `ModelFile`, `File`, lists of those); `Image`, `Mask`, `Latent` and model handles
   cannot be interface inputs (`interface.type`), so an image input is a `File<image/*>` bound to
   `LoadImage.file`. An interface input *binds* to one or more node inputs whose constants it
@@ -100,7 +100,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
   [core-api.md §2](core-api.md)); the engine ignores all three. Locks written by interim builds into
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
-  (`leaxer_graph::migrate_layout`, document marked dirty). Frames are visual groups (title, label colour token, rectangle; membership by containment when
+  (`graft_graph::migrate_layout`, document marked dirty). Frames are visual groups (title, label colour token, rectangle; membership by containment when
   dragged). Functional grouping is a subgraph.
 - **Portable inputs** (Linux ↔ Windows unchanged). `File` constants in a saved document are relative to
   the document's folder, with `/` separators and their `sha256`; an absolute path exists only in
@@ -116,13 +116,13 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   `file.hash_changed`. Locate (`EngineApi::locate_file`) points the input at a picked file, copied
   into the store at once when the document has a folder. Models are never copied: they stay
   `ModelRef` hash references.
-- **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `leaxer graph export`):
-  the document plus every input file, as a `.zip` (conventionally `<name>.leaxer.zip`) or a new folder,
-  laid out exactly like a saved document folder: `workflow.leaxer.json` and `inputs/<hash>/<name>`.
+- **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `graft graph export`):
+  the document plus every input file, as a `.zip` (conventionally `<name>.graft.zip`) or a new folder,
+  laid out exactly like a saved document folder: `workflow.graft.json` and `inputs/<hash>/<name>`.
   Export refuses a document with a missing input (`file.missing`); a zip is written under a
   temporary name and renamed. Opening a bundle (`import_workflow`, or `open_document` on a `.zip`)
   unpacks a zip into a new folder next to it (or a chosen one) and opens it; a folder bundle opens in
-  place. Unpacking accepts only `workflow.leaxer.json` and `inputs/…` entries with portable names
+  place. Unpacking accepts only `workflow.graft.json` and `inputs/…` entries with portable names
   (no absolute paths, no `..`), at most 100,000 entries and 64 GiB, and checks this before writing.
   Model files are never bundled.
 - **Unknown fields** at the top level and on nodes are preserved on load and save.
@@ -143,10 +143,10 @@ and interface input types may be any type (`Image`, `Model<A>`), since such a do
 never run on its own. An input without a `default` whose bound inner ports are all optional is an optional
 port of the node (`FaceDetailer.sam`, `negative`). Inside, `$in` is not used.
 
-## 4. Structured control flow (`leaxer.flow@1.0`, Rust)
+## 4. Structured control flow (`graft.flow@1.0`, Rust)
 
 Bodies are subgraphs referenced from `props` (`body`, `then`, `else`). Each node's ports derive from the
-body interface (`ports_from` in its spec, derived by `leaxer_graph::flow_ports`), so the UI and type
+body interface (`ports_from` in its spec, derived by `graft_graph::flow_ports`), so the UI and type
 checker see ordinary typed ports.
 
 | Node | props | ports | semantics |
@@ -163,11 +163,11 @@ mapped implicitly without a `Map` node.
 
 ## 5. Output manifests and PNG embedding
 
-Every output gets a sidecar `<file>.leaxer-manifest.json` (`RunManifest` in `crates/leaxer-engine`):
+Every output gets a sidecar `<file>.graft-manifest.json` (`RunManifest` in `crates/graft-engine`):
 resolved graph (interface overrides applied, every seed fixed), seeds by node path, model references
 (name + hash, never absolute paths), plugin versions with manifest and code hashes, worker environment
 (Python, torch, device model, lock hash), output file hashes, timings and cache hit counts. `SaveImage`
-writes two compressed iTXt chunks into PNGs: `leaxer.manifest` and `leaxer.graph`; when the job ends the
+writes two compressed iTXt chunks into PNGs: `graft.manifest` and `graft.graph`; when the job ends the
 engine replaces them with the finished manifest (outputs, timings; core-api.md §9). Dropping a PNG on the
-app (or `DocSource::Png`, or `leaxer graph from-png`) opens the embedded graph as a new document that
+app (or `DocSource::Png`, or `graft graph from-png`) opens the embedded graph as a new document that
 reproduces the image.

@@ -1,0 +1,38 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a05",
+ "meta": {
+  "title": "A4 clean node"
+ },
+ "requires": {
+  "plugins": {
+   "graft.a4demo": "*"
+  }
+ },
+ "nodes": {
+  "r1": {
+   "type": "graft.a4demo@1.0/RangeCheck",
+   "inputs": {
+    "steps": {
+     "value": 4
+    },
+    "cfg": {
+     "value": 7.5
+    }
+   }
+  }
+ },
+ "layout": {
+  "root": {
+   "nodes": {
+    "r1": {
+     "pos": [
+      0,
+      0
+     ]
+    }
+   }
+  }
+ }
+}

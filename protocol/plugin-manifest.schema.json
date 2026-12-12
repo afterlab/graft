@@ -40,7 +40,7 @@
       "minimum": 0
     },
     "name": {
-      "description": "Prefix of node type ids: `leaxer.core`.",
+      "description": "Prefix of node type ids: `graft.core`.",
       "type": "string"
     },
     "nodes": {
@@ -57,7 +57,7 @@
       }
     },
     "requires": {
-      "description": "Other plugins this one needs: plugin name → semver range (`{\"leaxer.core\": \"^0.1\"}`). The\nregistry disables a plugin whose requirements are missing or out of range, with a diagnostic;\n`leaxer.detect` requires `leaxer.core` because its subgraph nodes call core nodes.",
+      "description": "Other plugins this one needs: plugin name → semver range (`{\"graft.core\": \"^0.1\"}`). The\nregistry disables a plugin whose requirements are missing or out of range, with a diagnostic;\n`graft.detect` requires `graft.core` because its subgraph nodes call core nodes.",
       "type": "object",
       "additionalProperties": {
         "type": "string"
@@ -332,7 +332,7 @@
       "type": "object",
       "properties": {
         "entry": {
-          "description": "`leaxer_core.sampling.nodes:sampler` | Rust fn id | native op name.",
+          "description": "`graft_core.sampling.nodes:sampler` | Rust fn id | native op name.",
           "type": "string"
         },
         "platforms": {

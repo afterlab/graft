@@ -1,0 +1,440 @@
+//! Metrics (design px), radii, type roles, elevation, motion, zoom and layout breakpoints.
+
+use crate::Rgba;
+use std::time::Duration;
+
+/// The interface text size; gpui-kit's Root sets the window rem from the theme font size, so this
+/// is also the rem. The node canvas zooms by setting rem = `REM_PX * zoom` inside its element.
+pub const REM_PX: f32 = 12.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Radius {
+    /// Controls, chips, popup frames.
+    Small,
+    /// Node cards.
+    Medium,
+    /// Dialogs.
+    Large,
+    XLarge,
+    /// Panels are square.
+    Panel,
+    Full,
+}
+
+pub fn radius(r: Radius) -> f32 {
+    match r {
+        Radius::Small => 3.0,
+        Radius::Medium => 6.0,
+        Radius::Large => 12.0,
+        Radius::XLarge => 16.0,
+        Radius::Panel => 0.0,
+        Radius::Full => 9999.0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Space {
+    Xxs,
+    Xs,
+    S,
+    M,
+    L,
+    Xl,
+    Xxl,
+    Gutter,
+    PanelHeader,
+    ChromePadding,
+    ChromeGap,
+    ChromeGroupGap,
+    ControlInset,
+    MenuItemY,
+    MenuItemX,
+}
+
+pub fn space(s: Space) -> f32 {
+    use Space::*;
+    match s {
+        Xxs => 2.0,
+        Xs => 4.0,
+        S => 8.0,
+        M => 12.0,
+        L => 16.0,
+        Xl => 24.0,
+        Xxl => 32.0,
+        Gutter => 6.0,
+        PanelHeader => 10.0,
+        ChromePadding => 3.0,
+        ChromeGap => 4.0,
+        ChromeGroupGap => 12.0,
+        ControlInset => 1.0,
+        MenuItemY => 6.0,
+        MenuItemX => 10.0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Size {
+    Control,
+    ControlRoomy,
+    ListRow,
+    PropertyRow,
+    TitleBar,
+    /// The workflow tab row.
+    TabBar,
+    IconSmall,
+    Icon,
+    IconLarge,
+    ScrollBarTrack,
+    SliderTrack,
+    SliderHandle,
+    ProgressTrack,
+    TooltipMaxWidth,
+    MenuMinWidth,
+    PanelMinWidth,
+    PropertiesLabelWidth,
+    ValueCellMin,
+    NodeGrid,
+    NodeCardWidth,
+    NodeMinWidth,
+    NodeTitleBand,
+    NodeRow,
+    NodePromptMinHeight,
+    NodeChangedDot,
+    NodeSocketDot,
+    NodeSocketDotHover,
+    NodeSocketHit,
+    NodeRerouteDot,
+    NodeLinkHit,
+    NodeColumnGap,
+    NodeRowGap,
+    NodePreviewMax,
+    /// Inline image preview under a file picker on a node.
+    NodeImagePreview,
+    /// Height of the curve plot on a node.
+    NodeCurveHeight,
+    /// The colour swatch beside a colour field.
+    NodeColorSwatch,
+    /// The small caption line above a full-width control (prompt, curve).
+    NodeCaption,
+    /// A control point on a curve plot.
+    NodeCurvePoint,
+    ImageThumbnail,
+    SelectionEdge,
+    Hairline,
+    WireWidth,
+    WireWidthEmphasis,
+    FocusRing,
+    DragThreshold,
+    SnapRadius,
+    MinimapWidth,
+    MinimapHeight,
+    /// Controls inside a node row (slider, number, select trigger, seed, text).
+    NodeControl,
+    /// Empty media slot of a loader node (room for the pick-or-drop prompt).
+    MediaSlotLoaderEmpty,
+    /// Empty media slot of an output node.
+    MediaSlotEmpty,
+    /// Compare view width from which the mode row shows labels as well as icons.
+    CompareRoomyWidth,
+    /// Step arrows at both ends of a number field.
+    NodeStepButton,
+    /// Value cell beside a node slider.
+    NodeSliderValue,
+    ToggleTrackWidth,
+    ToggleTrackHeight,
+    ToggleKnob,
+    /// Label column of a context-menu detail row.
+    ContextLabelColumn,
+    /// Widest category tail beside a palette result.
+    PaletteTailMax,
+    /// Level column of a log line.
+    LogLevelColumn,
+    /// A template card on the start screen.
+    StartCardWidth,
+    /// Widest content column of the start screen.
+    StartContentMax,
+    /// Label column of the viewer metadata tables.
+    ViewerLabelColumn,
+    /// Tallest metadata block in the viewer before it scrolls.
+    ViewerMetaMax,
+    /// The Models dialog.
+    ModelsDialogWidth,
+    /// Width of the model details sheet.
+    ModelsDetailWidth,
+    /// Height of the model details sheet.
+    ModelsDetailHeight,
+    /// Hash column of a model row.
+    ModelsHashColumn,
+    /// A row of the model list (name and details).
+    ModelsRow,
+    /// The progress bar of the status bar.
+    StatusProgressWidth,
+    /// Height of the status-bar progress bar.
+    StatusProgressHeight,
+    /// Status column of the queue.
+    QueueStatusColumn,
+    /// Node column of the queue timeline.
+    QueueNodeColumn,
+    /// State column of the queue timeline.
+    QueueStateColumn,
+}
+
+pub fn size(s: Size) -> f32 {
+    use Size::*;
+    match s {
+        Control => 26.0,
+        ControlRoomy => 32.0,
+        ListRow => 32.0,
+        PropertyRow => 28.0,
+        TitleBar => 34.0,
+        TabBar => 32.0,
+        IconSmall => 12.0,
+        Icon => 16.0,
+        IconLarge => 20.0,
+        ScrollBarTrack => 12.0,
+        SliderTrack => 4.0,
+        SliderHandle => 12.0,
+        ProgressTrack => 6.0,
+        TooltipMaxWidth => 320.0,
+        MenuMinWidth => 200.0,
+        PanelMinWidth => 300.0,
+        PropertiesLabelWidth => 96.0,
+        ValueCellMin => 72.0,
+        NodeGrid => 16.0,
+        NodeCardWidth => 272.0,
+        NodeMinWidth => 160.0,
+        NodeTitleBand => 32.0,
+        NodeRow => 28.0,
+        NodePromptMinHeight => 72.0,
+        NodeChangedDot => 5.0,
+        NodeSocketDot => 8.0,
+        NodeSocketDotHover => 12.0,
+        NodeSocketHit => 12.0,
+        NodeRerouteDot => 10.0,
+        NodeLinkHit => 12.0,
+        NodeColumnGap => 80.0,
+        NodeRowGap => 24.0,
+        NodePreviewMax => 320.0,
+        NodeImagePreview => 96.0,
+        NodeCurveHeight => 84.0,
+        NodeColorSwatch => 14.0,
+        NodeCaption => 20.0,
+        NodeCurvePoint => 8.0,
+        ImageThumbnail => 72.0,
+        SelectionEdge => 2.0,
+        Hairline => 1.0,
+        WireWidth => 1.0,
+        WireWidthEmphasis => 2.0,
+        FocusRing => 1.5,
+        DragThreshold => 4.0,
+        SnapRadius => 24.0,
+        MinimapWidth => 200.0,
+        MinimapHeight => 140.0,
+        NodeControl => 22.0,
+        MediaSlotLoaderEmpty => 66.0,
+        MediaSlotEmpty => 44.0,
+        CompareRoomyWidth => 450.0,
+        NodeStepButton => 16.0,
+        NodeSliderValue => 40.0,
+        ToggleTrackWidth => 28.0,
+        ToggleTrackHeight => 16.0,
+        ToggleKnob => 12.0,
+        ContextLabelColumn => 45.0,
+        PaletteTailMax => 120.0,
+        LogLevelColumn => 43.2,
+        StartCardWidth => 270.0,
+        StartContentMax => 1200.0,
+        ViewerLabelColumn => 153.6,
+        ViewerMetaMax => 600.0,
+        ModelsDialogWidth => 570.0,
+        ModelsDetailWidth => 450.0,
+        ModelsDetailHeight => 480.0,
+        ModelsHashColumn => 57.6,
+        ModelsRow => 51.2,
+        StatusProgressWidth => 80.0,
+        StatusProgressHeight => 3.0,
+        QueueStatusColumn => 60.0,
+        QueueNodeColumn => 180.0,
+        QueueStateColumn => 240.0,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TypeRole {
+    /// Inter 12/500.
+    Ui,
+    /// Inter 10.5/500.
+    UiSmall,
+    /// Inter 10.5/600.
+    UiSmallStrong,
+    /// Geist Mono 11.5/500: every number, seed, hash and duration.
+    Value,
+    /// Inter 13/600.
+    Title,
+}
+
+pub const FONT_UI: &str = "Inter";
+pub const FONT_MONO: &str = "Geist Mono";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Font {
+    pub family: &'static str,
+    pub size: f32,
+    pub weight: u16,
+    pub line_height: f32,
+}
+
+pub fn font(role: TypeRole) -> Font {
+    let (family, size, weight) = match role {
+        TypeRole::Ui => (FONT_UI, 12.0, 500),
+        TypeRole::UiSmall => (FONT_UI, 10.5, 500),
+        TypeRole::UiSmallStrong => (FONT_UI, 10.5, 600),
+        TypeRole::Value => (FONT_MONO, 11.5, 500),
+        TypeRole::Title => (FONT_UI, 13.0, 600),
+    };
+    Font { family, size, weight, line_height: (size * 1.4).round() }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Elevation {
+    Flat,
+    Popup,
+    Dialog,
+    Drag,
+    /// A node card resting on the canvas.
+    Node,
+    /// A selected node card.
+    NodeSelected,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub offset_y: f32,
+    pub blur: f32,
+    pub color: Rgba,
+}
+
+pub fn shadow(e: Elevation) -> Option<Shadow> {
+    let black = Rgba::hex(0x000000);
+    match e {
+        Elevation::Flat => None,
+        Elevation::Popup => Some(Shadow { offset_y: 0.0, blur: 8.0, color: black.with_alpha(0.45) }),
+        Elevation::Dialog => Some(Shadow { offset_y: 12.0, blur: 40.0, color: black.with_alpha(0.60) }),
+        Elevation::Drag => Some(Shadow { offset_y: 18.0, blur: 48.0, color: black.with_alpha(0.55) }),
+        Elevation::Node => Some(Shadow { offset_y: 4.0, blur: 14.0, color: black.with_alpha(0.45) }),
+        Elevation::NodeSelected => Some(Shadow { offset_y: 8.0, blur: 24.0, color: black.with_alpha(0.65) }),
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Motion {
+    /// Hover, toggles: 80 ms ease-out.
+    Fast,
+    /// Menus, popups, palette: 140 ms ease-out with a 4 px rise.
+    Pop,
+    /// Indeterminate progress: 1600 ms in-out.
+    Sweep,
+    /// Agent edits and "what changed" fades: 2000 ms ease-out.
+    Highlight,
+    /// Every direct manipulation (pan, zoom, drags, wipes, sliders): never eased.
+    None,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Easing {
+    EaseOut,
+    EaseInOut,
+}
+
+pub const POP_RISE: f32 = 4.0;
+
+/// `None` for direct manipulation or when reduced motion is requested (`GRAFT_REDUCED_MOTION`).
+pub fn motion(m: Motion, reduced: bool) -> Option<(Duration, Easing)> {
+    if reduced {
+        return None;
+    }
+    match m {
+        Motion::Fast => Some((Duration::from_millis(80), Easing::EaseOut)),
+        Motion::Pop => Some((Duration::from_millis(140), Easing::EaseOut)),
+        Motion::Sweep => Some((Duration::from_millis(1600), Easing::EaseInOut)),
+        Motion::Highlight => Some((Duration::from_millis(2000), Easing::EaseOut)),
+        Motion::None => None,
+    }
+}
+
+/// Node canvas zoom range and level-of-detail bands.
+pub mod zoom {
+    pub const MIN: f32 = 0.1;
+    pub const MAX: f32 = 2.0;
+    /// At or above: real widgets inside nodes.
+    pub const LOD_FULL: f32 = 0.6;
+    /// At or above: painted labels and values, no widget entities.
+    pub const LOD_COMPACT: f32 = 0.3;
+    /// Below `LOD_COMPACT`: silhouettes (header bar + body) and straight wires.
+    pub const WHEEL_STEP: f32 = 1.1;
+}
+
+/// Window-width breakpoints (logical px).
+pub mod breakpoints {
+    /// At or above: the wide layout (the menu row shows every menu).
+    pub const WIDE: f32 = 1600.0;
+    pub const MEDIUM: f32 = 1100.0;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    pub enum Breakpoint {
+        Wide,
+        Medium,
+        /// Below `MEDIUM`: tabs scroll and the title bar keeps only what fits.
+        Narrow,
+    }
+
+    /// The breakpoint for a window width in logical px.
+    pub fn classify(width: f32) -> Breakpoint {
+        if width >= WIDE {
+            Breakpoint::Wide
+        } else if width >= MEDIUM {
+            Breakpoint::Medium
+        } else {
+            Breakpoint::Narrow
+        }
+    }
+}
+
+/// Default dock extents (logical px) before the user resizes them.
+pub mod dock {
+    pub const BOTTOM_HEIGHT: f32 = 340.0;
+    /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
+    pub const TAB_MAX_WIDTH: f32 = 220.0;
+    pub const DIRTY_DOT: f32 = 6.0;
+    /// The interface and recipe dialog.
+    pub const DIALOG_WIDTH: f32 = 560.0;
+    pub const TAB_LIST_WIDTH: f32 = 260.0;
+}
+
+/// Main window geometry (logical px).
+pub mod window {
+    pub const DEFAULT_WIDTH: f32 = 1600.0;
+    pub const DEFAULT_HEIGHT: f32 = 1000.0;
+    pub const MIN_WIDTH: f32 = 900.0;
+    pub const MIN_HEIGHT: f32 = 600.0;
+}
+
+/// Throttles that are timing tokens.
+pub mod timing {
+    use std::time::Duration;
+    pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
+    pub const TOAST: Duration = Duration::from_millis(4000);
+    pub const RECOVERY_DEBOUNCE: Duration = Duration::from_millis(3000);
+    /// Dock layout changes are written to disk after this quiet period.
+    pub const LAYOUT_SAVE_DEBOUNCE: Duration = Duration::from_millis(600);
+    /// Spacing of the synthetic events the dev launcher feeds the engine bridge.
+    pub const DEV_FEED_INTERVAL: Duration = Duration::from_millis(150);
+    /// Frame intervals longer than this are idle gaps, not frame times (the overlay ignores them).
+    pub const FRAME_IDLE_GAP: Duration = Duration::from_millis(250);
+    /// How often `--frame-log` prints the overlay readings.
+    pub const FRAME_LOG_INTERVAL: Duration = Duration::from_millis(1000);
+    /// How long the pointer rests on a menu row before its submenu opens.
+    pub const SUBMENU_DELAY: Duration = Duration::from_millis(180);
+    /// How long the pointer rests on a node before its hover card appears.
+    pub const HOVER_CARD_DELAY: Duration = Duration::from_millis(450);
+}

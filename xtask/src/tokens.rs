@@ -1,9 +1,9 @@
 //! `cargo xtask check-tokens` (owned by the app lane; A8 runs it clean). R§8: no raw design values
-//! outside `crates/leaxer-tokens`. Every `.rs` file under `crates/leaxer-ui` gets all rules; the
-//! binary `crates/leaxer` (window start-up, GUI glue) gets the colour and size rules (its CLI timeouts
+//! outside `crates/graft-tokens`. Every `.rs` file under `crates/graft-ui` gets all rules; the
+//! binary `crates/graft` (window start-up, GUI glue) gets the colour and size rules (its CLI timeouts
 //! are not design values). Opacities (`with_alpha(0.4)`, `.opacity(0.4)`) and token multiples
 //! (`size(X) * 1.5`) are design values too: they get their own token. Comment lines are skipped; a zero size (`px(0.)`) is allowed. Timings in the
-//! UI that are not motion tokens (debounce, frame coalescing) also come from `leaxer-tokens`.
+//! UI that are not motion tokens (debounce, frame coalescing) also come from `graft-tokens`.
 
 use regex::Regex;
 use std::{fs, path::{Path, PathBuf}};
@@ -52,7 +52,7 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
 pub fn check(root: &Path) -> anyhow::Result<()> {
     let (rules, size) = (rules(), size_rule());
     let mut bad = Vec::new();
-    for (crate_dir, ui) in [("crates/leaxer-ui", true), ("crates/leaxer", false)] {
+    for (crate_dir, ui) in [("crates/graft-ui", true), ("crates/graft", false)] {
         let mut files = Vec::new();
         rust_files(&root.join(crate_dir), &mut files)?;
         files.sort();
@@ -79,9 +79,9 @@ pub fn check(root: &Path) -> anyhow::Result<()> {
         }
     }
     if bad.is_empty() {
-        println!("tokens: no raw design literals in crates/leaxer-ui or crates/leaxer");
+        println!("tokens: no raw design literals in crates/graft-ui or crates/graft");
         Ok(())
     } else {
-        anyhow::bail!("raw design literals outside leaxer-tokens ({}):\n{}", bad.len(), bad.join("\n"))
+        anyhow::bail!("raw design literals outside graft-tokens ({}):\n{}", bad.len(), bad.join("\n"))
     }
 }

@@ -1,0 +1,502 @@
+{
+ "manifest_version": 1,
+ "name": "graft.core",
+ "version": "0.1.0",
+ "title": "Core image and mask nodes not yet declared by the generated manifest (fixture from node-catalog.md)",
+ "license": "",
+ "sdk": ">=0.1, <0.2",
+ "environment": {
+  "kind": "python",
+  "python": "3.13",
+  "group": "torch",
+  "lock": "uv.lock"
+ },
+ "manifest_hash": "fixture",
+ "code_hash": "",
+ "nodes": [
+  {
+   "id": "LoadImage",
+   "version": "1.0",
+   "title": "Load image",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "file",
+     "ty": "File<image/*>",
+     "widget": {
+      "image": {}
+     }
+    },
+    {
+     "name": "mask_file",
+     "ty": "File<image/png>",
+     "optional": true,
+     "widget": {
+      "mask_painter": {
+       "image_port": "file"
+      }
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "mask",
+     "ty": "Mask"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.image.nodes:load_image"
+    }
+   ],
+   "resources": {
+    "device": "cpu"
+   }
+  },
+  {
+   "id": "SaveImage",
+   "version": "1.0",
+   "title": "Save image",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "images",
+     "ty": "Image"
+    },
+    {
+     "name": "filename_prefix",
+     "ty": "String",
+     "default": "graft",
+     "constraints": {
+      "regex": "^[A-Za-z0-9_][A-Za-z0-9_ .-]*$"
+     }
+    },
+    {
+     "name": "format",
+     "ty": "String",
+     "default": "png",
+     "constraints": {
+      "choices": [
+       "png",
+       "webp",
+       "jpeg"
+      ]
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "files",
+     "ty": "List<File<image/*>>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.image.save:save"
+    }
+   ],
+   "output_node": true
+  },
+  {
+   "id": "PreviewImage",
+   "version": "1.0",
+   "title": "Preview image",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "images",
+     "ty": "Image"
+    }
+   ],
+   "outputs": [
+    {
+     "name": "files",
+     "ty": "List<File<image/png>>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.image.save:preview"
+    }
+   ],
+   "output_node": true
+  },
+  {
+   "id": "UpscaleWithModel",
+   "version": "1.0",
+   "title": "Upscale with model",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "upscale_model",
+     "ty": "Opaque<graft.core.upscale_model>"
+    },
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "tile",
+     "ty": "Int",
+     "default": 512
+    },
+    {
+     "name": "overlap",
+     "ty": "Int",
+     "default": 32
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.image.upscale:run"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "upscale_model"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "ApplyLUT",
+   "version": "1.0",
+   "title": "Apply LUT",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "lut",
+     "ty": "ModelFile<lut>"
+    },
+    {
+     "name": "strength",
+     "ty": "Float",
+     "default": 1,
+     "constraints": {
+      "min": 0,
+      "max": 1
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.image.color:apply_lut"
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [],
+    "chain": false
+   }
+  },
+  {
+   "id": "TiledUpscale",
+   "version": "1.0",
+   "title": "Tiled upscale",
+   "category": "image",
+   "inputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "model",
+     "ty": "Model<A>"
+    },
+    {
+     "name": "positive",
+     "ty": "Conditioning<A>"
+    },
+    {
+     "name": "negative",
+     "ty": "Conditioning<A>",
+     "optional": true
+    },
+    {
+     "name": "vae",
+     "ty": "Vae<A>",
+     "requires": [
+      "encoder"
+     ]
+    },
+    {
+     "name": "upscale_model",
+     "ty": "Opaque<graft.core.upscale_model>",
+     "optional": true
+    },
+    {
+     "name": "upscale_by",
+     "ty": "Float",
+     "default": 2
+    },
+    {
+     "name": "tile_width",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "tile_height",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "tile_padding",
+     "ty": "Int",
+     "default": 32
+    },
+    {
+     "name": "mask_blur",
+     "ty": "Int",
+     "default": 8
+    },
+    {
+     "name": "seam_fix",
+     "ty": "String",
+     "default": "none",
+     "constraints": {
+      "choices": [
+       "none",
+       "band",
+       "half_tile",
+       "half_tile_intersections"
+      ]
+     }
+    },
+    {
+     "name": "seam_fix_denoise",
+     "ty": "Float",
+     "default": 0.3
+    },
+    {
+     "name": "seam_fix_width",
+     "ty": "Int",
+     "default": 64
+    },
+    {
+     "name": "seam_fix_padding",
+     "ty": "Int",
+     "default": 16
+    },
+    {
+     "name": "seed",
+     "ty": "Seed",
+     "default": {
+      "mode": "random",
+      "value": 0
+     }
+    },
+    {
+     "name": "steps",
+     "ty": "Int",
+     "default": 16
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "default": 5
+    },
+    {
+     "name": "sampler",
+     "ty": "String",
+     "default": "euler"
+    },
+    {
+     "name": "scheduler",
+     "ty": "String",
+     "default": "normal"
+    },
+    {
+     "name": "denoise",
+     "ty": "Float",
+     "default": 0.3
+    },
+    {
+     "name": "tiled_decode",
+     "ty": "Bool",
+     "default": true
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.image.tiled:tiled_upscale"
+    }
+   ],
+   "type_params": [
+    {
+     "name": "A",
+     "kind": {
+      "arch": {}
+     }
+    }
+   ],
+   "resources": {
+    "device": "gpu",
+    "models": [
+     "model",
+     "vae",
+     "upscale_model"
+    ],
+    "chain": true
+   }
+  },
+  {
+   "id": "MaskGrow",
+   "version": "1.0",
+   "title": "Mask grow",
+   "category": "mask",
+   "inputs": [
+    {
+     "name": "mask",
+     "ty": "Mask"
+    },
+    {
+     "name": "pixels",
+     "ty": "Int",
+     "default": 8
+    },
+    {
+     "name": "tapered",
+     "ty": "Bool",
+     "default": false
+    }
+   ],
+   "outputs": [
+    {
+     "name": "mask",
+     "ty": "Mask"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.mask.nodes:grow"
+    }
+   ]
+  },
+  {
+   "id": "CropToMask",
+   "version": "1.0",
+   "title": "Crop to mask",
+   "category": "mask",
+   "inputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "mask",
+     "ty": "Mask"
+    },
+    {
+     "name": "padding",
+     "ty": "Int",
+     "default": 32
+    },
+    {
+     "name": "target_side",
+     "ty": "Int",
+     "default": 1024
+    },
+    {
+     "name": "multiple_of",
+     "ty": "Int",
+     "default": 8
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    },
+    {
+     "name": "mask",
+     "ty": "Mask"
+    },
+    {
+     "name": "crop",
+     "ty": "Opaque<graft.core.crop>"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.mask.crop:crop_to_mask"
+    }
+   ]
+  },
+  {
+   "id": "StitchCrops",
+   "version": "1.0",
+   "title": "Stitch crops",
+   "category": "mask",
+   "inputs": [
+    {
+     "name": "base",
+     "ty": "Image"
+    },
+    {
+     "name": "images",
+     "ty": "List<Image>"
+    },
+    {
+     "name": "masks",
+     "ty": "List<Mask>"
+    },
+    {
+     "name": "crops",
+     "ty": "List<Opaque<graft.core.crop>>"
+    },
+    {
+     "name": "feather",
+     "ty": "Int",
+     "default": 16
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Image"
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "python",
+     "entry": "graft_core.mask.crop:stitch"
+    }
+   ]
+  }
+ ]
+}

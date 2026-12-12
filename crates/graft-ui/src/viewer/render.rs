@@ -1,0 +1,172 @@
+//! The panel's frame: header with the mode buttons, the body of the current mode, the strip with
+//! the selected output's facts and actions, the notice line and the gallery.
+
+use gpui_kit::*;
+use graft_tokens as tk;
+
+use super::keys::*;
+use super::panel::{OutputsPanel, ViewMode};
+use super::ui::{human_bytes, icon_text_button, tag, text_button};
+use crate::actions::ctx;
+use crate::bridge::Severity;
+use crate::chrome::bar;
+use crate::icons::Icon;
+use crate::theme::{self, StyledExt};
+
+/// Seed buttons shown for one output; the rest are one click away in the manifest view.
+const SEED_BUTTONS: usize = 3;
+/// A panel narrower than this many minimum panel widths lays out compactly.
+const COMPACT_PANEL_WIDTHS: f32 = 2.2;
+
+impl OutputsPanel {
+    fn header(&self, cx: &mut Context<Self>) -> Div {
+        let mut modes = bar(true).flex_wrap().py(theme::px_space(tk::Space::Xs)).gap(theme::px_space(tk::Space::Xxs));
+        for mode in ViewMode::ALL {
+            let enabled = mode != ViewMode::Mask || self.selected(self.a).is_some_and(|i| i.viewable());
+            modes = modes.child(
+                text_button(("mode", mode as usize), mode.label(), self.mode == mode, enabled).on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    window.focus(&this.focus, cx);
+                    if enabled {
+                        this.set_mode(mode, cx);
+                    }
+                })),
+            );
+        }
+        let viewing = matches!(self.mode, ViewMode::Single | ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Mask);
+        let mut tools = div().flex().items_center().gap(theme::px_space(tk::Space::Xxs));
+        if self.mode == ViewMode::Difference {
+            tools = tools.child(text_button("gain", format!("Gain {}", self.gain.label()), false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cycle_gain(cx))));
+        }
+        if viewing {
+            tools = tools
+                .child(text_button("fit", "Fit", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.fit(cx))))
+                .child(text_button("actual", "1:1", false, true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.actual_size(cx))));
+        }
+        tools = tools.child(icon_text_button("open", Icon::FolderOpen, "Open", true).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_dialog(cx))));
+        modes.child(div().flex_1()).child(tools)
+    }
+
+    fn info_strip(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let item = self.selected(self.a)?;
+        let id = item.id;
+        let facts: Vec<String> = [Some(item.name.clone()), Some(item.dims_label()).filter(|d| !d.is_empty()), Some(human_bytes(item.bytes)), item.job.clone()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let mut actions = div().flex().flex_wrap().items_center().gap(theme::px_space(tk::Space::Xxs));
+        if let Some(manifest) = item.manifest() {
+            for (n, (node, seed)) in manifest.seeds.iter().take(SEED_BUTTONS).enumerate() {
+                let (node, seed) = (node.clone(), *seed);
+                actions = actions.child(
+                    icon_text_button(("seed", n), Icon::Undo, format!("Reuse seed {seed} ({node})"), true)
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.reuse_seed(id, node.clone(), seed, cx))),
+                );
+            }
+        }
+        if item.graph.is_some() {
+            actions = actions.child(icon_text_button("restore", Icon::Graph, "Restore graph", true).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.restore_graph(id, cx))));
+        }
+        actions = actions.child(icon_text_button("external", Icon::OpenExternal, "Open with system app", true).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_external(id, cx))));
+        Some(
+            div()
+                .w_full()
+                .flex_none()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .px(theme::px_space(tk::Space::S))
+                .py(theme::px_space(tk::Space::Xs))
+                .border_t_1()
+                .border_color(theme::color(tk::ColorRole::Border))
+                .bg(theme::color(tk::ColorRole::Surface))
+                .child(tag("A", tk::ColorRole::Accent))
+                .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(facts.join("  \u{b7}  ")))
+                .child(div().flex_1())
+                .child(actions),
+        )
+    }
+
+    fn notice_line(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let notice = self.notice.as_ref()?;
+        let (glyph, ink) = match notice.severity {
+            Severity::Info | Severity::Debug => (Icon::Info, tk::ColorRole::Muted),
+            Severity::Warn => (Icon::Warning, tk::ColorRole::Warn),
+            Severity::Error => (Icon::ErrorCircle, tk::ColorRole::Error),
+        };
+        Some(
+            div()
+                .id("notice")
+                .w_full()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .px(theme::px_space(tk::Space::S))
+                .py(theme::px_space(tk::Space::Xs))
+                .bg(theme::color(tk::ColorRole::SurfaceRaised))
+                .text_color(theme::color(ink))
+                .type_role(tk::TypeRole::Ui)
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.notice = None;
+                    cx.notify();
+                }))
+                .child(crate::icons::icon(glyph, tk::Size::Icon, ink))
+                .child(notice.text.clone()),
+        )
+    }
+}
+
+impl Render for OutputsPanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = self.body(cx);
+        let header = self.header(cx);
+        let info = self.info_strip(cx);
+        let notice = self.notice_line(cx);
+        let gallery = self.gallery(cx);
+        let (frame, view) = (self.frame.clone(), cx.entity());
+        let measure = canvas(
+            |bounds, _, _| bounds,
+            move |bounds, _, _, cx| {
+                frame.set(bounds);
+                let compact = bounds.size.width < theme::px_size(tk::Size::PanelMinWidth) * COMPACT_PANEL_WIDTHS;
+                view.update(cx, |panel, cx| {
+                    if panel.compact != compact {
+                        panel.compact = compact;
+                        cx.notify();
+                    }
+                });
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        div()
+            .id("outputs")
+            .relative()
+            .key_context(ctx::OUTPUTS)
+            .track_focus(&self.focus)
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme::color(tk::ColorRole::Surface))
+            .text_color(theme::color(tk::ColorRole::Foreground))
+            .type_role(tk::TypeRole::Ui)
+            .on_action(cx.listener(|this, _: &PreviousOutput, _, cx| this.step_selection(-1, cx)))
+            .on_action(cx.listener(|this, _: &NextOutput, _, cx| this.step_selection(1, cx)))
+            .on_action(cx.listener(|this, _: &CycleViewMode, _, cx| this.cycle_mode(cx)))
+            .on_action(cx.listener(|this, _: &FitOutput, _, cx| this.fit(cx)))
+            .on_action(cx.listener(|this, _: &ActualSize, _, cx| this.actual_size(cx)))
+            .on_action(cx.listener(|this, _: &BrushSmaller, _, cx| this.mask_edit(|m| m.resize_brush(false), cx)))
+            .on_action(cx.listener(|this, _: &BrushLarger, _, cx| this.mask_edit(|m| m.resize_brush(true), cx)))
+            .on_action(cx.listener(|this, _: &ToggleErase, _, cx| this.mask_edit(|m| m.erase = !m.erase, cx)))
+            .child(measure)
+            .child(header)
+            .child(div().flex_1().min_h_0().child(body))
+            .children(info)
+            .children(notice)
+            .child(gallery)
+    }
+}

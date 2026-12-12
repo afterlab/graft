@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 use serde_json::{Map, Value};
 use std::{collections::BTreeMap, fmt::Write as _, fs, path::Path};
 
-const OUT: &str = "python/leaxer-worker/src/leaxer_worker/_protocol.py";
+const OUT: &str = "python/graft-worker/src/graft_worker/_protocol.py";
 const RUNTIME: &str = include_str!("pyproto_runtime.py");
 const KEYWORDS: &[&str] = &["from", "import", "class", "def", "type", "in", "is", "not", "pass", "return", "global", "lambda"];
 
@@ -337,7 +337,7 @@ fn emit_class(g: &Gen, c: &Class, out: &mut String) {
     }
 }
 
-/// Render the Python module for `schema` (the full `LeaxerWorkerProtocol` schema).
+/// Render the Python module for `schema` (the full `GraftWorkerProtocol` schema).
 pub fn render(schema: &Value) -> Result<String> {
     let defs = schema.get("$defs").and_then(Value::as_object).context("schema without $defs")?;
     let mut g = Gen { defs, kinds: BTreeMap::new(), classes: vec![], unions: vec![] };
@@ -370,7 +370,7 @@ pub fn render(schema: &Value) -> Result<String> {
     out.push_str("`UnknownVariant`.\n\"\"\"\n\n");
     out.push_str("from __future__ import annotations\n\nimport json as _json\n");
     out.push_str(RUNTIME);
-    let _ = writeln!(out, "\n\nPROTOCOL = {:?}\nPROTOCOL_VERSION = ({}, {})\nDEFAULT_MAX_FRAME = {}", leaxer_protocol::PROTOCOL_ID, leaxer_protocol::PROTOCOL_VERSION.0, leaxer_protocol::PROTOCOL_VERSION.1, leaxer_protocol::DEFAULT_MAX_FRAME);
+    let _ = writeln!(out, "\n\nPROTOCOL = {:?}\nPROTOCOL_VERSION = ({}, {})\nDEFAULT_MAX_FRAME = {}", graft_protocol::PROTOCOL_ID, graft_protocol::PROTOCOL_VERSION.0, graft_protocol::PROTOCOL_VERSION.1, graft_protocol::DEFAULT_MAX_FRAME);
 
     out.push_str("\n\n# ---- enums (wire strings) ----\n");
     for (n, vals) in &enums {
@@ -420,7 +420,7 @@ pub fn render(schema: &Value) -> Result<String> {
 }
 
 pub fn run(root: &Path, check: bool) -> Result<()> {
-    let schema = serde_json::to_value(leaxer_protocol::worker_schema())?;
+    let schema = serde_json::to_value(graft_protocol::worker_schema())?;
     let text = render(&schema)?;
     let path = root.join(OUT);
     if check {

@@ -4,10 +4,10 @@
 
 ### 12.1 Model roots and configuration
 
-Configuration layers (each overrides the one before): built-in defaults → user config (`<config dir>/leaxer/config.toml`)
-→ `.leaxer-dev/config.toml` in the working directory (development only, gitignored) → environment
-variables (`LEAXER_MODEL_DIRS`, OS path-list separated; `LEAXER_DATA_DIR`; `LEAXER_OUTPUT_DIR`;
-`LEAXER_UV`). Example `.leaxer-dev/config.toml`:
+Configuration layers (each overrides the one before): built-in defaults → user config (`<config dir>/graft/config.toml`)
+→ `.graft-dev/config.toml` in the working directory (development only, gitignored) → environment
+variables (`GRAFT_MODEL_DIRS`, OS path-list separated; `GRAFT_DATA_DIR`; `GRAFT_OUTPUT_DIR`;
+`GRAFT_UV`). Example `.graft-dev/config.toml`:
 
 ```toml
 [[models.roots]]
@@ -21,7 +21,7 @@ layout = "flat"
 read_only = true
 
 [outputs]
-dir = ".leaxer-dev/outputs"
+dir = ".graft-dev/outputs"
 ```
 
 `layout = "comfy"` maps folders to kind hints: `checkpoints → checkpoint`, `diffusion_models | unet →
@@ -60,7 +60,7 @@ header (magic, version, metadata KV, tensor infos) without reading tensor data.
 
 ### 12.4 Environments (uv)
 
-- uv binary: `LEAXER_UV` → bundled next to the executable (product) → `uv` on PATH (development).
+- uv binary: `GRAFT_UV` → bundled next to the executable (product) → `uv` on PATH (development).
 - Python: `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`, `uv python install 3.13`;
   system Python is never used.
 - Short paths: `<data>/e/<8 hex>/` for environments, `<data>/uvc` for `UV_CACHE_DIR` (MAX_PATH, §15).
@@ -74,27 +74,27 @@ header (magic, version, metadata KV, tensor infos) without reading tensor data.
   touch the environment; only dependency changes trigger a sync.
 - Updates stop the environment's worker first (Windows file locks on `.pyd`/DLLs), then sync, under an
   environment lock file. A sync is an approval-gated action when it would download packages.
-- Development: the core pack's pins live in `python/plugins/leaxer-core/pyproject.toml`; the dev flow is
-  `leaxer env sync leaxer.core`.
+- Development: the core pack's pins live in `python/plugins/graft-core/pyproject.toml`; the dev flow is
+  `graft env sync graft.core`.
 
 
 ---
 
 ## 13. Python worker internals and the core node pack
 
-### 13.1 Worker process structure (`leaxer.worker`)
+### 13.1 Worker process structure (`graft.worker`)
 
 ```
-leaxer/worker/__main__.py    fd redirection (§7.1), Hello, Init, plugin import, main loop
-leaxer/worker/io.py          framing, reader thread, writer lock
-leaxer/worker/loop.py        executor: Execute → resolve inputs → call node → Result/Failed/Cancelled
-leaxer/worker/values.py      ValueStore (id → object), descriptor rematerialisation, Release
-leaxer/worker/transfer.py    shm/chunk/file export & import, tensor bundles, opaque registry
-leaxer/worker/models.py      ModelManager (§8.4), memory-mode policy, ModelState reporting
-leaxer/worker/devices.py     device selection, dtype policy (bf16 where supported), SDPA, TF32 on
-leaxer/worker/preview.py     latent→RGB per arch, throttling, RGBA8 encoding
-leaxer/sdk/*.py              decorators, declarations → manifest, check, run-node fake host
-leaxer/_protocol.py          generated
+graft/worker/__main__.py    fd redirection (§7.1), Hello, Init, plugin import, main loop
+graft/worker/io.py          framing, reader thread, writer lock
+graft/worker/loop.py        executor: Execute → resolve inputs → call node → Result/Failed/Cancelled
+graft/worker/values.py      ValueStore (id → object), descriptor rematerialisation, Release
+graft/worker/transfer.py    shm/chunk/file export & import, tensor bundles, opaque registry
+graft/worker/models.py      ModelManager (§8.4), memory-mode policy, ModelState reporting
+graft/worker/devices.py     device selection, dtype policy (bf16 where supported), SDPA, TF32 on
+graft/worker/preview.py     latent→RGB per arch, throttling, RGBA8 encoding
+graft/sdk/*.py              decorators, declarations → manifest, check, run-node fake host
+graft/_protocol.py          generated
 ```
 
 Node calls run on the executor thread under `torch.inference_mode()`. Exceptions map to `ErrorKind`
@@ -103,7 +103,7 @@ Node calls run on the executor thread under `torch.inference_mode()`. Exceptions
 
 ### 13.2 Component loading (no pipelines, no network)
 
-Shared loader utilities in `leaxer_core/loading/`:
+Shared loader utilities in `graft_core/loading/`:
 
 - `open_state_dict(path)` — safetensors `safe_open` (memory-mapped), or GGUF via the `gguf` reader.
 - **Load each file once and split by prefix.** For an SDXL single-file checkpoint:
@@ -112,7 +112,7 @@ Shared loader utilities in `leaxer_core/loading/`:
 - Convert names with diffusers' single-file converters (`convert_ldm_unet_checkpoint`,
   `convert_ldm_vae_checkpoint`, `convert_open_clip_checkpoint`, `convert_flux_transformer_checkpoint_to_diffusers`
   — all present in diffusers 0.43.0 `loaders/single_file_utils.py` [src]).
-- Build modules from **vendored configs** (`leaxer_core/configs/{sdxl,flux1-dev,flux1-schnell,flux-ae,
+- Build modules from **vendored configs** (`graft_core/configs/{sdxl,flux1-dev,flux1-schnell,flux-ae,
   clip-l,t5-xxl}/config.json` + tokenizer files) with `from_config()` under meta-device init, then
   `load_state_dict(assign=True)` so per-tensor dtypes from the file are kept (essential for fp8).
   We do not call `from_single_file()` for SDXL because it re-reads the whole file per component and,
@@ -130,7 +130,7 @@ Shared loader utilities in `leaxer_core/loading/`:
 ### 13.3 Model descriptors
 
 ```json
-{ "loader": "leaxer_core.loaders.sdxl:unet",
+{ "loader": "graft_core.loaders.sdxl:unet",
   "file": { "sha256": "…", "path": "<resolved by host>" },
   "dtype": "fp16", "memory_mode": "auto",
   "sampling": { "kind": "discrete", "prediction": "v", "ztsnr": true },
@@ -141,7 +141,7 @@ Keys: `base key = blake3(loader, file hash, dtype, quantisation)` for the weight
 key + patches + strengths`. The model manager keeps base weights resident and applies/removes patch
 sets (§13.5), so switching LoRA strength never reloads the base.
 
-### 13.4 Sampling core (`leaxer_core/sampling/`)
+### 13.4 Sampling core (`graft_core/sampling/`)
 
 - **Model sampling objects** (k-diffusion denoiser style):
   - `DiscreteEps/DiscreteV`: sigma table from `scaled_linear` betas (0.00085 → 0.012, 1000 steps);
@@ -179,7 +179,7 @@ sets (§13.5), so switching LoRA strength never reloads the base.
   `return_leftover_noise` returns the latent at `σ_end` instead of denoising to 0.
 - Previews: `ctx.step_callback(total, arch)` converts the current x0 estimate with the arch's linear
   latent→RGB matrix (4×3 for SDXL, 16×3 for FLUX, plus bias). The pack ships these matrices, fitted by
-  `leaxer_core/tools/fit_preview.py` (least squares between latents and their VAE decodes).
+  `graft_core/tools/fit_preview.py` (least squares between latents and their VAE decodes).
 
 ### 13.5 Text encoding, prompt weighting, LoRA
 
@@ -211,7 +211,7 @@ sets (§13.5), so switching LoRA strength never reloads the base.
     forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for
     merging. Separate model/clip strengths; any number of LoRAs stack (descriptor patch list order).
 
-### 13.6 FLUX specifics (`leaxer_core/flux/`)
+### 13.6 FLUX specifics (`graft_core/flux/`)
 
 - **Transformer weights**:
   - bf16 safetensors: meta init + `assign`.
@@ -247,7 +247,7 @@ sets (§13.5), so switching LoRA strength never reloads the base.
 - Detection (detect plugin): ultralytics `YOLO(path)`, boxes/scores/labels and segmentation masks;
   SAM: `segment_anything` `sam_model_registry[variant](checkpoint)` + `SamPredictor` box prompts [src].
 - Crop-to-mask: bbox of the mask (+padding, square-ish expansion, clamped), resized so the long side is
-  `target_side` (multiple of 8/16 per arch), returns the crop, its mask and a `leaxer.core.crop` opaque
+  `target_side` (multiple of 8/16 per arch), returns the crop, its mask and a `graft.core.crop` opaque
   (source rect, scale, original size). Stitch: inverse resize, feathered mask, composite onto the base.
 - Tiled upscale: grid of tiles over the upscaled image with `tile_padding` context; each tile is
   VAE-encoded, sampled at `denoise`, decoded and blended with a `mask_blur` feather; seam fix modes
@@ -257,8 +257,8 @@ sets (§13.5), so switching LoRA strength never reloads the base.
 
 ### 13.8 Node catalog (every R§7 node)
 
-Type ids are `leaxer.std@1.0/…` (Rust primitives), `leaxer.flow@1.0/…` (Rust control flow),
-`leaxer.core@1.0/…` (Python core pack), `leaxer.detect@1.0/…` (Python detect plugin). `A` is an arch
+Type ids are `graft.std@1.0/…` (Rust primitives), `graft.flow@1.0/…` (Rust control flow),
+`graft.core@1.0/…` (Python core pack), `graft.detect@1.0/…` (Python detect plugin). `A` is an arch
 variable.
 
 **Rust primitives and control flow**
@@ -286,7 +286,7 @@ variable.
 | core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers |
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` | SD-family 4-ch (incl. decoder-only: `can_encode=false`, VAEEncode then errors clearly) and FLUX AE (16-ch) |
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float` | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon, LoHa, LoKr, FLUX kohya/XLabs/diffusers; chain to stack |
-| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<leaxer.core.upscale_model>` | spandrel |
+| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel |
 | core/ClipSetLastLayer | `clip: Clip<A>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
 | core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>`, `t5: ModelFile<text_encoder>`, `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
@@ -328,7 +328,7 @@ variable.
 | core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg` | `files: List<File<image/*>>` | output node; manifest + graph embedded in PNG |
 | core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
 | core/ImageScale | `image: Image`, `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image` | |
-| core/UpscaleWithModel | `upscale_model: Opaque<leaxer.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
+| core/UpscaleWithModel | `upscale_model: Opaque<graft.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
 | core/ImageCrop | `image: Image`, `x, y, width, height: Int` | `image: Image` | |
 | core/ImageComposite | `destination: Image`, `source: Image`, `x, y: Int`, `mask: Mask` (opt.), `blend: normal\|multiply\|screen\|overlay\|soft_light\|add\|difference\|lighten\|darken`, `opacity: Float` | `image: Image` | composite/blend |
 | core/ApplyLUT | `image: Image`, `lut: ModelFile<lut>` (`.cube`), `strength: Float` | `image: Image` | |
@@ -340,13 +340,13 @@ variable.
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| detect/Detect | `image: Image`, `model: ModelFile<detector.bbox \| detector.segm>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<leaxer.core.detections>`, `mask: Mask` | union mask; segm models give per-instance masks |
+| detect/Detect | `image: Image`, `model: ModelFile<detector.bbox \| detector.segm>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<graft.core.detections>`, `mask: Mask` | union mask; segm models give per-instance masks |
 | detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement |
 | core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | |
 | core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian |
 | core/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps |
-| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<leaxer.core.crop>` | |
-| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<leaxer.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK |
+| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<graft.core.crop>` | |
+| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<graft.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK |
 | core/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node**: Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops |
 | core/TiledUpscale | `image, model, positive, negative, vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style |
 
@@ -360,18 +360,18 @@ Apache-2.0 and SAM checkpoints load with `torch.load`; both detect nodes go thro
 
 ### 13.10 Example graphs (`examples/`, placeholder model names)
 
-`sdxl-vpred-basic.leaxer.json` (v-pred + zero-terminal-SNR, CFG rescale), `sdxl-lora-hires.leaxer.json`
+`sdxl-vpred-basic.graft.json` (v-pred + zero-terminal-SNR, CFG rescale), `sdxl-lora-hires.graft.json`
 (LoCon + kohya LoRA stack, wildcard prompt banks, latent hires fix, face detailer, tiled upscale, LUT,
-save), `sdxl-retry.leaxer.json` (Retry loop accepting an attempt only when exactly one face is detected: Detect → SplitDetections → ListLength → Compare), `flux-dev-fp8.leaxer.json`,
-`flux-schnell-gguf.leaxer.json` (Q4_K_S, sequential offload, T5 on CPU), `flux-base-sdxl-detail.leaxer.json`
-(FLUX base pass → decode → SDXL detail pass, mixed families), `flux-inpaint.leaxer.json`.
+save), `sdxl-retry.graft.json` (Retry loop accepting an attempt only when exactly one face is detected: Detect → SplitDetections → ListLength → Compare), `flux-dev-fp8.graft.json`,
+`flux-schnell-gguf.graft.json` (Q4_K_S, sequential offload, T5 on CPU), `flux-base-sdxl-detail.graft.json`
+(FLUX base pass → decode → SDXL detail pass, mixed families), `flux-inpaint.graft.json`.
 
 
 ---
 
-## 14. UI architecture (`leaxer-ui`, `leaxer-tokens`)
+## 14. UI architecture (`graft-ui`, `graft-tokens`)
 
-### 14.1 Design tokens (`leaxer-tokens`)
+### 14.1 Design tokens (`graft-tokens`)
 
 One module is the only place with raw colours, sizes and durations. Shape (values are filled in by the
 UI lane from the product's design reference; this proposal fixes the API):
@@ -414,12 +414,12 @@ pub fn motion(m: Motion) -> Option<(Duration, Easing)>;      // None when reduce
 pub fn shadow(e: Elevation) -> Vec<BoxShadow>;
 ```
 
-- **Theme bridge** (`leaxer-ui/src/theme.rs`): at startup writes `gpui_kit::component::Theme::global_mut(cx)`
+- **Theme bridge** (`graft-ui/src/theme.rs`): at startup writes `gpui_kit::component::Theme::global_mut(cx)`
   [src] — all `ThemeColor` fields, `font_family` (Inter), `mono_font_family` (Geist Mono), radii,
   `font_size` — from tokens, dark mode only. gpui-kit's `Root` sets the window rem size from
   `theme.font_size` every frame [src], so the token base size is the app's rem.
 - Fonts are bundled (`assets/fonts/`) and registered with `cx.text_system().add_fonts(...)` [src].
-- `cargo xtask check-tokens` greps `leaxer-ui` for numeric literals inside `px(…)`/`rems(…)`, `rgb(`/`hsla(`
+- `cargo xtask check-tokens` greps `graft-ui` for numeric literals inside `px(…)`/`rems(…)`, `rgb(`/`hsla(`
   literals, hex colours and `Duration::from_*` and fails if any are found.
 
 ### 14.2 Application shell
@@ -581,9 +581,9 @@ Inspector shows the full detail).
 
 ### 14.4 Clipboard and drops
 
-Copy writes a JSON fragment `{ "format": "leaxer.fragment", "version": 1, "nodes", "links", "layout" }`
+Copy writes a JSON fragment `{ "format": "graft.fragment", "version": 1, "nodes", "links", "layout" }`
 as text; paste parses it (or a whole graph) and submits `Paste` at the cursor; pasting image data creates
-a LoadImage node (image saved to the graph's inputs folder). External drops: PNG with `leaxer.graph` →
+a LoadImage node (image saved to the graph's inputs folder). External drops: PNG with `graft.graph` →
 open as a new document (Shift: paste as fragment); other images → LoadImage; model files or rows dragged
 from the model browser → the matching loader node with the `ModelFile` set.
 
@@ -626,12 +626,12 @@ captures the main window, a 200-node graph, the gallery compare view and app mod
 |---|---|
 | No CUDA IPC | GPU chains co-locate in one worker by environment (§11.2); cross-worker data goes GPU→CPU→shm→CPU→GPU only on cross-environment edges; protocol never assumes device pointers can be shared |
 | Shared memory | named file mappings (`CreateFileMappingW`); the creator keeps its handle until `TransferDone` (a mapping dies with its last handle) |
-| Local IPC | named pipe `\\.\pipe\leaxer-engine-<sid hash>` with a current-user DACL + token file; never TCP |
+| Local IPC | named pipe `\\.\pipe\graft-engine-<sid hash>` with a current-user DACL + token file; never TCP |
 | Process lifetime | workers in a Job Object with kill-on-close; graceful `Shutdown` first, then `TerminateProcess` |
-| MAX_PATH | data root `%LOCALAPPDATA%\Leaxer`, environments `…\e\<8 hex>`, uv cache `…\uvc`, Python `…\py`; Rust uses verbatim paths automatically for long paths [mem]; model paths handed to Python are `\\?\`-prefixed when longer than 240 chars |
+| MAX_PATH | data root `%LOCALAPPDATA%\Graft`, environments `…\e\<8 hex>`, uv cache `…\uvc`, Python `…\py`; Rust uses verbatim paths automatically for long paths [mem]; model paths handed to Python are `\\?\`-prefixed when longer than 240 chars |
 | File locking | stop an environment's worker before `uv sync`; env lock file; plugin updates by path need no sync; outputs written to temp name then renamed |
 | Antivirus scanning | first worker start can be slow (thousands of `.pyd/.dll` files scanned): the UI shows "starting Python environment" with elapsed time instead of looking hung; documentation suggests an exclusion for the data folder; model files are opened read-only and memory-mapped (no copies) |
-| Console vs GUI subsystem | one `leaxer.exe` built with the Windows GUI subsystem (no console flash on launch); CLI subcommands call `AttachConsole(ATTACH_PARENT_PROCESS)` so output appears in the invoking terminal; `leaxer mcp` uses the stdio pipes the MCP client provides, which a GUI-subsystem process receives normally. Caveat: `cmd.exe` does not wait for GUI-subsystem programs (see open question) |
+| Console vs GUI subsystem | one `graft.exe` built with the Windows GUI subsystem (no console flash on launch); CLI subcommands call `AttachConsole(ATTACH_PARENT_PROCESS)` so output appears in the invoking terminal; `graft mcp` uses the stdio pipes the MCP client provides, which a GUI-subsystem process receives normally. Caveat: `cmd.exe` does not wait for GUI-subsystem programs (see open question) |
 | Credentials | OS keychain via `keyring` (Credential Manager / Secret Service / Keychain), never in graph files or configs; used for Hugging Face tokens for downloads |
 | PyTorch on Windows | CUDA wheels from the PyTorch index; no Triton/`torch.compile` reliance; SDPA attention; `expandable_segments` is Linux-only so not set; bitsandbytes NF4 is optional and disabled with a clear message if the wheel is unavailable |
 | DPI | per-monitor scale factors handled by GPUI; all sizes in rems/tokens; hairline snapping per scale |

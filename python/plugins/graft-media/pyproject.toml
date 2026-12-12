@@ -1,0 +1,49 @@
+[project]
+name = "graft-media-nodes"
+version = "0.1.0"
+description = "Graft media nodes: video and audio load, save and preview on top of a user-installed ffmpeg."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "numpy>=2.2",
+    "pillow>=11",
+]
+
+[project.optional-dependencies]
+# A bundled ffmpeg binary for machines without one on PATH (discovery step 4).
+ffmpeg = ["imageio-ffmpeg>=0.6"]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.media"
+title = "Graft media"
+sdk = ">=0.1, <0.2"
+# Modules imported to collect node declarations (python -m graft build-manifest .).
+modules = ["graft_media.nodes"]
+# Shares the core pack's environment group; the nodes use the core pack's prefix and numbering helpers.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_media"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]

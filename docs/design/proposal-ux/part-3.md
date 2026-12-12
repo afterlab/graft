@@ -2,16 +2,16 @@
 
 ## 6. UI architecture
 
-`leaxer-ui` is a GPUI application built only on `gpui-kit` 0.13 (default `gpui-pre` backend). It holds
-no document logic: it renders `leaxer-host` state and turns input into `Transaction`s.
+`graft-ui` is a GPUI application built only on `gpui-kit` 0.13 (default `gpui-pre` backend). It holds
+no document logic: it renders `graft-host` state and turns input into `Transaction`s.
 
 ~~~text
-crates/leaxer-ui/src/
+crates/graft-ui/src/
   app.rs                 Application, actions, keymap, window open (gpui_kit::open_window is async)
   tokens/                THE design-token module: color.rs, metrics.rs, type_role.rs, elevation.rs,
                          state.rs (recipes), motion.rs, socket.rs
   theme.rs               tokens → gpui-kit Theme (colors, fonts, radii) + font registration
-  kit/                   Leaxer wrappers over gpui-kit: button(kind), field, value_field, section,
+  kit/                   Graft wrappers over gpui-kit: button(kind), field, value_field, section,
                          badge, chip, progress_line, icon(role), tooltip — all styled from tokens
   shell/                 workspace.rs (DockArea + presets + persistence), top_bar.rs, status_bar.rs,
                          start_screen.rs, approvals.rs, drop.rs (PNG/graph/model file drops)
@@ -27,7 +27,7 @@ crates/leaxer-ui/src/
 
 ### 6.1 Design-token module (single source)
 
-`leaxer_ui::tokens` is the only place a colour, pixel metric, radius, duration or font size is written. All
+`graft_ui::tokens` is the only place a colour, pixel metric, radius, duration or font size is written. All
 values are design pixels where 1 design px = 1 GPUI logical pixel; physical pixels are derived only in
 painting code (hairlines snap via `window.pixel_snap`). A `scripts/check-tokens` grep (not a test suite)
 flags raw `rgb(0x…)`, `px(<literal>)` and `Duration::from_millis` outside `tokens/`.
@@ -47,7 +47,7 @@ pub enum Size   { /* control, row and canvas extents, below */ }
 pub enum Elevation { Flat, Popup, Dialog, Drag }
 pub enum TypeRole { Ui, UiSmall, UiSmallStrong, Value, Title }
 pub enum Motion { Fast, Pop, Sweep, Highlight, None }
-pub fn motion_enabled() -> bool;                         // LEAXER_REDUCED_MOTION kill switch
+pub fn motion_enabled() -> bool;                         // GRAFT_REDUCED_MOTION kill switch
 ~~~
 
 Palette (dark theme):
@@ -152,13 +152,13 @@ Compact (< 1400, e.g. 900):
 
   The canvas never gets narrower than 420 px; at Compact the inspector and viewer share one tab group and
   the side docks open on demand (gpui-kit's collapsed tab bar). App mode replaces the center with the form.
-- Window: first show 1600×1000 (clamped to the screen), minimum 900×600, title "Leaxer — <graph>". All
+- Window: first show 1600×1000 (clamped to the screen), minimum 900×600, title "Graft — <graph>". All
   metrics are logical px, so 1.0 and 1.5 scale factors render the same layout with crisper glyphs at 1.5;
   hairlines and socket dots are snapped to device pixels so nothing blurs at 1.5.
 
 ### 6.3 Node canvas: structure and rendering
 
-The canvas is Leaxer's own element tree inside the Graph panel:
+The canvas is Graft's own element tree inside the Graph panel:
 
 1. **Background layer** (one `canvas()` element): Canvas fill, dot grid every NodeGrid×zoom in Faint
    (grid fades out below 0.4 zoom), frames (Label colour at 12% fill, 1 px border, NodeGroupTitle band with
@@ -222,7 +222,7 @@ States (each also changes something other than colour): **selected** 2 px Accent
 message under the title, full message + traceback in the inspector; **warning** (missing model, unsupported
 file, stale manifest) Warn glyph with an action ("Locate…"); **bypassed** 50% opacity + "Bypassed" chip;
 **muted** 50% opacity; **collapsed** title band only, connected sockets along the edges; **agent-edited**
-Accent outline that fades out over `Motion::Highlight` (a Leaxer addition to the motion tokens, 2 s,
+Accent outline that fades out over `Motion::Highlight` (a Graft addition to the motion tokens, 2 s,
 ease-out; static under reduced motion) plus an "Agent" chip until the user next interacts with it.
 
 ### 6.5 One gesture state machine
@@ -295,7 +295,7 @@ keywords and port type names ("latent" finds everything with a latent port); res
 with the port signature in UiSmall Muted; recent nodes first; Enter starts **placement**: a 60% ghost card
 follows the pointer, a click places it (one `AddNode`), over a compatible wire the wire emphasises and the
 click inserts the node into it (`InsertOnLink`, best-matching ports). Esc cancels; nothing was created.
-**Copy/paste** uses a `leaxer.clip/1` JSON payload (nodes, internal links, layout, frames) on the system
+**Copy/paste** uses a `graft.clip/1` JSON payload (nodes, internal links, layout, frames) on the system
 clipboard, pasted at the pointer with ids renamed on collision. **Context menus** on card, wire, reroute,
 frame and canvas list only applicable commands (card: Run to here, Bypass, Collapse, Open subgraph, Expose
 input to app, Copy as JSON, Reveal model, Help).
@@ -354,7 +354,7 @@ precision badges; missing hashes show a "Locate…" row).
   details pane with header metadata, LoRA trained tags (top tags from training metadata as clickable chips
   that append to the focused prompt), and actions: add loader to graph (or drag the row onto the canvas or
   onto a picker), copy hash, reveal, rescan. A "Missing in this graph" section lists unresolved references
-  with Locate actions. Read-only folders show a lock glyph; Leaxer never writes into them.
+  with Locate actions. Read-only folders show a lock glyph; Graft never writes into them.
 - **Log**: virtual list of records (time, level glyph, source, message in Value role), level and source
   filters, search, pause auto-scroll on manual scroll, click a node-tagged line to select that node.
 
@@ -399,7 +399,7 @@ the exact action, with Deny as the default button.
 
 ### 7.1 The Host facade
 
-`leaxer-host` defines one trait used by the UI, the CLI and the MCP server, so all three drive the same
+`graft-host` defines one trait used by the UI, the CLI and the MCP server, so all three drive the same
 core and engine:
 
 ~~~rust
@@ -425,7 +425,7 @@ core and engine:
 control socket to the running app's `ControlServer`, which marshals it onto the UI thread so agent edits
 and user edits are serialised in one place.
 
-### 7.2 `leaxer mcp`
+### 7.2 `graft mcp`
 
 - stdio transport (`rmcp::transport::stdio()`), `ServerHandler` implemented by hand (`list_tools` /
   `call_tool` → `CallToolResponse` in rmcp 3.13) because the tool list is dynamic (recipes); results carry
@@ -454,23 +454,23 @@ and user edits are serialised in one place.
   trigger `notify_tool_list_changed`.
 - **Approvals**: downloads, installs (environment setup) and runs that would execute side-effect nodes are
   `RiskyAction`s. Attached: the app shows the approval dialog and the call blocks until the user decides.
-  Headless: refused with "This needs approval in the Leaxer app; open the app and retry", never silently
+  Headless: refused with "This needs approval in the Graft app; open the app and retry", never silently
   granted. Agents never run live API calls; there are none in the prototype library.
 - Every edit is labelled with the MCP client's name in the undo history and highlighted in the editor.
 
-### 7.3 `leaxer run` and the other subcommands
+### 7.3 `graft run` and the other subcommands
 
 ~~~text
-leaxer                                   start the GUI
-leaxer run <graph.json|output.png> [--set node.port=value]... [--input name=value]...
+graft                                   start the GUI
+graft run <graph.json|output.png> [--set node.port=value]... [--input name=value]...
            [--batch N] [--out DIR] [--json] [--no-cache] [--allow-side-effects]
-leaxer mcp [--headless] [--graph PATH]
-leaxer models scan|list [--kind K] [--arch A] [--json]
-leaxer env setup|status
-leaxer schema export|check
+graft mcp [--headless] [--graph PATH]
+graft models scan|list [--kind K] [--arch A] [--json]
+graft env setup|status
+graft schema export|check
 ~~~
 
-`leaxer run` uses `LocalHost`: compile, run, print progress (human lines on stderr, JSON lines with
+`graft run` uses `LocalHost`: compile, run, print progress (human lines on stderr, JSON lines with
 `--json`), write outputs with manifests, print their paths. A PNG with an embedded graph is runnable
 directly. Exit codes: 0 done, 1 run failed, 2 validation failed, 3 environment/setup error, 130 cancelled
 (Ctrl+C sends `Cancel`, then kills the worker after the grace period). The CLI user is the human at the
@@ -483,8 +483,8 @@ keyboard, so `--allow-side-effects` is the CLI's explicit approval.
 - **No CUDA IPC**: GPU chains are scheduled into one worker (4.3); cross-worker data goes GPU → CPU → shared
   memory (`CreateFileMapping` named section / `memmap2` on a file in the cache dir on other platforms) → GPU.
   Handles never cross processes.
-- **Paths**: environments live at `%LOCALAPPDATA%\Leaxer\e\<8hex>\` and uv's cache at
-  `%LOCALAPPDATA%\Leaxer\uvc` to keep deep site-packages paths under MAX_PATH; Python is the uv-managed
+- **Paths**: environments live at `%LOCALAPPDATA%\Graft\e\<8hex>\` and uv's cache at
+  `%LOCALAPPDATA%\Graft\uvc` to keep deep site-packages paths under MAX_PATH; Python is the uv-managed
   install. Paths cross the protocol as UTF-8; non-Unicode paths are refused with a clear message. Long
   user-chosen model paths are opened with verbatim (`\\?\`) prefixes in Rust; displayed paths are simplified.
 - **File locking**: workers are stopped before `uv sync` or plugin updates; the model browser shows "in use
@@ -492,12 +492,12 @@ keyboard, so `--allow-side-effects` is the CLI's explicit approval.
   name and renamed. Rust opens model files for hashing with full share flags (std's default) so ComfyUI or
   other tools can read them concurrently.
 - **Antivirus**: environment creation and first imports are slow under real-time scanning; the setup step
-  says so and links to instructions for excluding the Leaxer data folder (never changed automatically).
+  says so and links to instructions for excluding the Graft data folder (never changed automatically).
   Hashing reads sequentially in 8 MiB blocks to stay scanner-friendly.
 - **Process lifetime**: workers are spawned with `CREATE_NO_WINDOW` and assigned to a Job Object with
   `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so they die with the app even on a crash; stdin-EOF exit (5.2) is
   the cross-platform backup. Linux uses a process group plus `PR_SET_PDEATHSIG`; macOS relies on stdin EOF.
-- **Local socket**: `\\.\pipe\leaxer-<hash of user SID>` created with `FILE_FLAG_FIRST_PIPE_INSTANCE` and a
+- **Local socket**: `\\.\pipe\graft-<hash of user SID>` created with `FILE_FLAG_FIRST_PIPE_INSTANCE` and a
   DACL for the current user only, plus the token file in the user's config dir; Unix uses a socket in a
   0700 runtime directory. No TCP ports anywhere.
 - **Credentials**: a `Credentials` trait over the `keyring` crate (Credential Manager, Secret Service,
@@ -508,7 +508,7 @@ keyboard, so `--allow-side-effects` is the CLI's explicit approval.
   its import succeeds in the environment.
 - **DPI and fonts**: layouts are in logical px and checked at 1.0 and 1.5; fonts are bundled so Windows
   font substitution never changes metrics.
-- **WSL2 worker** (declared, R§3): the protocol over `wsl.exe -d <distro> -- python -m leaxer_sdk.worker`
+- **WSL2 worker** (declared, R§3): the protocol over `wsl.exe -d <distro> -- python -m graft_sdk.worker`
   stdio, paths translated by the host; nothing else changes.
 
 ---
@@ -526,7 +526,7 @@ prototype gets one validation (X1) and one landing.
 
 | WP | Scope | Depends on | Size | Model |
 | --- | --- | --- | --- | --- |
-| C1 | Workspace scaffold, `leaxer-types`: ids, `Arch`/`ArchExpr`, `PortType`, `Value`, `NodeDef`, `WidgetHint`, plugin manifest + schema export | — | M | Sonnet |
+| C1 | Workspace scaffold, `graft-types`: ids, `Arch`/`ArchExpr`, `PortType`, `Value`, `NodeDef`, `WidgetHint`, plugin manifest + schema export | — | M | Sonnet |
 | C2 | Graph document model and JSON format (3.3), load/save, declarative migrations, recovery writer | C1 | M | Sonnet |
 | C3 | Edit operations, transactions, inverses, undo/redo, coalescing, selection, change sets, temp ids, expect_rev | C2 | L | Sonnet |
 | C4 | Typing (unification, arch-of, coercions, auto-map, `can_connect`) and compiler (inline, prune, lazy, fold, seeds, Merkle keys, plan IR) | C3 | L | Opus |
@@ -537,18 +537,18 @@ prototype gets one validation (X1) and one landing.
 
 | WP | Scope | Depends on | Size | Model |
 | --- | --- | --- | --- | --- |
-| E1 | `leaxer-protocol`: worker + control messages, framing codec, `worker.schema.json` export/check | C1 | M | Sonnet |
-| E2 | `leaxer-registry`: folder config (ComfyUI-style layouts read-only), safetensors + GGUF header readers, detection rules (5.5, 5.8, 5.9), fingerprint + background sha256, SQLite index | C1 | L | Sonnet |
+| E1 | `graft-protocol`: worker + control messages, framing codec, `worker.schema.json` export/check | C1 | M | Sonnet |
+| E2 | `graft-registry`: folder config (ComfyUI-style layouts read-only), safetensors + GGUF header readers, detection rules (5.5, 5.8, 5.9), fingerprint + background sha256, SQLite index | C1 | L | Sonnet |
 | E3 | uv environment manager: Python install, aggregate projects, lock/sync, env keys, progress parsing, Windows short paths | E1 | M | Sonnet |
 | E4 | Worker supervisor: spawn, frames, stderr logs, heartbeat, idle shutdown, cancel grace + kill, crash handling, Job Object / pdeathsig | E1, E3 | M | Sonnet |
 | E5 | Scheduler + job queue + value store + memory/disk cache + control-flow runtime + events + OOM retry | C4, E4 | L | Opus |
-| E6 | Output store (SQLite index, thumbnails), `leaxer-host` trait + `LocalHost` | E5, C6 | M | Sonnet |
+| E6 | Output store (SQLite index, thumbnails), `graft-host` trait + `LocalHost` | E5, C6 | M | Sonnet |
 
 **Lane 3 — Python SDK and core node pack**
 
 | WP | Scope | Depends on | Size | Model |
 | --- | --- | --- | --- | --- |
-| P1 | `leaxer_sdk`: generated `_proto.py`, codec, decorators, manifest builder + source hash, `Ctx`, handle table, worker main loop with fd protection, cancel, heartbeat | E1 | M | Sonnet |
+| P1 | `graft_sdk`: generated `_proto.py`, codec, decorators, manifest builder + source hash, `Ctx`, handle table, worker main loop with fd protection, cancel, heartbeat | E1 | M | Sonnet |
 | P2 | Model manager: tiers, LRU, pinning, `use()`, VRAM reports, memory modes, OOM capture | P1 | M | Sonnet |
 | P3 | SDXL single-file loading (UNet, CLIP-L/G, VAE incl. decoder-only, UNet-only), local configs, clip skip, conditioning (prompt parser, BREAK, chunks, size cond, combine/concat) | P2 | L | Sonnet |
 | P4 | Sampling library: denoisers (eps, v, v+ztsnr, flow), schedulers ×6 + flow shift, samplers ×8 (flow variants), CFG, CFG rescale, CPU noise, advanced slicing, inpaint masking, previews | P1 | L | Opus |
@@ -578,14 +578,14 @@ prototype gets one validation (X1) and one landing.
 | WP | Scope | Depends on | Size | Model |
 | --- | --- | --- | --- | --- |
 | M1 | Control protocol server in the app (`ControlServer` on local socket / named pipe, token, UI-thread marshalling) + `RemoteHost` | E1, E6 | M | Sonnet |
-| M2 | `leaxer mcp`: rmcp server, all tools, recipe tools + list-changed, progress notifications, thumbnails, approvals, headless fallback + engine lock | M1 | M | Sonnet |
-| M3 | `leaxer` binary subcommands: run, models, env, schema; exit codes; PNG-as-graph | E6 | S | Sonnet |
+| M2 | `graft mcp`: rmcp server, all tools, recipe tools + list-changed, progress notifications, thumbnails, approvals, headless fallback + engine lock | M1 | M | Sonnet |
+| M3 | `graft` binary subcommands: run, models, env, schema; exit codes; PNG-as-graph | E6 | S | Sonnet |
 
 **Integration**
 
 | WP | Scope | Depends on | Size | Model |
 | --- | --- | --- | --- | --- |
-| X1 | One end-to-end validation on real models, then one landing: SDXL eps; SDXL v-pred ztsnr with CFG rescale; decoder-only VAE; LoCon + kohya LoRA stack; hires fix; face detailer; tiled upscale; LUT + color; wildcard batch with retry gate; FLUX dev fp8 and GGUF Q8_0/Q4_K_S with T5 fp8 and GGUF; FLUX schnell 4 steps; FLUX → SDXL detail pass with swap order observed; cached re-run (only changed nodes run); cancel mid-sampling; worker kill recovery; PNG drop restore; `leaxer run`; MCP live edit + run + outputs + recipe tool; a generated 1200-node graph panned and zoomed smoothly; screenshots at the four size/scale combinations reviewed against 6.1–6.12 | all | M | Sonnet |
+| X1 | One end-to-end validation on real models, then one landing: SDXL eps; SDXL v-pred ztsnr with CFG rescale; decoder-only VAE; LoCon + kohya LoRA stack; hires fix; face detailer; tiled upscale; LUT + color; wildcard batch with retry gate; FLUX dev fp8 and GGUF Q8_0/Q4_K_S with T5 fp8 and GGUF; FLUX schnell 4 steps; FLUX → SDXL detail pass with swap order observed; cached re-run (only changed nodes run); cancel mid-sampling; worker kill recovery; PNG drop restore; `graft run`; MCP live edit + run + outputs + recipe tool; a generated 1200-node graph panned and zoomed smoothly; screenshots at the four size/scale combinations reviewed against 6.1–6.12 | all | M | Sonnet |
 
 Totals: 35 packages, 7 on Opus (C4, E5, P4, P5, P6, U3, U4). Roughly 30–40k lines of Rust and 10–14k
 lines of Python, all built together and landed once.
@@ -649,7 +649,7 @@ Not verified (to be confirmed while building, in the package named):
 - **Private diffusers helpers** (LoRA key mapping) can change; the lock pins diffusers and P5 keeps a
   fallback table.
 - **Licensing**: ComfyUI is GPL-3.0 — nothing may be copied from it; ultralytics is AGPL-3.0 and is pulled
-  into the core pack's environment by the detector nodes, which matters for how Leaxer is licensed and
+  into the core pack's environment by the detector nodes, which matters for how Graft is licensed and
   distributed (open question below).
 - **FLUX on 8 GB cards** works only with Q4 + sequential offload and will be slow; the UI says so instead of
   failing.

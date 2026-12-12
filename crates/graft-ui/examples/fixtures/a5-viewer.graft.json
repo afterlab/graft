@@ -1,0 +1,36 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a53",
+ "meta": {
+  "title": "A5 viewer events"
+ },
+ "requires": {
+  "plugins": {
+   "graft.a4demo": "*"
+  }
+ },
+ "nodes": {
+  "n_samp": {
+   "type": "graft.a4demo@1.0/WidgetKinds",
+   "title": "Sampler stand-in",
+   "inputs": {
+    "strength": {
+     "value": 0.6
+    }
+   }
+  }
+ },
+ "layout": {
+  "root": {
+   "nodes": {
+    "n_samp": {
+     "pos": [
+      0,
+      0
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,67 @@
+[project]
+name = "graft-core-nodes"
+version = "0.1.0"
+description = "Graft built-in node pack: SDXL family and FLUX.1 loaders, conditioning, sampling, latent, image, masks, detailing, tiled upscale."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "torch>=2.9",
+    "torchvision>=0.24",
+    "diffusers==0.43.*",
+    "transformers>=4.57",
+    "accelerate>=1.10",
+    "safetensors>=0.6",
+    "gguf>=0.17",
+    "spandrel==0.4.*",
+    "torchsde>=0.2.6",
+    "scipy>=1.15",
+    "pillow>=11",
+    "numpy>=2.2",
+    "sentencepiece>=0.2",
+    "bitsandbytes>=0.48; sys_platform == 'linux' or sys_platform == 'win32'",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+graft-worker = { path = "../../graft-worker", editable = true }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.core"
+title = "Graft core nodes"
+sdk = ">=0.1, <0.2"
+# Modules imported to collect node declarations (python -m graft build-manifest .).
+modules = ["graft_core.sdxl.nodes", "graft_core.flux.nodes", "graft_core.loras.nodes", "graft_core.conditioning.nodes", "graft_core.latent.nodes", "graft_core.sampling.nodes", "graft_core.image.nodes", "graft_core.tiled.nodes", "graft_core.mask.nodes"]
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+archs = [
+    { id = "sdxl", title = "SDXL", latent = { channels = 4, downscale = 8 } },
+    { id = "flux1", title = "FLUX.1", latent = { channels = 16, downscale = 8 } },
+    { id = "flux1.dev", parent = "flux1", title = "FLUX.1 dev" },
+    { id = "flux1.schnell", parent = "flux1", title = "FLUX.1 schnell" },
+    { id = "flux1.fill", parent = "flux1", title = "FLUX.1 Fill" },
+    { id = "flux1.depth", parent = "flux1", title = "FLUX.1 Depth" },
+    { id = "flux1.canny", parent = "flux1", title = "FLUX.1 Canny" },
+    { id = "flux1.kontext", parent = "flux1", title = "FLUX.1 Kontext" },
+]
+opaque_types = [
+    { kind = "graft.core.upscale_model", title = "Upscale model" },
+    { kind = "graft.core.crop", title = "Crop region" },
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_core"]

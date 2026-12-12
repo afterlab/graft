@@ -1,0 +1,142 @@
+"""Detect, SamSegment and SplitDetections."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import graft as lx
+import torch
+from graft import In, Out
+
+from graft_core.image.tensors import compute_device, rgb_of
+from graft_detect import yolo
+from graft_detect.detections import KIND, ORDERS, Detections
+from graft_detect.safe_load import load_checkpoint
+from graft_detect.sam_model import build_sam, refine
+
+DET_TYPE = f"Opaque<{KIND}>"
+
+
+def _model_key(prefix: str, ref: lx.ModelFileRef, path: Path) -> str:
+    return f"{prefix}:{ref.sha256 or path}"
+
+
+def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
+    """Class ids named by a comma separated filter (class names, case-insensitive, or ids); None means all."""
+    tokens = [t.strip().lower() for t in labels.split(",") if t.strip()]
+    if not tokens:
+        return None
+    by_name = {str(n).lower(): int(i) for i, n in names.items()}
+    ids = set()
+    for t in tokens:
+        if t in by_name:
+            ids.add(by_name[t])
+        elif t.isdigit() and int(t) in names:
+            ids.add(int(t))
+        else:
+            raise lx.UserError(f"this detector has no class {t!r}; its classes are {sorted(by_name)}")
+    return ids
+
+
+@lx.node(
+    id="Detect",
+    version="1.0",
+    title="Detect",
+    category="mask",
+    description="Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the "
+                "score threshold as detections and the union of their masks (filled boxes for a box detector). "
+                "`labels` keeps only the listed classes (comma separated names). The file is read as plain weights or "
+                "through a restricted loader; anything else needs the load_unsafe_model approval.",
+    inputs=[
+        In("image", "Image"),
+        In("model", "ModelFile<detector>", widget=lx.w.model("detector")),
+        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=lx.w.slider()),
+        In("labels", "String", default="", description="Comma separated class names to keep; empty keeps all."),
+        In("max_detections", "Int", default=20, min=1, max=300),
+    ],
+    outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
+    device="gpu",
+    cache="memory",
+)
+def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections) -> dict:
+    frames = rgb_of(image)
+    if frames.shape[0] != 1:
+        raise lx.UserError(f"Detect takes a single image, got a batch of {frames.shape[0]}; convert the batch to a list and map over it")
+    path = Path(ctx.resolve_model(model))
+    entry = ctx.models.get(_model_key("graft.detect.yolo", model, path), arch="detector", label=model.name or path.name,
+                           load=lambda: yolo.checkpoint_network(load_checkpoint(ctx, model, path)))
+    device = compute_device(ctx)
+    h, w = frames.shape[1:3]
+    with ctx.models.use(entry, device=device):
+        found = yolo.detect(entry.module, frames[0], threshold=threshold, max_det=max_detections, device=device)
+    names: dict[int, str] = {int(k): str(v) for k, v in dict(entry.module.names).items()}
+    wanted = _wanted(labels, names)
+    keep = [i for i, c in enumerate(found.classes.tolist()) if wanted is None or c in wanted]
+    masks = found.masks if found.masks is not None else yolo.box_masks(found.boxes, h, w)
+    result = Detections(found.boxes, found.scores, found.classes, [names.get(int(c), str(int(c))) for c in found.classes], masks, w, h).select(keep)
+    ctx.log.info("%s: %d instance(s) at threshold %.2f%s", model.name or path.name, len(result), threshold,
+                 "" if wanted is None else f" (classes {sorted(names[i] for i in wanted)})")
+    return {"detections": result, "mask": lx.MaskValue(result.union_mask())}
+
+
+@lx.node(
+    id="SamSegment",
+    version="1.0",
+    title="SAM segment",
+    category="mask",
+    description="Refine detections with Segment Anything: every box (plus a point at its centre) becomes the prompt of one mask. Without a SAM file the "
+                "detections pass through unchanged. `mask_threshold` is the logit above which a pixel belongs to the mask.",
+    inputs=[
+        In("image", "Image"),
+        In("sam", "ModelFile<sam>", optional=True, widget=lx.w.model("sam")),
+        In("detections", DET_TYPE),
+        In("mask_threshold", "Float", default=0.0, min=-10.0, max=10.0, step=0.1),
+    ],
+    outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
+    device="gpu",
+    cache="memory",
+)
+def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold) -> dict:
+    frames = rgb_of(image)
+    if frames.shape[0] != 1:
+        raise lx.UserError(f"SamSegment takes a single image, got a batch of {frames.shape[0]}")
+    h, w = frames.shape[1:3]
+    if (detections.width, detections.height) != (w, h):
+        raise lx.UserError(f"the detections were found in a {detections.width}x{detections.height} image but this one is {w}x{h}")
+    if sam is None or len(detections) == 0:
+        return {"detections": detections, "mask": lx.MaskValue(detections.union_mask())}
+    path = Path(ctx.resolve_model(sam))
+
+    def load() -> torch.nn.Module:
+        return build_sam(load_checkpoint(ctx, sam, path), sam.name or path.name)
+
+    entry = ctx.models.get(_model_key("graft.detect.sam", sam, path), arch="sam", label=sam.name or path.name, load=load)
+    device = compute_device(ctx)
+    with ctx.models.use(entry, device=device):
+        masks = refine(entry.module, frames[0], detections.boxes, mask_threshold)
+    result = detections.with_masks(masks)
+    ctx.log.info("SAM refined %d box(es)", len(result))
+    return {"detections": result, "mask": lx.MaskValue(result.union_mask())}
+
+
+@lx.node(
+    id="SplitDetections",
+    version="1.0",
+    title="Split detections",
+    category="mask",
+    description="One mask per detected instance, as a list: ordered left to right, by area (largest first) or by confidence, "
+                "keeping at most `limit` (0 keeps all). The list feeds per-item processing and counting.",
+    inputs=[
+        In("detections", DET_TYPE),
+        In("order", "String", default="left_to_right", choices=list(ORDERS)),
+        In("limit", "Int", default=0, min=0, max=300),
+    ],
+    outputs=[Out("masks", "List<Mask>")],
+    device="cpu",
+)
+def split_detections(ctx: lx.Context, *, detections, order, limit) -> dict:
+    idx = detections.ordered(order)
+    if limit > 0:
+        idx = idx[:limit]
+    instance = detections.instance_masks()
+    return {"masks": [lx.MaskValue(instance[i : i + 1].clone()) for i in idx]}

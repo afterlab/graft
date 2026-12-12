@@ -1,0 +1,117 @@
+//! The wire messages. Framing is the worker protocol's (u32 LE length + named msgpack).
+
+use graft_core::*;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+pub const IPC_PROTOCOL: &str = "graft-ipc";
+pub const IPC_VERSION: (u16, u16) = (1, 0);
+
+/// Largest frame either side accepts after the handshake.
+pub const MAX_FRAME: u32 = 64 * 1024 * 1024;
+/// The unauthenticated first frame is tiny; anything larger is refused before it is read.
+pub const MAX_HELLO_FRAME: u32 = 4 * 1024;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ClientMsg {
+    Hello { protocol: String, version: (u16, u16), token: String, client: String },
+    Request { id: u64, call: ApiCall },
+    Subscribe,
+    /// Sent by a starting GUI to a headless engine holding the lock.
+    Handover,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ServerMsg {
+    Welcome { version: (u16, u16), headless: bool },
+    Response { id: u64, result: Result<serde_json::Value, CoreError> },
+    Event { event: EngineEvent },
+    /// The server is handing over to a GUI; reconnect after it closes.
+    Handover { reconnect_after_ms: u32 },
+}
+
+/// One variant per `EngineApi` method.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(tag = "method", rename_all = "snake_case")]
+pub enum ApiCall {
+    SearchNodes { q: NodeQuery },
+    DescribeNode { ty: types::NodeTypeRef },
+    ListDocuments,
+    OpenDocument { src: DocSource },
+    SaveDocument { doc: DocId, path: Option<PathBuf> },
+    GetGraph { doc: DocId },
+    EditGraph { doc: DocId, tx: graph::Transaction, base: Option<graph::Revision>, origin: graph::Origin },
+    SetSelection { doc: DocId, op: graph::SelectOp, origin: graph::Origin },
+    Undo { doc: DocId, origin: graph::Origin },
+    Redo { doc: DocId, origin: graph::Origin },
+    Validate { src: GraphSource },
+    Run { req: RunRequest },
+    Cancel { job: JobId },
+    JobStatus { job: JobId },
+    Outputs { job: JobId },
+    ListModels { q: ModelQuery },
+    ListRecipes,
+    RequestApproval { req: ApprovalRequest },
+}
+
+impl ApiCall {
+    /// Short name for logs.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::SearchNodes { .. } => "search_nodes",
+            Self::DescribeNode { .. } => "describe_node",
+            Self::ListDocuments => "list_documents",
+            Self::OpenDocument { .. } => "open_document",
+            Self::SaveDocument { .. } => "save_document",
+            Self::GetGraph { .. } => "get_graph",
+            Self::EditGraph { .. } => "edit_graph",
+            Self::SetSelection { .. } => "set_selection",
+            Self::Undo { .. } => "undo",
+            Self::Redo { .. } => "redo",
+            Self::Validate { .. } => "validate",
+            Self::Run { .. } => "run",
+            Self::Cancel { .. } => "cancel",
+            Self::JobStatus { .. } => "job_status",
+            Self::Outputs { .. } => "outputs",
+            Self::ListModels { .. } => "list_models",
+            Self::ListRecipes => "list_recipes",
+            Self::RequestApproval { .. } => "request_approval",
+        }
+    }
+}
+
+fn value<T: Serialize>(v: T) -> Result<serde_json::Value> {
+    serde_json::to_value(v).map_err(|e| CoreError::Other { message: format!("encode: {e}") })
+}
+
+/// Runs one call on an engine; the server's whole dispatch.
+pub async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_json::Value> {
+    match call {
+        ApiCall::SearchNodes { q } => value(engine.search_nodes(q).await?),
+        ApiCall::DescribeNode { ty } => value(engine.describe_node(ty).await?),
+        ApiCall::ListDocuments => value(engine.list_documents().await?),
+        ApiCall::OpenDocument { src } => value(engine.open_document(src).await?),
+        ApiCall::SaveDocument { doc, path } => value(engine.save_document(doc, path).await?),
+        ApiCall::GetGraph { doc } => value(engine.get_graph(doc).await?),
+        ApiCall::EditGraph { doc, tx, base, origin } => value(engine.edit_graph(doc, tx, base, origin).await?),
+        ApiCall::SetSelection { doc, op, origin } => value(engine.set_selection(doc, op, origin).await?),
+        ApiCall::Undo { doc, origin } => value(engine.undo(doc, origin).await?),
+        ApiCall::Redo { doc, origin } => value(engine.redo(doc, origin).await?),
+        ApiCall::Validate { src } => value(engine.validate(src).await?),
+        ApiCall::Run { mut req } => {
+            // Defence in depth: only the user's own CLI invocation may carry consent (core checks too).
+            if !matches!(req.origin, graph::Origin::Cli) {
+                req.approvals.clear();
+            }
+            value(engine.run(req).await?)
+        }
+        ApiCall::Cancel { job } => value(engine.cancel(job).await?),
+        ApiCall::JobStatus { job } => value(engine.job_status(job).await?),
+        ApiCall::Outputs { job } => value(engine.outputs(job).await?),
+        ApiCall::ListModels { q } => value(engine.list_models(q).await?),
+        ApiCall::ListRecipes => value(engine.list_recipes().await?),
+        ApiCall::RequestApproval { req } => value(engine.request_approval(req).await?),
+    }
+}

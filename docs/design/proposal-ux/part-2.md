@@ -2,7 +2,7 @@
 
 ## 4. Compile, execution and scheduling
 
-### 4.1 Compile pipeline (`leaxer_core::compile`)
+### 4.1 Compile pipeline (`graft_core::compile`)
 
 ~~~rust
 pub fn compile(doc: &Document, req: RunRequest, cat: &Catalog, reg: &dyn ModelTypes,
@@ -34,7 +34,7 @@ pub struct RunRequest { pub targets: Targets,            // AllOutputs | UpTo(No
 
 ### 4.2 Values at run time
 
-`leaxer-engine` keeps a `ValueStore`: `CacheKey → Location` with `Inline(Value)`, `Worker { worker, handle,
+`graft-engine` keeps a `ValueStore`: `CacheKey → Location` with `Inline(Value)`, `Worker { worker, handle,
 ty }`, `Disk(path)` or `Shm(name)`. Tensors stay in the worker that produced them; Rust routing primitives
 (`Switch`, `If`, `ListIndex`, `ListMake`) move *handles*, not data, so a switch between two images never
 copies pixels. Data leaves a worker only to be saved or previewed by the host, to cross to another
@@ -90,7 +90,7 @@ pub enum NodeRunState { Idle, Queued, Cached, Running { step: u32, total: u32 },
 
 ### 4.5 Control flow at run time
 
-Implemented in `leaxer-engine::control` on top of the same scheduler:
+Implemented in `graft-engine::control` on top of the same scheduler:
 
 - **Map** (`core@1.0/Map`, body = subgraph with one item input): runs the body per item, cached per item.
 - **If** (`core@1.0/If`): evaluates `condition` first; only the chosen lazy branch is scheduled.
@@ -132,21 +132,21 @@ output index so a repeated approval cannot post twice. Save Image is an ordinary
 ### 5.1 Environments (uv)
 
 - The app locates uv (bundled binary in the product; the installed one during development; overridable
-  with `LEAXER_UV`) and installs a uv-managed CPython 3.13 into `<data>/python`
+  with `GRAFT_UV`) and installs a uv-managed CPython 3.13 into `<data>/python`
   (`UV_PYTHON_INSTALL_DIR`); system Python is never used.
 - A plugin ships `pyproject.toml` + `uv.lock`. Plugins whose locks agree on every shared package are
   *compatible* and share one environment: the engine writes a small aggregate project into
   `<data>/e/<8hex>/` (path dependencies on each plugin), runs `uv lock` then `uv sync --frozen`, and keys the
   environment by the hash of the resolved lock. The prototype has one plugin, hence one environment.
 - PyTorch comes from the CUDA wheel index configured per platform in the lock (`[tool.uv.sources]` with
-  platform markers); CPU-only and macOS resolve to their default wheels. `LEAXER_TORCH_INDEX` overrides.
+  platform markers); CPU-only and macOS resolve to their default wheels. `GRAFT_TORCH_INDEX` overrides.
 - Environment setup is a visible job state (`PreparingEnv` with uv's progress parsed into a bar and the
   download size stated) and requires the user's go-ahead on first run (it downloads gigabytes). Workers of
   an environment are stopped before it is re-synced (Windows file locking).
 - Workers run with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1`: a node can never silently download.
   Every config and tokenizer a node needs ships with the plugin (5.8).
 
-### 5.2 Worker runtime (`python -I -X utf8 -m leaxer_sdk.worker`)
+### 5.2 Worker runtime (`python -I -X utf8 -m graft_sdk.worker`)
 
 - Startup: claim fd 1 for frames, redirect fd 1 to stderr, read `Hello`, import plugin entry modules,
   verify every manifest node has an implementation and its source hash matches (warn if stale), report
@@ -162,12 +162,12 @@ output index so a repeated approval cannot post twice. Save Image is an ordinary
 
 ### 5.3 SDK for node authors
 
-The decorators are the source of truth for authors; `python -m leaxer_sdk.manifest <plugin-dir>` writes the
-static `leaxer-plugin.json` the app reads (committed with the plugin). The SDK refuses to load if the
+The decorators are the source of truth for authors; `python -m graft_sdk.manifest <plugin-dir>` writes the
+static `graft-plugin.json` the app reads (committed with the plugin). The SDK refuses to load if the
 committed manifest's `source_hash` disagrees with the decorated sources, so the two cannot drift silently.
 
 ~~~python
-from leaxer_sdk import node, In, Out, Ctx, T, W, Resources, Vram
+from graft_sdk import node, In, Out, Ctx, T, W, Resources, Vram
 
 @node(
     "Sampler", version="1.0", category="Sampling",
@@ -255,9 +255,9 @@ ctx.models.pin(handle) / unpin(handle) / offload(handle, tier="cpu") / unload(ha
   penultimate by default for SDXL as trained; `-2` is the common anime-model setting). The UI shows it as
   "Clip skip 2" with the underlying value in the tooltip.
 
-### 5.6 Sampling library (`leaxer_core_nodes.sampling`)
+### 5.6 Sampling library (`graft_core_nodes.sampling`)
 
-Written for Leaxer from the papers and from k-diffusion (MIT) and UniPC (MIT) reference code; no ComfyUI
+Written for Graft from the papers and from k-diffusion (MIT) and UniPC (MIT) reference code; no ComfyUI
 code is copied (GPL-3.0).
 
 - **Denoiser wrappers** turn any backbone into `D(x, σ, cond) → x0`:
@@ -437,7 +437,7 @@ Notation: `A` is an architecture variable bound by unification. "W:" lists widge
 
 | Node | Inputs | Outputs | Notes |
 | --- | --- | --- | --- |
-| LoadImage | `file` (W: image picker with thumbnail; drag-drop target) | `image`, `mask` (from alpha) | Reads Leaxer PNGs' manifest into the inspector |
+| LoadImage | `file` (W: image picker with thumbnail; drag-drop target) | `image`, `mask` (from alpha) | Reads Graft PNGs' manifest into the inspector |
 | SaveImage | `image`, `prefix`, `format` (png) | `File<image/png>` | Embeds manifest + graph; output node |
 | PreviewImage | `image` | — | Viewer-only (temp files, cleaned on exit); output node |
 | ImageScale | `image`, `mode` (to size / by factor / longest side), `width/height/scale`, `fit` (stretch/crop/pad), `filter` (lanczos/bicubic/bilinear/nearest/area) | `image` | |

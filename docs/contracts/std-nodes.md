@@ -1,11 +1,11 @@
-# Contract: Rust node catalog (`leaxer.std`, `leaxer.flow`)
+# Contract: Rust node catalog (`graft.std`, `graft.flow`)
 
-Owner: core lane (code: `crates/leaxer-std`, `leaxer_std::std_manifest()`, `leaxer_std::flow_manifest()`).
+Owner: core lane (code: `crates/graft-std`, `graft_std::std_manifest()`, `graft_std::flow_manifest()`).
 The Python node packs are in [node-catalog.md](node-catalog.md) (nodes lane). Traces to R§4 (primitive
 and control nodes run in Rust, in-process, foldable) and R§7 (Rust primitives).
 
 The compiled-in manifests are the final word on defaults and constraints; this catalog fixes the node
-set, port names and types. Type ids are `leaxer.std@1.0/…` and `leaxer.flow@1.0/…`. `T` is a whole-type
+set, port names and types. Type ids are `graft.std@1.0/…` and `graft.flow@1.0/…`. `T` is a whole-type
 variable (`TypeParamKind::Type`), optionally bounded by `one_of` ([types.md §3](types.md)).
 
 | node | inputs | outputs | notes |
@@ -23,13 +23,13 @@ variable (`TypeParamKind::Type`), optionally bounded by `one_of` ([types.md §3]
 | std/ListIndex | `list: List<T>`, `index: Int` (negative from end) | `item: T` | an index outside the list is an error |
 | std/ListLength | `list: List<T>` | `length: Int` | |
 | std/PreviewText | `text: String` | `file: File<text/plain>` | output node (not pure): writes the text as UTF-8 to the session temp folder (`std-previews/text-<hash>.txt`), shown inline and in Outputs; graphs of primitives preview without starting Python |
-| std/PreviewAny | `value: T` (any type) | `file: File<application/vnd.leaxer.value+json>` | output node: a value summary ([control-media.md §5.3](control-media.md) on lane control): `{format: "leaxer.value", version: 1, type, summary, value, meta, truncated}`; `value` for constants up to 64 KiB (longer: first items or the start of a string, `truncated: true`); `meta` is the `ValueMeta` JSON of a worker value (shapes, arch, model summary) read from its descriptor, so the value never comes to the host |
+| std/PreviewAny | `value: T` (any type) | `file: File<application/vnd.graft.value+json>` | output node: a value summary ([control-media.md §5.3](control-media.md) on lane control): `{format: "graft.value", version: 1, type, summary, value, meta, truncated}`; `value` for constants up to 64 KiB (longer: first items or the start of a string, `truncated: true`); `meta` is the `ValueMeta` JSON of a worker value (shapes, arch, model summary) read from its descriptor, so the value never comes to the host |
 | flow/Map, Loop, If, Retry | [graph-format.md §4](graph-format.md) | same | regions; manifest nodes with `ports_from`, executed by the engine |
 
 Lists, `Switch` and `ListIndex` route values without reading them, so they accept worker handles
 (`Model`, `Image`…) at run time; only constants fold.
 
-## Wildcard engine (`Wildcard`, `leaxer_std::expand_wildcards`)
+## Wildcard engine (`Wildcard`, `graft_std::expand_wildcards`)
 
 - `{a|b|c}` picks one alternative; alternatives may be empty and may nest (`{a|{b|c}}`); an unclosed `{` is an error.
 - `__name__` picks an entry of the bank `name` (letters, digits, `_`, `-`, `.`, `/`; a name ends at the first
@@ -70,6 +70,6 @@ the folder.
   the nodes; built-in plugins have no environment).
 - `node(entry)` gives the `RustNode` of a manifest entry id (`std.int`, `std.wildcard`…); `flow.*` entries
   have none (the engine's regions run them). `RustCtx` carries the node path and a `BankSource`.
-- `StdFolder::new(BankSource)` implements `leaxer_compile::Folder` with the same code the engine runs:
+- `StdFolder::new(BankSource)` implements `graft_compile::Folder` with the same code the engine runs:
   build one per compile from the document's `banks` and the configured wildcard folders
   (`BankSource::new(dirs).with_document(&doc.banks).with_input_dir(..)`).

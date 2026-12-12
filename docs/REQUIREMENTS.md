@@ -1,8 +1,8 @@
-# Leaxer — Product Requirements and Architecture Decisions
+# Afterlab Graft — Product Requirements and Architecture Decisions
 
 Status: accepted for the prototype.
 
-## 1. What Leaxer is
+## 1. What Graft is
 
 A native desktop app for local generative media: a node-graph workflow tool for individuals and small
 groups who each run it on their own hardware (primarily NVIDIA GPUs on Windows; Linux and macOS too).
@@ -18,7 +18,7 @@ primitives:
   headless from the CLI and from an agent over MCP.
 - A node library rich enough for real, complex SDXL-family and FLUX.1 (dev and schnell) workflows,
   including quantized FLUX weights and offloading (section 7).
-- A polished native UI built on Leaxer's own design-token module (section 8).
+- A polished native UI built on Graft's own design-token module (section 8).
 - Windows-aware architecture; packaging/installers are out of scope for the prototype.
 - Contracts must accommodate the product scope in section 3 without redesign, but those items are not
   implemented in the prototype.
@@ -37,7 +37,7 @@ hashes, download sources) with automatic model download. ComfyUI workflow import
 
 - Rust. UI on GPUI via **gpui-kit** (crates.io `gpui-kit` 0.13.x). Depend on `gpui-kit` only; it pins and
   re-exports GPUI (`gpui_kit::gpui`). gpui-kit provides dock layout, virtual lists, tables, forms,
-  inputs, sliders, code editor, markdown and headless UI test windows; the node canvas is Leaxer's own.
+  inputs, sliders, code editor, markdown and headless UI test windows; the node canvas is Graft's own.
 - No server, no HTTP, no web frontend, no listening ports. One native binary; the UI calls the core
   crate directly.
 - The core library owns the graph document, typed edit operations (add node, connect, set input, move,
@@ -156,16 +156,16 @@ kept resident between runs).
 
 ## 9. MCP and CLI
 
-- `leaxer mcp` (stdio, Rust `rmcp`): attaches to a running app over a local socket / named pipe so agent
+- `graft mcp` (stdio, Rust `rmcp`): attaches to a running app over a local socket / named pipe so agent
   edits appear live in the editor, otherwise runs the core headless. Tools: search_nodes, describe_node,
   get_graph, edit_graph (the same typed edit operations as the UI), validate_graph, run, job_status
   (progress notifications), get_outputs (inline thumbnails, paths for large media), list_models. Each
   published recipe (a graph with declared inputs) is exposed as its own typed tool. Risky actions
   (downloads, installs, side-effect nodes) require approval in the app.
-- `leaxer run <graph.json>` runs a graph headless with the same core.
+- `graft run <graph.json>` runs a graph headless with the same core.
 
 ## 10. Engineering conventions
 
 Conventional Commits; small coherent commits. Files generally under 700 lines. DRY, modular, secure by
 default. Local development configuration (model folders, scratch outputs) lives in the gitignored
-`.leaxer-dev/` directory or environment variables, never in tracked files.
+`.graft-dev/` directory or environment variables, never in tracked files.

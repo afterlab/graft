@@ -1,0 +1,453 @@
+{
+ "manifest_version": 1,
+ "name": "graft.cats",
+ "version": "0.1.0",
+ "title": "Category demo",
+ "license": "",
+ "sdk": "*",
+ "archs": [],
+ "opaque_types": [],
+ "manifest_hash": "",
+ "nodes": [
+  {
+   "id": "KSampler",
+   "version": "1.0",
+   "title": "Sampling",
+   "category": "sampling",
+   "description": "Demo node: Sampling in sampling.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "KSamplerAdvanced",
+   "version": "1.0",
+   "title": "Sampler advanced",
+   "category": "sampling > advanced",
+   "description": "Demo node: Sampler advanced in sampling > advanced.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "SamplerCustom",
+   "version": "1.0",
+   "title": "Custom sampler",
+   "category": "sampling > advanced",
+   "description": "Demo node: Custom sampler in sampling > advanced.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "LoadFlux",
+   "version": "1.0",
+   "title": "Load Flux",
+   "category": "loaders/flux",
+   "description": "Demo node: Load Flux in loaders/flux.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "LoadSdxl",
+   "version": "1.0",
+   "title": "Load SDXL",
+   "category": "loaders/sdxl",
+   "description": "Demo node: Load SDXL in loaders/sdxl.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "Upscale",
+   "version": "1.0",
+   "title": "Upscale image",
+   "category": "image/upscale",
+   "description": "Demo node: Upscale image in image/upscale.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "Blur",
+   "version": "1.0",
+   "title": "Blur",
+   "category": "image/filter",
+   "description": "Demo node: Blur in image/filter.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "Sharpen",
+   "version": "1.0",
+   "title": "Sharpen",
+   "category": "image/filter",
+   "description": "Demo node: Sharpen in image/filter.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "Crop",
+   "version": "1.0",
+   "title": "Crop",
+   "category": "image",
+   "description": "Demo node: Crop in image.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "Mask",
+   "version": "1.0",
+   "title": "Mask grow",
+   "category": "mask",
+   "description": "Demo node: Mask grow in mask.",
+   "inputs": [
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "constraints": {
+      "min": 1,
+      "max": 10,
+      "step": 1
+     },
+     "default": 4
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "constraints": {
+      "min": 1,
+      "max": 12,
+      "step": 0.5
+     },
+     "default": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "value",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  }
+ ]
+}

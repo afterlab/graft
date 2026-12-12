@@ -1,0 +1,62 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "0193c6a8-0000-7000-8000-00000000f13e",
+ "meta": {
+  "title": "Input file demo: LoadImage keyed by the file content"
+ },
+ "nodes": {
+  "n_load": {
+   "type": "graft.core@1.0/LoadImage",
+   "inputs": {
+    "file": {
+     "value": {
+      "path": "input-photo.png"
+     }
+    }
+   }
+  },
+  "n_ckpt": {
+   "type": "graft.core@1.0/LoadCheckpoint",
+   "inputs": {
+    "ckpt": {
+     "value": {
+      "name": "sdxl-eps.safetensors",
+      "kind": "checkpoint",
+      "arch": "sdxl"
+     }
+    }
+   }
+  },
+  "n_enc": {
+   "type": "graft.core@1.0/VAEEncode",
+   "inputs": {
+    "vae": {
+     "from": "n_ckpt:vae"
+    },
+    "image": {
+     "from": "n_load:image"
+    }
+   }
+  },
+  "n_dec": {
+   "type": "graft.core@1.0/VAEDecode",
+   "inputs": {
+    "vae": {
+     "from": "n_ckpt:vae"
+    },
+    "latent": {
+     "from": "n_enc:latent"
+    }
+   }
+  },
+  "n_prev": {
+   "type": "graft.core@1.0/PreviewImage",
+   "inputs": {
+    "images": {
+     "from": "n_dec:image"
+    }
+   }
+  }
+ }
+}

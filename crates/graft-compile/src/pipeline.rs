@@ -1,0 +1,30 @@
+//! The steps of `docs/contracts/core-api.md` §5 over one scope (the root, or a flow body).
+
+use crate::assemble::{self, Built};
+use crate::flat::{Facts, Flat, FlowInfo};
+use crate::prune::{self, Tgt};
+use crate::{check, fold, inline, maps, modes, seeds, Ctx, State};
+use graft_types::{PortName, SubgraphId};
+use std::collections::BTreeMap;
+
+pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) -> Built {
+    modes::drop_muted(&mut flat);
+    prune::keep_reachable(&mut flat, tgts);
+    let typed = check::run(cx, st, &mut flat);
+    seeds::resolve(cx, st, &mut flat, &typed);
+    let failed = fold::run(cx, &mut flat, &typed, tgts);
+    prune::keep_reachable(&mut flat, tgts);
+    fold::report(st, &flat, failed);
+    let groups = maps::group(&flat, &typed);
+    assemble::build(cx, st, &flat, &typed, &groups, tgts)
+}
+
+/// A flow node's body: inlined with its inputs as region parameters, compiled for its outputs (and
+/// the output nodes inside it). `facts` is what the caller knows about the values bound to the
+/// parameters, so capabilities and model sets flow into the body as they do through links.
+pub(crate) fn body(cx: &Ctx<'_>, st: &mut State, info: &FlowInfo, sg: &SubgraphId, path: &str, facts: BTreeMap<PortName, Facts>) -> Built {
+    let mut flat = inline::body(cx, &mut st.diags, info, sg, path);
+    flat.param_facts = facts;
+    let tgts = prune::body_targets(&flat);
+    run(cx, st, flat, &tgts)
+}

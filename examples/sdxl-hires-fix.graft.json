@@ -1,0 +1,319 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718295",
+  "meta": {
+    "title": "SDXL hires fix",
+    "description": "The basic SDXL graph, then the latent upscaled 1.5x (bicubic) and sampled again at denoise 0.5 (dpmpp_2m karras 15 steps, same fixed seed), tiled decode, save; the base image is saved too. Model names are placeholders.",
+    "tags": [
+      "sdxl",
+      "hires-fix",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "sdxl-eps.safetensors",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-hires-base"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.core@1.0/LatentUpscale",
+      "inputs": {
+        "latent": {
+          "from": "n_samp:latent"
+        },
+        "method": {
+          "value": "bicubic"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 1.5
+        }
+      }
+    },
+    "n_samp2": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Hires pass",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 15
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_dec2": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp2:latent"
+        },
+        "tiled": {
+          "value": true
+        },
+        "tile_size": {
+          "value": 512
+        },
+        "overlap": {
+          "value": 64
+        }
+      }
+    },
+    "n_save2": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec2:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-hires"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            -720,
+            0
+          ],
+          "width": 288
+        },
+        "n_pos": {
+          "pos": [
+            -360,
+            -160
+          ],
+          "width": 320
+        },
+        "n_neg": {
+          "pos": [
+            -360,
+            120
+          ],
+          "width": 320
+        },
+        "n_latent": {
+          "pos": [
+            -360,
+            360
+          ],
+          "width": 288
+        },
+        "n_samp": {
+          "pos": [
+            20,
+            0
+          ],
+          "width": 288
+        },
+        "n_dec": {
+          "pos": [
+            360,
+            0
+          ],
+          "width": 240
+        },
+        "n_save": {
+          "pos": [
+            640,
+            -240
+          ],
+          "width": 288
+        },
+        "n_up": {
+          "pos": [
+            360,
+            240
+          ],
+          "width": 240
+        },
+        "n_samp2": {
+          "pos": [
+            640,
+            240
+          ],
+          "width": 288
+        },
+        "n_dec2": {
+          "pos": [
+            980,
+            240
+          ],
+          "width": 240
+        },
+        "n_save2": {
+          "pos": [
+            1260,
+            240
+          ],
+          "width": 288
+        }
+      }
+    }
+  }
+}

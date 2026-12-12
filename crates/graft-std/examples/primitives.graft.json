@@ -1,0 +1,234 @@
+{
+ "format": "graft.graph",
+ "version": 1,
+ "id": "0193c6a8-0000-7000-8000-0000000005f5",
+ "meta": {
+  "title": "Primitives only: wildcards, choice, template, math, compare, switch, lists"
+ },
+ "banks": {
+  "animals": {
+   "entries": [
+    "a fox\nwith a red scarf",
+    "an owl\nperched on a branch",
+    "a cat",
+    "a heron"
+   ]
+  },
+  "poses": {
+   "name": "poses.txt",
+   "sha256": "0753a6b54e4f6f87b7df53fb34cdbfe33c3b4a3f80ffb465dd763f0b7634826c"
+  }
+ },
+ "nodes": {
+  "n_seed": {
+   "type": "graft.std@1.0/Seed",
+   "inputs": {
+    "seed": {
+     "value": {
+      "mode": "fixed",
+      "value": 1
+     }
+    }
+   }
+  },
+  "n_wc": {
+   "type": "graft.std@1.0/Wildcard",
+   "inputs": {
+    "text": {
+     "value": "__animals__, {calm|stormy|golden} __scenes__, __poses__, mood: __moods__"
+    },
+    "seed": {
+     "from": "n_seed:seed"
+    }
+   }
+  },
+  "n_pick": {
+   "type": "graft.std@1.0/RandomChoice",
+   "inputs": {
+    "bank": {
+     "value": "# inline bank\nred\ngreen\nblue"
+    },
+    "bank_file": {
+     "value": {
+      "path": "banks/palette.txt"
+     }
+    },
+    "seed": {
+     "from": "n_seed:seed"
+    },
+    "count": {
+     "value": 2
+    },
+    "unique": {
+     "value": true
+    }
+   }
+  },
+  "n_tmpl": {
+   "type": "graft.std@1.0/StringTemplate",
+   "inputs": {
+    "template": {
+     "value": "{subject}, {color} accents ({2}; {{literal}})"
+    },
+    "names": {
+     "value": "subject,color"
+    },
+    "values.0": {
+     "from": "n_wc:text"
+    },
+    "values.1": {
+     "from": "n_pick:choice"
+    },
+    "values.2": {
+     "value": "done"
+    }
+   }
+  },
+  "n_len": {
+   "type": "graft.std@1.0/ListLength",
+   "inputs": {
+    "list": {
+     "from": "n_pick:choices"
+    }
+   }
+  },
+  "n_math": {
+   "type": "graft.std@1.0/Math",
+   "inputs": {
+    "op": {
+     "value": "mul"
+    },
+    "a": {
+     "value": 3
+    },
+    "b": {
+     "value": 2.5
+    }
+   }
+  },
+  "n_cmp": {
+   "type": "graft.std@1.0/Compare",
+   "inputs": {
+    "op": {
+     "value": "lt"
+    },
+    "a": {
+     "from": "n_len:length"
+    },
+    "b": {
+     "from": "n_math:int"
+    }
+   }
+  },
+  "n_bad": {
+   "type": "graft.std@1.0/Wildcard",
+   "title": "Would fail if it ran",
+   "inputs": {
+    "text": {
+     "value": "__no_such_bank__"
+    },
+    "seed": {
+     "from": "n_seed:seed"
+    }
+   }
+  },
+  "n_sw": {
+   "type": "graft.std@1.0/Switch",
+   "inputs": {
+    "index": {
+     "value": 1
+    },
+    "values.0": {
+     "from": "n_bad:text"
+    },
+    "values.1": {
+     "from": "n_tmpl:text"
+    },
+    "values.2": {
+     "from": "n_wc:text"
+    }
+   }
+  },
+  "n_list": {
+   "type": "graft.std@1.0/MakeList",
+   "inputs": {
+    "items.0": {
+     "from": "n_wc:text"
+    },
+    "items.1": {
+     "from": "n_tmpl:text"
+    },
+    "items.2": {
+     "from": "n_sw:value"
+    }
+   }
+  },
+  "n_last": {
+   "type": "graft.std@1.0/ListIndex",
+   "inputs": {
+    "list": {
+     "from": "n_list:list"
+    },
+    "index": {
+     "value": -2
+    }
+   }
+  },
+  "s_wc": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "n_wc:text"
+    }
+   }
+  },
+  "s_choices": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "n_pick:choices"
+    }
+   }
+  },
+  "s_tmpl": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "n_tmpl:text"
+    }
+   }
+  },
+  "s_math": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "n_math:float"
+    }
+   }
+  },
+  "s_cmp": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "n_cmp:result"
+    }
+   }
+  },
+  "s_sw": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "n_sw:value"
+    }
+   }
+  },
+  "s_last": {
+   "type": "graft.demo@1.0/Show",
+   "inputs": {
+    "value": {
+     "from": "n_last:item"
+    }
+   }
+  }
+ }
+}

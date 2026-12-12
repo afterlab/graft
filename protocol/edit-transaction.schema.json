@@ -1294,7 +1294,7 @@
       ]
     },
     "Interface": {
-      "description": "Root interface: app mode, recipes, MCP recipe tools and `leaxer run --input`.",
+      "description": "Root interface: app mode, recipes, MCP recipe tools and `graft run --input`.",
       "type": "object",
       "properties": {
         "inputs": {

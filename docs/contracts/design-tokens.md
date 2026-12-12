@@ -1,16 +1,16 @@
 # Contract: design-token module
 
-Code: `crates/leaxer-tokens` (values), `crates/leaxer-ui/src/theme.rs` (the one adapter to GPUI and the
+Code: `crates/graft-tokens` (values), `crates/graft-ui/src/theme.rs` (the one adapter to GPUI and the
 gpui-kit theme bridge). Traces to R§8 (single source for colours, surface ladder, radii, spacing,
 sizes, elevation, type roles, state recipes, motion, socket palette; dark theme; Inter + Geist Mono).
 
 ## 1. Shape
 
-`leaxer-tokens` is toolkit-free: it returns plain data (`Rgba` sRGB 0..1, design pixels as `f32`,
-`Duration`s). 1 design px = 1 logical pixel at zoom 1. Only `leaxer-ui/src/theme.rs` converts to GPUI
+`graft-tokens` is toolkit-free: it returns plain data (`Rgba` sRGB 0..1, design pixels as `f32`,
+`Duration`s). 1 design px = 1 logical pixel at zoom 1. Only `graft-ui/src/theme.rs` converts to GPUI
 types (`Rgba`/`Hsla`, `Pixels`, `Rems`), so a toolkit switch rewrites the adapter and the drawing layer,
 never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and duration literals in
-`crates/leaxer-ui`.
+`crates/graft-ui`.
 
 | API | Returns |
 |---|---|
@@ -70,7 +70,7 @@ Hues follow the associations node-graph users already know.
 
 ## 3. Theme bridge, fonts and shell
 
-The shell (`leaxer-ui`): `theme::apply` + `theme_map::colors` (every gpui-kit `ThemeColor` field, derived from token roles only), `assets` (fonts and icons embedded with `include_bytes!`, composed over gpui-kit's bundle), `icons` (the typed `Icon` enum), `actions` (every action, the key-context names and the default keymap as one table), `bridge::EngineBridge` (engine events in through an async-channel receiver), `layout_store` (dock layout per breakpoint in `<data dir>/ui/layout.json`), `arrangement` (default docks per breakpoint), `shell` (title bar, dock area, status bar, narrow-layout sheets).
+The shell (`graft-ui`): `theme::apply` + `theme_map::colors` (every gpui-kit `ThemeColor` field, derived from token roles only), `assets` (fonts and icons embedded with `include_bytes!`, composed over gpui-kit's bundle), `icons` (the typed `Icon` enum), `actions` (every action, the key-context names and the default keymap as one table), `bridge::EngineBridge` (engine events in through an async-channel receiver), `layout_store` (dock layout per breakpoint in `<data dir>/ui/layout.json`), `arrangement` (default docks per breakpoint), `shell` (title bar, dock area, status bar, narrow-layout sheets).
 
 
 At start-up `theme::apply(cx)` writes gpui-kit's global `Theme` from tokens: every `ThemeColor` field

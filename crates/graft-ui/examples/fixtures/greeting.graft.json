@@ -1,0 +1,252 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000099",
+  "meta": {
+    "title": "Greeting form (std nodes only)",
+    "description": "Exercises every interface input editor with Rust nodes: no worker, no model.",
+    "tags": [
+      "demo"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_hello": {
+      "type": "graft.std@1.0/Wildcard",
+      "title": "Greeting",
+      "inputs": {
+        "text": {
+          "value": "{hello|hi|hey|good day}"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        }
+      }
+    },
+    "n_name": {
+      "type": "graft.std@1.0/String",
+      "inputs": {
+        "value": {
+          "value": "Ada"
+        }
+      }
+    },
+    "n_style": {
+      "type": "graft.std@1.0/String",
+      "inputs": {
+        "value": {
+          "value": "friendly"
+        }
+      }
+    },
+    "n_count": {
+      "type": "graft.std@1.0/Int",
+      "inputs": {
+        "value": {
+          "value": 3
+        }
+      }
+    },
+    "n_notes": {
+      "type": "graft.std@1.0/String",
+      "inputs": {
+        "value": {
+          "value": ""
+        }
+      }
+    },
+    "n_tmpl": {
+      "type": "graft.std@1.0/StringTemplate",
+      "title": "Message",
+      "inputs": {
+        "template": {
+          "value": "{0}, {1}! ({2} style) {3}"
+        },
+        "values.0": {
+          "from": "n_hello:text"
+        },
+        "values.1": {
+          "from": "n_name:value"
+        },
+        "values.2": {
+          "from": "n_style:value"
+        },
+        "values.3": {
+          "from": "n_notes:value"
+        }
+      }
+    },
+    "n_factor": {
+      "type": "graft.std@1.0/Float",
+      "inputs": {
+        "value": {
+          "value": 2.5
+        }
+      }
+    },
+    "n_math": {
+      "type": "graft.std@1.0/Math",
+      "title": "Count times factor",
+      "inputs": {
+        "op": {
+          "value": "mul"
+        },
+        "a": {
+          "from": "n_count:value"
+        },
+        "b": {
+          "from": "n_factor:value"
+        }
+      }
+    },
+    "n_flag": {
+      "type": "graft.std@1.0/Bool",
+      "inputs": {
+        "value": {
+          "value": false
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "name",
+        "type": "String",
+        "label": "Name",
+        "group": "Message",
+        "bind": [
+          "n_name:value"
+        ],
+        "default": "Ada"
+      },
+      {
+        "name": "style",
+        "type": "String",
+        "label": "Style",
+        "group": "Message",
+        "bind": [
+          "n_style:value"
+        ],
+        "default": "friendly",
+        "widget": {
+          "select": {}
+        },
+        "constraints": {
+          "choices": [
+            "friendly",
+            "formal",
+            "terse"
+          ]
+        }
+      },
+      {
+        "name": "notes",
+        "type": "String",
+        "label": "Notes",
+        "group": "Message",
+        "bind": [
+          "n_notes:value"
+        ],
+        "default": "",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "count",
+        "type": "Int",
+        "label": "Repeat",
+        "group": "Numbers",
+        "bind": [
+          "n_count:value"
+        ],
+        "default": 3,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 10,
+          "step": 1
+        }
+      },
+      {
+        "name": "factor",
+        "type": "Float",
+        "label": "Factor",
+        "group": "Numbers",
+        "bind": [
+          "n_factor:value"
+        ],
+        "default": 2.5,
+        "widget": {
+          "number": {}
+        },
+        "constraints": {
+          "min": 0,
+          "max": 100
+        }
+      },
+      {
+        "name": "shout",
+        "type": "Bool",
+        "label": "Shout",
+        "group": "Numbers",
+        "bind": [
+          "n_flag:value"
+        ],
+        "default": false,
+        "widget": {
+          "toggle": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Numbers",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "message",
+        "from": "n_tmpl:text",
+        "label": "Message"
+      },
+      {
+        "name": "product",
+        "from": "n_math:float",
+        "label": "Product"
+      },
+      {
+        "name": "shouting",
+        "from": "n_flag:value",
+        "label": "Shouting"
+      }
+    ]
+  }
+}

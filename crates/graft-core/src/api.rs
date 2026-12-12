@@ -1,0 +1,179 @@
+//! `EngineApi`: the one interface behind the UI, `graft run` and `graft mcp`.
+
+use crate::{ApprovalDecision, ApprovalRequest, EngineEvent};
+use graft_engine::{CacheMode, JobId, JobSnapshot, OutputRecord};
+use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, Transaction};
+use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
+use graft_types::{NodeSpec, NodeTypeRef, PortName};
+use serde::{Deserialize, Serialize};
+use std::{collections::BTreeMap, path::PathBuf};
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(transparent)]
+pub struct DocId(pub String);
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DocSource {
+    Path { path: PathBuf },
+    New { title: String },
+    Json { graph: GraphDoc },
+    /// Restore the graph embedded in a Graft PNG.
+    Png { path: PathBuf },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct DocInfo {
+    pub doc: DocId,
+    pub title: String,
+    pub path: Option<PathBuf>,
+    pub revision: Revision,
+    pub dirty: bool,
+    /// The document the user is looking at (MCP default target).
+    pub active: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum GraphSource {
+    Doc { doc: DocId },
+    Graph { graph: GraphDoc },
+    Recipe { slug: String },
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "kind", content = "nodes", rename_all = "snake_case")]
+pub enum RunTargets {
+    #[default]
+    AllOutputs,
+    Nodes(Vec<String>),
+    Interface,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RunRequest {
+    pub source: GraphSource,
+    /// Interface overrides by interface input name.
+    #[serde(default)]
+    pub inputs: BTreeMap<PortName, serde_json::Value>,
+    /// `node:port=value` style constant overrides (CLI `--set`), applied as a transient transaction.
+    #[serde(default)]
+    pub set: Vec<(String, serde_json::Value)>,
+    #[serde(default)]
+    pub targets: RunTargets,
+    /// Queue N runs; increment seeds advance per run.
+    #[serde(default = "one")]
+    pub count: u32,
+    #[serde(default)]
+    pub priority: i32,
+    /// Side-effect nodes run only when true (and approved).
+    #[serde(default)]
+    pub approve_effects: bool,
+    /// Consent from the user's own CLI invocation (`graft run --approve`). Honoured only when
+    /// `origin` is `Cli`; never persisted (see `approvals.rs`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub approvals: Vec<crate::ApprovalGrant>,
+    #[serde(default)]
+    pub cache: CacheMode,
+    pub origin: Origin,
+}
+
+fn one() -> u32 {
+    1
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct RecipeInfo {
+    pub slug: String,
+    pub title: String,
+    pub description: String,
+    pub path: PathBuf,
+    pub interface: graft_graph::Interface,
+}
+
+#[derive(Clone, Debug, thiserror::Error, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "error", rename_all = "snake_case")]
+pub enum CoreError {
+    #[error("unknown document {doc:?}")]
+    UnknownDocument { doc: DocId },
+    #[error("unknown job {job:?}")]
+    UnknownJob { job: JobId },
+    #[error("unknown node type {ty}")]
+    UnknownNodeType { ty: String },
+    #[error("{edit}")]
+    Edit { edit: graft_graph::EditError },
+    #[error("graph is invalid")]
+    Invalid { diagnostics: Diagnostics },
+    #[error("denied: {reason}")]
+    Denied { reason: String },
+    #[error("io: {message}")]
+    Io { message: String },
+    #[error("{message}")]
+    Other { message: String },
+}
+
+fn unsupported(what: &str) -> CoreError {
+    CoreError::Other { message: format!("{what} is not supported by this engine connection") }
+}
+
+pub type Result<T, E = CoreError> = std::result::Result<T, E>;
+
+/// Async stream of engine events.
+pub type EventStream = async_channel::Receiver<EngineEvent>;
+
+#[async_trait::async_trait]
+pub trait EngineApi: Send + Sync {
+    async fn search_nodes(&self, q: NodeQuery) -> Result<Vec<NodeSummary>>;
+    async fn describe_node(&self, ty: NodeTypeRef) -> Result<NodeSpec>;
+    async fn list_documents(&self) -> Result<Vec<DocInfo>>;
+    async fn open_document(&self, src: DocSource) -> Result<DocId>;
+    async fn save_document(&self, doc: DocId, path: Option<PathBuf>) -> Result<PathBuf>;
+    async fn get_graph(&self, doc: DocId) -> Result<(Revision, GraphDoc)>;
+    async fn edit_graph(&self, doc: DocId, tx: Transaction, base: Option<Revision>, origin: Origin) -> Result<Applied>;
+    /// Change the session selection (outside the document and outside undo). Agents use it to point
+    /// the user at what they changed; every client sees `selection_changed`.
+    async fn set_selection(&self, doc: DocId, op: graft_graph::SelectOp, origin: Origin) -> Result<graft_graph::Selection>;
+    async fn undo(&self, doc: DocId, origin: Origin) -> Result<Option<Revision>>;
+    async fn redo(&self, doc: DocId, origin: Origin) -> Result<Option<Revision>>;
+    async fn validate(&self, src: GraphSource) -> Result<Diagnostics>;
+    async fn run(&self, req: RunRequest) -> Result<Vec<JobId>>;
+    async fn cancel(&self, job: JobId) -> Result<()>;
+    async fn job_status(&self, job: JobId) -> Result<JobSnapshot>;
+    async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>>;
+    async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>>;
+    async fn list_recipes(&self) -> Result<Vec<RecipeInfo>>;
+    /// Raises an approval in the app and waits. Every engine first checks remembered approvals; a
+    /// headless engine then checks the CLI grants of the job that raised it and otherwise denies with
+    /// an explanation (policy in `approvals.rs`).
+    async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision>;
+    fn subscribe(&self) -> EventStream;
+
+    // Added after the first release of this trait; the defaults keep other implementations building
+    // until they forward the calls.
+
+    /// Closes an open document (the caller asked about unsaved changes); the next one becomes active.
+    async fn close_document(&self, doc: DocId) -> Result<()> {
+        let _ = doc;
+        Err(unsupported("close_document"))
+    }
+    /// The document the user is looking at (the MCP default target).
+    async fn set_active_document(&self, doc: DocId) -> Result<()> {
+        let _ = doc;
+        Err(unsupported("set_active_document"))
+    }
+    /// "Locate" for a `file.missing` input: points it at `file` (stored next to a saved document).
+    async fn locate_file(&self, doc: DocId, target: crate::FileTarget, file: PathBuf, origin: Origin) -> Result<Applied> {
+        let _ = (doc, target, file, origin);
+        Err(unsupported("locate_file"))
+    }
+    /// "Export workflow": the document and every input file it names, as a `.zip` or a new folder.
+    async fn export_workflow(&self, doc: DocId, target: PathBuf) -> Result<crate::BundleReport> {
+        let _ = (doc, target);
+        Err(unsupported("export_workflow"))
+    }
+    /// Opens a bundle (a `.zip` is unpacked into `dest` or a new folder next to it).
+    async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
+        let _ = (bundle, dest);
+        Err(unsupported("import_workflow"))
+    }
+}

@@ -1,4 +1,4 @@
-# Leaxer prototype — design proposal: contracts first
+# Afterlab Graft prototype — design proposal: contracts first
 
 Status: proposal. Binding input: [REQUIREMENTS.md](../../REQUIREMENTS.md). Section numbers like "R§7" refer to it.
 
@@ -59,7 +59,7 @@ Contents
    through registered tensor bundles. Loading pickle-based model files (some `.pt`/`.pth`) is an
    explicit, approved action (§10.4).
 8. **No raw design values outside the token crate**: colours, pixel/rem sizes and durations come from
-   `leaxer-tokens`; a grep check in `xtask` enforces it (§14.1).
+   `graft-tokens`; a grep check in `xtask` enforces it (§14.1).
 9. Files stay under ~700 lines; module boundaries below are drawn so that holds.
 
 
@@ -68,37 +68,37 @@ Contents
 ## 2. Repository, crates and packages
 
 ```
-leaxer/
+graft/
   Cargo.toml                    workspace (edition 2024), [workspace.dependencies] pins every shared crate
   crates/
-    leaxer-types/               C1 + C4 data types: Type, TypeExpr, ArchRegistry, NodeSpec, PortSpec,
+    graft-types/               C1 + C4 data types: Type, TypeExpr, ArchRegistry, NodeSpec, PortSpec,
                                 WidgetHint, ConstValue, ModelRef, ids. serde + schemars only.
-    leaxer-protocol/            C5 message types, framing codec (sync + tokio), schema emitter.
-    leaxer-graph/               C2 + C3 document: GraphDoc, Session, EditOp/Transaction, apply/inverse,
+    graft-protocol/            C5 message types, framing codec (sync + tokio), schema emitter.
+    graft-graph/               C2 + C3 document: GraphDoc, Session, EditOp/Transaction, apply/inverse,
                                 History, Selection, validation, migrations, fragments.
-    leaxer-compile/             C3 compile: inline, bypass, implicit map, type check, seeds, folding,
+    graft-compile/             C3 compile: inline, bypass, implicit map, type check, seeds, folding,
                                 pruning, cache keys, regions → Plan.
-    leaxer-std/                 Rust primitive + flow node specs and implementations (RustNode trait).
-    leaxer-registry/            plugin discovery + manifest loading (NodeRegistry), model registry
+    graft-std/                 Rust primitive + flow node specs and implementations (RustNode trait).
+    graft-registry/            plugin discovery + manifest loading (NodeRegistry), model registry
                                 (scan, header parsing, detection, hashing).
-    leaxer-runtime/             env manager (uv), worker supervisor, shared memory, scheduler/executor,
+    graft-runtime/             env manager (uv), worker supervisor, shared memory, scheduler/executor,
                                 job queue, caches, outputs + manifests, approvals queue.
-    leaxer-core/                facade: Engine (LocalEngine), EngineApi trait, DocumentStore, events,
+    graft-core/                facade: Engine (LocalEngine), EngineApi trait, DocumentStore, events,
                                 config loading. The only crate UI/MCP/CLI depend on for engine work.
-    leaxer-ipc/                 C8 app IPC: local socket / named pipe server + IpcEngine client.
-    leaxer-mcp/                 rmcp server generic over EngineApi; recipe tools.
-    leaxer-tokens/              design tokens (single source of colours, sizes, type, motion, sockets).
-    leaxer-ui/                  GPUI app on gpui-kit: shell, dock, canvas, panels, app mode.
-    leaxer-app/                 the one binary `leaxer`: GUI by default, subcommands for CLI and MCP.
+    graft-ipc/                 C8 app IPC: local socket / named pipe server + IpcEngine client.
+    graft-mcp/                 rmcp server generic over EngineApi; recipe tools.
+    graft-tokens/              design tokens (single source of colours, sizes, type, motion, sockets).
+    graft-ui/                  GPUI app on gpui-kit: shell, dock, canvas, panels, app mode.
+    graft-app/                 the one binary `graft`: GUI by default, subcommands for CLI and MCP.
   python/
-    leaxer-sdk/                 pure-Python SDK + worker runtime (package `leaxer`)
-    plugins/leaxer-core/        built-in node pack (ordinary plugin; package `leaxer_core`)
-    plugins/leaxer-detect/      detection/segmentation nodes (ultralytics + SAM), separate plugin (§13.9)
+    graft-sdk/                 pure-Python SDK + worker runtime (package `graft`)
+    plugins/graft-core/        built-in node pack (ordinary plugin; package `graft_core`)
+    plugins/graft-detect/      detection/segmentation nodes (ultralytics + SAM), separate plugin (§13.9)
   protocol/
-    worker.schema.json          generated from leaxer-protocol (committed)
-    ipc.schema.json             generated from leaxer-core::api (committed)
-    plugin-manifest.schema.json generated from leaxer-types::spec (committed)
-    graph.schema.json           generated from leaxer-graph (committed)
+    worker.schema.json          generated from graft-protocol (committed)
+    ipc.schema.json             generated from graft-core::api (committed)
+    plugin-manifest.schema.json generated from graft-types::spec (committed)
+    graph.schema.json           generated from graft-graph (committed)
   assets/fonts/                 Inter, Geist Mono (OFL, licence files alongside)
   examples/                     example graphs with placeholder model names
   xtask/                        codegen (schemas, Python protocol module), token grep check
@@ -107,13 +107,13 @@ leaxer/
 Crate dependency direction (no cycles):
 
 ```
-leaxer-types ─┬─> leaxer-protocol
-              ├─> leaxer-graph ──> leaxer-compile ──┐
-              ├─> leaxer-std ───────────────────────┤
-              └─> leaxer-registry ──────────────────┼─> leaxer-runtime ─> leaxer-core ─┬─> leaxer-ipc
-                                                    │                                  ├─> leaxer-mcp
-leaxer-tokens ──────────────────────────────────────┴────────────────> leaxer-ui <─────┘
-leaxer-app = leaxer-ui + leaxer-core + leaxer-ipc + leaxer-mcp
+graft-types ─┬─> graft-protocol
+              ├─> graft-graph ──> graft-compile ──┐
+              ├─> graft-std ───────────────────────┤
+              └─> graft-registry ──────────────────┼─> graft-runtime ─> graft-core ─┬─> graft-ipc
+                                                    │                                  ├─> graft-mcp
+graft-tokens ──────────────────────────────────────┴────────────────> graft-ui <─────┘
+graft-app = graft-ui + graft-core + graft-ipc + graft-mcp
 ```
 
 Key third-party crates (pinned in the workspace): `gpui-kit = "0.13"` (default features; the app never
@@ -133,7 +133,7 @@ k-diffusion (MIT) and the original papers.
 
 ---
 
-## 3. Contract C1 — type system (`leaxer-types`)
+## 3. Contract C1 — type system (`graft-types`)
 
 ### 3.1 Types
 
@@ -141,7 +141,7 @@ k-diffusion (MIT) and the original papers.
 /// Dotted architecture path. A child accepts where its ancestor is required:
 /// "flux1.dev" is assignable to "flux1". Registered by plugins (§6.3).
 pub struct ArchId(SmolStr);          // "sdxl", "flux1", "flux1.dev", "flux1.schnell", "flux1.fill", ...
-pub struct OpaqueKind(SmolStr);      // "<plugin>.<kind>", e.g. "leaxer.core.detections"
+pub struct OpaqueKind(SmolStr);      // "<plugin>.<kind>", e.g. "graft.core.detections"
 pub struct Mime(SmolStr);            // "image/png", "image/*", "text/vtt", "*/*"
 pub struct ModelKind(SmolStr);       // "checkpoint" | "diffusion_model" | "vae" | "lora" | "text_encoder"
                                      // | "upscale" | "detector.bbox" | "detector.segm" | "sam" | "lut" | ...
@@ -174,7 +174,7 @@ pub enum ArchCtor { Model, Clip, Vae, Conditioning, Latent }
 
 **Text form** (used in manifests, documents, MCP and the UI; `Display`/`FromStr` round-trip, serde
 serialises types as these strings): `Int`, `Latent<sdxl>`, `Model<A: flux1>`, `List<Image>`,
-`Opaque<leaxer.core.detections>`, `File<image/*>`, `ModelFile<lora>`, `T`.
+`Opaque<graft.core.detections>`, `File<image/*>`, `ModelFile<lora>`, `T`.
 
 ### 3.2 Assignability and unification
 
@@ -245,29 +245,29 @@ Documents store constants as plain JSON; they are interpreted against the port t
 
 ---
 
-## 4. Contract C2 — graph document format (`leaxer-graph`)
+## 4. Contract C2 — graph document format (`graft-graph`)
 
-One JSON format for editor and engine; file extension `.leaxer.json` (plain `.json` is accepted).
+One JSON format for editor and engine; file extension `.graft.json` (plain `.json` is accepted).
 
 ### 4.1 Shape
 
 ```json
 {
-  "format": "leaxer.graph",
+  "format": "graft.graph",
   "version": 1,
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a10",
   "meta": { "title": "SDXL v-pred + hires", "description": "", "tags": [],
             "recipe": { "slug": "anime_portrait", "description": "…", "publish": true } },
-  "requires": { "plugins": { "leaxer.core": "^0.1", "leaxer.std": "^0.1" } },
+  "requires": { "plugins": { "graft.core": "^0.1", "graft.std": "^0.1" } },
   "nodes": {
-    "n_ckpt": { "type": "leaxer.core@1.0/LoadCheckpoint",
+    "n_ckpt": { "type": "graft.core@1.0/LoadCheckpoint",
                 "inputs": { "ckpt": { "value": { "sha256": "…", "name": "sdxl-vpred.safetensors",
                                                  "kind": "checkpoint", "arch": "sdxl" } },
                             "prediction": { "value": "auto" } } },
-    "n_pos":  { "type": "leaxer.core@1.0/TextEncodeSDXL",
+    "n_pos":  { "type": "graft.core@1.0/TextEncodeSDXL",
                 "inputs": { "clip": { "from": "n_ckpt:clip" }, "text": { "value": "a lighthouse, (dusk:1.2)" } } },
-    "n_seed": { "type": "leaxer.std@1.0/Seed", "inputs": { "seed": { "value": { "mode": "random", "value": 0 } } } },
-    "n_samp": { "type": "leaxer.core@1.0/Sampler", "title": "Base pass", "mode": "active",
+    "n_seed": { "type": "graft.std@1.0/Seed", "inputs": { "seed": { "value": { "mode": "random", "value": 0 } } } },
+    "n_samp": { "type": "graft.core@1.0/Sampler", "title": "Base pass", "mode": "active",
                 "inputs": { "model": { "from": "n_ckpt:model" }, "positive": { "from": "n_pos:conditioning" },
                             "seed": { "from": "n_seed:seed" }, "steps": { "value": 28 } } }
   },
@@ -275,7 +275,7 @@ One JSON format for editor and engine; file extension `.leaxer.json` (plain `.js
     "sg_detail": { "title": "Detail pass",
                    "inputs":  [ { "name": "image", "type": "Image" }, { "name": "denoise", "type": "Float", "default": 0.4 } ],
                    "outputs": [ { "name": "image", "type": "Image", "from": "n_dec:image" } ],
-                   "nodes": { "n_enc": { "type": "leaxer.core@1.0/VAEEncode", "inputs": { "image": { "from": "$in:image" } } } } }
+                   "nodes": { "n_enc": { "type": "graft.core@1.0/VAEEncode", "inputs": { "image": { "from": "$in:image" } } } } }
   },
   "interface": {
     "inputs":  [ { "name": "prompt", "type": "String", "bind": ["n_pos:text"], "label": "Prompt",
@@ -367,7 +367,7 @@ pub struct Viewport { pub center: [f32; 2], pub zoom: f32 }
 
 Layout coordinates are *graph units*: logical pixels at zoom 1 with the default rem size.
 
-### 4.4 Structured control flow (`leaxer.flow@1.0`, Rust)
+### 4.4 Structured control flow (`graft.flow@1.0`, Rust)
 
 Bodies are subgraphs referenced by `props.body` (and `props.then/else`); the node's ports are derived
 from the body interface (`PortsFrom::Subgraph` in its spec), so the UI and type checker see ordinary

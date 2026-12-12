@@ -1,7 +1,7 @@
 # Contract: core public Rust API
 
-Code: `crates/leaxer-graph` (documents, sessions, edits), `crates/leaxer-compile` (plans, cache keys),
-`crates/leaxer-engine` (jobs, outputs, manifests), `crates/leaxer-core` (`EngineApi`, events, config,
+Code: `crates/graft-graph` (documents, sessions, edits), `crates/graft-compile` (plans, cache keys),
+`crates/graft-engine` (jobs, outputs, manifests), `crates/graft-core` (`EngineApi`, events, config,
 approvals). Traces to R§4 (core owns document, edit ops, undo, validation, selection), R§5 (compile,
 cache, seeds, manifests, side effects), R§6 (scheduler, cancel, queue), R§9 (one API for UI/CLI/MCP).
 
@@ -63,14 +63,14 @@ locked; unlock it before moving or deleting it (node.locked)"); colour, title, m
 stay editable. Undo and redo replay without the lock check (they restore recorded states).
 `collapse_to_subgraph` names each interface input after the inner port it feeds and each output after
 the inner port it reads (`clip`, `conditioning`), with `_2`, `_3` only on a clash. Fragments are
-`leaxer.fragment` JSON made by `Session::copy` and carry the subgraphs the nodes call and their layout.
+`graft.fragment` JSON made by `Session::copy` and carry the subgraphs the nodes call and their layout.
 JSON schema: `protocol/edit-transaction.schema.json`.
 
 Collaborators of a session, supplied by the registry crates: `SpecSource` (exact `spec`, plus `versions`
 so an older minor resolves to the newest installed minor of its major and an older major runs its
 migrations) and `ModelTypes` (`arch_of`, and `status`: present, missing, hash changed, unsupported).
 `Session::port_types`, `can_connect` and `Connect` share one typing function over
-`leaxer_types::type_node`/`connectable`, so a wire preview never disagrees with the commit; `can_connect`
+`graft_types::type_node`/`connectable`, so a wire preview never disagrees with the commit; `can_connect`
 also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknown ports.
 
 ## 3. Undo, redo, coalescing, selection
@@ -108,11 +108,11 @@ interface input whose type has no constant form, e.g. `Image`), `port.unknown` (
 names a port its node type does not have).
 
 The editor types nodes as the compiler does: a flow node (`ports_from`) has the ports
-`leaxer_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
+`graft_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
 and a plugin's subgraph node (`FaceDetailer`, served by `SpecSource::subgraph_node`) has its document's
 interface inputs as inputs and its interface outputs, typed by what they read inside the document (an input
 without a default whose bound inner ports may all stay unset is optional, as the compiler treats it;
-`leaxer_graph::resolve_spec` gives that spec, and `describe_node` returns it).
+`graft_graph::resolve_spec` gives that spec, and `describe_node` returns it).
 `Session::validate` raises the codes that can be judged from the document, the node specs and the model
 registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
 clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`
@@ -152,7 +152,7 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
 10. **Placement**: Rust nodes run in-process; Python nodes go to the worker of their plugin's
     environment, picking the highest-priority available `ImplSpec` for the platform.
 
-Details (`crates/leaxer-compile`, one module per step; flow bodies run the same steps):
+Details (`crates/graft-compile`, one module per step; flow bodies run the same steps):
 
 - **Options.** `CompileOptions` carries the targets, interface overrides (`inputs`), `node:port`
   overrides on root nodes (`set`, CLI `--set`), the seed state and `run_index`, a `ModelResolver`, the
@@ -181,10 +181,10 @@ Details (`crates/leaxer-compile`, one module per step; flow bodies run the same 
   `VAEEncode` reads it is `vae.no_encoder` too, and body nodes list the models behind their parameters.
 - **Implicit maps.** A mapped node becomes a `Map` region; a mapped node whose element-wise inputs all come
   from one region joins it when every link from the region is element-wise and none of its other inputs
-  depends on the region. The region node is `<first member path>[map]` of type `leaxer.flow@1.0/Map`;
+  depends on the region. The region node is `<first member path>[map]` of type `graft.flow@1.0/Map`;
   outside values become parameters `in<k>` (`over` lists the element-wise ones, the rest are passed whole)
   and member outputs read outside become `out<k>` (lists).
-- **Flow nodes** take their ports from `leaxer_graph::flow_ports` (body interface; `Map` `over` inputs and
+- **Flow nodes** take their ports from `graft_graph::flow_ports` (body interface; `Map` `over` inputs and
   outputs become lists, `Loop` `collect_*` outputs lists, `Retry` drops the body's `attempt`, `seed` and
   `accept` and adds `attempts`). Bodies compile into `Region { kind, body, bindings }` with node paths
   `n_flow/n_inner` (`n_if/then/n_inner`); `bindings` maps body parameters to outer values. An `If` with a
@@ -207,7 +207,7 @@ Details (`crates/leaxer-compile`, one module per step; flow bodies run the same 
 ## 6. Cache keys
 
 ```
-key = blake3( "leaxer.ck.1"
+key = blake3( "graft.ck.1"
             ‖ full node type id ‖ impl_hash(plugin)
             ‖ for each input port in name order:
                   port name ‖ ( 0x00 ‖ canonical(constant) | 0x01 ‖ upstream key ‖ upstream port )
@@ -217,7 +217,7 @@ impl_hash(plugin) = blake3( plugin version ‖ host-computed hash of the plugin'
 ```
 
 `canonical()` = msgpack with sorted map keys, minimal-width integers, floats as f64, NFC strings
-(`crates/leaxer-compile/src/key.rs`): map keys are NFC-normalised, then sorted by their UTF-8 bytes;
+(`crates/graft-compile/src/key.rs`): map keys are NFC-normalised, then sorted by their UTF-8 bytes;
 non-negative integers always use the unsigned family and negative ones the signed family; headers use
 the smallest width. Constants are interpreted against the port type before encoding
 (`canonical_const`), so a `Float` port always encodes a float.
@@ -229,9 +229,9 @@ so renaming a file keeps the cache warm. A `File` constant (also inside a list) 
 with the SHA-256 the compiler reads from the file (`CompileOptions.files`), whatever hash the reference
 carried, so an input edited in place changes its key and everything downstream; the plan's constant carries
 that hash too. A file that cannot be read is `file.missing`.
-Map elements: `blake3(region key ‖ element index ‖ element key)` (`leaxer_compile::element_key`). A region
+Map elements: `blake3(region key ‖ element index ‖ element key)` (`graft_compile::element_key`). A region
 node's key is `blake3(tag ‖ "region" ‖ type ‖ impl hash ‖ canonical(settings) ‖ body digests ‖ inputs)`,
-a body digest covering its node hashes and outputs (implicit maps use the type `leaxer.flow/implicit-map`
+a body digest covering its node hashes and outputs (implicit maps use the type `graft.flow/implicit-map`
 and no impl hash). Side-effect nodes, `cache: none` and every node reading from them have no key (their
 hash is still computed, so region digests cover them). A region node (flow node or lifted implicit map)
 has no key when its body, or a region nested in it, holds a side-effect node, or when an output it hands
@@ -241,7 +241,7 @@ Editing a node's Python code, bumping a dependency, replacing a model file (new 
 all change keys. Disk-cached tensors are stored bit-exact (safetensors in the original dtype), so a
 hit equals a miss.
 
-## 7. `EngineApi` (`crates/leaxer-core/src/api.rs`)
+## 7. `EngineApi` (`crates/graft-core/src/api.rs`)
 
 | Method | Notes |
 |---|---|
@@ -263,7 +263,7 @@ hit equals a miss.
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
 The last five methods were added after the first implementations; their default bodies answer "not supported by this engine connection" until an implementation forwards them. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
-(`with_session`, `registry()`, `models()`) so drawing never awaits. `IpcEngine` (`leaxer-ipc`) implements
+(`with_session`, `registry()`, `models()`) so drawing never awaits. `IpcEngine` (`graft-ipc`) implements
 it over the app socket. The engine owns a tokio multi-thread runtime; the UI bridges events into GPUI
 through an `async-channel` drained by a `cx.spawn` task (progress/preview events coalesced to one
 repaint per frame).
@@ -316,7 +316,7 @@ this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `model
 - **Determinism.** Seeds are resolved and recorded by the core; noise is drawn on the CPU from an
   explicit generator (worker protocol §Noise), so a seed gives the same composition on any GPU.
 
-Runtime details (`crates/leaxer-engine`):
+Runtime details (`crates/graft-engine`):
 
 - **Evaluation.** Each body instance (the root, a `Map` element, a `Loop` iteration, an `If` branch, a
   `Retry` attempt) evaluates a node the first time something reads it, as its own task; a node starts its
@@ -391,8 +391,8 @@ session temp directory removed on exit. Manifest and PNG embedding: [graph-forma
 
 Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
 starts with `Preview` get the session temp folder as their sink. When the job ends, every fresh PNG output
-gets the finished manifest (outputs, timings, cache counts) and the graph as its `leaxer.manifest` /
-`leaxer.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
+gets the finished manifest (outputs, timings, cache counts) and the graph as its `graft.manifest` /
+`graft.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
 job ran; a file cannot carry its own hash, so that embedded copy lists fresh PNG outputs with an empty
 `sha256`. Then the sidecars are written with every output hash (taken after embedding). A cached output keeps
 its earlier file and sidecar. `png_meta::{read_text_chunks, graph_from_png, manifest_from_png}` read
@@ -400,21 +400,21 @@ them back.
 
 ## 10. The in-process facade (`LocalEngine`)
 
-Code: `crates/leaxer-core/src/local/`. Transcripts: `cargo run -p leaxer-core --example drive`.
+Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --example drive`.
 
-- **Start.** `LocalEngine::start(config, headless)` builds the node registry (`leaxer.std`, `leaxer.flow`
+- **Start.** `LocalEngine::start(config, headless)` builds the node registry (`graft.std`, `graft.flow`
   and the plugin folders of the configuration, plus `<data>/plugins`), the model registry (index in
   `<data>/model-index.json`, scanned and watched in the background; `scan_models()` awaits a scan), the worker
   pool (idle timeout, memory mode, device index and the RAM / VRAM budgets from `[workers]`) and the runtime,
   and loads the JSON seed store `<data>/seed-state.json`. It owns a multi-thread tokio runtime, so it can be
   started inside or outside another runtime; `shutdown()` writes a last recovery pass and stops the workers.
 - **Configuration.** Layers merge key by key (tables recursively, other values replaced): built-in
-  defaults → user `config.toml` → development file (`LEAXER_DEV_CONFIG`, else `.leaxer-dev/config.toml`) →
-  `LEAXER_DATA_DIR`, `LEAXER_OUTPUT_DIR`, `LEAXER_UV`, `LEAXER_PLUGIN_DIRS`, `LEAXER_MODEL_DIRS` (the list
+  defaults → user `config.toml` → development file (`GRAFT_DEV_CONFIG`, else `.graft-dev/config.toml`) →
+  `GRAFT_DATA_DIR`, `GRAFT_OUTPUT_DIR`, `GRAFT_UV`, `GRAFT_PLUGIN_DIRS`, `GRAFT_MODEL_DIRS` (the list
   replaces the roots; a root the files already name keeps its layout). A file that does not parse is an
   error. Extra keys: `[workers] ram_budget_mb / vram_budget_mb`, `[cache] disk_gb / memory_entries`,
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
-  them as `LEAXER_FFMPEG` / `LEAXER_FFPROBE`, falling back to the host's own variables).
+  them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables).
 - **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open

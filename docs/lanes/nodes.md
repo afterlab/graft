@@ -1,13 +1,13 @@
 # Lane nodes — notes
 
 Owned by the nodes lane (see [PLAN.md](../PLAN.md) §3). Each package agent appends one section:
-package id, what was built, evidence paths under `$LEAXER_EVIDENCE_DIR/<package>/`, deviations from
+package id, what was built, evidence paths under `$GRAFT_EVIDENCE_DIR/<package>/`, deviations from
 the contracts, the inbox requests it handled or rejected (and why), open items. Requests to other lanes
-are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning lane>.md`.
+are not written here: they go to the owning lane's inbox, `$GRAFT_INBOX/<owning lane>.md`.
 
 ## N1 — SDXL parity gate (2026-12-12)
 
-**Built** (all under `python/plugins/leaxer-core/src/leaxer_core/`, standalone, no SDK):
+**Built** (all under `python/plugins/graft-core/src/graft_core/`, standalone, no SDK):
 
 - `configs/`: SDXL UNet / VAE / scheduler configs, CLIP-L and CLIP-G text configs, CLIP tokenizer settings,
   each folder with its upstream licence; `SOURCE.md` lists provenance. `configs/__init__.py` loads configs and
@@ -26,9 +26,9 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
   CLIP-L pad 49407 / CLIP-G pad 0, pooled from CLIP-G's first chunk, comfy and a1111 weighting), kohya / LoCon
   mapping through the traced map, merge with CPU backups and bit-exact unmerge.
 - `tools/`: `sigma_tables`, `lora_report`, `make_decoder_only_vae`, `sdxl_gate` (run as
-  `python -m leaxer_core.tools.<name>`; the gate under the GPU lock).
+  `python -m graft_core.tools.<name>`; the gate under the GPU lock).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N1/`):
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N1/`):
 
 - `sigma_tables.txt` — eps sigma_max 14.6146 / sigma_min 0.0292, ztsnr sigma_max 4518.76; closed form max rel diff
   5.5e-8; diffusers `alphas_cumprod` max rel diff 1.3e-5 (its float32 cumprod); normal and karras schedules and
@@ -97,7 +97,7 @@ the node packages (N3-N5).
 - `tools/lora_report.py`: the exit status is 1 whenever `MappingReport.ok` is false, which now includes
   unsupported adapters. It agrees with the check the gate uses.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N1/`)
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N1/`)
 
 - `lora_report-gaps.txt`: the six local SDXL LoRAs still give 0 unmatched, 0 unsupported and exit 0 with the
   stricter kind rule. A synthetic three-group file copied from the LoCon gives exit 0. The same file with
@@ -136,7 +136,7 @@ tokenizer request.
 
 **Built**: nothing new. This pass only had the tokenizer gap to close, and that gap needs a decision first.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N1/`)
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N1/`)
 
 - `tokenizer-guard-pass3.txt`: the SHA-256 values of the untracked `vocab.json` and `merges.txt` are unchanged.
   A guarded commit of exactly those two files was blocked again (exit 1), and the files were unstaged.
@@ -158,7 +158,7 @@ tokenizer request. That inbox still has no coordinator or owner decision.
 
 **Built**: nothing new. The only gap was the commit of the CLIP BPE files, and that still needs a decision.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N1/`)
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N1/`)
 
 - `tokenizer-guard-pass4.txt`: the SHA-256 values of the untracked `vocab.json` and `merges.txt` are unchanged.
   A guarded commit of exactly those two files was blocked again (exit 1), and the files were unstaged. The
@@ -178,7 +178,7 @@ tokenizer request.
 
 ## N2 — FLUX gate (2026-12-12)
 
-**Built** (under `python/plugins/leaxer-core/src/leaxer_core/`, standalone, no SDK):
+**Built** (under `python/plugins/graft-core/src/graft_core/`, standalone, no SDK):
 
 - `configs/`: `flux1-dev/`, `flux1-schnell/` (diffusers `FluxTransformer2DModel` configs, differing only in
   `guidance_embeds`), `flux-ae/` (16-channel `AutoencoderKL`, scale 0.3611 / shift 0.1159, no quant convs), all
@@ -201,10 +201,10 @@ tokenizer request.
   (CLIP-L pooled over 77 tokens, T5 padded to 512 dev / 256 schnell without a mask, markup stripped), `ae`,
   `sampling` (flow schedule with the resolution-dependent shift, schnell unshifted, 2x2 packing and ids, velocity
   denoiser with distilled guidance, Euler from CPU noise).
-- `tools/`: `convert_flux` (bf16 / e5m2 / e4m3fn copies into `$LEAXER_SCRATCH_DIR/flux`, refuses model roots,
+- `tools/`: `convert_flux` (bf16 / e5m2 / e4m3fn copies into `$GRAFT_SCRATCH_DIR/flux`, refuses model roots,
   the source folder and the repository), `t5_report`, `flux_gate`; `parity/images.grid` takes a label width.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N2/`):
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N2/`):
 
 - `convert_flux.log`: the local dev GGUF Q8_0 transformer converted to bf16 (22.17 GiB, 780 bf16 tensors) and fp8
   e5m2 (11.09 GiB, 314 e5m2 weights, 466 bf16 biases/norms), 0 values clamped, both read back as FLUX.1 dev with
@@ -228,7 +228,7 @@ tokenizer request.
   bit-identical latents for all three images (two different loaders: `GGUFLinear` vs plain bf16 linears under group
   offload). All latent hashes are identical to an earlier full gate run in a separate process.
 - `grid-variants.png` (+ 18 single PNGs): rows = the six variants, columns = fox 1024x1024, neon sign 1216x832
-  ("LEAXER" spelled correctly in every row), reading nook 832x1216. All renders are clean and follow the prompt; the
+  ("GRAFT" spelled correctly in every row), reading nook 832x1216. All renders are clean and follow the prompt; the
   dev rows share composition, Q4_K_S and e5m2 differ in small details, schnell differs as expected.
 - `grid-t5.png`: prompt 1 on the dev fp8 transformer with T5 fp16, fp8 and GGUF Q8_0 conditionings: same
   composition, small detail changes.
@@ -265,7 +265,7 @@ tokenizer request.
   `flux_gate.log` the lowest Q8_0 real-token cosine is 0.944, and fp8 drops to 0.165. Both are on the nook prompt
   at length 256. See the N2 gap pass below for the corrected numbers and the cause.
 - Importing bitsandbytes (pulled in by diffusers) on a CPU-only path tries to fetch a kernel from a hub; the
-  offline defaults of `leaxer_core.loading` blocked it. N6 (NF4) should keep the offline defaults.
+  offline defaults of `graft_core.loading` blocked it. N6 (NF4) should keep the offline defaults.
 - A 16-channel autoencoder without quant convs from another family would match the FLUX AE layout by keys alone;
   `flux.ae` cannot tell them apart (relevant for K3 detection if such families are added).
 
@@ -299,15 +299,15 @@ as N1's CLIP request), core (VAE `encoder` capability rule for autoencoders with
   shows prompts 1-3 at 256 and 512, not "prompt 1-6". The lowest real-token cosine also names its token position
   and text (48c3762).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N2/gap-pass/`)
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N2/gap-pass/`)
 
 - `flux_gate.log`: the full FLUX gate was re-run after the refactors. It covers the same six variants, three prompts
   and seed. All 20 latent hashes are identical to the earlier `N2/flux_gate.log`, so the moves and the prefix helper
   change no numerics. Resident VRAM is identical, and peak VRAM and s/step differ by at most 0.013. The T5 section has the new labels.
-- `grid-variants.png` (+ 18 PNGs, `grid-t5.png`): looked at. The images match the earlier grid, and "LEAXER" is
+- `grid-variants.png` (+ 18 PNGs, `grid-t5.png`): looked at. The images match the earlier grid, and "GRAFT" is
   spelled correctly in every row.
-- `library-imports.txt`: importing every `flux` module loads no `leaxer_core.tools` module, and grep finds no
-  `leaxer_core.tools` import in `flux/`, `loading/`, `sampling/`, `conditioning/` or `configs/`.
+- `library-imports.txt`: importing every `flux` module loads no `graft_core.tools` module, and grep finds no
+  `graft_core.tools` import in `flux/`, `loading/`, `sampling/`, `conditioning/` or `configs/`.
 - `t5-fp8-outlier.txt`: a diagnostic of the nook prompt at lengths 256 and 512 (scratch script, not committed).
   For each T5 variant it prints per-token cosines, norms, the cosine of the worst token at every block, and the
   final-norm weights on that token's largest dimensions.
@@ -381,7 +381,7 @@ numerics, moved without changes, and N3/N4 build on them.
   and PSNR against the fp16 T5 image. `grid-t5.png` has one row per prompt and transformer kind.
   `parity/images.image_diff` was added for this (1af5c90).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N2/gap-pass-2/`)
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N2/gap-pass-2/`)
 
 - `history-fixup.txt`: the old-to-new hash map. `git diff` of the old and new tips is empty.
   A case-insensitive grep of `git log -p <base>..lane/nodes` for the card-size phrase finds nothing (exit 1), also
@@ -393,7 +393,7 @@ numerics, moved without changes, and N3/N4 build on them.
   cosine of 0.165.
 - `t5-schnell/grid-t5.png` (+ one PNG per T5 render): looked at. In every schnell row, all three encoders follow the
   prompt. Fox: fp16 gives one fox in the snow, fp8 moves the fox and changes its pose, and GGUF Q8_0 adds a second,
-  smaller fox behind the first. Sign: "LEAXER" is spelled correctly with all three encoders, with only small
+  smaller fox behind the first. Sign: "GRAFT" is spelled correctly with all three encoders, with only small
   layout shifts. Nook: the same window, lamp, shelves full of books and sofa with all three encoders. Only the
   objects on the sofa change: framed photos with fp16, books with garbled cover text with fp8, a map pillow and a
   frame with GGUF.
@@ -433,7 +433,7 @@ an appended note. The coordinator's call came with the package task.
 
 ## N3 — sampling library and nodes (2026-12-12)
 
-**Built** (`python/plugins/leaxer-core/src/leaxer_core/sampling/`, on lane/workers merged at 4365563):
+**Built** (`python/plugins/graft-core/src/graft_core/sampling/`, on lane/workers merged at 4365563):
 
 - `model_sampling.py`: discrete eps / v / v-ztsnr (`DiscreteSchedule`, moved unchanged from `tools/parity/schedule.py`,
   which is deleted) and flow (`FlowSchedule`, 1000 shifted sigmas at t = (i+1)/1000) with sigma table, index <-> sigma,
@@ -446,16 +446,16 @@ an appended note. The coordinator's call came with the package task.
 - `guidance.py` (entries batched by shape, averaged by strength / mask / area; CFG on x0; CFG rescale in the native
   prediction space), `models.py` (SDXL UNet and FLUX transformer adapters), `run.py` (one run: sigmas, advanced
   slicing, `ctx.noise` incl. `batch_index`, inpaint blending, previews via `ctx.step_callback`, `ctx.models.use`).
-- `nodes.py`: Sampler, SamplerAdvanced, SetFlowShift; manifest regenerated (`python -m leaxer check` ok, two
+- `nodes.py`: Sampler, SamplerAdvanced, SetFlowShift; manifest regenerated (`python -m graft check` ok, two
   pre-existing warnings for the not yet registered opaque types).
 - `preview_matrices.json` (plugin root): SDXL 4x3 and FLUX 16x3 + bias, fitted by `tools/fit_preview.py`.
 - Tools: `node_harness` (in-process host: the worker's PluginSet, Executor, ValueStore, ModelManager and TaskContext),
   `gate_models` (SDXL / FLUX inputs through the N1 / N2 loaders, dev-only model loaders), `fit_preview`,
-  `sampling_gate` + `sampling_gate_flux` + `gate_runner`. leaxer-worker is a dev dependency of the core pack.
+  `sampling_gate` + `sampling_gate_flux` + `gate_runner`. graft-worker is a dev dependency of the core pack.
 - Contract: `node-catalog.md` 4.3 (the descriptor's `sampling` block) and 4.4 (schedulers, samplers, noise, CFG,
   entries, inpaint, advanced, preview matrices) now state the implemented rules.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N3/`; every image below was looked at):
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N3/`; every image below was looked at):
 
 - `sampling_gate.log`: the whole gate run (804 s, peak 13.8 GiB). Key results:
   - Node path = gate paths bit for bit on the same modules: SDXL eps and v-ztsnr euler/normal, dpmpp_2m/karras,
@@ -482,7 +482,7 @@ an appended note. The coordinator's call came with the package task.
   mu 0.5 and 2.0 (descriptor key kept).
 - `fit_preview.log`, `preview-fit-sdxl.png`, `preview-fit-flux1.png`: RMSE (0..1) fitted / held out: SDXL 0.065 /
   0.052, FLUX 0.047 / 0.036; sheets show decode vs preview per render (SDXL previews are less saturated, FLUX close).
-- `worker-load.txt`: `run_node` starts the real worker (CPU), which loads leaxer.core with the three nodes and
+- `worker-load.txt`: `run_node` starts the real worker (CPU), which loads graft.core with the three nodes and
   fails the empty Sampler call cleanly with `invalid_input`.
 - `gaussian-convergence.txt` (+ the scratch script `gaussian-convergence.py`, not committed): every sampler on an
   analytic Gaussian denoiser in the eps, v-ztsnr and flow spaces; all converge to the data std (0.5) at 400 steps.
@@ -505,7 +505,7 @@ an appended note. The coordinator's call came with the package task.
   `run_node`: there are no loader or text-encoder nodes yet (N4, N6), so model handles and conditioning are placed
   in the worker's value store the way earlier nodes' outputs would be. `worker-load.txt` shows the protocol path loads
   the plugin. N4's hires-fix chain is the first `run_node` chain.
-- The gate registers dev-only model loaders (`leaxer_core.gate.sdxl_unet`, `leaxer_core.gate.flux_transformer`); N4 and
+- The gate registers dev-only model loaders (`graft_core.gate.sdxl_unet`, `graft_core.gate.flux_transformer`); N4 and
   N6 register the real ones. The descriptor's `sampling` block and "module = the network" are the contract they must
   follow (node-catalog 4.3).
 - Inpaint blends at every model call (input and x0) plus once at the end rather than only "after each step"; the
@@ -531,30 +531,30 @@ sampling nodes are in place (`resources.models: [model]`, `chain: true` on Sampl
   meaning; names outside the eight stay invalid choices (2f0ed84).
 - SetFlowShift declares `models: [model]` (K4: every port that carries a model); the earlier N3 note claimed this
   while the manifest had only `device: cpu` (8de2b57).
-- lane/workers merged again (7c1ede7, W5); leaxer.core manifest rebuilt with the zero-keeping SDK: min 0 is back on
-  cfg, denoise, cfg_rescale, start_step and end_step (8de2b57). leaxer.detect rebuilt: unchanged (declares no nodes yet).
+- lane/workers merged again (7c1ede7, W5); graft.core manifest rebuilt with the zero-keeping SDK: min 0 is back on
+  cfg, denoise, cfg_rescale, start_step and end_step (8de2b57). graft.detect rebuilt: unchanged (declares no nodes yet).
 - node-catalog 4.4: uni_pc text, the agreement with ComfyUI's sampler code, and the pairs that render badly by
   construction (792dd9f).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N3/gap-pass/` and `gap-pass2/`; scratch scripts copied to `gap-pass/scripts/`,
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N3/gap-pass/` and `gap-pass2/`; scratch scripts copied to `gap-pass/scripts/`,
 not committed; ComfyUI's read-only sources imported in-process with stubs for unrelated modules; every image looked at):
 
-- `diff_analytic.log` (CPU): Leaxer's samplers vs ComfyUI's functions on an analytic Gaussian denoiser with the same
+- `diff_analytic.log` (CPU): Graft's samplers vs ComfyUI's functions on an analytic Gaussian denoiser with the same
   sigmas and noise source. eps and v-ztsnr, 28 steps: euler, euler_ancestral, ddim 0; dpmpp_2m, dpmpp_2m_sde,
   dpmpp_3m_sde <= 8e-16; dpmpp_sde ~5e-8; uni_pc (now bh1 + discard) <= 3e-5 (ComfyUI computes it in float32). Schedules
   vs `KSampler.calculate_sigmas`, incl. the uni_pc drop: identical lengths, <= 1e-6 relative on eps and v-ztsnr. Flow:
-  euler/ddim/euler_ancestral equal; the multistep and SDE samplers differ (1e-4 .. 4e-1) because Leaxer's general
-  alpha/sigma form is exact for flow and ComfyUI's is the sigma-space form, and schnell schedules differ (Leaxer no
+  euler/ddim/euler_ancestral equal; the multistep and SDE samplers differ (1e-4 .. 4e-1) because Graft's general
+  alpha/sigma form is exact for flow and ComfyUI's is the sigma-space form, and schnell schedules differ (Graft no
   shift as BFL, ComfyUI shift 1.0 on a 10000-entry table) — documented, by design.
-- `diff_replay.log` (GPU, both SDXL checkpoints and schnell): Leaxer's Sampler node runs live and records every
+- `diff_replay.log` (GPU, both SDXL checkpoints and schnell): Graft's Sampler node runs live and records every
   denoiser call; ComfyUI's sampler then runs on the same sigmas and noise with the recorded x0. SDXL: every call's input
-  matches Leaxer's within 3.2e-7 relative (uni_pc 5.5e-6) for dpmpp_3m_sde/normal, karras, exponential, dpmpp_2m/karras
-  and uni_pc x 6 schedulers; final latents identical (uni_pc within 1.9e-5). Leaxer latent hashes equal the N3 grid's
+  matches Graft's within 3.2e-7 relative (uni_pc 5.5e-6) for dpmpp_3m_sde/normal, karras, exponential, dpmpp_2m/karras
+  and uni_pc x 6 schedulers; final latents identical (uni_pc within 1.9e-5). Graft latent hashes equal the N3 grid's
   for the unchanged cells (5f56aa48…, 1c8660fb…, e188bd43…, 6d3ec6ef…, d8e0e7ae…, 83b6aff2…). Perturb: a 1e-6 change of
-  the initial latent moves Leaxer's own final latent by 2.7e-2 .. 7.6e-1 RMS: that, not the formulas, is why two live
+  the initial latent moves Graft's own final latent by 2.7e-2 .. 7.6e-1 RMS: that, not the formulas, is why two live
   runs (`diff_models.log`) differ by 3e-2 .. 7e-1. schnell: inputs differ 0.6-10 % (flow formulas, by design), euler/simple
   identical (08b12602…, the N2 hash).
-- `diff_models.log`, `diff-eps.png`, `diff-vpred-ztsnr.png`, `diff-flux-schnell.png`, per-cell `*-leaxer.png` /
+- `diff_models.log`, `diff-eps.png`, `diff-vpred-ztsnr.png`, `diff-flux-schnell.png`, per-cell `*-graft.png` /
   `*-reference.png`: the same node run twice on the real models, once with ComfyUI's sampler function swapped in (same
   denoiser, sigmas, initial / Brownian noise). The broken cells look the same with ComfyUI's code: dpmpp_3m_sde/normal
   (confetti noise) on eps, v-ztsnr and schnell, dpmpp_2m_sde/normal noisy on schnell (also with ComfyUI's own schnell
@@ -564,7 +564,7 @@ not committed; ComfyUI's read-only sources imported in-process with stubs for un
   in ComfyUI's code, see `diff-vpred-ztsnr.png`).
 - `gap-pass2/compile_demo_plugins.log`: compile_demo built from an export of lane/core fb297c2 with CARGO_TARGET_DIR in
   the scratch dir and run with `--plugins` on an export of this branch's python/plugins at 8de2b57. Sampler,
-  SamplerAdvanced and SetFlowShift come from the registry, the rest of leaxer.core / leaxer.detect from the lane/core
+  SamplerAdvanced and SetFlowShift come from the registry, the rest of graft.core / graft.detect from the lane/core
   fixtures; every demo graph compiles, the only errors are the demo's deliberate negative cases; SetFlowShift resolves
   to Cpu with its model handles, the samplers to Gpu, chain.
 
@@ -623,7 +623,7 @@ documented in 4.4), which moves the first multistep step by up to that fraction.
 relative at a non-zero final sigma for dpmpp_2m and uni_pc, and goes away when the run ends at 0. The oracle check
 allows 2 * FLOW_ALPHA_FLOOR on flow; the scale bug showed as an error of order 1.
 
-**Inbox**: K6 (regenerate the leaxer.core manifest after the SDK port-value fix): DONE. 8de2b57 already rebuilt it;
+**Inbox**: K6 (regenerate the graft.core manifest after the SDK port-value fix): DONE. 8de2b57 already rebuilt it;
 build-manifest now gives the committed manifest_hash 763a58e175eb, and this pass commits the new code hash.
 
 **Deviations**: none. **Open items**: none for N3.
@@ -631,10 +631,10 @@ build-manifest now gives the committed manifest_hash 763a58e175eb, and this pass
 
 ## N4 — SDXL loaders, conditioning, latents (2026-12-12)
 
-**Built** (`python/plugins/leaxer-core/src/leaxer_core/`):
+**Built** (`python/plugins/graft-core/src/graft_core/`):
 
 - `sdxl/`: `descriptors` (keys, sampling block, sizes, `derive` for descriptor-only changes), `loaders` (registered model
-  loaders `leaxer_core.sdxl_unet`, `sdxl_clip` with both CLIP towers as one `SdxlTextEncoders` entry, `kl_vae`; each reads only its
+  loaders `graft_core.sdxl_unet`, `sdxl_clip` with both CLIP towers as one `SdxlTextEncoders` entry, `kl_vae`; each reads only its
   own prefixes), `nodes`: LoadCheckpoint (prediction detected from the markers or set; the file is read once, on the first miss, and the
   three entries come out of that read; a second call with resident entries reads nothing), LoadVAE (SD family and the FLUX AE by layout,
   `can_encode` and `latent_channels` in the descriptor, `caps_from`), ClipSetLastLayer (same key, new `last_layer`).
@@ -651,10 +651,10 @@ build-manifest now gives the committed manifest_hash 763a58e175eb, and this pass
   SetLatentNoiseMask. `tools/nodes_gate.py` is the gate; `NodeHost.run` accepts a list of `(value, type)` pairs for variadic ports.
 - lane/nodes-image merged (SaveImage was needed to look at decodes); `pyproject.toml` modules list keeps all entries, manifest regenerated.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N4/`):
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N4/`):
 
 - `hires-chain-eps.transcript.txt`, `hires-chain-vpred.transcript.txt`, `hires-{eps,vpred-ztsnr}-{base,final}_00001.png`: the hires-fix chain through
-  `python -m leaxer_worker.run_node --chain` (a real worker process): LoadCheckpoint -> two TextEncodeSDXL -> EmptyLatent 768 -> Sampler 24
+  `python -m graft_worker.run_node --chain` (a real worker process): LoadCheckpoint -> two TextEncodeSDXL -> EmptyLatent 768 -> Sampler 24
   steps -> VAEDecode -> SaveImage, then LatentUpscale x1.5 bicubic -> Sampler denoise 0.5 -> tiled VAEDecode -> SaveImage (768 base, 1152
   final), on the eps checkpoint and the v-pred + zero-terminal-SNR one (log line: prediction v + zero-terminal SNR (detected)). Looked at:
   clean images, the final one keeps the base composition and adds detail.
@@ -694,7 +694,7 @@ TextEncodeSDXL, ClipSetLastLayer; `TextEncodeFlux.max_length` and the FaceDetail
 
 ## N5 — LoRA engine and LoadLoRA (2026-12-12)
 
-**Built** (`python/plugins/leaxer-core/src/leaxer_core/loras/`, `tools/`):
+**Built** (`python/plugins/graft-core/src/graft_core/loras/`, `tools/`):
 
 - `keys`: every key split into namespace (`model`, `te1`, `te2`), module path and one suffix vocabulary for kohya / LyCORIS
   (underscored), diffusers / PEFT and ai-toolkit (`transformer.`, `unet.`, `text_encoder(_2).`), reference names with PEFT suffixes and
@@ -726,7 +726,7 @@ TextEncodeSDXL, ClipSetLastLayer; `TextEncodeFlux.max_length` and the FaceDetail
   (rewritten on the engine; SDXL or FLUX base auto-detected), `lora_gate` (evidence below). `tools/parity/lora.py` removed; `sdxl_gate`'s LoCon
   section uses the engine (imports checked; that N1 gate was not re-run, its LoCon path is the engine's merge / restore exercised below).
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N5/`; all looked at):
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N5/`; all looked at):
 
 - `sdxl-kohya-sweep.png`, `sdxl-locon-sweep.png`, `sdxl-loha-sweep.png`: v-pred + ztsnr checkpoint, LoadCheckpoint -> LoadLoRA -> TextEncodeSDXL
   -> Sampler (dpmpp_2m / karras, 24 steps) -> VAEDecode, strengths 0 / 0.5 / 1 for a local kohya file with text-encoder adapters, a local
@@ -777,7 +777,7 @@ to run in N5).
 
 The first N6 attempt was killed by an out-of-memory event with its work uncommitted; reviewed, kept (all of it was sound), completed and committed.
 
-**Built** (`leaxer_core/flux/`, `loading/memory.py`, `tools/flux_*`):
+**Built** (`graft_core/flux/`, `loading/memory.py`, `tools/flux_*`):
 
 - Nodes: LoadDiffusionModel (bf16 / fp8 / GGUF, `weight_dtype`, `quantize: nf4`, per-model `memory_mode`), LoadFluxTextEncoders (CLIP-L + T5-XXL as one
   manager entry with towers `clip_l` and `t5`; `t5_dtype`; `device auto|gpu|cpu`), TextEncodeFlux (`max_length` auto / 256 / 512; auto is resolved by the
@@ -786,13 +786,13 @@ The first N6 attempt was killed by an out-of-memory event with its work uncommit
 - `loading/quant.retype_linears` (`storage=` on the transformer and T5 loaders), `flux/nf4.py` (block linears to bitsandbytes NF4 one layer at a time on
   the accelerator, module returned on the host; descriptor bytes estimate 5.77 GiB vs 5.80 resident), `loading/memory.py` (per-model memory override
   around a use, make_room, encoder placement, pinned-memory release), `NodeHost.set_vram_budget` to emulate smaller cards.
-- Gate: `python -m leaxer_core.tools.flux_nodes_gate --flux-dir <dir> --out <dir> [--only dev,schnell,img2img,inpaint,nf4,memory]`, under the GPU lock;
+- Gate: `python -m graft_core.tools.flux_nodes_gate --flux-dir <dir> --out <dir> [--only dev,schnell,img2img,inpaint,nf4,memory]`, under the GPU lock;
   `flux_rig` (node-by-node graph with per-stage peak VRAM), `flux_memory` (scenarios; refuses to start a scenario with under 16 GiB of RAM available).
 - EmptyLatent FLUX presets, pack/unpack with ids, img2img and SetLatentNoiseMask inpaint were already in the sampler / latent nodes (N3, N4); N6 drives them.
 
-**Evidence** (`$LEAXER_EVIDENCE_DIR/N6/`, all looked at):
+**Evidence** (`$GRAFT_EVIDENCE_DIR/N6/`, all looked at):
 
-- `dev-grid.png`, `dev-fox.png`, `dev-sign.png`, `gate-dev_schnell.log`: dev fp8, 20 steps euler / simple, guidance 3.5; the neon sign reads LEAXER; the
+- `dev-grid.png`, `dev-fox.png`, `dev-sign.png`, `gate-dev_schnell.log`: dev fp8, 20 steps euler / simple, guidance 3.5; the neon sign reads GRAFT; the
   encode log prints "T5 length 512". `dev-guidance.png`: FluxGuidance 1.5 / 3.5 / 7; the 3.5 image is pixel-identical to TextEncodeFlux at 3.5.
 - `schnell-grid.png` (+ singles): schnell, 4 steps, no guidance, "T5 length 256" printed (the manifest resolves auto to 256 for flux1.schnell).
 - `img2img.png`: VAEEncode of the dev render, denoise 0.4 / 0.6 / 0.8 with an autumn prompt; mean pixel difference to the source 6.2 / 7.7 / 10.1 of 255,

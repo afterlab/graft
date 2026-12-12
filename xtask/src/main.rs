@@ -31,28 +31,28 @@ fn schema(which: &str) -> anyhow::Result<()> {
         _ => anyhow::bail!("schema set must be all, core or workers"),
     };
     if workers {
-        write_schema("worker.schema.json", leaxer_protocol::worker_schema())?;
+        write_schema("worker.schema.json", graft_protocol::worker_schema())?;
     }
     if core {
-        write_schema("plugin-manifest.schema.json", schemars::schema_for!(leaxer_types::PluginManifest))?;
-        write_schema("graph.schema.json", schemars::schema_for!(leaxer_graph::GraphDoc))?;
-        write_schema("edit-transaction.schema.json", schemars::schema_for!(leaxer_graph::Transaction))?;
+        write_schema("plugin-manifest.schema.json", schemars::schema_for!(graft_types::PluginManifest))?;
+        write_schema("graph.schema.json", schemars::schema_for!(graft_graph::GraphDoc))?;
+        write_schema("edit-transaction.schema.json", schemars::schema_for!(graft_graph::Transaction))?;
     }
     Ok(())
 }
 
-/// Parse a generated `leaxer-plugin.json` with the Rust types (SDK ↔ host agreement).
+/// Parse a generated `graft-plugin.json` with the Rust types (SDK ↔ host agreement).
 fn check_manifest(path: &str) -> anyhow::Result<()> {
-    let m: leaxer_types::PluginManifest = serde_json::from_str(&fs::read_to_string(path)?)?;
+    let m: graft_types::PluginManifest = serde_json::from_str(&fs::read_to_string(path)?)?;
     println!("{} {}: {} node(s), manifest_hash {}", m.name, m.version, m.nodes.len(), m.manifest_hash);
     Ok(())
 }
 
 /// Parse a graph document with the Rust types and print a summary (format agreement only; typing
-/// and validation belong to `leaxer validate`).
+/// and validation belong to `graft validate`).
 fn check_graph(path: &str) -> anyhow::Result<()> {
-    let g = leaxer_graph::GraphDoc::from_json(&fs::read_to_string(path)?)?;
-    let links = g.nodes.values().flat_map(|n| n.inputs.values()).filter(|i| matches!(i, leaxer_graph::Input::Link { .. })).count();
+    let g = graft_graph::GraphDoc::from_json(&fs::read_to_string(path)?)?;
+    let links = g.nodes.values().flat_map(|n| n.inputs.values()).filter(|i| matches!(i, graft_graph::Input::Link { .. })).count();
     println!("{}: {} nodes, {} links, {} interface inputs", g.meta.title, g.nodes.len(), links, g.interface.inputs.len());
     Ok(())
 }

@@ -1,6 +1,6 @@
 <!-- proposal-risk, part 2 of 3; continued from part-1.md -->
 
-## 5. Execution and scheduling (`leaxer-engine`)
+## 5. Execution and scheduling (`graft-engine`)
 
 ### 5.1 Compile pipeline
 
@@ -81,7 +81,7 @@ jobs wait (priority, then FIFO). Inside a job:
   within the token-defined cancel deadline (default 5 s; model loads can block in C code), the supervisor kills
   the worker, the job is reported "cancelled (worker restarted)", and the worker restarts lazily.
 
-### 5.5 Worker supervision (`leaxer-engine::worker`)
+### 5.5 Worker supervision (`graft-engine::worker`)
 
 ```text
          spawn            Ready             Execute                Result/Failed
@@ -91,7 +91,7 @@ Absent ────────► Starting ───────► Idle ──
    └──────────── Dead ◄──── Draining (Shutdown{grace}) ◄─┘  → in-flight tasks fail cleanly
 ```
 
-- **Spawn** on demand: `<env>/python -I -m leaxer_sdk.worker` with a scrubbed environment (no `PYTHONPATH`,
+- **Spawn** on demand: `<env>/python -I -m graft_sdk.worker` with a scrubbed environment (no `PYTHONPATH`,
   `PYTHONNOUSERSITE=1`, `ULTRALYTICS_SAFE_LOAD=1`, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`,
   `DIFFUSERS_OFFLINE=1`), stdin/stdout piped for the protocol, stderr piped into the log console.
 - **Ready timeout** generous on first start of an environment (torch import plus antivirus scanning on Windows),
@@ -114,12 +114,12 @@ Initial noise: `torch.Generator("cpu").manual_seed(seed)`, `torch.randn(shape, d
 whole batch, then moved and cast — the same recipe as ComfyUI, so deterministic samplers can be compared
 numerically. Per-step noise for ancestral samplers comes from a CPU generator seeded by `seed` and advanced per
 step; SDE samplers use a Brownian tree on CPU seeded by `seed`. Rust-side randomness (wildcards, random choice,
-random seeds) uses a small documented PRNG (SplitMix64 → PCG32) implemented in Leaxer, so streams never change
+random seeds) uses a small documented PRNG (SplitMix64 → PCG32) implemented in Graft, so streams never change
 when a dependency is upgraded.
 
 ## 6. Python worker, SDK and environments
 
-### 6.1 Environments (`leaxer-plugins::env`)
+### 6.1 Environments (`graft-plugins::env`)
 
 - Each plugin ships `pyproject.toml` + `uv.lock`. Torch comes from an explicit PyTorch index declared in
   `[tool.uv.sources]` with mutually exclusive extras per accelerator (`cu130`, `cu128`, `cpu`) declared as
@@ -135,7 +135,7 @@ when a dependency is upgraded.
   beside the old one and switch atomically.
 - Short paths everywhere (`e/<8 chars>`) to stay below MAX_PATH with torch's deep package tree.
 
-### 6.2 Worker process (`leaxer_sdk.worker`)
+### 6.2 Worker process (`graft_sdk.worker`)
 
 1. **Claim the protocol channel:** `proto_out = os.fdopen(os.dup(1), "wb", buffering=0)`,
    `proto_in = os.fdopen(os.dup(0), "rb", buffering=0)`; then `os.dup2(2, 1)` and `sys.stdout = sys.stderr`,
@@ -155,8 +155,8 @@ when a dependency is upgraded.
 ### 6.3 SDK node API
 
 ```python
-from leaxer_sdk import node, Ctx, UserError
-from leaxer_sdk.types import Model, Conditioning, Latent, Seed, Enum, Float, Int
+from graft_sdk import node, Ctx, UserError
+from graft_sdk.types import Model, Conditioning, Latent, Seed, Enum, Float, Int
 
 @node("Sampler", version="1.0", category="sampling", gpu=True, cache="memory+disk",
       resources={"models": ["model"], "vram": {"per_megapixel_mb": 900}})
@@ -173,8 +173,8 @@ def sampler(ctx: Ctx, *,
 
 `Ctx` offers: `progress(step, total, label=None)`, `preview(latent=..., family=...) | preview(image=...)` (rate-limited),
 `check()` (raises `Cancelled`), `log`, `models` (the pool), `device`, `tmp_dir`, `output_dir`, `manifest` (for savers),
-`idempotency_key` (side-effect nodes), `options` (memory mode, preview rate). `leaxer-sdk manifest <package>` imports
-the package, collects decorators and writes `leaxer-plugin.json` with `code_hash`.
+`idempotency_key` (side-effect nodes), `options` (memory mode, preview rate). `graft-sdk manifest <package>` imports
+the package, collects decorators and writes `graft-plugin.json` with `code_hash`.
 
 ### 6.4 Model descriptors and the model pool
 
@@ -213,8 +213,8 @@ exercises each mode under an artificial VRAM cap (`torch.cuda.set_per_process_me
 
 ## 7. Core node pack (every node in REQUIREMENTS §7)
 
-Type ids: `leaxer.core@1.0/<Name>` (Python, package `leaxer-core`), `leaxer.detect@1.0/<Name>` (Python, package
-`leaxer-detect`), `leaxer.prim@1.0/<Name>` (Rust, built into the engine). `A` is an arch variable.
+Type ids: `graft.core@1.0/<Name>` (Python, package `graft-core`), `graft.detect@1.0/<Name>` (Python, package
+`graft-detect`), `graft.prim@1.0/<Name>` (Rust, built into the engine). `A` is an arch variable.
 
 ### 7.1 Loaders
 
@@ -224,7 +224,7 @@ Type ids: `leaxer.core@1.0/<Name>` (Python, package `leaxer-core`), `leaxer.dete
 | LoadVae | vae: model(vae) | vae: Vae<A> | arch from latent channels (4 → sdxl, 16 → flux1); decoder-only flag from registry; config inferred from header shapes |
 | LoadLora | model: Model<A>, clip: Clip<A>, lora: model(lora), strength_model: Float(1), strength_clip: Float(1) | model, clip | kohya, LyCORIS LoCon (incl. Tucker), LoHa, LoKr, full-diff; FLUX kohya/XLabs/diffusers/ai-toolkit; stack by chaining; appends to the descriptor's patch list |
 | LoadLoraModelOnly | model, lora, strength | model | for FLUX/transformer-only LoRAs |
-| LoadUpscaleModel | file: model(upscale) | upscaler: Opaque<"leaxer.core.upscale_model"> | spandrel, restricted unpickling |
+| LoadUpscaleModel | file: model(upscale) | upscaler: Opaque<"graft.core.upscale_model"> | spandrel, restricted unpickling |
 | ClipSetLastLayer | clip: Clip<A>, stop_at_layer: Int(−1, min −24, max −1) | clip | ComfyUI semantics: −1 last layer, −2 penultimate (SDXL default). Documented: "clip skip 2" on SDXL equals the default |
 | LoadDiffusionModel | file: model(diffusion_model), weight: Enum(auto, bf16, fp8_e4m3fn, fp8_e5m2, nf4) = auto, compute: Enum(bf16, fp16) | model: Model<A> | FLUX transformer from bf16/fp8 safetensors or GGUF (auto by file); NF4 is quantised on the fly at load |
 | LoadFluxTextEncoders | clip_l: model(text_encoder), t5: model(text_encoder), device: Enum(gpu, cpu) | clip: Clip<flux1> | T5 fp16/fp8/GGUF |
@@ -289,19 +289,19 @@ Schedulers: `normal, karras, exponential, sgm_uniform, simple, beta`. Implementa
 
 | Node | Package | Inputs | Outputs |
 |---|---|---|---|
-| LoadDetector | detect | file: model(detector) | detector: Opaque<"leaxer.detect.detector"> |
-| Detect | detect | detector, image, threshold: Float(0.5), dilation: Int, crop_factor: Float(3), min_size: Int, labels: String | segs: List<Opaque<"leaxer.detect.seg">>, mask: Mask |
-| LoadSam | detect | file: model(sam), device | sam: Opaque<"leaxer.detect.sam"> |
+| LoadDetector | detect | file: model(detector) | detector: Opaque<"graft.detect.detector"> |
+| Detect | detect | detector, image, threshold: Float(0.5), dilation: Int, crop_factor: Float(3), min_size: Int, labels: String | segs: List<Opaque<"graft.detect.seg">>, mask: Mask |
+| LoadSam | detect | file: model(sam), device | sam: Opaque<"graft.detect.sam"> |
 | SamSegment | detect | sam, image, segs, prompt: Enum(bbox, center_point, bbox_and_points), threshold | segs, mask |
 | SegsToMask | detect | segs | mask |
 | MaskGrow | core | mask, pixels: Int (negative shrinks), tapered: Bool | mask |
 | MaskFeather | core | mask, radius: Float | mask |
 | MaskCombine | core | a, b, op: Enum(add, subtract, intersect, max) | mask |
-| CropToMask | core | image, mask, padding: Int(32), context: Float(1.5), target_long_side: Int(1024), multiple_of: Int(8) | image, mask, crop: Opaque<"leaxer.core.crop"> |
+| CropToMask | core | image, mask, padding: Int(32), context: Float(1.5), target_long_side: Int(1024), multiple_of: Int(8) | image, mask, crop: Opaque<"graft.core.crop"> |
 | StitchCrop | core | base: Image, patch: Image, crop, mask, feather: Int(16) | image |
 | FaceDetailer | detect (subgraph) | image, model, positive, negative: Conditioning<A>, vae, detector, sam (optional), seed, steps, cfg, sampler, scheduler, denoise(0.45), feather | image, mask |
 
-`FaceDetailer` is a shipped subgraph (`subgraphs/face_detailer.leaxer.json`), not Python: Detect → optional
+`FaceDetailer` is a shipped subgraph (`subgraphs/face_detailer.graft.json`), not Python: Detect → optional
 SamSegment → `Loop` over the segment list: index → CropToMask → VaeEncode → SetLatentNoiseMask → Sampler →
 VaeDecode → StitchCrop. Users can expand it to edit the internals (`ExpandSubgraph`).
 
@@ -316,7 +316,7 @@ per-tile size conditioning → decode → paste with a feathered mask → seam p
 masks; half_tile: offset grid; intersections: also the crossings). Each tile is a separate `ctx.check()` and
 progress unit; tile previews stream to the node.
 
-### 7.8 Rust primitives and control (`leaxer.prim`)
+### 7.8 Rust primitives and control (`graft.prim`)
 
 `Int, Float, String, Bool` (constants with widgets) · `Seed(mode: fixed|random|increment, value)` ·
 `StringTemplate(template, vars…)` with `{name}` placeholders and dynamic inputs · `StringConcat(a, b, separator)` and
@@ -344,7 +344,7 @@ Each primitive declares `pure` (foldable) or `impure` (`Seed(random)`); all are 
   GPU supports it, fp32 otherwise; VaeDecode's NaN guard re-runs in fp32.
 - UNet-only checkpoints and non-SDXL files are rejected before loading using registry facts (R8).
 
-**v-prediction and zero-terminal-SNR (R4).** `leaxer_core.sampling.denoisers`:
+**v-prediction and zero-terminal-SNR (R4).** `graft_core.sampling.denoisers`:
 ```python
 class DiscreteSchedule:            # 1000 linear-in-sqrt betas 0.00085 → 0.012 ("scaled_linear")
     def __init__(self, zsnr: bool):
@@ -372,7 +372,7 @@ are applied ComfyUI-style (`(z − z_empty)·w + z_empty`) by default or A1111-s
 original mean) when `weighting = a1111`. `ClipSetLastLayer` changes the hidden-state index for both encoders.
 SDXL time ids `[orig_h, orig_w, crop_top, crop_left, target_h, target_w]` default to the latent size × 8 and 0 crops.
 
-**LoRA engine (R6)** — `leaxer_core.lora`:
+**LoRA engine (R6)** — `graft_core.lora`:
 
 ```python
 @dataclass(frozen=True)
@@ -416,7 +416,7 @@ non-standard decoders load. If `encoder.*` keys are absent the model is built wi
 and marked `encoder: absent`; VaeEncode on it is a compile-time error that suggests using the checkpoint's VAE for
 encoding. Tiled encode/decode uses diffusers' `enable_tiling` with the node's tile size and overlap.
 
-**Samplers and schedulers (R4).** Vendored from k-diffusion (MIT, attribution kept) and adapted to Leaxer's
+**Samplers and schedulers (R4).** Vendored from k-diffusion (MIT, attribution kept) and adapted to Graft's
 denoisers and CPU noise: `euler`, `euler_ancestral` (with the rectified-flow variant for flow models),
 `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde`, `dpmpp_3m_sde`, `ddim` (deterministic, equivalent to Euler in
 the σ parametrisation, η = 0), `uni_pc` (bh1/bh2 from the UniPC paper's reference code, MIT). Schedulers:
@@ -426,7 +426,7 @@ if asked and can return leftover noise. Inpainting with a noise mask blends the 
 from the re-noised original.
 
 **FLUX loading (R9).**
-- Transformer: Leaxer's loader builds `FluxTransformer2DModel` from the bundled dev/schnell config
+- Transformer: Graft's loader builds `FluxTransformer2DModel` from the bundled dev/schnell config
   (`guidance_embeds` true for dev, false for schnell, chosen from registry facts) on the meta device, converts the
   state dict with diffusers' `convert_flux_transformer_checkpoint_to_diffusers` over a lazily memory-mapped
   safetensors view, then assigns parameters:
@@ -437,7 +437,7 @@ from the re-noised original.
     `scaled_fp8` marker switches to per-tensor `scale_weight` multiplication inside the hook.
   - **GGUF**: `FluxTransformer2DModel.from_single_file(path, config=<pack config>,
     quantization_config=GGUFQuantizationConfig(compute_dtype=bf16))`; if the gate finds a conversion it cannot
-    handle, Leaxer's own path does the conversion on dequantised tensors for the few fused/swapped tensors and keeps
+    handle, Graft's own path does the conversion on dequantised tensors for the few fused/swapped tensors and keeps
     the rest as `GGUFParameter`.
   - **NF4**: `BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=bf16)` from
     the bf16/fp8 source (optional extra).
@@ -448,7 +448,7 @@ from the re-noised original.
 - Autoencoder: `AutoencoderKL` with the bundled FLUX AE config (16 latent channels, scaling 0.3611, shift 0.1159,
   no quant convs).
 
-**Flow-matching sampling.** Latents are kept unpacked (`[B,16,H/8,W/8]`) in Leaxer values; the FLUX model wrapper
+**Flow-matching sampling.** Latents are kept unpacked (`[B,16,H/8,W/8]`) in Graft values; the FLUX model wrapper
 packs 2×2 patches and builds `img_ids/txt_ids` per call, so latent nodes (upscale, noise mask, batch) stay generic.
 σ schedule: `σ(t) = eᵘ / (eᵘ + (1/t − 1))` over the model's 10 000-entry table; μ from `ModelSamplingFlux` (auto =
 resolution-dependent with base 0.5 / max 1.15 over 256…4096 image tokens; fixed otherwise). Default for schnell:
@@ -459,13 +459,13 @@ img2img uses `σ·n + (1−σ)·x0` starting at the denoise-selected σ; masked 
 
 Latent → RGB with a per-family linear map (`rgb = latent·W + b`; 4×3 for SDXL, 16×3 for FLUX) computed on the
 GPU from the current x0 estimate, clamped, converted to RGB8 at latent resolution. The matrices are **fitted by
-Leaxer** (`tools/fit_preview_factors.py`: least squares between latents and their VAE decodes, downsampled) and
+Graft** (`tools/fit_preview_factors.py`: least squares between latents and their VAE decodes, downsampled) and
 shipped as data, not copied from other projects. If a TAESD/TAEF1 decoder (MIT) is present in a model folder, the
 node may opt into it for sharper previews.
 
 ## 8. UI architecture (every item in REQUIREMENTS §8)
 
-### 8.1 Design tokens (`leaxer-tokens`)
+### 8.1 Design tokens (`graft-tokens`)
 
 One crate, no GPUI dependency, plain data:
 
@@ -494,20 +494,20 @@ pub mod interaction { pub const UNDO_COALESCE: Duration; pub const CANCEL_DEADLI
 pub mod fonts { pub const INTERFACE: &str = "Inter"; pub const MONO: &str = "Geist Mono"; }
 ```
 
-- Dark theme only. The colour values are Leaxer's own palette (dark, low-chroma surfaces, one accent hue, six
+- Dark theme only. The colour values are Graft's own palette (dark, low-chroma surfaces, one accent hue, six
   distinguishable socket hues), ported once into this module.
-- `leaxer-ui::theme` maps tokens onto gpui-kit's `Theme::global_mut(cx)` (all `ThemeColor` fields, `radius`,
+- `graft-ui::theme` maps tokens onto gpui-kit's `Theme::global_mut(cx)` (all `ThemeColor` fields, `radius`,
   `radius_lg`, `font_family`, `font_size`, `mono_font_family`, `mono_font_size`) at start-up, so stock gpui-kit
   components inherit the look. Fonts are embedded and registered with `TextSystem::add_fonts`.
 - `tools/lint-tokens.sh` rejects `px(<digit>`, `rems(<digit>`, `rgb(`/`hsla(`/hex literals and `Duration::from_*(<digit>` outside
-  `leaxer-tokens` — a grep lint run before each commit, not a test suite.
+  `graft-tokens` — a grep lint run before each commit, not a test suite.
 
 ### 8.2 Application shell and dock
 
 - One window; gpui-kit `Root` → title bar → `DockArea`. Center: graph tabs (one `GraphCanvas` per open graph;
   App mode toggle per tab). Right: Inspector. Bottom: Queue and Log console (tabs). Left: Model browser.
   Output viewer/gallery: a dock panel, by default stacked with the Inspector, detachable.
-- Panels implement gpui-component's `Panel`; Leaxer persists its own layout description (panel ids, positions,
+- Panels implement gpui-component's `Panel`; Graft persists its own layout description (panel ids, positions,
   sizes) in the app config and rebuilds the dock from it (no reliance on an unverified serialisation API).
 - Responsive rules for ~900 px wide windows: left dock collapses to an icon rail, inspector becomes an overlay
   sheet, bottom dock defaults collapsed with a status strip (queue progress + last log line). ~2000 px: all
@@ -532,10 +532,10 @@ GraphCanvas (Entity)
 ```
 
 - **Zoom (R1).** `WithRemSize` is a small custom `Element` that calls `window.with_rem_size(Some(base·zoom))` around
-  its child's `request_layout`, `prepaint` and `paint`. Everything sized in rems (Leaxer tokens, gpui-kit heights and
+  its child's `request_layout`, `prepaint` and `paint`. Everything sized in rems (Graft tokens, gpui-kit heights and
   text) scales; px-based gpui-kit paddings/borders do not, which is acceptable inside the full-LOD band
   (`LOD_FULL_MIN` ≈ 0.6 … `ZOOM_MAX` ≈ 2.0). If the gate screenshots show unacceptable distortion, the fallback is
-  Leaxer-owned rem-only controls for slider/number/toggle/select/seed, keeping gpui-kit `Input` for text.
+  Graft-owned rem-only controls for slider/number/toggle/select/seed, keeping gpui-kit `Input` for text.
   Zoom anchors at the cursor; pinch and ctrl+wheel zoom; wheel pans; middle-drag and space+drag pan.
 - **Geometry.** `NodeGeometry { rect, header, rows: Vec<RowGeom { port, y, h, anchor_in, anchor_out }>, preview }`
   computed from token sizes (header height, row height, widget heights per kind, prompt rows resizable via
@@ -591,13 +591,13 @@ ctrl+a, tab or double-click (add-node palette), F (frame selection), ctrl+enter 
 close palette).
 
 Copy/paste: the clipboard carries a graph fragment (nodes, internal links, layout, subgraphs used) as JSON with a
-Leaxer marker; paste remaps ids, offsets to the cursor and is one transaction.
+Graft marker; paste remaps ids, offsets to the cursor and is one transaction.
 
 ### 8.5 Node widgets (all app-provided kinds)
 
 | Kind | Element | Value |
 |---|---|---|
-| slider | Leaxer slider (rem-sized) with inline value; shift = fine, ctrl = coarse | Int/Float |
+| slider | Graft slider (rem-sized) with inline value; shift = fine, ctrl = coarse | Int/Float |
 | number | gpui-kit number input with drag-to-scrub label | Int/Float |
 | text | gpui-kit `Input` | String |
 | prompt | gpui-kit multi-line input with weight highlighting and ctrl+up/down to adjust `(word:w)`; resizable row | String |

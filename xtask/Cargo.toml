@@ -10,9 +10,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-leaxer-types.workspace = true
-leaxer-graph.workspace = true
-leaxer-protocol.workspace = true
+graft-types.workspace = true
+graft-graph.workspace = true
+graft-protocol.workspace = true
 schemars.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true

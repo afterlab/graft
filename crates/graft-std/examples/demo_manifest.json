@@ -1,0 +1,44 @@
+{
+ "manifest_version": 1,
+ "name": "graft.demo",
+ "version": "0.1.0",
+ "title": "Demo-only viewer for std_demo",
+ "license": "Apache-2.0",
+ "sdk": ">=0.1, <0.2",
+ "environment": null,
+ "manifest_hash": "demo",
+ "code_hash": "",
+ "nodes": [
+  {
+   "id": "Show",
+   "version": "1.0",
+   "title": "Show",
+   "category": "demo",
+   "inputs": [
+    {
+     "name": "value",
+     "ty": "T"
+    }
+   ],
+   "outputs": [],
+   "type_params": [
+    {
+     "name": "T",
+     "kind": {
+      "type": {}
+     }
+    }
+   ],
+   "implementations": [
+    {
+     "worker": "rust",
+     "entry": "demo.show"
+    }
+   ],
+   "output_node": true,
+   "resources": {
+    "device": "cpu"
+   }
+  }
+ ]
+}

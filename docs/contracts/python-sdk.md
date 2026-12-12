@@ -1,14 +1,14 @@
 # Contract: Python SDK surface
 
-Code: `python/leaxer-sdk` (package `leaxer`, no runtime dependencies) and `python/leaxer-worker`
-(package `leaxer_worker`, the process that runs nodes). Traces to R§4 (pure-Python SDK, no PyO3,
+Code: `python/graft-sdk` (package `graft`, no runtime dependencies) and `python/graft-worker`
+(package `graft_worker`, the process that runs nodes). Traces to R§4 (pure-Python SDK, no PyO3,
 built-in pack uses the public SDK, uv environments), R§6 (model manager, previews, cancel).
 
 ## 1. Declaring nodes
 
 ```python
-import leaxer as lx
-from leaxer import In, Out
+import graft as lx
+from graft import In, Out
 
 @lx.node(
     id="Sampler", version="1.0", title="Sampler", category="sampling",
@@ -28,7 +28,7 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
     return {"latent": result}
 ```
 
-- The decorator only records a declaration (`leaxer.decl`); importing a plugin has no other side effects.
+- The decorator only records a declaration (`graft.decl`); importing a plugin has no other side effects.
   The entry is `<module>:<function>`.
 - Helpers: `lx.arch(bound=None, from_input=…, from_model_file=…)`, `lx.tvar()`, `lx.seed(mode, value)`,
   `lx.w.<widget>(…)` (the closed widget set), `lx.comfy(class_type, inputs, outputs, widgets)`,
@@ -37,10 +37,10 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   `ModelFile` as `lx.ModelFileRef(path, sha256, name, kind, arch)` (path host-translated and long-path
   safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in
   index order. Return a dict keyed by output port name (only `want`ed outputs are required).
-- `@lx.opaque("leaxer.detect.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
+- `@lx.opaque("graft.detect.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
   and `from_bundle(tensors, meta)` — the only way an opaque value crosses a process (no pickle). The
   kind is dotted lowercase and namespaced by the plugin; registering it twice for different classes is an
-  error. The registry (`leaxer.opaque_registry`: `to_bundle(value)`, `from_bundle(kind, tensors, meta)`,
+  error. The registry (`graft.opaque_registry`: `to_bundle(value)`, `from_bundle(kind, tensors, meta)`,
   `kind_of`, `lookup`, `opaque_classes`) validates every bundle: named tensors (anything with `shape` and
   `dtype`) plus plain JSON metadata, nothing else. The worker uses it to export and import opaque values.
 - Errors: raise `lx.UserError` (bad input), `lx.Dependency` (missing optional dependency),
@@ -48,7 +48,7 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   implementation cannot serve); never catch `lx.Cancelled`. The mapping to protocol error kinds is in
   [worker-protocol.md](worker-protocol.md).
 
-## 2. Value classes (`leaxer.values`)
+## 2. Value classes (`graft.values`)
 
 | Class | Fields |
 |---|---|
@@ -63,10 +63,10 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
 Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE scale 0.3611, shift
 0.1159, 16 channels. SDXL VAE decodes in bf16 where supported, else fp32 (fp16 overflows).
 
-## 3. Context (`leaxer.context.Context`, implemented by `leaxer_worker`)
+## 3. Context (`graft.context.Context`, implemented by `graft_worker`)
 
 `task_id`, `node_path`, `device`, `memory_mode` (`auto | gpu | model_offload | sequential_offload`),
-`oom_retry` (the host's one retry after an out-of-memory failure), `effect` (`leaxer.EffectInfo(approved, idempotency_key)`
+`oom_retry` (the host's one retry after an out-of-memory failure), `effect` (`graft.EffectInfo(approved, idempotency_key)`
 for a side-effect node, else `None`: do the effect only when approved, and at most once per key), `log` (forwarded as
 `log` frames), `models: ModelManager`, and:
 
@@ -83,13 +83,13 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 ## 4. Model manager (`ctx.models`)
 
 `get(key, load=…, bytes_hint, label, arch, offload)`, `materialize(handle)`, `use(*entries, device)`, `offload(key, tier)`,
-`unload(key)`, `trim(target_free)`. Implemented by `leaxer_worker.models.ModelManager`.
+`unload(key)`, `trim(target_free)`. Implemented by `graft_worker.models.ModelManager`.
 
 - **Entries and tiers.** `get` returns the entry for `key`, calling `load()` (without any lock held) when it is not
   resident; `load` is kept as the entry's loader. Tiers: `gpu` (on the accelerator), `cpu` (in RAM), `mmap` (the RAM
   copy dropped, `module` is None; the loader rebuilds it from the memory-mapped weight file, so a node's `load` should
   map its weights: safetensors `safe_open`, `torch.load(…, mmap=True)`). `get` and `use` rebuild an `mmap` entry on demand.
-  Every move is logged on `leaxer.models` with its reason and sent to the host as `model_state`.
+  Every move is logged on `graft.models` with its reason and sent to the host as `model_state`.
 - **LRU and pinning.** Eviction takes the least recently used *unpinned* entry. `use(*entries, device=None)` pins for
   the call, makes room (offloading LRU unpinned accelerator entries to the CPU), places the entries per the memory
   mode, and unpins on exit; a pinned entry is never moved, whatever the pressure. `device=torch.device("cpu")` runs the
@@ -114,7 +114,7 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
   every unpinned entry leaves the accelerator and the cache is emptied so the retry starts clean. A model that
   cannot fit at all raises `ModelOutOfMemory` (a `MemoryError`, so `out_of_memory`).
 - **Descriptors and loaders.** `@lx.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`
-  (`leaxer.loaders`). A model descriptor carries `loader`, `key`, `arch` and optionally `name` and `bytes`;
+  (`graft.loaders`). A model descriptor carries `loader`, `key`, `arch` and optionally `name` and `bytes`;
   `materialize(handle)` rebuilds an entry that is not resident through it. After a worker restart the host's old
   `resident` handle (it names the dead worker and carries the descriptor) is turned into a `ModelHandle` the same way,
   so descriptor-backed models survive restarts; `model_cmd prefetch` loads a descriptor's model into the `cpu` tier
@@ -126,14 +126,14 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 
 | Command | Purpose |
 |---|---|
-| `python -I -X utf8 -m leaxer_worker` | the worker process (the host launches it) |
-| `python -m leaxer build-manifest <plugin dir> [--out FILE]` | write `leaxer-plugin.json` (atomic; same declarations, same bytes) |
-| `python -m leaxer check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.leaxer].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
-| `python -m leaxer_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `leaxer-plugin.json` — how the nodes lane produces real outputs before the engine lands |
+| `python -I -X utf8 -m graft_worker` | the worker process (the host launches it) |
+| `python -m graft build-manifest <plugin dir> [--out FILE]` | write `graft-plugin.json` (atomic; same declarations, same bytes) |
+| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
+| `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `graft-plugin.json` — how the nodes lane produces real outputs before the engine lands |
 
-## 5a. Diagnostic plugin (`leaxer.diag`)
+## 5a. Diagnostic plugin (`graft.diag`)
 
-`python/leaxer-worker/plugins/leaxer-diag` is an ordinary plugin (own manifest and lock) whose nodes exist to
+`python/graft-worker/plugins/graft-diag` is an ordinary plugin (own manifest and lock) whose nodes exist to
 exercise the runtime on the CPU: `Echo`, `Sleep` (progress, cancel between slices), `PrintSpam` (Python and C
 prints), `Crash` (exception, user error, dependency, out of memory, exit, abort, segfault, SIGKILL), `Hang`
 (ignores cancel), `ProgressPreview` (progress and throttled previews, returns an image), `NoiseHash`
@@ -145,12 +145,12 @@ approval, writes one file per idempotency key and reports `performed = false` on
 (with a `memory_mode` input carried in the model descriptor) / `FakeMemoryModelUse` (raises a simulated out of memory
 when the model's share on a `card_mb` card does not fit in that mode; `auto` tries `gpu`, then `model_offload` on the
 host's `oom_retry`). Only `NoiseHash` needs torch.
-`LEAXER_DIAG_IMPORT_DELAY_S=<s>` makes importing the plugin sleep silently first (a first import under an
+`GRAFT_DIAG_IMPORT_DELAY_S=<s>` makes importing the plugin sleep silently first (a first import under an
 antivirus scan), to exercise the supervisor's start-up progress.
 
 ## 6. Environments (uv)
 
-The app locates uv (`LEAXER_UV` → bundled next to the executable → `uv` on PATH in development),
+The app locates uv (`GRAFT_UV` → bundled next to the executable → `uv` on PATH in development),
 installs uv-managed Python 3.13 into `<data>/py` (`UV_PYTHON_PREFERENCE=only-managed`; system Python is
 never used), and builds one environment per compatible plugin group under the short path
 `<data>/e/<8 hex>/` with `UV_CACHE_DIR=<data>/uvc` (MAX_PATH). The generated environment project's
@@ -159,37 +159,37 @@ index as an explicit uv index for `torch*`; `uv lock` then `uv sync --frozen`. P
 editing plugin code never touches the environment. Updates stop the environment's worker first
 (Windows file locks), run under an environment lock file, and are approval-gated when they download.
 Development: each project here is a uv project with its own `uv.lock`
-(`uv lock --project python/plugins/leaxer-core`).
+(`uv lock --project python/plugins/graft-core`).
 
-Implemented in `crates/leaxer-workers/src/env` (`EnvManager`):
+Implemented in `crates/graft-workers/src/env` (`EnvManager`):
 
 - **Planning** (`plan`): Python-side plugins are grouped by (worker kind, `group`, Python version). Each plugin's
   pins are the registry packages of its `uv.lock` reachable from its runtime dependencies (its own optional extras
   are not followed). A plugin whose pins clash with the environment it would join (same package, other version,
-  overlapping markers) gets an environment of its own and a note naming the clash. `leaxer.*` plugins claim a
+  overlapping markers) gets an environment of its own and a note naming the clash. `graft.*` plugins claim a
   group first, then the rest by name, so the plan is deterministic and a third-party plugin is the one split off.
   The environment id is 8 hex of blake3 over kind, group, Python version and plugin names.
-- **Generated project** (`<data>/e/<id>/pyproject.toml`, virtual): dependencies = `leaxer-sdk`, `leaxer-worker`
+- **Generated project** (`<data>/e/<id>/pyproject.toml`, virtual): dependencies = `graft-sdk`, `graft-worker`
   (editable path sources from the bundled or source `python/` folder) + each plugin's `[project].dependencies`;
-  `constraint-dependencies` = the plugins' pins (runtime pins from `leaxer-worker`'s lock fill only names no
+  `constraint-dependencies` = the plugins' pins (runtime pins from `graft-worker`'s lock fill only names no
   plugin pinned); plugin path sources made absolute; any index on download.pytorch.org becomes one explicit
   `pytorch` index for the chosen wheel set; other named indexes are carried over. Built from the same inputs,
   the core pack's environment locks exactly the core pack's versions.
-- **Wheel set**: `LEAXER_TORCH_INDEX` if set, else the first entry of the plugins' `torch.indexes` that the
+- **Wheel set**: `GRAFT_TORCH_INDEX` if set, else the first entry of the plugins' `torch.indexes` that the
   installed NVIDIA driver supports (`cu130` ≥ 580, `cu128` ≥ 570, …), else `cpu`. Pins from another wheel set
   are dropped and re-resolved.
 - **Build** (`ensure`): under `<data>/e/<id>.lock` (and `<data>/py.lock` for the Python install): `uv python
   install --no-bin --no-registry <ver>` (no shims on PATH, no Windows registry entry), `uv lock`, `uv sync
   --frozen`; uv runs with `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`,
   `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless downloads were approved (`set_downloads_approved`): a build that
-  needs the network fails with `DownloadRequired` (the approval prompt), never fetches silently. `leaxer-env.json`
+  needs the network fails with `DownloadRequired` (the approval prompt), never fetches silently. `graft-env.json`
   records the hash of the generated project, the lock hash (blake3, `EnvInfo.lock_hash`) and the wheel set; an
   environment built from the same inputs is reused without running uv. `plan` regenerates the project for the
   recorded wheel set and compares hashes: equal → `Ready` (with the recorded lock hash), different (a plugin's
   lock, dependencies or sources changed) → `Outdated` (no lock hash); `ensure` and `WorkerPool::ensure` rebuild an
   outdated environment before a worker uses it, and `ensure` also re-checks the wheel set against the driver. Phases and uv output stream as
   `EnvEvent`s. A resolver failure is `Conflict`.
-- **Locations**: `LEAXER_UV` → `uv` next to the executable → PATH; `LEAXER_PYTHON_ROOT` overrides where
-  `leaxer-sdk` / `leaxer-worker` come from; `LEAXER_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
+- **Locations**: `GRAFT_UV` → `uv` next to the executable → PATH; `GRAFT_PYTHON_ROOT` overrides where
+  `graft-sdk` / `graft-worker` come from; `GRAFT_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
   an existing uv cache instead of downloading wheels again).
 - Updating an environment stops its worker first: `WorkerPool::sync_env`.

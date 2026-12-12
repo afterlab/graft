@@ -1,0 +1,66 @@
+//! The approval queue and policy (`approvals.rs` has the normative list).
+
+use super::{LocalEngine, Pending};
+use crate::{
+    headless_decision, util::lock, ApprovalDecision, ApprovalKindTag, ApprovalRequest, EngineEvent, RememberedApproval, Result, RunConsent,
+};
+use tokio::sync::oneshot;
+
+impl LocalEngine {
+    /// Decides one approval request: remembered approvals first (every engine), then, headless, the
+    /// CLI grants of the run that raised it and otherwise a denial; the app asks its user.
+    /// `consent` is the raising run's consent (its origin and `--approve` grants); without it the run
+    /// is found through `details.job`. Raises `ApprovalRequested` / `ApprovalResolved` either way.
+    pub async fn request_approval_with(&self, req: ApprovalRequest, consent: Option<RunConsent>) -> Result<ApprovalDecision> {
+        self.hub.publish(EngineEvent::ApprovalRequested { req: req.clone() });
+        let decision = self.decide_inner(&req, consent).await;
+        self.hub.publish(EngineEvent::ApprovalResolved { id: req.id.clone(), decision: decision.clone() });
+        Ok(decision)
+    }
+
+    async fn decide_inner(&self, req: &ApprovalRequest, consent: Option<RunConsent>) -> ApprovalDecision {
+        if self.remembered.is_remembered(&req.kind) {
+            tracing::info!("approval {}: remembered ({})", req.kind.tag(), req.summary);
+            return ApprovalDecision::Approved { remember: false };
+        }
+        if self.headless {
+            let consent = consent.or_else(|| {
+                let job = req.details.get("job")?.as_str()?;
+                lock(&self.consents).get(&graft_engine::JobId(job.to_owned())).cloned()
+            });
+            return headless_decision(req, consent.as_ref());
+        }
+        let (answer, wait) = oneshot::channel();
+        // A second request with the same id replaces the first; its waiter is told so.
+        lock(&self.pending).insert(req.id.clone(), Pending { req: req.clone(), answer });
+        wait.await.unwrap_or(ApprovalDecision::Denied { reason: Some("the approval was withdrawn before it was answered".into()) })
+    }
+
+    /// The app's answer to a queued request (`true` when it was still waiting). "Remember" is written
+    /// here and only here.
+    pub fn resolve_approval(&self, id: &str, decision: ApprovalDecision) -> bool {
+        let Some(p) = lock(&self.pending).remove(id) else { return false };
+        if matches!(decision, ApprovalDecision::Approved { remember: true }) {
+            if let Err(e) = self.remembered.remember(&p.req.kind, &p.req.summary) {
+                tracing::warn!("approvals.json: {e}; the approval was not remembered");
+            }
+        }
+        p.answer.send(decision).is_ok()
+    }
+
+    /// Requests waiting for the user (the app's approval queue), oldest first by id.
+    pub fn pending_approvals(&self) -> Vec<ApprovalRequest> {
+        let mut all: Vec<ApprovalRequest> = lock(&self.pending).values().map(|p| p.req.clone()).collect();
+        all.sort_by(|a, b| a.id.cmp(&b.id));
+        all
+    }
+
+    /// The settings list of remembered approvals.
+    pub fn remembered_approvals(&self) -> Vec<RememberedApproval> {
+        self.remembered.list()
+    }
+
+    pub fn forget_approval(&self, kind: ApprovalKindTag, subject_hash: &str) -> Result<bool> {
+        self.remembered.forget(kind, subject_hash).map_err(|e| crate::util::io_err("approvals.json", e))
+    }
+}

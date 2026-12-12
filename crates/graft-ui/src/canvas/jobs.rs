@@ -1,0 +1,169 @@
+//! Which workflow a run belongs to, and what the engine tells the canvas about the documents it
+//! holds. A Run claims its job for the workflow it started from; every later event of the job goes
+//! to that workflow's run log, whatever tab is on screen. Edits other clients (an agent over MCP,
+//! the command line) make to a workflow's engine document reach the canvas as `DocChanged`.
+
+use gpui_kit::*;
+use graft_core::{EngineEvent, GraphSource};
+use graft_engine::{JobId, RunEvent};
+use graft_graph::Origin;
+use std::collections::{HashMap, VecDeque};
+
+use super::agent;
+use super::runpaths;
+use super::view::CanvasView;
+
+/// The workflow each job runs, and the Runs whose jobs the engine has not named yet.
+#[derive(Default)]
+pub(super) struct JobOwners {
+    owner: HashMap<JobId, u64>,
+    /// One entry per Run in flight, oldest first: the workflow that started it.
+    claims: VecDeque<u64>,
+}
+
+impl JobOwners {
+    pub fn owner(&self, job: &JobId) -> Option<u64> {
+        self.owner.get(job).copied()
+    }
+}
+
+/// The job an event is about (log lines and worker states belong to no job).
+fn job_of(event: &RunEvent) -> Option<&JobId> {
+    match event {
+        RunEvent::JobQueued { job }
+        | RunEvent::JobStarted { job }
+        | RunEvent::NodeState { job, .. }
+        | RunEvent::NodeProgress { job, .. }
+        | RunEvent::NodePreview { job, .. }
+        | RunEvent::JobFinished { job, .. }
+        | RunEvent::NodeOutputs { job, .. } => Some(job),
+        RunEvent::WorkerState { .. } | RunEvent::Log { .. } => None,
+    }
+}
+
+/// What the Run button needs to ask the engine for a run of the workflow on screen.
+pub struct RunTicket {
+    pub source: GraphSource,
+    pub title: String,
+}
+
+impl CanvasView {
+    /// The workflow on screen is about to be run: what to send, and a claim on the jobs it starts.
+    pub fn begin_run(&mut self) -> RunTicket {
+        let doc = self.editor.doc();
+        self.owners.claims.push_back(self.editor.uid());
+        let title = if doc.meta.title.is_empty() { "Untitled".to_owned() } else { doc.meta.title.clone() };
+        let source = match self.editor.doc_id() {
+            Some(id) => GraphSource::Doc { doc: id.clone() },
+            None => GraphSource::Graph { graph: (*doc).clone() },
+        };
+        RunTicket { source, title }
+    }
+
+    /// The engine named the jobs of the Run `begin_run` claimed.
+    pub fn run_accepted(&mut self, jobs: &[JobId]) {
+        let uid = self.owners.claims.front().copied().unwrap_or_else(|| self.editor.uid());
+        for job in jobs {
+            // A job whose first event came before this answer is owned already (and its claim spent).
+            if self.owners.owner.insert(job.clone(), uid).is_none() {
+                self.spend_claim(uid);
+            }
+        }
+    }
+
+    /// The engine refused the Run.
+    pub fn run_refused(&mut self) {
+        self.owners.claims.pop_back();
+    }
+
+    fn spend_claim(&mut self, uid: u64) {
+        if let Some(at) = self.owners.claims.iter().position(|c| *c == uid) {
+            self.owners.claims.remove(at);
+        }
+    }
+
+    /// The workflow an event belongs to: the one that claimed its job; a job nobody claimed (started
+    /// elsewhere) shows on the workflow on screen.
+    fn run_owner(&mut self, job: &JobId, event: &RunEvent) -> u64 {
+        if let Some(uid) = self.owners.owner(job) {
+            return uid;
+        }
+        let uid = match (event, self.owners.claims.front().copied()) {
+            (RunEvent::JobQueued { .. }, Some(uid)) => {
+                self.spend_claim(uid);
+                uid
+            }
+            _ => self.editor.uid(),
+        };
+        self.owners.owner.insert(job.clone(), uid);
+        uid
+    }
+
+    /// An engine run event: remembered per node, in the log of the workflow the job runs.
+    pub fn on_run_event(&mut self, event: &RunEvent, cx: &mut Context<Self>) {
+        let Some(job) = job_of(event) else { return };
+        let uid = self.run_owner(job, event);
+        let pending = matches!(event, RunEvent::JobStarted { .. }).then(|| self.doc_of(uid).map(|d| runpaths::pending_paths(&d, self.editor.catalog())));
+        let on_screen = uid == self.editor.uid();
+        let Some((log, _)) = self.state_of(uid) else { return };
+        let failures = log.failures().len();
+        log.apply(event);
+        if let Some(Some(pending)) = pending {
+            log.queue(pending);
+        }
+        let failed = log.failures().len() != failures || matches!(event, RunEvent::JobFinished { error: Some(_), .. });
+        let retired = log.take_retired();
+        self.parked_retired.extend(retired);
+        if matches!(event, RunEvent::JobFinished { .. }) {
+            self.owners.owner.remove(job);
+        }
+        // A failure joins (or leaves) the node's issue band, which changes the node's rows.
+        if on_screen && failed {
+            self.refresh(cx);
+        }
+        cx.notify();
+    }
+
+    /// Engine events about documents: an agent's edit of a workflow's document highlights the nodes
+    /// it touched and shows the new state; a selection an agent made shows; a document closed by
+    /// another client closes its tab.
+    pub fn on_engine_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
+        match event {
+            EngineEvent::DocChanged { doc, origin, label, changes, .. } => {
+                let Some(uid) = self.uid_of_doc(doc) else { return };
+                if matches!(origin, Origin::Ui) {
+                    return;
+                }
+                let on_screen = uid == self.editor.uid();
+                if agent::is_agent(origin) && let Some((_, marks)) = self.state_of(uid) {
+                    marks.mark(changes);
+                }
+                if on_screen {
+                    self.refresh(cx);
+                    if agent::is_agent(origin) {
+                        let what = label.as_deref().unwrap_or("an edit");
+                        self.notice(if what.starts_with("Agent") { what.to_owned() } else { format!("Agent: {what}") });
+                    }
+                } else if agent::is_agent(origin) && let Some(tab) = self.tab_of(uid) {
+                    self.notice(format!("Agent edited another workflow (tab {})", tab + 1));
+                }
+                cx.emit(super::events::CanvasEvent::WorkflowsChanged);
+                cx.notify();
+            }
+            EngineEvent::SelectionChanged { doc } if self.editor.doc_id() == Some(doc) => self.refresh(cx),
+            EngineEvent::DocClosed { doc } => {
+                if let Some(tab) = self.uid_of_doc(doc).and_then(|uid| self.tab_of(uid)) {
+                    self.close_workflow_forced(tab, cx);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The nodes of the scope on screen an agent edited a moment ago, with how visible each still is.
+    pub(super) fn agent_marks(&self) -> HashMap<u32, f32> {
+        let graph = self.shared.graph.borrow();
+        let scope = self.editor.scope();
+        graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id).map(|s| (ix as u32, s))).collect()
+    }
+}

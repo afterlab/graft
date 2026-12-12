@@ -1,0 +1,212 @@
+//! The editor: the core session of the open document, the node catalog it types against and the
+//! scopes open as tabs. The UI changes the document only through transactions on this session
+//! (`graft_graph::Session`); selection, undo and redo are session state too.
+
+mod catalog;
+mod locks;
+mod store;
+
+pub use catalog::{Catalog, DocModels, Entry, read_bounded};
+pub use store::Store;
+
+/// Graph documents larger than this are refused rather than read.
+pub const MAX_GRAPH_BYTES: u64 = 64 << 20;
+
+use graft_graph::*;
+use graft_types::*;
+use std::sync::Arc;
+
+/// Gives each editor (each open workflow) a number that stays with it when its tab moves.
+static NEXT_UID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub struct Editor {
+    store: Store,
+    /// Identifies the workflow for run events and agent edits, whatever its tab position.
+    uid: u64,
+    catalog: Arc<Catalog>,
+    /// The scope the canvas shows.
+    scope: Scope,
+    /// Open tabs, root first.
+    tabs: Vec<Scope>,
+    /// Diagnostics from opening the document (migrations, initial validation).
+    pub load_diagnostics: Diagnostics,
+}
+
+impl Editor {
+    pub fn new(doc: GraphDoc, catalog: Arc<Catalog>) -> Self {
+        let specs: Arc<dyn SpecSource> = catalog.clone();
+        let (session, report) = Session::new(doc, specs, Arc::new(DocModels));
+        Self::with_store(Store::Local(std::cell::RefCell::new(session)), catalog, report.diagnostics)
+    }
+
+    /// An editor whose document lives in the engine's document table (one engine document per
+    /// workflow); `path` is the file it was read from. Falls back to a local session when the
+    /// engine refuses the document.
+    pub fn in_engine(engine: &Arc<graft_core::LocalEngine>, doc: GraphDoc, path: Option<std::path::PathBuf>, catalog: Arc<Catalog>) -> Self {
+        match Store::open_in_engine(engine, doc.clone(), path.clone(), catalog.clone()) {
+            Ok(store) => Self::with_store(store, catalog, Diagnostics::default()),
+            Err(e) => {
+                tracing::warn!("the engine did not open the document, editing it locally: {e}");
+                let mut editor = Self::new(doc, catalog);
+                if let Some(path) = path {
+                    editor.mark_saved(path);
+                }
+                editor
+            }
+        }
+    }
+
+    fn with_store(store: Store, catalog: Arc<Catalog>, load_diagnostics: Diagnostics) -> Self {
+        let uid = NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Self { store, uid, catalog, scope: Scope::Root, tabs: vec![Scope::Root], load_diagnostics }
+    }
+
+    pub fn uid(&self) -> u64 {
+        self.uid
+    }
+
+    /// The engine document this workflow is, when it lives in the engine.
+    pub fn doc_id(&self) -> Option<&graft_core::DocId> {
+        self.store.doc_id()
+    }
+
+    /// The workflow is the one on screen now.
+    pub fn activate(&self) {
+        self.store.activate();
+    }
+
+    /// Runs `f` on the session (the engine's or the local one).
+    pub fn with<R>(&self, f: impl FnOnce(&mut Session) -> R) -> R {
+        self.store.with(f)
+    }
+
+    pub fn path(&self) -> Option<std::path::PathBuf> {
+        self.with(|s| s.path().cloned())
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.with(|s| s.is_dirty())
+    }
+
+    pub fn history(&self) -> History {
+        self.with(|s| s.history().clone())
+    }
+
+    pub fn doc(&self) -> Arc<GraphDoc> {
+        self.with(|s| s.snapshot())
+    }
+
+    pub fn catalog(&self) -> &Arc<Catalog> {
+        &self.catalog
+    }
+
+    pub fn revision(&self) -> Revision {
+        self.with(|s| s.revision())
+    }
+
+    pub fn scope(&self) -> &Scope {
+        &self.scope
+    }
+
+    pub fn tabs(&self) -> &[Scope] {
+        &self.tabs
+    }
+
+    /// Shows a scope, opening a tab for it when it has none.
+    pub fn open_scope(&mut self, scope: Scope) {
+        if !self.tabs.contains(&scope) {
+            self.tabs.push(scope.clone());
+        }
+        self.scope = scope;
+    }
+
+    /// Closes a subgraph tab (the root tab stays); the root is shown when it was the current one.
+    pub fn close_scope(&mut self, scope: &Scope) {
+        if scope.is_root() {
+            return;
+        }
+        self.tabs.retain(|s| s != scope);
+        if self.scope == *scope {
+            self.scope = Scope::Root;
+        }
+    }
+
+    /// Drops tabs whose subgraph no longer exists (after an ungroup or an undo).
+    pub fn prune_tabs(&mut self) {
+        let doc = self.with(|s| s.snapshot());
+        self.tabs.retain(|s| doc.has_scope(s));
+        if !doc.has_scope(&self.scope) {
+            self.scope = Scope::Root;
+        }
+    }
+
+    /// A tab's title: the graph title for the root, the subgraph title otherwise.
+    pub fn scope_title(&self, scope: &Scope) -> String {
+        let doc = self.with(|s| s.snapshot());
+        match scope {
+            Scope::Root if doc.meta.title.is_empty() => "Graph".to_owned(),
+            Scope::Root => doc.meta.title.clone(),
+            Scope::Subgraph(id) => doc.subgraphs.get(id).map_or_else(|| id.to_string(), |s| s.title.clone()),
+        }
+    }
+
+    /// One UI transaction on the current revision.
+    pub fn apply(&mut self, tx: Transaction) -> Result<Applied, EditError> {
+        self.with(|s| s.apply(tx, Origin::Ui, None))
+    }
+
+    pub fn undo(&mut self) -> Option<Applied> {
+        self.with(|s| s.undo(Origin::Ui))
+    }
+
+    pub fn redo(&mut self) -> Option<Applied> {
+        self.with(|s| s.redo(Origin::Ui))
+    }
+
+    /// The document was written to `path`: it is clean now.
+    pub fn mark_saved(&mut self, path: std::path::PathBuf) {
+        self.with(|s| s.mark_saved(path));
+    }
+
+    pub fn end_coalescing(&mut self) {
+        self.with(|s| s.end_coalescing());
+    }
+
+    pub fn select(&mut self, op: SelectOp) -> Selection {
+        self.with(|s| s.select(op).clone())
+    }
+
+    pub fn selection(&self) -> Selection {
+        self.with(|s| s.selection().clone())
+    }
+
+    pub fn can_connect(&self, from: &OutPortRef, to: &InPortRef) -> Connectable {
+        self.with(|s| s.can_connect(&self.scope, from, to))
+    }
+
+    /// The ports one node instance has: its plugin spec, a flow node's body-derived ports, or a
+    /// subgraph call's interface. `None` when the type is not installed.
+    pub fn instance_spec(&self, doc: &GraphDoc, node: &Node) -> Option<Arc<NodeSpec>> {
+        match &node.ty {
+            NodeTypeRef::Plugin { .. } => {
+                let spec = self.catalog.resolve(&node.ty)?;
+                if spec.ports_from.is_some() {
+                    return Some(flow_ports(&spec, &node.props, &doc.subgraphs).map(Arc::new).unwrap_or(spec));
+                }
+                Some(spec)
+            }
+            NodeTypeRef::Subgraph(id) => doc.subgraphs.get(id).map(|sg| Arc::new(call_spec(id, sg))),
+        }
+    }
+}
+
+/// A subgraph call's ports as a node spec (interface inputs and outputs).
+fn call_spec(id: &SubgraphId, sg: &Subgraph) -> NodeSpec {
+    let spec = serde_json::json!({
+        "id": id.to_string(), "version": "1.0", "title": sg.title, "category": "groups", "implementations": [],
+    });
+    let mut spec: NodeSpec = serde_json::from_value(spec).expect("a minimal node spec");
+    spec.inputs = sg.inputs.iter().map(|i| graft_graph::flow::port(i, i.ty.clone())).collect();
+    spec.outputs = sg.outputs.iter().map(|o| OutPortSpec { name: o.name.clone(), ty: o.ty.clone(), label: None, caps_from: None }).collect();
+    spec
+}

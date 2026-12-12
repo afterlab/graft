@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Afterlab Graft
+Comment=Local generative-media node graphs
+Exec=graft
+Icon=graft
+Terminal=false
+Categories=Graphics;
+StartupWMClass=graft

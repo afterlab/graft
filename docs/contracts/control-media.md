@@ -1,7 +1,7 @@
 # Contract: control and media (ControlNet, IP-Adapter, media nodes, previews, compare)
 
-Owner: lane control (this document). Code: `python/plugins/leaxer-control` (lane control),
-`python/plugins/leaxer-media` (lane media), `crates/leaxer-ui/src/media/` (lane app-media). Seams in
+Owner: lane control (this document). Code: `python/plugins/graft-control` (lane control),
+`python/plugins/graft-media` (lane media), `crates/graft-ui/src/media/` (lane app-media). Seams in
 other lanes' code are listed in §9 with the exact request each lane received. Traces to R§3 (new media
 types), R§4 (static manifests, closed widget set, `File<mime>` viewers, no plugin UI code, weights-only
 loading), R§5 (types), R§6 (previews), R§7 (SDXL and FLUX.1 node library), R§8 (inline previews, compare).
@@ -12,13 +12,13 @@ preview nodes for every media kind, image and video compare nodes, and the video
 
 | Plugin | Runs in | Contents | Requires |
 |---|---|---|---|
-| `leaxer.control` | Python worker, environment group `torch` | preprocessors, ApplyControlNet, ApplyIPAdapter, the sampling extensions that run them | `leaxer.core ^0.1` |
-| `leaxer.media` | Python worker, group `torch` | video/audio/text load and save, media previews, compare nodes, ffmpeg layer | `leaxer.core ^0.1` (preview matrices, image helpers) |
-| `leaxer.std` (core lane) | Rust, in-process | `PreviewText`, `PreviewAny` (§4.4) | — |
-| app (`leaxer-ui::media`) | UI process | viewers by mime (video player, audio waveform + playback, text/JSON/value), compare elements, node-body media slot API | — |
+| `graft.control` | Python worker, environment group `torch` | preprocessors, ApplyControlNet, ApplyIPAdapter, the sampling extensions that run them | `graft.core ^0.1` |
+| `graft.media` | Python worker, group `torch` | video/audio/text load and save, media previews, compare nodes, ffmpeg layer | `graft.core ^0.1` (preview matrices, image helpers) |
+| `graft.std` (core lane) | Rust, in-process | `PreviewText`, `PreviewAny` (§4.4) | — |
+| app (`graft-ui::media`) | UI process | viewers by mime (video player, audio waveform + playback, text/JSON/value), compare elements, node-body media slot API | — |
 
 Both Python plugins share the core pack's environment group so `Image`, `Latent` and `Conditioning`
-values never cross environments. Removing `leaxer.control` or `leaxer.media` removes only their own
+values never cross environments. Removing `graft.control` or `graft.media` removes only their own
 nodes; no core node depends on them.
 
 ## 2. Type decisions
@@ -68,10 +68,10 @@ Annotator files that are never parsed (pickles, ONNX) take their subtype from th
 
 ## 4. Nodes
 
-Type ids `leaxer.control@1.0/…`, `leaxer.media@1.0/…`, `leaxer.std@1.x/…`. `A` is an arch variable.
+Type ids `graft.control@1.0/…`, `graft.media@1.0/…`, `graft.std@1.x/…`. `A` is an arch variable.
 Generated manifests are the final word on defaults and constraints; this table fixes ports and types.
 
-### 4.1 Preprocessors (`leaxer.control`, category `control/preprocess`)
+### 4.1 Preprocessors (`graft.control`, category `control/preprocess`)
 
 Every preprocessor: `image: Image` in, `map: Image` out (RGB, same batch), `resolution: Int` (short side
 the annotator runs at, default 1024, 0 = input size; the map is resized back to the input size), CPU or
@@ -87,7 +87,7 @@ GPU per `device: auto|gpu|cpu` (advanced). A pre-made map needs no node: wire an
 | control/SoftEdge | `model: ModelFile<annotator>` (`hed`), `safe: Bool = true` | HED edges; safe = quantised + blurred as the reference preprocessor |
 | control/TileResample | `downscale: Float = 1.0`, `blur: Float = 0.0` | down/up-sampled (and optionally blurred) copy for tile ControlNets |
 
-### 4.2 ApplyControlNet (`leaxer.control`, category `control`)
+### 4.2 ApplyControlNet (`graft.control`, category `control`)
 
 | port | type | notes |
 |---|---|---|
@@ -113,7 +113,7 @@ same conditioning works in a hires pass (hint resized to the new latent), in `Ti
 cropped per tile) and in `FaceDetailer` (hint cropped to each detection) through the sampler's
 `region` (§8). Typed `Conditioning<A>`, so an SDXL ControlNet can never meet FLUX conditioning.
 
-### 4.3 ApplyIPAdapter (`leaxer.control`, category `control`)
+### 4.3 ApplyIPAdapter (`graft.control`, category `control`)
 
 | port | type | notes |
 |---|---|---|
@@ -135,7 +135,7 @@ cropped per tile) and in `FaceDetailer` (hint cropped to each detection) through
 Image encoding and projection run in this node (cached with it); the per-layer key/value projections run
 in the sampler extension. Chaining stacks adapters (several references with different weights/types).
 
-### 4.4 Previews and loaders (`leaxer.media`, `leaxer.std`)
+### 4.4 Previews and loaders (`graft.media`, `graft.std`)
 
 Preview nodes are output nodes that write session-temp files (`ctx.temp_path`), so they appear as
 `OutputKind::Preview` records inline on the node and in the Outputs tab. Save nodes write to the outputs
@@ -154,9 +154,9 @@ directory (`ctx.sink()`) with the usual sidecar manifest.
 | media/PreviewMask | `mask: Mask`, `image: Image` (optional), `mode: mask\|overlay`, `color: String = "#FF3B30AA"` (color widget) | `files: List<File<image/png>>` | mask = 8-bit grayscale (white = 1); overlay = the image with the mask tinted on top |
 | media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch linear map (`preview_matrices.json`), bilinear ×8 to pixel size; no VAE |
 | std/PreviewText (core lane) | `text: String` | `file: File<text/plain>` | Rust, in-process: graphs of primitives never start Python |
-| std/PreviewAny (core lane) | `value: T` (any type) | `file: File<application/vnd.leaxer.value+json>` | Rust, in-process; summary from the constant or the value's `ValueMeta` (§5.3); a worker value is never pulled to the host for it |
+| std/PreviewAny (core lane) | `value: T` (any type) | `file: File<application/vnd.graft.value+json>` | Rust, in-process; summary from the constant or the value's `ValueMeta` (§5.3); a worker value is never pulled to the host for it |
 
-### 4.5 Compare (`leaxer.media`, category `media/compare`)
+### 4.5 Compare (`graft.media`, category `media/compare`)
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
@@ -187,10 +187,10 @@ and `duration_ms` into `OutputRecord` and the whole object into `OutputRecord.me
   codecs are transcoded to FLAC by the preview node.
 - Text: UTF-8 `text/plain`. Masks and latents: PNG (`role` says which).
 
-### 5.3 Value summary (`application/vnd.leaxer.value+json`)
+### 5.3 Value summary (`application/vnd.graft.value+json`)
 
 ```json
-{ "format": "leaxer.value", "version": 1, "type": "List<Int>", "summary": "List<Int> (3 items): 1, 2, 3",
+{ "format": "graft.value", "version": 1, "type": "List<Int>", "summary": "List<Int> (3 items): 1, 2, 3",
   "value": [1, 2, 3], "meta": null, "truncated": false }
 ```
 
@@ -213,13 +213,13 @@ JSON key plus flat tensor keys. Entries keep their own lists through `Conditioni
 | `ip_adapter.<i>.tokens` | tensor `[1, n, dim]`: image tokens for this side (uncond tokens on the negative) |
 | `ip_adapter.<i>.mask` | optional tensor `[1, H, W]` float32, frame space |
 
-`<descriptor>` follows node-catalog.md §4.3: `{"loader": "leaxer_control.loaders:<name>", "file":
+`<descriptor>` follows node-catalog.md §4.3: `{"loader": "graft_control.loaders:<name>", "file":
 {"sha256", "path"}, "dtype", "config": {…}}`, key = blake3(loader, file hash, dtype). Descriptors carry
 host-resolved paths only inside worker values and caches, never in documents or manifests.
 
 ## 6. Widget kinds and node views (spec additions requested from lanes core and workers)
 
-Added to the closed widget set (plugin-manifest.md §4), drawn by `leaxer-ui::media`:
+Added to the closed widget set (plugin-manifest.md §4), drawn by `graft-ui::media`:
 
 | widget | on | shows |
 |---|---|---|
@@ -235,8 +235,8 @@ output files inline, one viewer per mime (lists: a strip with the selected item 
 
 ## 7. ffmpeg (Python and Rust, Windows-aware)
 
-- Discovery order, same in the worker (`leaxer_media.ffmpeg`) and the app (`leaxer-ui::media::ffmpeg`):
-  config `[media] ffmpeg = "<path>"` (and `ffprobe`), environment `LEAXER_FFMPEG` / `LEAXER_FFPROBE`,
+- Discovery order, same in the worker (`graft_media.ffmpeg`) and the app (`graft-ui::media::ffmpeg`):
+  config `[media] ffmpeg = "<path>"` (and `ffprobe`), environment `GRAFT_FFMPEG` / `GRAFT_FFPROBE`,
   `PATH` (`ffmpeg.exe` on Windows), then the binary of the optional `imageio-ffmpeg` package in the
   plugin environment (worker only). The resolved path and version are logged once; a missing binary is a
   `UserError` naming the config key.
@@ -245,12 +245,12 @@ output files inline, one viewer per mime (lists: a strip with the selected item 
   `-hide_banner`, `-loglevel error`; stderr is captured and reported; on Windows
   `CREATE_NO_WINDOW`, paths through the long-path helper. Frames move through pipes (rgb24), not temp
   image files. A cancelled task kills its ffmpeg child.
-- Licensing: builds with libx264 are GPL; Leaxer never links ffmpeg, it runs a user-installed or
+- Licensing: builds with libx264 are GPL; Graft never links ffmpeg, it runs a user-installed or
   separately downloaded binary (open question for packaging, PLAN §8 style).
 
 ## 8. Sampling extension seam (lane nodes) and how control uses it
 
-The nodes lane adds `leaxer_core/sampling/extensions.py` and threads it through `sample()`:
+The nodes lane adds `graft_core/sampling/extensions.py` and threads it through `sample()`:
 
 ```python
 @dataclass(frozen=True)
@@ -283,9 +283,9 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   `controlnet_block_samples` / `controlnet_single_block_samples` expanded by each extension to the full
   block count (zeros where untouched), summed, passed with `controlnet_blocks_repeat=False`,
   `joint_attention_kwargs` merged. Rows without the extension's data get zeros.
-- `Sampler` and `SamplerAdvanced` gain an optional `region: Opaque<leaxer.core.crop>` input (minor 1.1);
+- `Sampler` and `SamplerAdvanced` gain an optional `region: Opaque<graft.core.crop>` input (minor 1.1);
   `TiledUpscale` passes each tile's rectangle; the `FaceDetailer` subgraph wires `CropToMask.crop` to it.
-- Control extension (`leaxer_control.sampling`): hint cropped to `region` (scaled from frame space),
+- Control extension (`graft_control.sampling`): hint cropped to `region` (scaled from frame space),
   resized per `resize` to latent×8, cached per (control, size) for the run; window by
   `percent_to_sigma`; residuals × strength × mask (resized per resolution); stacked controls summed.
   IP-Adapter extension: decoupled cross attention `out = attn(q, k, v) + w_block · attn(q, k_ip, v_ip) ⊙
@@ -300,19 +300,19 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
 
 | Lane | File / API | Request | Needed by | Fallback |
 |---|---|---|---|---|
-| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT6 | gates install `leaxer_control.tools.seam_shim` (the §8 API and the tile/crop region wiring, in the gate process only; a reference for the real hook) |
-| nodes | `sampling/nodes.py` | `region: Opaque<leaxer.core.crop>` optional input on Sampler / SamplerAdvanced (1.1) | CT3, CT5 | control applies to the whole crop (no per-detection hint crop) |
-| nodes-image | `tiled/run.py`, `subgraphs/face_detailer.leaxer.json` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | as above |
-| core | `leaxer-registry` detection + hints | §3 rules, kinds, `.onnx`, annotator pickles weights-only | CT2–CT7 engine runs | gates resolve files by path through the node harness |
-| core | `leaxer-types/src/spec.rs`, plugin-manifest.md, schema | `WidgetHint::{Video, Audio, TextFile}`, `NodeSpec.view` | MD1, MD2, AM5 | manifests omit the widget/view; the app falls back to the `file` widget and per-mime viewers |
-| core | `leaxer-engine/src/outputs.rs`, `jobs.rs` | concrete mime + width/height/duration from `ValueRepr::File.meta`; `OutputRecord.meta`; `RunEvent::NodeOutputs {job, node, outputs}` when an output node finishes (also on cache hits) | MD3, AM5 | records carry the declared mime; the app probes files; inline previews update at `JobFinished` |
-| core | `leaxer-std` | `PreviewText`, `PreviewAny` (§4.4, §5.3) | requirement 3 | none (core-owned nodes) |
+| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT6 | gates install `graft_control.tools.seam_shim` (the §8 API and the tile/crop region wiring, in the gate process only; a reference for the real hook) |
+| nodes | `sampling/nodes.py` | `region: Opaque<graft.core.crop>` optional input on Sampler / SamplerAdvanced (1.1) | CT3, CT5 | control applies to the whole crop (no per-detection hint crop) |
+| nodes-image | `tiled/run.py`, `subgraphs/face_detailer.graft.json` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | as above |
+| core | `graft-registry` detection + hints | §3 rules, kinds, `.onnx`, annotator pickles weights-only | CT2–CT7 engine runs | gates resolve files by path through the node harness |
+| core | `graft-types/src/spec.rs`, plugin-manifest.md, schema | `WidgetHint::{Video, Audio, TextFile}`, `NodeSpec.view` | MD1, MD2, AM5 | manifests omit the widget/view; the app falls back to the `file` widget and per-mime viewers |
+| core | `graft-engine/src/outputs.rs`, `jobs.rs` | concrete mime + width/height/duration from `ValueRepr::File.meta`; `OutputRecord.meta`; `RunEvent::NodeOutputs {job, node, outputs}` when an output node finishes (also on cache hits) | MD3, AM5 | records carry the declared mime; the app probes files; inline previews update at `JobFinished` |
+| core | `graft-std` | `PreviewText`, `PreviewAny` (§4.4, §5.3) | requirement 3 | none (core-owned nodes) |
 | core | config (K7) | `[media] ffmpeg`, `ffprobe` keys | MD1, AM1 | env / PATH discovery |
-| workers | `leaxer-sdk` decl/manifest, `leaxer_worker/values.py` | `w.video()`, `w.audio()`, `w.text_file()`, `node(view=…)`; `FileValue.mime/meta` → `ValueRepr::File.meta` (+ `ValueMeta::Video/Audio`) and back; `LEAXER_FFMPEG` from config into worker env | MD1–MD3 | plugins emit plain `file` widgets; meta lost at the boundary |
+| workers | `graft-sdk` decl/manifest, `graft_worker/values.py` | `w.video()`, `w.audio()`, `w.text_file()`, `node(view=…)`; `FileValue.mime/meta` → `ValueRepr::File.meta` (+ `ValueMeta::Video/Audio`) and back; `GRAFT_FFMPEG` from config into worker env | MD1–MD3 | plugins emit plain `file` widgets; meta lost at the boundary |
 | app | canvas card (`canvas/`), A4 widgets, tokens | node-body media slot (§10), the three widgets, `socket_for(File<video/*>)` = Video hue square, `File<audio/*>` = Audio hue square; ffmpeg path in settings | AM5 | `media_lab` example hosts the same entities in a node-sized card |
 | app-panels | `viewer/` (Outputs tab) | route non-PNG records to `media::MediaViewer`; onion skin + video A/B in compare; compare-node pairs open in compare | AM5 | Outputs shows the system-app card for non-PNG files |
 
-## 10. UI media module (`crates/leaxer-ui/src/media/`, lane app-media)
+## 10. UI media module (`crates/graft-ui/src/media/`, lane app-media)
 
 ```rust
 pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Text, Json, Value, Unknown }
@@ -334,7 +334,7 @@ Rules: geometry from tokens and file metadata only (the canvas never reads layou
 only at full LOD, a cached poster at compact LOD, nothing at silhouette; players pause when culled or
 hidden; at most four decoders run at once (others show posters); frames are decoded at display size,
 shown as `RenderImage`s and released with `drop_image`; audio output goes to the default device, or
-to a null sink when `LEAXER_AUDIO_OUT=null` (evidence runs never play sound); no raw design values
+to a null sink when `GRAFT_AUDIO_OUT=null` (evidence runs never play sound); no raw design values
 (`cargo xtask check-tokens`).
 
 ## 11. Security

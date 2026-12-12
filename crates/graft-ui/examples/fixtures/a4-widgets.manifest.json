@@ -1,0 +1,238 @@
+{
+  "manifest_version": 1,
+  "name": "graft.a4demo",
+  "version": "0.1.0",
+  "title": "Node content demo",
+  "license": "",
+  "sdk": "*",
+  "archs": [
+    {
+      "id": "sdxl",
+      "title": "SDXL"
+    }
+  ],
+  "opaque_types": [],
+  "manifest_hash": "",
+  "nodes": [
+    {
+      "id": "WidgetKinds",
+      "version": "1.0",
+      "title": "Widget kinds",
+      "category": "demo",
+      "description": "One input of every widget kind: prompt, colour, curve, image, video, audio and text files, mask painter, slider and a folded advanced select.",
+      "inputs": [
+        {
+          "name": "prompt",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "tint",
+          "ty": "String",
+          "widget": {
+            "color": {
+              "alpha": false
+            }
+          },
+          "constraints": {},
+          "default": "#3FA9F5"
+        },
+        {
+          "name": "grade",
+          "ty": "String",
+          "widget": {
+            "curve": {
+              "channels": "rgb"
+            }
+          },
+          "constraints": {},
+          "default": "{\"master\":[[0,0],[0.5,0.62],[1,1]],\"r\":[[0,0],[1,1]],\"g\":[[0,0],[1,1]],\"b\":[[0,0],[1,1]]}"
+        },
+        {
+          "name": "source",
+          "ty": "File<image/png>",
+          "widget": {
+            "image": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "File<video/mp4>",
+          "widget": {
+            "video": {}
+          },
+          "constraints": {},
+          "optional": true
+        },
+        {
+          "name": "voice",
+          "ty": "File<audio/wav>",
+          "widget": {
+            "audio": {}
+          },
+          "constraints": {},
+          "optional": true
+        },
+        {
+          "name": "notes",
+          "ty": "File<text/plain>",
+          "widget": {
+            "text_file": {
+              "extensions": [
+                "txt",
+                "md"
+              ]
+            }
+          },
+          "constraints": {},
+          "optional": true
+        },
+        {
+          "name": "mask",
+          "ty": "File<image/png>",
+          "widget": {
+            "mask_painter": {
+              "image_port": "source"
+            }
+          },
+          "constraints": {},
+          "optional": true
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "constraints": {
+            "min": 0,
+            "max": 1,
+            "step": 0.01
+          },
+          "default": 0.65
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "advanced": true,
+          "widget": {
+            "select": {}
+          },
+          "constraints": {
+            "choices": [
+              "soft",
+              "hard",
+              "overlay"
+            ]
+          },
+          "default": "soft"
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "advanced": true,
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "implementations": []
+    },
+    {
+      "id": "RangeCheck",
+      "version": "1.0",
+      "title": "Range check",
+      "category": "demo",
+      "description": "Steps are limited to 1 to 10; a value outside is an error with a one-click fix.",
+      "inputs": [
+        {
+          "name": "steps",
+          "ty": "Int",
+          "widget": {
+            "number": {}
+          },
+          "constraints": {
+            "min": 1,
+            "max": 10,
+            "step": 1
+          },
+          "default": 4
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "constraints": {
+            "min": 1,
+            "max": 12,
+            "step": 0.5
+          },
+          "default": 6
+        }
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "ty": "Int"
+        }
+      ],
+      "implementations": []
+    },
+    {
+      "id": "NeedsLatent",
+      "version": "1.0",
+      "title": "Needs latent",
+      "category": "demo",
+      "description": "Its latent input must be linked: an error without a fix.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<sdxl>",
+          "constraints": {}
+        },
+        {
+          "name": "amount",
+          "ty": "Float",
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "constraints": {
+            "min": 0,
+            "max": 1,
+            "step": 0.01
+          },
+          "default": 0.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<sdxl>"
+        }
+      ],
+      "implementations": []
+    }
+  ]
+}

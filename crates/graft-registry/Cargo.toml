@@ -1,0 +1,25 @@
+[package]
+name = "graft-registry"
+description = "Plugin/node registry and model registry (header detection, hashing, index)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+graft-types.workspace = true
+graft-graph.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+blake3.workspace = true
+notify.workspace = true
+semver.workspace = true
+thiserror.workspace = true
+schemars.workspace = true
+
+[dev-dependencies]
+toml.workspace = true

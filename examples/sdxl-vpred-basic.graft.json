@@ -1,0 +1,327 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a01",
+  "meta": {
+    "title": "SDXL v-pred basic",
+    "description": "Smallest complete v-prediction SDXL graph: checkpoint, clip skip 2, two prompts, empty latent, one sampler with CFG rescale, decode, save. Model names are placeholders.",
+    "tags": [
+      "sdxl",
+      "v-pred",
+      "example"
+    ],
+    "recipe": {
+      "slug": "sdxl_vpred_basic",
+      "description": "Smallest complete v-prediction SDXL graph: checkpoint, clip skip 2, two prompts, empty latent, one sampler with CFG rescale, decode, save. Model names are placeholders.",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "sdxl-vpred.safetensors",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_clipskip": {
+      "type": "graft.core@1.0/ClipSetLastLayer",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "last_layer": {
+          "value": -2
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_clipskip:clip"
+        },
+        "text": {
+          "value": "a lighthouse on a cliff at dusk, volumetric fog, detailed"
+        },
+        "width": {
+          "value": 1216
+        },
+        "height": {
+          "value": 832
+        },
+        "target_width": {
+          "value": 1216
+        },
+        "target_height": {
+          "value": 832
+        }
+      },
+      "title": "Prompt"
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_clipskip:clip"
+        },
+        "text": {
+          "value": "lowres, blurry, watermark, signature"
+        }
+      },
+      "title": "Negative"
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1216x832"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        "steps": {
+          "value": 28
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "dpmpp_2m_sde"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "cfg_rescale": {
+          "value": 0.7
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-vpred"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "a lighthouse on a cliff at dusk, volumetric fog, detailed"
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "lowres, blurry, watermark, signature"
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "default": {
+          "mode": "random",
+          "value": 0
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:steps"
+        ],
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        },
+        "default": 28
+      },
+      {
+        "name": "cfg",
+        "type": "Float",
+        "label": "CFG",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:cfg"
+        ],
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 12,
+          "step": 0.1
+        },
+        "default": 5.0
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_dec:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            -700,
+            0
+          ]
+        },
+        "n_clipskip": {
+          "pos": [
+            -340,
+            0
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            20,
+            0
+          ],
+          "width": 340
+        },
+        "n_neg": {
+          "pos": [
+            20,
+            300
+          ],
+          "width": 340
+        },
+        "n_latent": {
+          "pos": [
+            -700,
+            300
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            740,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1100,
+            0
+          ]
+        }
+      },
+      "viewport": {
+        "center": [
+          0,
+          0
+        ],
+        "zoom": 0.6
+      }
+    }
+  }
+}

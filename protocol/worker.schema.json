@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "LeaxerWorkerProtocol",
+  "title": "GraftWorkerProtocol",
   "type": "object",
   "properties": {
     "host_to_worker": {
@@ -206,7 +206,7 @@
           "default": null
         },
         "entry": {
-          "description": "Implementation entry from the manifest: `leaxer_core.sampling.nodes:sampler`.",
+          "description": "Implementation entry from the manifest: `graft_core.sampling.nodes:sampler`.",
           "type": "string"
         },
         "hints": {

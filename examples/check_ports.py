@@ -9,12 +9,12 @@ and outputs point at real ports, and subgraph bodies (including the Retry body) 
 The Rust std / flow nodes have no generated manifest yet, so their ports come from the table below
 (docs/contracts/std-nodes.md and graph-format.md section 4).
 
-    python3 examples/check_ports.py [graph.leaxer.json ...]     (default: every example)
+    python3 examples/check_ports.py [graph.graft.json ...]     (default: every example)
 """
 import glob, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACKS = {"leaxer.core": "python/plugins/leaxer-core", "leaxer.detect": "python/plugins/leaxer-detect"}
+PACKS = {"graft.core": "python/plugins/graft-core", "graft.detect": "python/plugins/graft-detect"}
 VAR = re.compile(r"^[A-Z]$")
 
 
@@ -95,7 +95,7 @@ def load_specs():
     specs, hashes = {}, {}
     SPECS = specs
     for plugin, rel in PACKS.items():
-        m = json.load(open(os.path.join(ROOT, rel, "leaxer-plugin.json")))
+        m = json.load(open(os.path.join(ROOT, rel, "graft-plugin.json")))
         hashes[plugin] = m["manifest_hash"][:12]
         for n in m["nodes"]:
             ins = [port(i["name"], i["ty"], i.get("default"), i.get("optional", False), bool(i.get("variadic")), i["constraints"].get("choices"),
@@ -113,7 +113,7 @@ def load_specs():
             outs = [(o["name"], out_type(g, o["from"], specs)) for o in g["interface"]["outputs"]]
             specs[f"{plugin}/{s['id']}"] = {"in": ins, "out": outs, "binds": {}}
     for k, (ins, outs) in STD.items():
-        specs[f"leaxer.std/{k}"] = {"in": ins, "out": outs, "binds": {}, "one_of": STD_T.get(k)}
+        specs[f"graft.std/{k}"] = {"in": ins, "out": outs, "binds": {}, "one_of": STD_T.get(k)}
     return specs, hashes
 
 
@@ -146,7 +146,7 @@ class Checker:
 
     def spec_of(self, scope, nid, n):
         ty = n["type"]
-        if ty.startswith("leaxer.flow@"):
+        if ty.startswith("graft.flow@"):
             return self.flow_spec(scope, nid, n)
         s = SPECS.get(plugin_of(ty))
         if s is None:
@@ -318,7 +318,7 @@ class Checker:
                 self.stats["binds"] += 1
                 nid, pn = b.split(":")
                 n = root.get(nid)
-                spec = SPECS.get(plugin_of(n["type"])) if n and not n["type"].startswith("leaxer.flow@") else (self.flow_spec("interface", nid, n) if n else None)
+                spec = SPECS.get(plugin_of(n["type"])) if n and not n["type"].startswith("graft.flow@") else (self.flow_spec("interface", nid, n) if n else None)
                 p = None if spec is None else next((q for q in spec["in"] if q["name"] == pn or q["variadic"] and pn.startswith(q["name"] + ".")), None)
                 if p is None:
                     self.err("interface", f"input {i['name']} binds {b}, which is not a port")
@@ -338,7 +338,7 @@ def main():
     global SPECS
     SPECS, hashes = load_specs()
     print("manifests: " + ", ".join(f"{k} {v}" for k, v in hashes.items()) + "; std/flow from docs/contracts/std-nodes.md")
-    files = sys.argv[1:] or sorted(glob.glob(os.path.join(ROOT, "examples", "*.leaxer.json")))
+    files = sys.argv[1:] or sorted(glob.glob(os.path.join(ROOT, "examples", "*.graft.json")))
     bad = 0
     for f in files:
         doc = json.load(open(f))

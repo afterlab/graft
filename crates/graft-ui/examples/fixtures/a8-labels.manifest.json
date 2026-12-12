@@ -1,0 +1,321 @@
+{
+ "manifest_version": 1,
+ "name": "graft.a8",
+ "version": "0.1.0",
+ "title": "Polish demo",
+ "license": "",
+ "sdk": "*",
+ "archs": [],
+ "opaque_types": [],
+ "manifest_hash": "",
+ "nodes": [
+  {
+   "id": "LoadLora",
+   "version": "1.0",
+   "title": "Load LoRA",
+   "category": "loaders/lora",
+   "description": "Demo node: Load LoRA.",
+   "inputs": [
+    {
+     "name": "strength_model",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 1,
+     "constraints": {
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+     }
+    },
+    {
+     "name": "strength_clip",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 1,
+     "constraints": {
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+     }
+    },
+    {
+     "name": "vae",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "default": 0
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 7,
+     "constraints": {
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "lora",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "IpStyle",
+   "version": "1.0",
+   "title": "Apply IP-Adapter style",
+   "category": "control/ip-adapter/style",
+   "description": "Demo node: Apply IP-Adapter style.",
+   "inputs": [
+    {
+     "name": "weight",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 0.8,
+     "constraints": {
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "out",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "IpStructure",
+   "version": "1.0",
+   "title": "Apply IP-Adapter structure",
+   "category": "control/ip-adapter/structure",
+   "description": "Demo node: Apply IP-Adapter structure.",
+   "inputs": [
+    {
+     "name": "weight",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 0.8,
+     "constraints": {
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "out",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "CnDepth",
+   "version": "1.0",
+   "title": "ControlNet depth",
+   "category": "control/controlnet/depth",
+   "description": "Demo node: ControlNet depth.",
+   "inputs": [
+    {
+     "name": "strength",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 1,
+     "constraints": {
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "out",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "UpscaleAi",
+   "version": "1.0",
+   "title": "Upscale with model",
+   "category": "image/upscale/ai",
+   "description": "Demo node: Upscale with model.",
+   "inputs": [
+    {
+     "name": "scale",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 2,
+     "constraints": {
+      "min": 0,
+      "max": 2,
+      "step": 0.05
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "CkptSdxl",
+   "version": "1.0",
+   "title": "Load SDXL checkpoint",
+   "category": "loaders/checkpoint/sdxl",
+   "description": "Demo node: Load SDXL checkpoint.",
+   "inputs": [
+    {
+     "name": "seed",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "default": 0
+    }
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "ClipEnc",
+   "version": "1.0",
+   "title": "CLIP text encode",
+   "category": "conditioning",
+   "description": "Demo node: CLIP text encode.",
+   "inputs": [
+    {
+     "name": "clip_skip",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "default": 1
+    }
+   ],
+   "outputs": [
+    {
+     "name": "io_out",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  },
+  {
+   "id": "Sampler",
+   "version": "1.0",
+   "title": "Sampler",
+   "category": "sampling",
+   "description": "Demo node: Sampler.",
+   "inputs": [
+    {
+     "name": "latent_image",
+     "ty": "Int",
+     "widget": null
+    },
+    {
+     "name": "seed",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "default": 0
+    },
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "default": 20
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 7,
+     "constraints": {
+      "min": 0,
+      "max": 30,
+      "step": 0.5
+     }
+    },
+    {
+     "name": "denoise",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 1,
+     "constraints": {
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
+  }
+ ]
+}

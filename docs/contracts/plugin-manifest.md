@@ -1,9 +1,9 @@
 # Contract: plugin manifest
 
-Owner: core lane (the code is in `leaxer-types`); the SDK generator (`manifest.py`, workers lane) follows
-it, and new fields reach it as an inbox request. Code: `crates/leaxer-types/src/spec.rs` (`PluginManifest`,
+Owner: core lane (the code is in `graft-types`); the SDK generator (`manifest.py`, workers lane) follows
+it, and new fields reach it as an inbox request. Code: `crates/graft-types/src/spec.rs` (`PluginManifest`,
 `NodeSpec`, …); schema
-`protocol/plugin-manifest.schema.json`; Python generator `python/leaxer-sdk/src/leaxer/manifest.py`.
+`protocol/plugin-manifest.schema.json`; Python generator `python/graft-sdk/src/graft/manifest.py`.
 Traces to R§4 (static manifests, built-in pack is an ordinary plugin, closed widget set, new media
 types, worker kinds) and R§5 (versioned node types with migrations).
 
@@ -11,27 +11,27 @@ types, worker kinds) and R§5 (versioned node types with migrations).
 
 ```
 <plugin>/
-  leaxer-plugin.json   manifest, generated from the Python declarations, committed
-  pyproject.toml       package metadata, pinned dependencies, [tool.leaxer] plugin metadata
+  graft-plugin.json   manifest, generated from the Python declarations, committed
+  pyproject.toml       package metadata, pinned dependencies, [tool.graft] plugin metadata
   uv.lock              lockfile for the plugin's dependencies
   src/<package>/…      node code (loaded by path; the plugin itself is not pip-installed)
-  subgraphs/*.leaxer.json   subgraph-implemented node types
+  subgraphs/*.graft.json   subgraph-implemented node types
   src/<package>/configs/…   vendored model configs and tokenizers (core pack), with licences
 ```
 
-`python -m leaxer build-manifest <plugin>` writes the manifest; `python -m leaxer check <plugin>` verifies it
+`python -m graft build-manifest <plugin>` writes the manifest; `python -m graft check <plugin>` verifies it
 matches the code; `cargo xtask check-manifest <file>` parses it with the Rust types. The app reads
 manifests without starting Python, so listing, searching, type checking, compiling and drawing need
-no worker. Rust plugins (`leaxer.std`, `leaxer.flow`) are described by the same structs, compiled in.
+no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same structs, compiled in.
 
 ## 2. Manifest fields
 
 | Field | Meaning |
 |---|---|
 | `manifest_version` | `1` |
-| `name` | plugin name, the prefix of node type ids (`leaxer.core`) |
+| `name` | plugin name, the prefix of node type ids (`graft.core`) |
 | `version`, `title`, `license`, `sdk` | semver version; SDK requirement range |
-| `requires` | other plugins this one needs, `{plugin name: semver range}` (`leaxer.detect` → `{"leaxer.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working |
+| `requires` | other plugins this one needs, `{plugin name: semver range}` (`graft.detect` → `{"graft.core": "^0.1"}`); the registry disables a plugin whose requirements are missing or out of range (diagnostic in the UI), so unbundling a plugin never leaves a dependent node half-working |
 | `environment` | `{kind, python, group, lock, torch: {indexes}, launch}`; plugins with the same `group` share one environment when their dependencies resolve together, else the conflicting plugin gets its own (reported in the UI); one worker per environment |
 | `archs` | `{id, parent?, title, latent?: {channels, downscale}}` |
 | `opaque_types` | `{kind, title, description}` |
@@ -90,7 +90,7 @@ exists and otherwise opened with the system default app.
   diagnostic and mark the document dirty.
 - The plugin implementation hash participates in cache keys; the node version identifies the contract.
 
-## 6. Registry behaviour (`leaxer-registry`)
+## 6. Registry behaviour (`graft-registry`)
 
 - **Discovery.** A plugin root is either a plugin folder itself or a folder whose immediate (non-hidden)
   subfolders are. Built-in manifests are registered first.
@@ -105,7 +105,7 @@ exists and otherwise opened with the system default app.
 - **Node versions.** `resolve` takes the highest installed minor of the requested major that is ≥ the
   requested minor; `SpecSource::spec` is exact and `versions` lists every installed version (migration
   input). Search lists each node's newest version and leaves out deprecated nodes.
-- **Implementation hash.** `impl_hash = blake3("leaxer.impl.1" ‖ version ‖ source-tree hash ‖ lock hash)`.
+- **Implementation hash.** `impl_hash = blake3("graft.impl.1" ‖ version ‖ source-tree hash ‖ lock hash)`.
   The source-tree hash covers every file of the plugin folder (relative path and bytes, sorted) except
   hidden entries, `__pycache__`, `*.pyc`, `.venv`, `node_modules`, `target` and `uv.lock`; symlinked folders are not
   followed. The lock hash covers the file named by `environment.lock`, which must stay inside the plugin
@@ -118,7 +118,7 @@ exists and otherwise opened with the system default app.
 
 ## 7. Example (as generated)
 
-The generated `python/plugins/leaxer-core/leaxer-plugin.json` contains the reference `Sampler` spec:
+The generated `python/plugins/graft-core/graft-plugin.json` contains the reference `Sampler` spec:
 `type_params: [{name: "A", kind: {arch: {}}}]`, inputs `model: Model<A>`, `positive: Conditioning<A>`,
 optional `negative`, `latent: Latent<A>`, `seed: Seed` (seed widget), `steps` (slider 1–200), `cfg`,
 `sampler` and `scheduler` (select), `denoise`, advanced `cfg_rescale`; output `latent: Latent<A>`;

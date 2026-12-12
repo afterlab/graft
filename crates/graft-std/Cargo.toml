@@ -1,0 +1,24 @@
+[package]
+name = "graft-std"
+description = "Rust primitive and control-flow nodes (graft.std, graft.flow)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+graft-types.workspace = true
+graft-graph.workspace = true
+graft-compile.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rand_chacha.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+graft-registry.workspace = true

@@ -1,0 +1,27 @@
+[package]
+name = "graft-compile"
+description = "Compiler: inline, modes, type check, implicit maps, seeds, folding, pruning, cache keys, placement."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+graft-types.workspace = true
+graft-graph.workspace = true
+blake3.workspace = true
+sha2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unicode-normalization = "0.1.26"
+rand.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rmp-serde.workspace = true
+graft-registry.workspace = true
+graft-std.workspace = true

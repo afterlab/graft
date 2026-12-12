@@ -17,9 +17,9 @@ Reference graphs for the node library. Model names are placeholders: pick your o
 Checks (no model files needed):
 
 ```
-cargo xtask check-graph examples/<file>.leaxer.json     # parses with the Rust document types
+cargo xtask check-graph examples/<file>.graft.json     # parses with the Rust document types
 python3 examples/check_ports.py                          # every node, port, constant and link against the generated manifests
 ```
 
-`check_ports.py` reads `python/plugins/*/leaxer-plugin.json` (regenerate them first after changing nodes). The Rust `leaxer.std`
-and `leaxer.flow` nodes have no generated manifest yet, so their ports come from `docs/contracts/std-nodes.md`.
+`check_ports.py` reads `python/plugins/*/graft-plugin.json` (regenerate them first after changing nodes). The Rust `graft.std`
+and `graft.flow` nodes have no generated manifest yet, so their ports come from `docs/contracts/std-nodes.md`.

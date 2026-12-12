@@ -1,6 +1,6 @@
 # Contract: node catalog (every R§7 node)
 
-Owner: nodes lane. Generated manifests (`python/plugins/*/leaxer-plugin.json`) are the final word on
+Owner: nodes lane. Generated manifests (`python/plugins/*/graft-plugin.json`) are the final word on
 ports, defaults and constraints; this catalog fixes the node set, port names and types every lane builds against (example graphs, UI fixtures, MCP docs).
 No LLM or remote-API nodes are part of the prototype.
 
@@ -8,28 +8,28 @@ No LLM or remote-API nodes are part of the prototype.
 
 | Plugin | Runs in | Contents |
 |---|---|---|
-| `leaxer.std` | Rust, in-process | primitives, strings, wildcards, math, compare, lists, switch |
-| `leaxer.flow` | Rust, in-process | Map, Loop, If, Retry |
-| `leaxer.core` | Python worker (`torch` group) | loaders, conditioning, latent, sampling, image, mask primitives (grow, feather, crop, stitch), tiled upscale, FLUX |
-| `leaxer.detect` | Python worker (`torch` group) | Detect (ultralytics bbox/segm), SamSegment, SplitDetections, the `leaxer.detect.detections` opaque type and the FaceDetailer subgraph node; `requires: {"leaxer.core": "^0.1"}` (FaceDetailer calls core nodes). Separate plugin because ultralytics is AGPL-3.0 and detector files are pickles; removing it removes every node that needs detection, and no core node depends on it |
+| `graft.std` | Rust, in-process | primitives, strings, wildcards, math, compare, lists, switch |
+| `graft.flow` | Rust, in-process | Map, Loop, If, Retry |
+| `graft.core` | Python worker (`torch` group) | loaders, conditioning, latent, sampling, image, mask primitives (grow, feather, crop, stitch), tiled upscale, FLUX |
+| `graft.detect` | Python worker (`torch` group) | Detect (ultralytics bbox/segm), SamSegment, SplitDetections, the `graft.detect.detections` opaque type and the FaceDetailer subgraph node; `requires: {"graft.core": "^0.1"}` (FaceDetailer calls core nodes). Separate plugin because ultralytics is AGPL-3.0 and detector files are pickles; removing it removes every node that needs detection, and no core node depends on it |
 
 ## 2. Nodes
 
-Type ids are `leaxer.std@1.0/…` (Rust primitives), `leaxer.flow@1.0/…` (Rust control flow),
-`leaxer.core@1.0/…` (Python core pack), `leaxer.detect@1.0/…` (Python detect plugin). `A` is an arch
+Type ids are `graft.std@1.0/…` (Rust primitives), `graft.flow@1.0/…` (Rust control flow),
+`graft.core@1.0/…` (Python core pack), `graft.detect@1.0/…` (Python detect plugin). `A` is an arch
 variable. Defaults and constraints not shown here are fixed by the generated manifests.
 
-**Rust primitives and control flow** (`leaxer.std`, `leaxer.flow`): owned by the core lane, listed in
+**Rust primitives and control flow** (`graft.std`, `graft.flow`): owned by the core lane, listed in
 [std-nodes.md](std-nodes.md).
 
 **Loaders (Python, core)**
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `leaxer_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
+| core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `graft_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path`) | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon (+Tucker), LoHa, LoKr, full diff, DoRA; SDXL and FLUX kohya/XLabs/diffusers; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
-| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<leaxer.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
+| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
 | core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>`, `t5: ModelFile<text_encoder>`, `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
@@ -71,7 +71,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
 | core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
 | core/ImageScale | `image: Image`, `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image` | |
-| core/UpscaleWithModel | `upscale_model: Opaque<leaxer.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
+| core/UpscaleWithModel | `upscale_model: Opaque<graft.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
 | core/ImageCrop | `image: Image`, `x, y, width, height: Int` | `image: Image` | |
 | core/ImageComposite | `destination: Image`, `source: Image`, `x, y: Int`, `mask: Mask` (opt.), `blend: normal\|multiply\|screen\|overlay\|soft_light\|add\|difference\|lighten\|darken`, `opacity: Float` | `image: Image` | composite/blend |
 | core/ApplyLUT | `image: Image`, `lut: ModelFile<lut>` (`.cube`), `strength: Float` | `image: Image` | |
@@ -83,14 +83,14 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| detect/Detect | `image: Image`, `model: ModelFile<detector>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<leaxer.detect.detections>`, `mask: Mask` | union mask; a segmentation model gives per-instance masks, a box model filled boxes (decided by the network's head, which matches the registry's `subtype` badge); one image per call (a batch is refused, convert it to a list and map); `labels` is a comma separated list of class names (an unknown name is an error); `threshold` default 0.5, `max_detections` default 20 (the best scores are kept) |
+| detect/Detect | `image: Image`, `model: ModelFile<detector>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<graft.detect.detections>`, `mask: Mask` | union mask; a segmentation model gives per-instance masks, a box model filled boxes (decided by the network's head, which matches the registry's `subtype` badge); one image per call (a batch is refused, convert it to a list and map); `labels` is a comma separated list of class names (an unknown name is an error); `threshold` default 0.5, `max_detections` default 20 (the best scores are kept) |
 | detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement: each box plus a positive point at its centre prompts one mask (a box alone gives patchy masks when it holds a face and hair); without a SAM file the detections pass through; `mask_threshold` is the logit cut (default 0) |
 | core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | `tapered` alternates plus-shaped and square steps (an octagonal footprint that rounds corners), otherwise a square footprint; within +-1024 px; the border replicates, so a mask touching it keeps its edge |
 | core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian, sigma = radius / 2, replicated border |
 | detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
-| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<leaxer.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
-| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<leaxer.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
-| detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `leaxer.detect` (`subgraphs/face_detailer.leaxer.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops |
+| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<graft.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
+| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<graft.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
+| detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `graft.detect` (`subgraphs/face_detailer.graft.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops |
 | core/TiledUpscale | `image, model, positive, negative (opt.), vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style |
 
 ## 3. Sampling, conditioning and parity rules
@@ -105,7 +105,7 @@ sigma, schnell schedule, clip-skip equivalence) are in `docs/design/proposal-ris
 
 ### 4.2 Component loading (no pipelines, no network)
 
-Shared loader utilities in `leaxer_core/loading/`:
+Shared loader utilities in `graft_core/loading/`:
 
 - `open_state_dict(path)` — safetensors `safe_open` (memory-mapped), or GGUF via the `gguf` reader.
 - **Load each file once and split by prefix.** For an SDXL single-file checkpoint:
@@ -114,7 +114,7 @@ Shared loader utilities in `leaxer_core/loading/`:
 - Convert names with diffusers' single-file converters (`convert_ldm_unet_checkpoint`,
   `convert_ldm_vae_checkpoint`, `convert_open_clip_checkpoint`, `convert_flux_transformer_checkpoint_to_diffusers`
   — all present in diffusers 0.43.0 `loaders/single_file_utils.py`).
-- Build modules from **vendored configs** (`leaxer_core/configs/{sdxl,flux1-dev,flux1-schnell,flux-ae,
+- Build modules from **vendored configs** (`graft_core/configs/{sdxl,flux1-dev,flux1-schnell,flux-ae,
   clip-l,t5-xxl}/config.json` + tokenizer files) with `from_config()` under meta-device init, then
   `load_state_dict(assign=True)` so per-tensor dtypes from the file are kept (essential for fp8).
   We do not call `from_single_file()` for SDXL because it re-reads the whole file per component and,
@@ -133,7 +133,7 @@ Shared loader utilities in `leaxer_core/loading/`:
 ### 4.3 Model descriptors
 
 ```json
-{ "loader": "leaxer_core.loaders.sdxl:unet",
+{ "loader": "graft_core.loaders.sdxl:unet",
   "file": { "sha256": "…", "path": "<resolved by host>" },
   "dtype": "fp16", "memory_mode": "auto",
   "sampling": { "kind": "discrete", "prediction": "v", "ztsnr": true },
@@ -161,7 +161,7 @@ network itself: a diffusers `UNet2DConditionModel` or `FluxTransformer2DModel`):
 Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns a handle with the same key
 (same weights) and a new `sampling.shift`.
 
-### 4.4 Sampling core (`leaxer_core/sampling/`)
+### 4.4 Sampling core (`graft_core/sampling/`)
 
 - **Model sampling objects** (k-diffusion denoiser style; `model_sampling.py`), each with an ascending
   σ table, continuous table index ↔ σ, `c_in`, model time, `to_x0` / `from_x0` and `noised`:
@@ -202,11 +202,11 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   for FLUX; at σ = 1 λ is evaluated with α clamped to 1e-4. `euler_ancestral` on flow models uses the
   rectified-flow re-noising variant: Euler to `σ_down = σ'·(1 + (σ'/σ − 1)·η)`, scale by `α'/α_down`, add
   noise `√(σ'² − (α'·σ_down/α_down)²)`.
-- **Agreement with ComfyUI's sampler code** (differential check, its sources called in-process with Leaxer's
+- **Agreement with ComfyUI's sampler code** (differential check, its sources called in-process with Graft's
   denoiser, σ and noise source): on the SD family (α = 1) every sampler equals ComfyUI's function to float64
   rounding on an analytic Gaussian denoiser (`uni_pc` to 1e-5: the reference computes in float32) and every
   schedule equals `KSampler.calculate_sigmas` to 1e-6 relative; on the real SDXL models, ComfyUI's sampler fed
-  the x0 sequence of Leaxer's run queries the network at the same inputs at every call (relative difference
+  the x0 sequence of Graft's run queries the network at the same inputs at every call (relative difference
   ≤ 4e-7, `uni_pc` ≤ 6e-6) and ends on the same latent (`uni_pc` within 2e-5). Two live runs differ by more
   than that only because the network amplifies float-order differences: a 1e-6 change of the initial latent
   moves the final SDXL latent by 3–76 % RMS depending on the pair. On flow
@@ -246,7 +246,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
 - Previews: `ctx.step_callback(total, arch)` converts the current x0 estimate with the arch's linear
   latent→RGB matrix (4×3 for SDXL, 16×3 for FLUX, plus bias). The pack ships these matrices in
   `preview_matrices.json` at the plugin root (read by the worker at init), fitted by
-  `leaxer_core/tools/fit_preview.py` (least squares between latents and their VAE decodes).
+  `graft_core/tools/fit_preview.py` (least squares between latents and their VAE decodes).
 
 ### 4.5 Text encoding, prompt weighting, LoRA
 
@@ -298,7 +298,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
     list order). Nodes run a model or clip only through `loras.engine.use_model(ctx, handle)` (materialise, pin,
     sync the patch set, yield the entry); a handle without patches gets the base back, bit-exactly.
 
-### 4.6 FLUX specifics (`leaxer_core/flux/`)
+### 4.6 FLUX specifics (`graft_core/flux/`)
 
 - **Transformer weights**:
   - bf16 safetensors: meta init + `assign`.
@@ -374,13 +374,13 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
 - Detection (detect plugin): ultralytics `YOLO(path)`, boxes/scores/labels and segmentation masks;
   SAM: `segment_anything` `sam_model_registry[variant](checkpoint)` + `SamPredictor` box prompts.
 - Crop-to-mask: bbox of the mask (+padding, square-ish expansion, clamped), resized so the long side is
-  `target_side` (multiple of 8/16 per arch), returns the crop, its mask and a `leaxer.core.crop` opaque
+  `target_side` (multiple of 8/16 per arch), returns the crop, its mask and a `graft.core.crop` opaque
   (source rect, scale, original size). Stitch: inverse resize, feathered mask, composite onto the base.
   As built (N8): the crop is the mask's bounding box over the batch plus `padding`, widened to a square about its
   centre and shifted inside the image; it is resized (Lanczos down, bicubic up) to `target_side` on the long side with
   each side rounded to `multiple_of`. Stitch resizes the processed crop back to the region, feathers the (resized)
   mask with a Gaussian and blends per pixel.
-- Detector and SAM loading (N8, `leaxer_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
+- Detector and SAM loading (N8, `graft_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
   Ultralytics detector files pickle whole networks, which that mode refuses, so they load through a restricted
   unpickler: only the torch.nn layer classes, an explicit list of ultralytics blocks, heads and task models, the tensor
   rebuild helpers and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; everything else is
@@ -389,7 +389,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   (requests are in the workers and core inboxes), so refused files stay refused. Inference is ours (letterbox,
   forward, NMS, mask protos) on the loaded network, no `YOLO(path)`; boxes and masks match ultralytics' own predictor
   within a pixel on its sample image.
-- FaceDetailer (`subgraphs/face_detailer.leaxer.json` of `leaxer.detect`): an ordinary graph whose interface holds
+- FaceDetailer (`subgraphs/face_detailer.graft.json` of `graft.detect`): an ordinary graph whose interface holds
   the ports (`image, model, positive, negative, vae, detector, sam, seed, steps, cfg, sampler, scheduler, denoise,
   padding, target_side, feather, grow, threshold`, bound to the inner nodes) and outputs `image` and `mask` (the SAM
   face mask). Everything from `MaskGrow` to `VAEDecode` is implicitly mapped over the face list. `sam` and

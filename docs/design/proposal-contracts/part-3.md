@@ -1,6 +1,6 @@
 <!-- proposal-contracts, part 3 of 5; continued from part-2.md -->
 
-## 7. Contract C5 — worker protocol (`leaxer-protocol`)
+## 7. Contract C5 — worker protocol (`graft-protocol`)
 
 ### 7.1 Transport and framing
 
@@ -14,7 +14,7 @@
   `sys.stdout = sys.stderr`. Prints from model code — Python or native libraries — land in the log
   instead of corrupting frames. Works identically on Windows (CRT fds).
 - Unknown fields are ignored; unknown message types are answered with `ReqError`/logged, never fatal.
-- Protocol identity `"leaxer-worker"`, version `(major, minor)` = `(1, 0)`. Major mismatch → host refuses
+- Protocol identity `"graft-worker"`, version `(major, minor)` = `(1, 0)`. Major mismatch → host refuses
   the worker with an actionable error (environment needs SDK update).
 - The same framing and codec serve the app IPC (§10.1).
 
@@ -162,7 +162,7 @@ pub enum ValueMeta {
   (§13.6), ≤ `max_side` (default 320 px), RGBA8 inline.
 - **Cancel**: the worker runs a reader thread that decodes frames while the executor thread runs a
   node. `Cancel` sets that task's flag immediately; `ctx.check_cancelled()` (called by every SDK sampler
-  step, by model loading between shards, and by tiled loops) raises `leaxer.Cancelled` → `Cancelled`
+  step, by model loading between shards, and by tiled loops) raises `graft.Cancelled` → `Cancelled`
   reply. If no reply arrives within `cancel_grace_ms` (default 5000), the host kills the worker; the
   task still reports `Cancelled` (not a crash) and the worker restarts on demand.
 - **Ping**: the host pings an executing worker every 10 s; the reader thread answers even while CUDA
@@ -202,9 +202,9 @@ pub struct ModelState {
 
 ```rust
 pub enum WorkerLaunch {
-    Python { python: PathBuf, env_dir: PathBuf },                   // `<env>/bin/python -I -X utf8 -m leaxer.worker`
+    Python { python: PathBuf, env_dir: PathBuf },                   // `<env>/bin/python -I -X utf8 -m graft.worker`
     Native { exe: PathBuf, args: Vec<String> },                     // same protocol, product scope
-    Wsl2 { distro: String, python: String, env_dir: String },       // `wsl.exe -d <distro> -- <python> -m leaxer.worker`
+    Wsl2 { distro: String, python: String, env_dir: String },       // `wsl.exe -d <distro> -- <python> -m graft.worker`
     ComfyCompat { python: PathBuf, comfy_root: PathBuf },           // adapter worker hosting ComfyUI nodes
 }
 ```
@@ -215,24 +215,24 @@ discovered by a scan) are already expressed by `transfer`, `path_map` and `ImplS
 
 Worker environment variables set by the host: `PYTHONNOUSERSITE=1`, `PYTHONUTF8=1`, `HF_HUB_OFFLINE=1`
 and `TRANSFORMERS_OFFLINE=1` (configs are vendored; nothing gated is ever fetched),
-`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` (Linux only), `LEAXER_WORKER=1`.
+`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` (Linux only), `GRAFT_WORKER=1`.
 
 ### 7.9 Schema
 
 The Rust types derive `schemars::JsonSchema`; `cargo xtask schema` writes `protocol/worker.schema.json`
-and generates `python/leaxer-sdk/src/leaxer/_protocol.py` (dataclasses + encode/decode helpers) from it.
+and generates `python/graft-sdk/src/graft/_protocol.py` (dataclasses + encode/decode helpers) from it.
 Both files are committed; the Rust types are the one place the protocol is defined.
 
 
 ---
 
-## 8. Contract C6 — Python SDK surface (package `leaxer`)
+## 8. Contract C6 — Python SDK surface (package `graft`)
 
 ### 8.1 Declaring nodes
 
 ```python
-import leaxer as lx
-from leaxer import In, Out, Context
+import graft as lx
+from graft import In, Out, Context
 
 @lx.node(
     id="Sampler", version="1.0", title="Sampler", category="sampling",
@@ -262,11 +262,11 @@ def sampler(ctx: Context, *, model, positive, negative, latent, seed, steps, cfg
 - Inputs arrive as Python objects: scalars as `int/float/str/bool`, `Seed` as `int` (resolved),
   `ModelFile` as `lx.ModelFileRef(path, sha256, name, arch)` (path already translated and, on Windows,
   `\\?\`-prefixed when long), tensors as the SDK value classes below, lists as `list`.
-- `@lx.opaque("leaxer.core.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
+- `@lx.opaque("graft.core.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
   and `from_bundle(tensors, meta)` — the only way opaque values cross a process boundary (no pickle).
 - Variadic inputs arrive as a list in port-index order.
 
-### 8.2 Value classes (`leaxer.types`)
+### 8.2 Value classes (`graft.types`)
 
 ```python
 @dataclass
@@ -338,9 +338,9 @@ reloads from the original safetensors file (memory-mapped) on demand.
 
 ### 8.5 Worker runtime entry points
 
-`python -m leaxer.worker` (the host launches this), `python -m leaxer.sdk build-manifest <plugin dir>`,
-`python -m leaxer.sdk check <plugin dir>` (import + declaration/manifest consistency, no GPU), and
-`python -m leaxer.sdk run-node <plugin dir> <node id> --inputs inputs.json --out dir/` (runs one node
+`python -m graft.worker` (the host launches this), `python -m graft.sdk build-manifest <plugin dir>`,
+`python -m graft.sdk check <plugin dir>` (import + declaration/manifest consistency, no GPU), and
+`python -m graft.sdk run-node <plugin dir> <node id> --inputs inputs.json --out dir/` (runs one node
 outside the app with a fake host; the Python lanes use it to produce real outputs before the
 runtime lane lands).
 
@@ -357,7 +357,7 @@ pub struct OutputRecord {
     pub path: PathBuf, pub mime: String, pub bytes: u64,
     pub width: Option<u32>, pub height: Option<u32>, pub duration_ms: Option<u64>,
     pub kind: OutputKind,              // saved | preview (temp, session-scoped)
-    pub manifest: PathBuf,             // sidecar <file>.leaxer-manifest.json
+    pub manifest: PathBuf,             // sidecar <file>.graft-manifest.json
 }
 ```
 
@@ -367,14 +367,14 @@ exit. Every output has a sidecar manifest; PNG outputs additionally embed it.
 ### 9.2 Run manifest
 
 ```json
-{ "format": "leaxer.manifest", "version": 1,
+{ "format": "graft.manifest", "version": 1,
   "job": "…", "created": "2026-…Z", "app": { "version": "0.1.0", "os": "windows-x86_64" },
   "graph": { "...": "resolved graph: overrides applied, every seed Fixed" },
   "seeds": { "n_seed": 1234567 },
   "models": [ { "sha256": "…", "name": "sdxl-vpred.safetensors", "kind": "checkpoint", "arch": "sdxl" } ],
-  "plugins": [ { "name": "leaxer.core", "version": "0.1.0", "manifest_hash": "…" } ],
+  "plugins": [ { "name": "graft.core", "version": "0.1.0", "manifest_hash": "…" } ],
   "workers": [ { "env": "…", "python": "3.13.x", "torch": "2.x+cu…", "device": "<gpu name>", "lock_hash": "…" } ],
-  "outputs": [ { "node": "n_save", "port": "file", "index": 0, "file": "leaxer_00012.png", "sha256": "…" } ],
+  "outputs": [ { "node": "n_save", "port": "file", "index": 0, "file": "graft_00012.png", "sha256": "…" } ],
   "timings": { "total_ms": 0, "nodes": { "n_samp": 0 } }, "cache": { "hits": 3, "misses": 5 } }
 ```
 
@@ -383,9 +383,9 @@ leak folder layouts.
 
 ### 9.3 PNG embedding
 
-SaveImage (Python, Pillow) writes two compressed `iTXt` chunks: `leaxer.manifest` (the manifest JSON)
-and `leaxer.graph` (the resolved graph). Dropping a PNG on the app (or `open_document(Png)`, or
-`leaxer graph from-png a.png -o g.json`) reads `leaxer.graph` with the Rust `png` crate and opens it as a
+SaveImage (Python, Pillow) writes two compressed `iTXt` chunks: `graft.manifest` (the manifest JSON)
+and `graft.graph` (the resolved graph). Dropping a PNG on the app (or `open_document(Png)`, or
+`graft graph from-png a.png -o g.json`) reads `graft.graph` with the Rust `png` crate and opens it as a
 new document. The resolved graph is runnable as-is and reproduces the image (fixed seeds).
 
 ### 9.4 Side-effect nodes
@@ -414,16 +414,16 @@ is a side-effect node; SaveImage is an ordinary output. The mechanism exists for
 
 ### 10.1 App IPC (attach)
 
-- Endpoint: Linux `$XDG_RUNTIME_DIR/leaxer/engine.sock` (fallback `<data dir>/run/engine.sock`, directory
-  mode 0700); macOS `<data dir>/run/engine.sock`; Windows named pipe `\\.\pipe\leaxer-engine-<hash of
+- Endpoint: Linux `$XDG_RUNTIME_DIR/graft/engine.sock` (fallback `<data dir>/run/engine.sock`, directory
+  mode 0700); macOS `<data dir>/run/engine.sock`; Windows named pipe `\\.\pipe\graft-engine-<hash of
   user SID>` created with a DACL granting only the current user. Implemented with `interprocess` local
   sockets. No TCP, no ports.
 - Defence in depth: the server writes a random 32-byte token to `<data dir>/run/engine.token` (user-only
   permissions); clients present it in the handshake.
-- Framing = §7.1. Messages: `Hello { protocol: "leaxer-ipc", version, token }`; `Request { id, call:
+- Framing = §7.1. Messages: `Hello { protocol: "graft-ipc", version, token }`; `Request { id, call:
   ApiCall }` where `ApiCall` has one variant per `EngineApi` method; `Response { id, result }`;
   `Event(EngineEvent)` after `Subscribe`. `IpcEngine` implements `EngineApi` on top.
-- Ownership: the GUI holds `<data dir>/engine.lock` and serves the socket. `leaxer mcp` connects if the
+- Ownership: the GUI holds `<data dir>/engine.lock` and serves the socket. `graft mcp` connects if the
   socket answers (attach: edits appear live in the editor); otherwise it starts a headless `LocalEngine`
   that takes the lock and serves the same socket. When the GUI starts and finds a headless engine, it
   sends `Handover`: the headless engine stops accepting jobs, lets running jobs finish (or the user
@@ -431,7 +431,7 @@ is a side-effect node; SaveImage is an ordinary output. The mechanism exists for
   to attach mode; the GUI takes the lock and opens those documents, so the MCP session continues
   against the GUI without the agent noticing more than a short pause.
 
-### 10.2 MCP server (`leaxer mcp`, rmcp over stdio)
+### 10.2 MCP server (`graft mcp`, rmcp over stdio)
 
 Implemented as a hand-written `ServerHandler` (`list_tools`/`call_tool`) rather than only the
 `#[tool]` macros, because recipe tools are dynamic. Static tools:
@@ -467,18 +467,18 @@ Implemented as a hand-written `ServerHandler` (`list_tools`/`call_tool`) rather 
 - Errors meant for the agent are returned as `CallToolResult::error` content, not protocol errors (rmcp
   documents that protocol errors are shown opaquely [src]).
 
-### 10.3 CLI (`leaxer` binary, `clap`)
+### 10.3 CLI (`graft` binary, `clap`)
 
 ```
-leaxer                                    start the GUI
-leaxer run <graph> [--input name=value]… [--set <node>:<port>=<json>]… [--targets n1,n2]
+graft                                    start the GUI
+graft run <graph> [--input name=value]… [--set <node>:<port>=<json>]… [--targets n1,n2]
                    [--count N] [--out DIR] [--cache use|refresh|off] [--json] [--attach | --headless]
-leaxer validate <graph> [--json]
-leaxer mcp [--attach-only | --headless]
-leaxer nodes list [--json] | leaxer nodes describe <type>
-leaxer models scan | list [--kind K] [--json] | hash <file>
-leaxer env status | sync [<plugin>] | shell <env>
-leaxer graph migrate <in> [-o out] | graph from-png <png> -o <out>
+graft validate <graph> [--json]
+graft mcp [--attach-only | --headless]
+graft nodes list [--json] | graft nodes describe <type>
+graft models scan | list [--kind K] [--json] | hash <file>
+graft env status | sync [<plugin>] | shell <env>
+graft graph migrate <in> [-o out] | graph from-png <png> -o <out>
 ```
 
 `run` prints a progress line per node on stderr (or JSON-lines `EngineEvent`s on stdout with `--json`)
@@ -503,7 +503,7 @@ asked again.
 
 ---
 
-## 11. Execution and scheduling (`leaxer-runtime`)
+## 11. Execution and scheduling (`graft-runtime`)
 
 ### 11.1 Jobs and the queue
 

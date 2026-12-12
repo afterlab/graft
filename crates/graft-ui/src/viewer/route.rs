@@ -1,0 +1,95 @@
+//! Which viewer an output goes to. Images the app draws itself (PNG) go to the pixel viewer; every
+//! other record is a media output (video, audio, text, JSON, a typed value) and goes to the media
+//! slot of the viewer, which shows what the record and the file tell without decoding anything on
+//! the UI thread. The media slot is the one place a player attaches to; "Open with system app" stays
+//! on every media output.
+
+use serde_json::Value;
+use std::{fs::File, io::Read, path::Path};
+
+/// How much of a text or JSON file the preview reads.
+const PREVIEW_BYTES: u64 = 8 * 1024;
+/// How many lines of it the slot and the gallery show.
+pub const PREVIEW_LINES: usize = 24;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaKind {
+    Image,
+    Video,
+    Audio,
+    Text,
+    Json,
+    /// `application/vnd.graft.value+json`: a typed value a node produced.
+    Value,
+    Other,
+}
+
+impl MediaKind {
+    /// The kind a concrete MIME type names.
+    pub fn for_mime(mime: &str) -> Self {
+        match mime {
+            "application/vnd.graft.value+json" => Self::Value,
+            "application/json" => Self::Json,
+            m if m.starts_with("image/") => Self::Image,
+            m if m.starts_with("video/") => Self::Video,
+            m if m.starts_with("audio/") => Self::Audio,
+            m if m.starts_with("text/") => Self::Text,
+            _ => Self::Other,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Image => "image",
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::Text => "text",
+            Self::Json => "JSON",
+            Self::Value => "value",
+            Self::Other => "file",
+        }
+    }
+
+    /// Kinds whose first lines can be read as text.
+    pub fn readable(self) -> bool {
+        matches!(self, Self::Text | Self::Json | Self::Value)
+    }
+}
+
+/// The first lines of a text-like file, read through a bounded buffer.
+pub fn text_preview(path: &Path) -> Option<String> {
+    let mut buffer = Vec::new();
+    File::open(path).ok()?.take(PREVIEW_BYTES).read_to_end(&mut buffer).ok()?;
+    let text = String::from_utf8_lossy(&buffer);
+    Some(text.lines().take(PREVIEW_LINES).collect::<Vec<_>>().join("\n"))
+}
+
+/// What the producer's file metadata (`FileValue.meta`) says, as short facts: size, duration, frame
+/// rate, sample rate, channels, codec.
+pub fn facts(meta: &Value, width: Option<u32>, height: Option<u32>, duration_ms: Option<u64>) -> Vec<String> {
+    let num = |key: &str| meta.get(key).and_then(Value::as_f64);
+    let mut out = Vec::new();
+    let (w, h) = (width.or_else(|| num("width").map(|v| v as u32)), height.or_else(|| num("height").map(|v| v as u32)));
+    if let (Some(w), Some(h)) = (w, h) {
+        out.push(format!("{w}\u{d7}{h}"));
+    }
+    if let Some(ms) = duration_ms.or_else(|| num("duration_ms").map(|v| v as u64)) {
+        out.push(format!("{:.1} s", ms as f64 / 1000.0));
+    }
+    if let Some(fps) = num("fps") {
+        out.push(format!("{fps:.2} fps"));
+    }
+    if let Some(frames) = num("frames") {
+        out.push(format!("{} frames", frames as u64));
+    }
+    if let Some(rate) = num("sample_rate") {
+        out.push(format!("{} Hz", rate as u64));
+    }
+    if let Some(channels) = num("channels") {
+        out.push(format!("{} ch", channels as u64));
+    }
+    if let Some(codec) = meta.get("codec").and_then(Value::as_str) {
+        out.push(codec.to_owned());
+    }
+    out
+}
