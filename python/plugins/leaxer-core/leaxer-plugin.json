@@ -353,6 +353,394 @@
       }
     },
     {
+      "id": "LoadDiffusionModel",
+      "version": "1.0",
+      "title": "Load diffusion model",
+      "category": "loaders",
+      "description": "Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file; GGUF files stay quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn",
+              "fp8_e5m2"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "quantize",
+          "ty": "String",
+          "description": "nf4: bitsandbytes 4-bit weights for the double and single blocks (about 6.5 GiB resident; needs CUDA).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "none",
+              "nf4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.flux.nodes:load_diffusion_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "UNETLoader",
+        "inputs": {
+          "unet_name": "file"
+        },
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "file",
+          "weight_dtype"
+        ]
+      }
+    },
+    {
+      "id": "LoadFluxTextEncoders",
+      "version": "1.0",
+      "title": "Load FLUX text encoders",
+      "category": "loaders",
+      "description": "Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. t5_dtype re-stores plain weights; device auto runs the encoders on the CPU when they are too big for the card.",
+      "inputs": [
+        {
+          "name": "clip_l",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "t5",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "t5_dtype",
+          "ty": "String",
+          "description": "Storage of the T5 linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "fp16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "cpu keeps both encoders off the card; auto picks cpu when their weights exceed half of it.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.flux.nodes:load_flux_text_encoders",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "DualCLIPLoader",
+        "inputs": {
+          "clip_name1": "clip_l",
+          "clip_name2": "t5"
+        },
+        "outputs": [
+          "clip"
+        ],
+        "widgets": [
+          "clip_l",
+          "t5"
+        ]
+      }
+    },
+    {
+      "id": "TextEncodeFlux",
+      "version": "1.0",
+      "title": "Text encode (FLUX)",
+      "category": "conditioning",
+      "description": "Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens (512 for dev, 256 for schnell; auto picks it from the sampler's model). guidance is the distilled guidance value for dev and is ignored by schnell.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux1>",
+          "constraints": {}
+        },
+        {
+          "name": "clip_text",
+          "ty": "String",
+          "description": "Prompt for CLIP-L (pooled).",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "t5_text",
+          "ty": "String",
+          "description": "Prompt for T5; empty uses the CLIP-L text.",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "description": "Distilled guidance (FLUX dev).",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "default": 3.5
+        },
+        {
+          "name": "max_length",
+          "ty": "String",
+          "description": "T5 sequence length. Padding takes part in T5's attention, so this changes the encoding.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "256",
+              "512"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "arch_defaults": {
+            "flux1": 512,
+            "flux1.schnell": 256
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.flux.nodes:text_encode_flux",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CLIPTextEncodeFlux",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "clip_text",
+          "t5_text",
+          "guidance"
+        ]
+      }
+    },
+    {
+      "id": "FluxGuidance",
+      "version": "1.0",
+      "title": "FLUX guidance",
+      "category": "conditioning",
+      "description": "Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it).",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>",
+          "constraints": {}
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "default": 3.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.flux.nodes:flux_guidance",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FluxGuidance",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "guidance"
+        ]
+      }
+    },
+    {
       "id": "LoadLoRA",
       "version": "1.0",
       "title": "Load LoRA",
@@ -3114,6 +3502,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "ef28c381fb9e23f2b1f10b019eb838b99d17b5f9825b6c81fa94145d976e3402",
-  "code_hash": "8e4bd167800c3242bb7a26dd2464f2f5cdea451af6effc5254249d6a44378e31"
+  "manifest_hash": "1ea80bc0018654b5ebc1507b098cccf035a296be9ff1379fcc4f58fe769031f3",
+  "code_hash": "d811b4b6661d59fff84d9b8067ea8b99814d45ea39a2723ca02293b22e9c77b9"
 }
