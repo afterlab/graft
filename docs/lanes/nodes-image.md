@@ -167,7 +167,7 @@ the core manifest, regenerated from the merged code (38 nodes; the detect manife
 - No example was executed (no models, per the row; the nodes were exercised by N4-N8 gates). The Retry body wiring and FaceDetailer inlining have not been through the Rust compiler (also a stub).
 - Retry port shape (`max_attempts`, `seed`, body inputs, body outputs minus `accept`, plus `attempts`) follows graph-format section 4; adjust if the core lane's spec differs.
 
-**Inbox handled**: the older entries (N4 Vae handle: DONE; N5 use_model in TiledUpscale and control region passing) are outside N9; the N5 `use_model` and control region requests remain open for the N7/N8 code if not already done.
+**Inbox handled**: N5 request done (`tiled_run` runs the model through `loras.engine.use_model`; manifest code hash regenerated, import checked, not run on a GPU); the control request (tile/crop regions to the sampler) is blocked until `sample(region=)` exists on lane/nodes and stays open.
 
 **Open items**: run the examples end to end once models and the compiler exist (first-light / X1).
 
