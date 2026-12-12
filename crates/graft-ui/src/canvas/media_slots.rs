@@ -165,7 +165,8 @@ impl CanvasView {
             }
         }
         let prefixes = self.media_slots.prefixes.as_ref().map(|(_, p)| p.clone()).unwrap_or_default();
-        let mut changed = feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, cx);
+        let base = self.editor.path().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
+        let mut changed = feed_all(&mut self.media_slots, &self.runs, &mut graph.borrow_mut(), &prefixes, base.as_deref(), cx);
         // Grown nodes push the nodes under them clear; not mid-drag, where positions follow the pointer.
         if changed || self.media_slots.unsettled {
             let dragging = matches!(self.gesture, super::gesture::Gesture::Move(_) | super::gesture::Gesture::Resize(_));
@@ -238,7 +239,7 @@ impl CanvasView {
 }
 
 /// Feeds every slot and sets the node heights; true when a node's height changed.
-fn feed_all(slots: &mut MediaSlots, runs: &RunLog, graph: &mut CanvasGraph, prefixes: &[String], cx: &mut Context<CanvasView>) -> bool {
+fn feed_all(slots: &mut MediaSlots, runs: &RunLog, graph: &mut CanvasGraph, prefixes: &[String], base: Option<&std::path::Path>, cx: &mut Context<CanvasView>) -> bool {
     let width = HostSize::Node.width();
     let mut changed = false;
     slots.by_ix.clear();
@@ -257,7 +258,7 @@ fn feed_all(slots: &mut MediaSlots, runs: &RunLog, graph: &mut CanvasGraph, pref
                 slot.shown.is_some()
             }
             MediaSpec::Loader { input, kind, extensions } => {
-                feed_loader(slot, node, *input, *kind, extensions, cx);
+                feed_loader(slot, node, *input, *kind, extensions, base, cx);
                 true
             }
         };
@@ -318,11 +319,16 @@ fn feed_compare(slot: &mut Slot, files: Option<&super::runinfo::NodeFiles>, a: &
     }
 }
 
-fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind, extensions: &[String], cx: &mut Context<CanvasView>) {
+fn feed_loader(slot: &mut Slot, node: &CanvasNode, input: usize, kind: FileKind, extensions: &[String], base: Option<&std::path::Path>, cx: &mut Context<CanvasView>) {
     let path = match node.inputs.get(input).map(|r| &r.value) {
         Some(Value::Text(t)) if !t.is_empty() => Some(PathBuf::from(t.as_ref())),
         _ => None,
     };
+    // A path kept relative (a located or bundled input) is relative to the document's folder.
+    let path = path.map(|p| match base {
+        Some(dir) if p.is_relative() => dir.join(p),
+        _ => p,
+    });
     if slot.file.as_ref() != Some(&path) {
         let extensions = extensions.to_vec();
         let p = path.clone();

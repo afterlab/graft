@@ -56,7 +56,23 @@ impl Shell {
         }
     }
 
-    /// A workflow bundle: the engine unpacks it (its input files go into the document's store).
+    /// A folder beside the bundle for its unpacked files: the bundle's name, then `-2`, `-3`, ...
+    fn bundle_dest(zip: &Path) -> PathBuf {
+        let name = zip.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "workflow".into());
+        let stem = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".ZIP")).unwrap_or(&name);
+        let stem = stem.strip_suffix(".graft").unwrap_or(stem).to_owned();
+        let parent = zip.parent().unwrap_or(Path::new("."));
+        let mut dest = parent.join(&stem);
+        let mut n = 2;
+        while dest.exists() {
+            dest = parent.join(format!("{stem}-{n}"));
+            n += 1;
+        }
+        dest
+    }
+
+    /// A workflow bundle: the engine unpacks it beside the zip and the workflow opens from the
+    /// unpacked folder, so its input files resolve next to the document.
     fn open_bundle(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.tell("Opening a workflow bundle needs the engine.", cx);
@@ -65,11 +81,14 @@ impl Shell {
         rt::call(
             cx,
             async move {
-                let doc = engine.open_document(DocSource::Path { path }).await?;
-                engine.get_graph(doc).await.map(|(_, graph)| graph)
+                let dest = Self::bundle_dest(&path);
+                engine.import_workflow(path, Some(dest.clone())).await?;
+                Ok::<_, graft_core::CoreError>(dest.join(graft_core::bundle::BUNDLE_DOC))
             },
             |this, result, cx| match result {
-                Ok(graph) => this.graph_do(cx, |c, cx| c.open_workflow(graph, None, cx)),
+                Ok(doc_path) => this.graph_do(cx, |c, cx| {
+                    c.open_workflow_path(doc_path, cx);
+                }),
                 Err(e) => this.tell(format!("Could not open the bundle: {e}"), cx),
             },
         );
