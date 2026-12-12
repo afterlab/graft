@@ -368,3 +368,32 @@ Deviations and notes:
 Inbox: no new app inbox entry is A3's. The K8 note (lock field in core) is information for the coordinator's call above; the ruling request on owner items 2–6 and 10 is still open.
 
 Open items (not A3's): unchanged from the owner-feedback pass.
+
+## A3 review-gap pass 2: Ungroup on locked groups and one content-bounds definition
+
+A sixth A3 agent closed the two gaps the review of the previous pass found.
+
+Built:
+
+- Owner item 8, Ungroup on a locked group: `ungroup()` (Ctrl+Shift+G and the node menu's Ungroup) now refuses a selection that holds a locked group node, as a whole, with the lock notice ("Group is locked (unlock with Ctrl+L)"), and sends no transaction. Before, `ExpandSubgraphCall` removed the locked call node and left its `meta.locked_nodes` entry stale. Group, Ungroup and Delete now share `locked_among` and `refuse_locked`.
+- Owner item 11, Fit all: one definition of the scope's content, `geometry::content_bounds` (nodes ∪ frames ∪ reroutes, a reroute counted as its dot's square via `geometry::reroute_bounds`). Fit with nothing selected, the first fit after load and `MinimapCache` all use it. Before, Fit used nodes only and the minimap used nodes and frames, so Fit left frame edges and reroutes outside its margin.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A3/, from this pass's build, nested headless sway harness as before, 2000×1200, scale 1.0, demo graph at 72 % with the history list; all looked at):
+
+- `ungrp-lock-0-grouped.png`: Second VAE and VAE decode grouped with Ctrl+G ("Group 2 nodes").
+- `ungrp-lock-1-locked.png`: Ctrl+L on the group node: lock glyph on its header, history "Group 2 nodes", "Lock Group".
+- `ungrp-lock-2-ctrl-shift-g-refused.png`: Ctrl+Shift+G is refused with the notice "Group is locked (unlock with Ctrl+L)"; the group is still there and the history still has two entries.
+- `ungrp-lock-3a-menu-ungroup.png`: the node menu on the locked group (Unlock offered, Ungroup highlighted). `ungrp-lock-3b-menu-ungroup-refused.png`: Return: the same notice, group intact, history still two entries.
+- `ungrp-lock-4-unlocked-ungrouped.png`: after Ctrl+L unlocks it, Ctrl+Shift+G expands it: VAE decode and Second VAE are back and selected, history "Unlock Group", "Ungroup 1 group". Transcript (`ungrp` run log): `edit "Lock Group"`, `notice Group is locked …`, `context menu […, Ungroup, …]`, `command Ungroup`, `notice Group is locked …` with no `edit` line between the lock and the unlock, then `edit "Unlock Group"`, `edit "Ungroup 1 group"`.
+- `fit-demo-z0.72-0-start.png`: the start view (reroute `r_model` at 813,224, above the Prompts frame).
+- `fit-demo-z0.72-1-fit.png`: F with nothing selected → 88 % (was 94 % with nodes only in `mm-demo-z0.72-4-fit.png`). The reroute dot (770,118) and its wire loop, and the whole Prompts frame (top ≈118), are inside the view with the fit margin (≈52 px to the canvas top at y 66; the Empty latent bottom ≈1095 against the canvas bottom at 1145); the minimap rectangle frames all the blocks.
+
+Deviations and notes:
+
+- The minimap still draws node and frame blocks only (reroutes are dots of a few graph units, invisible at minimap scale); its content area now includes them, so the map and Fit agree.
+- Build note: as in the previous pass, the shared target directory had picked up leaxer-tokens from another worktree; touching this worktree's leaxer-tokens/leaxer-types sources made `cargo build --workspace` build from them and pass.
+- No new dependencies; `Cargo.lock` unchanged; no token changes; files stay under 700 lines (commands.rs 369, geometry.rs 118, view.rs 584, minimap.rs 158).
+
+Inbox: no new app inbox entry is A3's; status line appended under the previous A3 line.
+
+Open items (not A3's): unchanged from the owner-feedback pass.
