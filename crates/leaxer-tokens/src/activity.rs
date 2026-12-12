@@ -40,6 +40,9 @@ pub const GLOW_BLUR: f32 = 26.0;
 pub const GLOW_SPREAD: f32 = 2.0;
 pub const GLOW_ALPHA_LOW: f32 = 0.28;
 pub const GLOW_ALPHA_HIGH: f32 = 0.7;
+/// Redraw rate while something animates (the glow pulse, an agent highlight fading): the pulse is
+/// one swell per 1.4 s, so 30 frames per second are smooth and half the cost of every vsync.
+pub const REDRAW_INTERVAL: Duration = Duration::from_millis(33);
 /// A queued node is washed with the canvas colour by this share.
 pub const QUEUED_WASH: f32 = 0.38;
 /// A finished or cached node's outline opacity (the running and failed ones are full strength).
@@ -60,10 +63,20 @@ pub const TAG_BACKDROP: f32 = 0.94;
 /// Below this zoom a tag is a bare coloured dot (its text would be unreadable).
 pub const TAG_TEXT_MIN_ZOOM: f32 = 0.45;
 
-/// A preview image hangs below its node: gap, longest side (design px), border opacity.
+/// A preview image sits beside its node, in the first free place of below, right, left, above
+/// (see `activity_paint::preview_rect`): gap, longest side (design px), border opacity.
 pub const PREVIEW_GAP: f32 = 8.0;
 pub const PREVIEW_MAX: f32 = 200.0;
 pub const PREVIEW_MIN_ZOOM: f32 = 0.3;
+
+/// Nodes an agent (an MCP client or the CLI) just edited: their colour, how long the highlight
+/// stays at full strength and then fades, the outline and the glow around the card.
+pub const AGENT_ROLE: ColorRole = ColorRole::Label(7);
+pub const AGENT_HOLD: Duration = Duration::from_millis(2600);
+pub const AGENT_FADE: Duration = Duration::from_millis(1800);
+pub const AGENT_EDGE: f32 = 2.5;
+pub const AGENT_GLOW_BLUR: f32 = 22.0;
+pub const AGENT_GLOW_ALPHA: f32 = 0.6;
 
 /// The edge indicator that points at an off-screen running node: pill height, distance from the
 /// canvas edge and width (screen px).
