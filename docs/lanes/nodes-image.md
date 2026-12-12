@@ -145,3 +145,29 @@ Requests written: workers (`ctx.approved_models`), core (the approval wiring and
 - TiledUpscale has still not been re-run through real LoadCheckpoint / VAE nodes (N4 landed; do it in first-light or X1).
 - `ctx.approved_models` must be filled by the host from `load_unsafe_model` approvals before an off-allowlist detector can load.
 - SAM is the only user of `point_coords`; an app option for other prompt modes is not in the catalog.
+
+## N9: example graphs (2026-12-12)
+
+**Built** (`examples/`): merged lane/nodes (N5, N6); the one conflict was the pack's `modules` list (union of both sides, plus `leaxer_core.mask.nodes`) and
+the core manifest, regenerated from the merged code (38 nodes; the detect manifest is unchanged by the merge).
+- Both contract examples copied in (`sdxl-vpred-full`, `flux-dev-gguf-sdxl-detail`), plus `sdxl-vpred-basic`, `retry-single-face` (Retry body: Sampler, VAEDecode,
+  Detect, SplitDetections, ListLength, Compare eq 1 -> accept), `flux-schnell-fp8-offload` (fp8, `sequential_offload`, T5 fp8 on `cpu`, 4 steps),
+  `flux-dev-gguf-q4ks`, `flux-inpaint` (MaskGrow, MaskFeather, VAEEncode, SetLatentNoiseMask, Sampler, VAEDecode, ImageComposite over the original).
+  Every file has an interface (recipe inputs bound to real ports) and a layout. `examples/README.md` lists them.
+- `examples/check_ports.py` (stdlib): checks every node type, input name, constant (type, choices, range, model kind), required port, link type
+  (type variables unified per node, arch variables bound from model files and `EmptyLatent.arch`), interface bind and output, subgraph bodies, Retry ports
+  derived from the body, FaceDetailer ports from its subgraph file, and the `requires` list, against the generated manifests.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N9/`)
+- `check-graph.txt`: `cargo xtask check-graph` for all 7 files (all parse). `check-ports.txt`: the port/manifest printout, 7 files ok. A deliberately broken copy (bad port name,
+  bad choice, Int into Image, flux latent into an sdxl Retry) was reported with 4 problems, so the checker does catch them.
+
+**Deviations and findings**
+- The Rust `leaxer.std` / `leaxer.flow` manifests are still `todo!()`, so those ports are checked against docs/contracts/std-nodes.md and graph-format.md section 4, not a generated manifest.
+- No example was executed (no models, per the row; the nodes were exercised by N4-N8 gates). The Retry body wiring and FaceDetailer inlining have not been through the Rust compiler (also a stub).
+- Retry port shape (`max_attempts`, `seed`, body inputs, body outputs minus `accept`, plus `attempts`) follows graph-format section 4; adjust if the core lane's spec differs.
+
+**Inbox handled**: the older entries (N4 Vae handle: DONE; N5 use_model in TiledUpscale and control region passing) are outside N9; the N5 `use_model` and control region requests remain open for the N7/N8 code if not already done.
+
+**Open items**: run the examples end to end once models and the compiler exist (first-light / X1).
+
