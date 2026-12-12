@@ -36,7 +36,7 @@ environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu1
 opaque_types = [
     { kind = "graft.detect.detections", title = "Detections", description = "Boxes, scores, labels and optional per-instance masks." },
 ]
-subgraph_nodes = [{ id = "FaceDetailer", version = "1.0", file = "subgraphs/face_detailer.graft.json" }]
+subgraph_nodes = [{ id = "FaceDetailer", version = "1.1", file = "subgraphs/face_detailer.graft.json" }]
 
 [build-system]
 requires = ["hatchling>=1.27"]

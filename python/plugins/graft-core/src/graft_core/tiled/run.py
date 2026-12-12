@@ -12,6 +12,7 @@ import torch
 from graft_core.image.scale import resize_image
 from graft_core.image.upscale import upscale_image
 from graft_core.loras.engine import use_model
+from graft_core.sampling.extensions import Region
 from graft_core.sampling.run import Request, sample
 from graft_core.tiled.blend import paste_mask, reflect_to_multiple
 from graft_core.tiled.grid import Rect, build_passes
@@ -68,14 +69,16 @@ def scaled_base(ctx: lx.Context, image: torch.Tensor, factor: float, upscale_mod
 
 def render_rect(ctx: Any, codec: TileCodec, model: lx.ModelHandle, positive: Any, negative: Any, out: torch.Tensor,
                 core: Rect, *, padding: int, blur: int, denoise: float, seed: int, s: Settings) -> None:
-    """Re-render one rectangle of `out` (`[H, W, 3]`, edited in place) with `padding` pixels of context."""
+    """Re-render one rectangle of `out` (`[H, W, 3]`, edited in place) with `padding` pixels of context. The sampler gets
+    the padded rectangle as its region in the upscaled frame (control maps given for the whole picture are cut to it)."""
     height, width = out.shape[:2]
     crop = core.grown(padding, width, height)
     src = out[crop.y : crop.y1, crop.x : crop.x1]
     x, ph, pw = reflect_to_multiple(src.permute(2, 0, 1)[None].contiguous(), 8)
     latent = lx.LatentValue(samples=codec.encode(x), arch=model.arch)
     req = Request(seed=seed, steps=s.steps, cfg=s.cfg, sampler=s.sampler, scheduler=s.scheduler, denoise=denoise)
-    done = sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req)
+    region = Region(crop.x, crop.y, crop.w, crop.h, width, height)
+    done = sample(ctx, model=model, positive=positive, negative=negative, latent=latent, req=req, region=region)
     rendered = codec.decode(done.samples)[0].permute(1, 2, 0)[: crop.h, : crop.w]
     mask = paste_mask(crop, core, width, height, blur)[..., None]
     out[crop.y : crop.y1, crop.x : crop.x1] = src + (rendered - src) * mask
