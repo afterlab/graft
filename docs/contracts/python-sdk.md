@@ -66,7 +66,9 @@ Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE sca
 ## 3. Context (`leaxer.context.Context`, implemented by `leaxer_worker`)
 
 `task_id`, `node_path`, `device`, `memory_mode` (`auto | gpu | model_offload | sequential_offload`),
-`log` (forwarded as `log` frames), `models: ModelManager`, and:
+`oom_retry` (the host's one retry after an out-of-memory failure), `effect` (`leaxer.EffectInfo(approved, idempotency_key)`
+for a side-effect node, else `None`: do the effect only when approved, and at most once per key), `log` (forwarded as
+`log` frames), `models: ModelManager`, and:
 
 | Method | Contract |
 |---|---|
@@ -138,7 +140,11 @@ prints), `Crash` (exception, user error, dependency, out of memory, exit, abort,
 (SHA-256 of `ctx.noise`, per item), `FakeModelLoad` / `FakeModelUse` / `FakeModelPressure` (model manager entries with
 a registered loader, resident model values, loads while another model is pinned), `TensorSource` / `TensorDigest`
 (a seeded float image with the SHA-256 of its bytes, and the digest of an imported image: the transfer evidence),
-`SavePng` (output node writing through the sink). Only `NoiseHash` needs torch.
+`SavePng` (output node writing through the sink), `EffectWrite` (a side-effect node: reads `ctx.effect`, refuses without
+approval, writes one file per idempotency key and reports `performed = false` on a repeat), and `FakeMemoryModelLoad`
+(with a `memory_mode` input carried in the model descriptor) / `FakeMemoryModelUse` (raises a simulated out of memory
+when the model's share on a `card_mb` card does not fit in that mode; `auto` tries `gpu`, then `model_offload` on the
+host's `oom_retry`). Only `NoiseHash` needs torch.
 `LEAXER_DIAG_IMPORT_DELAY_S=<s>` makes importing the plugin sleep silently first (a first import under an
 antivirus scan), to exercise the supervisor's start-up progress.
 
