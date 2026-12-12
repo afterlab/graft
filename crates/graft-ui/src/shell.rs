@@ -368,8 +368,12 @@ impl Render for Shell {
                     this.close_plugins(window, cx);
                 } else if this.interface.is_some() {
                     this.close_interface(window, cx);
-                } else {
+                } else if this.models_open {
                     this.show_models(false, window, cx);
+                } else {
+                    // Nothing of the shell's is open: Escape belongs to what has focus (a canvas
+                    // context menu, a select list), which would otherwise need a second press.
+                    cx.propagate();
                 }
             }))
             .on_action(cx.listener(|this, _: &actions::PickLoaderModel, window, cx| {
