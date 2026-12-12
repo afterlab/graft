@@ -320,7 +320,9 @@ The same plugin shows both, with the real families' code as the reference:
 - **Quantised variants** (`toy-quant.graft.json`). `make_weights.py` writes the same weights as bf16, fp8 e4m3fn
   and GGUF Q8_0. The loader keeps each storage format: `StoredLinear` casts fp8 per call and dequantises Q8_0
   blocks per call (scale + int8, 34 bytes per 32 values), so nothing is expanded in memory. The registry shows the
-  dtype badge (`bf16`, `fp8_e4m3fn`, `Q8_0`). The three images from one seed agree closely. For real models on
+  dtype badge (`bf16`, `fp8_e4m3fn`, `Q8_0`). The three images from one seed share palette and structure; Q8_0
+  stays closer to bf16 than fp8 e4m3fn (3 mantissa bits), which a mean pixel difference shows (about 4 and 10 of 255
+  here, since the toy sampler amplifies small weight differences). For real models on
   the core environment reuse `graft_core.loading.quant.load_quantized` (fp8 and GGUF linear layers) and
   `graft_core.loading.gguf`.
 

@@ -120,7 +120,8 @@ emulated `vram_budget_mb`): same images, and `graft run --logs` shows the memory
 - [ ] The registry shows the dtype (`fp8_e4m3fn`, `Q8_0`, `Q4_K_S`); the loader logs what it kept.
 - [ ] N/A when no quantised file exists or the model is small enough that it would not help (say which).
 
-Check: the same seed through each variant gives near-identical images; print the mean difference.
+Check: the same seed through each variant gives the same composition; print the mean difference against the
+full-precision file and look at the images side by side.
 
 ## 8. LoRA hooks
 

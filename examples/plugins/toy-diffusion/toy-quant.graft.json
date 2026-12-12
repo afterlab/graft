@@ -4,7 +4,7 @@
   "id": "0193d2f0-7a11-7c00-8e1a-3b2c1d0e0f04",
   "meta": {
     "title": "Toy denoiser: bf16, fp8 and GGUF Q8_0",
-    "description": "The same weights in three storage formats, sampled with one seed: the images should agree closely.",
+    "description": "The same weights in three storage formats, sampled with one seed: same palette and structure; Q8_0 stays closer to bf16 than fp8.",
     "tags": [
       "example",
       "plugin"
