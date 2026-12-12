@@ -278,11 +278,11 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.5.0"
+version = "4.5.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/4b/bc/d42fd37c75c77f88321b43999f4240b61e3366714aeae101ac816666d275/filelock-4.5.0.tar.gz", hash = "sha256:1b2ac1aef79147ee7493314a3e2699cf5d84987f18880b3fd6454fbd16c65a7b", size = 765966, upload-time = "2026-12-10T23:09:43.453Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/62/2b/b397e0df0d9245c76d36a1cf494542bf4740cdfef8ffa9740cf7021e296d/filelock-4.5.1.tar.gz", hash = "sha256:12898bdcbcf55f9e8aaca891edb9d8005cec14e6526e5f8e76d35046e168d405", size = 766204, upload-time = "2026-12-11T17:50:56.656Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/57/ca/62b2275000737a823460bde3e9f89173726738fb2303a68a2a6742dd42a2/filelock-4.5.0-py3-none-any.whl", hash = "sha256:a8ddb01559ffd4c9c946fca85ab44e6f02510d6274b95a6a6c465644b953fa36", size = 249200, upload-time = "2026-12-10T23:09:41.781Z" },
+    { url = "https://files.pythonhosted.org/packages/44/5d/bbfbb4081910aea682908901ccceb34158e6bc97f575c75e9841b4037946/filelock-4.5.1-py3-none-any.whl", hash = "sha256:45cc800b5371a30a688357e39462584ea36dfacc1409aa6e9fc384de395922aa", size = 249241, upload-time = "2026-12-11T17:50:54.995Z" },
 ]
 
 [[package]]
@@ -326,6 +326,115 @@ sdist = { url = "https://files.pythonhosted.org/packages/48/ae/17f1308ae45cd7b08
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b3/bb/d71d6da82763528c2c2ed6b59a9d6142c6595545a4c448e2085d155e88c2/gguf-0.19.0-py3-none-any.whl", hash = "sha256:70bcd10edfe697fb2dad6e40af2234b9d8ece9a41a99761405121ebda1c3c1cd", size = 118475, upload-time = "2026-05-06T13:04:02.588Z" },
 ]
+
+[[package]]
+name = "graft-core-nodes"
+version = "0.1.0"
+source = { editable = "../graft-core" }
+dependencies = [
+    { name = "accelerate" },
+    { name = "bitsandbytes", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "diffusers" },
+    { name = "gguf" },
+    { name = "graft-sdk" },
+    { name = "numpy" },
+    { name = "pillow" },
+    { name = "safetensors" },
+    { name = "scipy" },
+    { name = "sentencepiece" },
+    { name = "spandrel" },
+    { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "torchsde" },
+    { name = "torchvision", version = "0.29.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "transformers" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "accelerate", specifier = ">=1.10" },
+    { name = "bitsandbytes", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=0.48" },
+    { name = "diffusers", specifier = "==0.43.*" },
+    { name = "gguf", specifier = ">=0.17" },
+    { name = "graft-sdk", editable = "../../graft-sdk" },
+    { name = "numpy", specifier = ">=2.2" },
+    { name = "pillow", specifier = ">=11" },
+    { name = "safetensors", specifier = ">=0.6" },
+    { name = "scipy", specifier = ">=1.15" },
+    { name = "sentencepiece", specifier = ">=0.2" },
+    { name = "spandrel", specifier = "==0.4.*" },
+    { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.9" },
+    { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130" },
+    { name = "torchsde", specifier = ">=0.2.6" },
+    { name = "torchvision", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=0.24" },
+    { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=0.24", index = "https://download.pytorch.org/whl/cu130" },
+    { name = "transformers", specifier = ">=4.57" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
+
+[[package]]
+name = "graft-detect-nodes"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "graft-core-nodes" },
+    { name = "graft-sdk" },
+    { name = "numpy" },
+    { name = "segment-anything" },
+    { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "torchvision", version = "0.29.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
+    { name = "ultralytics" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "graft-worker" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "graft-core-nodes", editable = "../graft-core" },
+    { name = "graft-sdk", editable = "../../graft-sdk" },
+    { name = "numpy", specifier = ">=2.2" },
+    { name = "segment-anything", specifier = ">=1.0" },
+    { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.9" },
+    { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130" },
+    { name = "torchvision", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=0.24" },
+    { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=0.24", index = "https://download.pytorch.org/whl/cu130" },
+    { name = "ultralytics", specifier = ">=8.3" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
+
+[[package]]
+name = "graft-sdk"
+version = "0.1.0"
+source = { editable = "../../graft-sdk" }
+
+[[package]]
+name = "graft-worker"
+version = "0.1.0"
+source = { editable = "../../graft-worker" }
+dependencies = [
+    { name = "graft-sdk" },
+    { name = "msgpack" },
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "graft-sdk", editable = "../../graft-sdk" },
+    { name = "msgpack", specifier = ">=1.1" },
+    { name = "numpy", specifier = ">=2.2" },
+    { name = "torch", marker = "extra == 'torch'", specifier = ">=2.9" },
+]
+provides-extras = ["torch"]
 
 [[package]]
 name = "h11"
@@ -522,115 +631,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/d9/23/d2c8308466a683104
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/28/7ded071d0975dcc6d5d106ffbf7b3ca420f7caa3b8a235fa604b6e37032a/lazy_importer-0.1.0-py3-none-any.whl", hash = "sha256:bd93fab7bef18e842eea02b839410954d37889140dc64ca4d9680aec6880c739", size = 12580, upload-time = "2026-10-20T00:36:57.176Z" },
 ]
-
-[[package]]
-name = "graft-core-nodes"
-version = "0.1.0"
-source = { editable = "../graft-core" }
-dependencies = [
-    { name = "accelerate" },
-    { name = "bitsandbytes", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "diffusers" },
-    { name = "gguf" },
-    { name = "graft-sdk" },
-    { name = "numpy" },
-    { name = "pillow" },
-    { name = "safetensors" },
-    { name = "scipy" },
-    { name = "sentencepiece" },
-    { name = "spandrel" },
-    { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "torchsde" },
-    { name = "torchvision", version = "0.29.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "transformers" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "accelerate", specifier = ">=1.10" },
-    { name = "bitsandbytes", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=0.48" },
-    { name = "diffusers", specifier = "==0.43.*" },
-    { name = "gguf", specifier = ">=0.17" },
-    { name = "graft-sdk", editable = "../../graft-sdk" },
-    { name = "numpy", specifier = ">=2.2" },
-    { name = "pillow", specifier = ">=11" },
-    { name = "safetensors", specifier = ">=0.6" },
-    { name = "scipy", specifier = ">=1.15" },
-    { name = "sentencepiece", specifier = ">=0.2" },
-    { name = "spandrel", specifier = "==0.4.*" },
-    { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.9" },
-    { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130" },
-    { name = "torchsde", specifier = ">=0.2.6" },
-    { name = "torchvision", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=0.24" },
-    { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=0.24", index = "https://download.pytorch.org/whl/cu130" },
-    { name = "transformers", specifier = ">=4.57" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
-
-[[package]]
-name = "graft-detect-nodes"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "graft-core-nodes" },
-    { name = "graft-sdk" },
-    { name = "numpy" },
-    { name = "segment-anything" },
-    { name = "torch", version = "2.14.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "torch", version = "2.15.0", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "torchvision", version = "0.29.1+cu130", source = { registry = "https://download.pytorch.org/whl/cu130" }, marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
-    { name = "torchvision", version = "0.29.2", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux' and sys_platform != 'win32'" },
-    { name = "ultralytics" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "graft-worker" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "graft-core-nodes", editable = "../graft-core" },
-    { name = "graft-sdk", editable = "../../graft-sdk" },
-    { name = "numpy", specifier = ">=2.2" },
-    { name = "segment-anything", specifier = ">=1.0" },
-    { name = "torch", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=2.9" },
-    { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=2.9", index = "https://download.pytorch.org/whl/cu130" },
-    { name = "torchvision", marker = "sys_platform != 'linux' and sys_platform != 'win32'", specifier = ">=0.24" },
-    { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = ">=0.24", index = "https://download.pytorch.org/whl/cu130" },
-    { name = "ultralytics", specifier = ">=8.3" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "graft-worker", editable = "../../graft-worker" }]
-
-[[package]]
-name = "graft-sdk"
-version = "0.1.0"
-source = { editable = "../../graft-sdk" }
-
-[[package]]
-name = "graft-worker"
-version = "0.1.0"
-source = { editable = "../../graft-worker" }
-dependencies = [
-    { name = "graft-sdk" },
-    { name = "msgpack" },
-    { name = "numpy" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "graft-sdk", editable = "../../graft-sdk" },
-    { name = "msgpack", specifier = ">=1.1" },
-    { name = "numpy", specifier = ">=2.2" },
-    { name = "torch", marker = "extra == 'torch'", specifier = ">=2.9" },
-]
-provides-extras = ["torch"]
 
 [[package]]
 name = "markdown-it-py"
