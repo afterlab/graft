@@ -99,7 +99,7 @@
         {
           "name": "control_type",
           "ty": "String",
-          "description": "Union ControlNets only: what the map is (auto is an error for them); ignored by single-type models.",
+          "description": "Union ControlNets with types or modes only: what the map is (auto is an error for them); ignored by single-type models and by FLUX union models without a mode embedder.",
           "constraints": {
             "choices": [
               "auto",
@@ -123,7 +123,7 @@
         {
           "name": "vae",
           "ty": "Vae<A>",
-          "description": "Needed by FLUX ControlNets in the diffusers layout; unused for SDXL.",
+          "description": "Needed by FLUX ControlNets in the diffusers layout (the map is VAE-encoded at the sampling size); unused otherwise.",
           "optional": true,
           "constraints": {}
         },
@@ -155,7 +155,7 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "ControlNet weights: auto = fp16; fp8_e4m3fn stores linear weights in fp8 and casts them per call.",
+          "description": "ControlNet weights: auto = fp16 (SDXL) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and casts them per call.",
           "advanced": true,
           "constraints": {
             "choices": [
@@ -227,6 +227,234 @@
           "end_percent"
         ]
       }
+    },
+    {
+      "id": "ApplyIPAdapter",
+      "version": "1.0",
+      "title": "Apply IP-Adapter",
+      "category": "control",
+      "description": "Prompt with reference images through an IP-Adapter: the positive side gets the image tokens, the negative the uncond tokens. Weight types steer where the reference acts (style_transfer, composition, ...). Chain to stack.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "Receives the uncond image tokens. A negative that bypasses this node runs without image attention (a stronger effect).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "ipadapter",
+          "ty": "ModelFile<ipadapter>",
+          "widget": {
+            "model": {
+              "kind": "ipadapter",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "description": "The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter.",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "description": "One or more reference images (a batch).",
+          "constraints": {}
+        },
+        {
+          "name": "image_weights",
+          "ty": "String",
+          "description": "Comma-separated weight per reference image; empty = all 1.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "combine",
+          "ty": "String",
+          "description": "How several references merge: concat (all tokens), average, or norm_average (weights normalised).",
+          "constraints": {
+            "choices": [
+              "concat",
+              "average",
+              "norm_average"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "concat"
+        },
+        {
+          "name": "weight",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "weight_type",
+          "ty": "String",
+          "description": "Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks (SDXL). FLUX takes linear and the eased types along its 19 double blocks.",
+          "constraints": {
+            "choices": [
+              "linear",
+              "ease_in",
+              "ease_out",
+              "ease_in_out",
+              "reverse_in_out",
+              "weak_input",
+              "weak_output",
+              "weak_middle",
+              "strong_middle",
+              "style_transfer",
+              "composition",
+              "strong_style_transfer",
+              "style_and_composition"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "linear"
+        },
+        {
+          "name": "weight_composition",
+          "ty": "Float",
+          "description": "The composition weight of style_and_composition.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "description": "The adapter starts at this share of the schedule (in model time).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "attn_mask",
+          "ty": "Mask",
+          "description": "Where the reference applies (frame space).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "crop",
+          "ty": "String",
+          "description": "How a reference meets the encoder's square input: center crop, pad, or stretch.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "center",
+              "pad",
+              "stretch"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "center"
+        },
+        {
+          "name": "noise",
+          "ty": "Float",
+          "description": "Noise in the uncond image instead of zeros.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "ipadapter"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.ipadapter.node:apply_ipadapter",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "ipadapter",
+          "clip_vision"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
     },
     {
       "id": "Canny",
@@ -767,6 +995,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "aa6b3ffe4e1d549ae1078121a0aaa39b5c40f09b1ab2536d910cab992fa8bee0",
-  "code_hash": "9331f9bad5f61c45843e7d4b6dde54d4fb2c500bbca9e4e9660c57d90f666379"
+  "manifest_hash": "83e4856913d1d6abe808255faf09f293cea3b26c17ac1118d69771fcd5d48330",
+  "code_hash": "d430eaf96b539548127a68d1d147a23ba5aec6fd72c5e504e314a2eb207a027f"
 }

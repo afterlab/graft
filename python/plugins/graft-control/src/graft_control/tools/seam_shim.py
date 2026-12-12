@@ -9,7 +9,9 @@ imports this file. What it provides, in the process that installs it:
   on any entry, joins their `entries()` to the network's own `ctx.models.use` (the same scope, so the memory
   mode places them together), calls `install` before the first step and `restore` in `finally`; the UNet
   adapter gets each call's sigma and the summed `down_block_additional_residuals` /
-  `mid_block_additional_residual` of every extension (other keyword arguments are merged);
+  `mid_block_additional_residual` of every extension; the FLUX adapter gets `controlnet_block_samples` /
+  `controlnet_single_block_samples` summed per block (each extension expands them to the full block counts) and
+  `controlnet_blocks_repeat=False` (other keyword arguments are merged);
 - the two wirings that pass a region (lane nodes-image's part): every TiledUpscale tile samples with its padded
   tile rectangle in the upscaled frame, and `region_scope(...)` sets the region of the sampler calls inside it
   (the gate uses it for `CropToMask.crop -> Sampler.region` in the FaceDetailer graph).
@@ -29,6 +31,7 @@ import torch
 
 DOWN = "down_block_additional_residuals"
 MID = "mid_block_additional_residual"
+FLUX_LISTS = ("controlnet_block_samples", "controlnet_single_block_samples")  # full block counts, summed per block
 
 
 @dataclass(frozen=True)
@@ -98,6 +101,8 @@ def _merge(parts: list[dict[str, Any]]) -> dict[str, Any]:
                 out[k] = tuple(a + b for a, b in zip(out[k], v))
             elif k == MID and k in out:
                 out[k] = out[k] + v
+            elif k in FLUX_LISTS and k in out:
+                out[k] = [a + b for a, b in zip(out[k], v)]
             elif isinstance(v, dict):
                 out[k] = {**out.get(k, {}), **v}
             else:
@@ -139,7 +144,6 @@ def install() -> bool:
         return False
     except ImportError:
         pass
-    import graft as lx
     from graft_core.loading.memory import make_room, memory_override, resolve_mode
     from graft_core.loras import engine
     from graft_core.loras.apply import sync
@@ -167,6 +171,8 @@ def install() -> bool:
         ms = spec.build(width=w * 8, height=h * 8)
         network = entry.module
         dtype = next(network.parameters()).dtype
+        if spec.kind == "flow":  # FLUX computes in its descriptor's compute dtype whatever the storage (fp8, GGUF)
+            dtype = {"fp16": torch.float16, "fp32": torch.float32}.get(str(handle.descriptor.get("compute_dtype")), torch.bfloat16)
         info = SampleInfo(ctx=ctx, model=handle, kind=spec.kind, arch=handle.arch, ms=ms, sigmas=run.sliced_sigmas(ms, r.req),
                           latent_shape=tuple(r.latent.samples.shape), device=torch.device(ctx.device),
                           dtype=dtype if dtype in (torch.float16, torch.bfloat16, torch.float32) else torch.float16,
@@ -206,8 +212,6 @@ def install() -> bool:
         r = _RUNS[-1] if _RUNS else None
         if r is None or not r.extensions:
             return original_adapter(kind, network, device, descriptor, guidance=guidance)
-        if kind != "discrete":
-            raise lx.Unsupported("the gate's stand-in hook passes extension kwargs to the SDXL UNet only")
         inject = _Injecting(network)
         return _Extended(original_adapter(kind, inject, device, descriptor, guidance=guidance), inject, r)
 
@@ -235,6 +239,8 @@ def install() -> bool:
     sampler_nodes.sample = tiled.sample = sample
     tiled.render_rect = render_rect
     from graft_control import sampling as control_sampling
+    from graft_control.ipadapter import extension as ip_extension
 
     control_sampling.register_control()
+    ip_extension.register_ip_adapter()
     return True

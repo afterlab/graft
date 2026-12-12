@@ -192,9 +192,9 @@ def file_hash(path: Path, sha256: str | None) -> str:
     return blake3(f"{path.resolve()}|{st.st_size}|{st.st_mtime_ns}".encode()).hexdigest()
 
 
-def manager_key(identity: str, dtype: str) -> str:
+def manager_key(identity: str, dtype: str, loader: str = LOADER) -> str:
     """Model-manager key: blake3 over (loader, file hash, dtype)."""
-    return blake3("\0".join((LOADER, identity, dtype)).encode()).hexdigest()
+    return blake3("\0".join((loader, identity, dtype)).encode()).hexdigest()
 
 
 def controlnet_descriptor(path: str | Path, *, sha256: str | None = None, dtype: str = "auto", name: str | None = None) -> dict[str, Any]:

@@ -30,6 +30,10 @@ UNION_FAMILIES = ("sdxl_union",)
 # Control types of the eight-type SDXL union releases (index = position in their task embedding).
 UNION_TYPES = {"openpose": 0, "depth": 1, "hed": 2, "softedge": 2, "canny": 3, "lineart": 3, "normal": 4,
                "segment": 5, "tile": 6, "repaint": 7}
+# Modes of the FLUX diffusers-layout union releases that carry a mode embedder (index = row of
+# `controlnet_mode_embedder`): canny 0, tile 1, depth 2, blur 3, pose 4, gray 5, low quality 6. The names of this
+# node's `control_type` that have a mode there; a union release without the embedder takes no type at all.
+FLUX_UNION_MODES = {"canny": 0, "tile": 1, "depth": 2, "openpose": 4}
 
 
 @dataclass(frozen=True)
@@ -51,13 +55,20 @@ class Control:
                 "control_type": self.control_type, "resize": self.resize, "vae": self.vae}
 
 
-def control_type_index(name: str, family: str, log: Any = None) -> int | None:
+def control_type_index(name: str, family: str, log: Any = None, modes: int = 0) -> int | None:
     """The union type index for a `control_type` input; None for single-type models (`auto` on a union
-    model is an error, a type on a single-type model is ignored with a log line)."""
+    model is an error, a type on a single-type model is ignored with a log line). `modes` is the mode count of
+    a FLUX diffusers-layout union ControlNet (0 when it has no mode embedder: it reads the map as it is)."""
     name = (name or "auto").strip().lower()
+    if family == "flux_diffusers" and modes:
+        table = {k: v for k, v in FLUX_UNION_MODES.items() if v < modes}
+        if name not in table:
+            raise lx.UserError(f"this FLUX union ControlNet needs a control_type, one of {sorted(table)}; got {name!r}")
+        return table[name]
     if family not in UNION_FAMILIES:
         if name != "auto" and log is not None:
-            log.info("control_type %s ignored: this ControlNet has a single type", name)
+            why = "takes no control type (it reads the map itself)" if family == "flux_diffusers" else "has a single type"
+            log.info("control_type %s ignored: this ControlNet %s", name, why)
         return None
     if name == "auto":
         raise lx.UserError(f"this union ControlNet needs a control_type, one of {sorted(UNION_TYPES)}")
