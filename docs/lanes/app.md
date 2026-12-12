@@ -263,6 +263,12 @@ Deviations and notes:
 - The history list truncates long labels with an ellipsis at its fixed width (e.g. "Connect Second VAE vae → VAE deco…").
 - No new dependencies; `Cargo.lock` unchanged; no token changes; `cargo build --workspace` passes.
 
-Inbox: app.md has no new requests since A3. The W3 entry is information for A7 (lane app-panels), and the coordinator review's remaining items belong to A4/A8. Both are left open. No requests were sent.
+Inbox (this pass was told to close exactly the three review gaps above, so it took on no inbox work):
+
+- W3 (EnvState::Disabled): information for A7 (lane app-panels). Left open.
+- Coordinator review of A3 screenshots: the remaining items (prompt text area, advanced fold, row text size) belong to A4/A8. Left open.
+- app-panels (A6 ViewerEvent consumers: RestoreGraph opens a document, ReuseSeed sets a seed through `SetInput`, MaskSaved): not part of this pass. Left open for the coordinator to assign (A3 follow-up or A5).
+- Owner feedback on the canvas preview, items 1–11 (wire fragments at far zoom, dotted grid, brand icon, node shadows, category in the header, menu bar, per-node colour, extended node context menu, wire styles, activity indicator, minimap and zoom controls): addressed to A3/A4/A8 and much larger than this gap pass. None of it was started here. Left open for the coordinator to scope.
+- No requests were sent.
 
 Open items (not A3's): unchanged from A3 (prompt multi-line widget, advanced fold and type-ramp check for A4/A8; frame pacing on a real display, H3).
