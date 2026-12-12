@@ -180,14 +180,35 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
 - **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral`,
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
-  (UniPC-bh2, from the paper/official MIT code: data prediction, order 3 with lower orders for the first
-  and last steps, the corrector reusing the next step's model output). All share the signature
+  (UniPC-bh1, B(h) = −h, from the paper/official MIT code: data prediction, order 3 with lower orders for
+  the first and last steps, the corrector reusing the next step's model output; bh2, B(h) = expm1(−h), stays
+  in the library as `variant="bh2"` and is not a choice). `uni_pc` is the same algorithm on the same σ as
+  ComfyUI's `uni_pc`, so an imported KSampler keeps its meaning: the schedule is built for `steps + 1` and
+  its second-to-last σ dropped (`DISCARD_PENULTIMATE`, before denoise slicing), a final σ of 0 is solved as
+  1e-3 (the last step is a predictor-only step to it, no model call) and the result is divided by α(1e-3).
+  The ComfyUI alias passes `sampler_name` through unchanged; a name outside the eight (`uni_pc_bh2`,
+  `lms`, …) is an invalid choice at import, never a silent substitute. All share the signature
   `sample(denoise_fn, x, sigmas, *, noise: NoiseSource, callback, space, **opts)`. The multistep and SDE
   samplers are written in the general data-prediction form with `x = α·x0 + σ·ε` and `λ = log(α/σ)`
   (`space.py`): α = 1 for the SD family (k-diffusion's formulas), α = 1 − σ for flow, which makes them exact
   for FLUX; at σ = 1 λ is evaluated with α clamped to 1e-4. `euler_ancestral` on flow models uses the
   rectified-flow re-noising variant: Euler to `σ_down = σ'·(1 + (σ'/σ − 1)·η)`, scale by `α'/α_down`, add
   noise `√(σ'² − (α'·σ_down/α_down)²)`.
+- **Agreement with ComfyUI's sampler code** (differential check, its sources called in-process with Leaxer's
+  denoiser, σ and noise source): on the SD family (α = 1) every sampler equals ComfyUI's function to float64
+  rounding on an analytic Gaussian denoiser (`uni_pc` to 1e-5: the reference computes in float32) and every
+  schedule equals `KSampler.calculate_sigmas` to 1e-6 relative; on the real SDXL models, ComfyUI's sampler fed
+  the x0 sequence of Leaxer's run queries the network at the same inputs at every call (relative difference
+  ≤ 4e-7, `uni_pc` ≤ 6e-6) and ends on the same latent (`uni_pc` within 2e-5). Two live runs differ by more
+  than that only because the network amplifies float-order differences: a 1e-6 change of the initial latent
+  moves the final SDXL latent by 3–76 % RMS depending on the pair. On flow
+  models the general α/σ formulas above are exact and deliberately differ from ComfyUI's σ-space multistep
+  formulas, and schnell's schedules use no shift (BFL) where ComfyUI uses its own shift-1.0 table.
+- **Pairs that render badly by construction** (the same in ComfyUI's code with the same denoiser):
+  `dpmpp_3m_sde` with `normal` (eps, v-ztsnr and schnell) and `dpmpp_2m_sde` with `normal` on schnell —
+  `normal` ends with σ_min then 0, a log-SNR step many times the previous ones, and the 2nd/3rd-order SDE
+  extrapolation amplifies the history; on v-ztsnr `dpmpp_3m_sde` with `karras` or `exponential`, schedules
+  that spend many steps at σ in the thousands. They stay selectable (imported graphs keep working).
 - **Noise**: initial noise `ctx.noise(seed, shape, start_index=0)` — one CPU `torch.Generator`, float32,
   the batch drawn in order from it; item `i` alone is reproduced by drawing and discarding `i` items first
   ([worker-protocol.md §9](worker-protocol.md)) (BFL's reference also draws on CPU); a latent with
