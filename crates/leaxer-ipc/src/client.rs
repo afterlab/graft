@@ -1,0 +1,322 @@
+//! `IpcEngine`: `EngineApi` over the endpoint, with transparent reconnect after a handover.
+
+use crate::{
+    endpoint::{check_endpoint_len, socket_name},
+    messages::*,
+    token,
+};
+use interprocess::local_socket::{tokio::prelude::*, tokio::Stream};
+use leaxer_core::*;
+use leaxer_protocol::framing::{read_frame_async, write_frame_async};
+use serde::de::DeserializeOwned;
+use std::{
+    collections::HashMap,
+    io,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
+};
+use tokio::{
+    sync::{mpsc, oneshot, watch},
+    task::JoinHandle,
+};
+
+/// How long calls wait for an engine that is handing over or restarting.
+const RECONNECT_WINDOW: Duration = Duration::from_secs(30);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+
+type Reply = oneshot::Sender<Result<serde_json::Value, CoreError>>;
+
+#[derive(Clone)]
+enum Link {
+    Up(mpsc::UnboundedSender<ClientMsg>),
+    Reconnecting,
+    Closed,
+}
+
+struct Inner {
+    data_dir: PathBuf,
+    client: String,
+    link: watch::Sender<Link>,
+    next_id: AtomicU64,
+    pending: Mutex<HashMap<u64, Reply>>,
+    subscribers: Mutex<Vec<async_channel::Sender<EngineEvent>>>,
+    wants_events: AtomicBool,
+}
+
+/// `EngineApi` over the socket.
+pub struct IpcEngine {
+    pub endpoint: String,
+    /// Whether the engine on the other side is a headless one.
+    pub headless: bool,
+    inner: Arc<Inner>,
+    supervisor: JoinHandle<()>,
+}
+
+impl Drop for IpcEngine {
+    fn drop(&mut self) {
+        self.supervisor.abort();
+    }
+}
+
+/// One duplex connection; both directions are used through `&Stream`.
+pub(crate) type Conn = Arc<Stream>;
+
+/// Connects and authenticates. `Ok(None)` when nothing listens. A refused token is an error
+/// (`PermissionDenied`). `token` overrides the one in the token file (tests of the refusal path).
+pub(crate) async fn raw_handshake(data_dir: &Path, client: &str, token: Option<&str>) -> io::Result<Option<(Conn, bool)>> {
+    let endpoint = crate::endpoint::endpoint(data_dir);
+    check_endpoint_len(&endpoint)?;
+    let stream = match Stream::connect(socket_name(&endpoint)?).await {
+        Ok(s) => s,
+        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let token = match token {
+        Some(t) => t.to_string(),
+        None => token::read(data_dir)?
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "an engine listens but left no token file"))?,
+    };
+    let stream = Arc::new(stream);
+    let (mut rx, mut tx) = (&*stream, &*stream);
+    let hello = ClientMsg::Hello { protocol: IPC_PROTOCOL.into(), version: IPC_VERSION, token, client: client.into() };
+    write_frame_async(&mut tx, &hello).await.map_err(io::Error::other)?;
+    let welcome = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_frame_async::<_, ServerMsg>(&mut rx, MAX_FRAME)).await;
+    match welcome {
+        Ok(Ok(Some(ServerMsg::Welcome { headless, .. }))) => Ok(Some((stream.clone(), headless))),
+        Ok(Ok(None)) => Err(io::Error::new(io::ErrorKind::PermissionDenied, "the engine closed the connection: wrong token or protocol")),
+        Ok(Ok(Some(_))) => Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected first message from the engine")),
+        Ok(Err(e)) => Err(io::Error::other(e)),
+        Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "the engine did not answer the handshake")),
+    }
+}
+
+impl IpcEngine {
+    /// `Ok(None)` when nothing is listening (caller falls back to a headless `LocalEngine`).
+    pub async fn connect(data_dir: &Path, client: &str) -> io::Result<Option<Self>> {
+        Self::connect_with(data_dir, client, None).await
+    }
+
+    /// Like [`connect`](Self::connect) with an explicit token instead of the one in the token file.
+    pub async fn connect_with_token(data_dir: &Path, client: &str, token: &str) -> io::Result<Option<Self>> {
+        Self::connect_with(data_dir, client, Some(token)).await
+    }
+
+    async fn connect_with(data_dir: &Path, client: &str, token: Option<&str>) -> io::Result<Option<Self>> {
+        let Some((conn, headless)) = raw_handshake(data_dir, client, token).await? else { return Ok(None) };
+        let (link, _) = watch::channel(Link::Reconnecting);
+        let inner = Arc::new(Inner {
+            data_dir: data_dir.to_path_buf(),
+            client: client.into(),
+            link,
+            next_id: AtomicU64::new(1),
+            pending: Mutex::new(HashMap::new()),
+            subscribers: Mutex::new(Vec::new()),
+            wants_events: AtomicBool::new(false),
+        });
+        let supervisor = tokio::spawn(supervise(inner.clone(), conn, token.map(str::to_string)));
+        Ok(Some(Self { endpoint: crate::endpoint::endpoint(data_dir), headless, inner, supervisor }))
+    }
+
+    async fn rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
+        let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let tx = self.inner.wait_up().await?;
+        let (reply, answer) = oneshot::channel();
+        self.inner.pending.lock().expect("pending").insert(id, reply);
+        // A cancelled call (dropped future) must not leave its slot behind.
+        let _slot = PendingSlot { inner: &self.inner, id };
+        tx.send(ClientMsg::Request { id, call }).map_err(|_| lost())?;
+        let value = answer.await.map_err(|_| lost())??;
+        serde_json::from_value(value).map_err(|e| CoreError::Other { message: format!("decode: {e}") })
+    }
+}
+
+struct PendingSlot<'a> {
+    inner: &'a Inner,
+    id: u64,
+}
+
+impl Drop for PendingSlot<'_> {
+    fn drop(&mut self) {
+        self.inner.pending.lock().expect("pending").remove(&self.id);
+    }
+}
+
+fn lost() -> CoreError {
+    CoreError::Io { message: "the connection to the Leaxer engine was lost".into() }
+}
+
+impl Inner {
+    async fn wait_up(&self) -> Result<mpsc::UnboundedSender<ClientMsg>> {
+        let mut rx = self.link.subscribe();
+        let wait = async {
+            loop {
+                match &*rx.borrow_and_update() {
+                    Link::Up(tx) => return Ok(tx.clone()),
+                    Link::Closed => return Err(lost()),
+                    Link::Reconnecting => {}
+                }
+                if rx.changed().await.is_err() {
+                    return Err(lost());
+                }
+            }
+        };
+        tokio::time::timeout(RECONNECT_WINDOW, wait).await.unwrap_or_else(|_| Err(lost()))
+    }
+
+    fn fail_pending(&self) {
+        for (_, reply) in self.pending.lock().expect("pending").drain() {
+            let _ = reply.send(Err(lost()));
+        }
+    }
+
+    fn broadcast(&self, event: EngineEvent) {
+        self.subscribers.lock().expect("subscribers").retain(|s| s.try_send(event.clone()).is_ok());
+    }
+}
+
+/// Runs the connection; after a handover or a drop it reconnects (re-reading the token) for a while.
+async fn supervise(inner: Arc<Inner>, first: Conn, token: Option<String>) {
+    let mut conn = Some(first);
+    let mut pause = Duration::ZERO;
+    loop {
+        let stream = match conn.take() {
+            Some(h) => h,
+            None => match reconnect(&inner, pause, token.as_deref()).await {
+                Some(h) => h,
+                None => {
+                    inner.link.send_replace(Link::Closed);
+                    return;
+                }
+            },
+        };
+        pause = run_connection(&inner, stream).await;
+        inner.link.send_replace(Link::Reconnecting);
+        inner.fail_pending();
+        if token.is_some() {
+            // An explicit token cannot be refreshed, so a lost connection is final.
+            inner.link.send_replace(Link::Closed);
+            return;
+        }
+    }
+}
+
+async fn reconnect(inner: &Inner, first_pause: Duration, token: Option<&str>) -> Option<Conn> {
+    tokio::time::sleep(first_pause).await;
+    let deadline = tokio::time::Instant::now() + RECONNECT_WINDOW;
+    while tokio::time::Instant::now() < deadline {
+        match raw_handshake(&inner.data_dir, &inner.client, token).await {
+            Ok(Some((stream, _))) => return Some(stream),
+            Ok(None) | Err(_) => tokio::time::sleep(Duration::from_millis(250)).await,
+        }
+    }
+    None
+}
+
+/// Pumps one connection; returns how long to wait before reconnecting.
+async fn run_connection(inner: &Arc<Inner>, stream: Conn) -> Duration {
+    let (out, mut queue) = mpsc::unbounded_channel::<ClientMsg>();
+    if inner.wants_events.load(Ordering::SeqCst) {
+        let _ = out.send(ClientMsg::Subscribe);
+    }
+    inner.link.send_replace(Link::Up(out));
+    let write_half = stream.clone();
+    let writer = tokio::spawn(async move {
+        let mut tx = &*write_half;
+        while let Some(msg) = queue.recv().await {
+            if write_frame_async(&mut tx, &msg).await.is_err() {
+                break;
+            }
+        }
+    });
+    let mut pause = Duration::from_millis(200);
+    let mut rx = &*stream;
+    while let Ok(Some(msg)) = read_frame_async::<_, ServerMsg>(&mut rx, MAX_FRAME).await {
+        match msg {
+            ServerMsg::Response { id, result } => {
+                if let Some(reply) = inner.pending.lock().expect("pending").remove(&id) {
+                    let _ = reply.send(result);
+                }
+            }
+            ServerMsg::Event { event } => inner.broadcast(event),
+            ServerMsg::Handover { reconnect_after_ms } => {
+                pause = Duration::from_millis(u64::from(reconnect_after_ms));
+                inner.link.send_replace(Link::Reconnecting);
+            }
+            ServerMsg::Welcome { .. } => {}
+        }
+    }
+    writer.abort();
+    pause
+}
+
+#[async_trait::async_trait]
+impl EngineApi for IpcEngine {
+    async fn search_nodes(&self, q: NodeQuery) -> Result<Vec<NodeSummary>> {
+        self.rpc(ApiCall::SearchNodes { q }).await
+    }
+    async fn describe_node(&self, ty: types::NodeTypeRef) -> Result<types::NodeSpec> {
+        self.rpc(ApiCall::DescribeNode { ty }).await
+    }
+    async fn list_documents(&self) -> Result<Vec<DocInfo>> {
+        self.rpc(ApiCall::ListDocuments).await
+    }
+    async fn open_document(&self, src: DocSource) -> Result<DocId> {
+        self.rpc(ApiCall::OpenDocument { src }).await
+    }
+    async fn save_document(&self, doc: DocId, path: Option<PathBuf>) -> Result<PathBuf> {
+        self.rpc(ApiCall::SaveDocument { doc, path }).await
+    }
+    async fn get_graph(&self, doc: DocId) -> Result<(graph::Revision, graph::GraphDoc)> {
+        self.rpc(ApiCall::GetGraph { doc }).await
+    }
+    async fn edit_graph(&self, doc: DocId, tx: graph::Transaction, base: Option<graph::Revision>, origin: graph::Origin) -> Result<graph::Applied> {
+        self.rpc(ApiCall::EditGraph { doc, tx, base, origin }).await
+    }
+    async fn set_selection(&self, doc: DocId, op: graph::SelectOp, origin: graph::Origin) -> Result<graph::Selection> {
+        self.rpc(ApiCall::SetSelection { doc, op, origin }).await
+    }
+    async fn undo(&self, doc: DocId, origin: graph::Origin) -> Result<Option<graph::Revision>> {
+        self.rpc(ApiCall::Undo { doc, origin }).await
+    }
+    async fn redo(&self, doc: DocId, origin: graph::Origin) -> Result<Option<graph::Revision>> {
+        self.rpc(ApiCall::Redo { doc, origin }).await
+    }
+    async fn validate(&self, src: GraphSource) -> Result<graph::Diagnostics> {
+        self.rpc(ApiCall::Validate { src }).await
+    }
+    async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
+        self.rpc(ApiCall::Run { req }).await
+    }
+    async fn cancel(&self, job: JobId) -> Result<()> {
+        self.rpc(ApiCall::Cancel { job }).await
+    }
+    async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {
+        self.rpc(ApiCall::JobStatus { job }).await
+    }
+    async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
+        self.rpc(ApiCall::Outputs { job }).await
+    }
+    async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
+        self.rpc(ApiCall::ListModels { q }).await
+    }
+    async fn list_recipes(&self) -> Result<Vec<RecipeInfo>> {
+        self.rpc(ApiCall::ListRecipes).await
+    }
+    async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
+        self.rpc(ApiCall::RequestApproval { req }).await
+    }
+    fn subscribe(&self) -> EventStream {
+        let (tx, rx) = async_channel::unbounded();
+        self.inner.subscribers.lock().expect("subscribers").push(tx);
+        if !self.inner.wants_events.swap(true, Ordering::SeqCst)
+            && let Link::Up(out) = &*self.inner.link.borrow()
+        {
+            let _ = out.send(ClientMsg::Subscribe);
+        }
+        rx
+    }
+}
