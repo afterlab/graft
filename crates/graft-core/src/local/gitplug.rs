@@ -143,9 +143,19 @@ impl LocalEngine {
         let mut names = Vec::new();
         for planned in plans {
             let (p, data2) = (planned.clone(), data.clone());
+            let fresh = !store::entry_dir(&data, &planned.install.src, &planned.resolution.commit).is_dir();
             let (dir, hash) = blocking(move || store::ensure(&data2, &p.install.src, &p.resolution.commit, p.install.expect_hash.as_deref())).await?;
             let root = planned.install.src.plugin_root(&dir);
-            let manifest = super::install::read_plugin(&root, &planned.install.src.id())?;
+            let manifest = match super::install::read_plugin(&root, &planned.install.src.id()) {
+                Ok(m) => m,
+                Err(e) => {
+                    // Not a plugin (or not at that folder): a store entry fetched just now goes again.
+                    if fresh {
+                        let _ = store::remove_entry(&dir);
+                    }
+                    return Err(e);
+                }
+            };
             let name = manifest.name.to_string();
             self.check_name_free(&name, &lock_file, planned.install.replace)?;
             let src = &planned.install.src;
