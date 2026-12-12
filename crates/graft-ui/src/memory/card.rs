@@ -30,7 +30,7 @@ fn tier_chip(t: Tier) -> Div {
     }
 }
 
-/// "FLUX · 11.1 GiB used of 24.0": one memory in the card's header.
+/// "FLUX · 11.1 GB used of 24.0": one memory in the card's header.
 fn total_text(name: &str, m: Option<MemUse>) -> String {
     match m {
         Some(m) => format!("{name} {} of {}", gib(m.used), gib(m.total)),

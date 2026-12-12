@@ -151,6 +151,11 @@ impl CanvasView {
         self.snap_bypass = e.modifiers.alt;
         match &mut self.gesture {
             Gesture::Idle => {
+                // The pointer resting on the hover card (to press a button in it) keeps the card.
+                let near_card = self.card_rect.get().is_some_and(|r| r.dilate(px(tk::space(tk::Space::L))).contains(&e.position));
+                if self.hover.card.is_some() && (near_card || (!over && self.card_hot.get())) {
+                    return;
+                }
                 let hover = if over && !self.over_minimap(e.position, canvas) { self.hover_at(e.position, canvas) } else { Default::default() };
                 if hover != self.hover {
                     self.hover = hover;

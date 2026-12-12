@@ -39,6 +39,8 @@ impl FolderWatcher {
                 loop {
                     let wait = if pending.is_empty() { Duration::from_secs(3600) } else { debounce };
                     match rx.recv_timeout(wait) {
+                        // Reading a file is not a change: a scan that reads the headers it watches would otherwise wake itself up forever.
+                        Ok(Ok(event)) if matches!(event.kind, notify::EventKind::Access(_)) => {}
                         Ok(Ok(event)) => pending.extend(event.paths.into_iter().filter(|p| filter(p))),
                         Ok(Err(_)) => {}
                         Err(RecvTimeoutError::Timeout) if !pending.is_empty() => on_change(std::mem::take(&mut pending).into_iter().collect()),

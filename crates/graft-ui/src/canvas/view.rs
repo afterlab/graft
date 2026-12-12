@@ -103,18 +103,7 @@ impl Default for CanvasOptions {
     }
 }
 
-#[derive(Clone, Copy, Default, PartialEq)]
-pub struct Hover {
-    pub node: Option<u32>,
-    pub socket: Option<Socket>,
-    pub wire: Option<u32>,
-    /// The node whose hover card the pointer rests on (over its title or body, not a control).
-    pub card: Option<u32>,
-    /// The wire under the pointer, or feeding the input socket under it: its hover card names the source.
-    pub link: Option<u32>,
-    /// A resize handle under the pointer: the node and handle (`u32::MAX` for a frame corner).
-    pub resize: Option<(u32, super::hit::Handle)>,
-}
+pub use super::hit::Hover;
 
 type Rebind = Box<dyn Fn(Key) -> Option<Key>>;
 
@@ -187,6 +176,10 @@ pub struct CanvasView {
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
     pub(super) dwell: Option<(u64, Instant)>,
+    /// The pointer rests on the node hover card (its buttons can be pressed).
+    pub(super) card_hot: std::rc::Rc<std::cell::Cell<bool>>,
+    /// Where the hover card was drawn last (the pointer may cross the gap to it and rest on it).
+    pub(super) card_rect: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     /// File diagnostics of the engine document on screen (missing inputs: Locate).
     pub(super) files: super::locate::FileIssues,
     /// The socket a refused Run points at (it pulses briefly).
@@ -342,6 +335,8 @@ impl CanvasView {
             parked_retired: Vec::new(),
             released: 0,
             dwell: None,
+            card_hot: Default::default(),
+            card_rect: Default::default(),
             files: Default::default(),
             pulse: None,
             pressed_live: None,
@@ -684,7 +679,7 @@ impl Render for CanvasView {
             .children(self.menu_element(cx))
             .children(self.palette_element(cx))
             .children(self.context_element(cx))
-            .children(self.hover_card_element())
+            .children(self.hover_card_element(cx))
             .children(self.edge_indicator_element(cx))
             .child(self.zoom_controls_element(cx))
             .children(self.rename_element(cx))

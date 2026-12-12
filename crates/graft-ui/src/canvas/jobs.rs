@@ -173,10 +173,17 @@ impl CanvasView {
             // A model arrived or went away (a download finished, a folder was copied in): the
             // model.missing issues and their Download / Locate buttons follow at once.
             EngineEvent::ModelsChanged => {
+                // A refresh redraws every card (and drops the hover): only when what the cards show changed.
+                let before = issue_keys(&self.issue_cache.1);
                 self.issue_cache.0 = (u64::MAX, graft_graph::Scope::Root);
-                self.refresh(cx);
+                let key = (self.editor.revision(), self.editor.scope().clone());
+                self.issue_cache = (key, super::project::issues_by_node(&self.editor, self.editor.scope()));
+                if issue_keys(&self.issue_cache.1) != before {
+                    self.refresh(cx);
+                }
                 cx.notify();
             }
+            EngineEvent::DocOpened { doc } => self.adopt_document(doc, cx),
             EngineEvent::DocClosed { doc } => {
                 if let Some(tab) = self.uid_of_doc(doc).and_then(|uid| self.tab_of(uid)) {
                     self.close_workflow_forced(tab, cx);
@@ -192,4 +199,12 @@ impl CanvasView {
         let scope = self.editor.scope();
         graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id).map(|s| (ix as u32, s))).collect()
     }
+}
+
+/// The part of each node's issues that shows on the card: for a cheap "did anything change" test.
+fn issue_keys(issues: &HashMap<String, Vec<super::model::Issue>>) -> std::collections::BTreeSet<(String, String, String, u8, bool)> {
+    issues
+        .iter()
+        .flat_map(|(node, list)| list.iter().map(move |i| (node.clone(), i.message.to_string(), i.port.as_ref().map(|p| p.to_string()).unwrap_or_default(), i.kind as u8, i.download.is_some())))
+        .collect()
 }

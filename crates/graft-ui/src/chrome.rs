@@ -60,5 +60,10 @@ pub fn status_bar_height() -> Pixels {
 
 /// Small text label in the status bar.
 pub fn status_text(text: impl Into<SharedString>) -> Div {
-    div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+    div().flex_none().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+}
+
+/// Status text that gives way to the labels on its right: it ends in an ellipsis instead of pushing them off the bar.
+pub fn status_text_shrink(text: impl Into<SharedString>) -> Div {
+    div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
 }

@@ -63,6 +63,7 @@ impl CanvasView {
                         kind: super::model::IssueKind::Validation,
                         locate: Some(Locate::File),
                         download: None,
+                        install: false,
                     });
                 }
                 if by_node.len() != view.files.by_node.len() || by_node.iter().any(|(k, v)| view.files.by_node.get(k).is_none_or(|o| o.len() != v.len())) {

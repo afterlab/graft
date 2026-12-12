@@ -10,7 +10,7 @@ use graft_tokens::{self as tk, Size};
 use super::controls::Key;
 use super::geometry;
 use super::model::{CanvasGraph, Side, Socket};
-use super::view::{CanvasView, Hover};
+use super::view::CanvasView;
 use super::viewport::Lod;
 use super::wires::{self, Shape};
 
@@ -28,6 +28,19 @@ pub enum Hit {
     FrameTitle(u32),
     Wire(u32),
     Canvas,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Hover {
+    pub node: Option<u32>,
+    pub socket: Option<Socket>,
+    pub wire: Option<u32>,
+    /// The node whose hover card the pointer rests on (over its title or body, not a control).
+    pub card: Option<u32>,
+    /// The wire under the pointer, or feeding the input socket under it: its hover card names the source.
+    pub link: Option<u32>,
+    /// A resize handle under the pointer: the node and handle (`u32::MAX` for a frame corner).
+    pub resize: Option<(u32, super::hit::Handle)>,
 }
 
 /// Which resize handle of a node a press is on.

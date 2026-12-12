@@ -267,6 +267,7 @@ impl Shell {
             CanvasEvent::ShowLog => self.show_panel(PanelKind::Log, window, cx),
             CanvasEvent::PickModel { target, kind, folder, current, at } => self.show_model_picker(kind, *folder, current.clone(), *at, Some(target.clone()), window, cx),
             CanvasEvent::DownloadModel { plugin, model } => self.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
+            CanvasEvent::InstallPlugins { .. } => self.install_missing_plugins(window, cx),
             CanvasEvent::WorkflowsChanged => cx.notify(),
             CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
             CanvasEvent::WorkflowOpened { graph, title } => self.check_workflow_plugins(graph.clone(), title.clone(), cx),
@@ -470,9 +471,9 @@ impl Shell {
             .child(icon(Icon::Plug, tk::Size::IconSmall, ink))
             .child(chrome::status_text(engine))
             .child(chrome::status_text(format!("{} events", bridge.events_seen())))
-            .children(self.run_segment(cx))
-            .children(self.blocked_segment())
-            .child(div().flex_1())
+            // What is running or why Run is blocked takes the room that is left and ends in an ellipsis; the
+            // memory readings and labels on the right always keep their full text.
+            .child(div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(theme::px_space(tk::Space::S)).children(self.run_segment(cx)).children(self.blocked_segment(cx)))
             .child(self.memory_segment(cx))
             .child(
                 div()
@@ -520,22 +521,64 @@ impl Shell {
 
     /// A refused Run: "Sampler: Latent is not connected" in the error colour; a click pans to the node
     /// and pulses its socket.
-    fn blocked_segment(&self) -> Option<AnyElement> {
+    fn blocked_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        use crate::canvas::BlockAction;
         let block = self.blocked.as_ref()?;
         let path = block.path.clone();
         let graph = self.panels.graph().clone();
+        let link = |id: &'static str, label: &'static str| {
+            div().id(id).flex_none().cursor_pointer().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Accent)).child(label)
+        };
+        // The one line says what is wrong and offers the fix beside it: Download / Locate for a model that is not
+        // installed, Install for a node whose plugin is not installed.
+        let actions: Vec<AnyElement> = match block.action.clone() {
+            Some(BlockAction::Install) => vec![link("run-blocked-install", "Install plugin…").on_click(cx.listener(|this, _, window, cx| this.install_missing_plugins(window, cx))).into_any_element()],
+            Some(BlockAction::Model { node, port, download, .. }) => {
+                let mut v = Vec::new();
+                if let Some((plugin, model)) = download {
+                    v.push(link("run-blocked-download", "Download…").on_click(cx.listener(move |this, _, _, cx| this.bridge.update(cx, |b, cx| b.download_model(&plugin, &model, cx)))).into_any_element());
+                }
+                let canvas = self.panels.graph().clone();
+                v.push(link("run-blocked-locate", "Locate…").on_click(move |_, window, cx| canvas.update(cx, |c, cx| c.locate_blocked(&node, &port, window, cx))).into_any_element());
+                v
+            }
+            None => Vec::new(),
+        };
         Some(
             div()
-                .id("run-blocked")
+                .min_w_0()
                 .flex()
                 .items_center()
-                .gap(theme::px_space(tk::Space::Xs))
-                .cursor_pointer()
-                .child(icon(Icon::ErrorCircle, tk::Size::IconSmall, tk::ColorRole::Error))
-                .child(chrome::status_text(block.text.clone()).text_color(theme::color(tk::ColorRole::Foreground)))
-                .on_click(move |_, _, cx| graph.update(cx, |c, cx| c.show_blocked(&path, cx)))
+                .gap(theme::px_space(tk::Space::S))
+                .child(
+                    div()
+                        .id("run-blocked")
+                        .min_w_0()
+                        .flex()
+                        .items_center()
+                        .gap(theme::px_space(tk::Space::Xs))
+                        .cursor_pointer()
+                        .child(icon(Icon::ErrorCircle, tk::Size::IconSmall, tk::ColorRole::Error))
+                        .child(chrome::status_text_shrink(block.text.clone()).text_color(theme::color(tk::ColorRole::Foreground)))
+                        .on_click(move |_, _, cx| graph.update(cx, |c, cx| c.show_blocked(&path, cx))),
+                )
+                .children(actions)
                 .into_any_element(),
         )
+    }
+
+    /// Install what the workflow on screen needs: the install prompt when it records plugins that are missing,
+    /// else the Plugins window (the workflow names no source to install from).
+    pub(crate) fn install_missing_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (graph, title) = self.panels.graph().read(cx).current_workflow();
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+        if engine.check_requires(&graph.requires).needs.is_empty() {
+            self.tell("This workflow does not record where its missing plugin comes from: add it under Add from git.", cx);
+            self.show_plugins(window, cx);
+        } else {
+            self.plugin_prompt = None;
+            self.check_workflow_plugins(graph, title, cx);
+        }
     }
 
     /// "Approvals" in the status bar: a warning count while requests wait, otherwise the entry to the

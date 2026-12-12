@@ -161,16 +161,23 @@ pub fn shadow(window: &mut Window, node: &CanvasNode, selected: bool, vp: &Viewp
     window.paint_drop_shadows(r, Corners::all(radius), &[shadow]);
 }
 
-/// The lock glyph of a locked node, at the right end of its title band (skipped when too small).
+/// The lock glyph of a locked node, or the plug of a node whose plugin is not installed, at the right end
+/// of its title band (skipped when too small).
 pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let side = tk::size(Size::IconSmall) * vp.zoom;
-    if !node.locked || side < tk::canvas::MIN_TEXT_PX {
+    if side < tk::canvas::MIN_TEXT_PX {
         return;
     }
+    let glyph = if node.locked {
+        Icon::Lock
+    } else if node.unavailable() {
+        Icon::Plug
+    } else {
+        return;
+    };
     let pad = tk::space(Space::S);
     let c = vp.to_screen(point(node.pos.x + node.width - pad - tk::size(Size::IconSmall) / 2.0, node.pos.y + title_band() / 2.0), canvas);
     let b = Bounds::new(point(c.x - px(side / 2.0), c.y - px(side / 2.0)), size(px(side), px(side)));
-    let glyph = Icon::Lock;
     window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::color(ColorRole::Muted), cx).ok();
 }
 

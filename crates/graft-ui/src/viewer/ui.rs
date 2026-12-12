@@ -71,13 +71,7 @@ pub fn message(glyph: Icon, text: impl Into<SharedString>, role: tk::ColorRole) 
         .child(div().text_center().child(text.into()))
 }
 
+/// A byte count in decimal units (KB, MB, GB), the one convention for sizes: downloads, model files, memory.
 pub fn human_bytes(bytes: u64) -> String {
-    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1024.0 && unit < UNITS.len() - 1 {
-        value /= 1024.0;
-        unit += 1;
-    }
-    if unit == 0 { format!("{bytes} B") } else { format!("{value:.1} {}", UNITS[unit]) }
+    graft_registry::download::size_label(bytes)
 }

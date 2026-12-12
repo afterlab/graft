@@ -44,6 +44,12 @@ impl Store {
         Ok(Store::Engine { engine: engine.clone(), doc: id, spare: RefCell::new(None), catalog })
     }
 
+    /// A store for a document that is already open in the engine (a client other than this canvas opened it).
+    pub fn attach(engine: &Arc<LocalEngine>, doc: DocId, catalog: Arc<Catalog>) -> Option<Store> {
+        engine.with_session(&doc, |_| ())?;
+        Some(Store::Engine { engine: engine.clone(), doc, spare: RefCell::new(None), catalog })
+    }
+
     pub fn with<R>(&self, f: impl FnOnce(&mut Session) -> R) -> R {
         match self {
             Store::Local(session) => f(&mut session.borrow_mut()),

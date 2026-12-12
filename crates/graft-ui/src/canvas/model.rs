@@ -245,11 +245,13 @@ pub struct InputRow {
     pub seed_mode: SeedMode,
     /// A required input with no value or link: its socket carries the missing ring.
     pub missing: bool,
+    /// A model input whose file is not installed: the trigger reads "not found" in muted ink.
+    pub unavailable: bool,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false }
     }
 }
 
@@ -264,6 +266,10 @@ pub enum IssueKind {
     Missing,
     /// The node failed in the last run: a slim accent on the title band, the message in the hover card.
     Runtime,
+    /// Something the node needs is not here (a model file, a plugin's node type): a calm marker (a muted
+    /// node, a note on the model input), the actions (Download, Locate, Install) in its hover card and in
+    /// the status line when Run is blocked. Never a band.
+    Unavailable,
 }
 
 /// An error or warning the document's validation (or the last run) reports for a node or one of its inputs.
@@ -279,6 +285,8 @@ pub struct Issue {
     pub locate: Option<Locate>,
     /// "Download": the missing model is one a plugin declares (plugin name, model id).
     pub download: Option<(SharedString, SharedString)>,
+    /// "Install": the node's type belongs to a plugin that is not installed.
+    pub install: bool,
 }
 
 impl Issue {
@@ -351,6 +359,11 @@ impl CanvasNode {
     pub fn band(&self) -> Option<(usize, &Issue, usize)> {
         let (n, first) = self.issues.iter().enumerate().find(|(_, i)| i.banded())?;
         Some((n, first, self.issues.iter().filter(|i| i.banded()).count()))
+    }
+
+    /// The node's type is not installed (its plugin is missing): drawn muted with a marker.
+    pub fn unavailable(&self) -> bool {
+        self.issues.iter().any(|i| i.kind == IssueKind::Unavailable && i.port.is_none())
     }
 
     /// The node failed in the last run (the slim accent on its title band).

@@ -163,12 +163,15 @@ fn mask(row: &RowCtx) -> AnyElement {
 fn model_trigger(row: &RowCtx) -> AnyElement {
     let name = text_of(row.value);
     let (key, act) = (row.key, row.actions.act.clone());
-    let label = if name.is_empty() {
+    let label = if row.row.unavailable {
+        // A model that is not installed: the name stays, muted, with a calm note (the hover card has Download and Locate).
+        div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Faint)).child(name)
+    } else if name.is_empty() {
         div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Faint)).child("Choose a model")
     } else {
         div().flex_1().min_w_0().truncate().child(name)
     };
-    let badge = row.row.badge.clone().map(|b| {
+    let badge = row.row.badge.clone().filter(|_| !row.row.unavailable).map(|b| {
         div()
             .flex_none()
             .px(rem_space(Space::Xs))
@@ -186,6 +189,9 @@ fn model_trigger(row: &RowCtx) -> AnyElement {
         .hover(|s| s.border_color(theme::color(ColorRole::BorderHover)))
         .type_role_rem(TypeRole::Value)
         .child(label)
+        .children(row.row.unavailable.then(|| {
+            div().flex_none().px(rem_space(Space::Xs)).rounded(rem_radius(Radius::Small)).bg(theme::color(ColorRole::SurfaceRaised)).text_color(theme::color(ColorRole::Muted)).type_role_rem(TypeRole::UiSmall).child("missing")
+        }))
         .children(badge)
         .child(icon_rem(Icon::CaretDown, Size::IconSmall, ColorRole::Muted))
         .on_click(move |e, window, cx| act(RowAct::PickModel(key, e.position()), window, cx))

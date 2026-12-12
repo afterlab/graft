@@ -202,6 +202,11 @@ impl CanvasView {
         self.rename = None;
     }
 
+    /// The workflow on screen and its title (the plugin install prompt asks about it).
+    pub fn current_workflow(&self) -> (Arc<GraphDoc>, String) {
+        (self.editor.doc(), self.workflow_title())
+    }
+
     /// Adds a workflow after the active one and shows it. A lone untouched blank workflow is replaced.
     pub fn open_workflow(&mut self, doc: GraphDoc, path: Option<PathBuf>, cx: &mut Context<Self>) {
         if let Some(p) = &path
@@ -215,6 +220,30 @@ impl CanvasView {
             cx.emit(CanvasEvent::WorkflowOpened { graph: Arc::new(doc.clone()), title });
         }
         let editor = self.make_editor(doc, path);
+        self.show_editor(editor, cx);
+    }
+
+    /// A document another client opened in the engine (an MCP agent's open_document) becomes a tab of its own.
+    pub(super) fn adopt_document(&mut self, doc: &graft_core::DocId, cx: &mut Context<Self>) {
+        if self.uid_of_doc(doc).is_some() {
+            return;
+        }
+        let Some(engine) = self.engine.clone() else { return };
+        let Some(editor) = Editor::attach(&engine, doc.clone(), self.editor.catalog().clone()) else { return };
+        self.log(format_args!("document {doc:?} opened by another client: shown as a tab"));
+        self.show_editor(editor, cx);
+    }
+
+    /// Shows every engine document that has no tab yet (documents opened before the window).
+    pub fn adopt_open_documents(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine.clone() else { return };
+        for doc in engine.document_ids() {
+            self.adopt_document(&doc, cx);
+        }
+    }
+
+    /// Adds an editor after the active one and shows it. A lone untouched blank workflow is replaced.
+    fn show_editor(&mut self, editor: Editor, cx: &mut Context<Self>) {
         let blank_alone = self.flows.parked.len() == 1 && !self.editor.is_dirty() && self.editor.path().is_none() && self.shared.graph.borrow().is_empty();
         let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport);
         let fresh = Parked {

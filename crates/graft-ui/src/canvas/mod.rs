@@ -93,7 +93,7 @@ mod workflows;
 mod zoom_controls;
 
 pub use activity::ActiveNode;
-pub use blocked::RunBlock;
+pub use blocked::{BlockAction, RunBlock};
 pub use jobs::RunTicket;
 pub use runinfo::duration_text;
 pub use controls::WidgetSet;

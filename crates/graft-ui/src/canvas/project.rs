@@ -182,11 +182,15 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         let Diagnostic { severity, code, message, node, port, fix, download, .. } = d;
         let Some(node) = node else { continue };
         let ports = ports_of(&node);
-        let kind = if code == MISSING_CODE { IssueKind::Missing } else { IssueKind::Validation };
+        let kind = match code.as_str() {
+            MISSING_CODE => IssueKind::Missing,
+            "model.missing" | "node.unknown" => IssueKind::Unavailable,
+            _ => IssueKind::Validation,
+        };
         let plain = (kind == IssueKind::Missing).then(|| port.as_ref().and_then(|p| missing_message(editor, &doc, scope, &node, p.as_str()))).flatten();
         let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports));
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
-        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())) });
+        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())), install: code == "node.unknown" });
     }
     for list in by_node.values_mut() {
         list.sort_by_key(|i| !i.error);
@@ -296,7 +300,9 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
             for row in &mut view.inputs {
                 row.missing = !row.linked && view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
+                row.unavailable = view.issues.iter().any(|i| i.kind == IssueKind::Unavailable && i.port.as_ref() == Some(&row.port.name));
             }
+            view.dimmed |= view.unavailable();
             view.fold_open = folds.contains(id.as_str());
             rows::relayout(&mut view);
             view

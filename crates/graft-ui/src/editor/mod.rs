@@ -56,6 +56,12 @@ impl Editor {
         }
     }
 
+    /// A workflow that is an engine document opened by another client (an MCP agent): the canvas shows it as a tab.
+    pub fn attach(engine: &Arc<graft_core::LocalEngine>, doc: graft_core::DocId, catalog: Arc<Catalog>) -> Option<Self> {
+        let store = Store::attach(engine, doc, catalog.clone())?;
+        Some(Self::with_store(store, catalog, Diagnostics::default()))
+    }
+
     fn with_store(store: Store, catalog: Arc<Catalog>, load_diagnostics: Diagnostics) -> Self {
         let uid = NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Self { store, uid, catalog, scope: Scope::Root, tabs: vec![Scope::Root], load_diagnostics }

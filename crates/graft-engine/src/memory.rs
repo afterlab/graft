@@ -67,13 +67,13 @@ pub struct FreeReport {
     pub moved: Vec<String>,
 }
 
-fn mib(b: u64) -> u64 {
-    b >> 20
+fn mb(b: u64) -> u64 {
+    b / 1_000_000
 }
 
-/// "10.9 GiB" style for logs.
+/// "10.90 GB" style for logs: decimal units, like downloads and model sizes everywhere else.
 pub(crate) fn gib(b: u64) -> String {
-    format!("{:.2} GiB", b as f64 / (1u64 << 30) as f64)
+    format!("{:.2} GB", b as f64 / 1e9)
 }
 
 /// The host's own RAM numbers (no worker running yet).
@@ -85,6 +85,38 @@ fn host_ram() -> Option<MemUse> {
     };
     let (total, avail) = (field("MemTotal:")?, field("MemAvailable:")?);
     Some(MemUse { used: total.saturating_sub(avail), total })
+}
+
+/// The accelerator's own memory numbers, for when no worker has reported yet (the status bar shows the
+/// card from the first moment): the driver's tool asked at most every few seconds. `None` without an
+/// NVIDIA card, or when the process is meant to see none (`CUDA_VISIBLE_DEVICES` empty).
+fn host_vram() -> Option<MemUse> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Option<MemUse>)>> = Mutex::new(None);
+    if std::env::var("CUDA_VISIBLE_DEVICES").is_ok_and(|v| v.trim().is_empty()) {
+        return None;
+    }
+    let mut cache = CACHE.lock().ok()?;
+    if let Some((at, value)) = *cache
+        && at.elapsed() < Duration::from_secs(4)
+    {
+        return value;
+    }
+    let first = std::env::var("CUDA_VISIBLE_DEVICES").ok().and_then(|v| v.split(',').next().map(|s| s.trim().to_owned())).filter(|s| s.chars().all(|c| c.is_ascii_digit()) && !s.is_empty());
+    let mut cmd = std::process::Command::new("nvidia-smi");
+    cmd.args(["--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"]);
+    if let Some(i) = first {
+        cmd.args(["-i", &i]);
+    }
+    let value = cmd.output().ok().filter(|o| o.status.success()).and_then(|o| {
+        let text = String::from_utf8_lossy(&o.stdout).into_owned();
+        let mut it = text.lines().next()?.split(',').map(|x| x.trim().parse::<u64>().ok());
+        let (used, total) = (it.next()??, it.next()??);
+        Some(MemUse { used: used << 20, total: total << 20 })
+    });
+    *cache = Some((Instant::now(), value));
+    value
 }
 
 /// Folds the latest `model_state` of every live worker into one picture. Every worker reports the same
@@ -114,6 +146,9 @@ pub(crate) fn combine(states: &[(EnvId, ModelState)]) -> MemoryState {
     }
     if out.ram.is_none() {
         out.ram = host_ram();
+    }
+    if out.vram.is_none() {
+        out.vram = host_vram();
     }
     out
 }
@@ -163,7 +198,7 @@ impl Inner {
                     _ => b.tier == Tier::Gpu && now.is_none_or(|a| a.tier != Tier::Gpu),
                 }
             })
-            .map(|m| format!("{} ({} MiB)", m.label, mib(m.bytes)))
+            .map(|m| format!("{} ({} MB)", m.label, mb(m.bytes)))
             .collect();
         let freed = match (before.vram, after.vram) {
             (Some(b), Some(a)) => a.free().saturating_sub(b.free()),
@@ -204,7 +239,7 @@ pub(crate) fn forward(inner: &Arc<Inner>) {
     });
 }
 
-/// One line for the log: "VRAM 13.20 GiB free of 23.99 GiB".
+/// One line for the log: "VRAM 14.20 GB free of 25.76 GB".
 pub(crate) fn describe(m: Option<MemUse>) -> String {
     match m {
         Some(m) => format!("{} free of {}", gib(m.free()), gib(m.total)),

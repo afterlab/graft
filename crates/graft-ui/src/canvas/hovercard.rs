@@ -144,7 +144,16 @@ impl CanvasView {
         )
     }
 
-    pub(super) fn hover_card_element(&self) -> Option<AnyElement> {
+    pub(super) fn hover_card_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let card = self.node_card_element(cx);
+        if card.is_none() {
+            self.card_hot.set(false);
+            self.card_rect.set(None);
+        }
+        card
+    }
+
+    fn node_card_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if let Some(w) = self.card_link() {
             return self.link_card_element(w);
         }
@@ -183,7 +192,7 @@ impl CanvasView {
             .children((!node.summary.is_empty() && !run.as_ref().is_some_and(|r| r.info.is_some())).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
             .child(run_section(run.as_ref()))
             .children(run.as_ref().and_then(|r| r.info.as_ref()).and_then(info_section))
-            .children(node.issues.iter().map(issue_line))
+            .children(node.issues.iter().enumerate().map(|(n, issue)| issue_block(ix, n, issue, cx)))
             .child(
                 div()
                     .type_role(TypeRole::UiSmall)
@@ -210,7 +219,16 @@ impl CanvasView {
                 .elevation(Elevation::Popup)
                 .text_color(theme::color(ColorRole::Foreground))
                 .occlude()
+                // The pointer may travel onto the card to press its buttons (Download, Locate, Install).
+                .on_hover({
+                    let hot = self.card_hot.clone();
+                    move |over, _, _| hot.set(*over)
+                })
                 .child(body)
+                .child({
+                    let rect = self.card_rect.clone();
+                    gpui_kit::canvas(move |bounds, _, _| rect.set(Some(bounds)), |_, _, _, _| {}).absolute().inset_0()
+                })
                 .into_any_element(),
         )
     }
@@ -272,7 +290,7 @@ fn run_section(run: Option<&NodeRun>) -> Div {
 
 /// What a memory node reported: Free VRAM's freed and remaining VRAM, Unload Model's unloaded models.
 fn info_section(info: &serde_json::Value) -> Option<Div> {
-    let gib = |v: Option<u64>| v.map(|b| format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64));
+    let gib = |v: Option<u64>| v.map(|b| format!("{:.1} GB", b as f64 / 1e9));
     let bytes = |key: &str| info.get(key).and_then(serde_json::Value::as_u64);
     let section = div().flex().flex_col().gap(px_space(Space::Xxs)).pt(px_space(Space::Xs));
     match info.get("kind")?.as_str()? {
@@ -308,11 +326,40 @@ fn info_section(info: &serde_json::Value) -> Option<Div> {
     }
 }
 
+/// An issue with the actions it offers: Download or Locate for a model that is not installed, Install for
+/// a node of a plugin that is not installed.
+fn issue_block(ix: u32, n: usize, issue: &super::model::Issue, cx: &mut Context<CanvasView>) -> Div {
+    use super::controls::RowAct;
+    use super::model::IssueKind;
+    let key = |k: u64| ElementId::NamedInteger("card-issue".into(), (u64::from(ix) << 16) | ((n as u64) << 4) | k);
+    let button = |id: ElementId, text: &'static str, primary: bool| {
+        let (fill, ink) = if primary { (ColorRole::Accent, ColorRole::OnAccent) } else { (ColorRole::Field, ColorRole::Foreground) };
+        div().id(id).h(px_size(Size::Control)).flex_none().flex().items_center().px(px_space(Space::S)).rounded(px_radius(Radius::Small)).bg(theme::color(fill)).text_color(theme::color(ink)).cursor_pointer().type_role(TypeRole::UiSmall).child(text)
+    };
+    let mut actions = div().flex().gap(px_space(Space::Xs)).pt(px_space(Space::Xxs));
+    let mut any = false;
+    if issue.kind == IssueKind::Unavailable {
+        if issue.download.is_some() {
+            any = true;
+            actions = actions.child(button(key(1), "Download…", true).on_click(cx.listener(move |this, _, window, cx| this.row_act(RowAct::Download(ix, n), window, cx))));
+        }
+        if issue.locate.is_some() {
+            any = true;
+            actions = actions.child(button(key(2), "Locate…", issue.download.is_none()).on_click(cx.listener(move |this, _, window, cx| this.row_act(RowAct::Locate(ix, n), window, cx))));
+        }
+        if issue.install {
+            any = true;
+            actions = actions.child(button(key(3), "Install plugin…", true).on_click(cx.listener(|_, _, _, cx| cx.emit(super::events::CanvasEvent::InstallPlugins { missing: None }))));
+        }
+    }
+    div().flex().flex_col().child(issue_line(issue)).children(any.then_some(actions))
+}
+
 /// One issue in full: a run failure with "Failed:" (and where its fix is), a missing input calmly.
 fn issue_line(issue: &super::model::Issue) -> Div {
     use super::model::IssueKind;
     let (glyph, ink) = match issue.kind {
-        IssueKind::Missing => (Icon::Info, ColorRole::Muted),
+        IssueKind::Missing | IssueKind::Unavailable => (Icon::Info, ColorRole::Muted),
         _ if issue.error => (Icon::ErrorCircle, ColorRole::Error),
         _ => (Icon::Warning, ColorRole::Warn),
     };

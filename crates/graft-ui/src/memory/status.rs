@@ -18,7 +18,7 @@ fn meter(name: &'static str, reading: Option<MemUse>, compact: bool) -> Div {
         return row.child(chrome::status_text("—").text_color(theme::color(tk::ColorRole::Faint)));
     };
     let bar = div().w(theme::px_size(tk::Size::MemoryBarWidth)).child(progress_bar(m.used as f32 / m.total.max(1) as f32, pressure(m.used, m.total)));
-    let text = if compact { format!("{:.1}/{:.0}", m.used as f64 / (1u64 << 30) as f64, m.total as f64 / (1u64 << 30) as f64) } else { format!("{} / {}", gib(m.used), gib(m.total)) };
+    let text = if compact { format!("{:.1}/{:.0}", m.used as f64 / 1e9, m.total as f64 / 1e9) } else { format!("{} / {}", gib(m.used), gib(m.total)) };
     row.children((!compact).then_some(bar)).child(chrome::status_text(text).text_color(theme::color(tk::ColorRole::Foreground)))
 }
 

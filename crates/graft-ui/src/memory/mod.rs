@@ -15,14 +15,14 @@ use crate::shell::Shell;
 
 const GRACE: Duration = graft_tokens::timing::MEMORY_GRACE;
 
-/// "10.9 GiB" for a byte count.
+/// "10.9 GB" for a byte count: decimal units everywhere sizes are shown (downloads, the model picker, this card).
 pub fn gib(bytes: u64) -> String {
-    format!("{:.1} GiB", bytes as f64 / (1u64 << 30) as f64)
+    format!("{:.1} GB", bytes as f64 / 1e9)
 }
 
-/// A size as the card shows it: GiB from a gibibyte up, else MiB.
+/// A size as the card shows it: GB from a gigabyte up, else MB.
 pub fn size_text(bytes: u64) -> String {
-    if bytes >= 1 << 30 { gib(bytes) } else { format!("{} MiB", bytes >> 20) }
+    if bytes >= 1_000_000_000 { gib(bytes) } else { format!("{} MB", bytes / 1_000_000) }
 }
 
 /// The ink a memory reading takes: calm, then a warning near full, then an error.

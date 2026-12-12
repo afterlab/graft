@@ -30,6 +30,16 @@ pub struct RunBlock {
     pub path: String,
     /// Every error, one line each, for the Log.
     pub details: Vec<String>,
+    /// What the status line offers beside the message: Download or Locate for a model that is not installed,
+    /// Install for a node of a plugin that is not installed.
+    pub action: Option<BlockAction>,
+}
+
+#[derive(Clone, Debug)]
+pub enum BlockAction {
+    /// The input holds a model that is not installed (the node path and the input).
+    Model { path: String, node: String, port: String, download: Option<(String, String)> },
+    Install,
 }
 
 impl CanvasView {
@@ -57,7 +67,31 @@ impl CanvasView {
             self.pulse = Some(Pulse { scope: first.scope.clone(), node: node.to_string(), port: port.to_string(), since: Instant::now() });
             cx.notify();
         }
-        Some(RunBlock { text: text.into(), path, details })
+        let action = self.block_action(first, &path);
+        Some(RunBlock { text: text.into(), path, details, action })
+    }
+
+    /// The action that fixes the first error, when it is a missing model or a missing plugin's node.
+    fn block_action(&self, first: &Diagnostic, path: &str) -> Option<BlockAction> {
+        match first.code.as_str() {
+            "node.unknown" => Some(BlockAction::Install),
+            "model.missing" => {
+                let node = first.node.as_ref()?.to_string();
+                let port = first.port.as_ref()?.to_string();
+                let download = first.download.as_ref().map(|d| (d.plugin.to_string(), d.model.to_string()));
+                Some(BlockAction::Model { path: path.to_owned(), node, port, download })
+            }
+            _ => None,
+        }
+    }
+
+    /// Locate from the status line: the model picker for the input of the blocked node.
+    pub fn locate_blocked(&mut self, node: &str, port: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let target = super::events::InputTarget { node: node.to_owned().into(), port: port.to_owned().into() };
+        if let Some(key) = self.key_of(&target) {
+            let at = window.mouse_position();
+            self.request_model(key, at, cx);
+        }
     }
 
     /// The status line was clicked: pan to the node and pulse its socket again.

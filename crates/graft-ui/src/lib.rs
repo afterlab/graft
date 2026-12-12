@@ -129,6 +129,9 @@ pub fn run_with(launch: Launch) {
                 if run_on_start {
                     shell.run_graph(cx);
                 }
+                // Documents already open in the engine (handed over from a headless session, or opened by an agent
+                // before the window) get their tabs.
+                shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                 for path in open {
                     shell.open_any(path, cx);
                 }
