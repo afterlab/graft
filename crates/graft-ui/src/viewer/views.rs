@@ -58,6 +58,10 @@ impl OutputsPanel {
     fn media_slot(&self, item: &OutputItem, cx: &mut Context<Self>) -> AnyElement {
         let id = item.id;
         let kind = item.media();
+        // Video, audio, text, JSON and values are shown by the media viewer (players, waveform, text).
+        if kind != super::route::MediaKind::Other && kind != super::route::MediaKind::Image {
+            return self.media_host(cx);
+        }
         let facts = super::route::facts(&item.meta, item.width, item.height, item.duration_ms);
         let title = if facts.is_empty() { format!("{} ({})", item.name, kind.label()) } else { format!("{} ({}, {})", item.name, kind.label(), facts.join(", ")) };
         let open = text_button("open-file-card", "Open with system app", false, true).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_external(id, cx)));
@@ -77,6 +81,30 @@ impl OutputsPanel {
             None => div().into_any_element(),
         };
         message(Icon::Info, title, tk::ColorRole::Muted).child(body).child(open).into_any_element()
+    }
+
+    /// The media viewer filling the stage: it is laid out at the stage's measured size (the dock has
+    /// no fixed width), so players and waveforms use all of it.
+    fn media_host(&self, cx: &mut Context<Self>) -> AnyElement {
+        let stage = self.media_stage.clone();
+        let b = stage.get();
+        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        self.media.update(cx, |m, cx| m.fit_dock(w, h, cx));
+        if w < 1.0 {
+            // The stage is measured while painting: draw once more so the bodies get its size.
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(std::time::Duration::from_millis(30)).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            })
+            .detach();
+        }
+        div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .child(canvas(move |b, _, _| stage.set(b), |_, _, _, _| {}).absolute().inset_0())
+            .child(self.media.clone())
+            .into_any_element()
     }
 
     fn handler(&self, which: u8, cx: &mut Context<Self>) -> PointerHandler {
@@ -120,11 +148,18 @@ impl OutputsPanel {
             return message(Icon::Gallery, "Finished images and their manifests appear here. Drop a PNG to open its graph.", tk::ColorRole::Faint)
                 .into_any_element();
         }
+        if let Some((_, _, media, mode)) = self.media_pair() {
+            if media == crate::media::CompareMedia::Video && !crate::media::CompareMedia::Video.modes().contains(&mode) {
+                return message(Icon::Info, "Video compare has wipe and side by side. Pick one of those modes.", tk::ColorRole::Muted).into_any_element();
+            }
+            return self.media_host(cx);
+        }
         match self.mode {
             ViewMode::Single => self.single(cx),
             ViewMode::Side => self.side(cx),
             ViewMode::Wipe => self.wipe_view(cx),
             ViewMode::Difference => self.difference(cx),
+            ViewMode::Onion => message(Icon::Gallery, "Choose A and B (Ctrl+click a thumbnail) to lay them over each other.", tk::ColorRole::Faint).into_any_element(),
             ViewMode::Manifest => self.manifest_table(),
             ViewMode::Mask => self.mask_view(cx),
         }
@@ -191,7 +226,7 @@ impl OutputsPanel {
         };
         let result = diff.result.clone();
         let spec = self.spec(result.size, vec![Layer { image: result.image.clone(), clip: Clip::Full }], false, CursorStyle::OpenHand);
-        let resampled = if result.resampled { " \u{b7} B resampled to A" } else { "" };
+        let resampled = if result.cropped { format!(" \u{b7} overlap {}\u{d7}{} only", result.size.0, result.size.1) } else { String::new() };
         let stats = format!(
             "mean \u{394} {:.2} / 255 \u{b7} max {} \u{b7} {:.1} % of pixels differ \u{b7} gain {}{resampled}",
             result.mean,

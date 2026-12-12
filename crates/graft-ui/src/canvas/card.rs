@@ -6,11 +6,10 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space};
-use std::path::PathBuf;
 
 use super::controls::{self, RowAct, RowActions, RowCtx, WidgetCache, WidgetSet, rich};
 use super::geometry;
-use super::model::{CanvasGraph, CanvasNode, FileKind, InputRow, Value, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind};
 use super::paint::{border_role, fills};
 use super::rows;
 use crate::icons::{Icon, icon_rem};
@@ -122,6 +121,10 @@ fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
     let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
     let key = |n: u64| ElementId::NamedInteger("issue".into(), (u64::from(ix) << 8) | n);
     let (act_log, act_fix) = (actions.act.clone(), actions.act.clone());
+    let act_locate = actions.act.clone();
+    let locate = node.issues.iter().position(|i| i.locate.is_some()).map(|n| {
+        button(key(2), "Locate\u{2026}".into(), first.fix.is_none()).on_click(move |_, window, cx| act_locate(RowAct::Locate(ix, n), window, cx))
+    });
     let fix = first.fix.as_ref().map(|(text, _)| {
         button(key(0), text.clone(), true).on_click(move |_, window, cx| act_fix(RowAct::Fix(ix, 0), window, cx))
     });
@@ -151,6 +154,7 @@ fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
                 .flex()
                 .gap(rem_space(Space::Xs))
                 .children(fix)
+                .children(locate)
                 .child(button(key(1), "Show in log".into(), false).on_click(move |_, window, cx| act_log(RowAct::ShowLog, window, cx))),
         )
         .into_any_element()
@@ -219,19 +223,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     let name = label(input.port.label.clone(), Some(label_width));
     let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).relative().children(marker).child(name);
     let first = if input.linked { first.child(linked_chip(input)) } else { first.children(control.map(|(_, e)| e)) };
-    let preview = match (&input.widget, &input.value) {
-        (Some(WidgetKind::File { kind: FileKind::Image, .. }), Value::Text(path)) if !input.linked && !path.is_empty() => Some(
-            div().px(rem_space(Space::M)).pb(rem_space(Space::Xs)).child(
-                img(PathBuf::from(path.as_ref()))
-                    .w_full()
-                    .h(rem_size(Size::NodeImagePreview))
-                    .object_fit(ObjectFit::Contain)
-                    .rounded(rem_radius(Radius::Small)),
-            ),
-        ),
-        _ => None,
-    };
-    let frame = frame.child(first).children(preview);
+    let frame = frame.child(first);
     if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }
 }
 

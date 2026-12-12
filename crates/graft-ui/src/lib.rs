@@ -30,6 +30,7 @@ mod interface;
 mod menu;
 mod menubar;
 mod menus;
+mod settings;
 mod shell;
 mod titlebar;
 pub mod start;
@@ -62,6 +63,10 @@ pub struct Launch {
     pub model_picker: Option<String>,
     /// Queue the open graph once the window is up (a dev preset for the run-state evidence).
     pub run_on_start: bool,
+    /// Open these files as File > Open would (a dev preset: the headless compositor has no file dialog).
+    pub open: Vec<PathBuf>,
+    /// Export the open workflow as a bundle to this path once the window is up (same reason).
+    pub export_to: Option<PathBuf>,
 }
 
 /// Open the main window on `engine` and run the event loop. Blocks until the app quits.
@@ -74,7 +79,7 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker, run_on_start } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker, run_on_start, open, export_to } = launch;
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -85,6 +90,10 @@ pub fn run_with(launch: Launch) {
         menus::install(cx);
         viewer::install_keys(cx);
 
+        // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
+        if let Some(engine) = &engine {
+            media::ffmpeg::configure(media::MediaConfig { ffmpeg: engine.config.media.ffmpeg.clone(), ffprobe: engine.config.media.ffprobe.clone() });
+        }
         let data_dir = layout_store::resolve_data_dir(data_dir.as_deref().or_else(|| engine.as_ref().map(|e| e.config.data_dir.as_path())));
         let store = layout_store::LayoutStore::in_data_dir(&data_dir);
         let canvas = canvas.with_settings_in(&data_dir);
@@ -114,6 +123,13 @@ pub fn run_with(launch: Launch) {
                 }
                 if run_on_start {
                     shell.run_graph(cx);
+                }
+                for path in open {
+                    shell.open_any(path, cx);
+                }
+                if let Some(path) = export_to {
+                    docops::preset_export_target(path);
+                    shell.export_workflow(cx);
                 }
                 if let Some(kind) = model_picker {
                     shell.show_model_picker(&kind, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);

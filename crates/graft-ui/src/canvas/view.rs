@@ -184,6 +184,8 @@ pub struct CanvasView {
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
     pub(super) dwell: Option<(u32, Instant)>,
+    /// File diagnostics of the engine document on screen (missing inputs: Locate).
+    pub(super) files: super::locate::FileIssues,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
 }
@@ -337,6 +339,7 @@ impl CanvasView {
             parked_retired: Vec::new(),
             released: 0,
             dwell: None,
+            files: Default::default(),
             pressed_live: None,
             media_slots: Default::default(),
         };
@@ -570,6 +573,7 @@ impl Render for CanvasView {
             self.refresh(cx);
         }
         self.sync_widgets(window, cx);
+        self.poll_file_issues(cx);
         self.sync_media(cx);
         self.track_dwell(cx);
         self.update_palette(cx);

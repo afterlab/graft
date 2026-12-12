@@ -219,12 +219,12 @@ impl VideoPlayer {
             )
             .child(
                 button("back", false)
-                    .child(label("-1", tk::ColorRole::Foreground))
+                    .child(icon_rem(Icon::StepBack, tk::Size::IconSmall, tk::ColorRole::Foreground))
                     .on_click(cx.listener(|p, _: &ClickEvent, _, cx| p.step(-1, cx))),
             )
             .child(
                 button("fwd", false)
-                    .child(label("+1", tk::ColorRole::Foreground))
+                    .child(icon_rem(Icon::StepForward, tk::Size::IconSmall, tk::ColorRole::Foreground))
                     .on_click(cx.listener(|p, _: &ClickEvent, _, cx| p.step(1, cx))),
             )
             .child(
@@ -250,7 +250,7 @@ impl VideoPlayer {
             .child(
                 button("loop", self.looping)
                     .child(icon_rem(
-                        Icon::Undo,
+                        Icon::Repeat,
                         tk::Size::IconSmall,
                         if self.looping {
                             tk::ColorRole::OnAccent

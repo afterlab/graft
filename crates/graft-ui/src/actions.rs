@@ -44,6 +44,8 @@ actions!(
         PreviousWorkflow,
         // Graph menu: the interface and recipe dialog.
         EditInterface,
+        // File menu: settings.
+        ShowSettings,
         // Layout.
         ToggleBottomDock,
         ResetLayout,

@@ -11,6 +11,13 @@ use crate::rt;
 use crate::shell::Shell;
 use crate::viewer::png_meta::read_png_meta;
 
+/// A dev preset for the export target (the headless compositor has no file dialog).
+static EXPORT_TARGET: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn preset_export_target(path: PathBuf) {
+    EXPORT_TARGET.set(path).ok();
+}
+
 fn extension(path: &Path) -> String {
     path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
@@ -49,7 +56,23 @@ impl Shell {
         }
     }
 
-    /// A workflow bundle: the engine unpacks it (its input files go into the document's store).
+    /// A folder beside the bundle for its unpacked files: the bundle's name, then `-2`, `-3`, ...
+    fn bundle_dest(zip: &Path) -> PathBuf {
+        let name = zip.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "workflow".into());
+        let stem = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".ZIP")).unwrap_or(&name);
+        let stem = stem.strip_suffix(".graft").unwrap_or(stem).to_owned();
+        let parent = zip.parent().unwrap_or(Path::new("."));
+        let mut dest = parent.join(&stem);
+        let mut n = 2;
+        while dest.exists() {
+            dest = parent.join(format!("{stem}-{n}"));
+            n += 1;
+        }
+        dest
+    }
+
+    /// A workflow bundle: the engine unpacks it beside the zip and the workflow opens from the
+    /// unpacked folder, so its input files resolve next to the document.
     fn open_bundle(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.tell("Opening a workflow bundle needs the engine.", cx);
@@ -58,11 +81,14 @@ impl Shell {
         rt::call(
             cx,
             async move {
-                let doc = engine.open_document(DocSource::Path { path }).await?;
-                engine.get_graph(doc).await.map(|(_, graph)| graph)
+                let dest = Self::bundle_dest(&path);
+                engine.import_workflow(path, Some(dest.clone())).await?;
+                Ok::<_, graft_core::CoreError>(dest.join(graft_core::bundle::BUNDLE_DOC))
             },
             |this, result, cx| match result {
-                Ok(graph) => this.graph_do(cx, |c, cx| c.open_workflow(graph, None, cx)),
+                Ok(doc_path) => this.graph_do(cx, |c, cx| {
+                    c.open_workflow_path(doc_path, cx);
+                }),
                 Err(e) => this.tell(format!("Could not open the bundle: {e}"), cx),
             },
         );
@@ -111,6 +137,7 @@ impl Shell {
 
     /// File > Export Workflow: the document and every input file it names, as a .zip.
     pub(crate) fn export_workflow(&mut self, cx: &mut Context<Self>) {
+        let preset = EXPORT_TARGET.get().cloned();
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.tell("Exporting a workflow needs the engine.", cx);
             return;
@@ -118,9 +145,16 @@ impl Shell {
         let graph = (*self.panels.graph().read(cx).active_graph()).clone();
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
         let dir = std::env::current_dir().unwrap_or_default();
-        let chosen = cx.prompt_for_new_path(&dir, Some(&name));
+        let chosen = preset.is_none().then(|| cx.prompt_for_new_path(&dir, Some(&name)));
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(target))) = chosen.await else { return };
+            let target = match (preset, chosen) {
+                (Some(target), _) => target,
+                (None, Some(chosen)) => match chosen.await {
+                    Ok(Ok(Some(target))) => target,
+                    _ => return,
+                },
+                (None, None) => return,
+            };
             let done = rt::spawn(async move {
                 let doc = engine.open_document(DocSource::Json { graph }).await?;
                 let report = engine.export_workflow(doc.clone(), target.clone()).await;

@@ -474,9 +474,9 @@ impl CompareView {
         } else {
             (Icon::Play, tk::ColorRole::Foreground)
         };
-        let step = |id: &'static str, text: &'static str, delta: i64, cx: &mut Context<Self>| {
+        let step = |id: &'static str, glyph: Icon, delta: i64, cx: &mut Context<Self>| {
             button(id, false)
-                .child(label(text, tk::ColorRole::Foreground))
+                .child(icon_rem(glyph, tk::Size::IconSmall, tk::ColorRole::Foreground))
                 .on_click(cx.listener(move |v, _: &ClickEvent, _, cx| {
                     if let Body::Video(p) = &v.body {
                         p.step(delta, cx);
@@ -498,8 +498,8 @@ impl CompareView {
                         }
                     })),
             )
-            .child(step("back", "-1", -1, cx))
-            .child(step("fwd", "+1", 1, cx))
+            .child(step("back", Icon::StepBack, -1, cx))
+            .child(step("fwd", Icon::StepForward, 1, cx))
             .child(
                 label(
                     format!("{} / {}", timecode(t), timecode(total)),
@@ -519,7 +519,7 @@ impl CompareView {
             .child(
                 button("loop", looping)
                     .child(icon_rem(
-                        Icon::Undo,
+                        Icon::Repeat,
                         tk::Size::IconSmall,
                         if looping {
                             tk::ColorRole::OnAccent

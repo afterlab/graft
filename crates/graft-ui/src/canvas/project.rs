@@ -85,6 +85,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     row.advanced = p.advanced;
                     row.linked = linked.contains(&(id.clone(), name.clone()));
                     row.badge = model_badge(&row.widget, json);
+                    row.seed_mode = values::seed_mode_of(json);
                     row.changed = !row.linked && widget_changed(row.widget.as_ref(), constant(node, &name), p.default.as_ref());
                     inputs.push(row);
                 }
@@ -144,7 +145,7 @@ fn media_spec(spec: &NodeSpec, inputs: &[InputRow]) -> Option<MediaSpec> {
         return Some(MediaSpec::Output);
     }
     inputs.iter().enumerate().find_map(|(i, r)| match &r.widget {
-        Some(WidgetKind::File { kind: kind @ (FileKind::Video | FileKind::Audio | FileKind::Text), extensions }) if !r.linked => {
+        Some(WidgetKind::File { kind: kind @ (FileKind::Video | FileKind::Audio | FileKind::Text | FileKind::Image), extensions }) if !r.linked => {
             Some(MediaSpec::Loader { input: i, kind: *kind, extensions: extensions.clone() })
         }
         _ => None,
@@ -176,11 +177,11 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         spec.map(|s| s.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(s.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()).unwrap_or_default()
     };
     for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
-        let Diagnostic { severity, message, node, port, fix, .. } = d;
+        let Diagnostic { severity, message, node, port, fix, code, .. } = d;
         let Some(node) = node else { continue };
         let message = crate::display::message(&message, &ports_of(&node));
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
-        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix });
+        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, locate: (code == "model.missing").then_some(super::model::Locate::Model) });
     }
     for list in by_node.values_mut() {
         list.sort_by_key(|i| !i.error);

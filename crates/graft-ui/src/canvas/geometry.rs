@@ -98,7 +98,7 @@ pub fn widget_span(node: &CanvasNode) -> (f32, f32) {
 pub fn seed_min_width() -> f32 {
     let f = tk::font(TypeRole::Value);
     let digits = tk::canvas::SEED_DIGITS as f32 * tk::canvas::MONO_ADVANCE * f.size;
-    let field = digits + 2.0 * tk::space(Space::Xs) + tk::size(Size::NodeStepButton) + 2.0 * tk::size(Size::Hairline);
+    let field = digits + 2.0 * tk::space(Space::Xs) + 2.0 * tk::size(Size::NodeStepButton) + 2.0 * tk::size(Size::Hairline);
     (field + tk::space(Space::S)) / (1.0 - tk::canvas::LABEL_SHARE) + 2.0 * row_inset()
 }
 
@@ -144,13 +144,6 @@ pub fn label_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
 /// and the control, the same column on every row.
 pub fn changed_dot_left(node: &CanvasNode) -> f32 {
     widget_span(node).0 - node.pos.x - tk::space(Space::S) / 2.0 - tk::size(Size::NodeChangedDot) / 2.0
-}
-
-/// The inline preview under a file input's field (graph units).
-pub fn preview_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
-    let span = input_span(node, input).unwrap_or_default();
-    let top = node.pos.y + span.top + row_height();
-    Bounds::from_corners(point(node.pos.x + row_inset(), top), point(node.pos.x + node.width - row_inset(), top + tk::size(Size::NodeImagePreview)))
 }
 
 /// The media slot's content (graph units): the host's fixed width centred in the card, under the

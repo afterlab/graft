@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use super::controls::Key;
 use super::geometry;
-use super::model::{Value, WidgetKind};
+use super::model::{SeedMode, Value, WidgetKind};
 use super::view::CanvasView;
 use super::viewport::Viewport;
 use crate::icons::{Icon, icon};
@@ -125,10 +125,7 @@ impl CanvasView {
             self.close_menu(window, cx);
             return;
         }
-        let current = match self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].value {
-            Value::Choice(i) => i,
-            _ => 0,
-        };
+        let current = self.menu_current(key);
         let menu = Menu { key, highlight: current, viewport: self.viewport, focus: cx.focus_handle() };
         window.focus(&menu.focus, cx);
         self.menu = Some(menu);
@@ -161,13 +158,34 @@ impl CanvasView {
     fn pick(&mut self, choice: usize, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(key) = self.menu.as_ref().map(|m| m.key) {
             self.close_menu(window, cx);
-            self.set_value(key, Value::Choice(choice), window, cx);
+            if self.is_seed_row(key) {
+                self.set_seed_mode(key, SeedMode::ALL[choice.min(SeedMode::ALL.len() - 1)], cx);
+            } else {
+                self.set_value(key, Value::Choice(choice), window, cx);
+            }
         }
     }
 
+    fn is_seed_row(&self, key: Key) -> bool {
+        matches!(self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].widget, Some(WidgetKind::Seed))
+    }
+
+    /// The option picked now: the select's choice or the seed's mode.
+    fn menu_current(&self, key: Key) -> usize {
+        let graph = self.shared.graph.borrow();
+        let row = &graph.nodes[key.0 as usize].inputs[key.1 as usize];
+        match (&row.widget, &row.value) {
+            (Some(WidgetKind::Seed), _) => row.seed_mode.index(),
+            (_, Value::Choice(i)) => *i,
+            _ => 0,
+        }
+    }
+
+    /// The list a row opens: a select's options, or the three seed modes.
     fn select_options(&self, key: Key) -> Option<Rc<[SharedString]>> {
         match &self.shared.graph.borrow().nodes[key.0 as usize].inputs[key.1 as usize].widget {
             Some(WidgetKind::Select { options }) => Some(options.clone()),
+            Some(WidgetKind::Seed) => Some(SeedMode::ALL.iter().map(|m| SharedString::from(m.label())).collect()),
             _ => None,
         }
     }
@@ -213,10 +231,7 @@ impl CanvasView {
         let menu = self.menu.as_ref()?;
         let canvas = self.shared.bounds.get()?;
         let options = self.select_options(menu.key)?;
-        let current = match self.shared.graph.borrow().nodes[menu.key.0 as usize].inputs[menu.key.1 as usize].value {
-            Value::Choice(i) => i,
-            _ => 0,
-        };
+        let current = self.menu_current(menu.key);
         let (a, b, c) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
         Some(render(MenuView {
             menu,

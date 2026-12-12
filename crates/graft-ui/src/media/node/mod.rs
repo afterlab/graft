@@ -18,9 +18,10 @@ pub use self::loader::FrameRange;
 use super::{
     CompareMedia, CompareMode, MediaEvent, MediaKind, MediaSource,
     audio::AudioLayout,
-    video::PlayerLayout,
+    video::{self, PlayerLayout},
 };
 use crate::canvas::viewport::Lod;
+use graft_tokens as tk;
 use crate::media::still::StillLayout;
 
 /// Which size the host lays out at.
@@ -68,6 +69,10 @@ pub struct MediaHost {
     sources: Vec<MediaSource>,
     selected: usize,
     loader: Option<Loader>,
+    /// The stage size (design px) the dock bodies were last laid out for.
+    dock_fit: Option<(f32, f32)>,
+    /// Redraws the host when its video player has a new poster or frame (its still shows at compact detail).
+    _observe: Option<Subscription>,
     /// Forwards the compare view's events.
     _forward: Option<Subscription>,
 }
@@ -89,8 +94,40 @@ impl MediaHost {
             sources: Vec::new(),
             selected: 0,
             loader: None,
+            dock_fit: None,
+            _observe: None,
             _forward: None,
         }
+    }
+
+    /// Dock size: lay the body out for a stage of `width` x `height` design px (the dock has no
+    /// fixed width). Does nothing for node slots or before the stage has been measured.
+    pub fn fit_dock(&mut self, width: f32, height: f32, cx: &mut Context<Self>) {
+        if self.size != HostSize::Dock || width < 1.0 || height < 1.0 || self.dock_fit == Some((width, height)) {
+            return;
+        }
+        let inset = tk::space(tk::Space::M) * 2.0;
+        let w = (width - inset).max(1.0);
+        let strip = if self.sources.len() > 1 { tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0 } else { 0.0 };
+        let picture = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0 - strip).max(48.0);
+        let player = PlayerLayout { width: w, max_height: picture, zoom: 1.0 };
+        match &self.body {
+            Body::Video(p) => p.update(cx, |p, cx| p.set_layout(player, cx)),
+            Body::Compare(v) => {
+                let rows = v.read(cx).rows_height();
+                let player = PlayerLayout { max_height: (height - rows).max(48.0), ..player };
+                v.update(cx, |v, cx| v.set_layout(player, cx));
+            }
+            Body::Audio(p) => p.update(cx, |p, cx| p.set_layout({
+                let dock = AudioLayout::dock();
+                // The waveform leaves room for the transport row under it.
+                let wave = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0).clamp(24.0, dock.wave_height);
+                AudioLayout { width: w, wave_height: wave, ..dock }
+            }, cx)),
+            Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true }, cx)),
+            Body::Empty => return,
+        }
+        self.dock_fit = Some((width, height));
     }
 
     /// A node-body slot.
@@ -136,6 +173,7 @@ impl MediaHost {
         cx: &mut Context<Self>,
     ) {
         self.sources.clear();
+        self.dock_fit = None;
         let view = body::compare_view(&mut self.body, self.size, cx);
         match media {
             CompareMedia::Image => view.update(cx, |v, cx| v.set_images(a, b, mode, cx)),
@@ -265,7 +303,12 @@ impl MediaHost {
     }
 
     fn rebuild(&mut self, cx: &mut Context<Self>) {
+        self.dock_fit = None;
         body::rebuild(self, cx);
+        self._observe = match &self.body {
+            Body::Video(p) => Some(cx.observe(p, |_, _, cx| cx.notify())),
+            _ => None,
+        };
         self.apply(cx);
         cx.notify();
     }

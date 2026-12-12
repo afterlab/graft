@@ -4,7 +4,7 @@
 //! (design tokens): the divider is where the pointer is.
 
 mod bar;
-mod diff;
+pub(crate) mod diff;
 mod images;
 mod layout;
 mod mode;

@@ -8,7 +8,7 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use super::controls::rich::parse_hex;
 use super::curve;
 use super::geometry as geo;
-use super::model::{CanvasGraph, CanvasNode, FileKind, InputRow, Value, WidgetKind, slider_frac};
+use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind, slider_frac};
 use super::paint::{self, border_role, rounded, scaled, text};
 use super::prompt;
 use super::rows;
@@ -191,12 +191,6 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                     text(window, cx, badge, TypeRole::UiSmall, pen.font(TypeRole::UiSmall), at, muted, true);
                 }
             });
-            if let WidgetKind::File { kind: FileKind::Image, .. } = kind
-                && !value.is_empty()
-            {
-                let preview = pen.rect(geo::preview_rect(node, i));
-                window.paint_quad(rounded(preview, radius, theme::color(ColorRole::Field), None));
-            }
         }
     }
 }
@@ -229,7 +223,8 @@ fn issues(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, 
     let h = tk::size(Size::NodeControl);
     let top = b.origin.y + b.size.height - pad - h;
     let mut x = b.origin.x + pad;
-    let labels: Vec<(SharedString, bool)> = first.fix.iter().map(|(t, _)| (t.clone(), true)).chain([("Show in log".into(), false)]).collect();
+    let locate = node.issues.iter().any(|i| i.locate.is_some()).then(|| (SharedString::from("Locate\u{2026}"), first.fix.is_none()));
+    let labels: Vec<(SharedString, bool)> = first.fix.iter().map(|(t, _)| (t.clone(), true)).chain(locate).chain([("Show in log".into(), false)]).collect();
     for (label, primary) in labels {
         let w = label.chars().count() as f32 * tk::font(role).size * tk::canvas::PROSE_ADVANCE + 2.0 * pad;
         let chip = Bounds::from_corners(pen.s(point(x, top)), pen.s(point(x + w, top + h)));

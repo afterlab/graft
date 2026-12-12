@@ -13,6 +13,7 @@ use super::item::{self, ItemId, Loaded, OutputItem};
 use super::mask::MaskEditor;
 use super::options::{self, ViewerOptions};
 use super::pixel_diff::{self, Gain, PixelDiff};
+use crate::media::{CompareMode, MediaEvent, MediaViewer};
 use super::surface::{PointerEvent, Xform};
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::icons::Icon;
@@ -24,12 +25,14 @@ pub enum ViewMode {
     Wipe,
     Difference,
     Manifest,
+    /// Onion skin: A and B laid over each other with an opacity (the media compare view).
+    Onion,
     Mask,
 }
 
 impl ViewMode {
-    pub const ALL: [ViewMode; 6] =
-        [ViewMode::Single, ViewMode::Side, ViewMode::Wipe, ViewMode::Difference, ViewMode::Manifest, ViewMode::Mask];
+    pub const ALL: [ViewMode; 7] =
+        [ViewMode::Single, ViewMode::Side, ViewMode::Wipe, ViewMode::Difference, ViewMode::Onion, ViewMode::Manifest, ViewMode::Mask];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -37,6 +40,7 @@ impl ViewMode {
             ViewMode::Side => "Side by side",
             ViewMode::Wipe => "Wipe",
             ViewMode::Difference => "Difference",
+            ViewMode::Onion => "Onion skin",
             ViewMode::Manifest => "Manifest diff",
             ViewMode::Mask => "Mask",
         }
@@ -48,6 +52,7 @@ impl ViewMode {
             "side" => Some(ViewMode::Side),
             "wipe" => Some(ViewMode::Wipe),
             "diff" | "difference" => Some(ViewMode::Difference),
+            "onion" => Some(ViewMode::Onion),
             "manifest" => Some(ViewMode::Manifest),
             "mask" => Some(ViewMode::Mask),
             _ => None,
@@ -56,7 +61,7 @@ impl ViewMode {
 
     /// Modes that compare A with B.
     pub fn needs_b(self) -> bool {
-        matches!(self, ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Manifest)
+        matches!(self, ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Onion | ViewMode::Manifest)
     }
 
     fn next(self) -> ViewMode {
@@ -103,6 +108,8 @@ enum After {
     Nothing,
     /// A drop or "Open": select it, and restore its embedded graph.
     Open,
+    /// The mask painter's hand-off: select it and paint, without restoring a graph.
+    Paint,
 }
 
 pub(super) struct Notice {
@@ -126,6 +133,8 @@ pub struct OutputsPanel {
     pub(super) hover: Option<Point<Pixels>>,
     pub(super) notice: Option<Notice>,
     pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The stage the media viewer fills, from the last paint.
+    pub(super) media_stage: Rc<Cell<Bounds<Pixels>>>,
     /// Whole-panel frame from the last paint; decides the compact layout.
     pub(super) frame: Rc<Cell<Bounds<Pixels>>>,
     /// The panel is narrow (a dock, not a window): small thumbnails, stacked compare panes.
@@ -138,15 +147,28 @@ pub struct OutputsPanel {
     /// `JobFinished` lists them all again.
     announced: std::collections::HashSet<(String, PathBuf)>,
     pending_loads: usize,
+    /// The dock-size media viewer: video and audio players, text, and the compare views.
+    pub(super) media: Entity<MediaViewer>,
+    /// What the media viewer shows now (the selection and mode it was fed for).
+    media_key: Option<(Option<ItemId>, Option<ItemId>, ViewMode)>,
+    /// The person chose an output since the last run started: a finished run leaves the selection.
+    pub(super) user_picked: bool,
+    /// The newest output of the last finished run, until it has loaded and been selected.
+    newest: Option<PathBuf>,
+    /// The last saved output the running job announced.
+    job_last: Option<PathBuf>,
     startup: Option<ViewerOptions>,
     drag: Option<Drag>,
     /// Held so the event stream the subscription listens to lives as long as the panel.
     _bridge: Entity<EngineBridge>,
     _subscription: Subscription,
+    _media_events: Subscription,
 }
 
 impl EventEmitter<PanelEvent> for OutputsPanel {}
 impl EventEmitter<ViewerEvent> for OutputsPanel {}
+
+mod media_sync;
 
 impl OutputsPanel {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
@@ -157,6 +179,8 @@ impl OutputsPanel {
             .or_else(|| bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone()))
             .or_else(|| graft_types::legacy::env_var_os("GRAFT_OUTPUT_DIR").map(PathBuf::from));
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_engine_event(&event.0, cx));
+        let media = cx.new(|_| MediaViewer::dock());
+        let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
         let mut panel = Self {
             focus: cx.focus_handle(),
             items: Vec::new(),
@@ -173,6 +197,7 @@ impl OutputsPanel {
             hover: None,
             notice: None,
             bounds: Rc::new(Cell::new(Bounds::default())),
+            media_stage: Rc::new(Cell::new(Bounds::default())),
             frame: Rc::new(Cell::new(Bounds::default())),
             compact: false,
             outputs_dir,
@@ -181,10 +206,16 @@ impl OutputsPanel {
             next_front: 0,
             announced: Default::default(),
             pending_loads: 0,
+            media,
+            media_key: None,
+            user_picked: false,
+            newest: None,
+            job_last: None,
             startup: None,
             drag: None,
             _bridge: bridge,
             _subscription: subscription,
+            _media_events: media_events,
         };
         let mut scan: Vec<PathBuf> = panel.outputs_dir.as_deref().map(item::scan_dir).unwrap_or_default();
         scan.extend(startup.files.iter().cloned());
@@ -250,9 +281,16 @@ impl OutputsPanel {
                 id
             }
         };
+        let newest = self.newest.as_ref().is_some_and(|p| self.items.iter().any(|i| i.id == id && i.path == *p));
         if after == After::Open {
             self.select_a(id, cx);
             self.restore_graph(id, cx);
+        } else if after == After::Paint {
+            self.select_a(id, cx);
+            self.set_mode(ViewMode::Mask, cx);
+        } else if newest && !self.user_picked {
+            self.newest = None;
+            self.select_a(id, cx);
         } else if self.a == Some(id) || self.b == Some(id) {
             self.ensure_pixels(id, cx);
         }
@@ -284,7 +322,15 @@ impl OutputsPanel {
 
     fn on_engine_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
         let EngineEvent::Run { run } = event else { return };
+        if matches!(run, RunEvent::JobStarted { .. }) {
+            self.user_picked = false;
+            self.newest = None;
+            self.job_last = None;
+        }
         let (RunEvent::NodeOutputs { outputs, .. } | RunEvent::JobFinished { outputs, .. }) = run else { return };
+        if let Some(last) = outputs.iter().rev().find(|r| r.kind == graft_engine::OutputKind::Saved) {
+            self.job_last = Some(last.path.clone());
+        }
         for record in outputs.iter().filter(|r| r.kind == graft_engine::OutputKind::Saved) {
             if !self.announced.insert((record.job.0.clone(), record.path.clone())) {
                 continue;
@@ -292,6 +338,43 @@ impl OutputsPanel {
             self.next_front -= 1;
             let seq = self.next_front;
             self.request(record.path.clone(), Some(record.clone()), seq, After::Nothing, cx);
+        }
+        // A finished run shows its newest output, unless the person picked another one meanwhile.
+        if matches!(run, RunEvent::JobFinished { .. }) && !self.user_picked {
+            if let Some(path) = self.job_last.take() {
+                match self.items.iter().find(|i| i.path == path).map(|i| i.id) {
+                    Some(id) => self.select_a(id, cx),
+                    None => self.newest = Some(path),
+                }
+            }
+        }
+    }
+
+    /// Open `path` for painting a mask: select it and switch to the mask painter (nothing is restored).
+    pub fn open_for_painting(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if !path.is_file() {
+            return;
+        }
+        self.next_front -= 1;
+        let seq = self.next_front;
+        self.user_picked = true;
+        self.request(path, None, seq, After::Paint, cx);
+    }
+
+    /// The media viewer's own mode switcher moved the mode.
+    fn on_media_event(&mut self, event: &MediaEvent, cx: &mut Context<Self>) {
+        if let MediaEvent::ModeChanged(mode) = event {
+            let view = match mode {
+                CompareMode::Wipe => ViewMode::Wipe,
+                CompareMode::SideBySide => ViewMode::Side,
+                CompareMode::Difference => ViewMode::Difference,
+                CompareMode::Onion => ViewMode::Onion,
+            };
+            if self.mode != view {
+                self.mode = view;
+                self.media_key = self.media_key.map(|(a, b, _)| (a, b, view));
+                cx.notify();
+            }
         }
     }
 
@@ -373,6 +456,7 @@ impl OutputsPanel {
         if self.mode == ViewMode::Mask {
             self.start_mask(cx);
         }
+        self.sync_media(cx);
         cx.notify();
     }
 
@@ -387,6 +471,7 @@ impl OutputsPanel {
         }
         self.diff = None;
         self.recompute_diff(cx);
+        self.sync_media(cx);
         cx.notify();
     }
 
@@ -400,6 +485,7 @@ impl OutputsPanel {
             None => 0,
         };
         let id = self.items[next].id;
+        self.user_picked = true;
         self.select_a(id, cx);
     }
 
@@ -411,6 +497,7 @@ impl OutputsPanel {
             ViewMode::Mask => self.start_mask(cx),
             _ => {}
         }
+        self.sync_media(cx);
         cx.notify();
     }
 

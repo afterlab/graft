@@ -1,0 +1,137 @@
+//! Locate: a node whose input names a file or a model that cannot be found shows a Locate button in
+//! its issue band. A missing file is found by the engine's validation (`file.missing`, `file.hash_changed`
+//! for a document it holds); Locate asks for the file and points the input at it (`locate_file`: a
+//! saved document keeps a copy next to itself). A missing model opens the model picker.
+
+use gpui_kit::*;
+use graft_core::{EngineApi, FileTarget, GraphSource};
+use graft_graph::Origin;
+use graft_types::{InPortRef, NodeId, PortName};
+use std::collections::HashMap;
+
+use super::model::{Issue, Locate};
+use super::view::CanvasView;
+use crate::rt;
+
+/// The file diagnostics of the document on screen for the revision they were computed at.
+#[derive(Default)]
+pub(super) struct FileIssues {
+    key: Option<(u64, u64)>,
+    pending: bool,
+    by_node: HashMap<String, Vec<Issue>>,
+}
+
+impl FileIssues {
+    pub fn issues(&self) -> &HashMap<String, Vec<Issue>> {
+        &self.by_node
+    }
+}
+
+/// A dev preset for the Locate answer: the file the dialog would return (the headless compositor
+/// has no file dialog).
+static ANSWER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub fn preset_answer(path: std::path::PathBuf) {
+    ANSWER.set(path).ok();
+}
+
+impl CanvasView {
+    /// Asks the engine to validate the document once per revision (answers arrive later).
+    pub(super) fn poll_file_issues(&mut self, cx: &mut Context<Self>) {
+        let (Some(engine), Some(doc)) = (self.engine.clone(), self.editor.doc_id().cloned()) else { return };
+        let key = (self.editor.uid(), self.editor.revision());
+        if self.files.key == Some(key) || self.files.pending {
+            return;
+        }
+        self.files.pending = true;
+        let scope = self.editor.scope().clone();
+        rt::call(
+            cx,
+            async move { engine.validate(GraphSource::Doc { doc }).await },
+            move |view, answer, cx| {
+                view.files.pending = false;
+                view.files.key = Some(key);
+                let mut by_node: HashMap<String, Vec<Issue>> = HashMap::new();
+                for d in answer.map(|a| a.0).unwrap_or_default().into_iter().filter(|d| d.code.starts_with("file.") && d.scope == scope) {
+                    let Some(node) = d.node else { continue };
+                    let fix = d.fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Use the found copy".into())), std::rc::Rc::new(tx)));
+                    by_node.entry(node.to_string()).or_default().push(Issue {
+                        error: false,
+                        message: d.message.into(),
+                        port: d.port.map(|p| p.to_string().into()),
+                        fix,
+                        locate: Some(Locate::File),
+                    });
+                }
+                if by_node.len() != view.files.by_node.len() || by_node.iter().any(|(k, v)| view.files.by_node.get(k).is_none_or(|o| o.len() != v.len())) {
+                    view.files.by_node = by_node;
+                    view.refresh(cx);
+                }
+                cx.notify();
+            },
+        );
+    }
+
+    /// The Locate button of node `ix`'s issue `n`.
+    pub(super) fn locate(&mut self, ix: u32, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let (node, issue) = {
+            let graph = self.shared.graph.borrow();
+            let Some(node) = graph.nodes.get(ix as usize) else { return };
+            let Some(issue) = node.issues.get(n).cloned() else { return };
+            (node.id.to_string(), issue)
+        };
+        let Some(port) = issue.port.clone() else { return };
+        let Some(key) = self.key_of(&super::events::InputTarget { node: node.clone().into(), port: port.clone() }) else { return };
+        match issue.locate {
+            Some(Locate::Model) => {
+                let at = window.mouse_position();
+                self.request_model(key, at, cx);
+            }
+            Some(Locate::File) => self.locate_file(node, port.to_string(), key, cx),
+            None => {}
+        }
+    }
+
+    fn locate_file(&mut self, node: String, port: String, key: super::controls::Key, cx: &mut Context<Self>) {
+        let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Locate".into()) };
+        let preset = ANSWER.get().cloned();
+        let picked = cx.prompt_for_paths(options);
+        let (engine, doc) = (self.engine.clone(), self.editor.doc_id().cloned());
+        let scope = self.editor.scope().clone();
+        cx.spawn(async move |this, cx| {
+            let path = match preset {
+                Some(path) => path,
+                None => {
+                    let Ok(Ok(Some(paths))) = picked.await else { return };
+                    let Some(path) = paths.into_iter().next() else { return };
+                    path
+                }
+            };
+            match (engine, doc) {
+                (Some(engine), Some(doc)) => {
+                    let target = FileTarget { scope, to: InPortRef { node: NodeId::new(node.as_str()), port: PortName::new(port.as_str()) }, index: None };
+                    let answer = rt::spawn(async move { engine.locate_file(doc, target, path, Origin::Ui).await.map(|_| ()) });
+                    let result = answer.recv().await;
+                    this.update(cx, |view, cx| {
+                        match result {
+                            Ok(Ok(())) => view.notice("Located the file".to_owned()),
+                            Ok(Err(e)) => view.notice(format!("Cannot locate the file: {e}")),
+                            Err(_) => {}
+                        }
+                        view.files.key = None;
+                        view.refresh(cx);
+                    })
+                    .ok();
+                }
+                _ => {
+                    // No engine document: point the input at the file directly.
+                    this.update(cx, |view, cx| {
+                        view.commit_value(key, super::model::Value::Text(path.to_string_lossy().into_owned().into()), false, cx);
+                    })
+                    .ok();
+                }
+            }
+        })
+        .detach();
+    }
+}

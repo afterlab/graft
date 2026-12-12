@@ -31,6 +31,7 @@ impl CanvasView {
         match act {
             RowAct::Fold(ix) => self.toggle_fold(ix, cx),
             RowAct::Fix(ix, n) => self.apply_fix(ix, n, cx),
+            RowAct::Locate(ix, n) => self.locate(ix, n, window, cx),
             RowAct::ShowLog => cx.emit(CanvasEvent::ShowLog),
             RowAct::PickModel(key, at) => self.request_model(key, at, cx),
             RowAct::PickFile(key) => self.pick_file(key, cx),
@@ -70,7 +71,7 @@ impl CanvasView {
         }
     }
 
-    fn request_model(&mut self, key: Key, at: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn request_model(&mut self, key: Key, at: Point<Pixels>, cx: &mut Context<Self>) {
         let (Some(target), Some(row)) = (self.target_of(key), self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).cloned()) else { return };
         let Some(WidgetKind::Model { kind }) = row.widget else { return };
         let current = match &row.value {

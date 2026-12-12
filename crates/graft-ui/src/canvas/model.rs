@@ -118,6 +118,44 @@ impl WidgetKind {
     }
 }
 
+/// How a seed input picks its value each run (the document's `mode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SeedMode {
+    #[default]
+    Fixed,
+    Random,
+    Increment,
+}
+
+impl SeedMode {
+    pub const ALL: [SeedMode; 3] = [SeedMode::Fixed, SeedMode::Random, SeedMode::Increment];
+
+    /// The mode's name in the document.
+    pub fn id(self) -> &'static str {
+        match self {
+            SeedMode::Fixed => "fixed",
+            SeedMode::Random => "random",
+            SeedMode::Increment => "increment",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SeedMode::Fixed => "Fixed",
+            SeedMode::Random => "Random",
+            SeedMode::Increment => "Increment",
+        }
+    }
+
+    pub fn parse(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.id() == id)
+    }
+
+    pub fn index(self) -> usize {
+        Self::ALL.iter().position(|m| *m == self).unwrap_or(0)
+    }
+}
+
 /// A constant input value.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -202,11 +240,13 @@ pub struct InputRow {
     /// The constant differs from the manifest default (an unlinked widget input): the row shows a
     /// changed marker and offers Reset.
     pub changed: bool,
+    /// A seed row's mode (`Fixed` for every other row).
+    pub seed_mode: SeedMode,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed }
     }
 }
 
@@ -218,6 +258,17 @@ pub struct Issue {
     pub port: Option<SharedString>,
     /// The one-click fix: its label and the transaction it applies.
     pub fix: Option<(SharedString, Rc<graft_graph::Transaction>)>,
+    /// "Locate": the input holds a file or a model that cannot be found.
+    pub locate: Option<Locate>,
+}
+
+/// What a Locate action does for a missing input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Locate {
+    /// Pick the file again in the file dialog.
+    File,
+    /// Pick an installed model in the model picker.
+    Model,
 }
 
 #[derive(Clone, Debug, Default)]

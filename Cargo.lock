@@ -3790,6 +3790,7 @@ dependencies = [
  "serde_json",
  "symphonia",
  "tokio",
+ "toml 0.8.23",
  "tracing",
  "uuid",
 ]
