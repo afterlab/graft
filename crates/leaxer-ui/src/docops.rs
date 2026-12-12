@@ -2,10 +2,11 @@
 //! workflow bundles), import from PNG, export a bundle, and Run / Cancel for the active workflow.
 
 use gpui_kit::*;
-use leaxer_core::{DocSource, EngineApi, RunRequest, RunTargets};
+use leaxer_core::{CoreError, DocSource, EngineApi, RunRequest, RunTargets};
 use leaxer_graph::{GraphDoc, Origin};
 use std::path::{Path, PathBuf};
 
+use crate::bridge::Severity;
 use crate::panels::PanelKind;
 use crate::rt;
 use crate::shell::Shell;
@@ -146,6 +147,7 @@ impl Shell {
         };
         // The workflow on screen claims the jobs this Run starts (their events show on its tab).
         let ticket = self.panels.graph().update(cx, |canvas, _| canvas.begin_run());
+        self.blocked = None;
         let title = ticket.title;
         let req = RunRequest {
             source: ticket.source,
@@ -167,7 +169,24 @@ impl Shell {
             }
             Err(e) => {
                 this.panels.graph().update(cx, |canvas, _| canvas.run_refused());
-                this.tell(format!("Not run: {e}"), cx);
+                let block = match &e {
+                    CoreError::Invalid { diagnostics } => this.panels.graph().update(cx, |canvas, cx| canvas.run_blocked(diagnostics, cx)),
+                    _ => None,
+                };
+                match block {
+                    // A needed node lacks an input (or has another error): one status line, the details in the Log.
+                    Some(block) => {
+                        this.bridge.update(cx, |b, cx| {
+                            b.note(Severity::Error, "run", format!("Not run: {}", block.text), cx);
+                            for line in &block.details {
+                                b.note(Severity::Info, "run", line.clone(), cx);
+                            }
+                        });
+                        this.blocked = Some(block);
+                        cx.notify();
+                    }
+                    None => this.tell(format!("Not run: {e}"), cx),
+                }
             }
         });
     }

@@ -188,6 +188,8 @@ pub struct CanvasView {
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
     pub(super) dwell: Option<(u64, Instant)>,
+    /// The socket a refused Run points at (it pulses briefly).
+    pub(super) pulse: Option<super::blocked::Pulse>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
 }
@@ -341,6 +343,7 @@ impl CanvasView {
             parked_retired: Vec::new(),
             released: 0,
             dwell: None,
+            pulse: None,
             pressed_live: None,
             media_slots: Default::default(),
         };
@@ -624,6 +627,7 @@ impl Render for CanvasView {
             retired: self.take_retired_previews(),
             started,
             cursor: self.resize_cursor(),
+            socket_pulse: self.socket_pulse(),
         };
         let root = div()
             .id("canvas-view")

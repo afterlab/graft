@@ -140,7 +140,7 @@ fn min_fill(node: &CanvasNode) -> f32 {
 /// less than the slot's rows and `NodePreviewMin`); `None` without a hand-set height or a slot.
 pub fn media_fill(node: &CanvasNode) -> Option<f32> {
     let h = node.height.filter(|_| node.media.is_some() && !node.collapsed)?;
-    let issues = if node.issues.is_empty() { 0.0 } else { issue_height() };
+    let issues = if node.band().is_none() { 0.0 } else { issue_height() };
     let room = h - node.slots.media_top - 2.0 * media_pad() - issues - tk::space(Space::S);
     Some(room.max(min_fill(node)))
 }
@@ -208,7 +208,7 @@ fn layout(node: &CanvasNode, extra: f32, media: Option<f32>) -> Slots {
         slots.media = Some(Span { top: y, height });
         y += height;
     }
-    if !node.issues.is_empty() {
+    if node.band().is_some() {
         slots.issues = Some(Span { top: y, height: issue_height() });
         y += issue_height();
     }

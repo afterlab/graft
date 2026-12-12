@@ -202,15 +202,30 @@ pub struct InputRow {
     /// The constant differs from the manifest default (an unlinked widget input): the row shows a
     /// changed marker and offers Reset.
     pub changed: bool,
+    /// A required input with no value or link: its socket carries the missing ring.
+    pub missing: bool,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, missing: false }
     }
 }
 
-/// An error or warning the document's validation reports for a node (or one of its inputs).
+/// What an issue is, which decides how a node shows it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IssueKind {
+    /// A validation problem: the issue band under the rows.
+    #[default]
+    Validation,
+    /// A required input with no value or link: only a calm ring on its socket and a line in the hover
+    /// cards. It never blocks editing; a Run that needs the node is refused with one status line.
+    Missing,
+    /// The node failed in the last run: a slim accent on the title band, the message in the hover card.
+    Runtime,
+}
+
+/// An error or warning the document's validation (or the last run) reports for a node or one of its inputs.
 #[derive(Clone, Debug)]
 pub struct Issue {
     pub error: bool,
@@ -218,6 +233,14 @@ pub struct Issue {
     pub port: Option<SharedString>,
     /// The one-click fix: its label and the transaction it applies.
     pub fix: Option<(SharedString, Rc<leaxer_graph::Transaction>)>,
+    pub kind: IssueKind,
+}
+
+impl Issue {
+    /// Shown as the band under the rows (and the card border).
+    pub fn banded(&self) -> bool {
+        self.kind == IssueKind::Validation
+    }
 }
 
 #[derive(Clone, Debug, Default)]
@@ -267,6 +290,19 @@ pub struct CanvasNode {
     pub shift: f32,
     /// Row positions, from `rows::compute` (never set by hand: `CanvasGraph::new` fills it).
     pub slots: super::rows::Slots,
+}
+
+impl CanvasNode {
+    /// The first issue the band under the rows shows (its index in `issues`), and how many it holds.
+    pub fn band(&self) -> Option<(usize, &Issue, usize)> {
+        let (n, first) = self.issues.iter().enumerate().find(|(_, i)| i.banded())?;
+        Some((n, first, self.issues.iter().filter(|i| i.banded()).count()))
+    }
+
+    /// The node failed in the last run (the slim accent on its title band).
+    pub fn failed(&self) -> bool {
+        self.issues.iter().any(|i| i.kind == IssueKind::Runtime)
+    }
 }
 
 /// An output socket (`out`) of node `node`, or an input socket (`input`).

@@ -60,6 +60,8 @@ pub enum Command {
     Minimap,
     Snap,
     FitView,
+    /// The one-click fix of a node's run failure (node, issue index).
+    ApplyFix(u32, usize),
     Separator,
 }
 
@@ -99,6 +101,7 @@ impl Command {
             Command::Minimap => "Minimap",
             Command::Snap => "Snap to grid",
             Command::FitView => "Fit view",
+            Command::ApplyFix(..) => "Apply fix",
             Command::Separator => "",
         };
         s.to_owned()
@@ -181,6 +184,11 @@ impl CanvasView {
         let lock = !self.all_selected(&ids, |n| n.locked);
         let call = self.shared.graph.borrow().nodes[ix as usize].call.is_some();
         let mut items = Vec::new();
+        // A run failure shows compactly; its one-click fix (a lower memory mode, ...) is offered here.
+        let fix = self.shared.graph.borrow().nodes[ix as usize].issues.iter().position(|i| i.kind == super::model::IssueKind::Runtime && i.fix.is_some());
+        if let Some(n) = fix {
+            items.extend([C::ApplyFix(ix, n), C::Separator]);
+        }
         if let Some(key) = reset {
             items.extend([C::ResetInput(key), C::Separator]);
         }
@@ -198,6 +206,11 @@ impl CanvasView {
             Command::Category(0) => "Add Node".to_owned(),
             Command::Category(id) => tree.cats.get(id).map(|c| c.label.to_string()).unwrap_or_default(),
             Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| e.spec.title.clone()).unwrap_or_default(),
+            Command::ApplyFix(ix, n) => {
+                let graph = self.shared.graph.borrow();
+                let label = graph.nodes.get(ix as usize).and_then(|node| node.issues.get(n)).and_then(|i| i.fix.as_ref()).map(|(l, _)| l.to_string());
+                label.map_or_else(|| cmd.label(), |l| format!("Fix: {l}"))
+            }
             other => other.label(),
         }
     }
@@ -298,6 +311,7 @@ impl CanvasView {
             Command::Minimap => self.toggle_minimap(cx),
             Command::Snap => self.toggle_snap(cx),
             Command::FitView => self.fit(cx),
+            Command::ApplyFix(ix, n) => self.apply_fix(ix, n, cx),
             Command::ColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Separator => {}
         }
     }

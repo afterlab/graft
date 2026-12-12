@@ -16,6 +16,8 @@ use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
 /// Marks a dwell key as a wire (a node's key is its index).
 const LINK: u64 = 1 << 32;
+/// Marks a dwell key as an input socket with no value or link (`node << 16 | input` below it).
+const MISSING: u64 = 1 << 33;
 
 impl CanvasView {
     /// Starts, keeps or ends the dwell timer for the node under the pointer; arms the redraw that
@@ -31,6 +33,7 @@ impl CanvasView {
             .card
             .map(u64::from)
             .or(self.hover.link.map(|w| LINK | u64::from(w)))
+            .or(self.missing_socket().map(|(n, i)| MISSING | u64::from(n) << 16 | u64::from(i)))
             .filter(|_| quiet);
         match (target, self.dwell) {
             (Some(n), Some((m, _))) if n == m => {}
@@ -58,6 +61,38 @@ impl CanvasView {
         let (key, since) = self.dwell?;
         let w = self.hover.link?;
         (since.elapsed() >= tk::timing::HOVER_CARD_DELAY && key == LINK | u64::from(w)).then_some(w)
+    }
+
+    /// The input socket under the pointer when it is a required input with no value or link.
+    fn missing_socket(&self) -> Option<(u32, u16)> {
+        let s = self.hover.socket.filter(|s| s.side == super::model::Side::Input)?;
+        let graph = self.shared.graph.borrow();
+        let row = graph.nodes.get(s.node as usize)?.inputs.get(s.index as usize)?;
+        (row.missing && graph.input_link(s.node, s.index).is_none()).then_some((s.node, s.index))
+    }
+
+    /// The card of a missing input: what it lacks and when that matters.
+    fn missing_card_element(&self) -> Option<AnyElement> {
+        let (key, since) = self.dwell?;
+        let (node, input) = self.missing_socket()?;
+        if since.elapsed() < tk::timing::HOVER_CARD_DELAY || key != MISSING | u64::from(node) << 16 | u64::from(input) {
+            return None;
+        }
+        let canvas = self.shared.bounds.get()?;
+        let graph = self.shared.graph.borrow();
+        let n = &graph.nodes[node as usize];
+        let row = &n.inputs[input as usize];
+        let message = n.issues.iter().find(|i| i.port.as_ref() == Some(&row.port.name)).map_or_else(|| format!("{} is not connected", row.port.label), |i| i.message.to_string());
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px_space(Space::Xxs))
+            .child(div().type_role(TypeRole::Ui).child(message))
+            .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(format!(
+                "{} needs it to run. Connect it before running a workflow that uses {}; nodes that feed no output are skipped.",
+                n.title, n.title
+            )));
+        Some(popup("missing-card", self.pointer, canvas, body))
     }
 
     fn link_card_element(&self, w: u32) -> Option<AnyElement> {
@@ -111,6 +146,9 @@ impl CanvasView {
     pub(super) fn hover_card_element(&self) -> Option<AnyElement> {
         if let Some(w) = self.card_link() {
             return self.link_card_element(w);
+        }
+        if let Some(card) = self.missing_card_element() {
+            return Some(card);
         }
         let ix = self.card_node()?;
         let canvas = self.shared.bounds.get()?;
@@ -202,12 +240,45 @@ fn run_section(run: Option<&NodeRun>) -> Div {
     section
 }
 
+/// One issue in full: a run failure with "Failed:" (and where its fix is), a missing input calmly.
 fn issue_line(issue: &super::model::Issue) -> Div {
-    let (glyph, ink) = if issue.error { (Icon::ErrorCircle, ColorRole::Error) } else { (Icon::Warning, ColorRole::Warn) };
+    use super::model::IssueKind;
+    let (glyph, ink) = match issue.kind {
+        IssueKind::Missing => (Icon::Info, ColorRole::Muted),
+        _ if issue.error => (Icon::ErrorCircle, ColorRole::Error),
+        _ => (Icon::Warning, ColorRole::Warn),
+    };
+    let text = match issue.kind {
+        IssueKind::Runtime => format!("Failed: {}", issue.message),
+        _ => issue.message.to_string(),
+    };
+    let fix = issue.fix.as_ref().filter(|_| issue.kind == IssueKind::Runtime).map(|(label, _)| {
+        div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(format!("Fix in the node menu: {label}"))
+    });
     div()
         .flex()
         .gap(px_space(Space::Xs))
         .type_role(TypeRole::Ui)
         .child(icon(glyph, Size::IconSmall, ink).mt(px_space(Space::Xxs)))
-        .child(div().flex_1().min_w_0().child(issue.message.clone()))
+        .child(div().flex_1().min_w_0().flex().flex_col().child(text).children(fix))
+}
+
+/// A small card beside the pointer (the wire and missing-input cards).
+fn popup(id: &'static str, at: Point<Pixels>, canvas: Bounds<Pixels>, body: Div) -> AnyElement {
+    let x = (at.x + px_space(Space::L)).min(canvas.right() - px_size(Size::TooltipMaxWidth)).max(canvas.origin.x);
+    div()
+        .id(id)
+        .absolute()
+        .left(x - canvas.origin.x)
+        .top(at.y + px_space(Space::L) - canvas.origin.y)
+        .w(px_size(Size::TooltipMaxWidth))
+        .p(px_space(Space::M))
+        .rounded(px_radius(Radius::Medium))
+        .border_1()
+        .border_color(theme::color(ColorRole::BorderHover))
+        .bg(theme::color(ColorRole::SurfaceRaised))
+        .elevation(Elevation::Popup)
+        .text_color(theme::color(ColorRole::Foreground))
+        .child(body)
+        .into_any_element()
 }

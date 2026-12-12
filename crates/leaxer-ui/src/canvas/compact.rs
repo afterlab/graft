@@ -211,7 +211,7 @@ fn fold(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pe
 }
 
 fn issues(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pen: &Pen) {
-    let Some(first) = node.issues.first() else { return };
+    let Some((_, first, _)) = node.band() else { return };
     let ink = if first.error { ColorRole::Error } else { ColorRole::Warn };
     let r = pen.rect(b);
     let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));

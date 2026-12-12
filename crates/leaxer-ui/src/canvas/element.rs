@@ -72,6 +72,8 @@ pub struct CanvasElement {
     /// The resize cursor over a resize handle (`false`), or for the whole window while a resize
     /// drag is under way (`true`).
     pub cursor: Option<(CursorStyle, bool)>,
+    /// The socket a refused Run points at and how far its pulse has gone (0 to 1).
+    pub socket_pulse: Option<(Socket, f32)>,
 }
 
 pub struct Prepaint {
@@ -187,6 +189,7 @@ impl Element for CanvasElement {
                 }
                 if lod != Lod::Silhouette {
                     paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);
+                    paint::fail_accent(window, &graph.nodes[ix as usize], &vp, bounds);
                 }
                 decor::node(window, &graph, ix, &self.decor, &vp, bounds);
                 if let Some(v) = self.activity.nodes.get(&ix) {
@@ -197,7 +200,7 @@ impl Element for CanvasElement {
                 }
                 if lod != Lod::Silhouette {
                     let emphasis = self.decor.snap.or(self.hovered_socket);
-                    paint::sockets(window, &graph, ix, &vp, bounds, emphasis, &self.decor.dim);
+                    paint::sockets(window, &graph, ix, &vp, bounds, emphasis, &self.decor.dim, self.socket_pulse);
                 }
             }
             if far {
@@ -237,7 +240,7 @@ impl Element for CanvasElement {
         if self.frame_log {
             stats.maybe_log();
         }
-        if self.animate {
+        if self.animate || self.socket_pulse.is_some() {
             window.request_animation_frame();
         } else if self.activity.running() || !self.agent.is_empty() {
             self.schedule_redraw(window, cx);

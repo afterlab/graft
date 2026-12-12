@@ -82,7 +82,7 @@ impl CanvasView {
     }
 
     /// The failures of the latest run as issues, merged into the validation issues the cards show
-    /// (the message, the engine's one-click fix and "Show in log" come with the issue band).
+    /// (compactly: a slim title accent, the message in the hover card, the one-click fix in the node menu).
     pub(super) fn issues_with_failures(&self) -> HashMap<String, Vec<Issue>> {
         let mut issues = self.issue_cache.1.clone();
         let prefixes = self.run_prefixes();
@@ -90,7 +90,7 @@ impl CanvasView {
         for (path, failure) in self.runs.failures() {
             let Some(node) = runpaths::locate(&prefixes, ids.iter().map(String::as_str), path) else { continue };
             let list = issues.entry(node.to_owned()).or_default();
-            list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone() });
+            list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone(), kind: super::model::IssueKind::Runtime });
         }
         issues
     }

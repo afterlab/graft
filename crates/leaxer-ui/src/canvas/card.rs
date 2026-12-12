@@ -99,17 +99,18 @@ fn button(id: ElementId, text: SharedString, primary: bool) -> Stateful<Div> {
         .child(text)
 }
 
-/// The error band: the first issue's message, its one-click fix and "Show in log".
+/// The error band: the first banded issue's message, its one-click fix and "Show in log". Missing
+/// required inputs and run failures never come here (a socket ring, a title accent).
 fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
-    let first = &node.issues[0];
-    let more = node.issues.len() - 1;
+    let Some((at, first, count)) = node.band() else { return div().into_any_element() };
+    let more = count - 1;
     let (glyph, ink) = if first.error { (Icon::ErrorCircle, ColorRole::Error) } else { (Icon::Warning, ColorRole::Warn) };
     let message: SharedString = if more > 0 { format!("{} (+{more} more)", first.message).into() } else { first.message.clone() };
     let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
     let key = |n: u64| ElementId::NamedInteger("issue".into(), (u64::from(ix) << 8) | n);
     let (act_log, act_fix) = (actions.act.clone(), actions.act.clone());
     let fix = first.fix.as_ref().map(|(text, _)| {
-        button(key(0), text.clone(), true).on_click(move |_, window, cx| act_fix(RowAct::Fix(ix, 0), window, cx))
+        button(key(0), text.clone(), true).on_click(move |_, window, cx| act_fix(RowAct::Fix(ix, at), window, cx))
     });
     div()
         .h(rem_of(rows::issue_height()))
