@@ -293,6 +293,9 @@ impl CompareView {
         if pair.select(index) {
             self.generation += 1;
             self.release_images();
+            if let Body::Images(pair) = &mut self.body {
+                self.retired.extend(pair.take_posters());
+            }
             self.ensure_loaded(cx);
             cx.notify();
         }
@@ -454,7 +457,10 @@ impl CompareView {
             } if g == generation && index == pair.index => {
                 pair.loading = false;
                 match result {
-                    Ok((a, b)) => pair.tex = [Some(Tex::new(a)), Some(Tex::new(b))],
+                    Ok(p) => {
+                        pair.tex = [Some(Tex::new(p.full.0)), Some(Tex::new(p.full.1))];
+                        pair.poster = [Some(Tex::new(p.posters.0)), Some(Tex::new(p.posters.1))];
+                    }
                     Err(e) => {
                         pair.error = Some(e.clone());
                         cx.emit(MediaEvent::Error(e));

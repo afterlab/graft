@@ -199,6 +199,18 @@ impl CanvasView {
             Hit::FrameCorner(_) => Some((u32::MAX, Handle::Corner)),
             _ => None,
         };
-        Hover { node, socket, wire, card, resize }
+        let link = wire.or_else(|| {
+            socket
+                .filter(|s| s.side == Side::Input)
+                .and_then(|s| graph.input_link(s.node, s.index))
+        });
+        Hover {
+            node,
+            socket,
+            wire,
+            card,
+            link,
+            resize,
+        }
     }
 }

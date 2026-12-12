@@ -18,12 +18,18 @@ pub struct DiffTex {
     pub stats: DiffStats,
 }
 
+/// Both pictures of a pair and their downscaled posters.
+pub struct Pictures {
+    pub full: (Decoded, Decoded),
+    pub posters: (Decoded, Decoded),
+}
+
 /// Results of the worker jobs, tagged with what they were asked for so stale ones are dropped.
 pub enum Loaded {
     Pair {
         generation: u64,
         index: usize,
-        result: Result<(Decoded, Decoded), String>,
+        result: Result<Pictures, String>,
     },
     Diff {
         generation: u64,
@@ -40,6 +46,8 @@ pub struct ImagePair {
     /// Selected pair; the shorter list repeats its last item.
     pub index: usize,
     pub tex: [Option<Tex>; 2],
+    /// Downscaled copies kept while the full textures are released, shown at once on return.
+    pub poster: [Option<Tex>; 2],
     pub diff: Option<DiffTex>,
     pub error: Option<String>,
     pub loading: bool,
@@ -97,6 +105,16 @@ impl ImagePair {
         }
     }
 
+    /// Both sides can be drawn: from the full texture, else from the kept poster.
+    pub fn showable(&self) -> bool {
+        (0..2).all(|i| self.tex[i].is_some() || self.poster[i].is_some())
+    }
+
+    /// The texture to draw for `side`: full resolution when held, else the poster.
+    pub fn shown(&self, side: usize) -> Option<&Tex> {
+        self.tex[side].as_ref().or(self.poster[side].as_ref())
+    }
+
     pub fn ready(&self) -> bool {
         self.tex.iter().all(Option::is_some)
     }
@@ -117,6 +135,15 @@ impl ImagePair {
         out.extend(self.diff.take().map(|d| d.image));
         self.loading = false;
         out
+    }
+
+    /// The posters, for `drop_image` (a new pair must not show the old pair's posters).
+    pub fn take_posters(&mut self) -> Vec<Arc<RenderImage>> {
+        self.poster
+            .iter_mut()
+            .filter_map(Option::take)
+            .map(|t| t.image)
+            .collect()
     }
 
     pub fn select(&mut self, index: usize) -> bool {
@@ -150,7 +177,26 @@ pub fn request_pair(
     });
 }
 
-fn load_pair(a: &std::path::Path, b: &std::path::Path) -> Result<(Decoded, Decoded), String> {
+fn poster(d: &Decoded) -> Decoded {
+    let (w, h) = d.bgra.dimensions();
+    let side = image::POSTER_SIDE;
+    let bgra = if w.max(h) > side {
+        let f = side as f32 / w.max(h) as f32;
+        ::image::imageops::thumbnail(
+            &d.bgra,
+            ((w as f32 * f) as u32).max(1),
+            ((h as f32 * f) as u32).max(1),
+        )
+    } else {
+        d.bgra.clone()
+    };
+    Decoded {
+        bgra,
+        original: d.original,
+    }
+}
+
+fn load_pair(a: &std::path::Path, b: &std::path::Path) -> Result<Pictures, String> {
     let dims = |p: &std::path::Path| {
         ::image::image_dimensions(p).map_err(|e| format!("{}: {e}", p.display()))
     };
@@ -161,7 +207,9 @@ fn load_pair(a: &std::path::Path, b: &std::path::Path) -> Result<(Decoded, Decod
             (fraction < 1.0).then(|| scaled(d, fraction))
         })
     };
-    Ok((load(a, da)?, load(b, db)?))
+    let full = (load(a, da)?, load(b, db)?);
+    let posters = (poster(&full.0), poster(&full.1));
+    Ok(Pictures { full, posters })
 }
 
 /// Compute the difference of two loaded pictures at `gain` on a media worker.

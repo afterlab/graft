@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use super::controls::{self, RowAct, RowActions, RowCtx, WidgetCache, WidgetSet, rich};
 use super::geometry;
-use super::model::{CanvasGraph, CanvasNode, FileKind, InputRow, Value, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, FileKind, Value, WidgetKind};
 use super::paint::{border_role, fills};
 use super::rows;
 use crate::icons::{Icon, icon_rem};
@@ -57,20 +57,6 @@ fn label(text: SharedString, width: Option<Rems>) -> Div {
         Some(w) => d.w(w),
         None => d,
     }
-}
-
-/// What feeds a linked input, in place of its control.
-fn linked_chip(input: &InputRow) -> Div {
-    div()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .items_center()
-        .gap(rem_space(Space::Xs))
-        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
-        .text_color(theme::color(ColorRole::Faint))
-        .child(icon_rem(Icon::Plug, Size::IconSmall, ColorRole::Faint))
-        .child(div().min_w_0().truncate().child(input.source.clone().unwrap_or_default()))
 }
 
 fn fold_row(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
@@ -216,9 +202,23 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
             .into_any_element();
     }
     let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
-    let name = label(input.port.label.clone(), Some(label_width));
-    let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).relative().children(marker).child(name);
-    let first = if input.linked { first.child(linked_chip(input)) } else { first.children(control.map(|(_, e)| e)) };
+    // A linked row shows only socket and label: the label takes the width the control would have.
+    let name = if input.linked {
+        label(input.port.label.clone(), None).flex_1()
+    } else {
+        label(input.port.label.clone(), Some(label_width))
+    };
+    let first = div()
+        .h(rem_size(Size::NodeRow))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(rem_space(Space::S))
+        .px(rem_space(Space::M))
+        .relative()
+        .children(marker)
+        .child(name);
+    let first = first.children(control.map(|(_, e)| e));
     let preview = match (&input.widget, &input.value) {
         (Some(WidgetKind::File { kind: FileKind::Image, .. }), Value::Text(path)) if !input.linked && !path.is_empty() => Some(
             div().px(rem_space(Space::M)).pb(rem_space(Space::Xs)).child(

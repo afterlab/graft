@@ -44,7 +44,7 @@ impl CompareView {
     fn layer(&self, side: usize, scale: f32, cx: &App) -> Option<Layer> {
         match &self.body {
             Body::Images(pair) => {
-                let tex = pair.tex[side].as_ref()?;
+                let tex = pair.shown(side)?;
                 Some(Layer::Sized(
                     tex.image.clone(),
                     tex.original.0 as f32 * scale,
@@ -99,7 +99,7 @@ impl CompareView {
             Body::Images(pair) if pair.is_empty() => {
                 ("Nothing to compare".to_owned(), tk::ColorRole::Muted)
             }
-            Body::Images(pair) => match (&pair.error, pair.ready()) {
+            Body::Images(pair) => match (&pair.error, pair.showable()) {
                 (Some(e), _) => (e.clone(), tk::ColorRole::Error),
                 (None, false) => ("Loading".to_owned(), tk::ColorRole::Muted),
                 _ => return None,
@@ -233,7 +233,7 @@ impl CompareView {
         }
         if let Some(e) = &pair.error {
             frame = frame.child(Self::centered(e.clone(), tk::ColorRole::Error));
-        } else if !pair.ready() {
+        } else if !pair.showable() {
             frame = frame.child(Self::centered("Loading", tk::ColorRole::Muted));
         }
         frame

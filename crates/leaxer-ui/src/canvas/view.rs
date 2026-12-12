@@ -111,6 +111,8 @@ pub struct Hover {
     pub wire: Option<u32>,
     /// The node whose hover card the pointer rests on (over its title or body, not a control).
     pub card: Option<u32>,
+    /// The wire under the pointer, or feeding the input socket under it: its hover card names the source.
+    pub link: Option<u32>,
     /// A resize handle under the pointer: the node and handle (`u32::MAX` for a frame corner).
     pub resize: Option<(u32, super::hit::Handle)>,
 }
@@ -185,7 +187,7 @@ pub struct CanvasView {
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
-    pub(super) dwell: Option<(u32, Instant)>,
+    pub(super) dwell: Option<(u64, Instant)>,
     /// The media slots of the nodes on screen (previews, compares, loader files).
     pub(super) media_slots: super::media_slots::MediaSlots,
 }

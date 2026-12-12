@@ -104,8 +104,6 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     }
     let (left, right) = geo::widget_span(node);
     if row.linked {
-        let source: SharedString = format!("< {}", row.source.clone().unwrap_or_default()).into();
-        text(window, cx, &source, label_role, pen.font(label_role), pen.s(point(left, y)), theme::color(ColorRole::Faint), false);
         return;
     }
     let Some(kind) = row.widget.as_ref() else { return };

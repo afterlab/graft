@@ -184,6 +184,15 @@ impl CanvasView {
     /// textures back; only `Full` shows live players.
     pub(super) fn cull_media(&mut self, vis: Bounds<f32>, lod: Lod, cx: &mut Context<Self>) {
         let graph = self.shared.graph.borrow();
+        // A slot counts as visible while any part of it, plus a margin, is in the viewport.
+        let margin = (vis.size.width.max(vis.size.height) * 0.25).max(128.0);
+        let vis = Bounds {
+            origin: point(vis.origin.x - margin, vis.origin.y - margin),
+            size: size(
+                vis.size.width + 2.0 * margin,
+                vis.size.height + 2.0 * margin,
+            ),
+        };
         for (ix, host) in self.media_slots.hosts() {
             let shown = graph.nodes.get(ix as usize).is_some_and(|n| super::geometry::media_rect(n).is_some_and(|r| r.intersects(&vis)));
             let visible = shown && lod != Lod::Silhouette;

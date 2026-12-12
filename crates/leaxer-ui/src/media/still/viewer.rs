@@ -269,8 +269,7 @@ impl StillViewer {
                     item.source.path.clone(),
                 );
             }
-            let want_poster =
-                picture && visible && lod != Lod::Silhouette && (strip || lod != Lod::Full);
+            let want_poster = picture && visible && lod != Lod::Silhouette;
             if want_poster && matches!(item.poster, Poster::Idle) {
                 item.poster = Poster::Loading;
                 request_poster(

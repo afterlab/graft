@@ -14,12 +14,24 @@ use super::view::CanvasView;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
+/// Marks a dwell key as a wire (a node's key is its index).
+const LINK: u64 = 1 << 32;
+
 impl CanvasView {
     /// Starts, keeps or ends the dwell timer for the node under the pointer; arms the redraw that
     /// shows the card once the delay has passed.
     pub(super) fn track_dwell(&mut self, cx: &mut Context<Self>) {
-        let quiet = matches!(self.gesture, Gesture::Idle) && self.menu.is_none() && self.context.is_none() && self.palette.is_none() && self.rename.is_none();
-        let target = self.hover.card.filter(|_| quiet);
+        let quiet = matches!(self.gesture, Gesture::Idle)
+            && self.menu.is_none()
+            && self.context.is_none()
+            && self.palette.is_none()
+            && self.rename.is_none();
+        let target = self
+            .hover
+            .card
+            .map(u64::from)
+            .or(self.hover.link.map(|w| LINK | u64::from(w)))
+            .filter(|_| quiet);
         match (target, self.dwell) {
             (Some(n), Some((m, _))) if n == m => {}
             (Some(n), _) => {
@@ -36,10 +48,70 @@ impl CanvasView {
 
     fn card_node(&self) -> Option<u32> {
         let (ix, since) = self.dwell?;
-        (since.elapsed() >= tk::timing::HOVER_CARD_DELAY && Some(ix) == self.hover.card).then_some(ix)
+        (since.elapsed() >= tk::timing::HOVER_CARD_DELAY
+            && Some(ix) == self.hover.card.map(u64::from))
+        .then_some(ix as u32)
+    }
+
+    /// The wire whose source card shows now (pointer rests on the wire or on the linked socket).
+    fn card_link(&self) -> Option<u32> {
+        let (key, since) = self.dwell?;
+        let w = self.hover.link?;
+        (since.elapsed() >= tk::timing::HOVER_CARD_DELAY && key == LINK | u64::from(w)).then_some(w)
+    }
+
+    fn link_card_element(&self, w: u32) -> Option<AnyElement> {
+        let canvas = self.shared.bounds.get()?;
+        let graph = self.shared.graph.borrow();
+        let wire = graph.wires.get(w as usize)?;
+        let from = &graph.nodes[wire.from.0 as usize];
+        let to = &graph.nodes[wire.to.0 as usize];
+        let at = self.pointer;
+        let line = |name: &str, value: String| row(name, value, ColorRole::Foreground);
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px_space(Space::Xxs))
+            .child(line(
+                "From",
+                format!(
+                    "{} · {}",
+                    from.title, from.outputs[wire.from.1 as usize].label
+                ),
+            ))
+            .child(line(
+                "To",
+                format!(
+                    "{} · {}",
+                    to.title, to.inputs[wire.to.1 as usize].port.label
+                ),
+            ));
+        let x = (at.x + px_space(Space::L))
+            .min(canvas.right() - px_size(Size::TooltipMaxWidth))
+            .max(canvas.origin.x);
+        Some(
+            div()
+                .id("link-card")
+                .absolute()
+                .left(x - canvas.origin.x)
+                .top(at.y + px_space(Space::L) - canvas.origin.y)
+                .w(px_size(Size::TooltipMaxWidth))
+                .p(px_space(Space::M))
+                .rounded(px_radius(Radius::Medium))
+                .border_1()
+                .border_color(theme::color(ColorRole::BorderHover))
+                .bg(theme::color(ColorRole::SurfaceRaised))
+                .elevation(Elevation::Popup)
+                .text_color(theme::color(ColorRole::Foreground))
+                .child(body)
+                .into_any_element(),
+        )
     }
 
     pub(super) fn hover_card_element(&self) -> Option<AnyElement> {
+        if let Some(w) = self.card_link() {
+            return self.link_card_element(w);
+        }
         let ix = self.card_node()?;
         let canvas = self.shared.bounds.get()?;
         let graph = self.shared.graph.borrow();
