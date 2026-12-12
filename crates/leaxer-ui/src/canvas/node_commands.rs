@@ -12,7 +12,7 @@ use super::wires::WireStyle;
 use crate::actions;
 
 /// The document value of a node colour: label colour `n` is the token `labeln`, none clears it.
-/// Node colours live in the layout's `color` field and are written only through this function.
+/// Node colours live in the layout's `color` field and are written with core's `SetNodeColor`.
 pub fn colour_token(label: Option<u8>) -> Option<TokenName> {
     label.map(|n| TokenName::new(format!("label{n}")))
 }
@@ -73,8 +73,8 @@ impl CanvasView {
             Some(c) => format!("Colour {} {c}", self.named(&ids)),
             None => format!("Clear colour of {}", self.named(&ids)),
         };
-        let token = colour_token(label);
-        self.layout_edit(ids, label_text, |l| l.color = token.clone(), cx);
+        let op = EditOp::SetNodeColor { scope: self.editor.scope().clone(), ids, color: colour_token(label) };
+        self.transact(Transaction { ops: vec![op], label: Some(label_text), coalesce: None }, cx);
     }
 
     /// Collapse the selected nodes to their title band, or expand them when all are collapsed.
