@@ -19,7 +19,7 @@ use crate::theme;
 /// What the minimap draws, in graph units, for one graph generation.
 pub struct MinimapCache {
     generation: u64,
-    /// The union of node and frame bounds; `None` for an empty scope.
+    /// The scope's content (`geometry::content_bounds`: nodes, frames and reroutes).
     content: Option<Bounds<f32>>,
     /// The map a minimap press fixed for the rest of its drag.
     held: Option<Bounds<f32>>,
@@ -31,8 +31,7 @@ impl MinimapCache {
     fn build(graph: &CanvasGraph, generation: u64) -> Self {
         let nodes: Vec<(Bounds<f32>, Option<u8>)> = graph.nodes.iter().map(|n| (geometry::node_bounds(n), n.label)).collect();
         let frames: Vec<(Bounds<f32>, u8)> = graph.frames.iter().map(|f| (f.bounds, f.label)).collect();
-        let content = nodes.iter().map(|n| n.0).chain(frames.iter().map(|f| f.0)).reduce(|a, b| a.union(&b));
-        Self { generation, content, held: None, nodes, frames }
+        Self { generation, content: geometry::content_bounds(graph), held: None, nodes, frames }
     }
 
     /// The graph area the minimap shows: the held map during a drag, else the content together

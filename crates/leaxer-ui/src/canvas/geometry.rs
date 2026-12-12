@@ -4,7 +4,7 @@
 use gpui_kit::*;
 use leaxer_tokens::{self as tk, Size, Space, TypeRole};
 
-use super::model::{CanvasNode, Side, Socket, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, Reroute, Side, Socket, WidgetKind};
 
 pub fn title_band() -> f32 {
     tk::size(Size::NodeTitleBand)
@@ -28,6 +28,21 @@ pub fn node_height(node: &CanvasNode) -> f32 {
 
 pub fn node_bounds(node: &CanvasNode) -> Bounds<f32> {
     Bounds { origin: node.pos, size: size(node.width, node_height(node)) }
+}
+
+/// A reroute dot's square, centred on its position.
+pub fn reroute_bounds(r: &Reroute) -> Bounds<f32> {
+    let d = tk::size(Size::NodeRerouteDot);
+    Bounds { origin: point(r.pos.x - d / 2.0, r.pos.y - d / 2.0), size: size(d, d) }
+}
+
+/// The scope's content: every node, frame and reroute united; `None` for an empty scope. Fit and
+/// the minimap both use this one definition.
+pub fn content_bounds(graph: &CanvasGraph) -> Option<Bounds<f32>> {
+    let nodes = graph.nodes.iter().map(node_bounds);
+    let frames = graph.frames.iter().map(|f| f.bounds);
+    let reroutes = graph.reroutes.iter().map(reroute_bounds);
+    nodes.chain(frames).chain(reroutes).reduce(|a, b| a.union(&b))
 }
 
 /// Top of a row (0 = first output row) in graph units.

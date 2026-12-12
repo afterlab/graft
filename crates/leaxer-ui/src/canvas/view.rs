@@ -282,8 +282,7 @@ impl CanvasView {
     }
 
     fn content_bounds(&self) -> Option<Bounds<f32>> {
-        let graph = self.shared.graph.borrow();
-        graph.nodes.iter().map(geometry::node_bounds).reduce(|a, b| a.union(&b))
+        geometry::content_bounds(&self.shared.graph.borrow())
     }
 
     // ----- pointer -----
