@@ -21,6 +21,44 @@ pub struct PortSpec {
 /// The largest seed value: seeds are unsigned 53-bit integers (`types.md`, `Seed`).
 pub const SEED_MAX: i64 = (1 << 53) - 1;
 
+/// What a file input holds, which decides its inline preview and the dialog filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    Any,
+    Image,
+    Video,
+    Audio,
+    Text,
+}
+
+impl FileKind {
+    /// The kind a MIME type (`image/png`, `video/*`) or a file extension implies.
+    pub fn of_mime(mime: &str) -> Self {
+        match mime.split('/').next().unwrap_or_default() {
+            "image" => FileKind::Image,
+            "video" => FileKind::Video,
+            "audio" => FileKind::Audio,
+            "text" => FileKind::Text,
+            _ => FileKind::Any,
+        }
+    }
+
+    pub fn of_extensions(extensions: &[String]) -> Self {
+        let is = |set: &[&str]| extensions.iter().any(|e| set.contains(&e.trim_start_matches('.').to_ascii_lowercase().as_str()));
+        if is(&["png", "jpg", "jpeg", "webp", "bmp", "gif", "tiff"]) {
+            FileKind::Image
+        } else if is(&["mp4", "mov", "mkv", "webm", "avi"]) {
+            FileKind::Video
+        } else if is(&["wav", "mp3", "flac", "ogg", "m4a"]) {
+            FileKind::Audio
+        } else if is(&["txt", "md", "json", "csv", "srt"]) {
+            FileKind::Text
+        } else {
+            FileKind::Any
+        }
+    }
+}
+
 /// The widget an input shows while it is not linked.
 #[derive(Clone, Debug)]
 pub enum WidgetKind {
@@ -30,6 +68,18 @@ pub enum WidgetKind {
     Select { options: Rc<[SharedString]> },
     Seed,
     Text,
+    /// A multi-line, auto-growing text area with prompt weight highlighting.
+    Prompt,
+    /// `#RRGGBB` (or `#RRGGBBAA`): a swatch and a hex field.
+    Color { alpha: bool },
+    /// A file path: a field, a browse button, drop, and an inline preview for images.
+    File { kind: FileKind, extensions: Rc<[String]> },
+    /// Launches the mask painter on the image the node's `image_port` input holds.
+    Mask { image_port: Option<SharedString> },
+    /// Control points on a plot; `rgb` adds the three colour channels to the master curve.
+    Curve { rgb: bool },
+    /// A model reference: a trigger that opens the model picker for this kind of model file.
+    Model { kind: SharedString },
 }
 
 impl WidgetKind {
@@ -41,6 +91,12 @@ impl WidgetKind {
             WidgetKind::Select { .. } => "select",
             WidgetKind::Seed => "seed",
             WidgetKind::Text => "text",
+            WidgetKind::Prompt => "prompt",
+            WidgetKind::Color { .. } => "color",
+            WidgetKind::File { .. } => "file",
+            WidgetKind::Mask { .. } => "mask",
+            WidgetKind::Curve { .. } => "curve",
+            WidgetKind::Model { .. } => "model",
         }
     }
 }
@@ -118,9 +174,33 @@ pub struct InputRow {
     pub port: PortSpec,
     pub widget: Option<WidgetKind>,
     pub value: Value,
+    /// Folded under "Advanced" until the node's fold is opened (a linked input always shows).
+    pub advanced: bool,
+    /// A link feeds this input (filled from the wires): the row shows where it comes from.
+    pub linked: bool,
+    /// "Node title · port" of the producer, for a linked input.
+    pub source: Option<SharedString>,
+    /// A short note beside a model trigger (the architecture), when the value names a model.
+    pub badge: Option<SharedString>,
 }
 
+impl InputRow {
+    pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None }
+    }
+}
+
+/// An error or warning the document's validation reports for a node (or one of its inputs).
 #[derive(Clone, Debug)]
+pub struct Issue {
+    pub error: bool,
+    pub message: SharedString,
+    pub port: Option<SharedString>,
+    /// The one-click fix: its label and the transaction it applies.
+    pub fix: Option<(SharedString, Rc<leaxer_graph::Transaction>)>,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct CanvasNode {
     pub id: SharedString,
     pub title: SharedString,
@@ -139,6 +219,17 @@ pub struct CanvasNode {
     pub width: f32,
     pub outputs: Vec<PortSpec>,
     pub inputs: Vec<InputRow>,
+    /// The node type's category from its manifest, shown muted at the right of the header.
+    pub category: SharedString,
+    /// The node type's description, shown in the hover card.
+    pub summary: SharedString,
+    /// The type id, shown in the hover card.
+    pub type_id: SharedString,
+    pub issues: Vec<Issue>,
+    /// The "Advanced" fold is open.
+    pub fold_open: bool,
+    /// Row positions, from `rows::compute` (never set by hand: `CanvasGraph::new` fills it).
+    pub slots: super::rows::Slots,
 }
 
 /// An output socket (`out`) of node `node`, or an input socket (`input`).
@@ -194,12 +285,18 @@ impl CanvasGraph {
     /// A graph over these parts. Nodes narrower than they may be (`geometry::min_width`: a seed
     /// field must show all its digits) are widened, so every later geometry call agrees.
     pub fn new(mut nodes: Vec<CanvasNode>, wires: Vec<Wire>, reroutes: Vec<Reroute>, frames: Vec<Frame>) -> Self {
-        for node in &mut nodes {
-            node.width = node.width.max(super::geometry::min_width(node));
-        }
         let mut linked: Vec<Vec<Option<u32>>> = nodes.iter().map(|n| vec![None; n.inputs.len()]).collect();
         for (i, w) in wires.iter().enumerate() {
             linked[w.to.0 as usize][w.to.1 as usize] = Some(i as u32);
+        }
+        for node in &mut nodes {
+            node.width = node.width.max(super::geometry::min_width(node));
+        }
+        for (n, row_links) in nodes.iter_mut().zip(&linked) {
+            for (row, link) in n.inputs.iter_mut().zip(row_links) {
+                row.linked = link.is_some();
+            }
+            super::rows::relayout(n);
         }
         Self { nodes, wires, reroutes, frames, linked }
     }

@@ -11,8 +11,9 @@
 
 pub mod kit;
 pub mod rem;
+pub mod rich;
 
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::select::SelectState;
 use gpui_kit::component::slider::{SliderState, SliderValue};
 use gpui_kit::component::IndexPath;
@@ -21,7 +22,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::model::{CanvasGraph, SEED_MAX, Value, WidgetKind, float_range};
+use super::model::{CanvasGraph, InputRow, SEED_MAX, Value, WidgetKind, float_range};
 
 /// Which control set node rows use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,13 +59,41 @@ fn id(prefix: &'static str, key: Key) -> ElementId {
 #[derive(Clone)]
 pub enum WidgetState {
     Input(Entity<InputState>),
+    /// A multi-line prompt field.
+    Area(Entity<TextareaState>),
     Slider(Entity<SliderState>),
     Select(Entity<SelectState<Vec<SharedString>>>),
+}
+
+/// Things a card asks the canvas view to do besides setting a value.
+#[derive(Clone, Debug)]
+pub enum RowAct {
+    /// Open or close a node's "Advanced" fold.
+    Fold(u32),
+    /// Apply the one-click fix of a node's issue (node, issue index).
+    Fix(u32, usize),
+    /// Show the log panel.
+    ShowLog,
+    /// Open the model picker for a model input, anchored at a window position.
+    PickModel(Key, Point<Pixels>),
+    /// Open the file dialog for a file input.
+    PickFile(Key),
+    /// Launch the mask painter for a mask input.
+    PaintMask(Key),
+    /// A press on a curve plot (window position, click count).
+    CurveDown(Key, Point<Pixels>, usize),
+    /// Choose the channel a curve edits.
+    CurveChannel(Key, usize),
+    /// Put the keyboard cursor in a prompt field.
+    EditPrompt(Key),
 }
 
 /// Callbacks a control uses to change its value; the canvas view supplies them.
 #[derive(Clone)]
 pub struct RowActions {
+    pub act: Rc<dyn Fn(RowAct, &mut Window, &mut App)>,
+    /// The channel each curve input edits (0 = master).
+    pub curve_channel: Rc<RefCell<HashMap<Key, usize>>>,
     pub set: Rc<dyn Fn(Key, Value, &mut Window, &mut App)>,
     pub slider_down: Rc<dyn Fn(Key, Point<Pixels>, &mut Window, &mut App)>,
     /// Slider track bounds from the last prepaint, for drags handled by the canvas.
@@ -77,6 +106,9 @@ pub struct RowActions {
 
 /// Everything one row's control needs.
 pub struct RowCtx<'a> {
+    pub row: &'a InputRow,
+    /// The card's width (graph units), for controls taller than a row.
+    pub width: f32,
     pub key: Key,
     pub kind: &'a WidgetKind,
     pub value: &'a Value,
@@ -86,9 +118,14 @@ pub struct RowCtx<'a> {
 
 fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
     match kind {
-        WidgetKind::Text | WidgetKind::Number { .. } | WidgetKind::Seed => true,
+        WidgetKind::Text
+        | WidgetKind::Number { .. }
+        | WidgetKind::Seed
+        | WidgetKind::Prompt
+        | WidgetKind::Color { .. }
+        | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
-        WidgetKind::Toggle => false,
+        WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Model { .. } => false,
     }
 }
 
@@ -114,6 +151,10 @@ fn create(set: WidgetSet, kind: &WidgetKind, value: &Value, window: &mut Window,
             };
             WidgetState::Select(cx.new(|cx| SelectState::new(items, selected, window, cx)))
         }
+        WidgetKind::Prompt => {
+            let text = input_text(value, kind);
+            WidgetState::Area(cx.new(|cx| TextareaState::new(window, cx).default_value(text)))
+        }
         _ => {
             let text = input_text(value, kind);
             WidgetState::Input(cx.new(|cx| InputState::new(window, cx).default_value(text)))
@@ -129,7 +170,8 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
             SliderValue::Range(_, v) => Value::Float(f64::from(v)),
         },
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
-        (WidgetState::Input(s), WidgetKind::Text) => Value::Text(s.read(cx).value()),
+        (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
+        (WidgetState::Input(s), WidgetKind::Text | WidgetKind::Color { .. } | WidgetKind::File { .. }) => Value::Text(s.read(cx).value()),
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
             let (lo, hi) = float_range(*min, *max);
             s.read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
@@ -177,6 +219,16 @@ impl WidgetCache {
         let state = create(set, kind, value, window, cx)?;
         self.entries.insert(key, Entry { kind_set: set, state: state.clone(), used: self.frame });
         Some(state)
+    }
+
+    /// Puts the cursor in a row's text control (the prompt field a click on its text reveals).
+    pub fn focus(&self, key: Key, window: &mut Window, cx: &mut App) {
+        let handle = match self.entries.get(&key).map(|e| &e.state) {
+            Some(WidgetState::Area(s)) => s.read(cx).focus_handle(cx),
+            Some(WidgetState::Input(s)) => s.read(cx).focus_handle(cx),
+            _ => return,
+        };
+        window.focus(&handle, cx);
     }
 
     pub fn get(&self, key: Key) -> Option<&WidgetState> {
@@ -230,6 +282,7 @@ impl WidgetCache {
             }
             match &e.state {
                 WidgetState::Input(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
+                WidgetState::Area(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
                 WidgetState::Slider(s) => s.update(cx, |s, cx| s.set_value(row.value.as_f64() as f32, window, cx)),
                 WidgetState::Select(s) => {
                     if let Value::Choice(i) = row.value {
@@ -278,6 +331,7 @@ impl WidgetCache {
 pub fn focused(state: &WidgetState, window: &Window, cx: &App) -> bool {
     match state {
         WidgetState::Input(s) => s.read(cx).focus_handle(cx).is_focused(window),
+        WidgetState::Area(s) => s.read(cx).focus_handle(cx).is_focused(window),
         _ => false,
     }
 }

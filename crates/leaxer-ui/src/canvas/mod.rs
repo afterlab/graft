@@ -27,17 +27,22 @@
 
 mod card;
 mod commands;
+mod compact;
 mod commit;
 mod context;
+mod curve;
+mod curve_edit;
 pub mod controls;
 mod decor;
 mod element;
+mod events;
 mod finish;
 pub mod fixture;
 pub mod fixture_doc;
 pub mod geometry;
 mod gesture;
 mod hit;
+mod hovercard;
 mod index;
 mod labels;
 mod minimap;
@@ -48,9 +53,13 @@ mod paint;
 mod palette;
 mod panes;
 mod probe;
+mod prompt;
 pub mod project;
 mod rem_zoom;
 mod rename;
+mod row_acts;
+mod runinfo;
+pub mod rows;
 mod select_menu;
 pub mod settings;
 pub mod values;
@@ -60,6 +69,7 @@ mod wires;
 mod zoom_controls;
 
 pub use controls::WidgetSet;
+pub use events::{CanvasEvent, InputTarget};
 pub use wires::WireStyle;
 pub use view::{CanvasOptions, CanvasView};
 

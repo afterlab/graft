@@ -103,7 +103,7 @@ pub fn run_with(launch: Launch) {
                     shell.show_models(true, window, cx);
                 }
                 if let Some(kind) = model_picker {
-                    shell.show_model_picker(&kind, None, gpui_kit::point(gpui_kit::px(420.0), gpui_kit::px(160.0)), window, cx);
+                    shell.show_model_picker(&kind, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
                 }
                 shell
             })

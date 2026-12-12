@@ -3,6 +3,7 @@
 //! any zoom. Positions come from the same token geometry the canvas draws with.
 
 use gpui_kit::*;
+use leaxer_tokens::{self as tk, Size, Space};
 
 use super::controls::{Key, WidgetCache, WidgetSet};
 use super::fixture::{BOUNDS_ID, SHOWCASE_ID};
@@ -86,12 +87,13 @@ pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds
             n.locked
         );
         let outs = n.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, &p.name));
-        let ins = n.inputs.iter().enumerate().map(|(i, row)| (Side::Input, i, &row.port.name));
+        let ins = n.inputs.iter().enumerate().filter(|(i, _)| geometry::input_visible(n, *i)).map(|(i, row)| (Side::Input, i, &row.port.name));
         for (side, i, name) in outs.chain(ins) {
             let s = vp.to_screen(geometry::socket_anchor(n, side, i), canvas);
             let dir = if side == Side::Output { "out" } else { "in" };
             println!("probe socket={}.{dir}.{name} x={} y={}", n.id, r(s.x), r(s.y));
         }
+        controls(n, vp, canvas);
     }
     let vis = vp.visible(canvas);
     for w in &graph.wires {
@@ -119,13 +121,37 @@ fn r(v: Pixels) -> i32 {
     f32::from(v).round() as i32
 }
 
+/// Screen centres of a node's controls, its fold row and its error-band buttons.
+fn controls(n: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
+    for (i, row) in n.inputs.iter().enumerate().filter(|(i, _)| geometry::input_visible(n, *i)) {
+        let Some(kind) = row.widget.as_ref().filter(|_| !row.linked) else { continue };
+        let c = vp.rect_to_screen(geometry::control_rect(n, i), canvas).center();
+        println!("probe control={}.{} kind={} x={} y={}", n.id, row.port.name, kind.name(), r(c.x), r(c.y));
+    }
+    if let Some(b) = geometry::fold_rect(n) {
+        let c = vp.to_screen(point(b.origin.x + geometry::row_inset() + tk::size(Size::NodeStepButton), b.center().y), canvas);
+        println!("probe fold={} x={} y={}", n.id, r(c.x), r(c.y));
+    }
+    if let (Some(b), Some(first)) = (geometry::issue_rect(n), n.issues.first()) {
+        let pad = tk::space(Space::S);
+        let y = b.origin.y + b.size.height - pad - tk::size(Size::NodeControl) / 2.0;
+        let fix_w = first.fix.as_ref().map_or(0.0, |(t, _)| t.chars().count() as f32 * tk::font(tk::canvas::NODE_LABEL_TYPE).size * tk::canvas::PROSE_ADVANCE + 2.0 * pad + tk::space(Space::Xs));
+        if first.fix.is_some() {
+            let c = vp.to_screen(point(b.origin.x + pad + 4.0 * tk::space(Space::Xs), y), canvas);
+            println!("probe issue-fix={} x={} y={}", n.id, r(c.x), r(c.y));
+        }
+        let c = vp.to_screen(point(b.origin.x + pad + fix_w + 3.0 * tk::space(Space::S), y), canvas);
+        println!("probe issue-log={} x={} y={}", n.id, r(c.x), r(c.y));
+    }
+}
+
 /// One line per widget row of a probed node: its control span (and slider track) on screen.
 fn rows(node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let (left, right) = geometry::widget_span(node);
     let (t0, t1) = geometry::slider_track_span(node);
     for (i, row) in node.inputs.iter().enumerate() {
-        let Some(kind) = row.widget.as_ref() else { continue };
-        let y = geometry::row_top(node, geometry::input_row(node, i)) + geometry::row_height() / 2.0;
+        let Some(kind) = row.widget.as_ref().filter(|_| geometry::input_visible(node, i)) else { continue };
+        let y = geometry::control_rect(node, i).center().y;
         let a = vp.to_screen(point(left, y), canvas);
         let b = vp.to_screen(point(right, y), canvas);
         let track = match kind {

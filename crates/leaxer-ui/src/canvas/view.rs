@@ -20,6 +20,9 @@ use super::card::{self, CardCtx};
 use super::commit::SelView;
 use super::context::ContextMenu;
 use super::controls::{Key, RowActions, WidgetCache, WidgetSet};
+use super::events::CanvasEvent;
+use super::model::Issue;
+use super::runinfo::RunLog;
 use super::decor::Decor;
 use super::element::{CanvasElement, Shared};
 use super::geometry;
@@ -102,6 +105,8 @@ pub struct Hover {
     pub node: Option<u32>,
     pub socket: Option<Socket>,
     pub wire: Option<u32>,
+    /// The node whose hover card the pointer rests on (over its title or body, not a control).
+    pub card: Option<u32>,
 }
 
 type Rebind = Box<dyn Fn(Key) -> Option<Key>>;
@@ -149,7 +154,17 @@ pub struct CanvasView {
     pub(super) settings: CanvasSettings,
     /// The open rename field of a node title, if any.
     pub(super) rename: Option<Rename>,
+    /// Nodes whose "Advanced" fold is open (view state, not saved in the document).
+    pub(super) folds: HashSet<String>,
+    /// Validation issues per node for the revision and scope they were computed at.
+    pub(super) issue_cache: ((u64, leaxer_graph::Scope), HashMap<String, Vec<Issue>>),
+    /// What the engine reported per node (the hover card).
+    pub(super) runs: RunLog,
+    /// The node the pointer rests on and since when (the hover card appears after a delay).
+    pub(super) dwell: Option<(u32, Instant)>,
 }
+
+impl EventEmitter<CanvasEvent> for CanvasView {}
 
 /// The document and catalog the options ask for; an unreadable file starts an empty graph.
 fn open(options: &CanvasOptions) -> (Editor, Option<String>) {
@@ -186,7 +201,8 @@ fn open(options: &CanvasOptions) -> (Editor, Option<String>) {
 impl CanvasView {
     pub fn new(options: CanvasOptions, cx: &mut Context<Self>) -> Self {
         let (editor, problem) = open(&options);
-        let graph = project::project(&editor);
+        let issues = project::issues_by_node(&editor, editor.scope());
+        let graph = project::project(&editor, &HashSet::new(), &issues);
         let mut viewport = Viewport { zoom: options.zoom.unwrap_or(1.0).clamp(zoom::MIN, zoom::MAX), ..Viewport::default() };
         // `--center` names a node, or a graph point as `x,y`.
         let point_given = options.center.as_deref().and_then(|c| {
@@ -206,7 +222,7 @@ impl CanvasView {
         let mut stats = FrameStats::default();
         stats.widgets = options.widgets.name();
         let weak = cx.entity().downgrade();
-        let (weak_down, weak_menu) = (weak.clone(), weak.clone());
+        let (weak_down, weak_menu, weak_act) = (weak.clone(), weak.clone(), weak.clone());
         let actions = RowActions {
             set: Rc::new(move |key, value, window, cx| {
                 weak.update(cx, |v, cx| v.set_value(key, value, window, cx)).ok();
@@ -219,6 +235,10 @@ impl CanvasView {
                 weak_menu.update(cx, |v, cx| v.toggle_menu(key, window, cx)).ok();
             }),
             menu_open: Rc::new(Cell::new(None)),
+            act: Rc::new(move |act, window, cx| {
+                weak_act.update(cx, |v, cx| v.row_act(act, window, cx)).ok();
+            }),
+            curve_channel: Rc::new(RefCell::new(HashMap::new())),
         };
         let shared = Shared {
             graph: Rc::new(RefCell::new(graph)),
@@ -232,6 +252,7 @@ impl CanvasView {
             minimap: Rc::new(RefCell::new(None)),
         };
         let seen = (editor.revision(), editor.scope().clone());
+        let seen_key = seen.clone();
         let history_open = options.history;
         let mut settings = settings::load(options.settings.as_deref());
         if let Some(style) = options.wire_style {
@@ -269,6 +290,10 @@ impl CanvasView {
             refused: None,
             settings,
             rename: None,
+            folds: HashSet::new(),
+            issue_cache: (seen_key, issues),
+            runs: RunLog::default(),
+            dwell: None,
         };
         view.reindex();
         if let Some(p) = problem {
@@ -482,6 +507,7 @@ impl Render for CanvasView {
             self.refresh(cx);
         }
         self.sync_widgets(window, cx);
+        self.track_dwell(cx);
         self.update_palette(cx);
         self.arm_notice_timer(cx);
         let bounds = self.shared.bounds.get();
@@ -530,6 +556,11 @@ impl Render for CanvasView {
             .track_focus(&self.focus)
             .size_full()
             .relative()
+            .on_drop(cx.listener(|this, drag: &crate::models::ModelDrag, window, cx| {
+                let at = window.mouse_position();
+                this.drop_loader(&drag.0, at, cx);
+                cx.stop_propagation();
+            }))
             .on_action(cx.listener(|this, _: &actions::ZoomIn, _, cx| this.zoom_step(true, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_step(false, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| this.zoom_reset(cx)))
@@ -572,6 +603,7 @@ impl Render for CanvasView {
             .children(self.menu_element(cx))
             .children(self.palette_element(cx))
             .children(self.context_element(cx))
+            .children(self.hover_card_element())
             .child(self.zoom_controls_element(cx))
             .children(self.rename_element(cx))
     }

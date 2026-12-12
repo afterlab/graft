@@ -8,7 +8,7 @@ use leaxer_tokens as tk;
 use std::sync::Arc;
 
 use crate::actions::ctx;
-use crate::bridge::EngineBridge;
+use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::logs::LogPanel;
 use crate::models::{ModelsEvent, ModelsPanel};
 use crate::canvas::{CanvasOptions, CanvasView};
@@ -292,6 +292,14 @@ impl PanelSet {
         })
         .detach();
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
+        // Run events reach the canvas for its node hover cards.
+        let canvas = graph.clone();
+        cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| {
+            if let leaxer_core::EngineEvent::Run { run } = &*event.0 {
+                canvas.update(cx, |view, cx| view.on_run_event(run, cx));
+            }
+        })
+        .detach();
         Self { graph, outputs, models, log, others }
     }
 
@@ -320,6 +328,10 @@ impl PanelSet {
             PanelKind::Log => self.log.entity_id(),
             _ => self.placeholder(kind).entity_id(),
         }
+    }
+
+    pub fn graph(&self) -> &Entity<CanvasView> {
+        &self.graph
     }
 
     pub fn models(&self) -> &Entity<ModelsPanel> {

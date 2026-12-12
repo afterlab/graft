@@ -4,11 +4,11 @@
 //! widget does not show (a seed's mode, a model reference's hash).
 
 use gpui_kit::SharedString;
-use leaxer_types::{PortSpec, Type, WidgetHint};
+use leaxer_types::{CurveChannels, PortSpec, Type, WidgetHint};
 use serde_json::{Value as Json, json};
 use std::rc::Rc;
 
-use super::model::{SEED_MAX, Value, WidgetKind};
+use super::model::{FileKind, SEED_MAX, Value, WidgetKind};
 
 /// Wide bounds for a number whose spec gives none (exact in f64).
 const OPEN: f64 = SEED_MAX as f64;
@@ -19,18 +19,21 @@ fn number(port: &PortSpec, integer: bool) -> WidgetKind {
     WidgetKind::Number { min: c.min.unwrap_or(-OPEN), max: c.max.unwrap_or(OPEN), step, integer }
 }
 
+fn extensions(items: &[String]) -> Rc<[String]> {
+    items.iter().cloned().collect::<Rc<[_]>>()
+}
+
 fn choices(items: &[String]) -> WidgetKind {
     WidgetKind::Select { options: items.iter().map(|s| SharedString::from(s.clone())).collect::<Rc<[_]>>() }
 }
 
-/// A model reference shows as a one-option list holding its name (the model picker is A4's).
-fn model_choice(value: Option<&Json>) -> WidgetKind {
-    let name = value.and_then(|v| v.get("name")).and_then(Json::as_str).unwrap_or("none");
-    choices(&[name.to_owned()])
+/// A model input shows a trigger that opens the model picker for its kind of file.
+fn model(kind: &str) -> WidgetKind {
+    WidgetKind::Model { kind: SharedString::from(kind.to_owned()) }
 }
 
 /// The widget an unlinked input shows, or `None` for link-only and non-constant types.
-pub fn widget_for(port: &PortSpec, ty: Option<&Type>, value: Option<&Json>) -> Option<WidgetKind> {
+pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
     if port.link_only {
         return None;
     }
@@ -46,8 +49,14 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>, value: Option<&Json>) -> O
         WidgetHint::Select {} => choices(&c.choices),
         WidgetHint::Toggle {} => WidgetKind::Toggle,
         WidgetHint::Seed {} => WidgetKind::Seed,
-        WidgetHint::Model { .. } => model_choice(value),
-        _ => WidgetKind::Text,
+        WidgetHint::Model { kind, .. } => model(kind.as_str()),
+        WidgetHint::Prompt {} => WidgetKind::Prompt,
+        WidgetHint::Color { alpha } => WidgetKind::Color { alpha: *alpha },
+        WidgetHint::Image {} => WidgetKind::File { kind: FileKind::Image, extensions: extensions(&[]) },
+        WidgetHint::MaskPainter { image_port } => WidgetKind::Mask { image_port: image_port.as_ref().map(|p| SharedString::from(p.to_string())) },
+        WidgetHint::Curve { channels } => WidgetKind::Curve { rgb: matches!(channels, CurveChannels::Rgb) },
+        WidgetHint::File { extensions: ext } => WidgetKind::File { kind: FileKind::of_extensions(ext), extensions: extensions(ext) },
+        WidgetHint::Text {} => WidgetKind::Text,
     });
     if by_hint.is_some() {
         return by_hint;
@@ -59,10 +68,12 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>, value: Option<&Json>) -> O
         }
         Type::Float => number(port, false),
         Type::String if !c.choices.is_empty() => choices(&c.choices),
-        Type::String | Type::File(_) => WidgetKind::Text,
+        Type::String if c.multiline => WidgetKind::Prompt,
+        Type::String => WidgetKind::Text,
+        Type::File(mime) => WidgetKind::File { kind: FileKind::of_mime(&mime.to_string()), extensions: extensions(&[]) },
         Type::Bool => WidgetKind::Toggle,
         Type::Seed => WidgetKind::Seed,
-        Type::ModelFile(_) => model_choice(value),
+        Type::ModelFile(kind) => model(&kind.to_string()),
         _ => return None,
     })
 }
@@ -83,7 +94,8 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
             let text = json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str)));
             Value::Choice(text.and_then(|t| options.iter().position(|o| o.as_ref() == t)).unwrap_or(0))
         }
-        WidgetKind::Text => Value::Text(match json {
+        WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
+        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Color { .. } | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } => Value::Text(match json {
             None | Some(Json::Null) => SharedString::default(),
             Some(Json::String(s)) => s.clone().into(),
             Some(j) => j.get("path").and_then(Json::as_str).map_or_else(|| j.to_string(), str::to_owned).into(),
@@ -97,6 +109,11 @@ pub fn to_json(kind: &WidgetKind, value: &Value, previous: Option<&Json>) -> Jso
         (WidgetKind::Seed, v) => {
             let mode = previous.and_then(|p| p.get("mode")).cloned().unwrap_or_else(|| json!("fixed"));
             json!({"mode": mode, "value": v.as_f64().max(0.0) as u64})
+        }
+        (WidgetKind::File { .. } | WidgetKind::Mask { .. }, Value::Text(s)) => {
+            let mut file = previous.filter(|p| p.is_object()).cloned().unwrap_or_else(|| json!({}));
+            file["path"] = json!(s.as_ref());
+            file
         }
         (WidgetKind::Select { options }, Value::Choice(i)) => {
             let text = options.get(*i).map(|s| s.to_string()).unwrap_or_default();

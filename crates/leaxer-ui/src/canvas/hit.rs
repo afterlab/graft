@@ -36,7 +36,7 @@ fn reach(token: Size, zoom: f32) -> f32 {
 pub fn sockets_of(graph: &CanvasGraph, ix: u32) -> impl Iterator<Item = (Socket, Point<f32>)> + '_ {
     let n = &graph.nodes[ix as usize];
     let outs = (0..n.outputs.len()).map(|k| (Side::Output, k));
-    let ins = (0..n.inputs.len()).map(|k| (Side::Input, k));
+    let ins = (0..n.inputs.len()).filter(|k| geometry::input_visible(n, *k)).map(|k| (Side::Input, k));
     outs.chain(ins).map(move |(side, k)| (Socket { node: ix, side, index: k as u16 }, geometry::socket_anchor(n, side, k)))
 }
 
@@ -60,10 +60,14 @@ impl CanvasView {
             if let Some(ix) = node.filter(|i| !graph.nodes[*i as usize].collapsed) {
                 let n = &graph.nodes[ix as usize];
                 for (i, row) in n.inputs.iter().enumerate() {
-                    let open = row.widget.is_some() && graph.input_link(ix, i as u16).is_none();
+                    let open = row.widget.is_some() && graph.input_link(ix, i as u16).is_none() && geometry::input_visible(n, i);
                     if open && geometry::control_rect(n, i).contains(&p) {
                         return Hit::Widget((ix, i as u16));
                     }
+                }
+                // The fold row and the error band hold buttons of their own.
+                if geometry::fold_rect(n).into_iter().chain(geometry::issue_rect(n)).any(|b| b.contains(&p)) {
+                    return Hit::Widget((ix, 0));
                 }
             }
             let socket_r = reach(Size::NodeSocketHit, vp.zoom);
@@ -144,6 +148,10 @@ impl CanvasView {
             Hit::Wire(w) => Some(w),
             _ => None,
         };
-        Hover { node, socket, wire }
+        let card = match hit {
+            Hit::Node(ix) => Some(ix),
+            _ => None,
+        };
+        Hover { node, socket, wire, card }
     }
 }

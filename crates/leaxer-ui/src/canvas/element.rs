@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
+use super::compact;
 use super::decor::{self, Decor};
 use super::geometry;
 use super::index::GridIndex;
@@ -129,6 +130,9 @@ impl Element for CanvasElement {
                 decor::reroutes_selected(window, &graph, &self.decor, &vp, bounds);
             }
             for &ix in &state.nodes {
+                if lod != Lod::Silhouette {
+                    paint::shadow(window, &graph.nodes[ix as usize], self.decor.selection.nodes.contains(&ix), &vp, bounds);
+                }
                 // Full LOD has a card for every visible node; compact LOD only for live nodes
                 // (pointer, focus, slider drag, open option list); the rest are painted.
                 let card = self.cards.iter_mut().find(|(c, _)| *c == ix);
@@ -138,7 +142,7 @@ impl Element for CanvasElement {
                         card.paint(window, cx);
                         counts.cards += 1;
                     }
-                    (_, None) => paint::compact(window, cx, &graph, ix, &vp, bounds),
+                    (_, None) => compact::compact(window, cx, &graph, ix, &vp, bounds),
                 }
                 if lod != Lod::Silhouette {
                     paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);

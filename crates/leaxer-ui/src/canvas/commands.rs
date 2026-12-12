@@ -47,7 +47,7 @@ impl CanvasView {
         }
     }
 
-    fn graph_point(&self, at: Point<Pixels>) -> Point<f32> {
+    pub(super) fn graph_point(&self, at: Point<Pixels>) -> Point<f32> {
         self.shared.bounds.get().map_or(self.viewport.center, |b| self.viewport.to_graph(at, b))
     }
 

@@ -86,6 +86,7 @@ impl Shell {
                     this.show_models(false, window, cx);
                 }
             }),
+            cx.subscribe_in(panels.graph(), window, |this, _, event: &crate::canvas::CanvasEvent, window, cx| this.canvas_event(event, window, cx)),
             cx.subscribe(&area, |this, _, _: &DockEvent, cx| this.schedule_save(cx)),
             cx.subscribe(&area, |this, _, _: &DockToggleEvent, cx| this.schedule_save(cx)),
             cx.observe(&area, |_, _, cx| cx.notify()),
@@ -225,15 +226,18 @@ impl Shell {
 
     /// Open the model picker for one loader kind at a window position. The canvas calls this from a
     /// loader node's model field; the choice comes back as a `ModelsEvent::Picked` note on the log.
-    pub fn show_model_picker(&mut self, kind: &str, current: Option<String>, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn show_model_picker(&mut self, kind: &str, current: Option<String>, at: Point<Pixels>, target: Option<crate::canvas::InputTarget>, window: &mut Window, cx: &mut Context<Self>) {
         let bridge = self.bridge.clone();
         let kind = kind.to_owned();
         let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, current, cx));
-        self._picker_subscription = Some(cx.subscribe_in(&panel, window, |this, _, event: &ModelsEvent, window, cx| match event {
+        self._picker_subscription = Some(cx.subscribe_in(&panel, window, move |this, _, event: &ModelsEvent, window, cx| match event {
             ModelsEvent::Picked(entry) => {
                 let text = format!("model picked: {} ({})", entry.name, entry.detected.kind);
                 tracing::info!("{text}");
                 this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Info, "models", text, cx));
+                if let Some(target) = &target {
+                    this.panels.graph().update(cx, |canvas, cx| canvas.apply_model(target, entry, cx));
+                }
             }
             ModelsEvent::Closed => this.close_picker(window, cx),
             ModelsEvent::AddLoader(_) => {}
@@ -242,6 +246,22 @@ impl Shell {
         window.focus(&focus, cx);
         self.picker = Some((panel, at));
         cx.notify();
+    }
+
+    /// What the canvas asks for: the log, the model picker for a loader input, the mask painter.
+    fn canvas_event(&mut self, event: &crate::canvas::CanvasEvent, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::canvas::CanvasEvent;
+        match event {
+            CanvasEvent::ShowLog => self.show_panel(PanelKind::Log, window, cx),
+            CanvasEvent::PickModel { target, kind, current, at } => self.show_model_picker(kind, current.clone(), *at, Some(target.clone()), window, cx),
+            CanvasEvent::PaintMask { image, .. } => {
+                // The mask painter lives in the output viewer: open the node's image there.
+                self.show_panel(PanelKind::Outputs, window, cx);
+                if let Some(image) = image {
+                    self.panels.drop_files(std::slice::from_ref(image), cx);
+                }
+            }
+        }
     }
 
     fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {

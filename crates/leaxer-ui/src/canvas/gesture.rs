@@ -68,6 +68,8 @@ pub enum Gesture {
     Wire(WireDrag),
     /// `start`: the row's value when the press began (the document's), restored by Escape.
     Slider { key: Key, start: Value },
+    /// A curve point being dragged on its node.
+    Curve(super::curve_edit::CurveDrag),
     /// A press or drag in the minimap pans the view.
     Minimap,
 }
@@ -83,6 +85,7 @@ impl Gesture {
             Gesture::Resize(_) => "resize",
             Gesture::Wire(_) => "wire",
             Gesture::Slider { .. } => "slider",
+            Gesture::Curve(_) => "curve",
             Gesture::Minimap => "minimap",
         }
     }
@@ -153,6 +156,10 @@ impl CanvasView {
                 let key = *key;
                 self.slide(key, e.position, window, cx);
             }
+            Gesture::Curve(drag) => {
+                let drag = drag.clone();
+                self.drag_curve(&drag, e.position, cx);
+            }
             Gesture::Minimap => self.minimap_pan(e.position, canvas, cx),
             _ => self.drag_to(e.position, canvas, cx),
         }
@@ -169,6 +176,7 @@ impl CanvasView {
         }
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             Gesture::Slider { key, start } => self.finish_slider(key, start, cx),
+            Gesture::Curve(drag) => self.finish_curve(drag, cx),
             Gesture::Minimap => self.minimap_release(),
             Gesture::Pan { .. } | Gesture::Idle => {}
             g => self.finish(g, e.position, canvas, window, cx),

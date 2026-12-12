@@ -13,7 +13,7 @@ use super::{RowCtx, WidgetState, id};
 use crate::canvas::model::{Value, WidgetKind, format_step};
 use crate::theme::{StyledExt, rem_size, rem_space};
 
-pub fn control(row: RowCtx, _window: &mut Window, _cx: &mut App) -> AnyElement {
+pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let cell = div().flex_1().min_w_0().flex().items_center().gap(rem_space(Space::Xs));
     match (row.kind, row.state.clone()) {
         (WidgetKind::Slider { step, .. }, Some(WidgetState::Slider(state))) => cell
@@ -44,6 +44,6 @@ pub fn control(row: RowCtx, _window: &mut Window, _cx: &mut App) -> AnyElement {
             cell.child(NumberInput::new(&state).small()).into_any_element()
         }
         (WidgetKind::Text, Some(WidgetState::Input(state))) => cell.child(Input::new(&state).small()).into_any_element(),
-        _ => cell.into_any_element(),
+        (_, _) => super::rem::control(row, window, cx),
     }
 }

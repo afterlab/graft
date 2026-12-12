@@ -5,14 +5,16 @@
 //! Nodes without a layout entry are placed in a column right of the laid-out ones.
 
 use gpui_kit::*;
-use leaxer_graph::{GraphDoc, Input, Node, NodeMode, Scope, ScopeLayout};
+use leaxer_graph::{Diagnostic, GraphDoc, Input, Node, NodeMode, Scope, ScopeLayout, Severity};
 use leaxer_tokens::{self as tk, Size, SocketRole, SocketShape};
 use leaxer_types::*;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 use super::controls::pin;
 use super::geometry;
-use super::model::{CanvasGraph, CanvasNode, Frame, InputRow, PortSpec as Port, Reroute, Value, Wire};
+use super::model::{CanvasGraph, CanvasNode, Frame, InputRow, Issue, PortSpec as Port, Reroute, Value, WidgetKind, Wire};
+use super::rows;
 use super::values;
 use crate::editor::Editor;
 
@@ -63,7 +65,7 @@ fn constant<'a>(node: &'a Node, name: &PortName) -> Option<&'a serde_json::Value
 }
 
 /// One document node as a canvas node (position filled in later).
-fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: &Node, used_outputs: &[PortName], locked: bool) -> CanvasNode {
+fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: &Node, used_outputs: &[PortName], locked: bool, linked: &HashSet<(NodeId, PortName)>) -> CanvasNode {
     let spec = editor.instance_spec(doc, node);
     let generic = spec.as_ref().is_none_or(|s| {
         s.ports_from.is_some() || s.inputs.iter().any(|p| p.ty.concrete().is_none()) || s.outputs.iter().any(|p| p.ty.concrete().is_none())
@@ -77,9 +79,13 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                 for name in instances(p, node) {
                     let ty = lookup(&resolved.inputs, &name).or_else(|| p.ty.concrete().cloned());
                     let json = constant(node, &name).or(p.default.as_ref());
-                    let widget = values::widget_for(p, ty.as_ref(), json);
+                    let widget = values::widget_for(p, ty.as_ref());
                     let value = widget.as_ref().map_or(Value::Int(0), |k| pin(k, values::value_of(k, json)));
-                    inputs.push(InputRow { port: port(&name, &p.ty, ty, p.optional), widget, value });
+                    let mut row = InputRow::new(port(&name, &p.ty, ty, p.optional), widget, value);
+                    row.advanced = p.advanced;
+                    row.linked = linked.contains(&(id.clone(), name.clone()));
+                    row.badge = model_badge(&row.widget, json);
+                    inputs.push(row);
                 }
             }
             for o in &spec.outputs {
@@ -91,7 +97,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
             // A type that is not installed: its linked inputs and used outputs, untyped.
             let unknown = TypeExpr::Var(VarName::new("T"));
             for name in node.inputs.keys() {
-                inputs.push(InputRow { port: port(name, &unknown, None, false), widget: None, value: Value::Int(0) });
+                inputs.push(InputRow::new(port(name, &unknown, None, false), None, Value::Int(0)));
             }
             outputs.extend(used_outputs.iter().map(|n| port(n, &unknown, None, false)));
         }
@@ -106,35 +112,52 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         title: title.into(),
         call,
         dimmed: node.mode != NodeMode::Active,
-        collapsed: false,
-        label: None,
         locked,
-        pos: point(0.0, 0.0),
         width: tk::size(Size::NodeCardWidth),
         outputs,
         inputs,
+        category: spec.as_ref().map(|s| s.category.clone()).unwrap_or_default().into(),
+        summary: spec.as_ref().map(|s| s.description.clone()).unwrap_or_default().into(),
+        type_id: node.ty.to_string().into(),
+        ..CanvasNode::default()
     }
+}
+
+/// The architecture of a model reference constant, as the small note beside its trigger.
+fn model_badge(widget: &Option<WidgetKind>, json: Option<&serde_json::Value>) -> Option<SharedString> {
+    if !matches!(widget, Some(WidgetKind::Model { .. })) {
+        return None;
+    }
+    let arch = json?.get("arch")?.as_str()?;
+    Some(crate::models::arch_label(arch).into())
+}
+
+/// The error bands of a scope: validation diagnostics that name a node, grouped by node.
+pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Issue>> {
+    let mut by_node: HashMap<String, Vec<Issue>> = HashMap::new();
+    for d in editor.session().validate().0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
+        let Diagnostic { severity, message, node, port, fix, .. } = d;
+        let Some(node) = node else { continue };
+        let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
+        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix });
+    }
+    for list in by_node.values_mut() {
+        list.sort_by_key(|i| !i.error);
+    }
+    by_node
 }
 
 /// The interface pseudo-nodes of a subgraph scope.
 fn interface_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<CanvasNode> {
     let Scope::Subgraph(sid) = scope else { return Vec::new() };
     let Some(sg) = doc.subgraphs.get(sid) else { return Vec::new() };
-    let pseudo = |id: &str, title: &str, outputs: Vec<Port>, inputs: Vec<InputRow>| CanvasNode {
-        id: id.into(),
-        title: title.to_owned().into(),
-        call: None,
-        dimmed: false,
-        collapsed: false,
-        label: None,
-        locked: false,
-        pos: point(0.0, 0.0),
-        width: tk::size(Size::NodeCardWidth),
-        outputs,
-        inputs,
+    let pseudo = |id: &str, title: &str, outputs: Vec<Port>, inputs: Vec<InputRow>| {
+        let mut node = CanvasNode { id: id.into(), title: title.to_owned().into(), width: tk::size(Size::NodeCardWidth), outputs, inputs, ..CanvasNode::default() };
+        rows::relayout(&mut node);
+        node
     };
     let ins = sg.inputs.iter().map(|i| port(&i.name, &i.ty, i.ty.concrete().cloned(), false)).collect();
-    let outs = sg.outputs.iter().map(|o| InputRow { port: port(&o.name, &o.ty, o.ty.concrete().cloned(), false), widget: None, value: Value::Int(0) }).collect();
+    let outs = sg.outputs.iter().map(|o| InputRow::new(port(&o.name, &o.ty, o.ty.concrete().cloned(), false), None, Value::Int(0))).collect();
     vec![pseudo(INPUTS_ID, "Group inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Group outputs", Vec::new(), outs)]
 }
 
@@ -151,6 +174,7 @@ fn place(nodes: &mut [CanvasNode], layout: &ScopeLayout) {
                 n.width = l.width.unwrap_or(n.width);
                 n.collapsed = l.collapsed;
                 n.label = l.color.as_ref().and_then(label_index);
+                rows::relayout(n);
                 let b = geometry::node_bounds(n);
                 laid = Some(laid.map_or(b, |acc| acc.union(&b)));
             }
@@ -185,7 +209,7 @@ pub fn label_index(color: &TokenName) -> Option<u8> {
 }
 
 /// The current scope of the editor's document as the canvas view-model.
-pub fn project(editor: &Editor) -> CanvasGraph {
+pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String, Vec<Issue>>) -> CanvasGraph {
     let doc = editor.doc();
     let scope = editor.scope().clone();
     let Some(doc_nodes) = doc.scope_nodes(&scope) else { return CanvasGraph::default() };
@@ -200,9 +224,16 @@ pub fn project(editor: &Editor) -> CanvasGraph {
         }
     }
     let locked = editor.locked_nodes(&scope);
+    let linked: HashSet<(NodeId, PortName)> = links.iter().map(|(to, _)| (to.node.clone(), to.port.clone())).collect();
     let mut nodes: Vec<CanvasNode> = doc_nodes
         .iter()
-        .map(|(id, n)| node_view(editor, &doc, &scope, id, n, used.get(id).map_or(&[][..], Vec::as_slice), locked.contains(id)))
+        .map(|(id, n)| {
+            let mut view = node_view(editor, &doc, &scope, id, n, used.get(id).map_or(&[][..], Vec::as_slice), locked.contains(id), &linked);
+            view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
+            view.fold_open = folds.contains(id.as_str());
+            rows::relayout(&mut view);
+            view
+        })
         .collect();
     nodes.extend(interface_nodes(&doc, &scope));
     place(&mut nodes, layout);
@@ -247,5 +278,9 @@ pub fn project(editor: &Editor) -> CanvasGraph {
             label: label_index(&f.color).unwrap_or(1),
         })
         .collect();
+    for w in &wires {
+        let from = format!("{} · {}", nodes[w.from.0 as usize].title, nodes[w.from.0 as usize].outputs[w.from.1 as usize].name);
+        nodes[w.to.0 as usize].inputs[w.to.1 as usize].source = Some(from.into());
+    }
     CanvasGraph::new(nodes, wires, reroutes, frames)
 }
