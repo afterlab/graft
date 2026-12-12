@@ -8,12 +8,33 @@ pub const GRID_MAJOR_EVERY: u32 = 8;
 /// Minor grid lines are hidden when they would be closer than this on screen (screen px).
 pub const GRID_MINOR_MIN_SPACING: f32 = 10.0;
 
+/// The grid is dots: the ink of a dot and its opacity at full strength (before the far-zoom fade).
 pub fn grid_minor() -> Rgba {
-    color(ColorRole::Border).with_alpha(0.35)
+    color(ColorRole::Muted)
 }
 
 pub fn grid_major() -> Rgba {
-    color(ColorRole::Border).with_alpha(0.80)
+    color(ColorRole::Muted)
+}
+
+pub const GRID_MINOR_ALPHA: f32 = 0.30;
+pub const GRID_MAJOR_ALPHA: f32 = 0.55;
+/// Dot diameter at zoom 1 (screen px), its scaling with the zoom and its limits.
+pub const GRID_DOT: f32 = 1.6;
+pub const GRID_DOT_MIN: f32 = 1.0;
+pub const GRID_DOT_MAX: f32 = 3.2;
+/// A major dot is this much larger than a minor one.
+pub const GRID_MAJOR_DOT_SCALE: f32 = 1.5;
+/// The dots fade out between these zooms (invisible at the first, full strength at the second).
+pub const GRID_FADE_FROM: f32 = 0.18;
+pub const GRID_FADE_TO: f32 = 0.45;
+
+pub fn grid_dot_px(zoom: f32) -> f32 {
+    (GRID_DOT * zoom.sqrt()).clamp(GRID_DOT_MIN, GRID_DOT_MAX)
+}
+
+pub fn grid_fade(zoom: f32) -> f32 {
+    ((zoom - GRID_FADE_FROM) / (GRID_FADE_TO - GRID_FADE_FROM)).clamp(0.0, 1.0)
 }
 
 /// Bézier handle length as a share of the horizontal distance between the two ends …

@@ -38,8 +38,14 @@ pub(super) fn rounded(bounds: Bounds<Pixels>, radius: Pixels, bg: Hsla, border: 
     quad(bounds, Corners::all(radius), bg, Edges::all(width), color, BorderStyle::Solid)
 }
 
+/// The canvas background: a dotted grid. Dots grow with the zoom (within the token limits) and
+/// fade out towards far zoom; every `GRID_MAJOR_EVERY`-th dot is larger and brighter.
 pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport) {
     window.paint_quad(fill(canvas, theme::color(ColorRole::Canvas)));
+    let fade = tk::canvas::grid_fade(vp.zoom);
+    if fade <= 0.0 {
+        return;
+    }
     let cell = tk::size(Size::NodeGrid);
     let major = cell * tk::canvas::GRID_MAJOR_EVERY as f32;
     let min_gap = tk::canvas::GRID_MINOR_MIN_SPACING;
@@ -48,21 +54,22 @@ pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport) {
         step *= 2.0;
     }
     let vis = vp.visible(canvas);
-    let line = px(tk::size(Size::Hairline));
-    let (minor_ink, major_ink) = (theme::hsla(tk::canvas::grid_minor()), theme::hsla(tk::canvas::grid_major()));
+    let dot = tk::canvas::grid_dot_px(vp.zoom);
+    let (minor_ink, major_ink) =
+        (theme::hsla(tk::canvas::grid_minor().with_alpha(tk::canvas::GRID_MINOR_ALPHA * fade)), theme::hsla(tk::canvas::grid_major().with_alpha(tk::canvas::GRID_MAJOR_ALPHA * fade)));
     let is_major = |v: f32| (v / major).round() * major == v;
-    let mut x = (vis.origin.x / step).floor() * step;
-    while x <= vis.origin.x + vis.size.width {
-        let sx = vp.to_screen(point(x, 0.0), canvas).x;
-        let ink = if is_major(x) { major_ink } else { minor_ink };
-        window.paint_quad(fill(Bounds::new(point(sx, canvas.origin.y), size(line, canvas.size.height)), ink));
-        x += step;
-    }
     let mut y = (vis.origin.y / step).floor() * step;
     while y <= vis.origin.y + vis.size.height {
-        let sy = vp.to_screen(point(0.0, y), canvas).y;
-        let ink = if is_major(y) { major_ink } else { minor_ink };
-        window.paint_quad(fill(Bounds::new(point(canvas.origin.x, sy), size(canvas.size.width, line)), ink));
+        let mut x = (vis.origin.x / step).floor() * step;
+        while x <= vis.origin.x + vis.size.width {
+            let at = vp.to_screen(point(x, y), canvas);
+            let big = is_major(x) && is_major(y);
+            let d = if big { dot * tk::canvas::GRID_MAJOR_DOT_SCALE } else { dot };
+            let ink = if big { major_ink } else { minor_ink };
+            let r = px(d);
+            window.paint_quad(quad(Bounds::new(point(at.x - r / 2.0, at.y - r / 2.0), size(r, r)), Corners::all(r / 2.0), ink, Edges::all(Pixels::ZERO), transparent_black(), BorderStyle::Solid));
+            x += step;
+        }
         y += step;
     }
 }
