@@ -8,16 +8,18 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
+use super::compact;
 use super::decor::{self, Decor};
 use super::geometry;
 use super::index::GridIndex;
+use super::minimap::{self, MinimapCache};
 use super::model::{CanvasGraph, Socket};
 use super::overlay::{Counts, FrameStats};
 use super::paint;
 use super::rem_zoom::RemZoom;
 use super::view::CanvasView;
 use super::viewport::{Lod, Viewport};
-use super::wires::{self, WireBatch};
+use super::wires::{self, Shape, WireBatch, WireStyle};
 
 /// Shared between the view and its element across frames.
 #[derive(Clone)]
@@ -31,6 +33,10 @@ pub struct Shared {
     pub bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Wires drawn last frame (hover hit-testing looks only at these).
     pub drawn_wires: Rc<RefCell<Vec<u32>>>,
+    /// Bumped whenever the view-model's geometry changes (projection, drag step): the minimap
+    /// rebuilds its blocks only then.
+    pub generation: Rc<Cell<u64>>,
+    pub minimap: Rc<RefCell<Option<MinimapCache>>>,
 }
 
 pub struct CanvasElement {
@@ -41,6 +47,8 @@ pub struct CanvasElement {
     pub hovered_wire: Option<u32>,
     pub hovered_socket: Option<Socket>,
     pub decor: Decor,
+    pub wire_style: WireStyle,
+    pub minimap: bool,
     pub overlay: bool,
     pub animate: bool,
     pub frame_log: bool,
@@ -101,6 +109,9 @@ impl Element for CanvasElement {
     fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), state: &mut Prepaint, window: &mut Window, cx: &mut App) {
         let vp = self.viewport;
         let lod = Lod::for_zoom(vp.zoom);
+        let shape = Shape::new(self.wire_style, vp.zoom);
+        // Far out the silhouettes would hide most of every wire: simplified wires go over them.
+        let far = lod == Lod::Silhouette;
         let graph = self.shared.graph.clone();
         let graph = graph.borrow();
         let mut counts = Counts { nodes_total: graph.nodes.len(), wires_total: graph.wires.len(), ..Counts::default() };
@@ -113,12 +124,15 @@ impl Element for CanvasElement {
             decor::frame_selected(window, &graph, &self.decor, &vp, bounds);
             counts.wires = state.wires.len();
             let shown: Vec<u32> = state.wires.iter().copied().filter(|w| Some(*w) != self.decor.hidden_wire).collect();
-            counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, lod);
-            decor::wires(window, &graph, &self.decor, &vp, bounds, lod == Lod::Silhouette);
-            if lod != Lod::Silhouette {
+            if !far {
+                counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
+                decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
                 decor::reroutes_selected(window, &graph, &self.decor, &vp, bounds);
             }
             for &ix in &state.nodes {
+                if lod != Lod::Silhouette {
+                    paint::shadow(window, &graph.nodes[ix as usize], self.decor.selection.nodes.contains(&ix), &vp, bounds);
+                }
                 // Full LOD has a card for every visible node; compact LOD only for live nodes
                 // (pointer, focus, slider drag, open option list); the rest are painted.
                 let card = self.cards.iter_mut().find(|(c, _)| *c == ix);
@@ -128,7 +142,10 @@ impl Element for CanvasElement {
                         card.paint(window, cx);
                         counts.cards += 1;
                     }
-                    (_, None) => paint::compact(window, cx, &graph, ix, &vp, bounds),
+                    (_, None) => compact::compact(window, cx, &graph, ix, &vp, bounds),
+                }
+                if lod != Lod::Silhouette {
+                    paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);
                 }
                 decor::node(window, &graph, ix, &self.decor, &vp, bounds);
                 if lod != Lod::Silhouette {
@@ -136,8 +153,15 @@ impl Element for CanvasElement {
                     paint::sockets(window, &graph, ix, &vp, bounds, emphasis, &self.decor.dim);
                 }
             }
-            decor::temp_wire(window, &self.decor, &vp, bounds, lod == Lod::Silhouette);
+            if far {
+                counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
+                decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
+            }
+            decor::temp_wire(window, &self.decor, &vp, bounds, shape);
             decor::marquee(window, &self.decor, &vp, bounds);
+            if self.minimap {
+                minimap::paint(window, &self.shared, &vp, bounds);
+            }
             counts.nodes = state.nodes.len();
             let mut stats = self.shared.stats.borrow_mut();
             stats.counts = counts;
@@ -160,9 +184,8 @@ impl Element for CanvasElement {
     }
 }
 
-fn paint_wires(window: &mut Window, graph: &CanvasGraph, visible: &[u32], hovered: Option<u32>, vp: &Viewport, canvas: Bounds<Pixels>, lod: Lod) -> usize {
-    let straight = lod == Lod::Silhouette;
-    let mut batch = WireBatch::new(vp.zoom, straight);
+fn paint_wires(window: &mut Window, graph: &CanvasGraph, visible: &[u32], hovered: Option<u32>, vp: &Viewport, canvas: Bounds<Pixels>, shape: Shape) -> usize {
+    let mut batch = WireBatch::new(vp.zoom, shape);
     let mut routed = Vec::new();
     for &i in visible {
         let w = &graph.wires[i as usize];
@@ -171,10 +194,10 @@ fn paint_wires(window: &mut Window, graph: &CanvasGraph, visible: &[u32], hovere
     }
     let mut paths = batch.paint(window);
     if let Some(w) = hovered.and_then(|i| graph.wires.get(i as usize)) {
-        wires::paint_single(window, w.role, &wires::points(graph, w), vp, canvas, straight);
+        wires::paint_single(window, w.role, &wires::points(graph, w), vp, canvas, shape);
         paths += 1;
     }
-    if lod != Lod::Silhouette {
+    if !shape.simple {
         for r in routed {
             paint::reroute(window, &graph.reroutes[r as usize], vp, canvas);
         }

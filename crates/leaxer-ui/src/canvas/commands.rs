@@ -20,7 +20,7 @@ use super::wires;
 
 impl CanvasView {
     /// Selected nodes of the current scope, in document id order.
-    fn selected_nodes(&self) -> Vec<NodeId> {
+    pub(super) fn selected_nodes(&self) -> Vec<NodeId> {
         let scope = self.editor.scope();
         self.editor
             .selection()
@@ -34,7 +34,7 @@ impl CanvasView {
     }
 
     /// One selected node by its title, several by count, for history labels.
-    fn named(&self, ids: &[NodeId]) -> String {
+    pub(super) fn named(&self, ids: &[NodeId]) -> String {
         labels::nodes(&self.shared.graph.borrow(), ids)
     }
 
@@ -47,7 +47,7 @@ impl CanvasView {
         }
     }
 
-    fn graph_point(&self, at: Point<Pixels>) -> Point<f32> {
+    pub(super) fn graph_point(&self, at: Point<Pixels>) -> Point<f32> {
         self.shared.bounds.get().map_or(self.viewport.center, |b| self.viewport.to_graph(at, b))
     }
 
@@ -101,7 +101,7 @@ impl CanvasView {
 
     fn paste_fragment(&mut self, fragment: Fragment, at: [f32; 2], label: String, cx: &mut Context<Self>) {
         let scope = self.editor.scope().clone();
-        let op = EditOp::Paste { scope: scope.clone(), fragment, at: Some(at) };
+        let op = EditOp::Paste { scope: scope.clone(), fragment, at: Some(self.placed(at)) };
         if let Some(applied) = self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx) {
             let added: Vec<Item> = applied.changes.nodes_added.into_iter().filter(|(s, _)| *s == scope).map(|(s, id)| Item::Node(s, id)).collect();
             self.select(SelectOp::Set(added), cx);
@@ -123,6 +123,11 @@ impl CanvasView {
             }
         }
         links.retain(|l| !nodes.contains(&l.node));
+        let locked = self.locked_among(&nodes);
+        if !locked.is_empty() {
+            nodes.retain(|id| !locked.contains(id));
+            self.refuse_locked(&locked);
+        }
         let mut ops = Vec::new();
         let mut parts = Vec::new();
         if !nodes.is_empty() {
@@ -144,8 +149,21 @@ impl CanvasView {
         if ops.is_empty() {
             return;
         }
-        let label = if label.starts_with("Delete") { format!("{label} {}", parts.join(", ")) } else { label.to_owned() };
+        let label = if label.starts_with("Delete") || label == "Dissolve" { format!("{label} {}", parts.join(", ")) } else { label.to_owned() };
         self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
+    }
+
+    /// The locked ones among nodes of the current scope.
+    fn locked_among(&self, ids: &[NodeId]) -> Vec<NodeId> {
+        let locks = self.editor.locked_nodes(self.editor.scope());
+        ids.iter().filter(|id| locks.contains(*id)).cloned().collect()
+    }
+
+    /// Locked nodes stay where they are and are not deleted: say so.
+    pub(super) fn refuse_locked(&mut self, locked: &[NodeId]) {
+        let verb = if locked.len() == 1 { "is" } else { "are" };
+        let msg = format!("{} {verb} locked (unlock with Ctrl+L)", self.named(locked));
+        self.notice(msg);
     }
 
     pub(super) fn select_all(&mut self, cx: &mut Context<Self>) {
@@ -185,10 +203,17 @@ impl CanvasView {
         self.transact(Transaction { ops: vec![EditOp::SetNodeMode { scope, ids, mode }], label: Some(label), coalesce: None }, cx);
     }
 
+    /// Collapses the selected nodes into a new group (subgraph call). A locked node can't leave
+    /// its scope, so a selection that holds one is refused as a whole, with the lock notice.
     pub(super) fn group(&mut self, cx: &mut Context<Self>) {
         let ids = self.selected_nodes();
         if ids.is_empty() {
             self.notice("Select nodes to group");
+            return;
+        }
+        let locked = self.locked_among(&ids);
+        if !locked.is_empty() {
+            self.refuse_locked(&locked);
             return;
         }
         let scope = self.editor.scope().clone();
@@ -201,6 +226,8 @@ impl CanvasView {
         }
     }
 
+    /// Expands the selected groups back into their nodes. A locked group is refused as a whole,
+    /// with the lock notice, as Group and Delete are.
     pub(super) fn ungroup(&mut self, cx: &mut Context<Self>) {
         let scope = self.editor.scope().clone();
         let doc = self.editor.doc();
@@ -211,6 +238,12 @@ impl CanvasView {
             .collect();
         if calls.is_empty() {
             self.notice("Select a group to ungroup");
+            return;
+        }
+        // Expanding a call removes the call node, so a locked group is refused like Delete.
+        let locked = self.locked_among(&calls);
+        if !locked.is_empty() {
+            self.refuse_locked(&locked);
             return;
         }
         let label = format!("Ungroup {}", plural(calls.len(), "group"));
@@ -252,7 +285,9 @@ impl CanvasView {
         let to = in_ref(&graph, wire.to.0, wire.to.1);
         let label = format!("Add reroute on link to {}", labels::input(&graph, &to));
         let pts = wires::points(&graph, wire);
-        let segment = (0..pts.len() - 1).min_by(|&a, &b| wires::distance(&pts[a..a + 2], p).total_cmp(&wires::distance(&pts[b..b + 2], p))).unwrap_or(0);
+        let shape = self.wire_shape();
+        let near = |i: usize| wires::distance(&pts[i..i + 2], p, shape);
+        let segment = (0..pts.len() - 1).min_by(|&a, &b| near(a).total_cmp(&near(b))).unwrap_or(0);
         let mut via: Vec<RerouteId> = wire.route.iter().map(|r| RerouteId::new(graph.reroutes[*r as usize].id.as_ref())).collect();
         drop(graph);
         let scope = self.editor.scope().clone();

@@ -22,6 +22,9 @@ pub mod ctx {
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
+    /// The start screen and app mode: modal-ish full-content views.
+    pub const START: &str = "Start";
+    pub const APP_MODE: &str = "AppMode";
     /// The add-node palette: arrows and Enter belong to its list.
     pub const PALETTE: &str = "Palette";
 }
@@ -36,7 +39,6 @@ actions!(
         SaveDocument,
         SaveDocumentAs,
         // Layout.
-        ToggleLeftDock,
         ToggleRightDock,
         ToggleBottomDock,
         ResetLayout,
@@ -46,6 +48,12 @@ actions!(
         ShowQueue,
         ShowModels,
         ShowLog,
+        // App mode, start screen, approvals.
+        ToggleAppMode,
+        ShowStart,
+        ShowApprovals,
+        // Floating overlays (Models dialog, loader picker).
+        CloseOverlay,
         // Run.
         RunGraph,
         CancelRun,
@@ -65,6 +73,11 @@ actions!(
         BypassNodes,
         MuteNodes,
         ToggleHistory,
+        // Node menu (canvas context).
+        RenameNode,
+        LockNodes,
+        CollapseNodes,
+        DissolveNodes,
         // Canvas navigation.
         OpenPalette,
         ZoomIn,
@@ -72,6 +85,17 @@ actions!(
         ZoomReset,
         FitView,
         ToggleFrameOverlay,
+        // View › Wire style and View › Minimap.
+        WireStyleSpline,
+        WireStyleAngled,
+        WireStyleStraight,
+        ToggleMinimap,
+        ToggleSnap,
+        // Arrow keys: move the selection one grid cell.
+        NudgeLeft,
+        NudgeRight,
+        NudgeUp,
+        NudgeDown,
     ]
 );
 
@@ -96,7 +120,6 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-b", Some(ctx::SHELL), "Toggle left dock", ToggleLeftDock),
     shortcut!("secondary-alt-b", Some(ctx::SHELL), "Toggle right dock", ToggleRightDock),
     shortcut!("secondary-j", Some(ctx::SHELL), "Toggle bottom dock", ToggleBottomDock),
     shortcut!("secondary-shift-0", Some(ctx::SHELL), "Reset layout", ResetLayout),
@@ -106,6 +129,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-4", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show log", ShowLog),
+    shortcut!("secondary-shift-m", Some(ctx::SHELL), "Toggle app mode", ToggleAppMode),
+    shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
+    shortcut!("secondary-shift-a", Some(ctx::SHELL), "Remembered approvals", ShowApprovals),
+    shortcut!("escape", Some(ctx::SHELL), "Close the Models dialog or picker", CloseOverlay),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
     shortcut!("secondary-z", Some(ctx::CANVAS), "Undo", Undo),
@@ -125,12 +152,22 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),
     shortcut!("secondary-m", Some(ctx::CANVAS), "Mute", MuteNodes),
     shortcut!("secondary-h", Some(ctx::CANVAS), "History", ToggleHistory),
+    shortcut!("f2", Some(ctx::CANVAS_KEYS), "Rename", RenameNode),
+    shortcut!("secondary-l", Some(ctx::CANVAS), "Lock", LockNodes),
+    shortcut!("alt-c", Some(ctx::CANVAS), "Collapse", CollapseNodes),
+    shortcut!("shift-delete", Some(ctx::CANVAS_KEYS), "Dissolve", DissolveNodes),
     shortcut!("shift-a", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("space", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("secondary-=", Some(ctx::CANVAS), "Zoom in", ZoomIn),
     shortcut!("secondary--", Some(ctx::CANVAS), "Zoom out", ZoomOut),
     shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100 %", ZoomReset),
     shortcut!("f", Some(ctx::CANVAS_KEYS), "Fit view", FitView),
+    shortcut!("secondary-alt-m", Some(ctx::CANVAS), "Minimap", ToggleMinimap),
+    shortcut!("secondary-alt-g", Some(ctx::CANVAS), "Snap to grid", ToggleSnap),
+    shortcut!("left", Some(ctx::CANVAS_KEYS), "Nudge left", NudgeLeft),
+    shortcut!("right", Some(ctx::CANVAS_KEYS), "Nudge right", NudgeRight),
+    shortcut!("up", Some(ctx::CANVAS_KEYS), "Nudge up", NudgeUp),
+    shortcut!("down", Some(ctx::CANVAS_KEYS), "Nudge down", NudgeDown),
     shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
 ];
 

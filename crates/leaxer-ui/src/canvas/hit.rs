@@ -11,7 +11,7 @@ use super::geometry;
 use super::model::{CanvasGraph, Side, Socket};
 use super::view::{CanvasView, Hover};
 use super::viewport::Lod;
-use super::wires;
+use super::wires::{self, Shape};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Hit {
@@ -36,11 +36,16 @@ fn reach(token: Size, zoom: f32) -> f32 {
 pub fn sockets_of(graph: &CanvasGraph, ix: u32) -> impl Iterator<Item = (Socket, Point<f32>)> + '_ {
     let n = &graph.nodes[ix as usize];
     let outs = (0..n.outputs.len()).map(|k| (Side::Output, k));
-    let ins = (0..n.inputs.len()).map(|k| (Side::Input, k));
+    let ins = (0..n.inputs.len()).filter(|k| geometry::input_visible(n, *k)).map(|k| (Side::Input, k));
     outs.chain(ins).map(move |(side, k)| (Socket { node: ix, side, index: k as u16 }, geometry::socket_anchor(n, side, k)))
 }
 
 impl CanvasView {
+    /// The shape wires are drawn in at the current zoom (hit-testing must agree with it).
+    pub(super) fn wire_shape(&self) -> Shape {
+        Shape::new(self.settings.wire_style, self.viewport.zoom)
+    }
+
     /// What a press at `at` (window px) would act on.
     pub(super) fn hit_at(&self, at: Point<Pixels>, canvas: Bounds<Pixels>) -> Hit {
         let graph = self.shared.graph.borrow();
@@ -52,13 +57,17 @@ impl CanvasView {
         let candidates = self.shared.nodes.query(near);
         let node = candidates.iter().rev().copied().find(|i| geometry::node_bounds(&graph.nodes[*i as usize]).contains(&p));
         if lod != Lod::Silhouette {
-            if let Some(ix) = node {
+            if let Some(ix) = node.filter(|i| !graph.nodes[*i as usize].collapsed) {
                 let n = &graph.nodes[ix as usize];
                 for (i, row) in n.inputs.iter().enumerate() {
-                    let open = row.widget.is_some() && graph.input_link(ix, i as u16).is_none();
+                    let open = row.widget.is_some() && graph.input_link(ix, i as u16).is_none() && geometry::input_visible(n, i);
                     if open && geometry::control_rect(n, i).contains(&p) {
                         return Hit::Widget((ix, i as u16));
                     }
+                }
+                // The fold row and the error band hold buttons of their own.
+                if geometry::fold_rect(n).into_iter().chain(geometry::issue_rect(n)).any(|b| b.contains(&p)) {
+                    return Hit::Widget((ix, 0));
                 }
             }
             let socket_r = reach(Size::NodeSocketHit, vp.zoom);
@@ -109,12 +118,13 @@ impl CanvasView {
     /// Drawn wires within half of `reach` (screen px) of `p`, nearest first.
     pub(super) fn wires_near(&self, graph: &CanvasGraph, p: Point<f32>, reach: Size) -> Vec<u32> {
         let limit = tk::size(reach) / 2.0 / self.viewport.zoom;
+        let shape = self.wire_shape();
         let mut near: Vec<(u32, f32)> = self
             .shared
             .drawn_wires
             .borrow()
             .iter()
-            .filter_map(|&i| graph.wires.get(i as usize).map(|w| (i, wires::distance(&wires::points(graph, w), p))))
+            .filter_map(|&i| graph.wires.get(i as usize).map(|w| (i, wires::distance(&wires::points(graph, w), p, shape))))
             .filter(|(_, d)| *d <= limit)
             .collect();
         near.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -138,6 +148,10 @@ impl CanvasView {
             Hit::Wire(w) => Some(w),
             _ => None,
         };
-        Hover { node, socket, wire }
+        let card = match hit {
+            Hit::Node(ix) => Some(ix),
+            _ => None,
+        };
+        Hover { node, socket, wire, card }
     }
 }

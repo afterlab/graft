@@ -174,7 +174,7 @@ impl CanvasView {
         applied
     }
 
-    fn log_edit(&self, label: &str) {
+    pub(super) fn log_edit(&self, label: &str) {
         let h = self.editor.session().history();
         self.log(format_args!("edit \"{label}\" rev={} history={} redo={}", self.editor.revision(), h.undo.len(), h.redo.len()));
     }
@@ -212,7 +212,11 @@ impl CanvasView {
         } else {
             Vec::new()
         };
-        let graph = project::project(&self.editor);
+        let key = (self.editor.revision(), self.editor.scope().clone());
+        if self.issue_cache.0 != key {
+            self.issue_cache = (key, project::issues_by_node(&self.editor, self.editor.scope()));
+        }
+        let graph = project::project(&self.editor, &self.folds, &self.issue_cache.1);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
             let Some(ni) = graph.find(id) else { continue };
@@ -239,12 +243,14 @@ impl CanvasView {
     pub(super) fn reindex(&mut self) {
         let graph = self.shared.graph.borrow();
         let nodes = GridIndex::build(graph.nodes.iter().map(geometry::node_bounds));
-        let bounds: Vec<Bounds<f32>> = graph.wires.iter().map(|w| wires::bounds(&wires::points(&graph, w))).collect();
+        let style = self.settings.wire_style;
+        let bounds: Vec<Bounds<f32>> = graph.wires.iter().map(|w| wires::bounds(&wires::points(&graph, w), style)).collect();
         let wire_index = GridIndex::build(bounds.iter().copied());
         drop(graph);
         self.shared.nodes = Rc::new(nodes);
         self.shared.wires = Rc::new(wire_index);
         self.shared.wire_bounds = Rc::new(bounds);
+        self.shared.generation.set(self.shared.generation.get() + 1);
     }
 
     // ----- widget values -----

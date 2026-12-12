@@ -192,7 +192,18 @@ pub fn socket_for(ty: &Type) -> (SocketRole, SocketShape) {
         Type::String => (S::String, Circle),
         Type::Bool => (S::Bool, Circle),
         Type::Opaque(_) => (S::Opaque, Square),
-        Type::File(_) => (S::File, Square),
+        // File sockets keep the square shape; media files take the media hue.
+        Type::File(m) => {
+            let mime = m.to_string();
+            let role = if mime.starts_with("video/") {
+                S::Video
+            } else if mime.starts_with("audio/") {
+                S::Audio
+            } else {
+                S::File
+            };
+            (role, Square)
+        }
         Type::ModelFile(_) => (S::ModelFile, Circle),
         Type::Audio => (S::Audio, Circle),
         Type::Video => (S::Video, Circle),

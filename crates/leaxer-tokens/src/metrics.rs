@@ -105,6 +105,16 @@ pub enum Size {
     NodeColumnGap,
     NodeRowGap,
     NodePreviewMax,
+    /// Inline image preview under a file picker on a node.
+    NodeImagePreview,
+    /// Height of the curve plot on a node.
+    NodeCurveHeight,
+    /// The colour swatch beside a colour field.
+    NodeColorSwatch,
+    /// The small caption line above a full-width control (prompt, curve).
+    NodeCaption,
+    /// A control point on a curve plot.
+    NodeCurvePoint,
     ImageThumbnail,
     SelectionEdge,
     Hairline,
@@ -147,7 +157,7 @@ pub fn size(s: Size) -> f32 {
         PropertiesLabelWidth => 96.0,
         ValueCellMin => 72.0,
         NodeGrid => 16.0,
-        NodeCardWidth => 240.0,
+        NodeCardWidth => 272.0,
         NodeMinWidth => 160.0,
         NodeTitleBand => 32.0,
         NodeRow => 28.0,
@@ -160,6 +170,11 @@ pub fn size(s: Size) -> f32 {
         NodeColumnGap => 80.0,
         NodeRowGap => 24.0,
         NodePreviewMax => 320.0,
+        NodeImagePreview => 96.0,
+        NodeCurveHeight => 84.0,
+        NodeColorSwatch => 14.0,
+        NodeCaption => 20.0,
+        NodeCurvePoint => 8.0,
         ImageThumbnail => 72.0,
         SelectionEdge => 2.0,
         Hairline => 1.0,
@@ -221,6 +236,10 @@ pub enum Elevation {
     Popup,
     Dialog,
     Drag,
+    /// A node card resting on the canvas.
+    Node,
+    /// A selected node card.
+    NodeSelected,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -237,6 +256,8 @@ pub fn shadow(e: Elevation) -> Option<Shadow> {
         Elevation::Popup => Some(Shadow { offset_y: 0.0, blur: 8.0, color: black.with_alpha(0.45) }),
         Elevation::Dialog => Some(Shadow { offset_y: 12.0, blur: 40.0, color: black.with_alpha(0.60) }),
         Elevation::Drag => Some(Shadow { offset_y: 18.0, blur: 48.0, color: black.with_alpha(0.55) }),
+        Elevation::Node => Some(Shadow { offset_y: 4.0, blur: 14.0, color: black.with_alpha(0.45) }),
+        Elevation::NodeSelected => Some(Shadow { offset_y: 8.0, blur: 24.0, color: black.with_alpha(0.65) }),
     }
 }
 
@@ -349,4 +370,6 @@ pub mod timing {
     pub const FRAME_IDLE_GAP: Duration = Duration::from_millis(250);
     /// How often `--frame-log` prints the overlay readings.
     pub const FRAME_LOG_INTERVAL: Duration = Duration::from_millis(1000);
+    /// How long the pointer rests on a node before its hover card appears.
+    pub const HOVER_CARD_DELAY: Duration = Duration::from_millis(450);
 }

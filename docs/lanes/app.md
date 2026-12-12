@@ -272,3 +272,128 @@ Inbox (this pass was told to close exactly the three review gaps above, so it to
 - No requests were sent.
 
 Open items (not A3's): unchanged from A3 (prompt multi-line widget, advanced fold and type-ramp check for A4/A8; frame pacing on a real display, H3).
+
+## A3 owner-feedback pass
+
+A third A3 agent closed the review's remaining gaps: owner feedback items 1, 7, 8, 9 and 11 (canvas interaction, A3's), the app-panels ViewerEvent request (reassigned) and the assignment of the other owner items (ruling requested). Commits 2181070, c9ddef1 and the notes commit on lane/app.
+
+Built:
+
+- Node context menu: Rename… (F2; a text field over the title band, Enter sets the title, empty resets it to the type's), Colour › (No colour + the eight label colours with swatches), Collapse/Expand (Alt+C), Lock/Unlock (Ctrl+L), Copy, Cut, Paste, Duplicate, Bypass, Mute, Group (+ Open group, Ungroup on a group), Frame selection, Dissolve (Shift+Delete; `RemoveNodes { reconnect: true }`, the bypass rule) and Delete, with separators, shortcuts and submenus opened in place. Every command is one transaction with a named history label ("Rename Sampler to Main sampler", "Colour Main sampler Blue", "Collapse VAE decode", "Lock Second VAE", "Dissolve Latent upscale").
+- Node colour (item 7): `NodeLayout.color` already exists in the document, so a colour is written there (`labelN`) by one `SetNodeLayout` through the single function `node_commands::colour_token`. It tints the title band (42 %) and the body (7 %) at every level of detail, and colours the node's minimap block.
+- Collapse: `NodeLayout.collapsed`; a collapsed node is its title band, every socket sits on it, so wires, hit-testing and the card agree.
+- Lock: a lock glyph (new `Icon::Lock`, a hand-drawn lock in the icon set's 256 grid) at the right of the title band; a locked node is left out of every move (a drag on it alone says "… is locked (unlock with Ctrl+L)") and out of Delete, Cut and Dissolve with the same notice. Core has no `locked` field yet, so `editor/locks.rs` keeps the ids in the document metadata (`meta.locked_nodes`, scope → ids) and changes them by one `SetMeta` transaction: undoable, in the history and saved with the graph. Only that file changes when core's field lands (core inbox note sent).
+- Wire styles (item 9): `WireStyle` Spline (default), Angled (right-angle runs, rounded corners, a stub before a backwards turn) and Straight. One piece list per wire feeds drawing, hover and insert-on-link distance, the spatial index bounds, the reroute segment choice and the probe midpoints, so a wire is hit where it is drawn in every style and band. The style is kept in `<data dir>/ui/canvas.json` (new `canvas::settings`, atomic write) and chosen from the canvas menu's "Wire style ›" or the actions `WireStyleSpline/Angled/Straight`; `dev_app --wire-style` overrides it at start.
+- Far-zoom wires (item 1): the fragments were whole straight wires mostly hidden under the opaque silhouettes (the endpoints were already right: both come from `geometry::socket_anchor`; see `diag-*.png`). Below the compact band wires are now simplified (splines straight, angled corners sharp) and drawn over the silhouettes at 55 % opacity, so each reads port to port; at compact and full detail they stay behind the cards.
+- Minimap (item 11): bottom-right of the canvas (`MinimapWidth` × `MinimapHeight`), node blocks in their colour (uncoloured: Muted 55 %), frames at 22 % of their label colour, the viewport as an Accent rectangle. Press or drag pans there, the wheel over it zooms, Ctrl+Alt+M or the canvas menu's "Minimap" toggles it (kept in the settings). The block list is rebuilt only when the view-model's geometry changes (`Shared::generation`, bumped by `reindex`), not per frame.
+- Zoom controls (item 11): a floating panel above the minimap: zoom out, the percentage (click: 100 %), zoom in, Fit. Fit (and F) now fits the selected nodes, or the whole graph when none is selected. The buttons call the same methods as the View actions.
+- Actions and keymap rows: RenameNode (F2), LockNodes (Ctrl+L), CollapseNodes (Alt+C), DissolveNodes (Shift+Delete), ToggleMinimap (Ctrl+Alt+M); WireStyleSpline/Angled/Straight without keys (for the View menu).
+- `--probe` node lines also print `collapsed`, `locked` and `colour`.
+- Tokens: `WIRE_CORNER_RADIUS`, `WIRE_STUB`, `FAR_WIRE_OPACITY`, `NODE_TINT_TITLE`, `NODE_TINT_BODY`, `LABEL_NAMES`, `MINIMAP_*` (design-tokens.md updated).
+
+Evidence ($LEAXER_EVIDENCE_DIR/A3/, all from HEAD; nested headless sway harness as before, window 2000×1200 logical, scale 1.0 unless named; looked at as noted):
+
+- `ctx.txt`: transcript of the node-menu run (every `context menu […]`, `command`, `edit "…" history=N` and notice line; 12 edits, 8 undos, one move after the unlock).
+- `ctx-00-start.png` … `ctx-12c-unlocked-moves.png` (demo graph, history list on; all looked at): `01` node menu with shortcuts; `02a/02b` rename field, "Rename Sampler to Main sampler"; `03a/03b` colour choices with swatches, blue and green headers; `04` VAE decode collapsed, wires on its title band; `05a` lock glyph; `05b/05c` a drag and Delete on the locked node refused with the notice, history unchanged; `05d` menu offers Unlock; `06` muted; `07` bypassed; `08a–08c` Latent upscale inserted on a link, Dissolve highlighted, dissolved with the sampler wired to VAE decode in one entry; `09` duplicated; `10a/10b` canvas menu (Add node, Paste, Select all, Wire style ›, Minimap ✓, Fit view), pasted; `11` deleted; `12a` four undos bring the dissolved node and its links back; `12b` undo past "Lock Second VAE" (greyed); `12c` the unlocked node moves ("Move Second VAE").
+- `lockzoom.txt`, `lockzoom-1…7.png` (zoom 1.6; 1, 2, 3, 5 looked at): Ctrl+L lock glyph at full size, Alt+C collapse, F2 rename to "Pinned VAE", the zoom buttons (100 %, + → 121 %, − twice), three undos.
+- `wirestyle-{spline,angled,straight}-z{0.3,1,2}.png` (9 shots, all looked at): each style at zoom 0.3, 1.0 and 2.0.
+- `style-{spline,angled,straight}-z{1,0.45,0.2}.txt` and `-{0-start,1-hover,2-insert-mid,3-inserted,4-pickup-mid,5-disconnected}.png`: per style and band (full, compact, silhouette): hover a wire at its probed midpoint, insert Latent upscale on the VAE decode latent link by dropping it there, pick the Save image wire up and drop it on empty canvas. Every transcript has "Insert Latent upscale on link to VAE decode latent", and in the full and compact bands "Disconnect Save image images". Looked at: all nine insert-mid shots, the angled and straight hover shots at 1.0, straight pickup-mid at 0.45, spline inserted at 0.2; the other shots were not opened (their transcripts were read).
+- `sweep-demo-z{0.1,0.15,0.2,0.25,0.29,0.3,0.35,0.45,0.59,0.6,0.8,1,1.4,2}.png` (all looked at, as one montage plus close-ups of 0.29 and 0.3) and `sweep-fixture-z{0.1,0.2,0.29,0.3,0.45,0.59,0.6,1,2}.png` (all looked at, as a montage of centre crops): zoom sweep across both band boundaries (0.29/0.3, 0.59/0.6). Below 0.3 every wire is one faint line from block edge to block edge; from 0.3 on, curves end on the sockets.
+- `diag-demo-z0.15.png`, `diag-demo-z0.25.png`, `diag-fx-z0.15.png`: the same views before the fix (looked at): fixture wires broken into pieces between opaque silhouettes.
+- `minimap-run1.txt`, `minimap-run2-restart.txt`, `minimap-0…10.png` (fixture, 1,200 nodes; 0, 1, 2, 3, 4, 6, 7, 8a, 9, 10 looked at): minimap at start; press in its top-left corner pans there; Wire style › Angled from the canvas menu; drag in it pans to the bottom-right; the wheel over it zooms (to 200 %); + at the maximum; Fit; Ctrl+Alt+M hides it (the zoom controls drop to the corner); after a restart with the same data dir the minimap is still hidden and the wires still angled (`ui/canvas.json`: angled, minimap false), and the canvas menu shows Minimap unchecked.
+- `minimap-layout-2000-s1.5.png`, `minimap-layout-900-s1.0.png`, `minimap-layout-900-s1.5.png` (looked at): minimap and zoom controls at 900 px and scale 1.5, docks as the layout has them.
+
+Deviations and notes:
+
+- There is no menu bar yet (owner item 6, not A3's), so "View › Wire Style" and the View toggle for the minimap are the canvas menu rows plus the actions above; the menu bar package lists them.
+- Lock is stored in `meta.locked_nodes` until core's `NodeLayout.locked` lands (core then also refuses the edits for agents; today only the canvas refuses them). A copy or duplicate of a locked node is not locked.
+- In the silhouette band sockets are not hittable (A2/A3 rule), so wire pickup there is not possible in any style; hover and insert-on-link work there.
+- The minimap shows the content together with the visible area, so the viewport rectangle is always inside it (Fit, far zoom, the default view). A press holds that map still for its drag, so the rectangle stays under the pointer; on release the map takes in the new view again. (This line said the rectangle was clipped only far from the content; the A3 review-gap pass below fixed the real fault.)
+- Item 11 asks that the controls never cover the active-node edge indicator (item 10), which does not exist yet; they occupy only the bottom-right corner, inset by `Space::M`.
+- No new dependencies; `Cargo.lock` unchanged; `cargo build --workspace` passes; `cargo xtask check-tokens` is clean.
+
+Inbox:
+
+- app-panels (A6 ViewerEvent consumers): REASSIGNED to A5 with the reason in the inbox (RestoreGraph needs workflow tabs and the multi-document facade; the consumers belong where the shell wires engine and documents; ReuseSeed/MaskSaved are one `SetInput` each on the canvas session).
+- Owner feedback items 1, 7, 8, 9, 11: DONE (status line in the inbox).
+- Owner feedback items 2, 3, 4, 5, 6, 10 and the "no sidebars" and "title bar and tabs" decisions: not A3's; a ruling request with a proposal is in the inbox: 2 dotted grid → A8, 3 brand icon → A8, 4 node shadows → A4, 5 category in the header → A4, 6 menu bar (with the title bar and tabs decision) → A8, 10 activity indicator → A5; no sidebars → A8 (layout), A4 (inspector features inline), A5 (run-info hover card). The coordinator decides; until then they stay open.
+- Coordinator review of A3 screenshots (prompt text area, advanced fold, row text size): A4/A8, left open. W3 (EnvState::Disabled): information for A7, left open.
+- Sent: core.md (interim lock storage in `meta.locked_nodes`, to migrate when `locked` lands).
+
+Open items (not A3's): the coordinator's ruling on items 2–6, 10 and the two owner decisions; the menu bar entries for Wire style and Minimap (item 6); core's `locked` field; prompt multi-line widget, advanced fold and type-ramp check (A4/A8); frame pacing on a real display (H3).
+
+## A3 final review (after the out-of-memory stop)
+
+The owner-feedback pass had committed everything (code c9ddef1, tokens 2181070, notes 2c75d32); the worktree was clean. A fourth A3 agent checked every item of the A3 row and the owner items A3 took on (1, 7, 8, 9, 11, and the history list off by default) against the code and evidence. Nothing was missing, so nothing in the code changed.
+
+Checked:
+
+- Row items (one gesture state machine and its hit order, marquee, multi-select drag, `can_connect` snapping with dimmed sockets, wire pickup, drop on canvas → filtered palette, insert on link, Escape restores, reroutes, frames, copy/paste/duplicate/delete, undo/redo, fuzzy palette, context menus, group/ungroup and subgraph tabs): the g1/g2/fixture/slider-esc evidence is in A3/ with one named history entry per gesture.
+- Item 8, Dissolve: `RemoveNodes { reconnect: true }` feeds each consumer from the first linked input that `can_connect` allows, in spec input order. That is "the producer of the first assignable input", and it is one transaction.
+- Items 1, 7, 8, 9, 11: looked at again: ctx-01/03a/03b/04/05b/08b/08c/12a, wirestyle-angled-z1/z0.3, wirestyle-straight-z2, the demo sweep 0.1–0.6 (as a montage), sweep-fixture-z0.2/z0.3, minimap-2/9, minimap-layout-2000-s1.5 and -900-s1.5, style-angled-z0.45-4 and style-straight-z0.2-2.
+- `cargo build --workspace` passes; `cargo xtask check-tokens` is clean; every leaxer-ui/leaxer-tokens file is under 700 lines (largest: canvas/view.rs, 585).
+
+New evidence ($LEAXER_EVIDENCE_DIR/A3/, from HEAD, same nested headless sway harness, 2000×1200, scale 1.0):
+
+- `verify-ctx-00…12c.png`: the node-menu run again on a fresh build, with `--wire-style angled`. The transcript has the same 12 edits with the same labels (Rename, Colour ×2, Collapse, Lock, Mute, Bypass, Insert, Dissolve, Duplicate, Paste, Delete), the lock notice twice and the undos. Looked at: 04 (collapsed node, angled wires end on its title band), 08c (dissolved, sampler wired straight to VAE decode, one entry), 12a (four undos bring Latent upscale and its links back).
+
+Inbox: no app inbox entry is A3's beyond what the owner-feedback pass recorded. The control-media request (node media slot, video/audio/text_file widgets, File socket hues, ffmpeg settings) is for A4/A5/AM5 and A8. File › Export Workflow is for the menu-bar package with core's API. Coordinator rulings applied as before: compact-LOD live cards and rem-only full-LOD controls accepted; real-display frame pacing is human check H3.
+
+Open items (not A3's): unchanged from the owner-feedback pass.
+
+## A3 review-gap pass: minimap viewport rectangle and Group on locked nodes
+
+A fifth A3 agent closed the two gaps the review found in the owner-feedback work.
+
+Built:
+
+- Owner item 11, minimap viewport rectangle: `MinimapCache` now keeps the content bounds (`None` for an empty scope), and one function, `MinimapCache::world`, gives the area the minimap maps: the content united with `Viewport::visible(canvas)`. `paint` and `minimap_pan` both build their `Map` from it, so the rectangle is always drawn inside the minimap with its Accent border, also when the view holds all the content (the default demo view at 72 %, Fit, any zoomed-out view). Before, the map was the content alone, so the rectangle fell outside it, the content mask cut its border off and only the 10 % wash was left over the whole minimap. A press stores the map it shows (`minimap_press`) and the drag maps through that held map, so the rectangle stays under the pointer instead of drifting as the view moves; release and Escape drop it (`minimap_release`).
+- Owner item 8, Group on locked nodes: `group()` (Ctrl+G and the node menu's Group) now refuses a selection that holds a locked node, as a whole, with the lock notice ("Second VAE is locked (unlock with Ctrl+L)"), and sends no transaction. Before, `CollapseToSubgraph` moved the locked node into the new subgraph and its `meta.locked_nodes` entry was lost. Refusing the whole group (not grouping the rest) keeps the selection the user asked for intact. Delete and Group share one helper, `locked_among`.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A3/, from this pass's build, nested headless sway harness as before, 2000×1200, scale 1.0; all looked at, the minimap as 2× crops of its corner):
+
+- `mm-demo-z0.72-0-start.png`: the demo graph at 72 % with the history list: the Accent rectangle is inside the minimap and around all the node blocks.
+- `mm-demo-z0.72-1-pressed.png`, `-2-drag-mid.png`, `-3-released.png`: a press near the minimap's top-left corner centres the view there (the rectangle's centre is under the press point, cut at the minimap edge), a drag to the bottom-right keeps the rectangle under the pointer, and after release the map takes in the new view.
+- `mm-demo-z0.72-4-fit.png`: F (Fit, nothing selected) → 94 %; the rectangle frames all the blocks.
+- `mm-demo-z0.2-0-start.png`: the demo graph at 20 %: the content is a small cluster inside the rectangle. `mm-demo-z0.2-1-fit.png`: the Fit button → 94 %, rectangle around all the blocks.
+- `mm-fixture-0-start.png`: the 1,200-node fixture at 60 %: a small rectangle among the coloured blocks. `mm-fixture-1-fit.png`: Fit → 10 % (the zoom minimum; the fixture is taller than the view there), the rectangle across the content.
+- `grp-lock-0-start.png` … `grp-lock-5-unlocked-grouped.png` (demo, history on): Ctrl+L locks Second VAE (`1`); Shift-click adds VAE decode (`2`); Ctrl+G is refused with the notice and the history still has only "Lock Second VAE" (`3`); the node menu's Group (`4a`, highlighted) is refused the same way (`4b`); after undoing the lock, Ctrl+G on the same two nodes makes "Group 2 nodes" (`5`). Transcript (`grp` run log): `edit "Lock Second VAE"`, `selection [n_decode, n_vae2]`, `notice Second VAE is locked (unlock with Ctrl+L)` twice with no `edit` line between them, `edit "undo"`, `edit "Group 2 nodes"`.
+
+Deviations and notes:
+
+- Lock stays in `meta.locked_nodes` (the in-app fix). Merging lane/core 8b6c18a (`NodeLayout.locked`, `EditError::Locked`, migration on open) and switching `editor/locks.rs` to it is the coordinator's call, and needs core's `CollapseToSubgraph` to refuse locked nodes too; the canvas refusal here stays correct either way.
+- Build note: the shared cargo target directory is written by several lanes at once, and its path-dependency artefacts can come from another worktree's sources (this pass first saw leaxer-tokens and leaxer-types from other lanes, with missing items). Touching this worktree's sources forced a rebuild from them; the screenshots ran from a copy of the binary taken right after that build.
+- No new dependencies; `Cargo.lock` unchanged; no token changes; `cargo build --workspace` passes; files stay under 700 lines (minimap.rs 159, commands.rs 361, gesture.rs 372).
+
+Inbox: no new app inbox entry is A3's. The K8 note (lock field in core) is information for the coordinator's call above; the ruling request on owner items 2–6 and 10 is still open.
+
+Open items (not A3's): unchanged from the owner-feedback pass.
+
+## A3 review-gap pass 2: Ungroup on locked groups and one content-bounds definition
+
+A sixth A3 agent closed the two gaps the review of the previous pass found.
+
+Built:
+
+- Owner item 8, Ungroup on a locked group: `ungroup()` (Ctrl+Shift+G and the node menu's Ungroup) now refuses a selection that holds a locked group node, as a whole, with the lock notice ("Group is locked (unlock with Ctrl+L)"), and sends no transaction. Before, `ExpandSubgraphCall` removed the locked call node and left its `meta.locked_nodes` entry stale. Group, Ungroup and Delete now share `locked_among` and `refuse_locked`.
+- Owner item 11, Fit all: one definition of the scope's content, `geometry::content_bounds` (nodes ∪ frames ∪ reroutes, a reroute counted as its dot's square via `geometry::reroute_bounds`). Fit with nothing selected, the first fit after load and `MinimapCache` all use it. Before, Fit used nodes only and the minimap used nodes and frames, so Fit left frame edges and reroutes outside its margin.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A3/, from this pass's build, nested headless sway harness as before, 2000×1200, scale 1.0, demo graph at 72 % with the history list; all looked at):
+
+- `ungrp-lock-0-grouped.png`: Second VAE and VAE decode grouped with Ctrl+G ("Group 2 nodes").
+- `ungrp-lock-1-locked.png`: Ctrl+L on the group node: lock glyph on its header, history "Group 2 nodes", "Lock Group".
+- `ungrp-lock-2-ctrl-shift-g-refused.png`: Ctrl+Shift+G is refused with the notice "Group is locked (unlock with Ctrl+L)"; the group is still there and the history still has two entries.
+- `ungrp-lock-3a-menu-ungroup.png`: the node menu on the locked group (Unlock offered, Ungroup highlighted). `ungrp-lock-3b-menu-ungroup-refused.png`: Return: the same notice, group intact, history still two entries.
+- `ungrp-lock-4-unlocked-ungrouped.png`: after Ctrl+L unlocks it, Ctrl+Shift+G expands it: VAE decode and Second VAE are back and selected, history "Unlock Group", "Ungroup 1 group". Transcript (`ungrp` run log): `edit "Lock Group"`, `notice Group is locked …`, `context menu […, Ungroup, …]`, `command Ungroup`, `notice Group is locked …` with no `edit` line between the lock and the unlock, then `edit "Unlock Group"`, `edit "Ungroup 1 group"`.
+- `fit-demo-z0.72-0-start.png`: the start view (reroute `r_model` at 813,224, above the Prompts frame).
+- `fit-demo-z0.72-1-fit.png`: F with nothing selected → 88 % (was 94 % with nodes only in `mm-demo-z0.72-4-fit.png`). The reroute dot (770,118) and its wire loop, and the whole Prompts frame (top ≈118), are inside the view with the fit margin (≈52 px to the canvas top at y 66; the Empty latent bottom ≈1095 against the canvas bottom at 1145); the minimap rectangle frames all the blocks.
+
+Deviations and notes:
+
+- The minimap still draws node and frame blocks only (reroutes are dots of a few graph units, invisible at minimap scale); its content area now includes them, so the map and Fit agree.
+- Build note: as in the previous pass, the shared target directory had picked up leaxer-tokens from another worktree; touching this worktree's leaxer-tokens/leaxer-types sources made `cargo build --workspace` build from them and pass.
+- No new dependencies; `Cargo.lock` unchanged; no token changes; files stay under 700 lines (commands.rs 369, geometry.rs 118, view.rs 584, minimap.rs 158).
+
+Inbox: no new app inbox entry is A3's; status line appended under the previous A3 line.
+
+Open items (not A3's): unchanged from the owner-feedback pass.

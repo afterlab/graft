@@ -1,13 +1,19 @@
 //! Node cards at the full level of detail: a div tree sized entirely in rems from the geometry
 //! tokens, holding real controls. The canvas lays each card out at the bounds the geometry gives,
-//! inside the rem-zoom wrapper.
+//! inside the rem-zoom wrapper. Every part sits at the top `rows::Slots` gives it, so the painted
+//! levels of detail, the sockets and the hit-testing agree with the card.
 
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use leaxer_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
+use leaxer_tokens::{self as tk, ColorRole, Radius, Size, Space};
+use std::path::PathBuf;
 
-use super::controls::{self, RowActions, RowCtx, WidgetCache, WidgetSet};
+use super::controls::{self, RowAct, RowActions, RowCtx, WidgetCache, WidgetSet, rich};
 use super::geometry;
-use super::model::CanvasGraph;
+use super::model::{CanvasGraph, CanvasNode, FileKind, InputRow, Value, WidgetKind};
+use super::paint::{border_role, fills};
+use super::rows;
+use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_of, rem_radius, rem_size, rem_space};
 
 pub struct CardCtx<'a> {
@@ -17,54 +23,242 @@ pub struct CardCtx<'a> {
     pub hovered: Option<u32>,
 }
 
-pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
-    let node = &ctx.graph.nodes[ix as usize];
-    let border = if ctx.hovered == Some(ix) { ColorRole::BorderHover } else { ColorRole::Border };
-    let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
-    let row = || div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().px(rem_space(Space::M));
-    let title = div()
+fn title_band(node: &CanvasNode) -> Div {
+    let (fill, _) = fills(node.label);
+    div()
         .h(rem_size(Size::NodeTitleBand))
         .flex_none()
         .flex()
         .items_center()
+        .gap(rem_space(Space::S))
         .px(rem_space(Space::S))
-        .bg(theme::color(tk::canvas::NODE_TITLE_ROLE))
-        .type_role_rem(TypeRole::Ui)
+        .bg(fill)
         .text_color(theme::color(ColorRole::Foreground))
-        .child(div().min_w_0().truncate().child(node.title.clone()));
-    let outputs = node.outputs.iter().map(|p| {
-        row().justify_end().type_role_rem(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(p.name.clone())
-    });
-    let mut inputs = Vec::with_capacity(node.inputs.len());
-    for (i, input) in node.inputs.iter().enumerate() {
-        let key = (ix, i as u16);
-        let label = div()
-            .w(label_width)
-            .flex_none()
-            .min_w_0()
-            .truncate()
-            .type_role_rem(TypeRole::UiSmall)
-            .text_color(theme::color(ColorRole::Muted))
-            .child(input.port.name.clone());
-        let control = input.widget.as_ref().filter(|_| ctx.graph.input_link(ix, i as u16).is_none()).map(|kind| {
-            let state = cache.ensure(key, ctx.set, kind, &input.value, window, cx);
-            controls::control(ctx.set, RowCtx { key, kind, value: &input.value, state, actions: ctx.actions }, window, cx)
-        });
-        inputs.push(row().gap(rem_space(Space::S)).child(label).children(control));
+        .child(div().flex_1().min_w_0().truncate().type_role_rem(tk::canvas::NODE_TITLE_TYPE).child(node.title.clone()))
+        .when(!node.category.is_empty(), |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .max_w(rem_of(node.width * tk::canvas::CATEGORY_SHARE))
+                    .truncate()
+                    .type_role_rem(tk::canvas::NODE_CATEGORY_TYPE)
+                    .text_color(theme::color(ColorRole::Muted))
+                    .child(node.category.clone()),
+            )
+        })
+        .children(node.locked.then(|| icon_rem(Icon::Lock, Size::IconSmall, ColorRole::Muted)))
+}
+
+fn label(text: SharedString, width: Option<Rems>) -> Div {
+    let d = div().flex_none().min_w_0().truncate().type_role_rem(tk::canvas::NODE_LABEL_TYPE).text_color(theme::color(ColorRole::Muted)).child(text);
+    match width {
+        Some(w) => d.w(w),
+        None => d,
     }
+}
+
+/// What feeds a linked input, in place of its control.
+fn linked_chip(input: &InputRow) -> Div {
     div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(rem_space(Space::Xs))
+        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
+        .text_color(theme::color(ColorRole::Faint))
+        .child(icon_rem(Icon::Plug, Size::IconSmall, ColorRole::Faint))
+        .child(div().min_w_0().truncate().child(input.source.clone().unwrap_or_default()))
+}
+
+fn fold_row(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
+    let act = actions.act.clone();
+    let hidden = node.slots.hidden;
+    let caret = if node.fold_open { Icon::CaretDown } else { Icon::CaretRight };
+    let text: SharedString = if hidden > 0 { format!("Advanced ({hidden})").into() } else { "Advanced".into() };
+    div()
+        .id(ElementId::NamedInteger("fold".into(), u64::from(ix)))
+        .h(rem_size(Size::NodeRow))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(rem_space(Space::Xs))
+        .px(rem_space(Space::M))
+        .cursor_pointer()
+        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
+        .text_color(theme::color(ColorRole::Muted))
+        .hover(|s| s.text_color(theme::color(ColorRole::Foreground)))
+        .child(icon_rem(caret, Size::IconSmall, ColorRole::Muted))
+        .child(text)
+        .on_click(move |_, window, cx| act(RowAct::Fold(ix), window, cx))
+        .into_any_element()
+}
+
+fn button(id: ElementId, text: SharedString, primary: bool) -> Stateful<Div> {
+    let (fill, ink) = if primary { (ColorRole::Accent, ColorRole::OnAccent) } else { (ColorRole::Field, ColorRole::Foreground) };
+    div()
+        .id(id)
+        .h(rem_size(Size::NodeControl))
+        .flex_none()
+        .flex()
+        .items_center()
+        .px(rem_space(Space::S))
+        .rounded(rem_radius(Radius::Small))
+        .bg(theme::color(fill))
+        .text_color(theme::color(ink))
+        .cursor_pointer()
+        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
+        .child(text)
+}
+
+/// The error band: the first issue's message, its one-click fix and "Show in log".
+fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
+    let first = &node.issues[0];
+    let more = node.issues.len() - 1;
+    let (glyph, ink) = if first.error { (Icon::ErrorCircle, ColorRole::Error) } else { (Icon::Warning, ColorRole::Warn) };
+    let message: SharedString = if more > 0 { format!("{} (+{more} more)", first.message).into() } else { first.message.clone() };
+    let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
+    let key = |n: u64| ElementId::NamedInteger("issue".into(), (u64::from(ix) << 8) | n);
+    let (act_log, act_fix) = (actions.act.clone(), actions.act.clone());
+    let fix = first.fix.as_ref().map(|(text, _)| {
+        button(key(0), text.clone(), true).on_click(move |_, window, cx| act_fix(RowAct::Fix(ix, 0), window, cx))
+    });
+    div()
+        .h(rem_of(rows::issue_height()))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .gap(rem_space(Space::Xs))
+        .px(rem_space(Space::S))
+        .py(rem_space(Space::S))
+        .bg(fill)
+        .child(
+            div()
+                .h(rem_of(tk::canvas::ISSUE_LINES as f32 * rows::line()))
+                .flex_none()
+                .flex()
+                .gap(rem_space(Space::Xs))
+                .overflow_hidden()
+                .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
+                .text_color(theme::color(ColorRole::Foreground))
+                .child(icon_rem(glyph, Size::IconSmall, ink).mt(rem_of((rows::line() - tk::size(Size::IconSmall)) / 2.0)))
+                .child(div().flex_1().min_w_0().line_clamp(tk::canvas::ISSUE_LINES).child(message)),
+        )
+        .child(
+            div()
+                .flex()
+                .gap(rem_space(Space::Xs))
+                .children(fix)
+                .child(button(key(1), "Show in log".into(), false).on_click(move |_, window, cx| act_log(RowAct::ShowLog, window, cx))),
+        )
+        .into_any_element()
+}
+
+/// A dropped file (or a click on the preview) on a file input sets its path.
+fn drop_target(row: Stateful<Div>, key: controls::Key, actions: &RowActions) -> Stateful<Div> {
+    let set = actions.set.clone();
+    row.on_drop(move |paths: &ExternalPaths, window, cx| {
+        if let Some(path) = paths.paths().first() {
+            set(key, Value::Text(path.to_string_lossy().into_owned().into()), window, cx);
+            cx.stop_propagation();
+        }
+    })
+}
+
+/// One input row (or captioned input: the label line, then the full-width control).
+fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
+    let node = &ctx.graph.nodes[ix as usize];
+    let input = &node.inputs[i];
+    let key = (ix, i as u16);
+    let height = geometry::input_span(node, i).map_or(0.0, |s| s.height);
+    let name = label(input.port.name.clone().into(), None);
+    let live = input.widget.as_ref().filter(|_| !input.linked);
+    let control = live.map(|kind| {
+        let state = cache.ensure(key, ctx.set, kind, &input.value, window, cx);
+        let row = RowCtx { row: input, width: node.width, key, kind, value: &input.value, state, actions: ctx.actions };
+        (rich::curve_channels(&row), controls::control(ctx.set, row, window, cx))
+    });
+    let frame = div().id(ElementId::NamedInteger("input".into(), (u64::from(ix) << 16) | i as u64)).h(rem_of(height)).flex_none().flex().flex_col();
+    if rows::captioned(input) {
+        let (chips, control) = control.map_or((None, None), |(c, e)| (c, Some(e)));
+        return frame
+            .child(
+                div()
+                    .h(rem_size(Size::NodeCaption))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px(rem_space(Space::M))
+                    .child(name)
+                    .children(chips),
+            )
+            .child(div().px(rem_space(Space::M)).children(control))
+            .into_any_element();
+    }
+    let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
+    let name = label(input.port.name.clone().into(), Some(label_width));
+    let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).child(name);
+    let first = if input.linked { first.child(linked_chip(input)) } else { first.children(control.map(|(_, e)| e)) };
+    let preview = match (&input.widget, &input.value) {
+        (Some(WidgetKind::File { kind: FileKind::Image, .. }), Value::Text(path)) if !input.linked && !path.is_empty() => Some(
+            div().px(rem_space(Space::M)).pb(rem_space(Space::Xs)).child(
+                img(PathBuf::from(path.as_ref()))
+                    .w_full()
+                    .h(rem_size(Size::NodeImagePreview))
+                    .object_fit(ObjectFit::Contain)
+                    .rounded(rem_radius(Radius::Small)),
+            ),
+        ),
+        _ => None,
+    };
+    let frame = frame.child(first).children(preview);
+    if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }
+}
+
+pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
+    let node = &ctx.graph.nodes[ix as usize];
+    let (_, body_fill) = fills(node.label);
+    let shell = div()
         .id(ElementId::NamedInteger("node".into(), u64::from(ix)))
         .size_full()
         .flex()
         .flex_col()
         .rounded(rem_radius(Radius::Medium))
-        .bg(theme::color(tk::canvas::NODE_BODY_ROLE))
+        .bg(body_fill)
         .border_1()
-        .border_color(theme::color(border))
+        .border_color(theme::color(border_role(node, ctx.hovered == Some(ix))))
         .overflow_hidden()
         .text_color(theme::color(ColorRole::Foreground))
-        .child(title)
-        .children(outputs)
-        .children(inputs)
-        .into_any_element()
+        .child(title_band(node));
+    if node.collapsed {
+        return shell.into_any_element();
+    }
+    let mut parts: Vec<(f32, AnyElement)> = Vec::new();
+    for (i, p) in node.outputs.iter().enumerate() {
+        let name = div()
+            .h(rem_size(Size::NodeRow))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_end()
+            .px(rem_space(Space::M))
+            .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
+            .text_color(theme::color(ColorRole::Muted))
+            .child(p.name.clone());
+        parts.push((geometry::title_band() + i as f32 * geometry::row_height(), name.into_any_element()));
+    }
+    for i in 0..node.inputs.len() {
+        if let Some(span) = geometry::input_span(node, i) {
+            parts.push((span.top, input_row(ctx, ix, i, cache, window, cx)));
+        }
+    }
+    if let Some(fold) = node.slots.fold {
+        parts.push((fold.top, fold_row(ix, node, ctx.actions)));
+    }
+    if let Some(band) = node.slots.issues {
+        parts.push((band.top, issue_band(ix, node, ctx.actions)));
+    }
+    parts.sort_by(|a, b| a.0.total_cmp(&b.0));
+    shell.children(parts.into_iter().map(|(_, e)| e)).into_any_element()
 }

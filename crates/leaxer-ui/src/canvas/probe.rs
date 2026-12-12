@@ -3,12 +3,13 @@
 //! any zoom. Positions come from the same token geometry the canvas draws with.
 
 use gpui_kit::*;
+use leaxer_tokens::{self as tk, Size, Space};
 
 use super::controls::{Key, WidgetCache, WidgetSet};
 use super::fixture::{BOUNDS_ID, SHOWCASE_ID};
 use super::geometry;
 use super::model::{CanvasGraph, CanvasNode, Side, WidgetKind};
-use super::wires;
+use super::wires::{self, Shape};
 use super::viewport::{Lod, Viewport};
 
 /// A row as `node.input` for the probe log.
@@ -25,7 +26,7 @@ pub fn focus(graph: &CanvasGraph, now: Option<Key>, before: Option<Key>, cache: 
     println!("probe focus={}{before} entities={} evicted={}", name(now), cache.len(), cache.evicted());
 }
 
-pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: WidgetSet) {
+pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: WidgetSet, shape: Shape) {
     println!(
         "probe canvas x={} y={} w={} h={} zoom={:.2} lod={} widgets={}",
         r(canvas.origin.x),
@@ -48,7 +49,7 @@ pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: Wi
     // A wire whose midpoint is on screen and clear of every node (for the hover check).
     let vis = vp.visible(canvas);
     let clear = graph.wires.iter().enumerate().find_map(|(i, w)| {
-        let m = wires::midpoint(&wires::points(graph, w));
+        let m = wires::midpoint(&wires::points(graph, w), shape);
         let free = vis.contains(&m) && !graph.nodes.iter().any(|n| geometry::node_bounds(n).dilate(geometry::row_height()).contains(&m));
         free.then_some((i, m))
     });
@@ -63,7 +64,7 @@ const NODES_LISTED: usize = 60;
 
 /// `--probe` for gesture scripts: every visible node's title band and sockets, and every visible
 /// link's midpoint, in window logical px.
-pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds<Pixels>) {
+pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds<Pixels>, shape: Shape) {
     if visible.len() > NODES_LISTED {
         println!("probe nodes visible={} (not listed)", visible.len());
         return;
@@ -72,18 +73,31 @@ pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds
         let n = &graph.nodes[ix as usize];
         let b = vp.rect_to_screen(geometry::node_bounds(n), canvas);
         let title_y = b.origin.y + px(geometry::title_band() * vp.zoom / 2.0);
-        println!("probe node={} title_x={} title_y={} x={} y={} w={} h={}", n.id, r(b.center().x), r(title_y), r(b.origin.x), r(b.origin.y), r(b.size.width), r(b.size.height));
+        let colour = n.label.map_or_else(|| "none".to_owned(), |l| format!("label{l}"));
+        println!(
+            "probe node={} title_x={} title_y={} x={} y={} w={} h={} collapsed={} locked={} colour={colour}",
+            n.id,
+            r(b.center().x),
+            r(title_y),
+            r(b.origin.x),
+            r(b.origin.y),
+            r(b.size.width),
+            r(b.size.height),
+            n.collapsed,
+            n.locked
+        );
         let outs = n.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, &p.name));
-        let ins = n.inputs.iter().enumerate().map(|(i, row)| (Side::Input, i, &row.port.name));
+        let ins = n.inputs.iter().enumerate().filter(|(i, _)| geometry::input_visible(n, *i)).map(|(i, row)| (Side::Input, i, &row.port.name));
         for (side, i, name) in outs.chain(ins) {
             let s = vp.to_screen(geometry::socket_anchor(n, side, i), canvas);
             let dir = if side == Side::Output { "out" } else { "in" };
             println!("probe socket={}.{dir}.{name} x={} y={}", n.id, r(s.x), r(s.y));
         }
+        controls(n, vp, canvas);
     }
     let vis = vp.visible(canvas);
     for w in &graph.wires {
-        let m = wires::midpoint(&wires::points(graph, w));
+        let m = wires::midpoint(&wires::points(graph, w), shape);
         if vis.contains(&m) {
             let s = vp.to_screen(m, canvas);
             let dst = &graph.nodes[w.to.0 as usize];
@@ -107,13 +121,37 @@ fn r(v: Pixels) -> i32 {
     f32::from(v).round() as i32
 }
 
+/// Screen centres of a node's controls, its fold row and its error-band buttons.
+fn controls(n: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
+    for (i, row) in n.inputs.iter().enumerate().filter(|(i, _)| geometry::input_visible(n, *i)) {
+        let Some(kind) = row.widget.as_ref().filter(|_| !row.linked) else { continue };
+        let c = vp.rect_to_screen(geometry::control_rect(n, i), canvas).center();
+        println!("probe control={}.{} kind={} x={} y={}", n.id, row.port.name, kind.name(), r(c.x), r(c.y));
+    }
+    if let Some(b) = geometry::fold_rect(n) {
+        let c = vp.to_screen(point(b.origin.x + geometry::row_inset() + tk::size(Size::NodeStepButton), b.center().y), canvas);
+        println!("probe fold={} x={} y={}", n.id, r(c.x), r(c.y));
+    }
+    if let (Some(b), Some(first)) = (geometry::issue_rect(n), n.issues.first()) {
+        let pad = tk::space(Space::S);
+        let y = b.origin.y + b.size.height - pad - tk::size(Size::NodeControl) / 2.0;
+        let fix_w = first.fix.as_ref().map_or(0.0, |(t, _)| t.chars().count() as f32 * tk::font(tk::canvas::NODE_LABEL_TYPE).size * tk::canvas::PROSE_ADVANCE + 2.0 * pad + tk::space(Space::Xs));
+        if first.fix.is_some() {
+            let c = vp.to_screen(point(b.origin.x + pad + 4.0 * tk::space(Space::Xs), y), canvas);
+            println!("probe issue-fix={} x={} y={}", n.id, r(c.x), r(c.y));
+        }
+        let c = vp.to_screen(point(b.origin.x + pad + fix_w + 3.0 * tk::space(Space::S), y), canvas);
+        println!("probe issue-log={} x={} y={}", n.id, r(c.x), r(c.y));
+    }
+}
+
 /// One line per widget row of a probed node: its control span (and slider track) on screen.
 fn rows(node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
     let (left, right) = geometry::widget_span(node);
     let (t0, t1) = geometry::slider_track_span(node);
     for (i, row) in node.inputs.iter().enumerate() {
-        let Some(kind) = row.widget.as_ref() else { continue };
-        let y = geometry::row_top(node, geometry::input_row(node, i)) + geometry::row_height() / 2.0;
+        let Some(kind) = row.widget.as_ref().filter(|_| geometry::input_visible(node, i)) else { continue };
+        let y = geometry::control_rect(node, i).center().y;
         let a = vp.to_screen(point(left, y), canvas);
         let b = vp.to_screen(point(right, y), canvas);
         let track = match kind {

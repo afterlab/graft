@@ -4,7 +4,8 @@
 use gpui_kit::*;
 use leaxer_tokens::{self as tk, Size, Space, TypeRole};
 
-use super::model::{CanvasNode, Side, Socket, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, Reroute, Side, Socket, WidgetKind};
+use super::rows::{self, Span};
 
 pub fn title_band() -> f32 {
     tk::size(Size::NodeTitleBand)
@@ -14,35 +15,64 @@ pub fn row_height() -> f32 {
     tk::size(Size::NodeRow)
 }
 
-/// Rows below the title band: outputs first, then inputs.
-pub fn row_count(node: &CanvasNode) -> usize {
-    node.outputs.len() + node.inputs.len()
-}
-
 pub fn node_height(node: &CanvasNode) -> f32 {
-    title_band() + row_count(node) as f32 * row_height() + tk::space(Space::S)
+    node.slots.height
 }
 
 pub fn node_bounds(node: &CanvasNode) -> Bounds<f32> {
     Bounds { origin: node.pos, size: size(node.width, node_height(node)) }
 }
 
-/// Top of a row (0 = first output row) in graph units.
-pub fn row_top(node: &CanvasNode, row: usize) -> f32 {
-    node.pos.y + title_band() + row as f32 * row_height()
+/// A reroute dot's square, centred on its position.
+pub fn reroute_bounds(r: &Reroute) -> Bounds<f32> {
+    let d = tk::size(Size::NodeRerouteDot);
+    Bounds { origin: point(r.pos.x - d / 2.0, r.pos.y - d / 2.0), size: size(d, d) }
 }
 
-pub fn input_row(node: &CanvasNode, input: usize) -> usize {
-    node.outputs.len() + input
+/// The scope's content: every node, frame and reroute united; `None` for an empty scope. Fit and
+/// the minimap both use this one definition.
+pub fn content_bounds(graph: &CanvasGraph) -> Option<Bounds<f32>> {
+    let nodes = graph.nodes.iter().map(node_bounds);
+    let frames = graph.frames.iter().map(|f| f.bounds);
+    let reroutes = graph.reroutes.iter().map(reroute_bounds);
+    nodes.chain(frames).chain(reroutes).reduce(|a, b| a.union(&b))
 }
 
-/// Where a socket's dot sits: on the card edge, centred on its row.
+/// Vertical centre of output row `index`.
+pub fn output_y(node: &CanvasNode, index: usize) -> f32 {
+    node.pos.y + title_band() + index as f32 * row_height() + row_height() / 2.0
+}
+
+/// The span of input `input` (`None` while folded away).
+pub fn input_span(node: &CanvasNode, input: usize) -> Option<Span> {
+    node.slots.inputs.get(input).copied().flatten()
+}
+
+/// Whether input `input` shows a row (a folded-away input has no socket either).
+pub fn input_visible(node: &CanvasNode, input: usize) -> bool {
+    !node.collapsed && input_span(node, input).is_some()
+}
+
+/// Vertical centre of an input's label line, where its socket sits (the fold row for an input
+/// folded away, so a stray anchor stays on the card).
+pub fn input_y(node: &CanvasNode, input: usize) -> f32 {
+    match input_span(node, input) {
+        Some(s) => node.pos.y + s.top + rows::first_line(&node.inputs[input]) / 2.0,
+        None => node.pos.y + node.slots.fold.map_or(title_band(), |f| f.top + f.height / 2.0),
+    }
+}
+
+/// Where a socket's dot sits: on the card edge, centred on its row (on the title band when the node
+/// is collapsed).
 pub fn socket_anchor(node: &CanvasNode, side: Side, index: usize) -> Point<f32> {
-    let (x, row) = match side {
-        Side::Output => (node.pos.x + node.width, index),
-        Side::Input => (node.pos.x, input_row(node, index)),
-    };
-    point(x, row_top(node, row) + row_height() / 2.0)
+    if node.collapsed {
+        let x = if side == Side::Output { node.pos.x + node.width } else { node.pos.x };
+        return point(x, node.pos.y + title_band() / 2.0);
+    }
+    match side {
+        Side::Output => point(node.pos.x + node.width, output_y(node, index)),
+        Side::Input => point(node.pos.x, input_y(node, index)),
+    }
 }
 
 pub fn anchor(nodes: &[CanvasNode], socket: Socket) -> Point<f32> {
@@ -79,13 +109,42 @@ pub fn min_width(node: &CanvasNode) -> f32 {
     if has_seed { base.max(seed_min_width()) } else { base }
 }
 
-/// The control of input row `input` (graph units): the widget span, `NodeControl` tall, centred
-/// on its row. Painted fields, option-list anchors and probes all start here.
+/// The control of input `input` (graph units): beside the label for most inputs, full width under
+/// the caption for a prompt or a curve; the first line only for a file input (its preview sits
+/// below). Painted fields, option-list anchors, hit-testing and probes all start here.
 pub fn control_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
+    let span = input_span(node, input).unwrap_or_default();
+    let top = node.pos.y + span.top;
+    let row = &node.inputs[input];
+    if rows::captioned(row) {
+        let (l, r) = (node.pos.x + row_inset(), node.pos.x + node.width - row_inset());
+        let t = top + rows::first_line(row);
+        return Bounds::from_corners(point(l, t), point(r, top + span.height - tk::space(Space::Xs)));
+    }
     let (left, right) = widget_span(node);
-    let y = row_top(node, input_row(node, input)) + row_height() / 2.0;
+    let y = top + row_height() / 2.0;
     let h = tk::size(Size::NodeControl);
     Bounds::from_corners(point(left, y - h / 2.0), point(right, y + h / 2.0))
+}
+
+/// The inline preview under a file input's field (graph units).
+pub fn preview_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
+    let span = input_span(node, input).unwrap_or_default();
+    let top = node.pos.y + span.top + row_height();
+    Bounds::from_corners(point(node.pos.x + row_inset(), top), point(node.pos.x + node.width - row_inset(), top + tk::size(Size::NodeImagePreview)))
+}
+
+/// The fold row and the error band as bounds (graph units).
+pub fn fold_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
+    node.slots.fold.map(|s| span_bounds(node, s))
+}
+
+pub fn issue_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
+    node.slots.issues.map(|s| span_bounds(node, s))
+}
+
+fn span_bounds(node: &CanvasNode, s: Span) -> Bounds<f32> {
+    Bounds { origin: point(node.pos.x, node.pos.y + s.top), size: size(node.width, s.height) }
 }
 
 /// A slider's track inside the widget area: the value cell sits at its right.

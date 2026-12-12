@@ -51,6 +51,12 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Select { options } => (json!({"select": {}}), json!({"choices": options.iter().map(|o| o.to_string()).collect::<Vec<_>>()})),
         WidgetKind::Seed => (json!({"seed": {}}), json!({})),
         WidgetKind::Text => (json!({"text": {}}), json!({})),
+        WidgetKind::Prompt => (json!({"prompt": {}}), json!({"multiline": true})),
+        WidgetKind::Color { alpha } => (json!({"color": {"alpha": alpha}}), json!({})),
+        WidgetKind::File { extensions, .. } => (json!({"file": {"extensions": extensions.to_vec()}}), json!({})),
+        WidgetKind::Mask { .. } => (json!({"mask_painter": {}}), json!({})),
+        WidgetKind::Curve { rgb } => (json!({"curve": {"channels": if *rgb { "rgb" } else { "master" }}}), json!({})),
+        WidgetKind::Model { kind } => (json!({"model": {"kind": kind.as_ref()}}), json!({})),
     }
 }
 

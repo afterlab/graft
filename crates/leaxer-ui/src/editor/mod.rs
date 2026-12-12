@@ -3,6 +3,7 @@
 //! (`leaxer_graph::Session`); selection, undo and redo are session state too.
 
 mod catalog;
+mod locks;
 
 pub use catalog::{Catalog, DocModels, Entry, read_bounded};
 

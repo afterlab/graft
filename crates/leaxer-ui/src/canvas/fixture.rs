@@ -80,11 +80,11 @@ fn optional(p: PortSpec) -> PortSpec {
 }
 
 fn linked(p: PortSpec) -> InputRow {
-    InputRow { port: p, widget: None, value: Value::Int(0) }
+    InputRow::new(p, None, Value::Int(0))
 }
 
 fn widget(p: PortSpec, widget: WidgetKind, value: Value) -> InputRow {
-    InputRow { port: p, widget: Some(widget), value }
+    InputRow::new(p, Some(widget), value)
 }
 
 fn options(items: &[&'static str]) -> WidgetKind {
@@ -229,7 +229,9 @@ pub fn build() -> CanvasGraph {
                 _ => (format!("n_{:04}", nodes.len()), template(rng.below(TEMPLATES), &mut rng), width),
             };
             *cell = nodes.len() as u32;
-            nodes.push(CanvasNode { id: id.into(), title: title.into(), call: None, dimmed: false, pos: slot(col, row), width, outputs, inputs });
+            let mut node = CanvasNode { id: id.into(), title: title.into(), pos: slot(col, row), width, outputs, inputs, ..CanvasNode::default() };
+            super::rows::relayout(&mut node);
+            nodes.push(node);
         }
     }
     // The showcase and bounds-check nodes keep every widget: no wire feeds them.

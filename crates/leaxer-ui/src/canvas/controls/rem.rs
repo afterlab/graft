@@ -19,11 +19,12 @@ pub fn control(row: RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         WidgetKind::Toggle => toggle(&row).into_any_element(),
         WidgetKind::Select { options } => select_trigger(&row, options).into_any_element(),
         WidgetKind::Number { .. } | WidgetKind::Seed | WidgetKind::Text => text_like(&row, window, cx).into_any_element(),
+        _ => super::rich::control(&row, window, cx),
     }
 }
 
 /// The shared field frame: control height, field fill, hairline border (Accent while focused).
-fn field(is_focused: bool) -> Div {
+pub(super) fn field(is_focused: bool) -> Div {
     let border = if is_focused { ColorRole::Accent } else { ColorRole::Border };
     div()
         .flex_1()
@@ -177,7 +178,7 @@ fn fresh_seed() -> i64 {
 }
 
 /// gpui-kit's Input inside a rem frame: its own paddings, height and text size replaced by tokens.
-fn rem_input(state: &Entity<InputState>, role: TypeRole) -> Input {
+pub(super) fn rem_input(state: &Entity<InputState>, role: TypeRole) -> Input {
     let f = tk::font(role);
     Input::new(state)
         .appearance(false)
@@ -189,7 +190,7 @@ fn rem_input(state: &Entity<InputState>, role: TypeRole) -> Input {
         .line_height(theme::rem_of(f.line_height))
 }
 
-fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl IntoElement {
+pub(super) fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl IntoElement {
     let Some(WidgetState::Input(state)) = row.state.clone() else {
         return field(false).into_any_element();
     };

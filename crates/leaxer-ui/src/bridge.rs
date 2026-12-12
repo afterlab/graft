@@ -16,6 +16,7 @@ const LOG_CAPACITY: usize = 2000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Severity {
+    Debug,
     Info,
     Warn,
     Error,
@@ -23,6 +24,10 @@ pub enum Severity {
 
 #[derive(Clone, Debug)]
 pub struct LogLine {
+    /// Position in the log since the bridge started (never reused; the ring drops old lines).
+    pub seq: u64,
+    /// When the bridge received it.
+    pub at: std::time::SystemTime,
     pub severity: Severity,
     pub source: String,
     pub message: String,
@@ -35,6 +40,7 @@ pub struct BridgeEvent(pub Arc<EngineEvent>);
 pub struct EngineBridge {
     engine: Option<Arc<LocalEngine>>,
     log: VecDeque<LogLine>,
+    log_seq: u64,
     events_seen: u64,
     jobs_active: u32,
     jobs_finished: u32,
@@ -68,6 +74,7 @@ impl EngineBridge {
         let mut bridge = Self {
             engine,
             log: VecDeque::new(),
+            log_seq: 0,
             events_seen: 0,
             jobs_active: 0,
             jobs_finished: 0,
@@ -103,11 +110,27 @@ impl EngineBridge {
         self.log.iter()
     }
 
+    pub fn log_len(&self) -> usize {
+        self.log.len()
+    }
+
+    /// The `index`-th line still in the ring (0 = oldest).
+    pub fn log_line(&self, index: usize) -> Option<&LogLine> {
+        self.log.get(index)
+    }
+
+    /// Add a line from the UI itself (a panel reporting what it asked the app to do).
+    pub fn note(&mut self, severity: Severity, source: &str, message: impl Into<String>, cx: &mut Context<Self>) {
+        self.push_log(severity, source, message);
+        cx.notify();
+    }
+
     fn push_log(&mut self, severity: Severity, source: impl Into<String>, message: impl Into<String>) {
         if self.log.len() == LOG_CAPACITY {
             self.log.pop_front();
         }
-        self.log.push_back(LogLine { severity, source: source.into(), message: message.into() });
+        self.log_seq += 1;
+        self.log.push_back(LogLine { seq: self.log_seq, at: std::time::SystemTime::now(), severity, source: source.into(), message: message.into() });
     }
 
     fn ingest(&mut self, event: EngineEvent, cx: &mut Context<Self>) {
@@ -148,6 +171,7 @@ impl EngineBridge {
                 let severity = match level.as_str() {
                     "error" => Severity::Error,
                     "warn" | "warning" => Severity::Warn,
+                    "debug" | "trace" => Severity::Debug,
                     _ => Severity::Info,
                 };
                 self.push_log(severity, source.clone(), message.clone());
@@ -158,7 +182,8 @@ impl EngineBridge {
             RunEvent::JobQueued { .. }
             | RunEvent::NodeState { .. }
             | RunEvent::NodeProgress { .. }
-            | RunEvent::NodePreview { .. } => {}
+            | RunEvent::NodePreview { .. }
+            | RunEvent::NodeOutputs { .. } => {}
         }
     }
 }

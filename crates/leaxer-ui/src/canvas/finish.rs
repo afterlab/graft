@@ -83,6 +83,9 @@ impl CanvasView {
         }
         let scope = self.editor.scope().clone();
         let graph = self.shared.graph.borrow();
+        for (i, o) in &m.nodes {
+            self.log(format_args!("moved {} to ({}, {}) snap={}", graph.nodes[*i as usize].id, o.x + d[0], o.y + d[1], self.snapping()));
+        }
         let ids: Vec<NodeId> = m.nodes.iter().map(|(i, _)| NodeId::new(graph.nodes[*i as usize].id.as_ref())).collect();
         let reroutes: Vec<RerouteId> = m.reroutes.iter().map(|(i, _)| RerouteId::new(graph.reroutes[*i as usize].id.as_ref())).collect();
         let titles: Vec<String> = m.frames.iter().map(|(i, _)| graph.frames[*i as usize].title.to_string()).collect();

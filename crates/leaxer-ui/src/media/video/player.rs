@@ -19,7 +19,7 @@ use super::{
     model::{PlayerLayout, PlayerState, PresentStats, VideoSource},
 };
 use crate::media::audio::{self, DeliveryStats, Pcm};
-use crate::media::{MediaError, PlaybackClock, VideoInfo, probe};
+use crate::media::{MediaError, PlaybackClock, VideoInfo, clock::SharedTime, probe};
 
 static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
 
@@ -202,6 +202,22 @@ impl VideoPlayer {
     pub(super) fn picture_height(&self, width: f32) -> f32 {
         let aspect = self.info.as_ref().map_or(16.0 / 9.0, |i| i.aspect as f32);
         (width / aspect).min(self.layout.max_height)
+    }
+
+    /// Make this player the time source of a compare view: its clock publishes to `shared`.
+    pub fn publish_clock(&mut self, shared: Arc<SharedTime>) {
+        self.clock.publish_to(shared);
+    }
+
+    /// Make this player follow another's clock (no audio, never loops by itself: the leader's wrap
+    /// restarts it).
+    pub fn follow_clock(&mut self, shared: Arc<SharedTime>) {
+        self.clock.follow(shared);
+        self.looping = false;
+    }
+
+    pub fn is_looping(&self) -> bool {
+        self.looping
     }
 
     pub fn set_looping(&mut self, looping: bool, cx: &mut Context<Self>) {
@@ -557,7 +573,7 @@ impl VideoPlayer {
 
     /// Per frame, from `render`: release retired images, follow the display size, and while playing
     /// move the clock and present every frame whose time has come (late frames are skipped).
-    pub(super) fn tick(&mut self, window: &mut Window) {
+    pub(crate) fn tick(&mut self, window: &mut Window) {
         for image in self.retired.drain(..) {
             let _ = window.drop_image(image);
         }

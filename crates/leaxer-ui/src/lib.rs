@@ -8,6 +8,8 @@ use leaxer_tokens as tk;
 use std::{path::PathBuf, sync::Arc};
 
 pub mod actions;
+pub mod appmode;
+pub mod approvals;
 mod arrangement;
 pub mod assets;
 pub mod bridge;
@@ -17,10 +19,16 @@ pub mod editor;
 pub mod icons;
 pub mod layout_store;
 pub mod media;
+pub mod logs;
+pub mod models;
 pub mod panels;
+mod rt;
 mod shell;
+pub mod start;
 pub mod theme;
 mod theme_map;
+pub mod viewer;
+mod widgets;
 
 pub use bridge::EngineBridge;
 pub use shell::Shell;
@@ -38,6 +46,14 @@ pub struct Launch {
     pub window_size: Option<(f32, f32)>,
     /// Node canvas start-up options (fixture, zoom, control set, overlay, evidence probes).
     pub canvas: canvas::CanvasOptions,
+    /// Open the start screen (templates, recent graphs) over the window at launch.
+    pub start_screen: bool,
+    /// Open in app mode (the form over the open graph's interface).
+    pub app_mode: bool,
+    /// Open the Models dialog at launch.
+    pub models_dialog: bool,
+    /// Open the loader picker for this model kind at launch (a dev preset for the screenshots).
+    pub model_picker: Option<String>,
 }
 
 /// Open the main window on `engine` and run the event loop. Blocks until the app quits.
@@ -50,7 +66,7 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas, start_screen, app_mode, models_dialog, model_picker } = launch;
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -58,9 +74,11 @@ pub fn run_with(launch: Launch) {
         gpui_kit::init(cx);
         theme::apply(cx);
         actions::install(cx);
+        viewer::install_keys(cx);
 
         let data_dir = layout_store::resolve_data_dir(data_dir.as_deref().or_else(|| engine.as_ref().map(|e| e.config.data_dir.as_path())));
         let store = layout_store::LayoutStore::in_data_dir(&data_dir);
+        let canvas = canvas.with_settings_in(&data_dir);
         let events = match &engine {
             Some(e) => Some(e.subscribe()),
             None => events,
@@ -70,11 +88,28 @@ pub fn run_with(launch: Launch) {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(tk::window::MIN_WIDTH), px(tk::window::MIN_HEIGHT))),
+            // The Wayland/X11 application id: the desktop entry (`assets/leaxer.desktop`) maps it to `assets/icon.png`.
+            app_id: Some("leaxer".into()),
             ..Default::default()
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
             let bridge = cx.new(|cx| EngineBridge::new(engine, events, cx));
-            cx.new(|cx| Shell::new(bridge, store, canvas, window, cx))
+            cx.new(|cx| {
+                let mut shell = Shell::new(bridge, store, canvas, window, cx);
+                if start_screen {
+                    shell.show_start_first(window, cx);
+                }
+                if app_mode {
+                    shell.show_app_mode(cx);
+                }
+                if models_dialog {
+                    shell.show_models(true, window, cx);
+                }
+                if let Some(kind) = model_picker {
+                    shell.show_model_picker(&kind, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
+                }
+                shell
+            })
         })
         .detach_and_log_err(cx);
     });

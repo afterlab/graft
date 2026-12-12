@@ -8,20 +8,63 @@ pub const GRID_MAJOR_EVERY: u32 = 8;
 /// Minor grid lines are hidden when they would be closer than this on screen (screen px).
 pub const GRID_MINOR_MIN_SPACING: f32 = 10.0;
 
+/// The grid is dots: the ink of a dot and its opacity at full strength (before the far-zoom fade).
 pub fn grid_minor() -> Rgba {
-    color(ColorRole::Border).with_alpha(0.35)
+    color(ColorRole::Muted)
 }
 
 pub fn grid_major() -> Rgba {
-    color(ColorRole::Border).with_alpha(0.80)
+    color(ColorRole::Muted)
+}
+
+pub const GRID_MINOR_ALPHA: f32 = 0.30;
+pub const GRID_MAJOR_ALPHA: f32 = 0.55;
+/// Dot diameter at zoom 1 (screen px), its scaling with the zoom and its limits.
+pub const GRID_DOT: f32 = 1.6;
+pub const GRID_DOT_MIN: f32 = 1.0;
+pub const GRID_DOT_MAX: f32 = 3.2;
+/// A major dot is this much larger than a minor one.
+pub const GRID_MAJOR_DOT_SCALE: f32 = 1.5;
+/// The dots fade out between these zooms (invisible at the first, full strength at the second).
+pub const GRID_FADE_FROM: f32 = 0.18;
+pub const GRID_FADE_TO: f32 = 0.45;
+
+pub fn grid_dot_px(zoom: f32) -> f32 {
+    (GRID_DOT * zoom.sqrt()).clamp(GRID_DOT_MIN, GRID_DOT_MAX)
+}
+
+pub fn grid_fade(zoom: f32) -> f32 {
+    ((zoom - GRID_FADE_FROM) / (GRID_FADE_TO - GRID_FADE_FROM)).clamp(0.0, 1.0)
 }
 
 /// Bézier handle length as a share of the horizontal distance between the two ends …
 pub const WIRE_HANDLE_RATIO: f32 = 0.5;
 /// … but never shorter than this, so short and backwards wires still leave their socket sideways.
 pub const WIRE_HANDLE_MIN: f32 = 40.0;
-/// Points sampled per wire segment for hover hit-testing.
+/// Points sampled per curved wire piece for hover hit-testing.
 pub const WIRE_HIT_SAMPLES: usize = 24;
+/// Angled wires: corner radius, and the straight stub out of and into a socket before a wire that
+/// runs backwards turns.
+pub const WIRE_CORNER_RADIUS: f32 = 12.0;
+pub const WIRE_STUB: f32 = 24.0;
+/// Below the compact level of detail wires are simplified (splines straight, angled corners sharp)
+/// and drawn over the node silhouettes at this opacity, so each one reads port to port.
+pub const FAR_WIRE_OPACITY: f32 = 0.55;
+
+/// A node colour (`label1`..`label8`) tints the title band by this share of the label colour and
+/// the body by this one.
+pub const NODE_TINT_TITLE: f32 = 0.42;
+pub const NODE_TINT_BODY: f32 = 0.07;
+/// Menu names of the node colours `label1`..`label8`.
+pub const LABEL_NAMES: [&str; 8] = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink"];
+
+/// Minimap (`Size::MinimapWidth` × `Size::MinimapHeight`, bottom-right of the canvas): backdrop
+/// opacity over `SurfaceSunken`, uncoloured node blocks (`Muted`), frame fills (their label
+/// colour) and the viewport rectangle's fill (`Accent`).
+pub const MINIMAP_OPACITY: f32 = 0.92;
+pub const MINIMAP_NODE_OPACITY: f32 = 0.55;
+pub const MINIMAP_FRAME_OPACITY: f32 = 0.22;
+pub const MINIMAP_VIEW_FILL_OPACITY: f32 = 0.10;
 
 pub const FRAME_FILL_OPACITY: f32 = 0.07;
 pub const FRAME_BORDER_OPACITY: f32 = 0.45;
@@ -55,9 +98,41 @@ pub const WIDGET_CACHE_MAX: usize = 400;
 pub const NODE_TITLE_ROLE: ColorRole = ColorRole::SurfaceRaised;
 pub const NODE_BODY_ROLE: ColorRole = ColorRole::Surface;
 
+/// Type roles of node text: the title, the muted category at the title's right, row labels and
+/// the painted values. Row labels use the interface role, not the small one, so they stay readable
+/// at zoom 1.0.
+pub const NODE_TITLE_TYPE: crate::TypeRole = crate::TypeRole::Title;
+pub const NODE_CATEGORY_TYPE: crate::TypeRole = crate::TypeRole::UiSmall;
+pub const NODE_LABEL_TYPE: crate::TypeRole = crate::TypeRole::Ui;
+
+/// The header's category is at most this share of the card width.
+pub const CATEGORY_SHARE: f32 = 0.4;
+
+/// A prompt field is this many text lines tall at least and at most; it grows with its text in
+/// between (a longer text scrolls inside the field).
+pub const PROMPT_MIN_LINES: usize = 3;
+pub const PROMPT_MAX_LINES: usize = 8;
+/// Average advance of a proportional-font glyph as a share of the font size, used to estimate how
+/// many lines a prompt wraps to (geometry never reads layout back).
+pub const PROSE_ADVANCE: f32 = 0.54;
+/// Lines of an error or warning message shown on a node (the hover card shows all of it).
+pub const ISSUE_LINES: usize = 2;
+/// Fill of an error or warning band on a node, as a share of its colour over the card body.
+pub const ISSUE_FILL: f32 = 0.16;
+/// Rows of a node the curve plot is divided into on each axis (grid lines).
+pub const CURVE_GRID: usize = 4;
+/// Samples of a drawn curve.
+pub const CURVE_SAMPLES: usize = 48;
+/// Grab radius of a curve point (graph units).
+pub const CURVE_GRAB: f32 = 8.0;
+
+/// Prompt weight highlighting: a weight above 1 is drawn in the accent colour, below 1 muted.
+pub const WEIGHT_UP: crate::ColorRole = crate::ColorRole::Accent;
+pub const WEIGHT_DOWN: crate::ColorRole = crate::ColorRole::Muted;
+
 /// Share of a node row given to the input's label at full and compact level of detail. At the
 /// default card width this leaves a seed field room for all 16 digits of the largest seed.
-pub const LABEL_SHARE: f32 = 0.30;
+pub const LABEL_SHARE: f32 = 0.34;
 
 /// Digits of the largest seed (2^53 - 1 = 9007199254740991): a card with a seed field is never so
 /// narrow that they do not all show.

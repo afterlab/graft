@@ -18,6 +18,33 @@ pub fn transport_height() -> f32 {
 }
 
 impl VideoPlayer {
+    /// The picture on screen (frame, else poster) for a compare view; none after a failure.
+    pub(crate) fn picture_image(&self) -> Option<std::sync::Arc<RenderImage>> {
+        self.shown
+            .as_ref()
+            .or(self.poster.as_ref())
+            .filter(|_| self.state != PlayerState::Failed)
+            .map(|f| f.image.clone())
+    }
+
+    /// What to say instead of (or over) the picture: loading, waiting, failure.
+    pub(crate) fn picture_status(&self) -> Option<(String, tk::ColorRole)> {
+        match self.state {
+            PlayerState::Loading => Some(("Loading".into(), tk::ColorRole::Muted)),
+            PlayerState::Queued => Some(("Waiting for a decoder".into(), tk::ColorRole::Warn)),
+            PlayerState::Failed => self.error.clone().map(|e| (e, tk::ColorRole::Error)),
+            _ if self.shown.is_none() && self.poster.is_none() => {
+                Some(("No frame".into(), tk::ColorRole::Muted))
+            }
+            _ => None,
+        }
+    }
+
+    /// Width over height of the clip (16:9 until probed).
+    pub(crate) fn aspect(&self) -> f32 {
+        self.info.as_ref().map_or(16.0 / 9.0, |i| i.aspect as f32)
+    }
+
     fn picture(&self, width: f32) -> Div {
         let frame = self
             .shown

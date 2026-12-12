@@ -2,11 +2,35 @@
 //! when the clip has sound. With audio attached, the output's delivered-sample cursor is the clock,
 //! so video frames follow what the speaker is playing (contract §10).
 
-use std::{sync::Arc, time::Instant};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Instant,
+};
 
 use super::audio::{AudioOutput, DeliveryStats, Pcm};
 
+/// A media time one clock publishes and others follow (compare views: two players, one clock).
+#[derive(Default)]
+pub struct SharedTime(AtomicU64);
+
+impl SharedTime {
+    pub fn get(&self) -> f64 {
+        f64::from_bits(self.0.load(Ordering::Relaxed))
+    }
+
+    fn set(&self, t: f64) {
+        self.0.store(t.to_bits(), Ordering::Relaxed);
+    }
+}
+
 pub struct PlaybackClock {
+    /// Where this clock writes its time for followers.
+    publish: Option<Arc<SharedTime>>,
+    /// Another clock's time this one reads instead of running (no audio, no start).
+    follow: Option<Arc<SharedTime>>,
     /// Media time at `anchor` (seconds).
     base: f64,
     /// Wall-clock start of the running stretch; `None` while stopped or audio-driven.
@@ -28,6 +52,8 @@ impl Default for PlaybackClock {
 impl PlaybackClock {
     pub fn new() -> Self {
         Self {
+            publish: None,
+            follow: None,
             base: 0.0,
             anchor: None,
             audio: None,
@@ -39,10 +65,30 @@ impl PlaybackClock {
 
     /// Current media time (seconds).
     pub fn position(&self) -> f64 {
-        match &self.output {
+        if let Some(shared) = &self.follow {
+            return shared.get();
+        }
+        let t = match &self.output {
             Some(output) => output.position(),
             None => self.base + self.anchor.map_or(0.0, |a| a.elapsed().as_secs_f64()),
+        };
+        if let Some(shared) = &self.publish {
+            shared.set(t);
         }
+        t
+    }
+
+    /// Publish this clock's time to `shared` (the leader of a compare view).
+    pub fn publish_to(&mut self, shared: Arc<SharedTime>) {
+        shared.set(self.position());
+        self.publish = Some(shared);
+    }
+
+    /// Read `shared` instead of running: this clock never starts and plays no audio.
+    pub fn follow(&mut self, shared: Arc<SharedTime>) {
+        self.stop();
+        self.audio = None;
+        self.follow = Some(shared);
     }
 
     pub fn running(&self) -> bool {
@@ -57,6 +103,9 @@ impl PlaybackClock {
     /// Attach (or remove) the sound that plays with this clock. A running wall clock hands over to
     /// the output at its current position.
     pub fn set_audio(&mut self, pcm: Option<Arc<Pcm>>) {
+        if self.follow.is_some() {
+            return;
+        }
         let was_running = self.running();
         let at = self.position();
         self.stop();
@@ -90,7 +139,7 @@ impl PlaybackClock {
 
     /// Start advancing from the current position.
     pub fn start(&mut self) {
-        if self.running() {
+        if self.running() || self.follow.is_some() {
             return;
         }
         if let Some(pcm) = self.audio.clone() {
@@ -121,6 +170,9 @@ impl PlaybackClock {
         self.base = t.max(0.0);
         self.anchor = None;
         self.close_output();
+        if let Some(shared) = &self.publish {
+            shared.set(self.base);
+        }
     }
 
     fn close_output(&mut self) {
