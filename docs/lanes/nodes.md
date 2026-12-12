@@ -771,3 +771,60 @@ there. No open requests for the nodes lane were added for N5.
 **Open items**: none for N5. For N6: the FLUX clip entry should expose `clip_l` and `t5` attributes and TextEncodeFlux run through
 `use_model`, so `te1` / `te2` adapters of FLUX LoRAs apply (the index for them is built); NF4 weights take the side path (no NF4 base existed
 to run in N5).
+
+
+## N6 - FLUX nodes and memory modes (2026-12-12)
+
+The first N6 attempt was killed by an out-of-memory event with its work uncommitted; reviewed, kept (all of it was sound), completed and committed.
+
+**Built** (`leaxer_core/flux/`, `loading/memory.py`, `tools/flux_*`):
+
+- Nodes: LoadDiffusionModel (bf16 / fp8 / GGUF, `weight_dtype`, `quantize: nf4`, per-model `memory_mode`), LoadFluxTextEncoders (CLIP-L + T5-XXL as one
+  manager entry with towers `clip_l` and `t5`; `t5_dtype`; `device auto|gpu|cpu`), TextEncodeFlux (`max_length` auto / 256 / 512; auto is resolved by the
+  compiler from the sampler's model: 512 dev, 256 schnell; runs through `loras.engine.use_model` so FLUX text-encoder LoRA adapters apply; encodings
+  cached), FluxGuidance. Manifest regenerated (34 nodes), which also clears the stale-hash request from K6.
+- `loading/quant.retype_linears` (`storage=` on the transformer and T5 loaders), `flux/nf4.py` (block linears to bitsandbytes NF4 one layer at a time on
+  the accelerator, module returned on the host; descriptor bytes estimate 5.77 GiB vs 5.80 resident), `loading/memory.py` (per-model memory override
+  around a use, make_room, encoder placement, pinned-memory release), `NodeHost.set_vram_budget` to emulate smaller cards.
+- Gate: `python -m leaxer_core.tools.flux_nodes_gate --flux-dir <dir> --out <dir> [--only dev,schnell,img2img,inpaint,nf4,memory]`, under the GPU lock;
+  `flux_rig` (node-by-node graph with per-stage peak VRAM), `flux_memory` (scenarios; refuses to start a scenario with under 16 GiB of RAM available).
+- EmptyLatent FLUX presets, pack/unpack with ids, img2img and SetLatentNoiseMask inpaint were already in the sampler / latent nodes (N3, N4); N6 drives them.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N6/`, all looked at):
+
+- `dev-grid.png`, `dev-fox.png`, `dev-sign.png`, `gate-dev_schnell.log`: dev fp8, 20 steps euler / simple, guidance 3.5; the neon sign reads LEAXER; the
+  encode log prints "T5 length 512". `dev-guidance.png`: FluxGuidance 1.5 / 3.5 / 7; the 3.5 image is pixel-identical to TextEncodeFlux at 3.5.
+- `schnell-grid.png` (+ singles): schnell, 4 steps, no guidance, "T5 length 256" printed (the manifest resolves auto to 256 for flux1.schnell).
+- `img2img.png`: VAEEncode of the dev render, denoise 0.4 / 0.6 / 0.8 with an autumn prompt; mean pixel difference to the source 6.2 / 7.7 / 10.1 of 255,
+  growing with denoise (leaves appear from 0.6). `inpaint.png`: SetLatentNoiseMask over the face, sunglasses added; outside the mask 0.34 / 255
+  from the VAE round trip, inside 29.9 / 255.
+- `nf4-vs-fp8.png`, `gate-nf4.log`, `nf4-lora.png`: same file, seed and prompt, 20 steps. fp8 (file storage): 11.16 GiB resident VRAM, sampler peak 16.44 GiB.
+  NF4: **5.80 GiB resident**, peak 11.25 GiB; the image is a different but equally clean fox (latent RMS 0.352, PSNR 21.4 dB between the two). A kohya
+  LoRA on the NF4 model through the side path matched all 152 adapters and renders cleanly.
+- `memory-modes.png`, `gate-memory.log`: load, encode, 4-step sample at 1024x1024, decode, with the manager planning for the emulated card and torch
+  refusing allocations past it (dev at 4 steps is under-denoised on purpose: the figure is peak VRAM, and the images show every successful mode
+  gives the same picture). Peak VRAM in GiB (stage maxima: encode / sample / decode):
+  - real card, fp8, gpu: 18.51. 16 GiB cap fp8: gpu 13.71, model_offload 11.65, sequential 7.34, auto 13.71.
+  - 12 GiB cap fp8: gpu and model_offload fail with out of memory in the sampler (the 11.1 GiB transformer plus activations), sequential 7.34, auto picks sequential 7.34.
+  - 8 GiB cap fp8: gpu and model_offload fail; sequential 2.55, auto 2.55 (encoders go to the CPU by themselves), explicit encoders cpu 2.55.
+  - 8 GiB cap NF4: gpu 7.47, model_offload 6.29, sequential (runs as model_offload) 6.29, auto 7.47; 12 GiB NF4 gpu with the encoders on the card fails in the decode.
+  - 8 GiB cap GGUF Q4_K_S: model_offload 6.99, sequential 1.67 (group offloading works with GGUF parameters: same latent as model_offload), auto fails in the
+    decode (auto keeps the whole model on the card with a tenth reserve; the host's one OOM retry, not used by this gate, steps it down).
+  - Latents are identical across modes for the same weights and encoder placement (fp8 8 GiB group 426c861f..., fp8 12 / 16 GiB group 80b9b7e1...; the two
+    groups differ only because the encoders ran on the CPU at 8 GiB).
+- Host RAM: the gate's process peaked near 27 GiB (an 11 GiB fp8 model, pinned copies, encoders) and returned to about 10 GiB between scenarios.
+
+**Findings and deviations**
+
+- diffusers group offloading with streams pins a copy of the whole model (about 11 GiB, shown as Shmem) that torch's host allocator keeps after the model is
+  gone: one process reached 32 GiB and this was most likely the earlier out-of-memory event. `release_pinned_memory` (`torch._C._host_emptyCache`) now runs after
+  every sequential use and in the gate between scenarios; a request to the workers lane asks the manager to do it on unload.
+- bitsandbytes NF4 layers cannot be group offloaded (the quantisation state stays on the host and bnb fails with "invalid argument to getCurrentStream"):
+  `resolve_mode` turns sequential offload into model offload for NF4 models, logged.
+- The primary NF4 path of the contract (`BitsAndBytesConfig` through the diffusers quantizer) was not used: our replace loop works from any source storage
+  (fp8, GGUF, bf16) one layer at a time, so the contract text now describes that.
+- The 12 GiB and 8 GiB failures above are real results of the emulation (the manager plans for the cap and torch enforces it); they are what the modes are for.
+
+**Inbox**: handled the K6 manifest request (regenerated). Sent to workers: pinned host memory after group offloading, NF4 and group offloading.
+
+**Open items**: none for N6. H5 reviews the emulated caps on the real card.

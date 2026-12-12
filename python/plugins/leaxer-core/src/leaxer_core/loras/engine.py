@@ -19,6 +19,7 @@ from typing import Any
 import leaxer as lx
 from torch import nn
 
+from leaxer_core.loading.memory import make_room, memory_override, resolve_mode
 from leaxer_core.loras.apply import Patch, sync
 from leaxer_core.loras.files import LoraFileError, read_lora
 from leaxer_core.loras.mapping import MappingReport, Planned
@@ -81,11 +82,14 @@ def _patches(handle: lx.ModelHandle, clip: bool) -> list[Patch]:
 def use_model(ctx: lx.Context, handle: lx.ModelHandle, *, device: Any = None) -> Iterator[Any]:
     """`ctx.models.use` for one handle, with its patch set applied; yields the manager entry."""
     entry = ctx.models.materialize(handle)
-    with ctx.models.use(entry, device=device):
-        clip = is_clip(handle.descriptor)
-        root = entry.module
-        sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key))
-        yield entry
+    mode = resolve_mode(ctx, handle.descriptor)
+    with memory_override(ctx, mode):
+        make_room(ctx, entry, mode, device)
+        with ctx.models.use(entry, device=device):
+            clip = is_clip(handle.descriptor)
+            root = entry.module
+            sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key))
+            yield entry
 
 
 def patched_key(base_key: str, patches: list[dict[str, Any]]) -> str:
