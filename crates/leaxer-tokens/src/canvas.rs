@@ -20,8 +20,30 @@ pub fn grid_major() -> Rgba {
 pub const WIRE_HANDLE_RATIO: f32 = 0.5;
 /// … but never shorter than this, so short and backwards wires still leave their socket sideways.
 pub const WIRE_HANDLE_MIN: f32 = 40.0;
-/// Points sampled per wire segment for hover hit-testing.
+/// Points sampled per curved wire piece for hover hit-testing.
 pub const WIRE_HIT_SAMPLES: usize = 24;
+/// Angled wires: corner radius, and the straight stub out of and into a socket before a wire that
+/// runs backwards turns.
+pub const WIRE_CORNER_RADIUS: f32 = 12.0;
+pub const WIRE_STUB: f32 = 24.0;
+/// Below the compact level of detail wires are simplified (splines straight, angled corners sharp)
+/// and drawn over the node silhouettes at this opacity, so each one reads port to port.
+pub const FAR_WIRE_OPACITY: f32 = 0.55;
+
+/// A node colour (`label1`..`label8`) tints the title band by this share of the label colour and
+/// the body by this one.
+pub const NODE_TINT_TITLE: f32 = 0.42;
+pub const NODE_TINT_BODY: f32 = 0.07;
+/// Menu names of the node colours `label1`..`label8`.
+pub const LABEL_NAMES: [&str; 8] = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink"];
+
+/// Minimap (`Size::MinimapWidth` × `Size::MinimapHeight`, bottom-right of the canvas): backdrop
+/// opacity over `SurfaceSunken`, uncoloured node blocks (`Muted`), frame fills (their label
+/// colour) and the viewport rectangle's fill (`Accent`).
+pub const MINIMAP_OPACITY: f32 = 0.92;
+pub const MINIMAP_NODE_OPACITY: f32 = 0.55;
+pub const MINIMAP_FRAME_OPACITY: f32 = 0.22;
+pub const MINIMAP_VIEW_FILL_OPACITY: f32 = 0.10;
 
 pub const FRAME_FILL_OPACITY: f32 = 0.07;
 pub const FRAME_BORDER_OPACITY: f32 = 0.45;
