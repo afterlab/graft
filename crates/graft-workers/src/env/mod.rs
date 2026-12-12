@@ -361,6 +361,7 @@ impl EnvManager {
                     on_line(&note);
                     track.notice(&note);
                     tokio::time::sleep(wait).await;
+                    track.resuming();
                     attempt += 1;
                 }
             }

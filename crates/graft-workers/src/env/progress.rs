@@ -138,9 +138,13 @@ impl<'a> Tracker<'a> {
         self.send(StepKey::Packages, if d == 0 { StepState::Skipped } else { StepState::Waiting }, &s.deps, Some(format!("{d} packages to download")));
     }
 
-    /// A retry notice (connection lost) on the step that is running.
+    /// A retry notice (connection lost) on the step that is running. Downloads in flight are gone:
+    /// the retry announces again what it downloads.
     pub(crate) fn notice(&self, text: &str) {
-        let s = crate::lock(&self.state);
+        let mut guard = crate::lock(&self.state);
+        guard.torch.active.clear();
+        guard.deps.active.clear();
+        let s = &*guard;
         match s.phase {
             Phase::Python => self.send(StepKey::Python, StepState::Running, &s.python, Some(text.into())),
             _ => {
@@ -148,6 +152,11 @@ impl<'a> Tracker<'a> {
                 self.send(StepKey::Packages, StepState::Running, &s.deps, Some(text.into()));
             }
         }
+    }
+
+    /// The retry after a notice starts.
+    pub(crate) fn resuming(&self) {
+        self.notice("Connection back: resuming downloads (finished packages are not downloaded again)");
     }
 
     pub(crate) fn line(&self, line: &str) {
@@ -177,7 +186,9 @@ impl<'a> Tracker<'a> {
                 if torch { s.torch.total += bytes } else { s.deps.total += bytes }
             }
             let (key, g) = if torch { (StepKey::Torch, &mut s.torch) } else { (StepKey::Packages, &mut s.deps) };
-            g.active.push(name);
+            if !g.active.contains(&name) {
+                g.active.push(name);
+            }
             let current = active_text(&g.active);
             self.send(key, StepState::Running, g, Some(current));
         } else if let Some(name) = downloaded(t) {

@@ -118,22 +118,22 @@ pub fn classify(text: &str) -> FailureKind {
 
 /// The user-facing words for a failure of `kind`; `data_dir` is where the disk space is needed.
 pub fn failure(kind: FailureKind, detail: impl Into<String>, data_dir: &std::path::Path) -> SetupFailure {
-    let kept = "What was already downloaded is kept, so Retry continues from there.";
+    let kept = "What was already downloaded is kept, so a retry continues from there.";
     let (title, hint) = match kind {
-        FailureKind::Offline => ("No internet connection".to_string(), format!("Graft could not reach the download servers. Check the connection, then press Retry. {kept}")),
+        FailureKind::Offline => ("No internet connection".to_string(), format!("Graft could not reach the download servers. Check the connection, then retry. {kept}")),
         FailureKind::Proxy => {
             let via = proxy_in_use().map_or_else(|| "the configured proxy".to_string(), |(name, value)| format!("the proxy {value} (from {name})"));
-            ("The proxy did not answer".to_string(), format!("Downloads go through {via}. Check that it is running and its address is right, or unset the variable, then press Retry. {kept}"))
+            ("The proxy did not answer".to_string(), format!("Downloads go through {via}. Check that it is running and its address is right, or unset the variable, then retry. {kept}"))
         }
-        FailureKind::Timeout => ("The download timed out".to_string(), format!("The server stopped answering. Check the connection, then press Retry. {kept}")),
-        FailureKind::DiskFull => ("Not enough disk space".to_string(), format!("Free up space on the drive that holds {}, then press Retry.", data_dir.display())),
+        FailureKind::Timeout => ("The download timed out".to_string(), format!("The server stopped answering. Check the connection, then retry. {kept}")),
+        FailureKind::DiskFull => ("Not enough disk space".to_string(), format!("Free up space on the drive that holds {}, then retry.", data_dir.display())),
         FailureKind::Certificate => (
             "A secure connection could not be made".to_string(),
-            "A firewall or proxy may be inspecting HTTPS. Ask for its certificate, or set UV_NATIVE_TLS=1 so the system certificates are used, then press Retry.".to_string(),
+            "A firewall or proxy may be inspecting HTTPS. Ask for its certificate, or set UV_NATIVE_TLS=1 so the system certificates are used, then retry.".to_string(),
         ),
-        FailureKind::Checksum => ("A download was corrupted".to_string(), "The file did not match its expected checksum and was deleted. Press Retry to download it again.".to_string()),
+        FailureKind::Checksum => ("A download was corrupted".to_string(), "The file did not match its expected checksum and was deleted. Retry downloads it again.".to_string()),
         FailureKind::Conflict => ("Plugin dependencies conflict".to_string(), "Two plugins need versions of a package that cannot be installed together. Update or remove one of them.".to_string()),
-        FailureKind::Other => ("Setup failed".to_string(), "See the details below. Retry runs the failed step again.".to_string()),
+        FailureKind::Other => ("Setup failed".to_string(), "See the details below. A retry runs the failed step again.".to_string()),
     };
     SetupFailure { kind, title, hint, detail: detail.into() }
 }
