@@ -136,7 +136,14 @@ impl LocalEngine {
 
     pub(crate) async fn run_jobs(&self, req: RunRequest) -> Result<Vec<JobId>> {
         let (graph, dir) = self.source_graph(&req.source)?;
-        let title = if graph.meta.title.is_empty() { "Untitled".to_owned() } else { graph.meta.title.clone() };
+        // The queue names a job like the workflow's tab: the graph's title, else its document's file name.
+        let doc_title = match &req.source {
+            GraphSource::Doc { doc } if graph.meta.title.is_empty() || graph.meta.title == "Untitled" => {
+                crate::util::lock(&self.docs).docs.get(doc).and_then(|e| e.session.path().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()))
+            }
+            _ => None,
+        };
+        let title = doc_title.unwrap_or_else(|| if graph.meta.title.is_empty() { "Untitled".to_owned() } else { graph.meta.title.clone() });
         let parts = RunRequestParts::of(&req);
         let input = Arc::new(self.compile_input(graph, dir, &parts)?);
         let plan = self.compile_blocking(input.clone(), 0).await?;
