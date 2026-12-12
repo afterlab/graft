@@ -16,9 +16,9 @@ pub(crate) fn lookup(job: &JobCtx, key: &CacheKey, disk: bool, path: &str) -> Op
             return Some(hit);
         }
         rt.memory.remove(key);
-        job.log("debug", path, "memory cache entry dropped: its worker values are gone");
+        job.log("debug", path, "memory cache entry dropped: its worker values or files are gone");
     }
-    if disk && let Some(outs) = rt.disk.load(key) {
+    if disk && let Some(outs) = rt.disk.load(key).filter(|o| o.values().all(|v| v.files_present())) {
         job.log("info", path, format!("disk cache hit {}", crate::short(key)));
         let outs = Arc::new(outs);
         rt.remember(key, outs.clone());

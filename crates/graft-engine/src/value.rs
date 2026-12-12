@@ -110,6 +110,16 @@ impl Value {
     }
 
     /// Worker values that a stale worker id makes unreadable: resident values without a descriptor.
+    /// False when the value names a file that is gone (a cached output of a workflow whose folder was
+    /// moved still points at the old input path): such a cache entry must not be reused.
+    pub fn files_present(&self) -> bool {
+        match &self.v {
+            Val::Worker { desc, .. } => repr_files_present(&desc.repr),
+            Val::List(items) => items.iter().all(Value::files_present),
+            _ => true,
+        }
+    }
+
     pub fn residents(&self, out: &mut Vec<(EnvId, String, u64, bool)>) {
         match &self.v {
             Val::Worker { env, desc } => {
@@ -122,6 +132,15 @@ impl Value {
         }
     }
 
+}
+
+fn repr_files_present(repr: &ValueRepr) -> bool {
+    match repr {
+        ValueRepr::File { path, tensors, .. } if tensors.is_empty() => std::path::Path::new(path).exists(),
+        ValueRepr::Inline { value } => value.get("path").and_then(|p| p.as_str()).is_none_or(|p| std::path::Path::new(p).exists()),
+        ValueRepr::List { items } => items.iter().all(|d| repr_files_present(&d.repr)),
+        _ => true,
+    }
 }
 
 pub(crate) fn is_scalar(ty: &Type) -> bool {

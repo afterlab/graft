@@ -165,6 +165,9 @@ impl Inner {
 
     /// Every worker value of these outputs can still be read.
     pub fn readable(&self, outs: &Outs) -> bool {
+        if !outs.values().all(|v| v.files_present()) {
+            return false;
+        }
         let mut res = Vec::new();
         outs.values().for_each(|v| v.residents(&mut res));
         let live = crate::lock(&self.live);
