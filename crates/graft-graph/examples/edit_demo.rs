@@ -396,7 +396,7 @@ fn main() {
     let a = s
         .apply(
             tx(
-                "Group hires fix",
+                "Subgraph hires fix",
                 vec![EditOp::CollapseToSubgraph {
                     scope: Scope::Root,
                     ids: vec![n("n_hires_up"), n("n_hires")],

@@ -38,7 +38,7 @@ pub fn group_with_layout(s: &mut Session) {
     .expect("outer layout");
     s.apply(
         tx(
-            "Group hires fix",
+            "Subgraph hires fix",
             vec![EditOp::CollapseToSubgraph {
                 scope: Scope::Root,
                 ids: vec![n("n_hires_up"), n("n_hires")],

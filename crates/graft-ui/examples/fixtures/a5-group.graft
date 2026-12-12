@@ -3,7 +3,7 @@
  "version": 1,
  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a51",
  "meta": {
-  "title": "A5 group run state"
+  "title": "A5 subgraph run state"
  },
  "requires": {
   "plugins": {
@@ -25,7 +25,7 @@
   },
   "grp": {
    "type": "@sub/sg_sampler",
-   "title": "Sampler group"
+   "title": "Sampler subgraph"
   },
   "save": {
    "type": "graft.diag@1.0/SavePng",
@@ -57,7 +57,7 @@
  },
  "subgraphs": {
   "sg_sampler": {
-   "title": "Sampler group",
+   "title": "Sampler subgraph",
    "inputs": [],
    "outputs": [
     {
