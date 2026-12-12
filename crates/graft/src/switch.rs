@@ -188,6 +188,15 @@ impl EngineApi for SwitchEngine {
     async fn remove_plugin(&self, name: String) -> Result<PluginAction> {
         self.engine().remove_plugin(name).await
     }
+    async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
+        self.engine().list_declared_models().await
+    }
+    async fn download_models(&self, req: graft_core::ModelDownloadRequest) -> Result<graft_core::ModelDownloadReport> {
+        self.engine().download_models(req).await
+    }
+    async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
+        self.engine().cancel_model_download(plugin, model).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx): (Sender<EngineEvent>, Receiver<EngineEvent>) = async_channel::unbounded();
         self.subscribers.lock().expect("subscribers lock").push(tx);

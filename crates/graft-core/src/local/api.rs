@@ -143,6 +143,18 @@ impl EngineApi for LocalEngine {
         Ok(self.plugin_infos())
     }
 
+    async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>> {
+        Ok(self.declared_models())
+    }
+
+    async fn download_models(&self, req: crate::ModelDownloadRequest) -> Result<crate::ModelDownloadReport> {
+        self.download_declared(req).await
+    }
+
+    async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
+        Ok(self.cancel_download(&plugin, &model))
+    }
+
     async fn reload_plugins(&self, opts: crate::ReloadOptions) -> Result<crate::ReloadReport> {
         self.reload(opts).await
     }

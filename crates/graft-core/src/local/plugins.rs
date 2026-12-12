@@ -118,10 +118,12 @@ impl LocalEngine {
     /// Makes `registry` the one in use and re-plans the Python environments.
     fn install_registry(&self, registry: NodeRegistry) {
         let rules = registry.model_rules();
+        let declared = registry.declared_models();
         self.nodes.replace(registry);
         self.runtime.plan_environments();
-        // A plugin's model detection rules changed: detect the model files again.
-        if self.models.set_plugin_rules(rules) {
+        // A plugin's model detection rules (or declared models) changed: detect the model files again.
+        let rules_changed = self.models.set_plugin_rules(rules);
+        if self.models.set_declared(declared) | rules_changed {
             self.spawn_model_scan();
         }
     }

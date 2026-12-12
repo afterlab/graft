@@ -200,6 +200,24 @@ pub trait EngineApi: Send + Sync {
         Err(unsupported("unload_model"))
     }
 
+    // Declared model downloads (contract: core-api.md §8).
+
+    /// Every model the loaded plugins declare, with its install state and download plan.
+    async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>> {
+        Err(unsupported("list_declared_models"))
+    }
+    /// Downloads declared models after the user's consent (size, source and licence shown first);
+    /// waits until they are installed. Progress streams as `EngineEvent::ModelDownload`.
+    async fn download_models(&self, req: crate::ModelDownloadRequest) -> Result<crate::ModelDownloadReport> {
+        let _ = req;
+        Err(unsupported("download_models"))
+    }
+    /// Stops a running download; what arrived is kept and the next download resumes it.
+    async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
+        let _ = (plugin, model);
+        Err(unsupported("cancel_model_download"))
+    }
+
     // Plugin management (contract: core-api.md §7).
 
     /// Every plugin found: built-in, from the plugin folders and installed by the user.

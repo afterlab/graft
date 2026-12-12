@@ -121,7 +121,11 @@ pub fn static_tools() -> Vec<Tool> {
                 "plugins": {"type": "array", "items": {"type": "string"}, "description": "Only rebuild these plugins' manifests (plugin names). Default: every plugin whose manifest is out of date."},
                 "regenerate": {"type": "boolean", "default": true, "description": "false only re-reads the manifests as they are."},
             }), &[]), false),
-        tool("list_models", "The model files the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed). Use the name in ModelRef inputs.",
-            object(json!({"kind": {"type": "string"}, "arch": {"type": "string"}, "query": {"type": "string"}}), &[]), true),
+        tool("list_models", "The model files and model folders the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed; a folder's is the content hash over its files), folder. Use the name in ModelRef inputs (ModelFile<kind> ports take files, ModelDir<kind> ports folders).",
+            object(json!({"kind": {"type": "string"}, "arch": {"type": "string"}, "query": {"type": "string"}, "folder": {"type": "boolean", "description": "true: only model folders; false: only files."}}), &[]), true),
+        tool("list_declared_models", "Models the installed plugins declare for download: plugin, model id, title, kind, arch, folder, size, what is left to download, source, licence, gated, and whether it is installed. A workflow input that is missing but declared can be downloaded with download_models.",
+            object(json!({}), &[]), true),
+        tool("download_models", "Download a model a plugin declares (or, without model, every missing one of the plugin) into Graft's model folder: resumable, hash-checked, after a disk-space check. The user is always asked first (size, source and licence are shown in the app); headless without a remembered approval the call is denied with an explanation. Sends progress notifications; returns each model's outcome.",
+            object(json!({"plugin": {"type": "string"}, "model": {"type": "string", "description": "The declared model id (list_declared_models); default every missing model of the plugin."}}), &["plugin"]), false),
     ]
 }

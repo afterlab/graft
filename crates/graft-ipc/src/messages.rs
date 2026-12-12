@@ -64,6 +64,9 @@ pub enum ApiCall {
     AddPlugin { req: AddPlugin },
     UpdatePlugin { name: String },
     RemovePlugin { name: String },
+    ListDeclaredModels,
+    DownloadModels { req: graft_core::ModelDownloadRequest },
+    CancelModelDownload { plugin: String, model: String },
 }
 
 impl ApiCall {
@@ -98,6 +101,9 @@ impl ApiCall {
             Self::AddPlugin { .. } => "add_plugin",
             Self::UpdatePlugin { .. } => "update_plugin",
             Self::RemovePlugin { .. } => "remove_plugin",
+            Self::ListDeclaredModels => "list_declared_models",
+            Self::DownloadModels { .. } => "download_models",
+            Self::CancelModelDownload { .. } => "cancel_model_download",
         }
     }
 }
@@ -143,5 +149,14 @@ pub async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_
         ApiCall::AddPlugin { req } => value(engine.add_plugin(req).await?),
         ApiCall::UpdatePlugin { name } => value(engine.update_plugin(name).await?),
         ApiCall::RemovePlugin { name } => value(engine.remove_plugin(name).await?),
+        ApiCall::ListDeclaredModels => value(engine.list_declared_models().await?),
+        ApiCall::DownloadModels { mut req } => {
+            // Only the user's own CLI invocation may carry consent (core checks too).
+            if !matches!(req.origin, graph::Origin::Cli) {
+                req.approvals.clear();
+            }
+            value(engine.download_models(req).await?)
+        }
+        ApiCall::CancelModelDownload { plugin, model } => value(engine.cancel_model_download(plugin, model).await?),
     }
 }

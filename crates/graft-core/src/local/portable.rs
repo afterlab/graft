@@ -140,6 +140,7 @@ impl LocalEngine {
                 port_label: None,
                 hint: Some(hint.to_owned()),
                 fix: None,
+                download: None,
             };
             match self.find_input(&site.file, doc_dir) {
                 None => {

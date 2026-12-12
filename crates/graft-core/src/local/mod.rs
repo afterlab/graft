@@ -8,6 +8,7 @@ mod api;
 mod approve;
 mod bundle;
 mod docs;
+mod downloads;
 mod install;
 mod plugins;
 mod recipes;
@@ -64,6 +65,8 @@ pub struct LocalEngine {
     pub(crate) file_hashes: graft_compile::InputDir,
     /// Jobs running under an approved environment build that may download.
     pub(crate) download_leases: Arc<AtomicUsize>,
+    /// Model downloads running now, by (plugin, model id): their cancel flags.
+    pub(crate) model_downloads: downloads::Active,
     /// Folder watchers (recipes, models); dropping the engine stops them.
     watchers: Mutex<Vec<Box<dyn Any + Send>>>,
     pub(crate) handle: tokio::runtime::Handle,
@@ -84,7 +87,7 @@ impl LocalEngine {
     /// (event forwarding, recovery autosave, recipe and model watchers). Safe to call from inside or
     /// outside a tokio runtime: the engine runs on a multi-thread runtime of its own.
     pub fn start(config: Config, headless: bool) -> crate::anyhow_like::Result<Arc<Self>> {
-        for dir in [&config.data_dir, &config.outputs_dir] {
+        for dir in [&config.data_dir, &config.outputs_dir, &config.models_folder()] {
             std::fs::create_dir_all(dir).map_err(|e| crate::util::io_err(dir.display(), e))?;
         }
         let owned = tokio::runtime::Builder::new_multi_thread()
@@ -97,9 +100,11 @@ impl LocalEngine {
         let _enter = owned.enter();
 
         let nodes = Arc::new(SharedRegistry::new(load_nodes(&config)?));
-        let models = Arc::new(ModelRegistry::open(config.models.roots.clone(), config.data_dir.join("model-index.json")).map_err(|e| crate::util::io_err("model index", e))?);
-        // Plugins may add detection rules for the architectures they load; set before the first scan.
+        let models = Arc::new(ModelRegistry::open(config.model_roots(), config.data_dir.join("model-index.json")).map_err(|e| crate::util::io_err("model index", e))?);
+        // Plugins may add detection rules for the architectures they load and declare models they
+        // download; set before the first scan.
         models.set_plugin_rules(nodes.get().model_rules());
+        models.set_declared(nodes.get().declared_models());
         let pool = Arc::new(WorkerPool::new(workers_config(&config)?, Arc::new(EnvManager::new(UvLocator { explicit: config.uv.clone() }, config.data_dir.clone()))));
         let mut rc = RuntimeConfig::new(&config.data_dir, config.outputs_dir.clone());
         rc.disk_cache_bytes = config.cache.disk_gb << 30;
@@ -121,6 +126,7 @@ impl LocalEngine {
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
             download_leases: Arc::default(),
+            model_downloads: Default::default(),
             file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
             watchers: Mutex::default(),
             owned: Mutex::new(Some(owned)),

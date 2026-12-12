@@ -164,6 +164,7 @@ impl LocalEngine {
                     port_label: None,
                     hint: None,
                     fix: None,
+                    download: None,
                 }])),
             });
             self.runtime.enqueue(JobSpec {

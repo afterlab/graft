@@ -157,6 +157,7 @@ pub async fn list_models(c: &Call<'_>, a: Args) -> ToolResult {
                 "unsupported": m.detected.unsupported,
                 "size": m.size,
                 "sha256": m.sha256,
+                "folder": m.is_folder(),
                 "path": m.path,
             })
         })

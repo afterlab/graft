@@ -71,6 +71,10 @@ impl MediaSection {
 pub struct ModelsConfig {
     #[serde(default)]
     pub roots: Vec<ModelRoot>,
+    /// Graft's own model folder, where declared models are downloaded (default `<data>/models`). It is
+    /// always one of the registry's roots.
+    #[serde(default)]
+    pub download_dir: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -236,6 +240,21 @@ impl Config {
     }
 
     /// The recipes folder (`recipes_dir`, else `<data>/recipes`).
+    /// Graft's own (writable) model folder: declared models are downloaded here.
+    pub fn models_folder(&self) -> PathBuf {
+        self.models.download_dir.clone().unwrap_or_else(|| self.data_dir.join("models"))
+    }
+
+    /// The configured model roots plus Graft's own model folder (ComfyUI layout: `<kind>/…`).
+    pub fn model_roots(&self) -> Vec<ModelRoot> {
+        let mut roots = self.models.roots.clone();
+        let own = self.models_folder();
+        if !roots.iter().any(|r| r.path == own) {
+            roots.push(ModelRoot { path: own, layout: Default::default(), read_only: false });
+        }
+        roots
+    }
+
     pub fn recipes_folder(&self) -> PathBuf {
         self.recipes_dir.clone().unwrap_or_else(|| self.data_dir.join("recipes"))
     }

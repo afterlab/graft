@@ -339,6 +339,15 @@ impl EngineApi for IpcEngine {
     async fn remove_plugin(&self, name: String) -> Result<PluginAction> {
         self.rpc(ApiCall::RemovePlugin { name }).await
     }
+    async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
+        self.rpc(ApiCall::ListDeclaredModels).await
+    }
+    async fn download_models(&self, req: graft_core::ModelDownloadRequest) -> Result<graft_core::ModelDownloadReport> {
+        self.rpc(ApiCall::DownloadModels { req }).await
+    }
+    async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
+        self.rpc(ApiCall::CancelModelDownload { plugin, model }).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();
         self.inner.subscribers.lock().expect("subscribers").push(tx);

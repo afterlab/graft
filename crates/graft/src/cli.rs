@@ -111,12 +111,52 @@ pub enum ModelsCmd {
     List {
         #[arg(long)]
         kind: Option<String>,
+        /// Only model folders (ModelDir); --files for single files only.
+        #[arg(long, conflicts_with = "files")]
+        folders: bool,
+        #[arg(long)]
+        files: bool,
         #[arg(long)]
         json: bool,
     },
+    /// SHA-256 of a model file, or the content hash of a model folder.
     Hash {
         file: PathBuf,
     },
+    /// The models the installed plugins declare: size, source, licence, installed or not.
+    Declared {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Download a model a plugin declares (or every missing one of the plugin): resumable and
+    /// hash-checked. Shows size, source and licence and asks first; --yes is the consent.
+    Download {
+        plugin: String,
+        model: Option<String>,
+        /// Consent without the prompt (size, source and licence are still printed).
+        #[arg(long, short = 'y')]
+        yes: bool,
+        /// JSON-lines progress events on stdout.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Stop a running download (what arrived is kept; the next download resumes it).
+    Cancel { plugin: String, model: String },
+    /// The Hugging Face token for gated models, kept in the OS keychain only.
+    Token {
+        #[command(subcommand)]
+        cmd: TokenCmd,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum TokenCmd {
+    /// Read the token from stdin (one line) and store it in the OS keychain.
+    Set,
+    /// Remove the stored token.
+    Clear,
+    /// Whether a token is stored (it is never printed).
+    Status,
 }
 
 #[derive(Subcommand)]

@@ -66,8 +66,13 @@ pub async fn collect(engine: &Arc<dyn EngineApi>) -> Vec<RecipeTool> {
     by_slug.into_values().collect()
 }
 
+/// `kind` is the model kind, or `dir:<kind>` for model folders.
 async fn model_names(engine: &Arc<dyn EngineApi>, kind: &str) -> Vec<String> {
-    let q = ModelQuery { kind: Some(kind.to_owned()), ..ModelQuery::default() };
+    let (kind, folder) = match kind.strip_prefix("dir:") {
+        Some(k) => (k, true),
+        None => (kind, false),
+    };
+    let q = ModelQuery { kind: Some(kind.to_owned()), folder: Some(folder), ..ModelQuery::default() };
     engine.list_models(q).await.map(|m| m.into_iter().map(|e| e.name).collect()).unwrap_or_default()
 }
 
@@ -84,8 +89,8 @@ async fn models_for(engine: &Arc<dyn EngineApi>, iface: &Interface) -> BTreeMap<
             while let Type::List(inner) = t {
                 t = inner;
             }
-            if let Type::ModelFile(kind) = t {
-                let k = kind.as_str().to_owned();
+            if let Some((kind, folder)) = t.model_kind() {
+                let k = if folder { format!("dir:{kind}") } else { kind.as_str().to_owned() };
                 if !out.contains_key(&k) {
                     let names = model_names(engine, &k).await;
                     out.insert(k, names);
@@ -129,11 +134,14 @@ fn type_schema(t: &Type, c: &Constraints, models: &BTreeMap<String, Vec<String>>
             let ext = if c.extensions.is_empty() { String::new() } else { format!(" ({})", c.extensions.join(", ")) };
             put("description", json!(format!("Path of a file of type {mime}{ext}.")));
         }
-        Type::ModelFile(kind) => {
+        Type::ModelFile(kind) | Type::ModelDir(kind) => {
+            let folder = matches!(t, Type::ModelDir(_));
+            let key = if folder { format!("dir:{kind}") } else { kind.to_string() };
+            let what = if folder { "model folder" } else { "model" };
             put("type", json!("string"));
-            match models.get(kind.as_str()).filter(|n| !n.is_empty()) {
+            match models.get(&key).filter(|n| !n.is_empty()) {
                 Some(names) => put("enum", json!(names)),
-                None => put("description", json!(format!("A {kind} model name (none registered right now)."))),
+                None => put("description", json!(format!("A {kind} {what} name (none registered right now)."))),
             }
         }
         Type::List(inner) => {
@@ -196,6 +204,7 @@ fn constant(t: &Type, v: Value) -> Value {
         (Type::Seed, Value::String(s)) if s == "random" => json!({"mode": "random"}),
         (Type::Seed, v @ Value::Number(_)) => json!({"mode": "fixed", "value": v}),
         (Type::ModelFile(kind), Value::String(name)) => json!({"name": name, "kind": kind.as_str()}),
+        (Type::ModelDir(kind), Value::String(name)) => json!({"name": name, "kind": kind.as_str(), "folder": true}),
         (Type::File(_), Value::String(path)) => json!({"path": path}),
         (Type::List(inner), Value::Array(items)) => Value::Array(items.into_iter().map(|i| constant(inner, i)).collect()),
         (_, v) => v,
