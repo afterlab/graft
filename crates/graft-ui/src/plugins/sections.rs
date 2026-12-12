@@ -218,7 +218,7 @@ impl PluginsWindow {
     }
 
     pub(super) fn installed_section(&mut self, cx: &mut Context<Self>) -> Div {
-        let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs));
+        let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs));
         for (i, p) in self.plugins.clone().into_iter().enumerate() {
             let src = p.source.clone();
             let git = src.as_ref().is_some_and(|s| s.store);
@@ -238,7 +238,7 @@ impl PluginsWindow {
             // window never cuts or crowds them. The source takes its own line and ends in an ellipsis.
             let head = div()
                 .flex()
-                .items_start()
+                .items_center()
                 .gap(theme::px_space(tk::Space::S))
                 .child(
                     div()

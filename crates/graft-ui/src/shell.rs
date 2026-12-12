@@ -460,20 +460,24 @@ impl Shell {
             (_, false) if bridge.events_seen() > 0 => ("event stream closed", tk::ColorRole::Warn),
             _ => ("no engine", tk::ColorRole::Faint),
         };
+        let events = bridge.events_seen();
         let width = theme::logical_width(window).round() as i32;
         let layout = match self.breakpoint {
             Breakpoint::Wide => "wide",
             Breakpoint::Medium => "medium",
             Breakpoint::Narrow => "narrow",
         };
+        let (run, blocked) = (self.run_segment(cx), self.blocked_segment(cx));
+        // The event counter is the first thing to go when a narrow bar needs the room for a message.
+        let counter = !(self.breakpoint == Breakpoint::Narrow && (run.is_some() || blocked.is_some()));
         chrome::bar(false)
             .h(chrome::status_bar_height())
             .child(icon(Icon::Plug, tk::Size::IconSmall, ink))
-            .child(chrome::status_text(engine))
-            .child(chrome::status_text(format!("{} events", bridge.events_seen())))
+            .children(counter.then(|| chrome::status_text(engine)))
+            .children(counter.then(|| chrome::status_text(format!("{events} events"))))
             // What is running or why Run is blocked takes the room that is left and ends in an ellipsis; the
             // memory readings and labels on the right always keep their full text.
-            .child(div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(theme::px_space(tk::Space::S)).children(self.run_segment(cx)).children(self.blocked_segment(cx)))
+            .child(div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(theme::px_space(tk::Space::S)).children(run).children(blocked))
             .child(self.memory_segment(cx))
             .child(
                 div()
