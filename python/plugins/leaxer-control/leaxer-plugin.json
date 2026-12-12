@@ -261,7 +261,7 @@
         {
           "name": "clip_vision",
           "ty": "ModelFile<clip_vision>",
-          "description": "The adapter's image encoder: ViT-H for the SDXL adapters.",
+          "description": "The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter.",
           "widget": {
             "model": {
               "kind": "clip_vision",
@@ -318,7 +318,7 @@
         {
           "name": "weight_type",
           "ty": "String",
-          "description": "Weight per UNet block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks.",
+          "description": "Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks (SDXL). FLUX takes linear and the eased types along its 19 double blocks.",
           "constraints": {
             "choices": [
               "linear",
@@ -995,6 +995,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "a05fabca8e98acfdebd5ebff46badd81d80516aa0cfa18b1f8125d4a4a6084b6",
-  "code_hash": "9de3e6ff35068e1b50c6664f7c09bbf1c12a46c7905ff5c7a640a0735099c318"
+  "manifest_hash": "13237fce9b9801002aa866cb3a16199181dabf96c6040cb167dd979ea6861db0",
+  "code_hash": "518cb27b4ccb867a325c018536e373fd071f8ee5591328a2c26cc93800aae2ec"
 }

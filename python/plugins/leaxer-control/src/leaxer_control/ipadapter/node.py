@@ -1,8 +1,8 @@
 """ApplyIPAdapter (contract control-media.md section 4.3): image prompts on every entry of the conditioning.
 
 The node encodes the reference images with the CLIP vision encoder (prepared per `crop`), projects them to image
-tokens with the adapter's projection (base: image embeds -> 4 tokens; plus / plus-face: penultimate hidden states
--> 16 tokens through the resampler), builds the uncond tokens, combines several references, and appends one
+tokens with the adapter's projection (SDXL base: ViT-H image embeds -> 4 tokens; plus / plus-face: penultimate hidden
+states -> 16 tokens through the resampler; FLUX XLabs: ViT-L/14 image embeds -> 16 tokens of width 4096), builds the uncond tokens, combines several references, and appends one
 adapter record to every entry: image tokens on the positive side, uncond tokens on the negative (section 5.4). The
 sampler's `ip_adapter` extension loads the per-layer key/value projections with the UNet and applies them through
 decoupled cross attention in every sampling path; chaining the node stacks adapters. `A` is bound by the adapter
@@ -20,9 +20,9 @@ from leaxer import In, Out
 from leaxer_control.ipadapter import extension
 from leaxer_control.ipadapter import reference as ref
 from leaxer_control.ipadapter.records import IpAdapter, with_adapter_all
-from leaxer_control.ipadapter.weights import WEIGHT_TYPES
+from leaxer_control.ipadapter.weights import FLUX_WEIGHT_TYPES, WEIGHT_TYPES
 from leaxer_control.loaders.clip_vision import clip_vision_descriptor
-from leaxer_control.loaders.ipadapter import SDXL_BASE, ipadapter_descriptors
+from leaxer_control.loaders.ipadapter import FLUX_XLABS, SDXL_PLUS, ipadapter_descriptors
 from leaxer_core.image.tensors import mask_of, rgb_of
 
 
@@ -39,8 +39,9 @@ def _check_encoder(proj: dict, vision: dict) -> None:
     need = proj["config"]["embed_dim"]
     if have != need:
         what = "hidden size" if plus else "image embedding width"
-        raise lx.UserError(f"clip_vision: this {proj['family']} IP-Adapter needs a CLIP vision encoder with {what} {need} (ViT-H for the "
-                           f"SDXL releases); {vision['name']} is {vision['subtype']} with {what} {have}")
+        release = "ViT-L/14 for the FLUX release" if proj["family"] == FLUX_XLABS else "ViT-H for the SDXL releases"
+        raise lx.UserError(f"clip_vision: this {proj['family']} IP-Adapter needs a CLIP vision encoder with {what} {need} ({release}); "
+                           f"{vision['name']} is {vision['subtype']} with {what} {have}")
 
 
 @lx.node(
@@ -58,7 +59,7 @@ def _check_encoder(proj: dict, vision: dict) -> None:
                        "(a stronger effect)."),
         In("ipadapter", "ModelFile<ipadapter>", widget=lx.w.model("ipadapter")),
         In("clip_vision", "ModelFile<clip_vision>", widget=lx.w.model("clip_vision"),
-           description="The adapter's image encoder: ViT-H for the SDXL adapters."),
+           description="The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter."),
         In("images", "Image", description="One or more reference images (a batch)."),
         In("image_weights", "String", default="", advanced=True,
            description="Comma-separated weight per reference image; empty = all 1."),
@@ -66,8 +67,8 @@ def _check_encoder(proj: dict, vision: dict) -> None:
            description="How several references merge: concat (all tokens), average, or norm_average (weights normalised)."),
         In("weight", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, widget=lx.w.slider()),
         In("weight_type", "String", default="linear", choices=list(WEIGHT_TYPES),
-           description="Weight per UNet block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle "
-                       "style / composition blocks."),
+           description="Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle "
+                       "style / composition blocks (SDXL). FLUX takes linear and the eased types along its 19 double blocks."),
         In("weight_composition", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, advanced=True,
            description="The composition weight of style_and_composition."),
         In("start_percent", "Float", default=0.0, min=0.0, max=1.0, step=0.01,
@@ -95,15 +96,19 @@ def apply_ipadapter(ctx: lx.Context, *, positive, negative, ipadapter: lx.ModelF
     device = torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
     run_dtype = "fp16" if device.type == "cuda" else "fp32"
     ip_path = ctx.resolve_model(ipadapter)
+    # the per-layer projections run in the network's compute dtype (the family default: fp16 SDXL UNet, bf16 FLUX)
     proj_d, layers_d = ipadapter_descriptors(ip_path, sha256=ipadapter.sha256, proj_dtype=run_dtype, name=ipadapter.name or ip_path.name)
+    flux = layers_d["family"] == FLUX_XLABS
     if positive.arch != layers_d["arch"]:
         raise lx.UserError(f"an {layers_d['arch']} IP-Adapter cannot guide {positive.arch} conditioning")
+    if flux and weight_type not in FLUX_WEIGHT_TYPES:
+        raise lx.UserError(f"weight_type {weight_type!r} is an SDXL block selection; the FLUX adapter takes {list(FLUX_WEIGHT_TYPES)}")
     cv_path = ctx.resolve_model(clip_vision)
     vision_d = clip_vision_descriptor(cv_path, sha256=clip_vision.sha256, dtype=run_dtype, name=clip_vision.name or cv_path.name)
     _check_encoder(proj_d, vision_d)
     frames = rgb_of(images).detach().to("cpu", torch.float32)
     weights = ref.parse_weights(image_weights, frames.shape[0])
-    size, plus = int(vision_d["config"]["image_size"]), proj_d["kind"] == "plus"
+    size, plus = int(vision_d["config"]["image_size"]), proj_d["family"] == SDXL_PLUS
     pixels = ref.prepare(frames, size, crop).to(device)
     models = ctx.models
     encoder = models.materialize(lx.ModelHandle(descriptor=vision_d, key=vision_d["key"], arch=vision_d["arch"]))
@@ -131,7 +136,7 @@ def apply_ipadapter(ctx: lx.Context, *, positive, negative, ipadapter: lx.ModelF
                  pos_tokens.shape[1], weight, weight_type,
                  f", composition {weight_composition:g}" if weight_type == "style_and_composition" else "", start_percent, end_percent,
                  "" if mask is None else f", mask {mask.shape[2]}x{mask.shape[1]}", "" if noise <= 0.0 else f", uncond noise {noise:g}")
-    if layers_d["family"] == SDXL_BASE and noise <= 0.0:
+    if not plus and noise <= 0.0:
         ctx.log.debug("uncond tokens: projection of zero image embeddings")
     return {"positive": with_adapter_all(positive, adapter),
             "negative": None if negative is None else with_adapter_all(negative, replace(adapter, tokens=neg_tokens))}

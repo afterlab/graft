@@ -6,8 +6,9 @@ a plain render runs exactly as without this plugin. Otherwise:
 
 - `entries()`: one model-manager entry per distinct adapter (its per-layer key/value projections), joined to the
   sampler's `use` scope so they are resident with the UNet and follow its memory mode;
-- `install()`: checks that each adapter fits the UNet, then swaps the decoupled-attention processors onto every
-  cross-attention layer (`attention.install`); on any failure the originals are back before it raises;
+- `install()`: checks that each adapter fits the network, then swaps the decoupled-attention processors onto every
+  cross-attention layer of an SDXL UNet (`attention`) or every double block of a FLUX.1 transformer
+  (`flux_attention`); on any failure the originals are back before it raises;
 - `kwargs()`: plans the call (which adapter applies to which rows, the per-layer weights, the sigma window) and
   returns no keyword arguments (the processors read the plan), so it merges with ControlNet residuals as they are;
 - `restore()`: puts the original processors back (the sampler calls it in `finally`) and logs what ran.
@@ -21,9 +22,10 @@ import leaxer as lx
 import torch
 
 from leaxer_control import hint as hints
-from leaxer_control.ipadapter import attention
+from leaxer_control.ipadapter import attention, flux_attention
 from leaxer_control.ipadapter.records import KEY, adapters_of
-from leaxer_control.loaders.ipadapter import SDXL_FAMILIES
+from leaxer_control.ipadapter.weights import flux_blocks
+from leaxer_control.loaders.ipadapter import FLUX_XLABS, SDXL_FAMILIES
 
 REGISTERED = False
 
@@ -45,6 +47,7 @@ def active_descriptors(entries: list[lx.CondEntry]) -> list[dict[str, Any]]:
 class IpAdapterExtension:
     def __init__(self, info: Any, descriptors: list[dict[str, Any]]):
         self.info, self.descriptors = info, descriptors
+        self.flux = info.arch.startswith("flux1")
         models = info.ctx.models
         self._entries = [models.materialize(lx.ModelHandle(descriptor=d, key=d["key"], arch=d["arch"])) for d in descriptors]
         self.run: attention.IpRun | None = None
@@ -56,13 +59,20 @@ class IpAdapterExtension:
     def install(self) -> None:
         info = self.info
         network = info.network
-        names = attention.cross_attention_names(network)
         modules = {d["key"]: e.module for d, e in zip(self.descriptors, self._entries)}
-        attention.check_fit(network, names, modules)
-        self.run = attention.IpRun(modules, info.ms, info.device, names, region=info.region)
-        self.originals = attention.install(network, self.run)
-        info.ctx.log.info("ip_adapter: %d adapter(s) on %d cross-attention layers (%d transformers), %s: %s", len(modules), len(names),
-                          self.run.blocks[0].count if self.run.blocks else 0, hints.describe(info.region),
+        if self.flux:
+            names = flux_attention.double_names(network)
+            flux_attention.check_fit(network, names, modules, {d["key"]: int(d["token_dim"]) for d in self.descriptors})
+            self.run = attention.IpRun(modules, info.ms, info.device, names, region=info.region, blocks=flux_blocks(len(names)))
+            self.originals = attention.install(network, self.run, flux_attention.FluxIpProcessor)
+            where = f"the image stream of {len(names)} double blocks"
+        else:
+            names = attention.cross_attention_names(network)
+            attention.check_fit(network, names, modules)
+            self.run = attention.IpRun(modules, info.ms, info.device, names, region=info.region)
+            self.originals = attention.install(network, self.run)
+            where = f"{len(names)} cross-attention layers ({self.run.blocks[0].count if self.run.blocks else 0} transformers)"
+        info.ctx.log.info("ip_adapter: %d adapter(s) on %s, %s: %s", len(modules), where, hints.describe(info.region),
                           ", ".join(f"{d.get('name', d['key'][:12])} ({d['family']}, {d['dtype']})" for d in self.descriptors))
 
     def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[lx.CondEntry]) -> dict[str, Any]:
@@ -77,7 +87,7 @@ class IpAdapterExtension:
             self.originals = None
         if self.run is not None:
             r = self.run
-            self.info.ctx.log.info("ip_adapter: processors restored; image attention in %d of %d UNet calls (%d layer applications)",
+            self.info.ctx.log.info("ip_adapter: processors restored; image attention in %d of %d network calls (%d layer applications)",
                                    r.active_calls, r.calls, r.applied)
             r.parts = []
         self.run = None
@@ -89,7 +99,8 @@ def ip_adapter_factory(info: Any, entries: list[lx.CondEntry]) -> IpAdapterExten
     if not descriptors:
         return None
     families = {d["family"] for d in descriptors}
-    if info.arch != "sdxl" or not families <= set(SDXL_FAMILIES):
+    allowed = {FLUX_XLABS} if info.arch.startswith("flux1") else set(SDXL_FAMILIES) if info.arch == "sdxl" else set()
+    if not families <= allowed:
         raise lx.Unsupported(f"{', '.join(sorted(families))} IP-Adapters cannot drive a {info.arch} model in this build")
     return IpAdapterExtension(info, descriptors)
 

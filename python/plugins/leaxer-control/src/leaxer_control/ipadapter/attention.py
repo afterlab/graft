@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -61,10 +61,10 @@ class IpRun:
     """Per-run IP-Adapter state (module docstring); `modules` maps layers descriptor keys to live `IpLayers`."""
 
     def __init__(self, modules: Mapping[str, Any], ms: ModelSampling, device: torch.device, names: list[str],
-                 region: hints.RegionLike | None = None):
+                 region: hints.RegionLike | None = None, blocks: list[Block] | None = None):
         self.modules, self.ms, self.device, self.region = dict(modules), ms, torch.device(device), region
         self.names = names
-        self.blocks: list[Block] = blocks_of(names)
+        self.blocks: list[Block] = blocks if blocks is not None else blocks_of(names)
         self.parts: list[Part] = []
         self.latent = (0, 0)
         self._parsed: dict[int, tuple[lx.CondEntry, list[IpAdapter]]] = {}
@@ -156,21 +156,22 @@ class IpRun:
         part.grids[length] = torch.cat(pieces)
         return part.grids[length]
 
-    def delta(self, index: int, attn: Any, hidden: torch.Tensor) -> torch.Tensor | None:
-        """What the active adapters add to layer `index`'s output for `hidden` (`[N, L, C]`), or None."""
+    def attend(self, index: int, heads: int, query: Callable[[], torch.Tensor]) -> torch.Tensor | None:
+        """The weighted, masked image attention of every active adapter on layer `index`, summed (`[N, L, inner]`, zero on
+        rows without an adapter), or None; `query()` gives the layer's query of the call (`[N, L, inner]`), computed
+        only when some adapter is live there."""
         acc = q = None
         for part in self.parts:
             if not part.live[index]:
                 continue
             if q is None:
-                q = attn.to_q(hidden)
+                q = query()
             n, length, inner = part.rows.numel(), q.shape[1], q.shape[2]
-            heads = attn.heads
             k, v = part.layers.layers[index](part.tokens)
             qp = q.index_select(0, part.rows).view(n, length, heads, -1).transpose(1, 2)
             kp, vp = (t.to(q.dtype).view(n, -1, heads, inner // heads).transpose(1, 2) for t in (k, v))
             o = F.scaled_dot_product_attention(qp, kp, vp).transpose(1, 2).reshape(n, length, inner)
-            o = o * part.scales[index].view(-1, 1, 1).to(o.dtype)
+            o = (o * part.scales[index].view(-1, 1, 1)).to(q.dtype)  # weight applied in float32, as the references do
             mask = self._mask_grid(part, length)
             if mask is not None:
                 o = o * mask.to(o.dtype)
@@ -178,6 +179,11 @@ class IpRun:
                 acc = torch.zeros_like(q)
             acc.index_add_(0, part.rows, o)
             self.applied += 1
+        return acc
+
+    def delta(self, index: int, attn: Any, hidden: torch.Tensor) -> torch.Tensor | None:
+        """What the active adapters add to UNet layer `index`'s output for `hidden` (`[N, L, C]`), or None."""
+        acc = self.attend(index, attn.heads, lambda: attn.to_q(hidden))
         if acc is None:
             return None
         proj = attn.to_out[0]
@@ -217,11 +223,13 @@ def check_fit(network: torch.nn.Module, names: list[str], modules: Mapping[str, 
                                         f"fit the UNet's cross attention ({attn.to_k.in_features}->{attn.to_q.out_features})")
 
 
-def install(network: torch.nn.Module, run: IpRun) -> dict[str, Any]:
-    """Swap an `IpProcessor` onto every cross-attention layer; returns the original processors (all layers)."""
+def install(network: torch.nn.Module, run: IpRun, processor: Callable[[Any, IpRun, int], Any] | None = None) -> dict[str, Any]:
+    """Swap a `processor(original, run, index)` (default `IpProcessor`) onto every layer of `run.names`; returns the
+    original processors (all layers)."""
+    make = processor or IpProcessor
     originals = dict(network.attn_processors)
     position = {n: i for i, n in enumerate(run.names)}
-    swapped = {n: IpProcessor(p, run, position[n]) if n in position else p for n, p in originals.items()}
+    swapped = {n: make(p, run, position[n]) if n in position else p for n, p in originals.items()}
     try:
         network.set_attn_processor(swapped)
     except Exception:
