@@ -276,7 +276,8 @@ fn run_section(run: Option<&NodeRun>) -> Div {
         Some(NodeRunState::Cached) => ("cached".to_owned(), ColorRole::Ok),
         Some(NodeRunState::Running { step, total, activity }) => (format!("{activity} {step}/{total}"), ColorRole::Accent),
         Some(NodeRunState::Done { ms }) => (format!("done in {}", duration_text(*ms)), ColorRole::Ok),
-        Some(NodeRunState::Failed { message }) => (message.clone(), ColorRole::Error),
+        // The message itself is the issue line below ("Failed: ..."), wrapped to the card.
+        Some(NodeRunState::Failed { .. }) => ("failed".to_owned(), ColorRole::Error),
         Some(NodeRunState::Skipped) => ("skipped".to_owned(), ColorRole::Faint),
         None => ("not run yet".to_owned(), ColorRole::Faint),
     };
