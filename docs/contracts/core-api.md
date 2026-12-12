@@ -110,7 +110,9 @@ names a port its node type does not have).
 The editor types nodes as the compiler does: a flow node (`ports_from`) has the ports
 `leaxer_graph::flow_ports` derives from its body subgraphs (a body that does not fit is `flow.interface`),
 and a plugin's subgraph node (`FaceDetailer`, served by `SpecSource::subgraph_node`) has its document's
-interface inputs as inputs and its interface outputs, typed by what they read inside the document.
+interface inputs as inputs and its interface outputs, typed by what they read inside the document (an input
+without a default whose bound inner ports may all stay unset is optional, as the compiler treats it;
+`leaxer_graph::resolve_spec` gives that spec, and `describe_node` returns it).
 `Session::validate` raises the codes that can be judged from the document, the node specs and the model
 registry: `type.mismatch`, `type.arch`, `type.unbound` (info), `input.required`, `input.range` (with a
 clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `port.unknown`, `graph.cycle`

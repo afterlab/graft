@@ -140,7 +140,8 @@ A plugin's subgraph node is a whole graph document: its root `interface` inputs 
 input binds the inner node inputs it overrides; a declared `default` applies when the caller leaves the
 input unset, otherwise the inner node keeps its own value), its interface outputs are the node's outputs,
 and interface input types may be any type (`Image`, `Model<A>`), since such a document is only called,
-never run on its own. Inside, `$in` is not used.
+never run on its own. An input without a `default` whose bound inner ports are all optional is an optional
+port of the node (`FaceDetailer.sam`, `negative`). Inside, `$in` is not used.
 
 ## 4. Structured control flow (`leaxer.flow@1.0`, Rust)
 

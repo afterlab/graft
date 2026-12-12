@@ -37,3 +37,4 @@ pub use ops::*;
 pub use selection::*;
 pub use session::*;
 pub use sources::*;
+pub use typer::resolve_spec;
