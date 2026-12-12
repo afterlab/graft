@@ -541,3 +541,93 @@ retries), nodes (hook status, fourth notice, plus what the hook must do for the 
 shared with SDXL and the mask is applied on the token grid, untested in a render); `fp16` / `fp32` FLUX ControlNet dtypes not rendered;
 no emulated smaller cards for FLUX; schnell not run; the VAE-decode allocator retries (45 warnings, no failure) remain; the mode-embedder
 path is proven to run, not to steer a picture.
+
+## CT5 — IP-Adapter for SDXL (2026-12-12)
+
+**Built** (`python/plugins/leaxer-control`; lane/control already contained lane/nodes, lane/nodes-image and lane/core; lane/nodes is
+still at e9d83b0 without the section 8 hook, so the gate runs on `seam_shim`, which now also registers `ip_adapter`):
+
+- `loaders/clip_vision.py`: header-only detection (`vision_model...q_proj` + `visual_projection`, subtype by width), config from the
+  sibling `config.json` (vision or full CLIP config) when its shapes fit, else from the shapes plus the head count / activation of the
+  known releases; `CLIPVisionModelWithProjection` built on meta and assigned from safetensors (text tower of full CLIP files skipped,
+  SDPA attention). Loader `leaxer_control.clip_vision`.
+- `loaders/ipadapter.py`: detection of `sdxl_base`, `sdxl_plus` (plus and plus-face) and `flux_xlabs` (refused until CT6); one file =
+  two descriptors / entries: the image projection (`leaxer_control.ip_adapter_proj`) and the per-layer `to_k_ip` / `to_v_ip`
+  (`leaxer_control.ip_adapter_layers`, an `IpLayers` ModuleList in the release's layer order so sequential offload moves one layer at
+  a time). `ipadapter/projection.py`: `ImageProj` and the `Resampler` in the release key layout, sizes from the shapes.
+- `ipadapter/reference.py`: crop center / pad / stretch to the encoder's `image_size` (long side truncated as the reference CLIP
+  processor does), CLIP normalisation, encode (image embeds or penultimate hidden states), uncond (zero input / zero embeds, optional
+  fixed-seed noise), `image_weights` parsing, `concat` / `average` / `norm_average`.
+- `ipadapter/records.py` (`ip_adapter` extras per contract 5.4), `ipadapter/weights.py` (block identities from processor names, all
+  13 weight types), `ipadapter/attention.py` (`IpRun` per-call plan: adapter slots per row, per-layer weights, sigma window, masks cut
+  to the region and resized per token grid; `IpProcessor` wraps each `attn2` processor; `install` / `restore`), `ipadapter/extension.py`
+  (the `ip_adapter` factory and extension: entries, install with a fit check, kwargs = plan, restore always), `ipadapter/node.py`
+  (`control/ApplyIPAdapter`, ports exactly as contract 4.3).
+- `tools/gate_ct5.py` + `tools/gate_ct5_diff.py`: the gate (sections base, sweep, types, kinds, face, multi, mask, control, window, modes,
+  refuse, leak, diff). Run from the plugin folder: `flock "$LEAXER_GPU_LOCK" .venv/bin/python -m leaxer_control.tools.gate_ct5 --ckpt
+  <sdxl.safetensors> --encoder <clip-vision-vit-h/model.safetensors> --base <ipadapter-sdxl-base.safetensors> --plus
+  <ipadapter-sdxl-plus.safetensors> --face <ipadapter-sdxl-plus-face.safetensors> --canny-cn <controlnet-sdxl-canny.safetensors>
+  --photo <photo> --portrait <portrait> --second <second reference> --vit-l <clip-vision-vit-l/model.safetensors> --flux-ip
+  <ipadapter-flux.safetensors> --out <dir>`.
+- Contract: 4.3 and 8 "as built (CT5)" notes. Manifest regenerated (8 nodes, manifest_hash a05fabca8e98); `cargo build --workspace` passes.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/CT5/`; every comparison sheet opened and looked at; the anime-tuned SDXL checkpoint of CT3
+(`<sdxl.safetensors>`), 1024x1024, dpmpp_2m / karras 24 steps, cfg 5, seed 20261212; references: the street photo of
+CT2-CT4, a portrait photo, and an anime render as the second reference; sampler hook = the gate stand-in, the console says so first):
+
+- `gate-console.log` / `gate_ct5.log`: the whole run with node log lines (adapter, encoder, tokens, window; extension install / restore
+  with active calls and layer applications), latent hashes, ms and peak VRAM per node; `host-before.txt`: free RAM and VRAM before.
+- `input-photo.png`, `input-portrait.png`, `input-second.png`, `map-canny.png`: the references as loaded and the Canny map.
+- `render-plain.png`: baseline (latent cad6e222ad84e4ab).
+- `render-plus-w{0,0.5,1}.png`, `sweep.png`: plus on the photo; weight 0 = IDENTICAL to the baseline hash (no extension built); 0.5
+  carries the photo's palette, light and street; 1 over-saturates into streaky texture on this checkpoint (see gaps).
+- `render-type-{style_transfer,composition,style_and_composition,strong_style_transfer,ease_in,weak_input}.png`, `types.png`: style_transfer
+  keeps the girl and takes the photo's blue / yellow / pink palette; composition keeps the plain render's look and changes the layout
+  (a deeper street with cars and passers-by); style_and_composition adds a blue vehicle behind her with the photo's palette;
+  strong_style_transfer is close to linear without the layout; ease_in and weak_input are milder than linear.
+- `render-base-w1.png`, `render-base-w1-pad-noise.png`, `plus-vs-base.png`: base (4 tokens) at weight 1 is clean and lighter in effect
+  than plus (16 tokens); pad crop + uncond noise 0.3 changes the picture as expected (log shows both options).
+- `render-face-plain.png`, `render-face-w{0.7,1}.png`, `face.png`: plus-face on the portrait: the dark cap, glasses, collar and age of the
+  reference appear on the prompt's old woman (anime-styled by the checkpoint); the plain portrait has none of them.
+- `render-second-only.png`, `render-multi-{concat,average,norm_average}.png`, `multi.png`: two references (photo + second): concat 32
+  tokens (negative 32), average and norm_average 16; the mixes take the street from the photo and the red outfit / palette from the
+  second; norm_average 0.25 / 0.75 leans to the second.
+- `render-pair-plain.png`, `render-pair-full.png`, `render-mask-{left,right}.png`, `mask.png`: two-girl prompt, second reference at 1:
+  unmasked both girls and the scene turn red; mask left = only the left girl gets the red hair and outfit, the right girl and the
+  street stay plain; mask right = the mirror image.
+- `render-control-only.png`, `render-ip-second-0.8.png`, `render-control-ip.png`, `control-ip.png`: canny 0.7 (photo) alone keeps the
+  bus layout and figures; the adapter alone gives the second reference's red; both together keep the canny layout (bus front, the
+  figures) in the reference's red palette and outfits; entries carry one control and one adapter.
+- `render-window-{0-0.5,0.5-1}.png`, `window.png`: plus 1 active in 11 of 24 calls (0-0.5) keeps the adapter's layout without the
+  streaks; 0.5-1 (13 calls) keeps the plain layout with the reference's colours.
+- `render-mode-{model_offload,sequential_offload}.png`: plus 0.5 with every model on the CPU first: both latents IDENTICAL to the gpu
+  render (8c524a7eede59b20); sequential 12.1 s / 6.24 GiB peak against 3.2 s / 8.87 GiB.
+- Refusals (log): plus adapter with the ViT-L encoder (clip_vision, hidden size 1280 needed), the FLUX adapter file (Unsupported),
+  three image_weights for one image.
+- `render-plain-after.png`: plain after every adapter render: IDENTICAL to the baseline hash; the UNet holds only its own
+  processors (no IpProcessor left).
+- Differential (log, `diff` section, against diffusers 0.43, a plugin dependency): projections base exact (0), plus 6.2e-5 max (fp32);
+  one layer (`down_blocks.2.attentions.1...attn2`, scale 0.7) fp32 max 5.2e-6, fp16 7.8e-3 against the reference's own fp16 floor
+  5.0e-3; whole UNet with all 70 layers, ours vs diffusers' converter-built processors, fp16 max 2.0e-3 against an adapter effect of
+  0.89 (layer order confirmed); after restore the UNet output is IDENTICAL; vision loader vs `from_pretrained` exact, with preparation
+  vs `CLIPImageProcessor` cosine 0.9995 (embeds), 0.988 (penultimate states), pixel mean diff 3.9e-3 (uint8 rounding).
+- `contact-sheet.png`: inputs and every render, labelled. `manifest-check.txt`: build-manifest, check, check-manifest, cargo build.
+
+**Deviations**
+- No sampler hook (lane nodes): every render ran through `seam_shim`; nothing ran through `leaxer run`.
+- Image attention is added after the layer's own processor (`to_out` without bias) instead of re-implementing the text attention:
+  the text path stays bit-identical, results match diffusers within fp16 rounding (above).
+- Per-image weights scale each reference's projected tokens (after projection), and `average` / `norm_average` average tokens, not
+  encoder embeddings; uncond for plus is the zero encoder input of the reference implementation (normalised space).
+- Weight-type numbers (ease formula, x0.2, InstantStyle blocks) follow the public descriptions; no third-party IP-Adapter node code
+  was available or used.
+
+**Inbox**: `control.md` had only the K8 note (already in contract section 3). Sent: nodes (CT5: the hook must call every extension's
+`kwargs()` before every network call even when it returns `{}`, and `restore()` in `finally`; reference in `seam_shim`).
+
+**Open items**: the real hook (nodes), then this gate unchanged on it; CT6 (FLUX adapter) and CT7 graphs.
+
+**Honest gaps**: plus at weight 1 (linear) over-saturates on this anime-tuned checkpoint; the math matches diffusers, so this is
+read as the adapter (trained on SDXL base) meeting a far-tuned model, not checked on an SDXL base checkpoint (none present). The
+region path of the mask (tiles, detailer crops) and hires passes with an adapter were not rendered; emulated smaller cards not run;
+`weak_output`, `weak_middle`, `strong_middle`, `ease_out`, `ease_in_out`, `reverse_in_out` computed but not rendered; bf16 UNets not run.

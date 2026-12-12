@@ -145,6 +145,23 @@ cropped per tile) and in `FaceDetailer` (hint cropped to each detection) through
 Image encoding and projection run in this node (cached with it); the per-layer key/value projections run
 in the sampler extension. Chaining stacks adapters (several references with different weights/types).
 
+As built (CT5, SDXL): one adapter file gives two model-manager entries with their own loaders: the image projection
+(`leaxer_control.ip_adapter_proj`: base `ImageProj`, image embeds -> 4 tokens; plus / plus-face `Resampler`, penultimate
+hidden states -> 16 tokens; sizes from the shapes, the release key layout loaded as it is) runs in this node with the vision
+encoder (`leaxer_control.clip_vision`: Hugging Face `CLIPVisionModelWithProjection`, or a full CLIP file whose text tower is
+skipped; config from the sibling `config.json` when its shapes fit, else from the shapes) in fp16 on a GPU, fp32 on the CPU;
+the per-layer projections (`leaxer_control.ip_adapter_layers`, fp16) are the descriptor on the `ip_adapter` record and load
+with the UNet. `crop`: `center` sizes the short side to the encoder's `image_size` with the long side truncated (as the
+reference CLIP image processor does) and crops the middle; `pad` pads to a square with the CLIP mean colour (zero after
+normalisation); `stretch` resizes; bicubic with antialiasing, CLIP normalisation. Uncond: plus adapters encode an all-zero
+encoder input (the reference implementation's zero image), base adapters use zero embeddings; `noise` > 0 replaces the zero
+input by `noise` x a fixed-seed Gaussian image in normalised space (both kinds encode it). Several references: each is
+projected, scaled by its `image_weights` entry, then `concat` joins the tokens (the uncond side repeats per reference),
+`average` divides the weighted sum by the count, `norm_average` by the weight sum. `attn_mask` keeps its first mask when given
+a batch. An encoder whose width does not fit the adapter (e.g. ViT-L for an SDXL adapter) is a `UserError` naming
+`clip_vision`; a FLUX adapter file is detected and refused as `Unsupported` until the FLUX path (CT6) lands. The node runs
+on the GPU (`device: gpu`), declares `models: [ipadapter, clip_vision]`, and refuses to run without the sampler hook.
+
 ### 4.4 Previews and loaders (`leaxer.media`, `leaxer.std`)
 
 Preview nodes are output nodes that write session-temp files (`ctx.temp_path`), so they appear as
@@ -303,6 +320,15 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   IP-Adapter extension: decoupled cross attention `out = attn(q, k, v) + w_block · attn(q, k_ip, v_ip) ⊙
   mask` on every cross-attention layer (SDXL) or the image stream of double/single blocks (FLUX), weight
   per block from `weight_type`, window by sigma; processors swapped in `install`, restored in `restore`.
+  (as built, CT5, SDXL: every `attn2` processor is wrapped, the layer's own processor runs unchanged and the image attention
+  is added through `to_out` without its bias; adapter layers map to the UNet's cross-attention processors in registration
+  order (down, up, mid, as the reference releases number them; checked against diffusers' converter on the whole UNet). Block
+  identities come from the processor names: the 11 SDXL spatial transformers numbered in forward order (down, mid, up);
+  `ease_*` / `reverse_in_out` scale 1.0 to 0.05 along that index, `weak_*` / `strong_middle` x0.2 per block kind, the
+  InstantStyle types use `up_blocks.0.attentions.1` (style) and `down_blocks.2.attentions.1` (layout). Per call, rows sharing
+  an adapter slot (same file, same position in the entry's list) run in one attention; rows without it get nothing. The mask
+  is cut to `region` and resized (stretch, bilinear with antialiasing) to each layer's token grid. `kwargs` returns `{}`, so it
+  merges with ControlNet residuals; a run whose adapters all have weight 0 builds no extension.)
 - Low VRAM: control and adapter weights are model-manager entries (fp16/bf16, fp8 cast-on-call option)
   that follow the sampler's memory mode (`model_offload` moves them with the network; sequential offload
   applies the same block-level group offloading); annotators and the vision encoder run before sampling
