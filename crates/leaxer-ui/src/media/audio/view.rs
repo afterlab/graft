@@ -31,7 +31,7 @@ impl AudioPlayer {
             .id("wave")
             .relative()
             .w_full()
-            .h(theme::rem_of(self.layout.wave_height))
+            .h(theme::rem_of(self.wave_height()))
             .bg(theme::color(tk::ColorRole::SurfaceSunken))
             .cursor_pointer()
             .on_mouse_down(

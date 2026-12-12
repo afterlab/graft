@@ -39,6 +39,9 @@ pub fn gap() -> f32 {
 
 /// Height of the controls block: its padding, the rows and the gaps between them.
 pub fn rows_height(rows: &[Row]) -> f32 {
+    if rows.is_empty() {
+        return 0.0;
+    }
     let sum: f32 = rows.iter().map(|r| r.height()).sum();
     gap() * 2.0 + sum + gap() * rows.len().saturating_sub(1) as f32
 }

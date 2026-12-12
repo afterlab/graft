@@ -65,7 +65,7 @@ fn badge(text: &'static str) -> Div {
 
 impl StillViewer {
     fn stage(&self, item: &Item, cx: &mut Context<Self>) -> Div {
-        let height = size::body_height(item, &self.layout, self.layout.width);
+        let height = self.stage_height(item);
         let caption = size::caption(item, &self.layout);
         let body = match self.lod {
             Lod::Silhouette => sunken(height),

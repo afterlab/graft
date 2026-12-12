@@ -135,6 +135,12 @@ impl VideoPlayer {
         }
     }
 
+    /// The width and the hand-set whole height (`PlayerLayout::fill`) the player lays out at.
+    pub fn set_frame(&mut self, width: f32, fill: Option<f32>, cx: &mut Context<Self>) {
+        let layout = PlayerLayout { width, fill, ..self.layout };
+        self.set_layout(layout, cx);
+    }
+
     /// Hidden or culled players pause (and give their decoder back); shown again, they resume.
     pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
         if self.visible == visible {
@@ -200,6 +206,9 @@ impl VideoPlayer {
     }
 
     pub(super) fn picture_height(&self, width: f32) -> f32 {
+        if let Some(total) = self.layout.fill {
+            return (total - super::view::transport_height()).max(leaxer_tokens::size(leaxer_tokens::Size::NodeControl));
+        }
         let aspect = self.info.as_ref().map_or(16.0 / 9.0, |i| i.aspect as f32);
         (width / aspect).min(self.layout.max_height)
     }

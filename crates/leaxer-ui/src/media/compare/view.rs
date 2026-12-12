@@ -259,6 +259,7 @@ impl CompareView {
             .w_full()
             .h(theme::rem_of(area_h))
             .flex()
+            .items_center()
             .justify_center()
             .gap(theme::rem_of(layout::gap()))
             .bg(theme::color(tk::ColorRole::SurfaceSunken));
@@ -576,7 +577,11 @@ impl Render for CompareView {
             .gap(theme::rem_of(layout::gap()))
             .px(theme::rem_of(layout::gap()))
             .py(theme::rem_of(layout::gap()));
-        for row in self.rows() {
+        let rows = self.rows();
+        if rows.is_empty() {
+            return root.child(self.picture(cx));
+        }
+        for row in rows {
             controls = controls.child(self.row(row, cx));
         }
         root.child(self.picture(cx)).child(controls)

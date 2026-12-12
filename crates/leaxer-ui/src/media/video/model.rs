@@ -33,6 +33,9 @@ pub struct PlayerLayout {
     pub width: f32,
     pub max_height: f32,
     pub zoom: f32,
+    /// The player's whole height when its node was sized by hand: the picture takes what the
+    /// transport leaves, the frame letterboxed in it. `None`: the clip's aspect decides.
+    pub fill: Option<f32>,
 }
 
 impl PlayerLayout {
@@ -43,6 +46,7 @@ impl PlayerLayout {
             width: tk::size(tk::Size::NodeCardWidth) - inset,
             max_height: tk::size(tk::Size::NodePreviewMax),
             zoom: 1.0,
+            fill: None,
         }
     }
 
@@ -53,6 +57,7 @@ impl PlayerLayout {
             width: crate::media::dock_width() - inset,
             max_height: f32::MAX,
             zoom: 1.0,
+            fill: None,
         }
     }
 }

@@ -38,6 +38,9 @@ pub(super) enum Body {
 pub struct CompareView {
     pub(super) layout: PlayerLayout,
     pub(super) mode: CompareMode,
+    /// The row of mode buttons under the picture (the dock viewer). A node's compare has none: its
+    /// mode input picks the mode.
+    pub(super) mode_bar: bool,
     /// Divider position, 0 (all B) to 1 (all A). View state, not document state.
     pub(super) wipe: f32,
     /// Opacity of B over A in the onion skin.
@@ -74,6 +77,7 @@ impl CompareView {
         Self {
             layout,
             mode: CompareMode::Wipe,
+            mode_bar: true,
             wipe: 0.5,
             opacity: 0.5,
             gain: Gain::X4,
@@ -216,9 +220,30 @@ impl CompareView {
     pub fn set_layout(&mut self, layout: PlayerLayout, cx: &mut Context<Self>) {
         self.layout = layout;
         if let Body::Video(pair) = &self.body {
-            pair.set_layout(layout, cx);
+            pair.set_layout(PlayerLayout { fill: None, ..layout }, cx);
         }
         cx.notify();
+    }
+
+    /// The width and the hand-set whole height (`PlayerLayout::fill`) the view lays out at.
+    pub fn set_frame(&mut self, width: f32, fill: Option<f32>, cx: &mut Context<Self>) {
+        if self.layout.width != width || self.layout.fill != fill {
+            let layout = PlayerLayout { width, fill, ..self.layout };
+            self.set_layout(layout, cx);
+        }
+    }
+
+    /// Show or hide the row of mode buttons.
+    pub fn set_mode_bar(&mut self, shown: bool, cx: &mut Context<Self>) {
+        if self.mode_bar != shown {
+            self.mode_bar = shown;
+            cx.notify();
+        }
+    }
+
+    /// Height of the rows under the picture.
+    pub fn overhead(&self) -> f32 {
+        layout::rows_height(&self.rows())
     }
 
     pub fn set_lod(&mut self, lod: Lod, cx: &mut Context<Self>) {
@@ -309,6 +334,11 @@ impl CompareView {
         } else {
             width
         };
+        // A hand-set height: the picture area is what the rows leave, each picture letterboxed in it.
+        if let Some(total) = self.layout.fill {
+            let area = (total - self.overhead()).max(leaxer_tokens::size(leaxer_tokens::Size::NodeControl));
+            return (layout::fit(aspect, avail, area), area);
+        }
         let (w, h) = layout::fit(aspect, avail, self.layout.max_height);
         ((w, h), h)
     }
@@ -318,7 +348,7 @@ impl CompareView {
         match &self.body {
             Body::Empty => Vec::new(),
             Body::Images(pair) => {
-                let mut rows = vec![Row::Modes];
+                let mut rows: Vec<Row> = self.mode_bar.then_some(Row::Modes).into_iter().collect();
                 if pair.len() > 1 {
                     rows.push(Row::Batch);
                 }
@@ -332,7 +362,7 @@ impl CompareView {
                 }
                 rows
             }
-            Body::Video(_) => vec![Row::Modes, Row::Scrub, Row::Transport],
+            Body::Video(_) => self.mode_bar.then_some(Row::Modes).into_iter().chain([Row::Scrub, Row::Transport]).collect(),
         }
     }
 

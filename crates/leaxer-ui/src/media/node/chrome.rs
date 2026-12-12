@@ -155,7 +155,7 @@ impl MediaHost {
 
 impl Render for MediaHost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let width = self.size.width();
+        let width = self.width();
         let mut root = div()
             .id("media-host")
             .flex_none()
