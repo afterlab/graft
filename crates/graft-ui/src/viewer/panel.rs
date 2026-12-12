@@ -133,6 +133,8 @@ pub struct OutputsPanel {
     pub(super) hover: Option<Point<Pixels>>,
     pub(super) notice: Option<Notice>,
     pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The stage the media viewer fills, from the last paint.
+    pub(super) media_stage: Rc<Cell<Bounds<Pixels>>>,
     /// Whole-panel frame from the last paint; decides the compact layout.
     pub(super) frame: Rc<Cell<Bounds<Pixels>>>,
     /// The panel is narrow (a dock, not a window): small thumbnails, stacked compare panes.
@@ -193,6 +195,7 @@ impl OutputsPanel {
             hover: None,
             notice: None,
             bounds: Rc::new(Cell::new(Bounds::default())),
+            media_stage: Rc::new(Cell::new(Bounds::default())),
             frame: Rc::new(Cell::new(Bounds::default())),
             compact: false,
             outputs_dir,

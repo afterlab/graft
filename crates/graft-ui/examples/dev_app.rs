@@ -240,6 +240,9 @@ fn viewer_options() {
 
 fn main() {
     viewer_options();
+    if let Some(answer) = arg_value("--locate-answer") {
+        graft_ui::canvas::locate::preset_answer(PathBuf::from(answer));
+    }
     let no_engine = has_flag("--no-engine");
     let engine = (!no_engine).then(|| {
         let cwd = std::env::current_dir().expect("working directory");
@@ -269,6 +272,8 @@ fn main() {
         window_size,
         canvas: canvas_options(),
         run_on_start: has_flag("--run"),
+        open: all_values("--open").into_iter().map(PathBuf::from).collect(),
+        export_to: arg_value("--export-bundle").map(PathBuf::from),
         ..Default::default()
     });
 }

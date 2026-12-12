@@ -60,7 +60,7 @@ impl OutputsPanel {
         let kind = item.media();
         // Video, audio, text, JSON and values are shown by the media viewer (players, waveform, text).
         if kind != super::route::MediaKind::Other && kind != super::route::MediaKind::Image {
-            return div().size_full().child(self.media.clone()).into_any_element();
+            return self.media_host(cx);
         }
         let facts = super::route::facts(&item.meta, item.width, item.height, item.duration_ms);
         let title = if facts.is_empty() { format!("{} ({})", item.name, kind.label()) } else { format!("{} ({}, {})", item.name, kind.label(), facts.join(", ")) };
@@ -81,6 +81,26 @@ impl OutputsPanel {
             None => div().into_any_element(),
         };
         message(Icon::Info, title, tk::ColorRole::Muted).child(body).child(open).into_any_element()
+    }
+
+    /// The media viewer filling the stage: it is laid out at the stage's measured size (the dock has
+    /// no fixed width), so players and waveforms use all of it.
+    fn media_host(&self, cx: &mut Context<Self>) -> AnyElement {
+        let stage = self.media_stage.clone();
+        let b = stage.get();
+        let (w, h) = (f32::from(b.size.width), f32::from(b.size.height));
+        self.media.update(cx, |m, cx| m.fit_dock(w, h, cx));
+        if w < 1.0 {
+            // The stage is measured while painting: draw once more so the bodies get its size.
+            cx.notify();
+        }
+        div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .child(canvas(move |b, _, _| stage.set(b), |_, _, _, _| {}).absolute().inset_0())
+            .child(self.media.clone())
+            .into_any_element()
     }
 
     fn handler(&self, which: u8, cx: &mut Context<Self>) -> PointerHandler {
@@ -128,7 +148,7 @@ impl OutputsPanel {
             if media == crate::media::CompareMedia::Video && !crate::media::CompareMedia::Video.modes().contains(&mode) {
                 return message(Icon::Info, "Video compare has wipe and side by side. Pick one of those modes.", tk::ColorRole::Muted).into_any_element();
             }
-            return div().size_full().child(self.media.clone()).into_any_element();
+            return self.media_host(cx);
         }
         match self.mode {
             ViewMode::Single => self.single(cx),

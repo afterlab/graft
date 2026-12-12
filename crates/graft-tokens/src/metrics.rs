@@ -402,7 +402,7 @@ pub mod breakpoints {
 
 /// Default dock extents (logical px) before the user resizes them.
 pub mod dock {
-    pub const BOTTOM_HEIGHT: f32 = 340.0;
+    pub const BOTTOM_HEIGHT: f32 = 420.0;
     /// A workflow tab is at most this wide (its title is cut), the unsaved dot and the overflow list.
     pub const TAB_MAX_WIDTH: f32 = 220.0;
     pub const DIRTY_DOT: f32 = 6.0;

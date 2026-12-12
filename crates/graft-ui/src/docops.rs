@@ -11,6 +11,13 @@ use crate::rt;
 use crate::shell::Shell;
 use crate::viewer::png_meta::read_png_meta;
 
+/// A dev preset for the export target (the headless compositor has no file dialog).
+static EXPORT_TARGET: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn preset_export_target(path: PathBuf) {
+    EXPORT_TARGET.set(path).ok();
+}
+
 fn extension(path: &Path) -> String {
     path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
@@ -111,6 +118,7 @@ impl Shell {
 
     /// File > Export Workflow: the document and every input file it names, as a .zip.
     pub(crate) fn export_workflow(&mut self, cx: &mut Context<Self>) {
+        let preset = EXPORT_TARGET.get().cloned();
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.tell("Exporting a workflow needs the engine.", cx);
             return;
@@ -118,9 +126,16 @@ impl Shell {
         let graph = (*self.panels.graph().read(cx).active_graph()).clone();
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
         let dir = std::env::current_dir().unwrap_or_default();
-        let chosen = cx.prompt_for_new_path(&dir, Some(&name));
+        let chosen = preset.is_none().then(|| cx.prompt_for_new_path(&dir, Some(&name)));
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(target))) = chosen.await else { return };
+            let target = match (preset, chosen) {
+                (Some(target), _) => target,
+                (None, Some(chosen)) => match chosen.await {
+                    Ok(Ok(Some(target))) => target,
+                    _ => return,
+                },
+                (None, None) => return,
+            };
             let done = rt::spawn(async move {
                 let doc = engine.open_document(DocSource::Json { graph }).await?;
                 let report = engine.export_workflow(doc.clone(), target.clone()).await;

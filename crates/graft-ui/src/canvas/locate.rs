@@ -27,6 +27,14 @@ impl FileIssues {
     }
 }
 
+/// A dev preset for the Locate answer: the file the dialog would return (the headless compositor
+/// has no file dialog).
+static ANSWER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub fn preset_answer(path: std::path::PathBuf) {
+    ANSWER.set(path).ok();
+}
+
 impl CanvasView {
     /// Asks the engine to validate the document once per revision (answers arrive later).
     pub(super) fn poll_file_issues(&mut self, cx: &mut Context<Self>) {
@@ -86,12 +94,19 @@ impl CanvasView {
 
     fn locate_file(&mut self, node: String, port: String, key: super::controls::Key, cx: &mut Context<Self>) {
         let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: Some("Locate".into()) };
+        let preset = ANSWER.get().cloned();
         let picked = cx.prompt_for_paths(options);
         let (engine, doc) = (self.engine.clone(), self.editor.doc_id().cloned());
         let scope = self.editor.scope().clone();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
+            let path = match preset {
+                Some(path) => path,
+                None => {
+                    let Ok(Ok(Some(paths))) = picked.await else { return };
+                    let Some(path) = paths.into_iter().next() else { return };
+                    path
+                }
+            };
             match (engine, doc) {
                 (Some(engine), Some(doc)) => {
                     let target = FileTarget { scope, to: InPortRef { node: NodeId::new(node.as_str()), port: PortName::new(port.as_str()) }, index: None };
