@@ -297,6 +297,9 @@ pub struct Frame {
     pub rect: [f32; 4],
     pub title: String,
     pub color: TokenName,
+    /// A locked frame does not move or resize (its context menu or `UpdateFrame` unlocks it).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

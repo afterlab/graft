@@ -1,7 +1,8 @@
 //! Context menus: a right press selects what it hit (when it was not selected) and opens the
 //! commands for it: nodes (rename, colour, collapse, lock, Reset to Defaults, clipboard, bypass,
 //! mute, group, frame, dissolve, delete), a widget (Reset on top), links (insert a node, add a
-//! reroute, delete), reroutes and frames (delete) or the canvas (Add Node with the category
+//! reroute, delete), reroutes (delete), frames (rename, colour, fit to contents, select contents,
+//! lock, convert to subgraph, remove the frame, delete it with its contents) or the canvas (Add Node with the category
 //! cascade, paste, select all, wire style, minimap, fit). Submenus open beside their parent
 //! (`context_menu`). Arrows move, Left and Right change level, Enter runs, Escape closes a level.
 
@@ -62,6 +63,15 @@ pub enum Command {
     FitView,
     /// The one-click fix of a node's run failure (node, issue index).
     ApplyFix(u32, usize),
+    /// The frame menu: its colour submenu (the eight node label colours) and its commands.
+    FrameColourMenu,
+    FrameColour(u32, u8),
+    FitFrame(u32),
+    SelectFrame(u32),
+    LockFrame(u32, bool),
+    ConvertFrame(u32),
+    RemoveFrame(u32),
+    DeleteFrameAll(u32),
     Separator,
 }
 
@@ -102,13 +112,37 @@ impl Command {
             Command::Snap => "Snap to grid",
             Command::FitView => "Fit view",
             Command::ApplyFix(..) => "Apply fix",
+            Command::FrameColourMenu => "Colour",
+            Command::FrameColour(_, n) => return tk::canvas::LABEL_NAMES[(n.clamp(1, 8) - 1) as usize].to_owned(),
+            Command::FitFrame(_) => "Fit to Contents",
+            Command::SelectFrame(_) => "Select Contents",
+            Command::LockFrame(_, true) => "Lock",
+            Command::LockFrame(_, false) => "Unlock",
+            Command::ConvertFrame(_) => "Convert to Subgraph",
+            Command::RemoveFrame(_) => "Remove Frame",
+            Command::DeleteFrameAll(_) => "Delete Frame and Contents",
             Command::Separator => "",
         };
         s.to_owned()
     }
 
-    /// The keymap row the command runs, as the menu shows it ("Ctrl+C").
+    /// The keymap row the command runs, as the menu shows it ("Ctrl+C", "Del"). Only commands that
+    /// run the shortcut's own action have one, and it never repeats the label.
     pub(super) fn shortcut(self) -> Option<String> {
+        if matches!(
+            self,
+            Command::FrameColourMenu
+                | Command::FrameColour(..)
+                | Command::FitFrame(_)
+                | Command::SelectFrame(_)
+                | Command::LockFrame(..)
+                | Command::ConvertFrame(_)
+                | Command::RemoveFrame(_)
+                | Command::DeleteFrameAll(_)
+                | Command::ApplyFix(..)
+        ) {
+            return None;
+        }
         let label = match self {
             Command::AddNode | Command::Category(0) => "Add node".to_owned(),
             Command::Rename => "Rename".to_owned(),
@@ -116,12 +150,13 @@ impl Command {
             Command::Lock(_) => "Lock".to_owned(),
             other => other.label(),
         };
-        Some(crate::actions::keys_text(SHORTCUTS.iter().find(|s| s.label == label)?.keys))
+        let keys = crate::actions::keys_text(SHORTCUTS.iter().find(|s| s.label == label)?.keys);
+        (keys != self.label()).then_some(keys)
     }
 
     /// Opens a submenu beside the menu instead of running.
     pub(super) fn opens_submenu(self) -> bool {
-        matches!(self, Command::ColourMenu | Command::WireStyleMenu | Command::Category(_))
+        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_))
     }
 }
 
@@ -146,7 +181,8 @@ impl CanvasView {
         let items = match hit {
             Hit::Node(ix) | Hit::Widget((ix, _)) | Hit::NodeSize(ix, _) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
-            Hit::Reroute(_) | Hit::FrameTitle(_) | Hit::FrameCorner(_) => vec![C::Delete],
+            Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
+            Hit::Reroute(_) => vec![C::Delete],
             _ => vec![C::Category(0), C::AddNode, C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
         let tree = if canvas_menu || matches!(hit, Hit::Canvas) { self.add_tree() } else { CatTree { cats: vec![Default::default()] } };
@@ -201,6 +237,25 @@ impl CanvasView {
         items
     }
 
+    /// The frame menu: rename, colour, fit, select, lock, convert, remove, delete with contents.
+    fn frame_menu(&self, f: u32) -> Vec<Command> {
+        use Command as C;
+        let locked = self.shared.graph.borrow().frames.get(f as usize).is_some_and(|fr| fr.locked);
+        vec![
+            C::Rename,
+            C::FrameColourMenu,
+            C::Separator,
+            C::FitFrame(f),
+            C::SelectFrame(f),
+            C::LockFrame(f, !locked),
+            C::Separator,
+            C::ConvertFrame(f),
+            C::Separator,
+            C::RemoveFrame(f),
+            C::DeleteFrameAll(f),
+        ]
+    }
+
     pub(super) fn command_label(&self, cmd: Command, tree: &CatTree) -> String {
         match cmd {
             Command::Category(0) => "Add Node".to_owned(),
@@ -219,6 +274,10 @@ impl CanvasView {
     pub(super) fn submenu_items(&self, cmd: Command) -> Vec<Command> {
         match cmd {
             Command::ColourMenu => std::iter::once(Command::Colour(None)).chain((1..=8).map(|n| Command::Colour(Some(n)))).collect(),
+            Command::FrameColourMenu => {
+                let f = self.selected_frame().unwrap_or_default();
+                (1..=8).map(|n| Command::FrameColour(f, n)).collect()
+            }
             Command::Category(id) => {
                 let Some(menu) = self.context.as_ref() else { return Vec::new() };
                 let Some(cat) = menu.tree.cats.get(id) else { return Vec::new() };
@@ -312,7 +371,14 @@ impl CanvasView {
             Command::Snap => self.toggle_snap(cx),
             Command::FitView => self.fit(cx),
             Command::ApplyFix(ix, n) => self.apply_fix(ix, n, cx),
-            Command::ColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Separator => {}
+            Command::FrameColour(f, n) => self.colour_frame(f, n, cx),
+            Command::FitFrame(f) => self.fit_frame(f, cx),
+            Command::SelectFrame(f) => self.select_frame_contents(f, cx),
+            Command::LockFrame(f, lock) => self.lock_frame(f, lock, cx),
+            Command::ConvertFrame(f) => self.convert_frame(f, cx),
+            Command::RemoveFrame(f) => self.remove_frame(f, cx),
+            Command::DeleteFrameAll(f) => self.delete_frame_and_contents(f, cx),
+            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Separator => {}
         }
     }
 
@@ -344,6 +410,7 @@ impl CanvasView {
     pub(super) fn mark(&self, cmd: Command) -> Mark {
         match cmd {
             Command::Colour(label) => Mark::Swatch(label),
+            Command::FrameColour(_, n) => Mark::Swatch(Some(n)),
             Command::WireStyle(w) => Mark::Check(w == self.settings.wire_style),
             Command::Minimap => Mark::Check(self.settings.minimap),
             Command::Snap => Mark::Check(self.settings.snap_to_grid),

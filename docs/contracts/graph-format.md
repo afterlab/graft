@@ -103,8 +103,9 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
   [core-api.md §2](core-api.md)); the engine ignores all three. Locks written by interim builds into
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
-  (`leaxer_graph::migrate_layout`, document marked dirty). Frames are visual groups (title, label colour token, rectangle; membership by containment when
-  dragged). Functional grouping is a subgraph.
+  (`leaxer_graph::migrate_layout`, document marked dirty). Frames are visual boxes (title, label colour token, rectangle, and `locked`, written only
+  when true: a locked frame does not move or resize; membership by containment when dragged).
+  Functional grouping is a subgraph.
 - **Portable inputs** (Linux ↔ Windows unchanged). `File` constants in a saved document are relative to
   the document's folder, with `/` separators and their `sha256`; an absolute path exists only in
   memory (a file just picked in an unsaved document). Saving makes every input portable as one

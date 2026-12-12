@@ -154,7 +154,7 @@ impl CanvasView {
     }
 
     /// The locked ones among nodes of the current scope.
-    fn locked_among(&self, ids: &[NodeId]) -> Vec<NodeId> {
+    pub(super) fn locked_among(&self, ids: &[NodeId]) -> Vec<NodeId> {
         let locks = self.editor.locked_nodes(self.editor.scope());
         ids.iter().filter(|id| locks.contains(*id)).cloned().collect()
     }
@@ -270,7 +270,7 @@ impl CanvasView {
         let rect = [b.origin.x - pad, b.origin.y - top, b.size.width + 2.0 * pad, b.size.height + top + pad];
         let scope = self.editor.scope().clone();
         let id: FrameId = self.editor.doc().fresh_frame_id(&scope);
-        let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")) };
+        let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")), locked: false };
         let label = format!("Frame {}", self.named(&ids));
         let op = EditOp::AddFrame { scope: scope.clone(), id: Some(id.clone()), frame };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
@@ -326,6 +326,11 @@ impl CanvasView {
             }
             Hit::NodeSize(ix, _) => {
                 self.reset_size(ix, cx);
+                true
+            }
+            // A double-click on a frame title renames the frame in place.
+            Hit::FrameTitle(f) => {
+                self.open_frame_rename(f, window, cx);
                 true
             }
             Hit::Wire(w) => {

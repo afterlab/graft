@@ -342,6 +342,8 @@ pub struct Frame {
     pub bounds: Bounds<f32>,
     pub title: SharedString,
     pub label: u8,
+    /// A locked frame does not move or resize.
+    pub locked: bool,
     /// How far `clearance::keep_clear` grew the frame's bottom past its saved rectangle (already in
     /// `bounds`), so a grown node it holds stays inside.
     pub grown: f32,

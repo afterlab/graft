@@ -161,6 +161,10 @@
         "color": {
           "type": "string"
         },
+        "locked": {
+          "description": "A locked frame does not move or resize (its context menu or `UpdateFrame` unlocks it).",
+          "type": "boolean"
+        },
         "rect": {
           "description": "x, y, width, height.",
           "type": "array",

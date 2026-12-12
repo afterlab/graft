@@ -224,6 +224,10 @@ impl CanvasView {
             Hit::Node(ix) if !self.is_fixed_node(ix) => self.start_move(start, p.extend, |v| v.node_item(ix), cx),
             Hit::Reroute(r) => self.start_move(start, p.extend, |v| v.reroute_item(r), cx),
             Hit::FrameTitle(f) => self.start_move(start, p.extend, |v| v.frame_item(f), cx),
+            Hit::FrameCorner(f) if self.shared.graph.borrow().frames[f as usize].locked => {
+                self.notice("The frame is locked: unlock it from its menu to resize it");
+                Gesture::Idle
+            }
             Hit::FrameCorner(f) => {
                 let origin = self.shared.graph.borrow().frames[f as usize].bounds;
                 Gesture::Resize(ResizeDrag { target: ResizeTarget::Frame(f), origin, start, delta: point(0.0, 0.0) })
@@ -248,7 +252,9 @@ impl CanvasView {
             self.select(op, cx);
         }
         let graph = self.shared.graph.borrow();
-        let frames: Vec<(u32, Bounds<f32>)> = self.sel.frames.iter().map(|&f| (f, graph.frames[f as usize].bounds)).collect();
+        // A locked frame stays where it is (and so does what it holds, unless selected itself).
+        let frames: Vec<(u32, Bounds<f32>)> = self.sel.frames.iter().filter(|&&f| !graph.frames[f as usize].locked).map(|&f| (f, graph.frames[f as usize].bounds)).collect();
+        let frames_locked = frames.len() < self.sel.frames.len();
         // A frame carries what lies inside it when the drag starts.
         let inside = |b: Bounds<f32>| frames.iter().any(|(_, f)| f.contains(&b.origin) && f.contains(&b.bottom_right()));
         let mut nodes: Vec<u32> = (0..graph.nodes.len() as u32)
@@ -266,6 +272,11 @@ impl CanvasView {
         if !locked.is_empty() && nodes.is_empty() && reroutes.is_empty() && frames.is_empty() {
             drop(graph);
             self.refuse_locked(&locked);
+            return Gesture::Idle;
+        }
+        if frames_locked && nodes.is_empty() && reroutes.is_empty() && frames.is_empty() {
+            drop(graph);
+            self.notice("The frame is locked: unlock it from its menu to move it");
             return Gesture::Idle;
         }
         Gesture::Move(MoveDrag {

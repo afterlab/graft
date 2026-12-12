@@ -28,7 +28,7 @@ pub fn group_with_layout(s: &mut Session) {
                 EditOp::AddFrame {
                     scope: Scope::Root,
                     id: Some(FrameId::new("f_dup")),
-                    frame: Frame { rect: [0.0, 0.0, 10.0, 10.0], title: "outer".into(), color: TokenName::new("accent") },
+                    frame: Frame { rect: [0.0, 0.0, 10.0, 10.0], title: "outer".into(), color: TokenName::new("accent"), locked: false },
                 },
             ],
         ),
@@ -69,7 +69,7 @@ pub fn group_with_layout(s: &mut Session) {
                 EditOp::AddFrame {
                     scope: inner,
                     id: Some(FrameId::new("f_dup")),
-                    frame: Frame { rect: [90.0, 20.0, 60.0, 50.0], title: "inner".into(), color: TokenName::new("accent") },
+                    frame: Frame { rect: [90.0, 20.0, 60.0, 50.0], title: "inner".into(), color: TokenName::new("accent"), locked: false },
                 },
             ],
         ),

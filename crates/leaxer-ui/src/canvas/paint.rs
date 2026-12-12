@@ -88,6 +88,14 @@ pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, vp: &Viewport, canvas
     let pad = scaled(tk::space(Space::S), vp.zoom);
     let at = point(r.origin.x + pad, r.origin.y + scaled(title_band() / 2.0, vp.zoom));
     text(window, cx, &f.title, TypeRole::UiSmallStrong, size, at, theme::hsla(label), false);
+    // A locked frame shows the lock glyph at the right end of its title band.
+    let side = tk::size(Size::IconSmall) * vp.zoom;
+    if f.locked && side >= tk::canvas::MIN_TEXT_PX {
+        let c = point(r.right() - pad - px(side / 2.0), at.y);
+        let b = Bounds::new(point(c.x - px(side / 2.0), c.y - px(side / 2.0)), gpui_kit::size(px(side), px(side)));
+        let glyph = Icon::Lock;
+        window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::hsla(label), cx).ok();
+    }
 }
 
 /// A node's title band and body fills: the surface roles, tinted by its colour when it has one.

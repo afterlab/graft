@@ -188,6 +188,11 @@ pub fn keys_text(keys: &str) -> String {
     let part = |p: &str| match p {
         "secondary" if cfg!(target_os = "macos") => "Cmd".to_owned(),
         "secondary" => "Ctrl".to_owned(),
+        // Named keys as short names or symbols, so a menu never repeats an item's label ("Delete").
+        "delete" => "Del".to_owned(),
+        "backspace" => "⌫".to_owned(),
+        "escape" => "Esc".to_owned(),
+        "enter" => "↵".to_owned(),
         other => {
             let mut c = other.chars();
             c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()

@@ -342,6 +342,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             bounds: Bounds { origin: point(f.rect[0], f.rect[1]), size: size(f.rect[2], f.rect[3]) },
             title: f.title.clone().into(),
             label: label_index(&f.color).unwrap_or(1),
+            locked: f.locked,
             grown: 0.0,
         })
         .collect();
