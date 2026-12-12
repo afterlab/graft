@@ -97,39 +97,52 @@ impl CanvasView {
         self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx);
     }
 
+    /// The node and the frame (view-model indices) whose title the open rename field stands in
+    /// for: the canvas leaves that title out while the field is open.
+    pub(super) fn renaming(&self) -> (Option<u32>, Option<u32>) {
+        let graph = self.shared.graph.borrow();
+        match self.rename.as_ref().map(|r| &r.target) {
+            Some(RenameTarget::Node(id)) => (graph.find(id.as_str()), None),
+            Some(RenameTarget::Frame(id)) => (None, graph.frames.iter().position(|f| f.id.as_ref() == id.as_str()).map(|i| i as u32)),
+            None => (None, None),
+        }
+    }
+
     /// Where the field sits now (canvas-relative screen px: origin, size), its type role at the canvas
-    /// zoom (size, line height) and the fill behind it: exactly the title it replaces, so opening the
-    /// field moves nothing.
-    fn rename_geometry(&self, r: &Rename) -> Option<(Point<Pixels>, Size<Pixels>, tk::TypeRole, Pixels, Pixels, Hsla, Hsla)> {
+    /// zoom (size, line height) and its ink: exactly the title it stands in for, inside the header
+    /// and clear of the card's border, so opening it moves nothing.
+    fn rename_geometry(&self, r: &Rename) -> Option<(Point<Pixels>, Size<Pixels>, tk::TypeRole, Pixels, Pixels, Hsla)> {
         let canvas = self.shared.bounds.get()?;
         let graph = self.shared.graph.borrow();
         let zoom = self.viewport.zoom;
         let pad = tk::space(Space::S);
-        let band = super::geometry::title_band();
-        let (origin, width, role, ink, fill, min_px) = match &r.target {
+        let edge = tk::size(tk::Size::Hairline);
+        let band = super::geometry::title_band() - 2.0 * edge;
+        let (origin, width, role, ink, min_px) = match &r.target {
             RenameTarget::Node(id) => {
                 let n = &graph.nodes[graph.find(id.as_str())? as usize];
                 let split = if n.category.is_empty() { n.width } else { n.width * (1.0 - tk::canvas::CATEGORY_SHARE) };
-                let fill = super::paint::fills(n.label).0;
-                (point(n.pos.x + pad, n.pos.y), split - 2.0 * pad, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), fill, 0.0)
+                (point(n.pos.x + pad, n.pos.y + edge), split - 2.0 * pad, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
             }
             RenameTarget::Frame(id) => {
                 let f = graph.frames.iter().find(|f| f.id.as_ref() == id.as_str())?;
-                let label = tk::color(ColorRole::Label(f.label));
-                let fill = theme::hsla(tk::color(ColorRole::Canvas).mix(label, tk::canvas::FRAME_FILL_OPACITY));
-                (f.bounds.origin + point(pad, 0.0), f.bounds.size.width - 2.0 * pad, TypeRole::UiSmallStrong, theme::hsla(label), fill, tk::canvas::FRAME_TITLE_MIN_PX)
+                let label = theme::hsla(tk::color(ColorRole::Label(f.label)));
+                (f.bounds.origin + point(pad, edge), f.bounds.size.width - 2.0 * pad, TypeRole::UiSmallStrong, label, tk::canvas::FRAME_TITLE_MIN_PX)
             }
         };
         let at = self.viewport.to_screen(origin, canvas) - canvas.origin;
         let font = tk::font(role);
         let text = px((font.size * zoom).max(min_px));
-        let line = px(font.line_height * zoom).max(text);
-        Some((at, size(px(width * zoom), px(band * zoom)), role, text, line, ink, fill))
+        // The painted title's line box: its size times the role's line-height ratio.
+        let line = text * (font.line_height / font.size);
+        Some((at, size(px(width * zoom), px(band * zoom)), role, text, line, ink))
     }
 
+    /// The field: no fill and no border of its own (only the caret and the selection show), in
+    /// place of the title, which the canvas leaves out meanwhile.
     pub(super) fn rename_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let r = self.rename.as_ref()?;
-        let (at, area, role, text, line, ink, fill) = self.rename_geometry(r)?;
+        let (at, area, role, text, line, ink) = self.rename_geometry(r)?;
         let font = tk::font(role);
         Some(
             div()
@@ -141,6 +154,7 @@ impl CanvasView {
                 .h(area.height)
                 .flex()
                 .items_center()
+                .overflow_hidden()
                 .occlude()
                 .capture_action(cx.listener(|this, _: &Enter, window, cx| {
                     this.commit_rename(window, cx);
@@ -151,16 +165,17 @@ impl CanvasView {
                     cx.stop_propagation();
                 }))
                 .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close_rename(window, cx)))
-                .bg(fill)
-                .text_color(ink)
                 .child(
                     Input::new(&r.input)
                         .appearance(false)
+                        .bordered(false)
+                        .focus_bordered(false)
                         .h(area.height)
                         .px(Pixels::ZERO)
                         .py(Pixels::ZERO)
                         .font_family(font.family)
                         .font_weight(FontWeight(f32::from(font.weight)))
+                        .text_color(ink)
                         .text_size(text)
                         .line_height(line),
                 )

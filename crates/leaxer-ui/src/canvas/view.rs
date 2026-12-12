@@ -472,7 +472,7 @@ impl CanvasView {
                 .map(|(ix, host)| (*ix, RemZoom::new(self.viewport.zoom, card::media_only(*ix, host))))
                 .collect(),
         };
-        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node, media };
+        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node, media, renaming: self.renaming().0 };
         self.widgets.begin_frame();
         let cards = ids.into_iter().map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
@@ -628,6 +628,7 @@ impl Render for CanvasView {
             started,
             cursor: self.resize_cursor(),
             socket_pulse: self.socket_pulse(),
+            renaming: self.renaming(),
         };
         let root = div()
             .id("canvas-view")

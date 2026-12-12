@@ -74,7 +74,8 @@ pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport, dots: bo
     }
 }
 
-pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, vp: &Viewport, canvas: Bounds<Pixels>) {
+/// `title` is false while a rename field stands in for the title.
+pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, title: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
     let r = vp.rect_to_screen(f.bounds, canvas);
     let label = tk::color(ColorRole::Label(f.label));
     let radius = scaled(tk::radius(Radius::Medium), vp.zoom);
@@ -87,7 +88,9 @@ pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, vp: &Viewport, canvas
     let size = theme::zoomed_font_px(TypeRole::UiSmallStrong, vp.zoom).max(px(tk::canvas::FRAME_TITLE_MIN_PX));
     let pad = scaled(tk::space(Space::S), vp.zoom);
     let at = point(r.origin.x + pad, r.origin.y + scaled(title_band() / 2.0, vp.zoom));
-    text(window, cx, &f.title, TypeRole::UiSmallStrong, size, at, theme::hsla(label), false);
+    if title {
+        text(window, cx, &f.title, TypeRole::UiSmallStrong, size, at, theme::hsla(label), false);
+    }
     // A locked frame shows the lock glyph at the right end of its title band.
     let side = tk::size(Size::IconSmall) * vp.zoom;
     if f.locked && side >= tk::canvas::MIN_TEXT_PX {
