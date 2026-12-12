@@ -13,6 +13,9 @@ vendored SDXL config (`configs/`) with the parts that vary between releases (tra
 hint-embedding widths, number of union control types) read from the tensor shapes. Modules are built on
 the meta device and the file's tensors assigned (`load_state_dict(assign=True)`), so nothing is
 initialised twice and a mismatch fails loudly. Only safetensors files are read.
+
+dtypes: `fp16` (default), `bf16`, `fp32`, and `fp8_e4m3fn`: linear weights stored in fp8 and cast to fp16 on
+every call (`leaxer_core.loading.quant.CastLinear`), everything else in fp16.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ import torch
 from blake3 import blake3
 
 from leaxer_core.loading.meta import LoadError, assign_weights, empty_module
+from leaxer_core.loading.quant import load_quantized
 from leaxer_core.loading.state_dict import open_state_dict, read_header
 
 LOADER = "leaxer_control.sdxl_controlnet"
@@ -39,6 +43,23 @@ FAMILY_SDXL, FAMILY_UNION = "sdxl", "sdxl_union"
 SDXL_ADM_DIM = 2816
 CONFIG_DIR = Path(__file__).resolve().parent / "configs"
 DTYPES = {"fp16": torch.float16, "bf16": torch.bfloat16, "fp32": torch.float32}
+FP8 = "fp8_e4m3fn"
+CHOICES = ("auto", *DTYPES, FP8)
+
+
+def compute_dtype(dtype: str) -> torch.dtype:
+    """The dtype a ControlNet of descriptor dtype `dtype` computes in (fp8 storage computes in fp16)."""
+    return DTYPES.get(dtype, torch.float16)
+
+
+def _nbytes(shapes: Mapping[str, Any], dtype: str) -> int:
+    """Weight bytes in the descriptor's storage: under fp8 the 2-D `.weight` tensors (the linears) take one byte."""
+    total = 0
+    for k in shapes:
+        s = torch.Size(_shape(shapes, k) or ())
+        small = dtype == FP8 and len(s) == 2 and k.endswith(".weight")
+        total += s.numel() * (1 if small else compute_dtype(dtype).itemsize)
+    return total
 
 
 @dataclass(frozen=True)
@@ -180,8 +201,8 @@ def controlnet_descriptor(path: str | Path, *, sha256: str | None = None, dtype:
     """The descriptor of an SDXL ControlNet file (header only; nothing is loaded)."""
     path = Path(path)
     dtype = "fp16" if dtype == "auto" else dtype
-    if dtype not in DTYPES:
-        raise lx.UserError(f"dtype must be one of auto, {', '.join(DTYPES)}; got {dtype!r}")
+    if dtype not in CHOICES:
+        raise lx.UserError(f"dtype must be one of {', '.join(CHOICES)}; got {dtype!r}")
     header, _ = read_header(path)
     detected = detect_controlnet(header)
     if detected is None:
@@ -191,7 +212,6 @@ def controlnet_descriptor(path: str | Path, *, sha256: str | None = None, dtype:
         shapes = {k: tuple(v.shape) for k, v in _converted(_meta_tensors(shapes), "ldm", detected.family).items() if v is not None}
     config, source = resolve_config(path, detected, shapes)
     identity = file_hash(path, sha256)
-    numel = sum(torch.Size(_shape(shapes, k) or ()).numel() for k in shapes)
     return {
         "loader": LOADER,
         "key": manager_key(identity, dtype),
@@ -200,7 +220,7 @@ def controlnet_descriptor(path: str | Path, *, sha256: str | None = None, dtype:
         "path": str(path),
         "file": {"sha256": identity, "path": str(path)},
         "dtype": dtype,
-        "bytes": numel * torch.empty((), dtype=DTYPES[dtype]).element_size(),
+        "bytes": _nbytes(shapes, dtype),
         "family": detected.family,
         "layout": detected.layout,
         "prefix": detected.prefix,
@@ -222,7 +242,10 @@ def load_controlnet(descriptor: dict[str, Any]) -> torch.nn.Module:
     state = {k: v for k, v in _converted(state, descriptor.get("layout", "diffusers"), family).items() if v is not None}
     module = empty_module(lambda: _model_class(family).from_config(config))
     try:
-        assign_weights(module, state, device="cpu", dtype=DTYPES[descriptor["dtype"]])
+        if descriptor["dtype"] == FP8:
+            load_quantized(module, state, device="cpu", compute_dtype=torch.float16, storage=torch.float8_e4m3fn)
+        else:
+            assign_weights(module, state, device="cpu", dtype=DTYPES[descriptor["dtype"]])
     except LoadError as err:
         raise lx.ModelLoadError(f"{descriptor.get('name', 'ControlNet')}: {err}") from err
     return module.eval().requires_grad_(False)

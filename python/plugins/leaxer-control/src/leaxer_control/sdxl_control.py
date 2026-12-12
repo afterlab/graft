@@ -14,7 +14,9 @@ rows of that entry. Rows of entries without (active) controls get zeros. Several
 - A control at strength 0 is skipped (no forward); when no control is active the call gets no residual
   arguments at all, so the UNet runs exactly as without controls.
 - Hints are prepared once per (control, latent size) for the run: cut to the sampler's region, resized per
-  `resize` to the latent's pixel size, moved to the device in the network dtype.
+  `resize` to the latent's pixel size, moved to the device in the ControlNet's compute dtype.
+- Each ControlNet runs in its own compute dtype (fp16, bf16, or fp16 for fp8 storage); the summed residuals
+  are returned in `out_dtype` (the UNet's), so stacked controls of different dtypes add up cleanly.
 """
 
 from __future__ import annotations
@@ -51,8 +53,11 @@ class SdxlControls:
     """Residual kwargs for UNet calls; `modules` maps ControlNet descriptor keys to modules on `device`."""
 
     def __init__(self, modules: Mapping[str, torch.nn.Module], ms: ModelSampling, device: torch.device, *,
-                 dtype: torch.dtype = torch.float16, region: hints.RegionLike | None = None):
+                 dtype: torch.dtype = torch.float16, region: hints.RegionLike | None = None,
+                 dtypes: Mapping[str, torch.dtype] | None = None, out_dtype: torch.dtype | None = None):
         self.modules, self.ms, self.device, self.dtype, self.region = dict(modules), ms, torch.device(device), dtype, region
+        self.dtypes, self.out_dtype = dict(dtypes or {}), out_dtype
+        self.sizes: set[tuple[int, int]] = set()  # hint sizes prepared in this run (evidence and logs)
         self._parsed: dict[int, tuple[lx.CondEntry, list[Control]]] = {}
         self._windows: dict[tuple[float, float], Window] = {}
         self._prepared: dict[tuple, torch.Tensor] = {}
@@ -80,10 +85,15 @@ class SdxlControls:
             self._windows[key] = Window.of(self.ms, *key)
         return self._windows[key].active(sigma)
 
+    def dtype_of(self, c: Control) -> torch.dtype:
+        return self.dtypes.get(c.model["key"], self.dtype)
+
     def _hint(self, c: Control, width: int, height: int) -> torch.Tensor:
-        key = ("hint", _ident(c.hint), c.resize, width, height)
+        dt = self.dtype_of(c)
+        key = ("hint", _ident(c.hint), c.resize, width, height, dt)
         if key not in self._prepared:
-            self._prepared[key] = hints.prepare(c.hint, width, height, c.resize, self.region).to(self.device, self.dtype)
+            self._prepared[key] = hints.prepare(c.hint, width, height, c.resize, self.region).to(self.device, dt)
+            self.sizes.add((width, height))
         return self._prepared[key]
 
     def _mask(self, c: Control, b: int, size: tuple[int, int], latent: tuple[int, int]) -> torch.Tensor | None:
@@ -93,7 +103,7 @@ class SdxlControls:
         if key not in self._prepared:
             m = hints.prepare(torch.as_tensor(c.mask), latent[1] * 8, latent[0] * 8, c.resize, self.region)
             m = F.interpolate(m, size=size, mode="bilinear", align_corners=False, antialias=True)
-            self._prepared[key] = m.to(self.device, self.dtype)
+            self._prepared[key] = m.to(self.device, torch.float32)
         return hints.batch_rows(self._prepared[key], b, "control mask")
 
     # -- the call --
@@ -106,7 +116,7 @@ class SdxlControls:
         if c.family in UNION_FAMILIES:
             if c.control_type is None:
                 raise lx.UserError("a union ControlNet needs a control_type")
-            onehot = torch.zeros(x.shape[0], module.config.num_control_type, device=self.device, dtype=self.dtype)
+            onehot = torch.zeros(x.shape[0], module.config.num_control_type, device=self.device, dtype=self.dtype_of(c))
             onehot[:, int(c.control_type)] = 1.0
             down, mid = module(x, timestep, encoder_hidden_states=context, controlnet_cond=[hint], control_type=onehot,
                                control_type_idx=[int(c.control_type)], conditioning_scale=1.0, added_cond_kwargs=added,
@@ -132,9 +142,10 @@ class SdxlControls:
             return {}
         down_sum: list[torch.Tensor] | None = None
         mid_sum: torch.Tensor | None = None
-        dev, dt = self.device, self.dtype
+        dev = self.device
         for members in groups.values():
             first = members[0][1]
+            dt = self.dtype_of(first)
             hint = self._hint(first, w * 8, h * 8)
             sl = [slice(r * b, (r + 1) * b) for r, _ in members]
             x = torch.cat([x_in[s] for s in sl]).to(dev, dt)
@@ -145,12 +156,13 @@ class SdxlControls:
             hint_rows = torch.cat([hints.batch_rows(hint, b)] * len(members))
             down, mid = self._forward(first, x, t, context, pooled, ids, hint_rows)
             if down_sum is None:
-                down_sum = [torch.zeros((x_in.shape[0], *d.shape[1:]), device=dev, dtype=d.dtype) for d in down]
-                mid_sum = torch.zeros((x_in.shape[0], *mid.shape[1:]), device=dev, dtype=mid.dtype)
+                acc_dt = self.out_dtype or down[0].dtype
+                down_sum = [torch.zeros((x_in.shape[0], *d.shape[1:]), device=dev, dtype=acc_dt) for d in down]
+                mid_sum = torch.zeros((x_in.shape[0], *mid.shape[1:]), device=dev, dtype=acc_dt)
             for k, ((r, c), s) in enumerate(zip(members, sl)):
                 part = slice(k * b, (k + 1) * b)
                 for acc, res in zip([*down_sum, mid_sum], [*down, mid]):
-                    piece = res[part] * c.strength
+                    piece = res[part].to(acc.dtype) * c.strength
                     mask = self._mask(c, b, tuple(res.shape[-2:]), (h, w))
-                    acc[s] += piece if mask is None else piece * mask
+                    acc[s] += piece if mask is None else piece * mask.to(acc.dtype)
         return {DOWN: tuple(down_sum), MID: mid_sum}
