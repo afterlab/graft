@@ -98,7 +98,7 @@ pub fn widget_span(node: &CanvasNode) -> (f32, f32) {
 pub fn seed_min_width() -> f32 {
     let f = tk::font(TypeRole::Value);
     let digits = tk::canvas::SEED_DIGITS as f32 * tk::canvas::MONO_ADVANCE * f.size;
-    let field = digits + 2.0 * tk::space(Space::Xs) + tk::size(Size::NodeStepButton) + 2.0 * tk::size(Size::Hairline);
+    let field = digits + 2.0 * tk::space(Space::Xs) + 2.0 * tk::size(Size::NodeStepButton) + 2.0 * tk::size(Size::Hairline);
     (field + tk::space(Space::S)) / (1.0 - tk::canvas::LABEL_SHARE) + 2.0 * row_inset()
 }
 

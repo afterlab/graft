@@ -67,6 +67,11 @@ icons! {
     Plug => "plugs-connected",
     Lock => "lock-simple",
     Brand => "graft-icon",
+    Repeat => "repeat",
+    StepBack => "skip-back",
+    StepForward => "skip-forward",
+    Shuffle => "shuffle",
+    SortUp => "sort-ascending",
 }
 
 impl Icon {

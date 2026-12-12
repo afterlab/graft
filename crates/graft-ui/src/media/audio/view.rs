@@ -162,7 +162,7 @@ impl AudioPlayer {
             .child(
                 button("loop", self.looping)
                     .child(icon_rem(
-                        Icon::Undo,
+                        Icon::Repeat,
                         tk::Size::IconSmall,
                         if self.looping {
                             tk::ColorRole::OnAccent

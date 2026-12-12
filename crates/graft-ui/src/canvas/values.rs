@@ -106,6 +106,11 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
     }
 }
 
+/// The mode a seed constant names (`fixed` when it names none).
+pub fn seed_mode_of(json: Option<&Json>) -> super::model::SeedMode {
+    json.and_then(|j| j.get("mode")).and_then(Json::as_str).and_then(super::model::SeedMode::parse).unwrap_or_default()
+}
+
 /// The constant `SetInput` writes for a row value; `previous` is the constant it replaces.
 pub fn to_json(kind: &WidgetKind, value: &Value, previous: Option<&Json>) -> Json {
     match (kind, value) {

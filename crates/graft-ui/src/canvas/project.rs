@@ -85,6 +85,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     row.advanced = p.advanced;
                     row.linked = linked.contains(&(id.clone(), name.clone()));
                     row.badge = model_badge(&row.widget, json);
+                    row.seed_mode = values::seed_mode_of(json);
                     row.changed = !row.linked && widget_changed(row.widget.as_ref(), constant(node, &name), p.default.as_ref());
                     inputs.push(row);
                 }

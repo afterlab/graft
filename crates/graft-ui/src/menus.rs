@@ -34,6 +34,8 @@ pub(crate) fn menus() -> Vec<Menu> {
                 item("Import Workflow from PNG…", ImportWorkflowPng),
                 item("Export Workflow…", ExportWorkflow),
                 sep(),
+                item("Settings…", ShowSettings),
+                sep(),
                 item("Close Workflow", CloseWorkflow),
                 item("Quit", Quit),
             ],

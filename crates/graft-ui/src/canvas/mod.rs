@@ -73,6 +73,7 @@ mod reset;
 mod row_acts;
 mod runinfo;
 pub mod rows;
+mod seed_mode;
 mod select_menu;
 mod snap;
 pub mod settings;

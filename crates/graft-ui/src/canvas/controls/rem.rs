@@ -9,7 +9,7 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::{RowCtx, WidgetState, focused, id, stepped};
-use crate::canvas::model::{Value, WidgetKind, format_step, slider_frac};
+use crate::canvas::model::{SeedMode, Value, WidgetKind, format_step, slider_frac};
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
 
@@ -153,6 +153,29 @@ fn step_button(row: &RowCtx, glyph: Icon, dir: f64) -> impl IntoElement {
         .on_click(move |_, window, cx| set(key, stepped(&kind, &value, dir), window, cx))
 }
 
+/// The seed mode trigger: the glyph of the current mode; a click opens the list of the three modes.
+fn mode_button(row: &RowCtx) -> impl IntoElement {
+    let (key, open) = (row.key, row.actions.open_menu.clone());
+    let glyph = match row.row.seed_mode {
+        SeedMode::Fixed => Icon::Lock,
+        SeedMode::Random => Icon::Shuffle,
+        SeedMode::Increment => Icon::SortUp,
+    };
+    let lit = row.actions.menu_open.get() == Some(key);
+    div()
+        .id(id("seed-mode", key))
+        .w(rem_size(Size::NodeStepButton))
+        .h_full()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+        .child(icon_rem(glyph, Size::IconSmall, if lit { ColorRole::Accent } else { ColorRole::Muted }))
+        .on_click(move |_, window, cx| open(key, window, cx))
+}
+
 fn randomize_button(row: &RowCtx) -> impl IntoElement {
     let (key, set) = (row.key, row.actions.set.clone());
     div()
@@ -205,6 +228,7 @@ pub(super) fn text_like(row: &RowCtx, window: &mut Window, cx: &mut App) -> impl
         // The randomise button's own inset spaces the digits, so the input drops its right padding.
         WidgetKind::Seed => frame
             .child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Value).pr(Pixels::ZERO)))
+            .child(mode_button(row))
             .child(randomize_button(row))
             .into_any_element(),
         _ => frame.child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Ui))).into_any_element(),

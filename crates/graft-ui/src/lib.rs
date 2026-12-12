@@ -30,6 +30,7 @@ mod interface;
 mod menu;
 mod menubar;
 mod menus;
+mod settings;
 mod shell;
 mod titlebar;
 pub mod start;
@@ -85,6 +86,10 @@ pub fn run_with(launch: Launch) {
         menus::install(cx);
         viewer::install_keys(cx);
 
+        // The ffmpeg and ffprobe paths of the config's [media] table reach the media viewers (contract §7).
+        if let Some(engine) = &engine {
+            media::ffmpeg::configure(media::MediaConfig { ffmpeg: engine.config.media.ffmpeg.clone(), ffprobe: engine.config.media.ffprobe.clone() });
+        }
         let data_dir = layout_store::resolve_data_dir(data_dir.as_deref().or_else(|| engine.as_ref().map(|e| e.config.data_dir.as_path())));
         let store = layout_store::LayoutStore::in_data_dir(&data_dir);
         let canvas = canvas.with_settings_in(&data_dir);
