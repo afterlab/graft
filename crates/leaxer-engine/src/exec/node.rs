@@ -113,10 +113,10 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str) -> Re
     if let Some(key) = idem {
         let consts = outs.iter().filter_map(|(p, v)| Some((p.as_str().to_owned(), serde_json::to_value(v.as_const()?).ok()?))).collect();
         let entry = LedgerEntry { key: key.clone(), job: job.id().0.clone(), node: path.to_owned(), at: now_rfc3339(), outputs: consts };
-        if let Err(e) = job.rt.ledger.record(entry) {
-            job.log("error", path, format!("effects ledger: could not record {key}: {e}"));
+        match job.rt.ledger.record(entry) {
+            Ok(()) => job.log("info", path, format!("effects ledger: recorded {key}")),
+            Err(e) => job.log("error", path, format!("effects ledger: could not record {key}: {e}")),
         }
-        job.log("info", path, format!("effects ledger: recorded {key}"));
     }
     Ok(outs)
 }
