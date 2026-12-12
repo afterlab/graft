@@ -1,0 +1,84 @@
+{
+  "format": "leaxer.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a24",
+  "meta": {
+    "title": "Audio: load, trim, save and preview",
+    "description": "Loads an audio file, trims it, saves it as flac and previews it. The path is a placeholder: pick a file on the Load audio node.",
+    "tags": [
+      "media",
+      "audio",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "leaxer.core": "^0.1",
+      "leaxer.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_audio": {
+      "type": "leaxer.media@1.0/LoadAudio",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/sound.wav"
+          }
+        },
+        "start": {
+          "value": 0.25
+        },
+        "duration": {
+          "value": 1.0
+        }
+      }
+    },
+    "n_save": {
+      "type": "leaxer.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_audio:audio"
+        },
+        "filename_prefix": {
+          "value": "trimmed"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_prev": {
+      "type": "leaxer.media@1.0/PreviewAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_audio:audio"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_audio": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_prev": {
+          "pos": [
+            380,
+            300
+          ]
+        }
+      }
+    }
+  }
+}

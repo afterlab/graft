@@ -1,0 +1,94 @@
+{
+  "format": "leaxer.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a23",
+  "meta": {
+    "title": "Video: compare a clip with a desaturated copy",
+    "description": "Loads a clip and compares it with a desaturated copy in the video compare view. The clip path is a placeholder: pick a file on the Load video node.",
+    "tags": [
+      "media",
+      "video",
+      "compare",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "leaxer.core": "^0.1",
+      "leaxer.media": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_video": {
+      "type": "leaxer.media@1.0/LoadVideo",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.mp4"
+          }
+        },
+        "frame_count": {
+          "value": 48
+        },
+        "every_nth": {
+          "value": 1
+        }
+      }
+    },
+    "n_gray": {
+      "type": "leaxer.core@1.0/ColorAdjust",
+      "inputs": {
+        "image": {
+          "from": "n_video:frames"
+        },
+        "saturation": {
+          "value": 0.0
+        }
+      }
+    },
+    "n_compare": {
+      "type": "leaxer.media@1.0/CompareVideos",
+      "inputs": {
+        "a": {
+          "from": "n_video:frames"
+        },
+        "b": {
+          "from": "n_gray:image"
+        },
+        "fps": {
+          "from": "n_video:fps"
+        },
+        "audio_a": {
+          "from": "n_video:audio"
+        },
+        "mode": {
+          "value": "wipe"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_video": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_gray": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_compare": {
+          "pos": [
+            760,
+            0
+          ]
+        }
+      }
+    }
+  }
+}
