@@ -78,3 +78,55 @@ inline previews are lane app-media.
 - webm files do not carry per-stream durations, so ffprobe shows the audio stream duration as 0 (container duration 6.008 s).
 - No test on Windows; paths and flags are written for it (MD3 reviews every subprocess and path call).
 - Sub-frame audio alignment of LoadVideo ranges is as accurate as ffmpeg's `-ss` on FLAC output; verified by length, not by sample.
+
+## MD2: LoadText, mask and latent previews, compare nodes
+
+**Built** (`python/plugins/leaxer-media/src/leaxer_media/`; manifest regenerated, now 11 nodes, `python -m leaxer check` clean):
+
+- `text_nodes.py`: `media/LoadText` per contract section 4.4. File text (BOM-aware `auto`, then UTF-8, then Latin-1; forced encodings fail with the byte
+  position; 8 MiB cap) followed after a newline by the pasted text; neither given is an `input.required` error naming both `file` and `text`. `lines` drops
+  comment lines (first non-blank characters equal the prefix, empty prefix keeps them) and, with `skip_empty`, blank lines.
+- `preview_nodes.py`: `media/PreviewMask` (mask = 8-bit grayscale PNG, role `mask`; overlay = the image with the tint colour `#RRGGBBAA` blended by mask x alpha,
+  role `overlay`; a mask of another size is resized bilinearly to the image; batches pair by index, the shorter repeats its last item; overlay without an
+  image is a clear error) and `media/PreviewLatent` (the worker's `leaxer_worker.preview.latent_rgb` with the core pack's `preview_matrices.json`, loaded through
+  `load_matrices` when the host has not registered it, then PIL bilinear x8, role `latent_preview`, one PNG per batch item; no matrix for the architecture gives
+  the worker's neutral structure-only fallback).
+- `compare_nodes.py`: `media/CompareImages` (roles `compare_a`/`compare_b`, paired by index, the shorter batch repeats its last image, B not resized) and
+  `media/CompareVideos` (both sides through the PreviewVideo encoder, `fps_b` 0 = `fps`, `audio_a`/`audio_b`, roles `compare_a`/`compare_b`). Both carry the node `view`
+  of contract section 6 (`{"compare": {a, b, media, mode_input: "mode"}}`).
+- `gate_md2.py`: dev tooling. Sections `text`, `video` (CPU), `core` (GPU, the core pack's nodes in their own process: two SDXL renders, the FLUX autoencoder,
+  tensors to the scratch folder) and `gpu` (the media nodes on those tensors). The two plugins cannot share one in-process host because manifests are collected
+  from one global declaration registry, hence the split.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/MD2/`; every image was opened and looked at):
+
+- `gate-text-video.log`, `gate-gpu.log`: the printed outputs of the whole gate (LoadText cases with text and lines, file metas, ffprobe lines).
+- LoadText: a real txt with comments, an indented comment, a blank and a whitespace-only line, in six option combinations; pasted text only; file plus pasted text;
+  utf-16 (BOM) and Latin-1 files in `auto`; Latin-1 forced to utf-8 (error with byte position); neither input (error). All printed in `gate-text-video.log`.
+- `preview-latent-sheet.png`: rows SDXL and FLUX, columns VAE decode, PreviewLatent, 50% blend. `preview-latent-sdxl.png`, `preview-latent-flux.png`,
+  `vae-decode-*.png`: the single images. The SDXL latent is a 20-step sample; the FLUX latent is the FLUX autoencoder's encode of the second SDXL render (a real
+  FLUX-space latent, but not a FLUX sample: no FLUX diffusion model was run in this package). Mean absolute colour difference preview vs decode
+  (0..255): about 24 (SDXL) and 23 (FLUX).
+- `preview-mask-sheet.png`, `preview-mask-*.png`, `preview-overlay-*.png`: a painted mask (soft ellipse plus the bright regions, not a detector output) on the SDXL
+  render, as mask and overlay; a half-size mask resized onto the image with another colour; masks are mode L.
+- `compare-images-sheet.png`, `compare-a-0.png`, `compare-b-0.png`: CompareImages for two seeds; the log prints roles and the batch-2-vs-1 repeat.
+- `compare-videos-a.mp4`, `compare-videos-b.mp4`, `ffprobe-compare-a.json`, `-b.json`, `compare-videos-frames.png`: A is 640x360, 24 fps, 48 frames with the
+  clip's audio (AAC); B is 320x180, 12 fps, 48 frames (4 s), no audio, darkened; metas and posters in the log; `fps_b` 0 reuses `fps` (second run in the log).
+
+**Deviations**
+
+- `lx.w.text_file` and `NodeSpec.view` are not in the SDK. LoadText uses the plain `file` widget with the extension list until `lx.w.text_file` exists (it
+  switches by itself); the compare `view` is written into the declaration's spec directly (`compare_nodes.with_view`) and the manifest carries it. The Rust
+  manifest types ignore the unknown key until the core lane adds `view`.
+- `FileValue.meta` does not cross the worker boundary in the harness; the gate records it by wrapping `emit_file`, as in MD1.
+- CompareVideos with `fps_b` below `fps` and equal frame counts gives B a longer duration (as intended: playback is by time).
+
+**Inbox handled**: the loader request (Load Text) is done; Load Video and Load Audio were MD1. Appended a request to the nodes lane about the SDXL preview matrix.
+
+**Open items / honest gaps**
+
+- The SDXL preview colours are visibly off (the red kimono shows brown, the sky pale): the node applies the core pack's fitted SDXL matrix faithfully, so the fit is
+  what to improve (request sent to nodes). The FLUX preview colours are close.
+- No FLUX diffusion sample was run; the FLUX latent comes from an encode. The mask is painted, not from a detector.
+- The app was not started: no compare viewer, `text_file` widget or mode switching was exercised.
+
