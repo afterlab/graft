@@ -97,17 +97,17 @@ fn demo_run_feed() -> async_channel::Receiver<EngineEvent> {
         let job = JobId::fresh();
         let send = |run: RunEvent| tx.send_blocking(EngineEvent::Run { run }).is_ok();
         let state = |node: &str, state: NodeRunState| RunEvent::NodeState { job: job.clone(), node: node.into(), state };
-        let wait = |ms: u64| std::thread::sleep(std::time::Duration::from_millis(ms));
-        wait(1500);
+        let wait = |ticks: u32| std::thread::sleep(leaxer_tokens::timing::DEV_FEED_INTERVAL / 2 * ticks);
+        wait(20);
         eprintln!("demo run: feed started");
         send(RunEvent::JobQueued { job: job.clone() });
         send(RunEvent::JobStarted { job: job.clone() });
         for n in ["src", "srcsave", "pp", "save", "slp"] {
             send(state(n, NodeRunState::Queued));
         }
-        wait(800);
+        wait(11);
         send(state("src", NodeRunState::Running { step: 0, total: 1, activity: "source".into() }));
-        wait(300);
+        wait(4);
         send(state("src", NodeRunState::Done { ms: 312 }));
         send(state("srcsave", NodeRunState::Cached));
         let total = 200u32;
@@ -125,10 +125,10 @@ fn demo_run_feed() -> async_channel::Receiver<EngineEvent> {
                     .collect();
                 send(RunEvent::NodePreview { job: job.clone(), node: "pp".into(), step, width: side, height: side, rgb });
             }
-            wait(70);
+            wait(1);
         }
         send(state("pp", NodeRunState::Done { ms: 14_000 }));
-        wait(2500);
+        wait(33);
         send(state("save", NodeRunState::Failed { message: "disk full while saving the image".into() }));
         send(RunEvent::JobFinished { job: job.clone(), status: JobStatus::Failed, outputs: Vec::new(), error: None });
         loop {

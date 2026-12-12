@@ -4,6 +4,8 @@
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, panel_handle};
 use gpui_kit::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::actions::ctx;
@@ -11,7 +13,7 @@ use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::logs::LogPanel;
 use crate::runs::QueuePanel;
 use crate::models::{ModelsEvent, ModelsPanel};
-use crate::canvas::{CanvasOptions, CanvasView};
+use crate::canvas::{CanvasOptions, CanvasView, InputTarget};
 use crate::icons::Icon;
 use crate::viewer::{OutputsPanel, ViewerEvent};
 
@@ -133,13 +135,29 @@ pub struct PanelSet {
     models: Entity<ModelsPanel>,
     log: Entity<LogPanel>,
     queue: Entity<QueuePanel>,
+    /// The mask input the painter was opened from; a saved mask goes there.
+    mask_target: Rc<RefCell<Option<InputTarget>>>,
 }
 
 impl PanelSet {
     pub fn new(bridge: &Entity<EngineBridge>, canvas: CanvasOptions, cx: &mut App) -> Self {
         let graph = cx.new(|cx| CanvasView::new(canvas, cx));
         let outputs = cx.new(|cx| OutputsPanel::new(bridge.clone(), cx));
-        cx.subscribe(&outputs, |_, event: &ViewerEvent, _| tracing::info!(?event, "viewer event")).detach();
+        let mask_target: Rc<RefCell<Option<InputTarget>>> = Rc::default();
+        let (canvas, target) = (graph.clone(), mask_target.clone());
+        cx.subscribe(&outputs, move |_, event: &ViewerEvent, cx| {
+            tracing::info!(?event, "viewer event");
+            match event {
+                ViewerEvent::ReuseSeed { node, seed, .. } => canvas.update(cx, |view, cx| view.reuse_seed(node, *seed, cx)),
+                ViewerEvent::RestoreGraph { graph, .. } => canvas.update(cx, |view, cx| view.open_workflow((**graph).clone(), None, cx)),
+                ViewerEvent::MaskSaved { path, .. } => {
+                    if let Some(target) = target.borrow_mut().take() {
+                        canvas.update(cx, |view, cx| view.apply_file_input(&target, path, cx));
+                    }
+                }
+            }
+        })
+        .detach();
         let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
         let note_bridge = bridge.clone();
         cx.subscribe(&models, move |_, event: &ModelsEvent, cx| match event {
@@ -157,7 +175,7 @@ impl PanelSet {
             }
         })
         .detach();
-        Self { graph, outputs, models, log, queue }
+        Self { graph, outputs, models, log, queue, mask_target }
     }
 
     /// A loader was asked for (button or drop): say so in the log. The graph panel applies
@@ -181,6 +199,11 @@ impl PanelSet {
             PanelKind::Log => self.log.entity_id(),
             PanelKind::Queue => self.queue.entity_id(),
         }
+    }
+
+    /// The painter opens for this mask input: remember it for the mask the painter saves.
+    pub fn set_mask_target(&self, target: Option<InputTarget>) {
+        *self.mask_target.borrow_mut() = target;
     }
 
     pub fn graph(&self) -> &Entity<CanvasView> {

@@ -249,7 +249,8 @@ impl Shell {
             CanvasEvent::PickModel { target, kind, current, at } => self.show_model_picker(kind, current.clone(), *at, Some(target.clone()), window, cx),
             CanvasEvent::WorkflowsChanged => cx.notify(),
             CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
-            CanvasEvent::PaintMask { image, .. } => {
+            CanvasEvent::PaintMask { image, target } => {
+                self.panels.set_mask_target(Some(target.clone()));
                 // The mask painter lives in the output viewer: open the node's image there.
                 self.show_panel(PanelKind::Outputs, window, cx);
                 if let Some(image) = image {

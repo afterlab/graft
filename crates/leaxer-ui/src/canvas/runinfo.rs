@@ -111,7 +111,7 @@ impl RunLog {
             }
             NodeRunState::Done { ms } => (ActivityPhase::Done, None, duration_text(ms).into()),
             NodeRunState::Failed { .. } => (ActivityPhase::Failed, None, "failed".into()),
-            NodeRunState::Skipped => (ActivityPhase::Skipped, None, "skipped".into()),
+            NodeRunState::Skipped => (ActivityPhase::Skipped, None, "not run".into()),
         };
         Some(Visual { phase, frac, tag, preview })
     }

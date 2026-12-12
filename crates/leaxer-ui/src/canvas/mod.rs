@@ -74,6 +74,7 @@ mod snap;
 pub mod settings;
 pub mod values;
 mod view;
+mod viewer_hooks;
 pub mod viewport;
 mod wires;
 mod workflows;
