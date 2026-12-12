@@ -6,6 +6,10 @@
 //! - `--clip FILE`: the video to play (a clip with audio plays its sound; the audio is the clock).
 //! - `--audio FILE`: an audio file (wav, flac, mp3, ogg vorbis), repeatable: each gets a node card and a dock
 //!   panel with a waveform. At least one of `--clip` and `--audio` is required.
+//! - `--still FILE[@mask|@latent|@value]`, repeatable: a still viewer (image, mask, latent preview, text, JSON tree
+//!   or value summary by extension; the suffix sets the role or the value-summary mime), in a node card and a
+//!   dock panel. `--list A,B,C` (same syntax per item): one list viewer pair with a strip. `--lod full|compact|silhouette`
+//!   sets the level of detail of the still viewers.
 //! - `--poster PNG`: a poster written by a producer (`meta.poster`); default: frame 0 of the clip.
 //! - `--budget N`: N node-body players instead of the node + dock pair (budget evidence).
 //! - `--autoplay`: every player starts playing once its clip is probed or decoded.
@@ -22,8 +26,11 @@ use std::{io::Write, path::PathBuf, time::Instant};
 
 use gpui_kit::*;
 use leaxer_tokens as tk;
+use leaxer_ui::canvas::viewport::Lod;
 use leaxer_ui::media::audio::{AudioLayout, AudioPlayer};
+use leaxer_ui::media::kind::VALUE_MIME;
 use leaxer_ui::media::video::{self, PlayerLayout, VideoPlayer, VideoSource, budget};
+use leaxer_ui::media::{MediaSource, StillLayout, StillViewer};
 use leaxer_ui::theme::{self, StyledExt};
 use leaxer_ui::{actions, assets};
 
@@ -71,6 +78,7 @@ const MIB: f64 = (1u64 << 20) as f64;
 enum Player {
     Video(Entity<VideoPlayer>),
     Audio(Entity<AudioPlayer>),
+    Still(Entity<StillViewer>),
 }
 
 struct Slot {
@@ -84,7 +92,7 @@ struct Slot {
 impl Slot {
     /// This player's reading: present intervals, clock, and what the audio sink received.
     fn sample(&self, cx: &mut App) -> serde_json::Value {
-        let name = &self.name;
+        let (name, dock) = (&self.name, self.dock);
         match &self.player {
             Player::Video(player) => player.update(cx, |p, _| {
                 let mut iv = p.take_intervals();
@@ -107,6 +115,10 @@ impl Slot {
                             "max_abs": drift_ms(&|a, d| a.max(d.abs()), 0.0) } },
                 })
             }),
+            Player::Still(viewer) => viewer.update(cx, |v, _| {
+                serde_json::json!({ "name": name, "items": v.len(), "selected": v.selected(), "visible": v.visible(), "textures": { "full": v.held_textures().0, "poster": v.held_textures().1 },
+                    "preferred_height": round2(f64::from(v.preferred_height(if dock { StillLayout::dock() } else { StillLayout::node_body() }.width))) })
+            }),
             Player::Audio(player) => player.update(cx, |p, _| {
                 let sink = p.delivery();
                 serde_json::json!({
@@ -123,6 +135,7 @@ impl Slot {
         match &self.player {
             Player::Video(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
             Player::Audio(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
+            Player::Still(p) => p.update(cx, |p, cx| p.set_visible(visible, cx)),
         }
     }
 
@@ -130,6 +143,7 @@ impl Slot {
         match &self.player {
             Player::Video(p) => p.clone().into_any_element(),
             Player::Audio(p) => p.clone().into_any_element(),
+            Player::Still(p) => p.clone().into_any_element(),
         }
     }
 }
@@ -158,6 +172,7 @@ impl Lab {
     fn new(
         source: Option<VideoSource>,
         audio: Vec<PathBuf>,
+        stills: Vec<(String, Vec<MediaSource>)>,
         players: usize,
         budget_mode: bool,
         window: &mut Window,
@@ -210,6 +225,33 @@ impl Lab {
                 slots.push(Slot {
                     name: format!("audio {} {kind} {file}", n + 1),
                     player: Player::Audio(player),
+                    dock,
+                    shown: true,
+                });
+            }
+        }
+        let lod = parsed("--lod", "full, compact or silhouette", |s| match s {
+            "full" => Some(Lod::Full),
+            "compact" => Some(Lod::Compact),
+            "silhouette" => Some(Lod::Silhouette),
+            _ => None,
+        })
+        .unwrap_or(Lod::Full);
+        for (name, sources) in stills {
+            for (kind, layout, dock) in [
+                ("node", StillLayout::node_body(), false),
+                ("dock", StillLayout::dock(), true),
+            ] {
+                let sources = sources.clone();
+                let viewer = cx.new(|cx| {
+                    let mut v = StillViewer::new(layout, cx);
+                    v.set_lod(lod, cx);
+                    v.set_sources(sources, cx);
+                    v
+                });
+                slots.push(Slot {
+                    name: format!("{name} {kind}"),
+                    player: Player::Still(viewer),
                     dock,
                     shown: true,
                 });
@@ -319,6 +361,8 @@ impl Lab {
                     .text_color(theme::color(tk::ColorRole::Foreground))
                     .child(if matches!(slot.player, Player::Audio(_)) {
                         "Preview Audio".to_owned()
+                    } else if matches!(slot.player, Player::Still(_)) {
+                        format!("Preview ({})", slot.name)
                     } else {
                         format!("Preview Video ({})", slot.name)
                     }),
@@ -403,7 +447,7 @@ impl Render for Lab {
                 div()
                     .type_role(tk::TypeRole::Title)
                     .text_color(theme::color(tk::ColorRole::Foreground))
-                    .child("media_lab: video and audio players"),
+                    .child("media_lab: video, audio and still viewers"),
             )
             .child(
                 div()
@@ -413,6 +457,40 @@ impl Render for Lab {
             )
             .child(row)
     }
+}
+
+/// `PATH[@mask|@latent|@value]` as a media source (the extension gives the mime).
+fn still_source(spec: &str) -> MediaSource {
+    let (path, role) = spec.rsplit_once('@').unwrap_or((spec, ""));
+    let path = PathBuf::from(path);
+    let mut source = MediaSource::from_path(&path);
+    match role {
+        "" => {}
+        "mask" => source.meta = serde_json::json!({ "role": "mask" }),
+        "latent" => source.meta = serde_json::json!({ "role": "latent_preview" }),
+        "value" => source.mime = VALUE_MIME.to_owned(),
+        other => usage_error(&format!("unknown role suffix @{other}")),
+    }
+    source
+}
+
+/// Every `--still` (one viewer each) and `--list` (one viewer with all its items).
+fn still_args() -> Vec<(String, Vec<MediaSource>)> {
+    let mut out = Vec::new();
+    for w in args().windows(2) {
+        match w[0].as_str() {
+            "--still" => out.push((
+                w[1].rsplit('/').next().unwrap_or(&w[1]).to_owned(),
+                vec![still_source(&w[1])],
+            )),
+            "--list" => out.push((
+                format!("list of {}", w[1].split(',').count()),
+                w[1].split(',').map(still_source).collect(),
+            )),
+            _ => {}
+        }
+    }
+    out
 }
 
 fn main() {
@@ -428,8 +506,9 @@ fn main() {
         path: PathBuf::from(clip),
         poster: value("--poster").map(PathBuf::from),
     });
-    if source.is_none() && audio.is_empty() {
-        usage_error("--clip FILE or --audio FILE is required");
+    let stills = still_args();
+    if source.is_none() && audio.is_empty() && stills.is_empty() {
+        usage_error("--clip FILE, --audio FILE, --still FILE or --list A,B is required");
     }
     let budget_players: Option<usize> = parsed("--budget", "a player count from 1 to 16", |s| {
         s.parse().ok().filter(|n| (1..=16).contains(n))
@@ -456,7 +535,17 @@ fn main() {
             };
             let players = budget_players.unwrap_or(2);
             gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| Lab::new(source, audio, players, budget_players.is_some(), window, cx))
+                cx.new(|cx| {
+                    Lab::new(
+                        source,
+                        audio,
+                        stills,
+                        players,
+                        budget_players.is_some(),
+                        window,
+                        cx,
+                    )
+                })
             })
             .detach_and_log_err(cx);
         });

@@ -5,13 +5,17 @@
 pub mod audio;
 pub mod clock;
 pub mod ffmpeg;
+pub mod kind;
 pub mod pool;
 pub mod probe;
+pub mod still;
 pub mod video;
 pub(crate) mod widgets;
 
 pub use clock::PlaybackClock;
 pub use ffmpeg::{FfmpegPaths, MediaConfig, ffmpeg};
+pub use kind::{MediaKind, MediaSource, kind_for};
+pub use still::{StillLayout, StillViewer};
 pub use probe::{StreamInfo, VideoInfo, probe};
 
 use std::fmt;

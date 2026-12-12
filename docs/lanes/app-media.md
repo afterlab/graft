@@ -198,3 +198,99 @@ that has a 1 kHz click every second.
 - Dev profile (workspace crates at opt-level 1); release was not run. Long files near the ten-minute bound were not
   decoded (memory at the bound was estimated, not measured).
 - Windows / macOS audio backends compile through cpal only under their own targets and were not built here.
+
+## AM3 — viewer registry and still viewers (2026-12-12)
+
+**Built** (`crates/leaxer-ui/src/media/kind.rs`, `media/still/`; no new dependencies, `pub mod media;` was already in place)
+
+- `kind.rs`: `MediaKind` (Image, Mask, LatentPreview, Video, Audio, Text, Json, Value, Unknown), `kind_for(mime, meta)`
+  (concrete mime, parameters and case ignored; `meta.role` `mask` / `latent_preview` pick the PNG kinds; the value mime picks
+  `Value`; `application/json`, `text/json` and `*+json` are `Json`; other `text/*` is `Text`), `MediaSource {path, mime, meta}`
+  with `from_path` (mime from the extension, for dropped and picked files) and `meta_u32`.
+- `still/viewer.rs`: the `StillViewer` entity: `set_sources` (one file, or a list: selected item large with a strip under
+  it, at most 64 items and a "+N more" note), `select`, `set_lod`, `set_visible`, `toggle_fold` / `set_all_folds`,
+  `preferred_height(width)`, `held_textures`. Decoding and file reads run on the media worker pool (never the UI thread);
+  results come back over a channel and are dropped when a newer source set has replaced them. Textures are retired through
+  `window.drop_image` (and `cx.drop_image` on release): a hidden viewer, a compact or silhouette viewer, and a list item that
+  is no longer selected hold no full-size texture.
+- `still/image.rs`: bounded decode (file at most 256 MiB, sides at most the probe bound, 1 GiB allocation limit), scaled
+  down to 2048 px for the full view and 256 px for posters. A mask is drawn as a tint: the sunken surface colour at 0 to the
+  Mask socket hue at 1 (token colours only). Latent previews are plain pictures captioned "Approximate latent preview" (dock:
+  "fast decode, no VAE"); masks are captioned "Mask, white = masked"; the dock adds the picture size.
+- `still/text.rs`: monospace view of the first 200 lines of a bounded 1 MiB read (binary files are refused), wrapping lines,
+  scroll, and a pinned "… N more lines" footer ("N+" when the file is larger than the read).
+- `still/json.rs`: a fold / unfold tree (click a container row; root and its children start open); at most 2000 rows with a
+  pinned "N more rows" footer; strings, numbers, booleans and null take token colours; files over 4 MiB are refused.
+- `still/value.rs`: contract §5.3 summaries: type chip, summary, the value (scalar, list items or object members, 8 shown
+  and a "more" count) and the `ValueMeta` flattened to a key / value table (16 rows and a "more" count). A document whose
+  `format` is not `leaxer.value` is refused with a message.
+- `still/size.rs`: size rules in design px from tokens and file metadata: pictures from `meta.width` / `meta.height` (else the
+  decoded size, square until known) capped at `NodePreviewMax` in a node; text from the file size before the read lands and
+  the line count after (12 rows in a node, 24 in the dock); JSON from the rows at load; values from the summary wrap, the value
+  lines and the meta rows; the strip adds `ImageThumbnail` plus its border. Geometry does not change with the level of detail.
+- Level of detail (`canvas::viewport::Lod`): Full = real elements; Compact = the cached 256 px poster (pictures) or a painted
+  summary tile (first lines, first tree rows, type and summary) with no scroll or click handlers; Silhouette = an empty sunken
+  block of the same size.
+- `examples/media_lab.rs`: `--still FILE[@mask|@latent|@value]` (repeatable; a node card and a dock panel each),
+  `--list A,B,C` (same syntax per item), `--lod full|compact|silhouette`; the per-second log gains `items`, `selected`,
+  `visible`, held `textures` and `preferred_height` for each still viewer.
+- `cargo xtask check-tokens` is clean. New files are formatted with `rustfmt`; the largest is 439 lines.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/AM3/`, every PNG looked at; nested headless sway under the display lock, started and
+killed by its own PID, nothing on a visible output). Inputs are real files kept in the scratch area: a render, a mask and a latent
+preview from the MD2 evidence, a second render, the control/media contract as the text file (346 lines), an ffprobe JSON as the
+JSON file (134 lines), and four value summaries in the §5.3 format with the shapes the core lane writes (Int, List<String>, an
+Image `ValueMeta` copied from the K8 PreviewAny run, a Model `ValueMeta` with a placeholder name and a made-up hash).
+
+- `images-2000x1200-s1.0.png`, `images-1400x900-s1.5.png` — a render, a mask (green tint, "Mask, white = masked") and a latent
+  preview ("Approximate latent preview") in node cards and dock panels, scale 1.0 and 1.5 (dock adds "832 × 832").
+- `text-json-value-2000x1200-s1.0.png`, `text-json-value-1400x900-s1.5.png` — the text file (wrapped monospace, "… 146 more
+  lines" pinned), the JSON tree, and the Int summary, node and dock, both scales.
+- `values-2000x1200-s1.0.png`, `values-1400x900-s1.5.png` — List<String> (8 items and "3 more"), Image meta table, Model meta
+  table, node and dock, both scales; every row fits the box the height rules compute.
+- `json-fold-2000x1200-s1.0-{1..4}-*.png` — real pointer clicks: "streams" folded in the node, unfolded with "[0]" opened, and
+  "streams" folded in the dock panel (separate state per viewer).
+- `list-2000x1200-s1.0.png`, `list-1400x900-s1.5.png`, `list-select-2000x1200-s1.0-{1..4}-*.png` — a list of seven (three
+  pictures, text, JSON, a value, a second render) with the strip; pointer clicks select the latent preview in the node, then
+  the text file and the JSON tree in the dock (the large item changes, the selected tile gets the accent border, heights follow).
+- `lod-compact-images-…png`, `lod-compact-text-json-value-…png`, `lod-compact-mixed-1400x900-s1.5.png`,
+  `lod-compact-list-…png` — compact-level posters (kind badge on the cached poster; painted text / JSON / value tiles);
+  `lod-silhouette-mixed-…png` — silhouettes (same boxes, nothing inside).
+- `hide-show-900x700-s1.0-{1,2,3}-*.png` + `.jsonl` — Hide on the node viewer: held textures `full: 1` → `0` (visible false),
+  Show: back to `1`; the dock viewer keeps `1` throughout.
+- `big-image-1400x900-s1.0.png` + `.jsonl` — a 4096 × 2304 PNG shown in a node and a dock: decoded down to 2048 px, RSS flat at
+  about 209 MiB over three readings, caption "4096 × 2304".
+
+**Deviations**
+
+- The Outputs viewer (`crates/leaxer-ui/src/viewer`, lane app-panels) is not on this branch (merging it would bring the whole
+  app and its canvas into the lane), so its PNG decode and `RenderImage` helpers could not be reused. `still/image.rs` carries a
+  small equivalent with the same bounds (and posters / masks the viewer does not have). When app-panels routes records to
+  `MediaViewer` (AM5) the two decoders can be folded into one.
+- The text view wraps long lines instead of scrolling sideways, so its height can exceed the row estimate; the box is fixed and
+  scrolls. The value summary's height uses an estimated wrap (greedy at spaces, an average glyph width): a different font
+  rendering can wrap one line differently, in which case the box scrolls.
+- `media_lab` builds its sources from file extensions (`@mask`, `@latent`, `@value` set the role or mime), because there is no
+  engine record here; the engine path gives the viewer `meta.role` and the concrete mime (§5.1).
+
+**Inbox handled**: the owner request for loader-node previews and the control-lane scoping note stay as recorded (AM5 builds
+`NodeMedia::set_input_file` and the loader widgets on these viewers). New request to lane app: handle `RunEvent::NodeOutputs`
+in `bridge.rs` (the match is non-exhaustive since lane/control carries lane core's engine; see "Honest gaps").
+
+**Open items**: AM4 (compare elements) and AM5 (`NodeMedia`, `MediaViewer`, loader widgets, in-app evidence) as planned. AM5 should
+call `StillViewer::set_visible` and `set_lod` from the canvas culling state and use `preferred_height(width)` for the slot. A
+"copy" action and a find box for the text and JSON views were not requested and are not built.
+
+**Honest gaps**
+
+- `cargo build --workspace` does not pass on this branch: `crates/leaxer-ui/src/bridge.rs` (lane app's file) has a
+  non-exhaustive `match` on `RunEvent` since the merge of lane/control brought `RunEvent::NodeOutputs`. Editing that file was
+  refused, so the fix is requested in the app inbox (one more arm, `| RunEvent::NodeOutputs { .. }`). Everything else in the
+  workspace builds. The evidence binary was built from a scratch copy of the tree with that one arm added; the tracked tree has
+  no such change.
+- Cargo's shared target directory makes worktrees with the same layout overwrite each other's workspace-crate artefacts; after
+  another lane builds, `touch crates/leaxer-tokens/src/lib.rs` forces a rebuild (I hit stale-token errors once).
+- Wrapped-line estimates (summary text) are heuristics; the text view's fixed box scrolls when the estimate is short.
+- Pointer evidence covers fold clicks and list selection; scrolling inside the text and JSON views by wheel was not exercised
+  (the compositor seat has a virtual pointer with a wheel, but no run used it here).
+- Dev profile only; no release build was run. Frame pacing was not measured (still views redraw only on change).
