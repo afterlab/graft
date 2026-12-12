@@ -66,3 +66,9 @@ Merged in order: core (with workers), nodes-image (with nodes), mcp, cli-light, 
 - SDXL preview colours: `fit_preview` refits on 16 renders (14 fitted, 2 held out) and writes a colour-matched least-squares map; the
   runtime preview of a red-kimono render moves from 36.1 to 33.5/255 mean error against its decode and becomes more colourful (42.9 to
   50.0, decode 101). A linear map of four latent channels still renders saturated reds as red-brown.
+
+## XU: utility node pack (graft.utils)
+
+- `python/plugins/graft-utils` (plugin `graft.utils`, 29 nodes): text (Concatenate string, Dynamic string, Load text, Random line from file, Round robin, Tag selector), image blend and color (Blend images, Color adjust, Color ramp, Levels, Split toning), effects (Blur, Chromatic aberration, Color filter, Edge enhance, Glare, Grain, Invert, Pixelate, Posterize, Sharpen, Vignette), transforms with optional mask (Crop, Flip, Rotate, Scale, Transform, Translate) and Compress and save. Ported from an MIT-licensed pack (NOTICE, plugin README with the list of behaviour differences). The language-model and publishing nodes are not included.
+- Round robin takes its position from a Seed input in increment mode; random choices and Grain take a Seed.
+- The Add Node tree, palette tail and node header now use a node's own `category_labels` (graft-ui `display::category_of`).
