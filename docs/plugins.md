@@ -445,10 +445,22 @@ graft plugin pin acme.hello v1.2.0                      # stay there (update lea
 graft plugin remove acme.hello
 ```
 
-Every command shows the repository, the version and the exact commit and asks before anything is installed
-(`--yes` answers for scripts). In the app, Window > Plugins does the same: paste a URL or git path, List versions,
-pick a tag (or `latest`, a branch), check the repository, version and commit, Install; installed git plugins have
-Update, Pin… and Remove, and the list shows each plugin's source, version and commit.
+Every command shows the repository, the version and the exact commit, then what the plugin can do, and asks before
+anything is installed (`--yes` answers for scripts). The capability review reads the plugin's files without running
+any of them and lists: nodes that act outside Graft (`effect`), pickle model loading, network use, starting other
+programs and native libraries (these four are "unsafe": the answer approves them by name, and the install is refused
+when the plugin has an unsafe capability that was not shown), plus its Python environment and the models it offers to
+download (information). `graft plugin add --yes` is the consent for exactly what it printed. In the app, Window >
+Plugins (Ctrl+Alt+P) does the same: paste a URL or git path, List versions, pick a tag (or `latest`, a branch),
+check the repository, version, commit and capabilities, then "Approve and install" (a plugin with no unsafe
+capability just says Install); installed git plugins have Update (reviewed again, so a new unsafe capability in the
+newer version is shown), Pin… and Remove, and the list shows each plugin's source, version and commit, its
+environment state (a failed build shows its error) and node count. MCP: `plugin_capabilities` returns the review; an
+`install_plugin` request puts the unsafe capabilities into the approval the user answers.
+
+`graft plugin gc` (Window > Plugins > "Remove unused versions…", MCP `plugin_gc`) lists the store versions that
+`plugins.lock` does not name and no open workflow records, with their size, asks, and deletes them. MCP `plugin_gc`
+without `apply` only lists; with `apply` the user is asked in the app.
 
 Installs live in an immutable store, one folder per repository and commit
 (`<data>/plugins/store/<host>/<path>@<commit>/`, read-only, several versions side by side);

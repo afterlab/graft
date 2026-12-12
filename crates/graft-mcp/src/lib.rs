@@ -47,6 +47,8 @@ pub const STATIC_TOOLS: &[&str] = &[
     "list_plugins",
     "reload_plugins",
     "plugin_versions",
+    "plugin_capabilities",
+    "plugin_gc",
     "check_plugins",
     "install_plugin",
     "sync_plugins",

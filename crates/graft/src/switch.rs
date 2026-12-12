@@ -203,6 +203,12 @@ impl EngineApi for SwitchEngine {
     async fn resolve_plugin(&self, req: graft_core::ResolvePlugin) -> Result<graft_core::ResolvedPlugin> {
         self.engine().resolve_plugin(req).await
     }
+    async fn plugin_capabilities(&self, req: graft_core::CapabilityRequest) -> Result<graft_core::PluginCapabilities> {
+        self.engine().plugin_capabilities(req).await
+    }
+    async fn plugin_gc(&self, apply: bool, origin: graft_graph::Origin) -> Result<graft_core::PluginGcReport> {
+        self.engine().plugin_gc(apply, origin).await
+    }
     async fn check_plugins(&self, graph: GraphSource) -> Result<graft_core::PluginCheck> {
         self.engine().check_plugins(self.source(graph)).await
     }

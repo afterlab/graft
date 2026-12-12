@@ -34,6 +34,7 @@ pub async fn run(cmd: PluginCmd) -> CliResult {
             }
             act("update", AddOrName::Update(name)).await
         }
+        PluginCmd::Gc { yes } => crate::plugin_git_cmd::gc(yes).await,
         PluginCmd::Remove { name } => act("remove", AddOrName::Remove(name)).await,
         PluginCmd::Reload { plugins, no_regenerate, json } => reload(plugins, no_regenerate, json).await,
     }

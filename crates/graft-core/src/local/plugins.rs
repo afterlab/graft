@@ -27,7 +27,11 @@ fn state_name(state: &EnvState) -> String {
 }
 
 fn env_info(env: &EnvInfo) -> PluginEnvInfo {
-    PluginEnvInfo { id: env.id.0.clone(), state: state_name(&env.state), group: env.group.clone(), python: env.python_version.clone() }
+    let message = match &env.state {
+        EnvState::Failed { message } => Some(message.clone()),
+        _ => None,
+    };
+    PluginEnvInfo { id: env.id.0.clone(), state: state_name(&env.state), group: env.group.clone(), python: env.python_version.clone(), message }
 }
 
 impl LocalEngine {

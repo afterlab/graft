@@ -152,7 +152,7 @@ impl LocalEngine {
         }
         if !plans.is_empty() {
             self.consent(&req.origin, req.approved, &plans).await?;
-            let (names, _) = self.place(plans).await?;
+            let (names, _) = self.place(plans, None).await?;
             let infos = self.plugin_infos();
             report.installed = names.iter().filter_map(|n| infos.iter().find(|p| &p.name == n).cloned()).collect();
         }

@@ -75,6 +75,8 @@ not protocol errors.
 | `plugin_versions` | `{source}` | `PluginVersions {source, url, versions: {tags[{name, kind, commit}], branches[…], default_branch?, head?}}`: tags newest semver first. `source`: a git path (`github.com/owner/repo`, `owner/repo`, any `host/path`, `//subdir`) or a URL (`https`, `http`, `ssh`, `git`, `file`, `user@host:path`) |
 | `check_plugins` | `{doc?, path?, graph?}` | `PluginCheck {needs[{name, state: missing\|different, source, version, commit, url?, hash?, installed_version?, installed_commit?, in_store, install?}], satisfied[]}`; `install` is the exact `graft plugin add <source>@<commit>` command (absent for built-in and local plugins Graft cannot fetch) |
 | `install_plugin` | `{source, version?, replace?: bool}` | resolves to an exact commit, then asks the user in the app (repository, version, commit); answers `{resolved, installed, report}`. Headless it is denied, and the denial names the command the user can run |
+| `plugin_capabilities` | `{source, version?}` | `{resolved, capabilities: {name, version, commit, capabilities[{id, title, detail, risky}], files_read}}`: what the plugin at that commit can do, read from its files (side_effect, pickle_models, network, subprocess, native_code are `risky`; environment, model_downloads are information); the commit is fetched into the plugin store (nothing runs) |
+| `plugin_gc` | `{apply?: bool}` | `PluginGcReport {entries[{source, commit, bytes}], bytes, kept, removed}`: store versions that `plugins.lock` does not name and no open document records; `apply: true` asks the user in the app (kind `remove_plugin_versions`), denied headless with the command `graft plugin gc` |
 | `sync_plugins` | `{doc?, path?, graph?}` | `SyncReport {installed[], failed[[name, why]], remaining: PluginCheck}`: installs every recorded commit that is missing or different, after one question in the app; denied headless |
 | `list_models` | `{kind?, arch?, query?, folder?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed; a folder's content hash), folder, display path |
 | `list_declared_models` | `{}` | the models plugins declare: plugin, model id, title, kind, arch, folder, required, name, sha256, installed, downloading, size, left to download, source, page, licence, gated |
@@ -143,6 +145,7 @@ graft plugin add <folder> [--link] [-y]               copy (or link) a plugin fo
 graft plugin versions <git source> [--json]          tags and branches
 graft plugin update <name> [--to V] [-y]             newest version its request allows (--to: that one, unpinned)
 graft plugin pin <name> <version> [-y]               install that version and keep it there
+graft plugin gc [-y]                             delete store versions nothing uses (lists them with their size, asks)
 graft plugin sync <workflow> [-y]                    install what a workflow records (requires.plugins)
 graft plugin list [--json] | remove <name>
 graft plugin reload [<plugin>…] [--no-regenerate] [--json]

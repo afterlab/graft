@@ -108,6 +108,18 @@ impl LocalEngine {
         })
     }
 
+    /// What the plugin at `req.commit` can do. The commit is fetched into the store when needed (inert files).
+    pub async fn plugin_capabilities_of(&self, req: crate::CapabilityRequest) -> Result<crate::PluginCapabilities> {
+        let (src, _) = crate::gitsrc::from_user_input(&req.source).map_err(other)?;
+        let data = self.config.data_dir.clone();
+        let commit = req.commit.clone();
+        blocking(move || {
+            let (dir, _) = store::ensure(&data, &src, &commit, None)?;
+            crate::plugin_caps::scan_plugin(&src.plugin_root(&dir), Some(&commit))
+        })
+        .await
+    }
+
     pub(crate) async fn plan(&self, install: GitInstall) -> Result<Planned> {
         let data = self.config.data_dir.clone();
         blocking(move || plan_blocking(&data, install)).await
@@ -121,9 +133,15 @@ impl LocalEngine {
             return Ok(());
         }
         let summary = plans.iter().map(Planned::summary).collect::<Vec<_>>().join("; ");
-        let details = serde_json::json!({
-            "plugins": plans.iter().map(|p| serde_json::json!({"source": p.install.src.id(), "version": p.resolution.label(), "commit": p.resolution.commit})).collect::<Vec<_>>(),
-        });
+        let mut shown = Vec::new();
+        for p in plans {
+            let caps = self.plugin_capabilities_of(crate::CapabilityRequest { source: p.install.src.install_arg(), commit: p.resolution.commit.clone() }).await.ok();
+            shown.push(serde_json::json!({
+                "source": p.install.src.id(), "version": p.resolution.label(), "commit": p.resolution.commit,
+                "unsafe_capabilities": caps.as_ref().map(|c| c.capabilities.iter().filter(|c| c.risky).map(|c| format!("{}: {}", c.title, c.detail)).collect::<Vec<_>>()),
+            }));
+        }
+        let details = serde_json::json!({ "plugins": shown });
         let req = ApprovalRequest { id: short_id('a'), kind: ApprovalKind::InstallPlugin { name: summary.clone() }, summary: summary.clone(), details, origin: origin.clone() };
         match self.request_approval_with(req, None).await? {
             ApprovalDecision::Approved { .. } => Ok(()),
@@ -136,7 +154,7 @@ impl LocalEngine {
 
     /// Fetches every planned plugin into the store, checks its manifest and makes it active in
     /// `plugins.lock`; then reloads once. Returns the names installed.
-    pub(crate) async fn place(&self, plans: Vec<Planned>) -> Result<(Vec<String>, crate::ReloadReport)> {
+    pub(crate) async fn place(&self, plans: Vec<Planned>, approved: Option<Vec<String>>) -> Result<(Vec<String>, crate::ReloadReport)> {
         let _ops = self.plugin_ops.lock().await;
         let data = self.config.data_dir.clone();
         let mut lock_file = lock::read(&data);
@@ -156,6 +174,16 @@ impl LocalEngine {
                     return Err(e);
                 }
             };
+            if let Some(approved) = &approved {
+                let caps = crate::plugin_caps::scan_plugin(&root, Some(&planned.resolution.commit));
+                let missing: Vec<String> = caps.map(|c| c.risky_ids()).unwrap_or_default().into_iter().filter(|id| !approved.contains(id)).collect();
+                if !missing.is_empty() {
+                    if fresh {
+                        let _ = store::remove_entry(&dir);
+                    }
+                    return Err(CoreError::Denied { reason: format!("{} has unsafe capabilities that were not approved ({}): review them and approve again", planned.install.src.id(), missing.join(", ")) });
+                }
+            }
             let name = manifest.name.to_string();
             self.check_name_free(&name, &lock_file, planned.install.replace)?;
             let src = &planned.install.src;
@@ -208,7 +236,7 @@ impl LocalEngine {
         let install = GitInstall { src, version: req.version.clone().or(at), commit: req.commit.clone(), expect_hash: None, replace: req.replace, pin: req.pin };
         let planned = self.plan(install).await?;
         self.consent(&req.origin, req.commit.is_some(), std::slice::from_ref(&planned)).await?;
-        let (names, report) = self.place(vec![planned]).await?;
+        let (names, report) = self.place(vec![planned], req.approved_capabilities.clone()).await?;
         Ok(PluginAction { plugin: names.first().and_then(|n| self.plugin_infos().into_iter().find(|p| &p.name == n)), report })
     }
 
@@ -222,7 +250,7 @@ impl LocalEngine {
             return Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report });
         }
         self.consent(&Origin::System, false, std::slice::from_ref(&planned)).await?;
-        let (_, report) = self.place(vec![planned]).await?;
+        let (_, report) = self.place(vec![planned], None).await?;
         Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report })
     }
 

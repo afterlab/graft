@@ -275,6 +275,11 @@ pub enum PluginCmd {
     },
     /// Remove a plugin installed with `plugin add`.
     Remove { name: String },
+    /// Delete the plugin versions in the store that no plugins.lock entry and no open document uses. Lists them with their size and asks.
+    Gc {
+        #[arg(long, short)]
+        yes: bool,
+    },
     /// Re-read the plugins: rebuild manifests whose code changed, update the running engine, restart changed workers.
     Reload {
         /// Only rebuild the manifests of these plugins.

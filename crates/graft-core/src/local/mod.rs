@@ -9,6 +9,7 @@ mod approve;
 mod bundle;
 mod docs;
 mod downloads;
+mod gitgc;
 mod gitplug;
 mod install;
 mod requires;

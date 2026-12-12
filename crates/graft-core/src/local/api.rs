@@ -179,6 +179,14 @@ impl EngineApi for LocalEngine {
         self.resolve_plugin_req(req).await
     }
 
+    async fn plugin_capabilities(&self, req: crate::CapabilityRequest) -> Result<crate::PluginCapabilities> {
+        self.plugin_capabilities_of(req).await
+    }
+
+    async fn plugin_gc(&self, apply: bool, origin: graft_graph::Origin) -> Result<crate::PluginGcReport> {
+        self.plugin_gc_run(apply, origin).await
+    }
+
     async fn check_plugins(&self, graph: GraphSource) -> Result<crate::PluginCheck> {
         let doc = self.graph_for(&graph).await?;
         Ok(self.check_requires(&doc.requires))

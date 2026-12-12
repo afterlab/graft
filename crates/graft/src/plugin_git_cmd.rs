@@ -27,7 +27,7 @@ pub fn confirm(question: &str, yes: bool) -> bool {
     let _ = std::io::stdin().lock().read_line(&mut line);
     let ok = matches!(line.trim().to_ascii_lowercase().as_str(), "y" | "yes");
     if !ok {
-        eprintln!("not installed");
+        eprintln!("cancelled: nothing was changed");
     }
     ok
 }
@@ -43,16 +43,65 @@ fn show(r: &ResolvedPlugin) {
     println!("{}", if r.in_store { "already in the plugin store: nothing to download" } else { "will be downloaded into the plugin store" });
 }
 
+/// What the plugin at the commit can do, shown before the question; the unsafe ones are approved by
+/// the answer and sent with the install (the engine refuses an install with one that is not listed).
+async fn review(session: &crate::engine::Session, source: &str, resolved: &ResolvedPlugin) -> Result<graft_core::PluginCapabilities, graft_core::CoreError> {
+    let caps = session.api.plugin_capabilities(graft_core::CapabilityRequest { source: source.to_owned(), commit: resolved.resolution.commit.clone() }).await?;
+    println!("capabilities ({} Python file{} read, nothing was run):", caps.files_read, if caps.files_read == 1 { "" } else { "s" });
+    for line in caps.lines() {
+        println!("  {line}");
+    }
+    if caps.capabilities.is_empty() {
+        println!("  none found");
+    }
+    Ok(caps)
+}
+
+fn question(base: &str, caps: &graft_core::PluginCapabilities) -> String {
+    if caps.needs_approval() { format!("{base} Approve its unsafe capabilities ({})?", caps.risky_ids().join(", ")) } else { base.to_owned() }
+}
+
+/// `graft plugin gc`: lists the plugin versions in the store that no plugins.lock entry or open document uses, with their size, and deletes them after asking.
+pub async fn gc(yes: bool) -> CliResult {
+    let session = open("graft plugin gc").await?;
+    let result = async {
+        let plan = session.api.plugin_gc(false, Origin::Cli).await?;
+        if plan.entries.is_empty() {
+            println!("nothing to remove: {} plugin version{} in the store, all in use", plan.kept, if plan.kept == 1 { "" } else { "s" });
+            return Ok(None);
+        }
+        for e in &plan.entries {
+            println!("{}  {}  {}", e.source, short(&e.commit), graft_registry::download::size_label(e.bytes));
+        }
+        println!("{} unused version{}, {} ({} in use stay)", plan.entries.len(), if plan.entries.len() == 1 { "" } else { "s" }, graft_registry::download::size_label(plan.bytes), plan.kept);
+        if !confirm("Remove them from the plugin store?", yes) {
+            return Ok(None);
+        }
+        session.api.plugin_gc(true, Origin::Cli).await.map(Some)
+    }
+    .await;
+    session.close().await;
+    match result {
+        Ok(Some(done)) => {
+            println!("removed {} version{}, freed {}", done.entries.len(), if done.entries.len() == 1 { "" } else { "s" }, graft_registry::download::size_label(done.bytes));
+            Ok(exit::OK)
+        }
+        Ok(None) => Ok(exit::OK),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// `graft plugin add <git source>`.
 pub async fn add(source: String, version: Option<String>, pin: bool, yes: bool) -> CliResult {
     let session = open("graft plugin add").await?;
     let result = async {
         let resolved = session.api.resolve_plugin(ResolvePlugin { source: source.clone(), version: version.clone() }).await?;
         show(&resolved);
-        if !confirm("Install this plugin? It runs its own code with your permissions.", yes) {
+        let caps = review(&session, &source, &resolved).await?;
+        if !confirm(&question("Install this plugin? It runs its own code with your permissions.", &caps), yes) {
             return Ok(None);
         }
-        let req = AddPlugin { version: Some(resolved.resolution.requested.clone()), commit: Some(resolved.resolution.commit.clone()), pin, origin: Origin::Cli, ..AddPlugin::new(source) };
+        let req = AddPlugin { version: Some(resolved.resolution.requested.clone()), commit: Some(resolved.resolution.commit.clone()), pin, origin: Origin::Cli, approved_capabilities: Some(caps.risky_ids()), ..AddPlugin::new(source) };
         session.api.add_plugin(req).await.map(Some)
     }
     .await;
@@ -100,8 +149,9 @@ pub async fn change(name: String, to: Option<String>, pin: bool, yes: bool) -> C
             return Ok(None);
         }
         show(&resolved);
+        let caps = review(&session, &src.install_arg(), &resolved).await?;
         let verb = if pin { "Pin" } else { "Update" };
-        if !confirm(&format!("{verb} {name} to {} (commit {})?", resolved.resolution.label(), short(&resolved.resolution.commit)), yes) {
+        if !confirm(&question(&format!("{verb} {name} to {} (commit {})?", resolved.resolution.label(), short(&resolved.resolution.commit)), &caps), yes) {
             return Ok(None);
         }
         let req = AddPlugin {
@@ -110,6 +160,7 @@ pub async fn change(name: String, to: Option<String>, pin: bool, yes: bool) -> C
             replace: true,
             pin,
             origin: Origin::Cli,
+            approved_capabilities: Some(caps.risky_ids()),
             ..AddPlugin::new(src.install_arg())
         };
         session.api.add_plugin(req).await.map(Some)

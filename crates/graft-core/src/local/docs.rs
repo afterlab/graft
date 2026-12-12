@@ -164,6 +164,11 @@ impl LocalEngine {
         lock(&self.docs).active.clone()
     }
 
+    /// Every open document (a client that opens documents itself asks, to show the ones it did not open).
+    pub fn document_ids(&self) -> Vec<DocId> {
+        lock(&self.docs).docs.keys().cloned().collect()
+    }
+
     pub(crate) fn list_docs(&self) -> Vec<DocInfo> {
         let t = lock(&self.docs);
         t.docs.iter().map(|(id, e)| e.info(id, t.active.as_ref() == Some(id))).collect()

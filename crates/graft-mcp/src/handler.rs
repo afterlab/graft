@@ -53,6 +53,8 @@ impl GraftMcp {
             "list_declared_models" => crate::models::list_declared_models(c).await,
             "download_models" => crate::models::download_models(c, args).await,
             "plugin_versions" => crate::plugins::plugin_versions(c, args).await,
+            "plugin_capabilities" => crate::plugins::plugin_capabilities(c, args).await,
+            "plugin_gc" => crate::plugins::plugin_gc(c, args).await,
             "check_plugins" => crate::plugins::check_plugins(c, args).await,
             "install_plugin" => crate::plugins::install_plugin(c, args).await,
             "sync_plugins" => crate::plugins::sync_plugins(c, args).await,

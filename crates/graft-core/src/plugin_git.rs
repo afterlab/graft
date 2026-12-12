@@ -157,3 +157,22 @@ pub struct ExportOptions {
     #[serde(default)]
     pub vendor_plugins: bool,
 }
+
+/// One store entry nothing uses.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginGcEntry {
+    /// The repository: `github.com/owner/repo`.
+    pub source: String,
+    pub commit: String,
+    pub bytes: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct PluginGcReport {
+    /// The unused versions (deleted when `removed`).
+    pub entries: Vec<PluginGcEntry>,
+    pub bytes: u64,
+    /// Store entries kept: active in `plugins.lock` or recorded by an open document.
+    pub kept: usize,
+    pub removed: bool,
+}

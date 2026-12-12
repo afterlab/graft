@@ -70,6 +70,9 @@ pub struct PluginEnvInfo {
     pub state: String,
     pub group: String,
     pub python: String,
+    /// Why a `failed` environment failed (the last build's error).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// A problem or note about one plugin (or about a folder that is not a plugin).
@@ -185,6 +188,11 @@ pub struct AddPlugin {
     /// (a headless engine denies with the command to run).
     #[serde(default = "default_origin")]
     pub origin: graft_graph::Origin,
+    /// Git sources: the unsafe capabilities (ids from `plugin_capabilities`) the user was shown and approved.
+    /// The install is refused when the plugin has an unsafe capability that is not listed. `None`: not checked
+    /// here (the approval queue shows them instead).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_capabilities: Option<Vec<String>>,
 }
 
 fn default_origin() -> graft_graph::Origin {
@@ -193,7 +201,7 @@ fn default_origin() -> graft_graph::Origin {
 
 impl AddPlugin {
     pub fn new(source: impl Into<String>) -> Self {
-        Self { source: source.into(), link: false, version: None, commit: None, replace: false, pin: false, origin: default_origin() }
+        Self { source: source.into(), link: false, version: None, commit: None, replace: false, pin: false, origin: default_origin(), approved_capabilities: None }
     }
 }
 

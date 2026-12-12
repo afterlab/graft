@@ -258,6 +258,20 @@ pub trait EngineApi: Send + Sync {
         let _ = req;
         Err(unsupported("resolve_plugin"))
     }
+    /// What a plugin at an exact commit can do (side-effect nodes, pickle loading, network, other programs,
+    /// its environment, model downloads), read from its files. Fetches the commit into the plugin store when
+    /// it is not there (nothing of it runs).
+    async fn plugin_capabilities(&self, req: crate::CapabilityRequest) -> Result<crate::PluginCapabilities> {
+        let _ = req;
+        Err(unsupported("plugin_capabilities"))
+    }
+    /// Plugin versions in the store that no plugins.lock entry and no open document uses. `apply: false` only
+    /// lists them; `apply: true` deletes them (the app and the command line ask the user first; any other
+    /// origin goes through the approval queue).
+    async fn plugin_gc(&self, apply: bool, origin: graft_graph::Origin) -> Result<crate::PluginGcReport> {
+        let _ = (apply, origin);
+        Err(unsupported("plugin_gc"))
+    }
     /// The plugins a workflow records (`requires.plugins`) that are missing or installed differently.
     async fn check_plugins(&self, graph: GraphSource) -> Result<crate::PluginCheck> {
         let _ = graph;

@@ -354,6 +354,12 @@ impl EngineApi for IpcEngine {
     async fn resolve_plugin(&self, req: ResolvePlugin) -> Result<ResolvedPlugin> {
         self.rpc(ApiCall::ResolvePlugin { req }).await
     }
+    async fn plugin_capabilities(&self, req: graft_core::CapabilityRequest) -> Result<graft_core::PluginCapabilities> {
+        self.rpc(ApiCall::PluginCapabilities { req }).await
+    }
+    async fn plugin_gc(&self, apply: bool, origin: graft_core::graph::Origin) -> Result<graft_core::PluginGcReport> {
+        self.rpc(ApiCall::PluginGc { apply, origin }).await
+    }
     async fn check_plugins(&self, graph: GraphSource) -> Result<PluginCheck> {
         self.rpc(ApiCall::CheckPlugins { graph }).await
     }

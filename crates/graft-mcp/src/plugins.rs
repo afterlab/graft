@@ -53,6 +53,32 @@ pub async fn plugin_versions(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(Reply::json(&c.engine.plugin_versions(a.source).await?))
 }
 
+/// What a plugin at an exact commit can do, read from its files (nothing is run).
+pub async fn plugin_capabilities(c: &Call<'_>, a: Args) -> ToolResult {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Q {
+        source: String,
+        version: Option<String>,
+    }
+    let a: Q = parse("plugin_capabilities", a)?;
+    let resolved = c.engine.resolve_plugin(graft_core::ResolvePlugin { source: a.source.clone(), version: a.version }).await?;
+    let caps = c.engine.plugin_capabilities(graft_core::CapabilityRequest { source: a.source, commit: resolved.resolution.commit.clone() }).await?;
+    Ok(Reply::json(&json!({"resolved": resolved, "capabilities": caps})))
+}
+
+/// Unused plugin versions in the store; `apply: true` asks the user in the app before deleting.
+pub async fn plugin_gc(c: &Call<'_>, a: Args) -> ToolResult {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Q {
+        #[serde(default)]
+        apply: bool,
+    }
+    let a: Q = parse("plugin_gc", a)?;
+    Ok(Reply::json(&c.engine.plugin_gc(a.apply, c.origin()).await?))
+}
+
 pub async fn check_plugins(c: &Call<'_>, a: Args) -> ToolResult {
     let a: Workflow = parse("check_plugins", a)?;
     let src = workflow(c, a).await?;
