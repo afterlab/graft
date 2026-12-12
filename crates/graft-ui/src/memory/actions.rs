@@ -43,7 +43,9 @@ impl Shell {
                 Ok(report) if report.moved.is_empty() => this.memory_said("Free VRAM: no model was on the accelerator that could move".into(), tk::ColorRole::Muted, cx),
                 Ok(report) => {
                     let after = report.after.map(|a| format!("; {} free of {}", gib(a.free()), gib(a.total))).unwrap_or_default();
-                    this.memory_said(format!("Freed {} of VRAM: {} moved to RAM{after}", gib(report.freed_bytes), report.moved.join(", ")), tk::ColorRole::Ok, cx);
+                    // Labels are model file names with their folder; the message names the files only.
+                    let moved: Vec<&str> = report.moved.iter().map(|m| m.rsplit('/').next().unwrap_or(m)).collect();
+                    this.memory_said(format!("Freed {} of VRAM: {} moved to RAM{after}", gib(report.freed_bytes), moved.join(", ")), tk::ColorRole::Ok, cx);
                 }
                 Err(e) => this.memory_said(format!("Free VRAM failed: {e}"), tk::ColorRole::Error, cx),
             }

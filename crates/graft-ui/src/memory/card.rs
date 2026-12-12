@@ -52,6 +52,12 @@ impl Shell {
                 Residency::Auto => None,
             }
         };
+        // "dir/model.safetensors (UNet)": the file name without its folder, and the part of a checkpoint on its own.
+        let shown = m.label.rsplit('/').next().unwrap_or(&m.label).to_owned();
+        let (base, part) = match shown.rsplit_once(" (") {
+            Some((b, p)) if p.ends_with(')') => (b.to_owned(), Some(p.trim_end_matches(')').to_owned())),
+            _ => (shown, None),
+        };
         let tip: SharedString = if m.in_use { "In use by the running node".into() } else if busy { "Unloading…".into() } else { "Unload this model".into() };
         div()
             .flex()
@@ -65,11 +71,12 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::Xs))
-                    .child(div().min_w_0().truncate().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Foreground)).child(m.label.clone()))
-                    .children(m.arch.clone().map(|a| chip(a, tk::ColorRole::Faint))),
+                    .child(div().min_w_0().truncate().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Foreground)).child(base))
+                    .children(part.map(|p| div().flex_none().whitespace_nowrap().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(p))),
             )
+            .children(m.arch.clone().map(|a| chip(a, tk::ColorRole::Faint)))
             .child(tier_chip(m.tier))
-            .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth) * 0.5).flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Foreground)).child(size_text(m.bytes)))
+            .child(div().w(theme::px_size(tk::Size::MemorySizeColumn)).flex_none().flex().justify_end().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Foreground)).child(size_text(m.bytes)))
             .child(div().flex_1().min_w_0().flex().justify_end().children(state))
             .child(
                 text_button(("unload-model", ix), if busy { "Unloading…" } else { "Unload" }, false, can)

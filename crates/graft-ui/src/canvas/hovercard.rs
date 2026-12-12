@@ -3,6 +3,7 @@
 //! rests on a node's title or body for a moment, beside the node, and never while a gesture, a
 //! menu or a text field is active.
 
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_engine::NodeRunState;
 use graft_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRole};
@@ -161,6 +162,7 @@ impl CanvasView {
         let right = r.right() + gap;
         let x = if right + width <= canvas.right() { right } else { (r.origin.x - gap - width).max(canvas.origin.x) };
         let y = r.origin.y.max(canvas.origin.y);
+        let low = y > canvas.origin.y + canvas.size.height / 2.0;
         let run = self.node_run(&node.id);
         let (inputs, linked) = (node.inputs.len(), node.inputs.iter().filter(|r| r.linked).count());
         let body = div()
@@ -192,7 +194,10 @@ impl CanvasView {
                 .id("hover-card")
                 .absolute()
                 .left(x - canvas.origin.x)
-                .top(y - canvas.origin.y)
+                // Low in the canvas the card grows upwards from the node's bottom edge, so a tall card
+                // (a node that reports run info) is not cut off by the dock.
+                .when(!low, |d| d.top(y - canvas.origin.y))
+                .when(low, |d| d.bottom((canvas.bottom() - r.bottom().min(canvas.bottom())).max(Pixels::ZERO)))
                 .w(width)
                 .p(px_space(Space::M))
                 .rounded(px_radius(Radius::Medium))

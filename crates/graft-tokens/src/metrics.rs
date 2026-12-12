@@ -179,6 +179,8 @@ pub enum Size {
     MemoryCardWidth,
     /// The model name column of the resident-model card.
     MemoryNameColumn,
+    /// The size column of the resident-model card.
+    MemorySizeColumn,
     /// The Plugins window.
     PluginsDialogWidth,
     /// Tallest plugin list in the Plugins window before it scrolls.
@@ -271,8 +273,9 @@ pub fn size(s: Size) -> f32 {
         ModelsHashColumn => 57.6,
         ModelsRow => 51.2,
         MemoryBarWidth => 44.0,
-        MemoryCardWidth => 500.0,
-        MemoryNameColumn => 200.0,
+        MemoryCardWidth => 560.0,
+        MemoryNameColumn => 230.0,
+        MemorySizeColumn => 70.0,
         PluginsDialogWidth => 820.0,
         PluginsListMax => 480.0,
         StatusProgressWidth => 80.0,
