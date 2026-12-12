@@ -3,7 +3,6 @@ file inputs, contact sheets and a PNG chunk dump. Dev tooling; the nodes themsel
 
 from __future__ import annotations
 
-import dataclasses
 import json
 import re
 import struct
@@ -16,23 +15,13 @@ from PIL import Image, ImageDraw
 from graft_worker import _protocol as p
 
 from graft_core.image.tensors import to_pil
-from graft_core.tools.node_harness import NodeHost, NodeRun
+from graft_core.tools.node_harness import NodeHost
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[3]
 
 
 class SinkHost(NodeHost):
-    """`NodeHost` whose `run` can hand the node an output sink, as the engine does for output nodes."""
-
-    def run(self, node_id: str, inputs: dict[str, Any], *, sink: p.SinkCtx | None = None, **kw: Any) -> NodeRun:
-        if sink is None:
-            return super().run(node_id, inputs, **kw)
-        real = self.executor.run
-        self.executor.run = lambda execute, cancel: real(dataclasses.replace(execute, sink=sink), cancel)
-        try:
-            return super().run(node_id, inputs, **kw)
-        finally:
-            self.executor.run = real
+    """`NodeHost` with the gates' value readers (lists, files) and input builders; `run(sink=)` is `NodeHost`'s."""
 
     def value(self, desc: p.ValueDesc) -> Any:
         if isinstance(desc.repr, p.ValueReprList):

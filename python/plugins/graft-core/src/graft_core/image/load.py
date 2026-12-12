@@ -70,7 +70,8 @@ def load_painted_mask(path: Path) -> torch.Tensor:
     id="LoadImage",
     version="1.0",
     title="Load image",
-    category="image",
+    category="image/io",
+    keywords=["LoadImage", "open image", "import image"],
     description="Read an image file. The mask comes from the painted mask file when there is one (painted or white = "
                 "selected), otherwise from the image's transparency (transparent = selected), otherwise it is empty.",
     inputs=[

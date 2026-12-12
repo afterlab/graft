@@ -84,7 +84,8 @@ def scale_to(image: torch.Tensor, w: int, h: int, method: str, crop: str) -> tor
     id="ImageScale",
     version="1.0",
     title="Scale image",
-    category="image",
+    category="image/transform",
+    keywords=["ImageScale", "ImageScaleBy", "resize image", "scale image by"],
     description="Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run "
                 "on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the "
                 "box and trims the overflow.",

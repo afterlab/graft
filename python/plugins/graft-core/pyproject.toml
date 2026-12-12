@@ -54,6 +54,39 @@ opaque_types = [
     { kind = "graft.core.crop", title = "Crop region" },
 ]
 
+[tool.graft.category_labels]
+"conditioning" = "Conditioning"
+"conditioning/combine" = "Combine and Concat"
+"conditioning/guidance" = "Guidance"
+"conditioning/text-encode" = "Text Encode"
+"detail" = "Detail and Restore"
+"detail/crop-stitch" = "Crop and Stitch"
+"image" = "Image"
+"image/adjust" = "Adjust"
+"image/batch" = "Batch and List"
+"image/blend" = "Blend and Composite"
+"image/io" = "Load and Save"
+"image/transform" = "Transform"
+"image/upscale" = "Upscale"
+"latent" = "Latent"
+"latent/batch" = "Batch"
+"latent/empty" = "Empty Latent"
+"latent/inpaint" = "Inpaint"
+"latent/upscale" = "Upscale"
+"latent/vae" = "VAE Encode and Decode"
+"loaders" = "Loaders"
+"loaders/checkpoint" = "Checkpoint"
+"loaders/diffusion-model" = "Diffusion Model"
+"loaders/lora" = "LoRA"
+"loaders/text-encoders" = "Text Encoders"
+"loaders/upscale-model" = "Upscale Model"
+"loaders/vae" = "VAE"
+"mask" = "Mask"
+"preview" = "Preview and Compare"
+"sampling" = "Sampling"
+"sampling/advanced" = "Advanced"
+"sampling/schedulers" = "Schedulers and Sigmas"
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"

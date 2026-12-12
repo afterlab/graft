@@ -10,7 +10,7 @@ import graft as lx
 import torch
 
 from graft_core.image.scale import resize_image
-from graft_core.image.upscale import upscale_image
+from graft_core.image.upscale import release_after_use, upscale_image
 from graft_core.loras.engine import use_model
 from graft_core.sampling.extensions import Region
 from graft_core.sampling.run import Request, sample
@@ -64,6 +64,7 @@ def scaled_base(ctx: lx.Context, image: torch.Tensor, factor: float, upscale_mod
     tw, th = max(1, round(w * factor)), max(1, round(h * factor))
     if upscale_model is not None:
         image = upscale_image(ctx, upscale_model, image, 512, 32)
+        release_after_use(ctx, upscale_model)
     return resize_image(image, tw, th, "lanczos")
 
 

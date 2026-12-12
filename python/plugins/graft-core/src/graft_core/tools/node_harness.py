@@ -90,9 +90,11 @@ class NodeHost:
         self.models.get(descriptor["key"], load=load, label=label, arch=descriptor["arch"])
         return lx.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch=descriptor["arch"])
 
-    def run(self, node_id: str, inputs: dict[str, Any], *, previews: bool = False, preview_ms: int = 0) -> NodeRun:
+    def run(self, node_id: str, inputs: dict[str, Any], *, previews: bool = False, preview_ms: int = 0,
+            sink: p.SinkCtx | None = None) -> NodeRun:
         """Run one node. `inputs` maps ports to a `ValueDesc`, a `(value, type)` pair placed as resident,
-        or a scalar. Raises with the worker's error on failure."""
+        or a scalar; `sink` is the output sink the engine hands an output node. Raises with the worker's error
+        on failure."""
         node = self.nodes[node_id]
         ports = {port["name"]: port for port in node.spec["inputs"]}
         descs = {}
@@ -109,7 +111,7 @@ class NodeHost:
         self._task += 1
         execute = p.Execute(task=self._task, job="gate", node_path=node_id, node_type=node.node_type, entry=node.entry,
                             inputs=descs, want=[o["name"] for o in node.spec["outputs"]],
-                            preview=p.PreviewSpec(enabled=previews, max_side=self.preview_side, min_interval_ms=preview_ms))
+                            preview=p.PreviewSpec(enabled=previews, max_side=self.preview_side, min_interval_ms=preview_ms), sink=sink)
         self._sent.clear()
         self._capture.lines.clear()
         self.executor.run(execute, threading.Event())

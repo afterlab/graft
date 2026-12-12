@@ -18,6 +18,15 @@ FORMATS = {"png": ("png", "image/png"), "webp": ("webp", "image/webp"), "jpeg": 
 _SEGMENT = re.compile(r"[^A-Za-z0-9._ -]+")
 
 
+# Windows refuses these device names as a file or folder name, with or without an extension (`CON`, `nul.txt`).
+_RESERVED = re.compile(r"^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])(?:\..*)?$", re.IGNORECASE)
+
+
+def _unreserved(segment: str) -> str:
+    """`segment` with an underscore in front when Windows would read it as a device name."""
+    return f"_{segment}" if _RESERVED.match(segment) else segment
+
+
 def safe_prefix(prefix: str, fallback: str) -> tuple[str, str]:
     """Split a prefix into a relative sub-folder and a file stem. Only plain segments survive: no drive, no
     absolute root, no `.` or `..`, so a graph can never write outside the output folder."""
@@ -25,6 +34,7 @@ def safe_prefix(prefix: str, fallback: str) -> tuple[str, str]:
     parts = [s for s in parts if s]
     if not parts:
         parts = [_SEGMENT.sub("_", fallback).strip(" .") or "image"]
+    parts = [_unreserved(s) for s in parts]
     return "/".join(parts[:-1]), parts[-1]
 
 
@@ -63,7 +73,8 @@ def _write(img: Image.Image, path: Path, fmt: str, quality: int, info: PngImageP
     id="SaveImage",
     version="1.0",
     title="Save image",
-    category="image",
+    category="image/io",
+    keywords=["SaveImage", "write image", "export png", "output image"],
     description="Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the "
                 "run manifest and the graph (iTXt chunks graft.manifest and graft.graph); webp and jpeg carry no "
                 "embedded workflow, only the sidecar manifest the app writes.",
@@ -103,7 +114,8 @@ def save_image(ctx: lx.Context, *, images, filename_prefix, format, quality) -> 
     id="PreviewImage",
     version="1.0",
     title="Preview image",
-    category="image",
+    category="preview",
+    keywords=["PreviewImage", "show image", "view image"],
     description="Show images in the viewer without saving them to the output folder (temporary PNG files, no embedded graph).",
     inputs=[In("images", "Image")],
     outputs=[Out("files", "List<File<image/png>>")],
