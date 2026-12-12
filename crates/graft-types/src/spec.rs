@@ -41,6 +41,12 @@ pub struct PluginManifest {
     /// `NodeSpec.category_labels`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub category_labels: BTreeMap<String, String>,
+    /// Header rules this plugin adds to the model registry, for model files no built-in rule supports
+    /// (a new architecture the plugin loads: unrecognised files, or files a built-in rule names but
+    /// lists unsupported). A file a built-in rule supports keeps that answer, so a plugin can add kinds
+    /// and architectures but never relabel a file the built-in nodes load.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub model_rules: Vec<ModelRuleSpec>,
     /// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by
     /// `id`, computed by the SDK at build time and again by the worker at start; a mismatch means a
     /// stale manifest and the worker refuses the plugin. Declaration and import order do not matter.
@@ -83,6 +89,41 @@ pub struct ArchSpec {
     pub title: String,
     #[serde(default)]
     pub latent: Option<LatentSpec>,
+}
+
+/// A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in
+/// the file's header (safetensors or GGUF), under one of the optional key prefixes, with the given
+/// shape when one is set. A matching file gets `kind`, `arch`, `subtype` and `capabilities`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct ModelRuleSpec {
+    /// The kind the file gets, i.e. the `ModelFile<kind>` ports that accept it.
+    pub kind: ModelKind,
+    /// The architecture (one of the plugin's `archs` or a known one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arch: Option<ArchId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtype: Option<String>,
+    /// Capability flags matched by `PortSpec.requires`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capabilities: Vec<String>,
+    /// Key prefixes tried for every tensor (`""` is always tried first): `["model.", "transformer."]`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prefixes: Vec<String>,
+    /// Tensors that must all be present; at least one.
+    pub tensors: Vec<TensorRuleSpec>,
+    /// Shown as the rule that matched ("why" in the model browser).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct TensorRuleSpec {
+    /// A tensor name, or a name prefix ending in `*` (`"blocks.0.*"`: any tensor below it).
+    pub name: String,
+    /// The expected shape in framework order (GGUF dimensions are reversed to match); `null` entries
+    /// match any size. Ignored for a prefix.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<Vec<Option<u64>>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

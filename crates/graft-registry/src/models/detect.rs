@@ -6,11 +6,12 @@ use super::{
     detect_adapter::detect_adapter, detect_control::detect_control, detect_text::detect_text_encoder, fingerprint::fingerprint, hint::FolderHint, Detected,
     FileFormat, Header, TensorMeta,
 };
+use super::detect_plugin::PluginModelRule;
 use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub const DETECT_VERSION: u32 = 5;
+pub const DETECT_VERSION: u32 = 6;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &["", "model.diffusion_model.", "diffusion_model.", "transformer."];
@@ -23,15 +24,25 @@ pub(super) fn find<'a>(h: &'a Header, prefixes: &[&'static str], name: &str) -> 
 
 /// Detection for a file whose header was read, or for formats that are never parsed.
 pub fn detect(format: FileFormat, header: Option<&Header>, hint: &FolderHint) -> Detected {
+    detect_with(format, header, hint, &[])
+}
+
+/// [`detect`] with the rules plugins add; they are tried for files no built-in rule supports.
+pub fn detect_with(format: FileFormat, header: Option<&Header>, hint: &FolderHint, plugin_rules: &[PluginModelRule]) -> Detected {
     let Some(h) = header else { return detect_unparsed(format, hint) };
-    let mut d = detect_control(h)
+    let builtin = detect_control(h)
         .or_else(|| sdxl_checkpoint(h))
         .or_else(|| other_checkpoint(h))
         .or_else(|| flux_transformer(h))
         .or_else(|| vae(h))
         .or_else(|| detect_text_encoder(h))
-        .or_else(|| detect_adapter(h))
-        .unwrap_or_else(|| unrecognised(h, hint));
+        .or_else(|| detect_adapter(h));
+    // A file a built-in rule supports keeps that answer; plugins may claim the rest: files nothing
+    // recognises and files a built-in rule names but lists unsupported (another family, a variant).
+    let mut d = match builtin {
+        Some(d) if d.unsupported.is_none() => d,
+        other => plugin_rules.iter().find_map(|r| r.apply(h)).or(other).unwrap_or_else(|| unrecognised(h, hint)),
+    };
     d.dtype = h.dominant_dtype();
     if d.subtype.is_none() {
         d.subtype = hint.subtype.clone();

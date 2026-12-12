@@ -38,6 +38,7 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 | `nodes` | `NodeSpec`s (§3) |
 | `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost) |
 | `category_labels` | optional `{category path or segment: display label}` (`"image/io": "Image I/O"`, `"io": "I/O"`) for categories the app's title-casing and terms table would not label right; categories stay lowercase ids. The SDK reads it from `[tool.graft].category_labels` and also copies the entries that apply to each node into its `category_labels` |
+| `model_rules` | optional header rules for the model registry, `[{kind, arch?, subtype?, capabilities?, prefixes?, tensors: [{name, shape?}], description?}]`: a file whose header has every listed tensor (under one of the prefixes, `""` always tried; a name ending in `*` is a prefix; `shape` entries `null` = any size, GGUF in torch order) gets that kind, arch, subtype and capabilities. Applied only to files no built-in rule supports ([types.md §6](types.md)). The SDK reads `[[tool.graft.model_rules]]` (TOML has no null: `-1` in a shape is written as `null`) |
 | `manifest_hash` | sha256 of the canonical JSON of `nodes` (ordered by `id`, sorted keys, no whitespace), computed by the SDK at build time and again by the worker at start (the registry checks it too); a mismatch means a stale manifest and the worker refuses the plugin. Ordering by id makes it independent of the order in which modules declared the nodes or a process imported them; the SDK also writes `nodes` in that order |
 | `code_hash` | sha256 over the source files at build time (informational; the host computes its own source-tree hash for cache keys) |
 
@@ -112,6 +113,9 @@ exists and otherwise opened with the system default app.
   hidden entries, `__pycache__`, `*.pyc`, `.venv`, `node_modules`, `target` and `uv.lock`; symlinked folders are not
   followed. The lock hash covers the file named by `environment.lock`, which must stay inside the plugin
   folder. Built-in plugins hash their version and `manifest_hash`.
+- **Model rules.** `NodeRegistry::model_rules()` collects every loaded plugin's `model_rules` (plugin name order);
+  the engine hands them to the model registry at start and after every plugin reload. When the set changes the
+  registry detects every file again on the next scan (hashes kept; the index records a fingerprint of the rules).
 - **Subgraph nodes.** The registry checks that each `subgraph_nodes` file exists inside the plugin, parses
   it as a graph document at load (at most 16 MiB; a file that does not parse is an error diagnostic and
   the node is left out) and lists it (`NodeRegistry::subgraph_nodes`). `SpecSource::subgraph_node` resolves

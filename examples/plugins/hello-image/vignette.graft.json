@@ -1,0 +1,89 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-7a11-7c00-8e1a-3b2c1d0e0f01",
+  "meta": {
+    "title": "Vignette example",
+    "description": "Load an image, darken its corners, save it. Pick the picture with --set n_load:file='{\"path\": \"photo.png\"}'.",
+    "tags": [
+      "example",
+      "plugin"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "example.image": "^0.1",
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "inputs/photo.png"
+          }
+        }
+      }
+    },
+    "n_vig": {
+      "type": "example.image@1.0/Vignette",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "strength": {
+          "value": 0.7
+        },
+        "radius": {
+          "value": 0.55
+        },
+        "color": {
+          "value": "#101828"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_vig:image"
+        },
+        "filename_prefix": {
+          "value": "vignette"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_load": {
+          "pos": [
+            -420,
+            0
+          ],
+          "width": 260
+        },
+        "n_vig": {
+          "pos": [
+            -100,
+            0
+          ],
+          "width": 260
+        },
+        "n_save": {
+          "pos": [
+            220,
+            0
+          ],
+          "width": 260
+        }
+      }
+    }
+  }
+}

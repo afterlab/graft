@@ -1,0 +1,345 @@
+# Writing Graft plugins
+
+A Graft plugin is a folder with a Python package and a generated manifest. The manifest lists the plugin's nodes
+(ports, types, defaults, widgets), so the app, the CLI and MCP can list, search, type-check and draw them without
+starting Python. The node bodies run in a worker process Graft starts in the plugin's environment. Plugins never
+ship UI code: they choose from the app's widget kinds and viewers. The built-in node packs
+(`python/plugins/graft-core`, `graft-detect`, `graft-control`, `graft-media`) are ordinary plugins written
+with the same SDK and are the best reference.
+
+This guide covers the layout, the SDK (decorators, types, widgets, errors), environments and the manifest, then
+three worked examples you can run from `examples/plugins/`. To bring a whole model to Graft, follow the
+checklist in [porting-a-model.md](porting-a-model.md). The exact contracts are in
+[contracts/python-sdk.md](contracts/python-sdk.md) and [contracts/plugin-manifest.md](contracts/plugin-manifest.md).
+
+## Quick start
+
+```sh
+graft plugin new acme.hello                   # scaffold: pyproject.toml, src/acme_hello/nodes.py, example graph, README
+graft plugin add --link acme.hello            # install this folder as it is (without --link: a copy)
+graft run acme.hello/example.graft.json       # the example node runs
+# edit src/acme_hello/nodes.py, then:
+graft plugin reload                           # rebuilds the manifest when the code changed, restarts the worker
+```
+
+Reload also exists as an app action and as the MCP tool `reload_plugins`; open graphs see the new node specs at
+once. `graft plugin list` shows every plugin with its version, source, environment, node count and problems.
+
+## Layout
+
+```
+acme.hello/
+  pyproject.toml          package metadata, dependencies, [tool.graft] plugin metadata
+  uv.lock                 the plugin's locked dependencies (commit it)
+  graft-plugin.json       the manifest, generated from the declarations (commit it)
+  src/acme_hello/...      node code, loaded by path (the plugin is not pip-installed)
+  preview_matrices.json   optional: latent -> RGB maps for live previews of new architectures
+  subgraphs/*.graft.json  optional: node types implemented by a graph
+  example.graft.json      example graphs (graft run them)
+```
+
+`[tool.graft]` in `pyproject.toml`:
+
+| Key | Meaning |
+|---|---|
+| `name` | plugin name, dotted lower case with the publisher first (`acme.hello`); prefixes every node type id (`acme.hello@1.0/Greeting`) |
+| `title`, `sdk` | display name; the SDK range the plugin needs (`">=0.1, <0.2"`) |
+| `modules` | modules imported to collect the node declarations |
+| `requires` | other plugins it needs, `{ "graft.core" = "^0.1" }`; without them it is disabled, never half-working |
+| `environment` | `{ group, python, torch_indexes }`: see [Environments](#environments) |
+| `archs` | new architectures: `[{ id, parent?, title, latent? = { channels, downscale } }]` |
+| `opaque_types` | plugin value kinds that cross processes: `[{ kind, title, description }]` |
+| `subgraph_nodes` | `[{ id, version, file }]`: node types whose body is a bundled graph |
+| `category_labels` | display labels where title-casing is wrong: `{ "io" = "I/O" }` |
+| `model_rules` | how the model registry recognises the plugin's weight files: see [Registry rules](#registry-rules) |
+
+## Declaring nodes
+
+```python
+import graft as lx
+from graft import In, Out
+
+@lx.node(
+    id="Vignette", version="1.0", title="Vignette", category="examples/image",
+    description="Darken (or tint) the corners of an image.",
+    inputs=[
+        In("image", "Image"),
+        In("strength", "Float", default=0.6, min=0.0, max=1.0, step=0.05, widget=lx.w.slider()),
+        In("color", "String", default="#000000", widget=lx.w.color()),
+    ],
+    outputs=[Out("image", "Image")],
+    device="any",
+)
+def vignette(ctx: lx.Context, *, image: lx.ImageValue, strength: float, color: str) -> dict:
+    ...
+    return {"image": lx.ImageValue(result)}
+```
+
+The decorator only records a declaration; importing a plugin has no other effect. The function receives the
+context and every input as a keyword argument and returns a dict keyed by output name.
+
+`@lx.node(...)` arguments:
+
+| Argument | Meaning |
+|---|---|
+| `id`, `version` | node id and `major.minor` version. Minor bumps may only add optional ports or widen types; a new major declares `migrations` |
+| `title`, `category`, `description` | shown in the palette, the inspector and MCP; nested categories with `/` (`mypack/sampling`) |
+| `inputs`, `outputs` | `In(...)` and `Out(...)` lists |
+| `type_params` | `{"A": lx.arch(...)}` or `{"T": lx.tvar(...)}`: see [Types](#types) |
+| `device` | `gpu`, `cpu` or `any` |
+| `models` | the input ports that carry models (the scheduler groups nodes by the models they use) |
+| `chain` | `True` for GPU chain members the scheduler keeps in one worker |
+| `cache` | `memory` (default), `disk` (expensive results reused across sessions), `none`, `passthrough` |
+| `output_node`, `effect` | output nodes are default run targets; side-effect nodes declare `{kind, requires_approval}` and read `ctx.effect` |
+| `view` | `lx.views.compare(a, b, media="image")`: show two outputs against each other |
+| `deprecated`, `migrations`, `comfy` | deprecation note; declarative migrations between majors; ComfyUI import alias (`lx.comfy(...)`) |
+| `vram_hint_mb`, `category_labels` | rough VRAM need; per-node category labels |
+
+`In(name, type, ...)`: `default`, `optional`, `label` (give acronyms their spelling: `label="VAE"`), `description`,
+`min` / `max` / `step`, `choices` (a select widget by default), `multiline`, `extensions`, `widget`, `advanced`
+(collapsed under Advanced), `lazy`, `link_only`, `const_only`, `variadic=(min, max)` (instances `name.0`, `name.1`,
+... arrive as a list), `requires` (registry capabilities such as `["encoder"]`), `arch_defaults` (values for `"auto"`
+per architecture). Any input is a constant or a link; there is no widget-versus-input split.
+
+`Out(name, type, label=None, caps_from=None)`: `caps_from` carries the capabilities of a model-file input to a
+model output (a VAE that cannot encode refuses an encode node at compile time).
+
+## Types
+
+| Type | Python value |
+|---|---|
+| `Int`, `Float`, `String`, `Bool` | `int`, `float`, `str`, `bool` |
+| `Seed` | `int`, resolved by the engine (fixed, random or increment) and recorded in the output manifest |
+| `Image` | `lx.ImageValue(tensor)`, `[B, H, W, C]` float32 0..1, any device |
+| `Mask` | `lx.MaskValue(tensor)`, `[B, H, W]` float32 0..1 |
+| `Latent<A>` | `lx.LatentValue(samples, arch, noise_mask=None, batch_index=None)`, `[B, C, h, w]` in model space |
+| `Conditioning<A>` | `lx.ConditioningValue(arch, entries=[lx.CondEntry(cross_attn, pooled, extras)])` |
+| `Model<A>`, `Clip<A>`, `Vae<A>` | `lx.ModelHandle(descriptor, key, arch)`: a description the model manager can (re)build, never a live module |
+| `ModelFile<kind>` | `lx.ModelFileRef(path, sha256, name, kind, arch)`; call `ctx.resolve_model(ref)` for the path |
+| `File<mime>` | `lx.FileValue(path, mime, meta)` (`File<image/*>`, `File<video/*>`, ...) |
+| `List<T>` | `list`; a list reaching an input that wants one item maps the node over it |
+| `Opaque<"pkg.kind">` | any class registered with `@lx.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
+
+Architectures make wrong links impossible: `Model<A>` with `type_params={"A": lx.arch()}` is generic (one Sampler
+serves every family), `lx.arch(bound="sdxl")` limits a node to a family and its children, and
+`lx.arch(from_model_file="ckpt")` takes `A` from the architecture the registry detected for a file input.
+`lx.tvar("Int", "Float")` is a whole-type parameter. Architecture ids are dotted by family (`flux1.dev` is within
+`flux1`); a plugin declares new ones in `archs`.
+
+## Widgets
+
+Plugins choose from a closed set (`lx.w.*`); without one, the type decides (number for Int / Float, text for
+String, toggle for Bool, seed for Seed, model picker for ModelFile, select when there are choices, and the
+`File` widget by mime).
+
+| Widget | For |
+|---|---|
+| `slider(log=False)`, `number()` | Int, Float (with `min` / `max` / `step`) |
+| `text()`, `prompt()` | String; `prompt` is multiline with weight-syntax highlighting |
+| `select()`, `toggle()`, `seed()` | choices, Bool, Seed (value plus fixed / random / increment) |
+| `color(alpha=False)`, `curve(channels)` | String |
+| `image()`, `mask_painter(image_port)` | `File<image/*>`, `File<image/png>` |
+| `file(*extensions)`, `text_file(*extensions)`, `video()`, `audio()` | `File<...>` pick / drop with previews |
+| `model(kind, arch=None)` | `ModelFile<kind>`: the registry's files of that kind (and arch), with badges |
+
+## The context
+
+Every node gets `ctx` (`lx.Context`):
+
+| Member | Use |
+|---|---|
+| `ctx.log` | a logger; lines reach the run log and `graft run --logs` |
+| `ctx.progress(step, total, activity="sample", message=None)` | progress for any loop (throttled) |
+| `ctx.preview(value, arch=None)` | a live preview of a latent, an image or a `[B, C, h, w]` tensor (throttled) |
+| `ctx.step_callback(total, arch=...)` | for samplers: `cb(step, x0)` after each step = progress + preview of `x0` + cancel check |
+| `ctx.check_cancelled()`, `ctx.cancelled` | raises `lx.Cancelled`; call per step, tile, item or weight shard |
+| `ctx.noise(seed, shape)`, `ctx.generator(seed)` | CPU-generated noise, so a seed gives the same result on any GPU |
+| `ctx.models` | the model manager (below) |
+| `ctx.device`, `ctx.memory_mode`, `ctx.oom_retry` | the worker's device, memory mode, and whether this is the retry after running out of memory |
+| `ctx.resolve_model(ref)`, `ctx.approved_models` | model file paths; pickle files the user approved for this run |
+| `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
+| `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
+
+## Errors
+
+Raise the SDK's exceptions; the app shows them on the node with the message first:
+
+| Exception | When |
+|---|---|
+| `lx.UserError` | the inputs are wrong (a bad colour string, an empty prompt): the user can fix it on the node |
+| `lx.Dependency` | an optional package or tool is missing |
+| `lx.ModelLoadError` | a model file is unreadable or does not match the loader |
+| `lx.Unsupported` | a valid request this implementation cannot serve (an architecture variant, a storage format) |
+| `lx.Cancelled` | raised by the context; never catch it |
+
+Out-of-memory errors are caught by the worker, which frees the accelerator and lets the engine retry once more
+conservatively (`ctx.oom_retry`); any other exception becomes a failed node with its traceback in the log.
+
+## The model manager
+
+Models live in the worker's model manager, not in node code. A loader node registers an entry and returns a
+handle; compute nodes borrow the module for the duration of a call.
+
+```python
+@lx.model_loader("acme_depth.net")            # descriptor -> module; used to rebuild after eviction or restart
+def build(descriptor):
+    return load_weights(descriptor["path"])  # memory-mapped reads, on the CPU
+
+# loader node
+descriptor = lx.with_residency({"loader": "acme_depth.net", "key": f"acme_depth.net:{ref.sha256}",
+                                "arch": "acme_depth", "name": ref.name, "bytes": nbytes, "path": str(path)}, residency)
+ctx.models.get(descriptor["key"], load=lambda: build(descriptor), bytes_hint=nbytes, label=ref.name,
+               arch="acme_depth", residency=residency)
+return {"model": lx.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch="acme_depth")}
+
+# compute node
+entry = ctx.models.materialize(handle)       # rebuilt through the loader if it is not resident
+with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed for this call
+    module = entry.module
+    out = module(x.to(next(module.parameters()).device))
+```
+
+- `get` loads the module now (into RAM) unless the key is already resident, so a cached loader costs nothing.
+  The key names the weights: derive new descriptors (a different clip layer, LoRA patches) with the same key and
+  the module stays shared.
+- `use(*entries, device=None, workspace=0)` pins the entries, makes room by moving idle models off the
+  accelerator, places them per the memory mode (`gpu`, `model_offload`, `sequential_offload`, or `auto` which
+  picks from the free memory) and unpins on exit. `ctx.models.fits(workspace, *entries)` says whether a call fits;
+  switch to a tiled path when it does not.
+- Every loader declares `lx.residency_input()` (auto, keep loaded, unload after use) and passes it on.
+- Never move modules yourself or keep a reference to one after the `use` block.
+
+## Environments
+
+Graft builds Python environments with uv from the plugins' `pyproject.toml` and `uv.lock`; system Python is
+never used. Plugins with the same `environment.group` share an environment and one worker when their locked
+versions agree; a plugin that clashes gets an environment of its own, and `graft env status` names the clash.
+
+- `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
+  (tensors cannot be shared across processes on Windows). Mirror the core pack's `[tool.uv.sources]` and
+  `torch_indexes`, and lock with the core pack's `uv.lock` as the starting point so versions agree:
+  `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock`.
+- A group of its own (the scaffold's default) keeps a small plugin's environment small.
+- List only what your nodes import besides `graft-sdk`; the environment brings the SDK and the worker.
+- Builds run offline unless the user approved downloads; `graft env sync <plugin>` builds one environment.
+- Plugin code is loaded by path, so editing it never rebuilds the environment; changing dependencies or the
+  lock does (`graft env status` shows `Outdated`).
+
+## The manifest
+
+```sh
+<env python> -m graft build-manifest <plugin>     # writes graft-plugin.json: same declarations, same bytes
+<env python> -m graft check <plugin>              # stale manifest, duplicate ids, entries, ports, opaque types
+cargo xtask check-manifest <plugin>/graft-plugin.json   # in a Graft checkout: parse with the engine's types
+```
+
+`graft plugin reload` and `graft plugin add` rebuild it for you when the code changed. Nodes are written ordered
+by id and hashed (`manifest_hash`); a worker refuses a plugin whose manifest no longer matches its code, so
+commit the manifest with the code. Migrations between majors are declarative (`rename_input`, `map_value`,
+`retype`, ...) and run in the engine without Python.
+
+### Registry rules
+
+The model registry reads only file headers (safetensors, GGUF) to tell what a file is: kind, architecture,
+dtype. A plugin that loads a new architecture adds rules so its files get a kind and an arch, which is what
+`ModelFile<kind>` pickers and `lx.arch(from_model_file=...)` use:
+
+```toml
+[[tool.graft.model_rules]]
+kind = "toy_denoiser"                 # ModelFile<toy_denoiser>
+arch = "toydiff"                      # one of [tool.graft] archs
+description = "toy denoiser: smooth.weight [3, 1, k, k] + mix.out.weight [3, hidden]"
+tensors = [{ name = "smooth.weight", shape = [3, 1, -1, -1] }, { name = "mix.out.weight", shape = [3, -1] }]
+# optional: subtype, capabilities = ["encoder"], prefixes = ["model."]; a tensor name ending in * is a prefix
+```
+
+Every tensor must be present (under one of the prefixes), with the shape when one is given (`-1` is any size;
+GGUF shapes are in torch order). Rules apply to files no built-in rule supports: unrecognised files and files a
+built-in rule names but lists as unsupported. A file the built-in nodes load keeps its built-in answer. The
+registry detects every file again when the installed rules change; `graft models list --kind <kind>` shows the
+result and the rule that matched.
+
+## Worked example 1: an image node
+
+`examples/plugins/hello-image` is the `example.image` plugin with one node, `Vignette`
+(`src/example_image/nodes.py`). It shows the basics: typed inputs with ranges and widgets, a `UserError` for a
+bad colour, batch-aware tensor code that runs on whatever device the image is on, and a log line.
+
+```sh
+graft plugin add --link examples/plugins/hello-image
+graft run examples/plugins/hello-image/vignette.graft.json --set 'n_load:file={"path": "photo.png"}'
+```
+
+The graph is LoadImage (core) -> Vignette -> SaveImage (core): plugin nodes and built-in nodes mix freely
+because they share types. The plugin joins the `torch` environment group, so the image never leaves the worker
+between the three nodes.
+
+## Worked example 2: a new model architecture
+
+`examples/plugins/toy-diffusion` (`example.toy`) brings a new architecture end to end. The model is a toy (a
+pixel-space denoiser with fixed, untrained weights) so the example runs anywhere in seconds, but every piece is
+what a real port needs. Make its weight files first; nothing is downloaded:
+
+```sh
+<env python> examples/plugins/toy-diffusion/tools/make_weights.py <models-dir>/toy
+graft plugin add --link examples/plugins/toy-diffusion
+graft models list --kind toy_denoiser          # three files, arch toydiff, rule "plugin example.toy: ..."
+graft run examples/plugins/toy-diffusion/toy-basic.graft.json
+```
+
+(`<models-dir>` must be a model root: add it to `[models] roots` in the config or to `GRAFT_MODEL_DIRS`.)
+
+1. **Architecture id.** `archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]`.
+   Its nodes type models as `Model<A>`, so a toy model can never reach an SDXL sampler and vice versa.
+2. **Registry rule.** The `[[tool.graft.model_rules]]` above gives the files `kind = "toy_denoiser"` and
+   `arch = "toydiff"`; a second rule marks the LoRA files `kind = "lora"` for `toydiff`.
+3. **Loader** (`LoadToyModel`). A `ModelFile<toy_denoiser>` input with `type_params={"A":
+   lx.arch(from_model_file="file")}`, the residency input, and a `Model<A>` output. It reads the header only
+   (`files.inspect`: format, storage dtype, hidden size; a wrong file is a `ModelLoadError`), builds the
+   descriptor, registers `@lx.model_loader("example_toy.denoiser")` and the manager entry, and returns the handle.
+4. **Model manager** (`ToySample`). `ctx.models.materialize(model)`, then `with ctx.models.use(entry):` around the
+   sampling loop; the device is read from the module's tensors inside the block.
+5. **Progress, preview and cancel.** `step = ctx.step_callback(steps, arch=model.arch)` and `step(i, x0)` after
+   every step: the app shows progress, the x0 estimate as a live preview (through `preview_matrices.json`, an
+   identity map for this RGB-space model), and the run stops within one step when cancelled. `toy-cancel.graft.json`
+   slows each step to 200 ms so you can watch it and cancel it. Outside the app:
+   `python -m graft_worker.run_node examples/plugins/toy-diffusion --chain chain.json --out out --preview-ms 500
+   --cancel-after 3` writes the previews as PNG files and ends with `cancelled`.
+
+## Worked example 3: LoRA hooks and quantised variants
+
+The same plugin shows both, with the real families' code as the reference:
+
+- **LoRA** (`LoadToyLoRA`, `toy-lora.graft.json`). The node checks the LoRA file against the model's hidden
+  size and returns a handle whose descriptor lists the patch (`loras: [{path, sha256, strength}]`) with the
+  **same key**: the base weights stay loaded once and shared by every handle. `ToySample` installs the patches
+  as side paths on the target layer for its own call (`example_toy.model.loras`, removed in `finally`), so a sampler
+  without the LoRA next to it gets the base weights. The core pack does the same for SDXL and FLUX
+  (`graft_core.loras.engine`: `with_patch`, `patched_key`, `use_model`), merging into fp16 / bf16 weights with
+  CPU backups and using side paths on quantised ones.
+- **Quantised variants** (`toy-quant.graft.json`). `make_weights.py` writes the same weights as bf16, fp8 e4m3fn
+  and GGUF Q8_0. The loader keeps each storage format: `StoredLinear` casts fp8 per call and dequantises Q8_0
+  blocks per call (scale + int8, 34 bytes per 32 values), so nothing is expanded in memory. The registry shows the
+  dtype badge (`bf16`, `fp8_e4m3fn`, `Q8_0`). The three images from one seed agree closely. For real models on
+  the core environment reuse `graft_core.loading.quant.load_quantized` (fp8 and GGUF linear layers) and
+  `graft_core.loading.gguf`.
+
+## Testing what you wrote
+
+- `graft run <graph> --logs` prints node states, worker logs and the memory picture; `--json` prints events.
+- `python -m graft_worker.run_node <plugin> <node> --inputs inputs.json --out <dir>` (or `--chain`) runs nodes
+  with a fake host and writes previews and results, without the engine.
+- Over MCP (`graft mcp`): `search_nodes`, `describe_node`, `edit_graph`, `run`, `job_status`, `get_outputs`; an
+  agent can build and run graphs with your nodes exactly as a user would.
+
+## Sharing a plugin
+
+```sh
+graft plugin add https://example.com/acme/hello.git     # or a local repository path or folder
+graft plugin update acme.hello                          # pull the new version (a link needs no update)
+graft plugin remove acme.hello
+```
+
+Commit `graft-plugin.json` and `uv.lock` so an installed copy works without rebuilding. Building its environment
+may need downloads, which the user approves; pickle-based model files still need the user's approval to load
+(`load_unsafe_model`), whatever the plugin.

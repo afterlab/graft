@@ -7,6 +7,8 @@ through MCP.
 - Requirements: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
 - Build plan: [docs/PLAN.md](docs/PLAN.md)
 - Contracts: [docs/contracts/](docs/contracts/README.md)
+- Writing plugins: [docs/plugins.md](docs/plugins.md) (examples in [examples/plugins/](examples/plugins/)); porting a model:
+  [docs/porting-a-model.md](docs/porting-a-model.md)
 
 ## Building
 

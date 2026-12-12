@@ -1,7 +1,8 @@
 //! The model registry: scan, list, resolve, hash.
 
 use super::{
-    detect::{detect, detect_unreadable, DETECT_VERSION},
+    detect::{detect_unreadable, detect_with, DETECT_VERSION},
+    detect_plugin::{rules_fingerprint, PluginModelRule},
     hash::{hash_file, HashJob, HashProgress, HashReport},
     header::{read_gguf_header, read_safetensors_header},
     hint::folder_hint,
@@ -42,13 +43,22 @@ struct State {
     entries: BTreeMap<PathBuf, ModelEntry>,
     /// The index was written under older detection rules: detect every file again on the next scan.
     redetect: bool,
+    /// Detection rules of the loaded plugins ([`ModelRegistry::set_plugin_rules`]).
+    rules: Arc<Vec<PluginModelRule>>,
+    /// Fingerprint of the plugin rules `entries` were detected under.
+    detected_rules: String,
 }
 
 impl ModelRegistry {
     /// Opens the registry and loads the persisted index (a missing or foreign one is just empty).
     pub fn open(roots: Vec<ModelRoot>, index_path: PathBuf) -> Result<Self, io::Error> {
         let loaded = index::load(&index_path, DETECT_VERSION);
-        let state = State { entries: loaded.entries.into_iter().map(|e| (e.path.clone(), e)).collect(), redetect: !loaded.detection_current };
+        let state = State {
+            entries: loaded.entries.into_iter().map(|e| (e.path.clone(), e)).collect(),
+            redetect: !loaded.detection_current,
+            rules: Arc::default(),
+            detected_rules: loaded.plugin_rules,
+        };
         Ok(Self { inner: Arc::new(Inner { roots, index_path, state: RwLock::new(state), save_lock: Mutex::new(()), hashing: AtomicBool::new(false) }) })
     }
 
@@ -56,13 +66,24 @@ impl ModelRegistry {
         &self.inner.roots
     }
 
+    /// Replaces the plugins' detection rules. Returns true when they changed: the next scan then
+    /// detects every file again (hashes are kept), so a newly installed plugin's files get their kind.
+    pub fn set_plugin_rules(&self, rules: Vec<PluginModelRule>) -> bool {
+        let mut s = self.inner.state.write().expect("registry state");
+        if *s.rules == rules {
+            return false;
+        }
+        s.rules = Arc::new(rules);
+        true
+    }
+
     /// Rescans the roots: reads headers of new or changed files (cheap), reuses everything else,
     /// persists the index. Hashing is separate ([`Self::start_hashing`], [`Self::hash_pending`]).
     pub fn scan(&self) -> Result<ScanReport, io::Error> {
         let found = walk::collect(&self.inner.roots);
-        let (old, redetect) = {
+        let (old, redetect, rules) = {
             let s = self.inner.state.read().expect("registry state");
-            (s.entries.clone(), s.redetect)
+            (s.entries.clone(), s.redetect || s.detected_rules != rules_fingerprint(&s.rules), s.rules.clone())
         };
         let mut report = ScanReport { files: found.len(), ..ScanReport::default() };
         let mut next = BTreeMap::new();
@@ -77,7 +98,7 @@ impl ModelRegistry {
             let entry = match prev {
                 Some(p) if unchanged && !redetect => ModelEntry { name: c.name(), ..p.clone() },
                 _ => {
-                    let (detected, readable) = self.inspect(c);
+                    let (detected, readable) = self.inspect(c, &rules);
                     report.unreadable += usize::from(!readable);
                     ModelEntry {
                         path: c.path.clone(),
@@ -104,13 +125,14 @@ impl ModelRegistry {
             report.pending_hash = next.values().filter(|e| e.sha256.is_none()).count();
             s.entries = next;
             s.redetect = false;
+            s.detected_rules = rules_fingerprint(&rules);
         }
         self.save()?;
         Ok(report)
     }
 
     /// Header read plus detection for one file; `false` when the header was unreadable.
-    fn inspect(&self, c: &Candidate) -> (super::Detected, bool) {
+    fn inspect(&self, c: &Candidate, rules: &[PluginModelRule]) -> (super::Detected, bool) {
         let hint = folder_hint(self.inner.roots[c.root].layout, &c.relative);
         let header = match c.format {
             FileFormat::Safetensors => Some(read_safetensors_header(&c.path)),
@@ -119,8 +141,8 @@ impl ModelRegistry {
         };
         match header {
             Some(Err(e)) => (detect_unreadable(&e, &hint), false),
-            Some(Ok(h)) => (detect(c.format, Some(&h), &hint), true),
-            None => (detect(c.format, None, &hint), true),
+            Some(Ok(h)) => (detect_with(c.format, Some(&h), &hint, rules), true),
+            None => (detect_with(c.format, None, &hint, rules), true),
         }
     }
 
@@ -256,8 +278,11 @@ impl ModelRegistry {
 
     fn save(&self) -> io::Result<()> {
         let _serial = self.inner.save_lock.lock().expect("index lock");
-        let entries = self.inner.state.read().expect("registry state").entries.values().cloned().collect();
-        index::save(&self.inner.index_path, entries, DETECT_VERSION)
+        let (entries, rules) = {
+            let s = self.inner.state.read().expect("registry state");
+            (s.entries.values().cloned().collect(), s.detected_rules.clone())
+        };
+        index::save(&self.inner.index_path, entries, DETECT_VERSION, rules)
     }
 
     /// Watches the roots: after changes settle for `debounce`, rescans, starts hashing new files and
