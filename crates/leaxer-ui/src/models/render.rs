@@ -30,7 +30,7 @@ impl ModelsPanel {
         for (i, (kind, count)) in self.kinds.iter().enumerate() {
             let name = kind.clone();
             kinds = kinds.child(
-                text_button(("kind", i), format!("{kind} {count}"), self.kind.as_ref() == Some(kind), true)
+                text_button(("kind", i), format!("{} {count}", crate::display::words(kind)), self.kind.as_ref() == Some(kind), true)
                     .on_click(cx.listener(move |this, _, _, cx| this.set_kind(Some(name.clone()), cx))),
             );
         }

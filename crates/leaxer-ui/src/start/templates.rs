@@ -57,8 +57,8 @@ impl Template {
         let mut needs: Vec<String> = Vec::new();
         for (_, kind, arch) in model_slots(&graph) {
             let label = match arch {
-                Some(a) => format!("{} {}", crate::models::arch_label(&a), kind.replace('_', " ")),
-                None => kind.replace('_', " "),
+                Some(a) => format!("{} {}", crate::models::arch_label(&a), crate::display::words(&kind)),
+                None => crate::display::words(&kind),
             };
             if !needs.contains(&label) {
                 needs.push(label);

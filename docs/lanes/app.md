@@ -581,3 +581,26 @@ Deviations and open items:
 - Ctrl-key shortcuts typed through the nested compositor are still unreliable (Ctrl+T, Ctrl+W did not fire), so tabs in the evidence are made with the mouse.
 - A tab opened from a file starts at 100 % centred on the origin, not fitted; left as is (outside A8).
 - `cargo build --workspace` passes; `cargo xtask check-tokens` passes.
+
+
+## A8 review-gap pass: evidence retaken on the final build, port names in validation messages
+
+Built:
+
+- Validation messages that name a port now show its display label ("Latent Image needs a value or a link", was `latent_image needs ...`). `display::message` rewrites whole-word occurrences of the node's own port ids (manifest label when given, else the id as words) in the message core sends; `canvas::project::issues_by_node` applies it for the card band, the compact card and the hover card. Ids in files, the API, MCP and the log line are unchanged (core's `Diagnostic.port` still carries the id).
+- Two raw ids found by the matrix and fixed: the Start screen's "Needs: SDXL lora" (now "SDXL LoRA", "FLUX VAE") and the Models dialog's kind filter chips ("lora 10", "clip_vision 2" now "LoRA 10", "CLIP Vision 2").
+- Fixture: `a8-labels` gained a Sampler node (a required `latent_image` input with no default) so the label and message evidence has the Sampler.
+
+Evidence ($LEAXER_EVIDENCE_DIR/A8/, nested headless sway under the display lock, final build, all looked at):
+
+- `run-state-2000-s1.png`: demo run on the final build: folder tabs, display labels on the ports (Seed, Side, Delay Ms, Size, Steps), the cancel glyph top right, running glow with step 63/200, status bar and queue board. (The nodes carry a "not installed" band because the demo feed runs without the diagnostic plugin; the labels are what the shot is for.)
+- `node-labels-before-after-2000-s1.png` (top: raw ids and the 0.34 label column, "strength_mo..." cut mid-word; bottom: the final build, "Strength Model" in full, "Latent Image needs a value or a link"), from `node-labels-before-2000-s1.png` (a temporary build with ids and the old share) and `node-labels-lora-sampler-2000-s1.png` (final build, full window). The stale `node-labels-lora-2000-s1.png` crop was deleted.
+- Matrix retaken on the final build, 2000 and 900 wide by scale 1.0 and 1.5, every shot looked at: `matrix-{queue,outputs,log,start,approval,models,picker,interface}-*`, `menu-{file,edit,view,graph,window,help}-*`, `tabs-*`. Two earlier matrix sets were wrong and are replaced: `matrix-start-*` showed the empty canvas (it ran dev_app, which has no start flag), now the real Start screen from panels_app --start; `matrix-approval/models/picker-*` were also retaken on panels_app so the dialogs show. `tabs-2000-*` now shows one saved and two unsaved tabs (the drag that was meant to dirty the first tab missed its node at 2000 px).
+- Narrow (900) cards clip the graph at the window edge because the demo graphs are wider than the view; that is the graph, not the layout.
+
+Deviations and open items:
+
+- An explicit category label from a plugin manifest still needs a core field (`category_labels` on the manifest and NodeSpec); requested from core in its inbox. Until then the UI title-cases category paths with the terms table. Port labels from the manifest are honoured.
+- Messages core builds from ids other than the node's own ports (a failed worker's free text) are shown as sent.
+- Matrix shots of queue, outputs, log, interface, menus and tabs were taken one build before the Start and Models label fix; those panels do not draw either of the changed strings.
+- `cargo build --workspace` and `cargo xtask check-tokens` pass.
