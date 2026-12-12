@@ -44,6 +44,11 @@ pub struct OutputItem {
     pub height: Option<u32>,
     pub has_alpha: bool,
     pub kind: OutputKind,
+    /// The producer's file metadata (`null` when none) and the record's duration.
+    pub meta: serde_json::Value,
+    pub duration_ms: Option<u64>,
+    /// The first lines of a text, JSON or value output.
+    pub preview: Option<String>,
     pub job: Option<String>,
     pub node: Option<String>,
     pub port: Option<String>,
@@ -60,6 +65,11 @@ impl OutputItem {
     /// PNG is the one image container the app draws itself; everything else opens with the system app.
     pub fn viewable(&self) -> bool {
         self.mime == "image/png" && self.problem.is_none()
+    }
+
+    /// Which viewer takes this output: the pixel viewer (PNG) or the media slot.
+    pub fn media(&self) -> super::route::MediaKind {
+        super::route::MediaKind::for_mime(&self.mime)
     }
 
     pub fn dims_label(&self) -> String {
@@ -170,6 +180,9 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         height: record.and_then(|r| r.height),
         has_alpha: false,
         kind: record.map_or(OutputKind::Saved, |r| r.kind),
+        meta: record.map_or(serde_json::Value::Null, |r| r.meta.clone()),
+        duration_ms: record.and_then(|r| r.duration_ms),
+        preview: None,
         job: record.map(|r| r.job.0.clone()),
         node: record.map(|r| r.node.clone()),
         port: record.map(|r| r.port.clone()),
@@ -200,6 +213,9 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
                 Err(e) => item.problem = Some(e),
             }
         }
+    }
+    if item.media().readable() {
+        item.preview = super::route::text_preview(&item.path);
     }
     item.manifest = read_manifest(&item.path, meta.manifest.as_deref());
     item.graph = meta.graph.map(Arc::from).or_else(|| item.manifest().and_then(|m| serde_json::to_string(&m.graph).ok()).map(Arc::from));

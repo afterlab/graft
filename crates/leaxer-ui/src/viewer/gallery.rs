@@ -45,6 +45,7 @@ impl OutputsPanel {
                     .type_role(tk::TypeRole::UiSmall)
                     .child(icon(glyph, tk::Size::IconLarge, tk::ColorRole::Faint))
                     .child(item.path.extension().map(|e| e.to_string_lossy().to_uppercase()).unwrap_or_default())
+                    .children(item.preview.as_ref().map(|text| div().w_full().px(theme::px_space(tk::Space::Xs)).max_h(side * 0.5).overflow_hidden().type_role(tk::TypeRole::UiSmall).child(text.lines().take(3).collect::<Vec<_>>().join("\n"))))
                     .into_any_element()
             }
         };

@@ -134,6 +134,9 @@ pub struct OutputsPanel {
     pub(super) notice_generation: u64,
     next_id: ItemId,
     next_front: i64,
+    /// Records already requested, by job and file: `NodeOutputs` announces each before the job ends and
+    /// `JobFinished` lists them all again.
+    announced: std::collections::HashSet<(String, PathBuf)>,
     pending_loads: usize,
     startup: Option<ViewerOptions>,
     drag: Option<Drag>,
@@ -176,6 +179,7 @@ impl OutputsPanel {
             notice_generation: 0,
             next_id: 1,
             next_front: 0,
+            announced: Default::default(),
             pending_loads: 0,
             startup: None,
             drag: None,
@@ -194,13 +198,6 @@ impl OutputsPanel {
         }
         panel.finish_startup_if_idle(cx);
         panel
-    }
-
-    /// Select the newest output as A (app mode shows the result of the run it started).
-    pub fn select_front(&mut self, cx: &mut Context<Self>) {
-        if let Some(id) = self.items.first().map(|i| i.id) {
-            self.select_a(id, cx);
-        }
     }
 
     pub fn items(&self) -> &[OutputItem] {
@@ -286,8 +283,12 @@ impl OutputsPanel {
     }
 
     fn on_engine_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
-        let EngineEvent::Run { run: RunEvent::JobFinished { outputs, .. } } = event else { return };
+        let EngineEvent::Run { run } = event else { return };
+        let (RunEvent::NodeOutputs { outputs, .. } | RunEvent::JobFinished { outputs, .. }) = run else { return };
         for record in outputs.iter().filter(|r| r.kind == leaxer_engine::OutputKind::Saved) {
+            if !self.announced.insert((record.job.0.clone(), record.path.clone())) {
+                continue;
+            }
             self.next_front -= 1;
             let seq = self.next_front;
             self.request(record.path.clone(), Some(record.clone()), seq, After::Nothing, cx);

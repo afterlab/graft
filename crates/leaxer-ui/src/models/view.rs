@@ -69,6 +69,7 @@ fn format_label(f: FileFormat) -> &'static str {
         FileFormat::Gguf => "GGUF",
         FileFormat::Pickle => "pickle",
         FileFormat::Cube => "cube",
+        FileFormat::Onnx => "onnx",
         FileFormat::Other => "other",
     }
 }

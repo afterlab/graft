@@ -16,8 +16,8 @@ use crate::theme::{self, StyledExt};
 /// What a slot (A or B) can show.
 enum Slot {
     Empty,
-    /// Not a PNG: only the system app can show it.
-    File(OutputItem),
+    /// Not a PNG: a media output, shown by the media slot.
+    Media(OutputItem),
     Loading,
     Failed(String),
     Ready(Arc<Loaded>, bool),
@@ -33,7 +33,7 @@ impl OutputsPanel {
             return Slot::Failed(problem.clone());
         }
         if !item.viewable() {
-            return Slot::File(item.clone());
+            return Slot::Media(item.clone());
         }
         match self.pixels.get(&item.id) {
             Some(super::panel::PixelState::Ready(l)) => Slot::Ready(l.clone(), item.has_alpha),
@@ -47,17 +47,36 @@ impl OutputsPanel {
             Slot::Empty => message(Icon::Gallery, hint.to_owned(), tk::ColorRole::Faint).into_any_element(),
             Slot::Loading => message(Icon::Clock, "Loading\u{2026}", tk::ColorRole::Faint).into_any_element(),
             Slot::Failed(e) => message(Icon::ErrorCircle, format!("Cannot show this output: {e}"), tk::ColorRole::Error).into_any_element(),
-            Slot::File(item) => {
-                let id = item.id;
-                message(Icon::Info, format!("{} ({}) has no built-in viewer", item.name, item.mime), tk::ColorRole::Muted)
-                    .child(
-                        text_button("open-file-card", "Open with system app", false, true)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_external(id, cx))),
-                    )
-                    .into_any_element()
-            }
+            Slot::Media(item) => self.media_slot(item, cx),
             Slot::Ready(..) => return None,
         })
+    }
+
+    /// The media slot: every non-PNG record. Text, JSON and typed values show their first lines;
+    /// video and audio show what the record knows (size, duration, rate, codec). "Open with system
+    /// app" stays on all of them.
+    fn media_slot(&self, item: &OutputItem, cx: &mut Context<Self>) -> AnyElement {
+        let id = item.id;
+        let kind = item.media();
+        let facts = super::route::facts(&item.meta, item.width, item.height, item.duration_ms);
+        let title = if facts.is_empty() { format!("{} ({})", item.name, kind.label()) } else { format!("{} ({}, {})", item.name, kind.label(), facts.join(", ")) };
+        let open = text_button("open-file-card", "Open with system app", false, true).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.open_external(id, cx)));
+        let body = match &item.preview {
+            Some(text) => div()
+                .id("media-text")
+                .w_full()
+                .max_h(theme::px_size(tk::Size::PanelMinWidth) * 2.0)
+                .overflow_y_scroll()
+                .p(theme::px_space(tk::Space::S))
+                .rounded(theme::px_radius(tk::Radius::Small))
+                .bg(theme::color(tk::ColorRole::SurfaceSunken))
+                .text_color(theme::color(tk::ColorRole::Foreground))
+                .type_role(tk::TypeRole::Value)
+                .child(text.clone())
+                .into_any_element(),
+            None => div().into_any_element(),
+        };
+        message(Icon::Info, title, tk::ColorRole::Muted).child(body).child(open).into_any_element()
     }
 
     fn handler(&self, which: u8, cx: &mut Context<Self>) -> PointerHandler {
