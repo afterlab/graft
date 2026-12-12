@@ -304,6 +304,7 @@ fn workers_config(config: &Config) -> crate::anyhow_like::Result<WorkersConfig> 
     wc.settings.device_index = config.workers.device_index;
     wc.settings.ram_budget_bytes = config.workers.ram_budget_mb.map(|mb| mb << 20);
     wc.settings.vram_budget_bytes = config.workers.vram_budget_mb.map(|mb| mb << 20);
+    wc.extra_env.extend(config.media.worker_env(|var| std::env::var_os(var)));
     Ok(wc)
 }
 
