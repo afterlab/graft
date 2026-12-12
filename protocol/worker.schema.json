@@ -153,6 +153,13 @@
     "ExecHints": {
       "type": "object",
       "properties": {
+        "approved_models": {
+          "description": "Model files the user approved for this job (`load_unsafe_model`): sha256 hex digests and file\nnames. A node that would load a pickle file outside its restricted loader checks this list\n(`ctx.approved_models`); empty means nothing beyond the safe loaders is approved.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "device_index": {
           "type": [
             "integer",
@@ -271,6 +278,15 @@
         "inputs",
         "want",
         "preview"
+      ]
+    },
+    "FreeMode": {
+      "description": "How `free_vram` frees the accelerator: `offload` moves accelerator models to the CPU tier (fast to\nbring back), `unload` drops them from the worker (VRAM and RAM), `trim` offloads the least recently\nused ones until `target_free` bytes are free.",
+      "type": "string",
+      "enum": [
+        "offload",
+        "unload",
+        "trim"
       ]
     },
     "Hello": {
@@ -790,6 +806,32 @@
             "descriptor",
             "tier"
           ]
+        },
+        {
+          "description": "The Free VRAM node and the app's Free VRAM action: move (or drop) every unpinned model that is\nnot kept loaded, then empty the accelerator cache and the pinned host cache. `target_free`\n(bytes) is used by `trim` only.",
+          "type": "object",
+          "properties": {
+            "cmd": {
+              "type": "string",
+              "const": "free_vram"
+            },
+            "mode": {
+              "$ref": "#/$defs/FreeMode"
+            },
+            "target_free": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "default": null,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "cmd",
+            "mode"
+          ]
         }
       ]
     },
@@ -820,7 +862,12 @@
           "minimum": 0
         },
         "pinned": {
+          "description": "In use by the running call (cannot move right now).",
           "type": "boolean"
+        },
+        "residency": {
+          "$ref": "#/$defs/Residency",
+          "default": "auto"
         },
         "tier": {
           "$ref": "#/$defs/Tier"
@@ -843,6 +890,16 @@
           "items": {
             "$ref": "#/$defs/ModelEntryState"
           }
+        },
+        "pinned_host_bytes": {
+          "description": "Host memory the worker holds pinned (page-locked) for accelerator transfers, group offloading's\ncopies included; counted against `ram_budget_bytes`.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "default": null,
+          "minimum": 0
         },
         "ram": {
           "$ref": "#/$defs/MemInfo"
@@ -1023,6 +1080,15 @@
       },
       "required": [
         "nodes"
+      ]
+    },
+    "Residency": {
+      "description": "A model's residency, chosen on its loader (`residency` input). `auto`: the manager places and evicts\nit as it sees fit. `keep_loaded`: stays loaded across runs (never dropped from the worker, skipped by\nFree VRAM, moved off the accelerator only when a call cannot fit otherwise, and the worker skips its\nidle shutdown); only an explicit unload (Unload Model, Unload All Models) drops it. `unload_after_use`:\ndropped from the worker when the node that used it ends.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "keep_loaded",
+        "unload_after_use"
       ]
     },
     "RuntimeInfo": {

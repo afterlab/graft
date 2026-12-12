@@ -189,6 +189,11 @@ pub struct ExecHints {
     /// Set by the host's one automatic retry after `OutOfMemory` in auto mode.
     #[serde(default)]
     pub oom_retry: bool,
+    /// Model files the user approved for this job (`load_unsafe_model`): sha256 hex digests and file
+    /// names. A node that would load a pickle file outside its restricted loader checks this list
+    /// (`ctx.approved_models`); empty means nothing beyond the safe loaders is approved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub approved_models: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -293,6 +298,40 @@ pub enum ModelCmd {
     TrimVram { target_free: u64 },
     /// Warm the next model set into CPU RAM while the GPU is busy.
     Prefetch { descriptor: Descriptor, tier: Tier },
+    /// The Free VRAM node and the app's Free VRAM action: move (or drop) every unpinned model that is
+    /// not kept loaded, then empty the accelerator cache and the pinned host cache. `target_free`
+    /// (bytes) is used by `trim` only.
+    FreeVram {
+        mode: FreeMode,
+        #[serde(default)]
+        target_free: Option<u64>,
+    },
+}
+
+/// How `free_vram` frees the accelerator: `offload` moves accelerator models to the CPU tier (fast to
+/// bring back), `unload` drops them from the worker (VRAM and RAM), `trim` offloads the least recently
+/// used ones until `target_free` bytes are free.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FreeMode {
+    #[default]
+    Offload,
+    Unload,
+    Trim,
+}
+
+/// A model's residency, chosen on its loader (`residency` input). `auto`: the manager places and evicts
+/// it as it sees fit. `keep_loaded`: stays loaded across runs (never dropped from the worker, skipped by
+/// Free VRAM, moved off the accelerator only when a call cannot fit otherwise, and the worker skips its
+/// idle shutdown); only an explicit unload (Unload Model, Unload All Models) drops it. `unload_after_use`:
+/// dropped from the worker when the node that used it ends.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Residency {
+    #[default]
+    Auto,
+    KeepLoaded,
+    UnloadAfterUse,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -321,6 +360,10 @@ pub struct ModelState {
     #[serde(default)]
     pub vram: Option<MemInfo>,
     pub ram: MemInfo,
+    /// Host memory the worker holds pinned (page-locked) for accelerator transfers, group offloading's
+    /// copies included; counted against `ram_budget_bytes`.
+    #[serde(default)]
+    pub pinned_host_bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -331,8 +374,11 @@ pub struct ModelEntryState {
     pub arch: Option<String>,
     pub bytes: u64,
     pub tier: Tier,
+    /// In use by the running call (cannot move right now).
     pub pinned: bool,
     pub last_used_ms: u64,
+    #[serde(default)]
+    pub residency: Residency,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
