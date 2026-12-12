@@ -50,6 +50,10 @@ impl GraftMcp {
             "export_workflow" => statics::export_workflow(c, args).await,
             "list_plugins" => statics::list_plugins(c).await,
             "reload_plugins" => statics::reload_plugins(c, args).await,
+            "plugin_versions" => crate::plugins::plugin_versions(c, args).await,
+            "check_plugins" => crate::plugins::check_plugins(c, args).await,
+            "install_plugin" => crate::plugins::install_plugin(c, args).await,
+            "sync_plugins" => crate::plugins::sync_plugins(c, args).await,
             _ => {
                 let slug = name.strip_prefix(recipes::PREFIX)?;
                 recipes::call(c, slug, args).await

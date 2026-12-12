@@ -64,6 +64,11 @@ pub enum ApiCall {
     AddPlugin { req: AddPlugin },
     UpdatePlugin { name: String },
     RemovePlugin { name: String },
+    PluginVersions { source: String },
+    ResolvePlugin { req: ResolvePlugin },
+    CheckPlugins { graph: GraphSource },
+    SyncPlugins { req: PluginSync },
+    ExportWorkflowWith { doc: DocId, target: PathBuf, opts: ExportOptions },
 }
 
 impl ApiCall {
@@ -98,6 +103,11 @@ impl ApiCall {
             Self::AddPlugin { .. } => "add_plugin",
             Self::UpdatePlugin { .. } => "update_plugin",
             Self::RemovePlugin { .. } => "remove_plugin",
+            Self::PluginVersions { .. } => "plugin_versions",
+            Self::ResolvePlugin { .. } => "resolve_plugin",
+            Self::CheckPlugins { .. } => "check_plugins",
+            Self::SyncPlugins { .. } => "sync_plugins",
+            Self::ExportWorkflowWith { .. } => "export_workflow_with",
         }
     }
 }
@@ -143,5 +153,10 @@ pub async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_
         ApiCall::AddPlugin { req } => value(engine.add_plugin(req).await?),
         ApiCall::UpdatePlugin { name } => value(engine.update_plugin(name).await?),
         ApiCall::RemovePlugin { name } => value(engine.remove_plugin(name).await?),
+        ApiCall::PluginVersions { source } => value(engine.plugin_versions(source).await?),
+        ApiCall::ResolvePlugin { req } => value(engine.resolve_plugin(req).await?),
+        ApiCall::CheckPlugins { graph } => value(engine.check_plugins(graph).await?),
+        ApiCall::SyncPlugins { req } => value(engine.sync_plugins(req).await?),
+        ApiCall::ExportWorkflowWith { doc, target, opts } => value(engine.export_workflow_with(doc, target, opts).await?),
     }
 }
