@@ -26,7 +26,7 @@ mod resolved;
 mod seed_state;
 mod seeds;
 
-pub use files::{InputDir, InputFiles};
+pub use files::{hash as sha256_file, InputDir, InputFiles};
 pub use hash::element_key;
 pub use key::*;
 pub use plan::*;

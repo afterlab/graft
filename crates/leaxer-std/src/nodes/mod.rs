@@ -3,6 +3,7 @@
 mod choice;
 mod list;
 mod math;
+mod preview;
 mod prim;
 mod text;
 
@@ -55,6 +56,8 @@ const IMPLS: &[(&str, RunFn, Option<WantFn>)] = &[
     ("std.make_list", list::make_list, None),
     ("std.list_index", list::list_index, None),
     ("std.list_length", list::list_length, None),
+    ("std.preview_text", preview::preview_text, None),
+    ("std.preview_any", preview::preview_any, None),
 ];
 
 static TABLE: LazyLock<BTreeMap<&'static str, Prim>> = LazyLock::new(|| {

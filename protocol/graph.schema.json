@@ -885,6 +885,54 @@
           "required": [
             "model"
           ]
+        },
+        {
+          "description": "On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling\n`start_frame` / `frame_count` / `every_nth` inputs when present.",
+          "type": "object",
+          "properties": {
+            "video": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "video"
+          ]
+        },
+        {
+          "description": "On `File<audio/*>`: pick / drop, waveform, play / pause / scrub, duration.",
+          "type": "object",
+          "properties": {
+            "audio": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "audio"
+          ]
+        },
+        {
+          "description": "On `File<text/*>`: pick / drop, scrollable monospace preview of the first 200 lines.",
+          "type": "object",
+          "properties": {
+            "text_file": {
+              "type": "object",
+              "properties": {
+                "extensions": {
+                  "type": "array",
+                  "default": [],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text_file"
+          ]
         }
       ]
     }

@@ -78,6 +78,11 @@ pub struct OutputRecord {
     pub kind: OutputKind,
     /// Sidecar `<file>.leaxer-manifest.json`.
     pub manifest: PathBuf,
+    /// The file metadata its producer gave (`FileValue.meta`: mime, width, height, fps, frames,
+    /// duration_ms, sample_rate, channels, has_audio, codec, role, poster; control-media.md §5.1);
+    /// `null` when none.
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub meta: serde_json::Value,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -99,6 +104,8 @@ pub enum RunEvent {
     /// RGB8, ≤ 512 px side.
     NodePreview { job: JobId, node: String, step: u32, width: u32, height: u32, #[serde(with = "serde_bytes_compat")] #[schemars(with = "Vec<u8>")] rgb: Vec<u8> },
     JobFinished { job: JobId, status: JobStatus, outputs: Vec<OutputRecord>, error: Option<ErrorSummary> },
+    /// An output node finished (cache hits included) with these files, before the job ends.
+    NodeOutputs { job: JobId, node: String, outputs: Vec<OutputRecord> },
     WorkerState { env: String, state: String },
     Log { level: String, source: String, message: String },
 }

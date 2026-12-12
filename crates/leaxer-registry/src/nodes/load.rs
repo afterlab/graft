@@ -161,7 +161,17 @@ impl NodeRegistry {
                 });
                 continue;
             }
-            versions.push(Arc::new(spec.clone()));
+            let mut spec = spec.clone();
+            if let Some(problem) = view_problem(&spec) {
+                self.diagnostics.push(PluginDiagnostic {
+                    severity: Severity::Warning,
+                    plugin: Some(m.name.clone()),
+                    message: format!("node {}@{}: view ignored: {problem}", spec.id, spec.version),
+                });
+                spec.view = None;
+            }
+            let versions = self.nodes.entry((m.name.clone(), spec.id.clone())).or_default();
+            versions.push(Arc::new(spec));
             versions.sort_by_key(|s| s.version);
         }
     }
@@ -192,6 +202,20 @@ impl NodeRegistry {
             };
             self.subgraph_nodes.push(SubgraphNode { plugin: m.name.clone(), id: s.id.clone(), version: s.version, file, doc });
         }
+    }
+}
+
+/// Why a node's `view` cannot be drawn: it must name two of the node's outputs and, for the mode, one
+/// of its inputs.
+fn view_problem(spec: &leaxer_types::NodeSpec) -> Option<String> {
+    let leaxer_types::NodeView::Compare { a, b, mode_input, .. } = spec.view.as_ref()?;
+    let output = |p: &leaxer_types::PortName| spec.outputs.iter().any(|o| &o.name == p);
+    if let Some(p) = [a, b].into_iter().find(|p| !output(p)) {
+        return Some(format!("compare names {p}, which is not an output"));
+    }
+    match mode_input {
+        Some(m) if spec.input_port(m).is_none() => Some(format!("compare mode_input {m} is not an input")),
+        _ => None,
     }
 }
 

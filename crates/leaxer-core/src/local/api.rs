@@ -2,7 +2,7 @@
 
 use super::LocalEngine;
 use crate::{
-    util::other, ApprovalDecision, ApprovalRequest, CoreError, DocId, DocInfo, DocSource, EngineApi, EventStream, GraphSource, ModelEntry, ModelQuery, NodeQuery,
+    util::other, ApprovalDecision, BundleReport, FileTarget, ApprovalRequest, CoreError, DocId, DocInfo, DocSource, EngineApi, EventStream, GraphSource, ModelEntry, ModelQuery, NodeQuery,
     NodeSummary, RecipeInfo, Result, RunRequest,
 };
 use leaxer_engine::{JobId, JobSnapshot, OutputRecord};
@@ -54,7 +54,12 @@ impl EngineApi for LocalEngine {
 
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics> {
         match src {
-            GraphSource::Doc { doc } => self.with_session(&doc, |s| s.validate()).ok_or(CoreError::UnknownDocument { doc }),
+            GraphSource::Doc { doc } => {
+                let mut d = self.with_session(&doc, |s| s.validate()).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+                let (_, graph) = self.graph_of(&doc)?;
+                d.0.extend(self.file_diagnostics(&graph, self.doc_dir(&doc).as_deref()));
+                Ok(d)
+            }
             GraphSource::Graph { graph } => Ok(self.new_session(graph).1.diagnostics),
             GraphSource::Recipe { slug } => Ok(self.new_session(self.recipe_graph(&slug)?.0).1.diagnostics),
         }
@@ -88,6 +93,26 @@ impl EngineApi for LocalEngine {
 
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         self.request_approval_with(req, None).await
+    }
+
+    async fn close_document(&self, doc: DocId) -> Result<()> {
+        LocalEngine::close_document(self, &doc)
+    }
+
+    async fn set_active_document(&self, doc: DocId) -> Result<()> {
+        LocalEngine::set_active_document(self, &doc)
+    }
+
+    async fn locate_file(&self, doc: DocId, target: FileTarget, file: PathBuf, origin: Origin) -> Result<Applied> {
+        self.locate_input(&doc, &target, &file, origin)
+    }
+
+    async fn export_workflow(&self, doc: DocId, target: PathBuf) -> Result<BundleReport> {
+        self.export_bundle(&doc, &target)
+    }
+
+    async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
+        self.import_bundle(&bundle, dest)
     }
 
     fn subscribe(&self) -> EventStream {
