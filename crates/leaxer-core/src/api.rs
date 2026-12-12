@@ -112,6 +112,10 @@ pub enum CoreError {
     Other { message: String },
 }
 
+fn unsupported(what: &str) -> CoreError {
+    CoreError::Other { message: format!("{what} is not supported by this engine connection") }
+}
+
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
 
 /// Async stream of engine events.
@@ -143,4 +147,33 @@ pub trait EngineApi: Send + Sync {
     /// an explanation (policy in `approvals.rs`).
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision>;
     fn subscribe(&self) -> EventStream;
+
+    // Added after the first release of this trait; the defaults keep other implementations building
+    // until they forward the calls.
+
+    /// Closes an open document (the caller asked about unsaved changes); the next one becomes active.
+    async fn close_document(&self, doc: DocId) -> Result<()> {
+        let _ = doc;
+        Err(unsupported("close_document"))
+    }
+    /// The document the user is looking at (the MCP default target).
+    async fn set_active_document(&self, doc: DocId) -> Result<()> {
+        let _ = doc;
+        Err(unsupported("set_active_document"))
+    }
+    /// "Locate" for a `file.missing` input: points it at `file` (stored next to a saved document).
+    async fn locate_file(&self, doc: DocId, target: crate::FileTarget, file: PathBuf, origin: Origin) -> Result<Applied> {
+        let _ = (doc, target, file, origin);
+        Err(unsupported("locate_file"))
+    }
+    /// "Export workflow": the document and every input file it names, as a `.zip` or a new folder.
+    async fn export_workflow(&self, doc: DocId, target: PathBuf) -> Result<crate::BundleReport> {
+        let _ = (doc, target);
+        Err(unsupported("export_workflow"))
+    }
+    /// Opens a bundle (a `.zip` is unpacked into `dest` or a new folder next to it).
+    async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
+        let _ = (bundle, dest);
+        Err(unsupported("import_workflow"))
+    }
 }

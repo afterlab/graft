@@ -226,3 +226,100 @@ variant exists locally; HED and lineart were compared by eye, not numerically ag
 compared against the reference keypoints numerically; no run through `leaxer run` (CT7); no memory-pressure test of the manager
 entries (peak VRAM of the depth node 0.8 GiB, lineart and HED about 1.2 GiB at 1024); the CUDA onnxruntime build was only verified
 in the dev environment.
+
+## CT3 — ControlNet in the real sampler paths (2026-12-12)
+
+**Built** (`python/plugins/leaxer-control`; merged lane/nodes, lane/nodes-image and lane/core first, all clean):
+
+- `sampling.py`: the `control` sampler extension. `control_factory(info, rows)` returns None when no control on any row has a
+  non-zero strength (a plain render is untouched and loads no ControlNet); otherwise `ControlExtension`: `entries()` = one
+  manager entry per distinct ControlNet descriptor (materialised through the registered loader), joined to the UNet's use
+  scope; `install()` binds the live modules to `SdxlControls` with the run's region, a compute dtype per ControlNet and the
+  UNet dtype for the residual sums; `kwargs()` = batch-aligned residuals per call (zeros for rows without control, empty
+  when nothing is active, windows by `percent_to_sigma`); `restore()` logs forwards / calls / hint sizes and drops the
+  per-run state. FLUX models or FLUX ControlNet families are refused (CT4). `register_control()` registers on
+  `leaxer_core.sampling.extensions` when it exists (`REGISTERED`).
+- `apply.py`: ApplyControlNet per contract 4.2 (A bound by `control_net`, optional negative / vae / mask, control_type with the
+  union names, resize, dtype); it reads only the file header (descriptor) and appends the control with `with_control_all`
+  (5.4); chaining stacks; it refuses to run when the core sampler has no hook (a control would be silently ignored).
+- `loaders/controlnet.py`: dtype `fp8_e4m3fn` (linear weights stored in fp8 through `loading.quant.load_quantized`, cast to
+  fp16 per call by `CastLinear`; the rest fp16); descriptor bytes count fp8 linears at one byte. `sdxl_control.py`: compute
+  dtype per ControlNet, residual sums in `out_dtype` (the UNet's), prepared hint sizes recorded.
+- `tools/seam_shim.py`: gate-only stand-in for the contract 8 hook (lane nodes has not landed it): the `extensions` API,
+  `sample(region=)` wrapping `run.sample` without copying it, extension entries in the same `ctx.models.use`, install /
+  restore, sigma and residual merge into the UNet call, the TiledUpscale tile rectangle as region and `region_scope` for
+  the detailer's `CropToMask.crop -> Sampler.region`. Turns itself off once the real module exists.
+- `tools/gate_ct3.py` + `gate_ct3_support.py`: the gate (sections base, one, stack, union, hires, fp8, tiled, face, modes,
+  leak) on real core nodes through the worker executor (in-process node harness, as nodes-image's N7/N8 gates), the
+  FaceDetailer file node by node through nodes-image's `GraphRun`, a tap on hint preparation. Run:
+  `PYTHONPATH=../leaxer-detect/src:../leaxer-detect/.venv/lib/python3.13/site-packages flock "$LEAXER_GPU_LOCK" .venv/bin/python -m
+  leaxer_control.tools.gate_ct3 --ckpt <sdxl.safetensors> --canny-cn <controlnet-sdxl-canny> --union-cn <controlnet-sdxl-union>
+  --tile-cn <controlnet-sdxl-tile> --depth-model <depth-anything-v2-small> --photo <photo> --faces <multi-face.png> --detector
+  <face-detector.pt> --sam <sam.pth> --out <dir>` from the plugin folder (the detect environment made with `uv sync --frozen`).
+- Manifest regenerated (7 nodes, manifest_hash 6e0969a90646); contract 4.2 dtype row (+ fp32) and an "as built" note; 9's
+  nodes fallback names the stand-in. `cargo build --workspace` passes after the lane/core merge.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/CT3/`, every image opened and looked at; SDXL eps checkpoint of the anime family,
+896x1152, seed fixed, dpmpp_2m / karras 24 steps, cfg 5; sampler hook = the gate stand-in):
+
+- `gate-ct3-console.log` (`gate_ct3.log` the same lines): the whole run with every node's worker log lines, times and peak VRAM.
+- `input-photo.png`, `map-canny.png`, `map-depth.png`: a street photo and its maps from the Canny and DepthMap nodes.
+- `render-plain.png`: baseline Sampler render (latent 891d38808e0fab31).
+- `render-canny.png`: one control (canny 0.8, both sides): the two walking figures, the far-right walker and the street layout
+  of the photo appear; 24 ControlNet forwards over 24 UNet calls, hint prepared at 896x1152; 4.3 s, peak 9.45 GiB.
+- `render-stack-canny-depth.png`: canny 0.6 chained with union typed depth 0.6 (entries carry two controls; 48 forwards over
+  24 calls; peak 11.89 GiB): figures and a bus where the photo has one. `render-union-depth.png`: the depth control alone.
+- `render-union-canny.png`: union model with control_type canny. Log: control_type auto on the union model refused with the
+  list of types; control_type depth on a single-type model ignored with an Info line (stored type null).
+- `render-hires-canny.png` / `render-hires-plain.png`: LatentUpscale 1.5x (112x144 -> 168x216) and a second Sampler at
+  denoise 0.5 with the same conditioning; the log shows the hint re-prepared at 1344x1728; the controlled hires keeps the
+  controlled composition, the plain one the plain composition.
+- `render-canny-fp8.png`: the same control with dtype fp8_e4m3fn: the same picture with small changes (mean abs difference
+  4.27/255 against fp16; a background figure differs).
+- `tiled-2x-no-control.png`, `tiled-2x-tile-control.png`, `tiled-compare.png`: TiledUpscale 2x (1792x2304, 6 tiles, denoise
+  0.6) of the canny render; the tile ControlNet's hint is the image itself, cut per tile (log: 960x832+0+0 ... 960x832+832+1472
+  of 1792x2304, each prepared at its tile size). At this denoise the uncontrolled tiles invent new content (arches, a crowd
+  where a wall was); the tile-controlled ones keep the source. 16.3 s / 24.4 s, peak 13.1 / 15.4 GiB.
+- `face-*.png`, `face-compare.png`, `face-zoom.png`: the FaceDetailer file (detector, SAM, split, grow, crop, encode, noise
+  mask, Sampler at denoise 0.6, decode, stitch) on the three-face image: without control, with a canny control (0.9) cut to
+  each detection (regions 437x437+88+191, 427x427+396+145, 446x446+726+95; the hint crops in face-compare.png sit exactly on
+  each face), and the same control with no region (the whole frame squeezed into every crop). Mean change to the source
+  2.06 / 1.65 / 3.04 of 255. face-zoom.png: uncontrolled faces drift (face 0's eyes and jaw change), region-cut control keeps
+  each face's geometry, the squeezed map ghosts other faces' edges into each face.
+- `render-mode-gpu.png`, `render-mode-model_offload.png`, `render-mode-sequential_offload.png`: the stacked controls under each
+  memory mode, every model on the CPU before each run: peak VRAM 10.32 / 10.32 / 4.94 GiB, 8.3 / 9.9 / 31.1 s; manager log: UNet
+  and both ControlNets moved in together (model_offload: all three back after the call; sequential: diffusers group
+  offloading on the UNet and both ControlNets); identical latents in all three modes (78b03a49aafdf75a).
+- Leak check (log, last section): a plain render after all controlled ones, the tile and face runs and the three modes gives
+  the baseline latent again (891d38808e0fab31, IDENTICAL).
+- `arch-wiring.txt` (`arch-check-main.rs.txt`: the scratch program, not repo code): through the real engine facade with the
+  core and control plugin folders and the registry's model scan: the six ControlNet files with kind / subtype / arch (sdxl,
+  sdxl_union, flux_xlabs, flux_diffusers); ApplyControlNet's `A` bound from `control_net`; SDXL ControlNet on SDXL
+  conditioning validates clean and `can_connect` = Exact; on FLUX conditioning `validate` gives `type.arch` "architecture
+  mismatch: expected Conditioning<sdxl>, found Conditioning<flux1>", the session's `can_connect` = No(Arch ...), and the
+  editor's Connect transaction is refused with the same message.
+- `manifest-check.txt`: build-manifest, `python -m leaxer check`, `cargo xtask check-manifest`.
+- `contact-sheet.png`: inputs and every render, labelled.
+
+**Deviations**
+- The sampler hook and the region wiring are lane nodes' and nodes-image's; they have not landed, so every render above runs
+  through the gate stand-in (`seam_shim`), not the real hook. ApplyControlNet refuses to run in a real worker until the hook
+  exists, so nothing here ran through `leaxer run` or `run_node`.
+- Tile region = the padded tile rectangle; TiledUpscale reflect-pads the tile to a multiple of 8, so the hint is resized by at
+  most 7 px over about 960 px.
+- dtype gains `fp32`; an unwired `negative` gives a null `negative` output; ApplyControlNet declares `models: [control_net]`.
+- gpu and model_offload have the same peak (both hold the whole modules during the call; they differ after it).
+- During the hires VAE decode (1344x1728) the CUDA caching allocator printed one "allocation failed with OOM" warning (the
+  process held the UNet, two ControlNets, the encoders and the VAE resident in gpu mode plus its cache); the allocation was
+  retried after the cache was released, no error, the image is complete. Under `auto` or offload modes this does not arise.
+
+**Inbox**: `control.md` had no open request. Re-requested (still missing at lane/nodes e9d83b0): nodes, the contract 8 hook
+with the stand-in as a reference; nodes-image, the tile / crop region wiring (blocked on nodes).
+
+**Open items**: the real hook (nodes) and region wiring (nodes-image), then re-run this gate unchanged (the stand-in switches
+off) and CT7's `leaxer run` examples; FLUX ControlNets (CT4).
+
+**Honest gaps**: not evidenced through the real hook or a real worker / `leaxer run` (see above); SamplerAdvanced not
+exercised; ApplyControlNet's `mask` and the `fit` / `stretch` resize modes not rendered in CT3 (masks were rendered in CT1's
+gate); fp8 rendered once, no differential; peak VRAM on the real card only (no emulated caps); host RAM of the gate process
+not measured; pinned host memory after the sequential run is not released by the gate.

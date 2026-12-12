@@ -1,0 +1,257 @@
+//! The job queue: `Queued → Compiling → Running → Succeeded | Failed | Cancelled`. A job is compiled
+//! when it reaches the head (latest seed state and model index) and commits its seeds then. Jobs with
+//! worker nodes run one at a time, in queue order; jobs of only Rust nodes, or whose outputs are all
+//! cached, run at once alongside, also while a worker job waits for its turn.
+
+use crate::{
+    exec::{BodyData, Instance, JobCtx, JobState},
+    jobs::*,
+    manifest::*,
+    outputs,
+    runtime::{Inner, Queued},
+    CacheMode,
+};
+use leaxer_compile::{Body, ExecTarget, Plan, PlanNode};
+use leaxer_types::{ConstValue, ModelRef};
+use std::{collections::BTreeMap, future::Future, sync::{Arc, Mutex}, task::Poll, time::Instant};
+use tokio::sync::OwnedSemaphorePermit;
+
+fn set_status(inner: &Inner, state: &JobState, status: JobStatus) {
+    crate::lock(&state.snap).status = status;
+    let _ = state.status.send(status);
+    if status == JobStatus::Running {
+        let _ = inner.events.send(RunEvent::JobStarted { job: state.id.clone() });
+    }
+}
+
+/// Ends a job that never ran (cancelled in the queue, or failed to compile).
+pub(crate) fn finish_unstarted(inner: &Inner, state: &JobState, status: JobStatus, error: Option<ErrorSummary>) {
+    crate::lock(&state.snap).error = error.clone();
+    set_status(inner, state, status);
+    let _ = inner.events.send(RunEvent::JobFinished { job: state.id.clone(), status, outputs: Vec::new(), error });
+}
+
+fn pop(inner: &Inner) -> Option<Queued> {
+    let mut q = crate::lock(&inner.queue);
+    let best = (0..q.len()).max_by_key(|&i| (q[i].state.priority, std::cmp::Reverse(q[i].seq)))?;
+    Some(q.remove(best))
+}
+
+pub(crate) async fn dispatch(inner: Arc<Inner>) {
+    loop {
+        let wake = inner.queue_wake.notified();
+        tokio::pin!(wake);
+        wake.as_mut().enable();
+        let Some(Queued { spec, state, .. }) = pop(&inner) else {
+            wake.await;
+            continue;
+        };
+        if state.cancel.is_set() {
+            finish_unstarted(&inner, &state, JobStatus::Cancelled, None);
+            continue;
+        }
+        set_status(&inner, &state, JobStatus::Compiling);
+        let compiled = tokio::task::spawn_blocking(spec.compile).await;
+        let plan = match compiled {
+            Ok(Ok(plan)) => plan,
+            Ok(Err(diags)) => {
+                let errors: Vec<String> = diags.0.iter().filter(|d| d.severity == leaxer_graph::Severity::Error).map(|d| format!("{}: {}", d.code, d.message)).collect();
+                let message = errors.first().cloned().unwrap_or_else(|| "the graph did not compile".into());
+                let error = ErrorSummary { node: None, kind: "invalid_graph".into(), message, detail: Some(errors.join("\n")), fix: None };
+                finish_unstarted(&inner, &state, JobStatus::Failed, Some(error));
+                continue;
+            }
+            Err(e) => {
+                let error = ErrorSummary { node: None, kind: "internal".into(), message: format!("compiler panicked: {e}"), detail: None, fix: None };
+                finish_unstarted(&inner, &state, JobStatus::Failed, Some(error));
+                continue;
+            }
+        };
+        // Committed now, so the next job compiled (possibly before this one starts) sees them.
+        if let Some(seeds) = crate::lock(&inner.seeds).clone() {
+            seeds.commit(&plan.graph_id, &plan.seeds);
+        }
+        let slot = if needs_worker(&inner, &plan, spec.cache) {
+            set_status(&inner, &state, JobStatus::Queued);
+            Slot::wait(&inner).await
+        } else {
+            Slot::Free(None)
+        };
+        let bits = Bits { cache: spec.cache, approve_effects: spec.approve_effects, input_dir: spec.input_dir };
+        tokio::spawn(start_job(inner.clone(), state, plan, bits, slot));
+    }
+}
+
+type Acquire = std::pin::Pin<Box<dyn Future<Output = Result<OwnedSemaphorePermit, tokio::sync::AcquireError>> + Send>>;
+
+/// The worker slot of a job: held already (or not needed), or a place in the slot's FIFO queue.
+enum Slot {
+    Free(Option<OwnedSemaphorePermit>),
+    Waiting(Acquire),
+}
+
+impl Slot {
+    /// Polls the acquire once: that takes the job's place in the semaphore's FIFO queue now, so worker
+    /// jobs keep their queue order while the dispatcher goes on to the jobs behind them (a Rust-only
+    /// job behind a waiting worker job starts at once). The job's own task waits for the rest.
+    async fn wait(inner: &Inner) -> Self {
+        let mut acquire: Acquire = Box::pin(inner.gpu_jobs.clone().acquire_owned());
+        match std::future::poll_fn(|cx| Poll::Ready(acquire.as_mut().poll(cx))).await {
+            Poll::Ready(p) => Slot::Free(p.ok()),
+            Poll::Pending => Slot::Waiting(acquire),
+        }
+    }
+}
+
+/// Waits for the worker slot (cancel ends the job unstarted), then runs the job.
+async fn start_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits, slot: Slot) {
+    let permit = match slot {
+        Slot::Free(p) => p,
+        Slot::Waiting(acquire) => tokio::select! {
+            p = acquire => p.ok(),
+            () = state.cancel.wait() => None,
+        },
+    };
+    if state.cancel.is_set() {
+        finish_unstarted(&inner, &state, JobStatus::Cancelled, None);
+        return;
+    }
+    run_job(inner, state, plan, bits, permit).await;
+}
+
+fn uses_workers(nodes: &[PlanNode], regions: &[leaxer_compile::Region]) -> bool {
+    nodes.iter().any(|n| matches!(n.exec, ExecTarget::Worker { .. }))
+        || regions.iter().any(|r| {
+            uses_workers(&r.body.nodes, &r.body.regions)
+                || matches!(&r.kind, leaxer_compile::RegionKind::If { otherwise, .. } if uses_workers(&otherwise.nodes, &otherwise.regions))
+        })
+}
+
+/// A job needs the worker slot unless it has no worker nodes or every node it must run is a valid
+/// memory-cache hit.
+fn needs_worker(inner: &Inner, plan: &Plan, cache: CacheMode) -> bool {
+    if !uses_workers(&plan.nodes, &plan.regions) {
+        return false;
+    }
+    if cache != CacheMode::Use {
+        return true;
+    }
+    let targets = plan.outputs.iter().map(|o| o.node).chain(plan.nodes.iter().enumerate().filter(|(_, n)| n.spec.output_node || n.spec.effect.is_some()).map(|(i, _)| i));
+    !targets.into_iter().all(|i| plan.nodes[i].key.is_some_and(|k| inner.memory.get(&k).is_some_and(|o| inner.readable(&o))))
+}
+
+struct Bits {
+    cache: CacheMode,
+    approve_effects: bool,
+    input_dir: Option<std::path::PathBuf>,
+}
+
+fn walk<'a>(nodes: &'a [PlanNode], regions: &'a [leaxer_compile::Region], out: &mut Vec<&'a PlanNode>) {
+    out.extend(nodes);
+    for r in regions {
+        walk(&r.body.nodes, &r.body.regions, out);
+        if let leaxer_compile::RegionKind::If { otherwise, .. } = &r.kind {
+            walk(&otherwise.nodes, &otherwise.regions, out);
+        }
+    }
+}
+
+/// The manifest as far as it is known at the start: resolved graph, seeds, models, plugins.
+fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
+    let mut all = Vec::new();
+    walk(&plan.nodes, &plan.regions, &mut all);
+    let mut models: Vec<ModelRef> = Vec::new();
+    let mut plugins = BTreeMap::new();
+    for n in &all {
+        for c in n.inputs.values() {
+            if let leaxer_compile::PlanInput::Const(ConstValue::ModelFile(m)) = c {
+                let mut m = m.clone();
+                if m.sha256.is_none() {
+                    m.sha256 = inner.models.resolve(&m).and_then(|e| e.sha256);
+                }
+                if !models.contains(&m) {
+                    models.push(m);
+                }
+            }
+        }
+        if let leaxer_types::NodeTypeRef::Plugin { plugin, .. } = &n.ty
+            && let Some(p) = inner.nodes.plugin(plugin)
+        {
+            let m = &p.manifest;
+            plugins.insert(m.name.to_string(), PluginRecord { name: m.name.to_string(), version: m.version.to_string(), manifest_hash: m.manifest_hash.clone(), code_hash: m.code_hash.clone() });
+        }
+    }
+    RunManifest {
+        format: MANIFEST_FORMAT.into(),
+        version: MANIFEST_VERSION,
+        job: job.0.clone(),
+        created: now_rfc3339(),
+        app: AppInfo::current(),
+        graph: serde_json::to_value(&plan.resolved).unwrap_or_default(),
+        seeds: plan.seeds.iter().map(|(k, v)| (k.0.clone(), *v)).collect(),
+        models,
+        plugins: plugins.into_values().collect(),
+        workers: Vec::new(),
+        outputs: Vec::new(),
+        timings: Timings::default(),
+        cache: CacheStats::default(),
+    }
+}
+
+async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits, permit: Option<OwnedSemaphorePermit>) {
+    set_status(&inner, &state, JobStatus::Running);
+    let manifest = initial_manifest(&inner, &plan, &state.id);
+    let banks = {
+        let src = leaxer_std::BankSource::new(inner.config.wildcard_dirs.clone()).with_document(&plan.resolved.banks);
+        match &bits.input_dir {
+            Some(d) => src.with_input_dir(d.clone()),
+            None => src,
+        }
+    };
+    let job = Arc::new(JobCtx {
+        rt: inner.clone(),
+        state: state.clone(),
+        cache: bits.cache,
+        approve_effects: bits.approve_effects,
+        banks,
+        input_dir: bits.input_dir,
+        graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
+        manifest: Mutex::new(manifest),
+        outputs: Mutex::default(),
+        started: Instant::now(),
+        background: Mutex::default(),
+        unkept: Mutex::default(),
+        kept: Mutex::default(),
+    });
+    let Plan { nodes, regions, outputs: outs, .. } = plan;
+    let root = Instance::root(job.clone(), BodyData::new(Body { nodes, regions, outputs: outs }));
+    let result = root.run_body().await;
+    let background: Vec<_> = std::mem::take(&mut *crate::lock(&job.background));
+    for t in background {
+        let _ = t.await;
+    }
+    job.release_unkept().await;
+    drop(permit);
+    let records = outputs::finish(&job);
+    let error = crate::lock(&state.snap).error.clone();
+    let status = match (&error, &result) {
+        (Some(_), _) => JobStatus::Failed,
+        (None, Err(crate::exec::Fail::Error { node, kind, message, detail })) => {
+            let fix = crate::lock(&state.fix).clone();
+            crate::lock(&state.snap).error = Some(ErrorSummary { node: node.clone(), kind: kind.clone(), message: message.clone(), detail: detail.clone(), fix });
+            JobStatus::Failed
+        }
+        _ if state.cancel.is_set() => JobStatus::Cancelled,
+        _ => JobStatus::Succeeded,
+    };
+    *crate::lock(&state.manifest) = Some(crate::lock(&job.manifest).clone());
+    {
+        let mut s = crate::lock(&state.snap);
+        s.outputs = records.clone();
+        s.current = None;
+        s.eta_ms = None;
+    }
+    set_status(&inner, &state, status);
+    let error = crate::lock(&state.snap).error.clone();
+    let _ = inner.events.send(RunEvent::JobFinished { job: state.id.clone(), status, outputs: records, error });
+}

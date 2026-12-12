@@ -7,6 +7,13 @@ use std::{collections::BTreeMap, path::PathBuf};
 #[serde(transparent)]
 pub struct JobId(pub String);
 
+impl JobId {
+    /// A new time-ordered id (`j` + UUIDv7 hex).
+    pub fn fresh() -> Self {
+        Self(format!("j{}", uuid::Uuid::now_v7().simple()))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JobStatus {
@@ -49,6 +56,10 @@ pub struct ErrorSummary {
     pub kind: String,
     pub message: String,
     pub detail: Option<String>,
+    /// A one-click fix for the failure (out of memory: the `SetInput` that sets the loader's
+    /// `memory_mode` to `model_offload`), applied as an edit transaction on the job's document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<leaxer_graph::Transaction>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -67,6 +78,11 @@ pub struct OutputRecord {
     pub kind: OutputKind,
     /// Sidecar `<file>.leaxer-manifest.json`.
     pub manifest: PathBuf,
+    /// The file metadata its producer gave (`FileValue.meta`: mime, width, height, fps, frames,
+    /// duration_ms, sample_rate, channels, has_audio, codec, role, poster; control-media.md §5.1);
+    /// `null` when none.
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub meta: serde_json::Value,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -88,6 +104,8 @@ pub enum RunEvent {
     /// RGB8, ≤ 512 px side.
     NodePreview { job: JobId, node: String, step: u32, width: u32, height: u32, #[serde(with = "serde_bytes_compat")] #[schemars(with = "Vec<u8>")] rgb: Vec<u8> },
     JobFinished { job: JobId, status: JobStatus, outputs: Vec<OutputRecord>, error: Option<ErrorSummary> },
+    /// An output node finished (cache hits included) with these files, before the job ends.
+    NodeOutputs { job: JobId, node: String, outputs: Vec<OutputRecord> },
     WorkerState { env: String, state: String },
     Log { level: String, source: String, message: String },
 }

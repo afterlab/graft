@@ -219,7 +219,8 @@ fn runtime() {
     println!("== 7. run-time values: handles are routed, never read; cancel is honoured");
     let banks = BankSource::empty();
     let live = |_: ()| false;
-    let ctx = RustCtx { node_path: "n_rt", banks: &banks, cancelled: &|| live(()) };
+    let not_cancelled = || live(());
+    let ctx = RustCtx::new("n_rt", &banks, &not_cancelled);
     let handle = |id| RValue::Handle { id: HandleId(id), ty: Type::Image };
     let port = |s: &str| PortName::new(s);
     let switch = node("std.switch").expect("switch");
@@ -235,7 +236,7 @@ fn runtime() {
     let wild = node("std.wildcard").expect("wildcard");
     let inputs = BTreeMap::from([(port("text"), RValue::string("{a|b|c}")), (port("seed"), RValue::Const(ConstValue::Seed(SeedSpec { mode: SeedMode::Fixed, value: 9 })))]);
     println!("   Wildcard at run time -> {:?}", wild.run(&ctx, inputs.clone()).expect("runs"));
-    let cancelled = RustCtx { node_path: "n_rt", banks: &banks, cancelled: &|| true };
+    let cancelled = RustCtx::new("n_rt", &banks, &|| true);
     println!("   cancelled: {:?}", wild.run(&cancelled, inputs).map(|_| ()));
     println!("   flow.map has a Rust implementation here: {}", node("flow.map").is_some());
 }

@@ -57,6 +57,19 @@ impl<'a> Work<'a> {
         self.doc.node_mut(scope, id).ok_or_else(|| EditError::UnknownNode { scope: scope.clone(), id: id.clone() })
     }
 
+    /// Refuses an edit that would move or delete a locked node. Replays (undo, redo) are trusted: they
+    /// restore states that were valid when recorded.
+    pub fn unlocked(&self, scope: &Scope, ids: &[NodeId]) -> Result<(), EditError> {
+        if self.trusted {
+            return Ok(());
+        }
+        let layout = self.doc.scope_layout(scope);
+        match ids.iter().find(|id| layout.and_then(|l| l.nodes.get(*id)).is_some_and(|l| l.locked)) {
+            Some(id) => Err(EditError::Locked { scope: scope.clone(), id: id.clone() }),
+            None => Ok(()),
+        }
+    }
+
     /// Records `requested → actual` (or `#<op index> → actual` when the op asked for no id).
     pub fn mapped(&mut self, requested: Option<&str>, actual: &str) {
         let key = requested.map_or_else(|| format!("#{}", self.index), str::to_owned);
@@ -145,6 +158,9 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
         E::RemoveVariadicPort { scope, to } => nodes::remove_variadic(w, scope, to),
         E::MoveNodes { scope, ids, delta } => layout::move_nodes(w, scope, ids, *delta),
         E::SetNodeLayout { scope, id, layout } => layout::set_node_layout(w, scope, id, layout),
+        E::SetNodeColor { scope, ids, color } => layout::set_node_color(w, scope, ids, color),
+        E::SetNodeLocked { scope, ids, locked } => layout::set_node_locked(w, scope, ids, *locked),
+        E::DissolveNodes { scope, ids } => nodes::remove_nodes(w, scope, ids, true),
         E::AddReroute { scope, id, pos } => layout::add_reroute(w, scope, id, *pos),
         E::MoveReroutes { scope, ids, delta } => layout::move_reroutes(w, scope, ids, *delta),
         E::RemoveReroutes { scope, ids } => layout::remove_reroutes(w, scope, ids),

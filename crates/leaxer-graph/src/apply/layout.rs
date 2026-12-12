@@ -6,6 +6,7 @@ pub(super) fn move_nodes(w: &mut Work, scope: &Scope, ids: &[NodeId], delta: [f3
     for id in ids {
         w.node(scope, id)?;
     }
+    w.unlocked(scope, ids)?;
     let (mut moved, mut created) = (Vec::new(), Vec::new());
     let layout = w.doc.scope_layout_mut(scope);
     for id in ids {
@@ -30,12 +31,64 @@ pub(super) fn move_nodes(w: &mut Work, scope: &Scope, ids: &[NodeId], delta: [f3
 
 pub(super) fn set_node_layout(w: &mut Work, scope: &Scope, id: &NodeId, layout: &Option<NodeLayout>) -> Result<Inverse, EditError> {
     w.node(scope, id)?;
+    if let Some(c) = layout.as_ref().and_then(|l| l.color.as_ref()) {
+        color_ok(c)?;
+    }
+    // A locked node keeps its place: only a layout that unlocks it may move it.
+    let current = w.doc.scope_layout(scope).and_then(|l| l.nodes.get(id));
+    if current.is_some_and(|c| c.locked) && layout.as_ref().is_none_or(|l| l.locked && l.pos != current.map_or(l.pos, |c| c.pos)) {
+        w.unlocked(scope, std::slice::from_ref(id))?;
+    }
     let nodes = &mut w.doc.scope_layout_mut(scope).nodes;
     let prev = match layout {
         Some(l) => nodes.insert(id.clone(), l.clone()),
         None => nodes.remove(id),
     };
     Ok(vec![EditOp::SetNodeLayout { scope: scope.clone(), id: id.clone(), layout: prev }])
+}
+
+fn color_ok(color: &TokenName) -> Result<(), EditError> {
+    if is_node_color(color.as_str()) { Ok(()) } else { Err(EditError::InvalidColor { color: color.to_string() }) }
+}
+
+/// Changes one field of each node's layout. A node without a layout gets one at the origin, and its
+/// inverse removes that layout again.
+fn set_layout_field<T: Clone>(
+    w: &mut Work,
+    scope: &Scope,
+    ids: &[NodeId],
+    field: fn(&mut NodeLayout) -> &mut T,
+    value: &T,
+    inverse_op: impl Fn(NodeId, T) -> EditOp,
+) -> Result<Inverse, EditError> {
+    for id in ids {
+        w.node(scope, id)?;
+    }
+    let nodes = &mut w.doc.scope_layout_mut(scope).nodes;
+    let mut inverse = Vec::new();
+    for id in ids {
+        match nodes.get_mut(id) {
+            Some(l) => inverse.push(inverse_op(id.clone(), std::mem::replace(field(l), value.clone()))),
+            None => {
+                let mut l = NodeLayout::default();
+                *field(&mut l) = value.clone();
+                nodes.insert(id.clone(), l);
+                inverse.push(EditOp::SetNodeLayout { scope: scope.clone(), id: id.clone(), layout: None });
+            }
+        }
+    }
+    Ok(inverse)
+}
+
+pub(super) fn set_node_color(w: &mut Work, scope: &Scope, ids: &[NodeId], color: &Option<TokenName>) -> Result<Inverse, EditError> {
+    if let Some(c) = color {
+        color_ok(c)?;
+    }
+    set_layout_field(w, scope, ids, |l| &mut l.color, color, |id, prev| EditOp::SetNodeColor { scope: scope.clone(), ids: vec![id], color: prev })
+}
+
+pub(super) fn set_node_locked(w: &mut Work, scope: &Scope, ids: &[NodeId], locked: bool) -> Result<Inverse, EditError> {
+    set_layout_field(w, scope, ids, |l| &mut l.locked, &locked, |id, prev| EditOp::SetNodeLocked { scope: scope.clone(), ids: vec![id], locked: prev })
 }
 
 fn prefixed_id(w: &Work, id: &str, prefix: &str) -> Result<(), EditError> {

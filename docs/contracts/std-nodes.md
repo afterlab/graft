@@ -22,6 +22,8 @@ variable (`TypeParamKind::Type`), optionally bounded by `one_of` ([types.md §3]
 | std/MakeList | `items: T…` | `list: List<T>` | |
 | std/ListIndex | `list: List<T>`, `index: Int` (negative from end) | `item: T` | an index outside the list is an error |
 | std/ListLength | `list: List<T>` | `length: Int` | |
+| std/PreviewText | `text: String` | `file: File<text/plain>` | output node (not pure): writes the text as UTF-8 to the session temp folder (`std-previews/text-<hash>.txt`), shown inline and in Outputs; graphs of primitives preview without starting Python |
+| std/PreviewAny | `value: T` (any type) | `file: File<application/vnd.leaxer.value+json>` | output node: a value summary ([control-media.md §5.3](control-media.md) on lane control): `{format: "leaxer.value", version: 1, type, summary, value, meta, truncated}`; `value` for constants up to 64 KiB (longer: first items or the start of a string, `truncated: true`); `meta` is the `ValueMeta` JSON of a worker value (shapes, arch, model summary) read from its descriptor, so the value never comes to the host |
 | flow/Map, Loop, If, Retry | [graph-format.md §4](graph-format.md) | same | regions; manifest nodes with `ports_from`, executed by the engine |
 
 Lists, `Switch` and `ListIndex` route values without reading them, so they accept worker handles

@@ -25,6 +25,210 @@
   "opaque_types": [],
   "nodes": [
     {
+      "id": "ApplyControlNet",
+      "version": "1.0",
+      "title": "Apply ControlNet",
+      "category": "control",
+      "description": "Guide sampling with a ControlNet and a control map. Chain the node to stack controls; the same conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "Receives the same control (the reference behaviour); leave unwired for FLUX without CFG.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "control_net",
+          "ty": "ModelFile<controlnet>",
+          "widget": {
+            "model": {
+              "kind": "controlnet",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The control map in frame space (from a preprocessor or a pre-made map).",
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "description": "The control starts at this share of the schedule (in model time).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "control_type",
+          "ty": "String",
+          "description": "Union ControlNets only: what the map is (auto is an error for them); ignored by single-type models.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "openpose",
+              "depth",
+              "hed",
+              "softedge",
+              "canny",
+              "lineart",
+              "normal",
+              "segment",
+              "tile",
+              "repaint"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "description": "Needed by FLUX ControlNets in the diffusers layout; unused for SDXL.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Where the control applies (frame space).",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "resize",
+          "ty": "String",
+          "description": "How the map meets a latent of another aspect: crop to cover, fit with black bars, or stretch.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "crop",
+              "fit",
+              "stretch"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "crop"
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "ControlNet weights: auto = fp16; fp8_e4m3fn stores linear weights in fp8 and casts them per call.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "fp16",
+              "bf16",
+              "fp32",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "control_net"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_control.apply:apply_controlnet",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "control_net"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ControlNetApplyAdvanced",
+        "inputs": {},
+        "outputs": [
+          "positive",
+          "negative"
+        ],
+        "widgets": [
+          "strength",
+          "start_percent",
+          "end_percent"
+        ]
+      }
+    },
+    {
       "id": "Canny",
       "version": "1.0",
       "title": "Canny edges",
@@ -563,6 +767,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "ea20d96f7a57825ed08a7b7a8abd24cae9f088511dd2a4070cd6cab613112ab0",
-  "code_hash": "bf7efe00b0a79c8fb2a2891046631f93b84e38dd42205ea5c715d23de5aaa59e"
+  "manifest_hash": "6e0969a90646603017663bdf267fcf3926cf3be5ee24fe35b637af6042b831b9",
+  "code_hash": "21c24deabfc5dd0bc59c43d1ff689d09109af19388a2096530a1ba28fca469c5"
 }

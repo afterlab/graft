@@ -15,6 +15,13 @@ use std::{
 
 type TypingKey = (Scope, NodeId);
 
+/// The spec a plugin node type resolves to as the editor sees it: an installed spec (newest compatible
+/// minor), or for a plugin's subgraph node (`FaceDetailer`) the spec its document's interface implies.
+pub fn resolve_spec(specs: &dyn SpecSource, models: &dyn ModelTypes, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
+    let empty = GraphDoc::new("");
+    Typer::new(&empty, specs, models).spec(ty)
+}
+
 /// Types one document snapshot. Results are cached, so build a new `Typer` after every change.
 pub(crate) struct Typer<'a> {
     pub doc: &'a GraphDoc,
@@ -93,7 +100,23 @@ impl<'a> Typer<'a> {
                 Some(json!({"name": o.name, "ty": ty, "label": o.label}))
             })
             .collect();
-        let inputs: Vec<PortSpec> = pdoc.interface.inputs.iter().map(|i| port(&i.port, i.port.ty.clone())).collect();
+        // An input without a default is optional when every inner port it binds may stay unset
+        // (`FaceDetailer.sam`, `negative`): the compiler then leaves those ports out.
+        let inputs: Vec<PortSpec> = pdoc
+            .interface
+            .inputs
+            .iter()
+            .map(|i| {
+                let mut p = port(&i.port, i.port.ty.clone());
+                let may_stay_unset = |b: &InPortRef| {
+                    inner.node_spec(&Scope::Root, &b.node).ok().and_then(|(_, s)| s.input_port(&b.port).map(|ps| ps.optional || ps.default.is_some()))
+                };
+                if i.port.default.is_none() && !i.bind.is_empty() && i.bind.iter().all(|b| may_stay_unset(b) == Some(true)) {
+                    p.optional = true;
+                }
+                p
+            })
+            .collect();
         let title = if pdoc.meta.title.is_empty() { name.to_owned() } else { pdoc.meta.title.clone() };
         serde_json::from_value(json!({"id": name, "version": version, "title": title, "category": "subgraph",
                                       "inputs": inputs, "outputs": outputs, "implementations": []}))
@@ -119,15 +142,21 @@ impl<'a> Typer<'a> {
     fn type_instance(&self, scope: &Scope, id: &NodeId, skip: Option<&PortName>) -> Option<NodeTyping> {
         let node = self.doc.node(scope, id)?;
         let spec = self.instance_spec(node)?;
-        let mut links = BTreeMap::new();
+        let (mut links, mut consts) = (BTreeMap::new(), BTreeMap::new());
         for (port, input) in &node.inputs {
-            if let (Input::Link { from }, false) = (input, skip == Some(port))
-                && let Some(t) = self.output_type(scope, from)
-            {
-                links.insert(port.clone(), t);
+            match (input, skip == Some(port)) {
+                (Input::Link { from }, false) => {
+                    if let Some(t) = self.output_type(scope, from) {
+                        links.insert(port.clone(), t);
+                    }
+                }
+                (Input::Const { value }, _) if !value.is_null() => {
+                    consts.insert(port.clone(), value.clone());
+                }
+                _ => {}
             }
         }
-        Some(type_node(&spec, &links, &self.bound_archs(&spec, node)))
+        Some(type_node_consts(&spec, &links, &consts, &self.bound_archs(&spec, node)))
     }
 
     /// The type an output port carries, `None` while it depends on an unbound variable.
