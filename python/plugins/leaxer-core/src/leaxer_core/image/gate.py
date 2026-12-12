@@ -7,7 +7,7 @@ executor, with the output written where the evidence goes.
 Sections: scale (every method), crop, composite (every blend, opacity, mask, out-of-bounds), LUT (before/after,
 identity checks), colour adjust (stages, curve, identity), upscale model (whole image against tiles, tile sizes),
 batches and lists, save (PNG chunk dump, round trip, other formats, path safety) and preview. Run under the GPU lock
-(the upscale model uses the accelerator when it is free).
+(the upscale model and its out-of-memory section use the accelerator).
 """
 
 from __future__ import annotations
@@ -107,7 +107,7 @@ class Gate:
     def lut(self) -> None:
         print("== ApplyLUT")
         cubes = sorted(self.luts.glob("*.cube"))
-        picks = [c for c in cubes if c.stem in ("Teal and Orange", "Kodak Vision 2383", "Fuji Eterna 3513", "Matrix V1")] or cubes[:4]
+        picks = cubes[:: max(1, len(cubes) // 4)][:4]  # four LUTs spread over the folder
         cells, labels = [to_pil(self.image[0])], ["original"]
         for cube in picks:
             r = self.run("ApplyLUT", image=self.img(self.src), lut=self.host.model_file(cube, "lut", cube.stem), strength=1.0)
@@ -204,6 +204,23 @@ class Gate:
         nearest = self.run("ImageScale", image=self.img(small), mode="by_factor", width=0, height=0, method="lanczos", factor=2.0, crop="none").outputs["image"].tensor
         print(f"    model x2 vs Lanczos x2: mean abs difference {float((whole - nearest).abs().mean()):.4f}")
 
+    def oom(self) -> None:
+        print("== out-of-memory fallback of UpscaleWithModel")
+        if not torch.cuda.is_available():
+            print("    no accelerator; skipped")
+            return
+        model = self.run("LoadUpscaleModel", file=self.host.model_file(self.model_file, "upscale")).outputs["upscale_model"]
+        total = torch.cuda.get_device_properties(0).total_memory
+        torch.cuda.set_per_process_memory_fraction(0.45e9 / total)
+        try:
+            r = self.run("UpscaleWithModel", upscale_model=(model, "Opaque<leaxer.core.upscale_model>"), image=self.img(self.src), tile=0, overlap=0)
+        finally:
+            torch.cuda.set_per_process_memory_fraction(1.0)
+        notes = [line for line in r.logs if "out of memory" in line]
+        print(f"    with the process limited to 0.45 GB the whole-image run failed {len(notes)} time(s) and finished: {tuple(r.outputs['image'].tensor.shape)}")
+        for line in notes:
+            print(f"      {line}")
+
     def batches(self) -> None:
         print("== ImageBatch, BatchToList, ListToBatch")
         a = lx.ImageValue(self.image[:, :256, :256].contiguous())
@@ -285,7 +302,7 @@ def main() -> None:
     ap.add_argument("--luts", type=Path, required=True)
     ap.add_argument("--upscale-model", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--only", default="scale,crop,composite,lut,color,upscale,batches,save")
+    ap.add_argument("--only", default="scale,crop,composite,lut,color,upscale,oom,batches,save")
     args = ap.parse_args()
     gate = Gate(args.out, args.source, args.luts, args.upscale_model)
     for name in args.only.split(","):
