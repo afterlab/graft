@@ -18,6 +18,9 @@
 //! - `--manifest FILE` (repeatable): an extra node manifest for the catalog (development catalogs;
 //!   manifests that share a plugin name are merged).
 //! - `--plugins DIR` (repeatable): a plugin folder for the catalog and the engine.
+//! - `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (folder listed, a file delivered as dropped, gallery position selected).
+//! - `--demo-agent SECS[:TAB]`: after SECS seconds an agent stand-in edits the document of workflow tab TAB through the engine (the agent-edit highlight).
+//! - `--also-graph PATH`: open another graph document in its own workflow tab (repeatable; the first graph stays on screen).
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
 //! - `--history`: show the history list from the start (also Ctrl+H on the canvas).
 //! - `--zoom Z`, `--center NODE_ID|X,Y`: initial view (default: the document's saved view, else fit
@@ -162,6 +165,7 @@ fn canvas_options() -> leaxer_ui::canvas::CanvasOptions {
     leaxer_ui::canvas::CanvasOptions {
         fixture: has_flag("--fixture"),
         graph: arg_value("--graph").map(PathBuf::from),
+        extra_graphs: all_values("--also-graph"),
         manifests: all_values("--manifest"),
         plugins: all_values("--plugins"),
         history: has_flag("--history"),
@@ -177,7 +181,65 @@ fn canvas_options() -> leaxer_ui::canvas::CanvasOptions {
     }
 }
 
+/// `--demo-agent SECS[:TAB]`: after SECS seconds a stand-in for an MCP client edits the document of the
+/// open workflow TAB (0 = first) through the engine's own edit call, as an agent does: it raises the
+/// sampler's steps and adds a saver wired to the source. The canvas highlights what it touched.
+fn demo_agent(engine: std::sync::Arc<leaxer_core::LocalEngine>, spec: &str) {
+    use leaxer_core::EngineApi;
+    use leaxer_graph::{EditOp, Input, Origin, Scope, Transaction};
+    use leaxer_types::{InPortRef, NodeId, NodeTypeRef, OutPortRef, PortName};
+    let (secs, tab) = spec.split_once(':').map_or((spec, "0"), |(s, t)| (s, t));
+    let (secs, tab): (u64, usize) = (secs.parse().unwrap_or(6), tab.parse().unwrap_or(0));
+    std::thread::spawn(move || {
+        // SECS seconds, counted in the token interval the dev feeds use.
+        let tick = leaxer_tokens::timing::DEV_FEED_INTERVAL;
+        std::thread::sleep(tick * (secs * 1000 / tick.as_millis() as u64) as u32);
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
+        rt.block_on(async {
+            let docs = engine.list_documents().await.unwrap_or_default();
+            let Some(doc) = docs.get(tab).map(|d| d.doc.clone()) else { return };
+            let saver: NodeTypeRef = "leaxer.diag@1.0/SavePng".parse().expect("a node type");
+            let tx = Transaction {
+                label: Some("Agent: more steps and a second saver".into()),
+                coalesce: None,
+                ops: vec![
+                    EditOp::SetInput { scope: Scope::Root, to: InPortRef { node: NodeId::new("pp"), port: PortName::new("steps") }, value: serde_json::json!(160) },
+                    EditOp::AddNode {
+                        scope: Scope::Root,
+                        id: Some(NodeId::new("agent_save")),
+                        ty: saver,
+                        inputs: [(PortName::new("image"), Input::Link { from: OutPortRef { node: NodeId::new("src"), port: PortName::new("image") } })].into(),
+                        pos: Some([860.0, 210.0]),
+                        title: Some("Agent saver".into()),
+                        props: Default::default(),
+                    },
+                ],
+            };
+            match engine.edit_graph(doc, tx, None, Origin::Mcp { client: "demo-agent".into() }).await {
+                Ok(applied) => println!("demo agent edit applied, revision {}", applied.revision),
+                Err(e) => println!("demo agent edit refused: {e}"),
+            }
+        });
+    });
+}
+
+/// `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (the folder it lists, a
+/// file delivered as if dropped on the window, the gallery position selected first).
+fn viewer_options() {
+    let (outputs, drop, select) = (arg_value("--outputs"), arg_value("--viewer-drop"), arg_value("--viewer-select"));
+    if outputs.is_none() && drop.is_none() && select.is_none() {
+        return;
+    }
+    leaxer_ui::viewer::configure(leaxer_ui::viewer::ViewerOptions {
+        outputs_dir: outputs.map(PathBuf::from),
+        drops: drop.into_iter().map(PathBuf::from).collect(),
+        select_a: select.and_then(|s| s.parse().ok()),
+        ..Default::default()
+    });
+}
+
 fn main() {
+    viewer_options();
     let no_engine = has_flag("--no-engine");
     let engine = (!no_engine).then(|| {
         let cwd = std::env::current_dir().expect("working directory");
@@ -190,6 +252,9 @@ fn main() {
         }
         leaxer_core::LocalEngine::start(config, false).expect("engine start")
     });
+    if let (Some(engine), Some(spec)) = (&engine, arg_value("--demo-agent")) {
+        demo_agent(engine.clone(), &spec);
+    }
     let window_size = parsed_arg("--size", "WxH in logical px, such as 2000x1200", |s| {
         let (w, h) = s.split_once('x')?;
         Some((w.parse().ok()?, h.parse().ok()?))
