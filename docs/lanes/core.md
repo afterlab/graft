@@ -808,3 +808,34 @@ workers (approved_models; SDK fields landed; ffmpeg env done in core), control, 
 - `ExecHints.approved_models` (workers) before the engine can pass approved pickle files to workers.
 - Node search (`search_nodes`) does not list plugin subgraph nodes yet (describe_node does).
 - Not exercised: a real ffmpeg run (no media plugin on this branch) and a real control model load (GPU lanes).
+
+## K8 gap pass — pattern-typed file mime, finished manifest in PNGs (2026-12-12)
+
+**Built** (11d02a5)
+
+- `leaxer-engine` outputs.rs: `file_mime` = `FileValue.meta.mime`, then a concrete type (the value's own, then the
+  port's), then `by_extension` (png, jpg/jpeg, webp, gif, mp4, webm, wav, flac, mp3, only inside the declared family;
+  `*/*` accepts all), else `application/octet-stream`. This is the cli-light 7bba38f fallback, placed after the
+  meta step: no worker sends file meta and a worker value's own type is the declared pattern, so 909e93b had turned
+  core `SaveImage` (`List<File<image/*>>`) records into octet-stream. Rust-node files use the same function.
+- PNG embedding moved from `record` to `finish`: every fresh PNG output gets the finished manifest (outputs, total
+  time, cache counts) and the graph, replacing SaveImage's provisional chunks; fresh PNGs are listed in the embedded copy
+  with an empty `sha256` (a file cannot hold its own hash), sidecars and the job manifest have every hash taken after
+  embedding; `OutputRecord.bytes` follows the rewritten file in `job_finished` (`node_outputs` keeps the size at
+  node end). core-api.md §9 and graph-format.md §5 updated.
+- `drive saveimage`: diag TensorSource → core SaveImage png and webp (CPU, no model).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K8/`, `CUDA_VISIBLE_DEVICES` empty)
+
+- `saveimage-mime.txt` — `drive saveimage`: records `image/png` 96x96 and `image/webp`; the embedded
+  `leaxer.manifest` has total_ms 2117 and both outputs (webp hash, PNG hash empty); sidecar hashes equal
+  `sha256sum` of the files on disk; leaxer.graph embedded.
+- `saveimage-mime.png` — that PNG (looked at: the 96x96 diagnostic noise).
+- `saveimage-mime-before.txt` — the same scenario built with the previous outputs.rs: both records
+  `application/octet-stream`, no dimensions, and SaveImage's embedded manifest with total_ms 0 and outputs [].
+- `previews.txt` — re-run on the fix: diag SavePng (concrete `File<image/png>`) still `image/png` 64x64, Preview
+  files unchanged.
+
+**Inbox**: X0-cli "pattern-typed file outputs carried mime image/*" DONE in 11d02a5, including its "Also seen" part.
+
+**Open items**: none for these gaps.
