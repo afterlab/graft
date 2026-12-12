@@ -1,0 +1,83 @@
+//! Values and the node interface shared by the folder and the engine.
+
+use crate::BankSource;
+use leaxer_types::*;
+use std::collections::BTreeMap;
+
+/// Opaque handle to a value that lives in a worker; Rust nodes may route it (Switch, ListIndex,
+/// MakeList) without its bytes ever reaching the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct HandleId(pub u64);
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum RValue {
+    Const(ConstValue),
+    Handle { id: HandleId, ty: Type },
+    List(Vec<RValue>),
+}
+
+impl RValue {
+    /// A constant as a run-time value; constant lists become `List`, so both forms of one list agree.
+    pub fn from_const(c: &ConstValue) -> Self {
+        match c {
+            ConstValue::List(items) => Self::List(items.iter().map(Self::from_const).collect()),
+            c => Self::Const(c.clone()),
+        }
+    }
+
+    /// The constant behind this value, if it holds no handle.
+    pub fn to_const(&self) -> Option<ConstValue> {
+        match self {
+            Self::Const(c) => Some(c.clone()),
+            Self::Handle { .. } => None,
+            Self::List(items) => items.iter().map(Self::to_const).collect::<Option<Vec<_>>>().map(ConstValue::List),
+        }
+    }
+
+    pub fn string(s: impl Into<String>) -> Self {
+        Self::Const(ConstValue::String(s.into()))
+    }
+}
+
+/// Context for one Rust node execution.
+pub struct RustCtx<'a> {
+    pub node_path: &'a str,
+    /// Wildcard banks: the document's `banks` section, then the configured folders.
+    pub banks: &'a BankSource,
+    pub cancelled: &'a (dyn Fn() -> bool + Sync),
+    /// The session's temporary folder, where preview nodes write their files (`None` while folding).
+    pub temp_dir: Option<&'a std::path::Path>,
+    /// The `ValueMeta` JSON of a worker value behind a handle (shapes, arch, model summary), so a
+    /// node can describe a value without pulling its bytes to the host.
+    pub describe: Option<&'a (dyn Fn(HandleId) -> Option<serde_json::Value> + Sync)>,
+}
+
+impl<'a> RustCtx<'a> {
+    /// A context without a temporary folder or value descriptions (folding, demos).
+    pub fn new(node_path: &'a str, banks: &'a BankSource, cancelled: &'a (dyn Fn() -> bool + Sync)) -> Self {
+        Self { node_path, banks, cancelled, temp_dir: None, describe: None }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum NodeError {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("cancelled")]
+    Cancelled,
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+pub type Outputs = BTreeMap<PortName, RValue>;
+
+pub trait RustNode: Send + Sync {
+    fn spec(&self) -> &NodeSpec;
+    /// Lazy inputs are absent from `inputs` until requested through `want`.
+    fn run(&self, ctx: &RustCtx<'_>, inputs: BTreeMap<PortName, RValue>) -> Result<Outputs, NodeError>;
+    /// For lazy-input nodes: which lazy inputs to evaluate given the eager ones.
+    fn want(&self, eager: &BTreeMap<PortName, RValue>) -> Vec<PortName> {
+        let _ = eager;
+        Vec::new()
+    }
+}

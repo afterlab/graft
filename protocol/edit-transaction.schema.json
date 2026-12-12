@@ -34,6 +34,50 @@
     "ops"
   ],
   "$defs": {
+    "Bank": {
+      "description": "A wildcard bank carried by the document.",
+      "anyOf": [
+        {
+          "description": "Entries inline, one string per entry (multi-line entries keep their newlines).",
+          "type": "object",
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "entries"
+          ]
+        },
+        {
+          "description": "A bank file referenced like a model: by content hash and name, with optional download\nsources; resolved in the wildcard folders (a hash mismatch is a warning, as for `ModelRef`).",
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "sources": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ModelSource"
+              }
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      ]
+    },
     "CoalesceKey": {
       "description": "`(node, port, gesture id)` for a widget scrub; any string for other gestures.",
       "type": "string"
@@ -494,13 +538,104 @@
           ]
         },
         {
+          "description": "Sets (`Some`) or clears (`None`) the colour of each node: a label token (`label3`) or\n`#RRGGBB`. Layout only; a node without a layout gets one at the origin.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "set_node_color"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids"
+          ]
+        },
+        {
+          "description": "Locks or unlocks each node. A locked node refuses `move_nodes`, `remove_nodes`,\n`dissolve_nodes` and position changes through `set_node_layout` (`node.locked`).",
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "op": {
+              "type": "string",
+              "const": "set_node_locked"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids",
+            "locked"
+          ]
+        },
+        {
+          "description": "\"Dissolve\": removes the nodes and feeds each consumer of their outputs from the producer of\nthe node's first linked input that fits it (the bypass rule). One undo step; the change set\nlists the new links in `links_added`.",
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "dissolve_nodes"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids"
+          ]
+        },
+        {
+          "description": "`None` removes the node's layout (it is placed automatically again).",
           "type": "object",
           "properties": {
             "id": {
               "type": "string"
             },
             "layout": {
-              "$ref": "#/$defs/NodeLayout"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/NodeLayout"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "op": {
               "type": "string",
@@ -513,8 +648,7 @@
           "required": [
             "op",
             "scope",
-            "id",
-            "layout"
+            "id"
           ]
         },
         {
@@ -711,6 +845,14 @@
           "description": "Selection → subgraph + one call node (\"group\").",
           "type": "object",
           "properties": {
+            "call": {
+              "description": "Id of the call node that replaces the selection; generated when absent.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
             "ids": {
               "type": "array",
               "items": {
@@ -748,6 +890,14 @@
           "properties": {
             "id": {
               "type": "string"
+            },
+            "ids": {
+              "description": "Subgraph node id → id in this scope. Ids not listed stay when free, else are generated;\nthe applied transaction lists them all, so redo recreates the same ids.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {}
             },
             "op": {
               "type": "string",
@@ -911,11 +1061,15 @@
           ]
         },
         {
-          "description": "Ids are remapped on collision; the mapping is returned in `Applied::id_map`.",
+          "description": "Ids are remapped on collision; the mapping is returned in `Applied::id_map`. `at` is where the\nfragment's top-left corner lands; `None` keeps the fragment's own coordinates.",
           "type": "object",
           "properties": {
             "at": {
-              "type": "array",
+              "type": [
+                "array",
+                "null"
+              ],
+              "default": null,
               "items": {
                 "type": "number",
                 "format": "float"
@@ -937,14 +1091,92 @@
           "required": [
             "op",
             "scope",
-            "fragment",
-            "at"
+            "fragment"
+          ]
+        },
+        {
+          "description": "Plugin requirements of the document (`requires.plugins`).",
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "set_requires"
+            },
+            "plugins": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "plugins"
+          ]
+        },
+        {
+          "description": "Adds, replaces (`Some`) or removes (`None`) one embedded or referenced wildcard bank.",
+          "type": "object",
+          "properties": {
+            "bank": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Bank"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "name": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "const": "set_bank"
+            }
+          },
+          "required": [
+            "op",
+            "name"
+          ]
+        },
+        {
+          "description": "The inverse of structural edits: puts the named scopes (and the interface) back exactly as\nthey were. Valid anywhere, but meant for undo.",
+          "type": "object",
+          "properties": {
+            "interface": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Interface"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "op": {
+              "type": "string",
+              "const": "restore"
+            },
+            "scopes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ScopeSnapshot"
+              }
+            }
+          },
+          "required": [
+            "op",
+            "scopes"
           ]
         }
       ]
     },
     "Fragment": {
-      "description": "Copy/paste payload: nodes, their internal links, layout and the subgraphs they call.",
+      "description": "Copy/paste payload. JSON on the clipboard; `Paste` remaps ids that collide.",
       "type": "object",
       "properties": {
         "format": {
@@ -952,18 +1184,21 @@
         },
         "layout": {
           "$ref": "#/$defs/ScopeLayout",
-          "default": {
-            "frames": {},
-            "nodes": {},
-            "reroutes": {},
-            "routes": {}
-          }
+          "default": {}
         },
         "nodes": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Node"
           }
+        },
+        "subgraph_layouts": {
+          "description": "Layout of the copied subgraphs, so a paste into another document keeps their arrangement.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ScopeLayout"
+          },
+          "default": {}
         },
         "subgraphs": {
           "type": "object",
@@ -1008,8 +1243,7 @@
       "type": "object",
       "properties": {
         "description": {
-          "type": "string",
-          "default": ""
+          "type": "string"
         },
         "recipe": {
           "description": "Present when the graph is published as a recipe (app mode form, MCP recipe tool).",
@@ -1024,14 +1258,12 @@
         },
         "tags": {
           "type": "array",
-          "default": [],
           "items": {
             "type": "string"
           }
         },
         "title": {
-          "type": "string",
-          "default": ""
+          "type": "string"
         }
       },
       "additionalProperties": true
@@ -1061,6 +1293,26 @@
         }
       ]
     },
+    "Interface": {
+      "description": "Root interface: app mode, recipes, MCP recipe tools and `leaxer run --input`.",
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/InterfaceInput"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/InterfaceOutput"
+          }
+        }
+      }
+    },
     "InterfaceInput": {
       "description": "Overrides the constants of every bound node input; the graph stays runnable on its own.",
       "type": "object",
@@ -1072,8 +1324,7 @@
           }
         },
         "constraints": {
-          "$ref": "#/$defs/Constraints",
-          "default": {}
+          "$ref": "#/$defs/Constraints"
         },
         "default": true,
         "group": {
@@ -1136,8 +1387,7 @@
       "type": "object",
       "properties": {
         "constraints": {
-          "$ref": "#/$defs/Constraints",
-          "default": {}
+          "$ref": "#/$defs/Constraints"
         },
         "default": true,
         "group": {
@@ -1172,6 +1422,53 @@
       "required": [
         "name",
         "type"
+      ]
+    },
+    "ModelSource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "hugging_face"
+            },
+            "repo": {
+              "type": "string"
+            },
+            "revision": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "kind",
+            "repo",
+            "file"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "url"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ]
+        }
       ]
     },
     "Node": {
@@ -1214,10 +1511,15 @@
           "type": "boolean"
         },
         "color": {
+          "description": "A label-colour token (`label3`) or `#RRGGBB` ([`is_node_color`]); tints the node card.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "locked": {
+          "description": "A locked node refuses `move_nodes`, `remove_nodes` and `dissolve_nodes` until unlocked.",
+          "type": "boolean"
         },
         "pos": {
           "type": "array",
@@ -1288,6 +1590,36 @@
         "slug"
       ]
     },
+    "ScopeContents": {
+      "type": "object",
+      "properties": {
+        "header": {
+          "description": "Title and interface of a subgraph scope; `None` for the root.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubgraphHeader"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "layout": {
+          "$ref": "#/$defs/ScopeLayout",
+          "default": {}
+        },
+        "nodes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Node"
+          }
+        }
+      },
+      "required": [
+        "nodes"
+      ]
+    },
     "ScopeLayout": {
       "type": "object",
       "properties": {
@@ -1295,15 +1627,13 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Frame"
-          },
-          "default": {}
+          }
         },
         "nodes": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/NodeLayout"
-          },
-          "default": {}
+          }
         },
         "reroutes": {
           "type": "object",
@@ -1315,8 +1645,7 @@
             },
             "maxItems": 2,
             "minItems": 2
-          },
-          "default": {}
+          }
         },
         "routes": {
           "description": "A link (identified by its destination) passes through these reroutes in order.",
@@ -1326,8 +1655,7 @@
             "items": {
               "type": "string"
             }
-          },
-          "default": {}
+          }
         },
         "viewport": {
           "anyOf": [
@@ -1340,6 +1668,29 @@
           ]
         }
       }
+    },
+    "ScopeSnapshot": {
+      "description": "One scope as it was before an edit. `state: None` means the scope (a subgraph) did not exist.",
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string"
+        },
+        "state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScopeContents"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "scope"
+      ]
     },
     "Subgraph": {
       "type": "object",
@@ -1371,6 +1722,31 @@
         "inputs",
         "outputs",
         "nodes"
+      ]
+    },
+    "SubgraphHeader": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InterfacePort"
+          }
+        },
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SubgraphOutput"
+          }
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "inputs",
+        "outputs"
       ]
     },
     "SubgraphOutput": {
@@ -1625,6 +2001,54 @@
           "additionalProperties": false,
           "required": [
             "model"
+          ]
+        },
+        {
+          "description": "On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling\n`start_frame` / `frame_count` / `every_nth` inputs when present.",
+          "type": "object",
+          "properties": {
+            "video": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "video"
+          ]
+        },
+        {
+          "description": "On `File<audio/*>`: pick / drop, waveform, play / pause / scrub, duration.",
+          "type": "object",
+          "properties": {
+            "audio": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "audio"
+          ]
+        },
+        {
+          "description": "On `File<text/*>`: pick / drop, scrollable monospace preview of the first 200 lines.",
+          "type": "object",
+          "properties": {
+            "text_file": {
+              "type": "object",
+              "properties": {
+                "extensions": {
+                  "type": "array",
+                  "default": [],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text_file"
           ]
         }
       ]

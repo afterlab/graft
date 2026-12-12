@@ -1,0 +1,157 @@
+"""Adapter file keys: which module each tensor belongs to, in which naming scheme, and what kind of adapter.
+
+LoRA files name their target modules in several schemes. Every key is split into a namespace (`model`,
+`te1`, `te2`), a module path in that scheme and a normalised suffix:
+
+| Scheme | Example key | Path form |
+|---|---|---|
+| kohya / LyCORIS | `lora_unet_input_blocks_4_1_proj_in.lora_down.weight`, `lora_te1_text_model_..._q_proj.hada_w1_a` | underscored |
+| diffusers / PEFT, ai-toolkit | `transformer.transformer_blocks.0.attn.to_q.lora_A.weight`, `unet.down_blocks...lora_B.weight` | dotted |
+| reference names with PEFT suffixes | `diffusion_model.double_blocks.0.img_attn.qkv.lora_A.weight` | dotted |
+| XLabs (FLUX) | `double_blocks.0.processor.qkv_lora1.down.weight` | dotted, translated by `targets` |
+
+Suffixes become one vocabulary: `lora_A`/`down` -> `lora_down.weight`, `lora_B`/`up` -> `lora_up.weight`,
+PEFT's `lora_magnitude_vector` -> `dora_scale`; LyCORIS names (`hada_*`, `lokr_*`, `lora_mid`, `diff`,
+`diff_b`, `alpha`, `dora_scale`) stay as they are.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+
+# Underscored (kohya) prefixes -> namespace.
+_KOHYA = {"lora_unet_": "model", "lora_transformer_": "model", "lora_te1_": "te1", "lora_te2_": "te2", "lora_te_": "te1"}
+# Dotted prefixes -> namespace; the prefix is dropped from the path.
+_DOTTED = {"transformer.": "model", "unet.": "model", "model.diffusion_model.": "model", "diffusion_model.": "model",
+           "text_encoder.": "te1", "text_encoder_2.": "te2"}
+# Reference-name roots that may appear without a prefix (FLUX double / single blocks, XLabs).
+_BARE_MODEL = ("double_blocks.", "single_blocks.", "transformer_blocks.", "single_transformer_blocks.")
+
+# Normalised suffix vocabulary. Longer forms first so that `lora_down.weight` wins over `down.weight`.
+_SUFFIXES = {
+    "lora_down.weight": "lora_down.weight", "lora_up.weight": "lora_up.weight", "lora_mid.weight": "lora_mid.weight",
+    "lora_A.weight": "lora_down.weight", "lora_B.weight": "lora_up.weight",
+    "lora_magnitude_vector.weight": "dora_scale", "lora_magnitude_vector": "dora_scale",
+    "down.weight": "lora_down.weight", "up.weight": "lora_up.weight",
+    "hada_w1_a": "hada_w1_a", "hada_w1_b": "hada_w1_b", "hada_w2_a": "hada_w2_a", "hada_w2_b": "hada_w2_b",
+    "hada_t1": "hada_t1", "hada_t2": "hada_t2",
+    "lokr_w1": "lokr_w1", "lokr_w1_a": "lokr_w1_a", "lokr_w1_b": "lokr_w1_b",
+    "lokr_w2": "lokr_w2", "lokr_w2_a": "lokr_w2_a", "lokr_w2_b": "lokr_w2_b", "lokr_t2": "lokr_t2",
+    "diff": "diff", "diff_b": "diff_b", "alpha": "alpha", "dora_scale": "dora_scale",
+}
+_DOTTED_SUFFIX = re.compile(r"\.(" + "|".join(re.escape(s) for s in sorted(_SUFFIXES, key=len, reverse=True)) + r")$")
+
+
+@dataclass(frozen=True)
+class Located:
+    namespace: str  # "model" | "te1" | "te2"
+    path: str  # module path in the file's scheme (underscored for kohya names)
+    underscored: bool
+    suffix: str  # normalised suffix
+
+
+@dataclass
+class Group:
+    """Every tensor of one adapter: normalised suffix -> file key."""
+
+    namespace: str
+    path: str
+    underscored: bool
+    keys: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def name(self) -> str:
+        return f"{self.namespace}:{self.path}"
+
+
+def locate(key: str) -> Located | None:
+    """Namespace, module path and normalised suffix of one file key, or None for a key of no known scheme."""
+    for prefix, ns in _KOHYA.items():
+        if key.startswith(prefix):
+            name, dot, suffix = key[len(prefix):].partition(".")
+            if dot and suffix in _SUFFIXES:
+                return Located(ns, name, True, _SUFFIXES[suffix])
+            return None
+    m = _DOTTED_SUFFIX.search(key)
+    if m is None:
+        return None
+    module, suffix = key[: m.start()], _SUFFIXES[m.group(1)]
+    for prefix, ns in _DOTTED.items():
+        if module.startswith(prefix):
+            return Located(ns, module[len(prefix):], False, suffix)
+    if module.startswith(_BARE_MODEL):
+        return Located("model", module, False, suffix)
+    return None
+
+
+def group_keys(keys: Iterable[str]) -> tuple[dict[str, Group], list[str]]:
+    """Adapter groups by `namespace:path`, and the keys of no known scheme (strays, reported)."""
+    groups: dict[str, Group] = {}
+    strays: list[str] = []
+    for key in keys:
+        loc = locate(key)
+        if loc is None:
+            strays.append(key)
+            continue
+        g = groups.setdefault(f"{loc.namespace}:{loc.path}", Group(loc.namespace, loc.path, loc.underscored))
+        if loc.suffix in g.keys:
+            strays.append(key)  # two spellings of one tensor: never guess which one wins
+            continue
+        g.keys[loc.suffix] = key
+    return groups, strays
+
+
+_KINDS = (
+    ("hada_w1_a", "loha", {"hada_w1_a", "hada_w1_b", "hada_w2_a", "hada_w2_b"}, {"hada_t1", "hada_t2"}),
+    ("lokr_", "lokr", set(), {"lokr_w1", "lokr_w1_a", "lokr_w1_b", "lokr_w2", "lokr_w2_a", "lokr_w2_b", "lokr_t2"}),
+    ("lora_mid.weight", "locon_tucker", {"lora_down.weight", "lora_up.weight", "lora_mid.weight"}, set()),
+    ("lora_down.weight", "lora", {"lora_down.weight", "lora_up.weight"}, set()),
+    ("diff", "diff", {"diff"}, {"diff_b"}),
+)
+_COMMON = {"alpha", "dora_scale"}
+
+
+def classify(suffixes: Mapping[str, str] | Iterable[str]) -> str:
+    """The adapter kind of a group, or a description of why it is not a supported adapter.
+
+    Kinds: lora (incl. LoCon), locon_tucker, loha, lokr, diff. `dora_scale` may accompany any of them.
+    A group with a tensor outside its kind's vocabulary is never merged as that kind.
+    """
+    present = set(suffixes)
+    for marker, kind, required, optional in _KINDS:
+        if not any(s.startswith(marker) for s in present):
+            continue
+        missing = required - present
+        if missing:
+            return f"incomplete {kind} (missing {', '.join(sorted(missing))})"
+        extra = present - required - optional - _COMMON
+        if extra:
+            return f"{kind} with extra {', '.join(sorted(extra))}"
+        if kind == "lokr" and not _lokr_complete(present):
+            return "incomplete lokr"
+        return kind
+    return "unknown (" + ", ".join(sorted(present)) + ")"
+
+
+def _lokr_complete(present: set[str]) -> bool:
+    w1 = "lokr_w1" in present or {"lokr_w1_a", "lokr_w1_b"} <= present
+    w2 = "lokr_w2" in present or {"lokr_w2_a", "lokr_w2_b"} <= present
+    return w1 and w2
+
+
+def file_format(groups: Mapping[str, Group], metadata: Mapping[str, object]) -> str:
+    """A label for reports: kohya / LyCORIS, diffusers / PEFT, XLabs, reference names."""
+    sample = next(iter(groups.values()), None)
+    if sample is None:
+        return "empty"
+    if sample.underscored:
+        module = str(metadata.get("ss_network_module", "")) or "kohya"
+        return f"kohya ({module})"
+    if any(".processor." in g.path for g in groups.values()):
+        return "xlabs"
+    keys = [k for g in groups.values() for k in g.keys.values()]
+    if any(k.startswith(("transformer.", "unet.", "text_encoder")) for k in keys):
+        return "diffusers / peft"
+    return "reference names (peft suffixes)"

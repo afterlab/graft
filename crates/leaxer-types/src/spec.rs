@@ -116,6 +116,11 @@ pub struct NodeSpec {
     pub outputs: Vec<OutPortSpec>,
     #[serde(default)]
     pub type_params: Vec<TypeParam>,
+    /// Groups of inputs of which at least one must be set (a constant or a link), for inputs that
+    /// are individually optional (`RandomChoice`: `bank` or `bank_file`). An unmet group is
+    /// `input.required` naming every port of the group.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub require_any: Vec<Vec<PortName>>,
     /// Flow nodes: ports derived from a body subgraph named in `props`.
     #[serde(default)]
     pub ports_from: Option<PortsFrom>,
@@ -139,6 +144,10 @@ pub struct NodeSpec {
     /// ComfyUI import mapping (product scope, declared now).
     #[serde(default)]
     pub comfy: Option<ComfyAlias>,
+    /// Output nodes: a compare view over two outputs; absent = one viewer per output file. An
+    /// unknown view kind reads as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_view")]
+    pub view: Option<NodeView>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -280,6 +289,66 @@ pub enum WidgetHint {
     Curve { #[serde(default)] channels: CurveChannels },
     File { #[serde(default)] extensions: Vec<String> },
     Model { kind: ModelKind, #[serde(default)] arch: Option<ArchId> },
+    /// On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling
+    /// `start_frame` / `frame_count` / `every_nth` inputs when present.
+    Video {},
+    /// On `File<audio/*>`: pick / drop, waveform, play / pause / scrub, duration.
+    Audio {},
+    /// On `File<text/*>`: pick / drop, scrollable monospace preview of the first 200 lines.
+    TextFile { #[serde(default)] extensions: Vec<String> },
+}
+
+impl WidgetHint {
+    /// The widget a port without one gets, by its type: `select` when it has choices, `number` for
+    /// Int/Float, `text` for String, `toggle`, `seed`, the model picker, and for files `image`,
+    /// `video`, `audio` or `text_file` by the mime's top-level type (else `file`). `None` for types
+    /// that only arrive through links.
+    pub fn default_for(ty: &Type, has_choices: bool) -> Option<Self> {
+        Some(match ty {
+            _ if has_choices => Self::Select {},
+            Type::Int | Type::Float => Self::Number {},
+            Type::String => Self::Text {},
+            Type::Bool => Self::Toggle {},
+            Type::Seed => Self::Seed {},
+            Type::ModelFile(kind) => Self::Model { kind: kind.clone(), arch: None },
+            Type::File(mime) => match mime.as_str().split('/').next().unwrap_or_default() {
+                "image" => Self::Image {},
+                "video" => Self::Video {},
+                "audio" => Self::Audio {},
+                "text" => Self::TextFile { extensions: Vec::new() },
+                _ => Self::File { extensions: Vec::new() },
+            },
+            _ => return None,
+        })
+    }
+}
+
+/// How the app draws an output node's body instead of one viewer per output file (closed set).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeView {
+    /// Two outputs shown against each other (wipe, side by side, difference, onion); `mode_input` is
+    /// the input whose value is the initial mode (switching modes in the viewer is a `set_input` on it).
+    Compare {
+        a: PortName,
+        b: PortName,
+        media: CompareMedia,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode_input: Option<PortName>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CompareMedia {
+    Image,
+    Video,
+}
+
+/// A view this build does not know falls back to the default display instead of refusing the manifest.
+fn lenient_view<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<NodeView>, D::Error> {
+    let raw: Option<serde_json::Value> = Deserialize::deserialize(d)?;
+    Ok(raw.and_then(|v| serde_json::from_value(v).ok()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]

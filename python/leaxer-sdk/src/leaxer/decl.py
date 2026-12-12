@@ -20,11 +20,16 @@ SAMPLERS = [
 SCHEDULERS = ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta"]
 
 _REGISTRY: list[dict[str, Any]] = []
-_OPAQUE: dict[str, type] = {}
+
+
+def _is_empty(v: Any) -> bool:
+    """None, False and empty containers are "not set". Compared by identity and type: `0 == False` in
+    Python, but a zero `min`, `max`, `step` or default is a real value and must stay."""
+    return v is None or v is False or (isinstance(v, (list, dict)) and not v)
 
 
 def _drop_empty(d: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in d.items() if v not in (None, [], {}, False) or k in ("default",)}
+    return {k: v for k, v in d.items() if not _is_empty(v) or k == "default"}
 
 
 @dataclass
@@ -233,20 +238,6 @@ def node(
     return wrap
 
 
-def opaque(kind: str) -> Callable[[type], type]:
-    """Register a class as an `Opaque<kind>` value. It must provide `to_bundle()` and
-    `from_bundle(tensors, meta)`; this is the only way it crosses a process boundary (no pickle)."""
-
-    def wrap(cls: type) -> type:
-        _OPAQUE[kind] = cls
-        return cls
-
-    return wrap
-
-
 def declarations() -> list[Declaration]:
     return [Declaration(spec=d["spec"], fn=d["fn"]) for d in _REGISTRY]
 
-
-def opaque_classes() -> dict[str, type]:
-    return dict(_OPAQUE)

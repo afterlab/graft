@@ -25,6 +25,7 @@ dependencies = [
 leaxer-sdk = { path = "../../leaxer-sdk", editable = true }
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+leaxer-worker = { path = "../../leaxer-worker", editable = true }
 
 [[tool.uv.index]]
 name = "pytorch-cu130"
@@ -36,7 +37,7 @@ name = "leaxer.core"
 title = "Leaxer core nodes"
 sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m leaxer build-manifest .).
-modules = ["leaxer_core.sampling.nodes"]
+modules = ["leaxer_core.sdxl.nodes", "leaxer_core.loras.nodes", "leaxer_core.conditioning.nodes", "leaxer_core.latent.nodes", "leaxer_core.sampling.nodes", "leaxer_core.image.nodes", "leaxer_core.tiled.nodes"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
 archs = [
     { id = "sdxl", title = "SDXL", latent = { channels = 4, downscale = 8 } },
@@ -56,6 +57,11 @@ opaque_types = [
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "leaxer-worker",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/leaxer_core"]

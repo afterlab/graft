@@ -1,0 +1,12 @@
+# One entry per block: a block may span lines. Blocks are separated by a line of three dashes.
+---
+a lighthouse on a cliff,
+waves breaking below
+---
+a quiet harbour at dawn
+---
+a market street after rain,
+lanterns hanging overhead,
+{wet cobblestones|puddles reflecting the lights}
+---
+a forest clearing with __moods__ light

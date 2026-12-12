@@ -1,0 +1,73 @@
+//! Folder hints of ComfyUI-style layouts: the first path components say what a file is meant to be.
+//! The header decides the architecture; the hint decides the kind for formats that are never parsed
+//! (pickles, `.cube`) and for files no rule recognises.
+
+use super::RootLayout;
+use std::path::Path;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FolderHint {
+    pub kind: Option<String>,
+    pub subtype: Option<String>,
+}
+
+/// The hint for a root-relative path.
+pub fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
+    if layout == RootLayout::Flat {
+        return FolderHint::default();
+    }
+    let mut parts = relative.components().filter_map(|c| c.as_os_str().to_str());
+    let Some(first) = parts.next() else { return FolderHint::default() };
+    // The first component is a folder only when the file sits below it.
+    if relative.components().count() < 2 {
+        return FolderHint::default();
+    }
+    let (kind, subtype) = match first {
+        "checkpoints" => ("checkpoint", None),
+        "diffusion_models" | "unet" => ("diffusion_model", None),
+        "vae" => ("vae", None),
+        "loras" => ("lora", None),
+        "clip" | "text_encoders" => ("text_encoder", None),
+        "upscale_models" => ("upscale", None),
+        "sams" => ("sam", None),
+        "luts" => ("lut", None),
+        "controlnet" => ("controlnet", None),
+        "ipadapter" => ("ipadapter", None),
+        "clip_vision" => ("clip_vision", None),
+        "annotators" => return FolderHint { kind: Some("annotator".into()), subtype: annotator_subtype(relative) },
+        "ultralytics" => match parts.next() {
+            Some(sub @ ("bbox" | "segm")) if relative.components().count() > 2 => ("detector", Some(sub)),
+            _ => ("detector", None),
+        },
+        other => (other, None),
+    };
+    FolderHint { kind: Some(kind.to_owned()), subtype: subtype.map(str::to_owned) }
+}
+
+/// Annotator files that are never parsed take their subtype from their name: ONNX pose models
+/// (`dwpose_det` for a detector stem: `det` or a `yolo` family name; `dwpose_pose` for a `pose`
+/// stem or a pose model in a `*pose*` folder) and pickled edge and line models (`hed`,
+/// `lineart_coarse`, `lineart` by stem). Anything else is left unset.
+fn annotator_subtype(relative: &Path) -> Option<String> {
+    let stem = relative.file_stem()?.to_str()?.to_ascii_lowercase();
+    let ext = relative.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    let folder = relative.parent().and_then(|p| p.file_name()).and_then(|f| f.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    let sub = if ext.as_deref() == Some("onnx") {
+        if stem.contains("det") || stem.starts_with("yolo") {
+            "dwpose_det"
+        } else if stem.contains("pose") || folder.contains("pose") {
+            "dwpose_pose"
+        } else {
+            return None;
+        }
+    } else if stem.contains("hed") {
+        "hed"
+    } else if stem.contains("lineart") && stem.contains("coarse") {
+        "lineart_coarse"
+    } else if stem.contains("lineart") {
+        "lineart"
+    } else {
+        return None;
+    };
+    Some(sub.to_owned())
+}

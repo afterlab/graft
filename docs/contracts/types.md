@@ -18,7 +18,7 @@ R§5 (parametric types, lists vs batches), R§7 (model families).
 | `Opaque<pkg.kind>` | plugin value crossing processes only as a tensor bundle |
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
-| `Audio`, `Video` | declared for product scope |
+| `Audio`, `Video` | declared for product scope; the prototype's media are `File<video/*>` / `File<audio/*>` files plus `Image` frame batches with an `fps: Float` (reasons in control-media.md §2) |
 
 **Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
 `Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<leaxer.detect.detections>`,
@@ -40,6 +40,13 @@ Architecture ids are dotted paths; a descendant is accepted where an ancestor is
 | `flux1.dev` | `flux1` | inherits | guidance-distilled (guidance embedder present) |
 | `flux1.schnell` | `flux1` | inherits | timestep-distilled, no shift, no guidance |
 | `flux1.fill`, `flux1.depth`, `flux1.canny`, `flux1.kontext` | `flux1` | inherits | registered for product scope; no prototype loader produces them |
+
+**Registry** (`ArchRegistry`, `crates/leaxer-types/src/arch.rs`): built from the plugin manifests'
+`archs`, parents before children. A declared `parent` must equal the id's dotted prefix and must
+already be registered, so the registry and the dotted rule of `ArchId::is_within` always agree; a
+duplicate id, a mismatched or unknown parent and an id that is not a dotted lower-case path are
+refused with an `ArchError` (reported as a plugin diagnostic). A child inherits the nearest
+ancestor's `latent` layout.
 
 Model attributes that do not change compatibility (prediction type, dtype, quantisation, `dev`
 guidance) travel in the model descriptor and `ValueMeta`, not as type parameters. Where a
@@ -66,6 +73,39 @@ canvas uses to rank snap candidates and to explain refusals.
 | `List<T>` → `U` where `T` → `U` | `ImplicitMap`: the node is mapped over the list |
 | `T` → variable `V` | binds `V := T`, or checks the existing binding; a bounded variable (`TypeParamKind::Type { one_of }`) refuses types outside its bound (`Mismatch::Bound`) |
 | anything else | `Mismatch::Kind` with a readable reason |
+
+Precedence and details (`crates/leaxer-types/src/assign.rs`):
+
+- A direct fit (equal, coercion, variable binding) wins over an implicit map. A list maps into a
+  non-list port only when its element fits exactly (possibly binding a variable): `List<Int>` into a
+  `Float` port is refused (no coercion inside a mapped element), while `List<Int>` → `List<Float>`
+  coerces every element. An unbounded variable takes a list whole (`List<Image>` → `T` binds
+  `T = List<Image>`); a bounded one maps over it (`List<String>` into `Compare.a`).
+- A whole-type variable that is already bound accepts what coerces into its binding (`Int` into
+  `T = Float`); a `Float` meeting `T = Int` widens the binding to `Float`. A bounded variable
+  refuses types outside `one_of` unless they coerce into a member (`Seed` into `Compare` binds
+  `T = Int` with `SeedToInt`).
+- `Mismatch::Cycle` and `Mismatch::Port` are added by the session for `can_connect` (a loop; a missing node
+  or port), so snapping and `Connect` give one answer.
+- Architecture conflicts (concrete, bound or binding) are `Mismatch::Arch`, with the expected type
+  showing the bound or the current binding (`expected Conditioning<sdxl>, found Conditioning<flux1>`);
+  whole-type conflicts are `Mismatch::Binding`, bounds `Mismatch::Bound`. A failed check leaves the
+  bindings untouched.
+- `Connectable` lives next to `assignable`; `connectable(src, dst, &env)` answers without
+  committing bindings, and `Connectable::rank()` orders snap candidates (exact 0, coercion 1, map 2,
+  refused 3). `Session::can_connect` wraps it.
+- `Bindings::for_spec(spec)` seeds the `one_of` bounds and arch-variable bounds a spec declares.
+  `type_node(spec, links, bound)` types one node instance: arch variables fixed by `bind` rules
+  first, then the linked inputs in spec port order (variadic instances `name.N` resolve to their
+  port), then every link again against the final bindings, so the result does not depend on wiring
+  order. It reports per-link coercions or mismatches, whether the node is implicitly mapped, and the
+  substituted input and output types (outputs `List<…>` when mapped).
+- `type_node_consts(spec, links, consts, bound)` is what the session, validation and the compiler call:
+  after `type_node`, a whole-type variable that no link binds takes the type of a scalar constant on a
+  port declared as that bare variable (`Echo.value = 3` binds `T = Int`; `2.5` `Float`, text `String`,
+  `true` `Bool`; within the variable's `one_of`), so the outputs it feeds are typed. Null, list and
+  object constants never bind, and constants never appear in `links`. A link that still reads an output
+  of unknown type is a compile error `type.unbound` (it would carry no value).
 
 Whole-type variables may carry a bound in the node spec (`type_params: [{name: "T", kind: {type:
 {one_of: ["Int", "Float", "String"]}}}]`, used by `Compare`); the text form of a port type stays `T`.
@@ -102,7 +142,7 @@ Documents store constants as plain JSON, interpreted against the port type durin
 | `Int`, `Float`, `Bool`, `String` | number / bool / string |
 | `Seed` | `{"mode": "fixed" \| "random" \| "increment", "value": <u53>}` |
 | `ModelFile<kind>` | `ModelRef`: `{"sha256"?, "name", "kind", "arch"?, "size"?, "sources"?: [...]}` |
-| `File<mime>` | `{"path": "<relative to the document's input dir, or absolute>", "sha256"?}` |
+| `File<mime>` | `{"path": "<relative to the document's folder, '/' separators>", "sha256"?}`; never absolute in a saved document ([graph-format.md §2](graph-format.md), portable inputs) |
 | `String` + `color` widget | `"#RRGGBB"` or `"#RRGGBBAA"` |
 | `String` + `curve` widget | JSON text `{"master": [[x,y],…]}` or with `"r"`, `"g"`, `"b"` channels, points in 0..1 |
 | `File<image/png>` + `mask_painter` widget | the painted mask PNG saved next to the document |
@@ -123,25 +163,32 @@ documents or manifests.
 
 The registry reads only headers: safetensors (8-byte little-endian length + JSON header) and GGUF
 (magic, version, metadata, tensor infos). Pickle formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are never
-parsed; their kind comes from the folder and they are flagged `unsafe_format`. Key prefixes
+parsed; their kind comes from the folder and they are flagged `unsafe_format` (allowed in the detector,
+SAM, upscale and annotator folders, unsupported elsewhere). `.onnx` graphs are never parsed either (they run
+no arbitrary code; onnxruntime executes them): kind from the folder, unsupported outside `annotators/`.
+Diffusers-layout folders (a `config.json` beside the weights) are indexed by their weights file only. Key prefixes
 `model.diffusion_model.` are optional in the rules below. Every entry records the rule that matched
 (shown as the "why" tooltip in the model browser).
 
 | Detected | Rule |
 |---|---|
-| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `model.diffusion_model.label_emb.*` |
+| SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `label_emb.0.0.weight` with 2816 inputs (the base UNet; the refiner's 2560 is listed unsupported, so is a UNet-only file without text encoders). The embedded VAE (`first_stage_model.*`) gives the checkpoint the VAE capabilities by the VAE rule below, which its `vae` output carries (`caps_from: ckpt`) |
 | v-prediction | marker key `v_pred`; **zero-terminal-SNR** when `ztsnr` is also present |
 | EDM v-prediction | `edm_vpred.sigma_max` (recorded; not a prototype target) |
 | FLUX.1 transformer | `double_blocks.0.img_attn.qkv.weight`; **dev** when `guidance_in.in_layer.weight` exists, else **schnell**; fill/depth by `img_in.weight` input width |
 | weight dtype | header dtypes `F8_E4M3`, `F8_E5M2`, `BF16`, `F16`, `F32`; GGUF tensor types (`Q8_0`, `Q4_K`, …) |
-| SD-family VAE (4 ch) | `decoder.conv_in.weight` shape `[512, 4, 3, 3]`; capability `encoder` only when `encoder.*` keys exist |
-| FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]` |
-| CLIP-L text encoder | `text_model.encoder.layers.*`, hidden 768 |
-| T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder` |
-| LoRA kohya / LoCon / LoHa / LoKr | `lora_unet_*` / `lora_te{1,2}_*` with `.lora_down.weight`; LoCon when 4-D down weights exist; LoHa `hada_w1_a`; LoKr `lokr_w1` |
+| SD-family VAE (4 ch) | `decoder.conv_in.weight` shape `[512, 4, 3, 3]` (prefixes `first_stage_model.` / `vae.` optional); capability `decoder`, and `encoder` when `encoder.*` exists and either `quant_conv.*` exists or the file has no `post_quant_conv.*` (the quant conv mixes the encoder's moments: a file with the post quant conv but without the quant conv would encode through random weights) |
+| FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]`; capability `encoder` by the same rule (this autoencoder has no quant convs at all, so `encoder.*` suffices; the registry and the nodes-lane loader use one rule). Other autoencoders (3-D convolutions, other channel counts) are listed unsupported |
+| CLIP-L text encoder | `text_model.encoder.layers.*`, hidden 768; subtype `clip_l` (other hidden sizes are listed unsupported) |
+| T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder`, `d_model` 4096; subtype `t5xxl` |
+| LoRA kohya / LoCon / LoHa / LoKr | `lora_unet_*` / `lora_te{1,2}_*` with `.lora_down.weight`; LoCon when a convolution (kernel > 1) down weight exists; LoHa `hada_w1_a`; LoKr `lokr_w1`. Architecture: `lora_te2_*` keys or cross-attention (`attn2 … to_k`) down weights with 2048 inputs mean `sdxl`; 768 inputs (SD 1.x) or no telling key leaves `arch: None` and the file unsupported |
 | FLUX LoRA | kohya `lora_unet_double_blocks_*`; XLabs `double_blocks.N.processor.*_lora*`; diffusers/ai-toolkit `transformer.transformer_blocks.N.attn.to_q.lora_A.weight` |
+| ControlNet | diffusers `controlnet_cond_embedding.conv_in.weight` + `add_embedding.linear_1.weight` with 2816 inputs → `sdxl` (subtype `sdxl_union` with `task_embedding` or `control_type_proj.*`); LDM `input_hint_block.0.weight` + `zero_convs.0.0.weight` + `label_emb.0.0.weight` (2816) → `sdxl`; XLabs `input_hint_block` + `double_blocks.0.img_attn.qkv.weight` + `controlnet_blocks.0.weight` → `flux1`, subtype `flux_xlabs`; diffusers FLUX `controlnet_x_embedder.weight` + `transformer_blocks.0.attn.to_q.weight` → `flux1`, subtype `flux_diffusers` (capability `modes` with `controlnet_mode_embedder.weight`). Prefixes `control_model.` / `controlnet.` optional. Other families are listed unsupported. Rules run before the checkpoint and transformer rules |
+| IP-Adapter | `ip_adapter.1.to_k_ip.weight` with 2048 inputs + `image_proj.proj.weight` → `sdxl_base`, + `image_proj.latents` and `image_proj.proj_in.weight` → `sdxl_plus` (arch `sdxl`); XLabs `double_blocks.0.processor.ip_adapter_double_stream_k_proj.weight` + `ip_adapter_proj_model.*` → `flux1`, `flux_xlabs` |
+| CLIP vision | `vision_model.encoder.layers.0.self_attn.q_proj.weight` + `visual_projection.weight`; subtype by hidden width `vit_h` 1280, `vit_l` 1024, `vit_g` 1664, `vit_b` 768 (checked before the text-encoder rules: a full CLIP file has both towers) |
+| annotator | Depth Anything V2: `backbone.embeddings.patch_embeddings.projection.weight` + `neck.`/`head.` (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.`; `.onnx` and pickles under `annotators/`: kind from the folder, subtype from the name (`dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a `*pose*` folder; `hed`, `lineart_coarse`, `lineart` by stem; else unset) |
 | detector (ultralytics, pickle) | kind `detector` from the folder hint, `subtype` `bbox` or `segm` from the folder (`ultralytics/bbox`, `ultralytics/segm`); one type `ModelFile<detector>`, the subtype is a registry attribute shown as a badge |
-| anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"` |
+| anything else | kind from folder hint, `arch: None`, `unsupported: "<fingerprint>"`: tensor count, dominant dtype and the two most common tensor-name patterns (digits collapsed), never a file name |
 
 Two cases that community model folders present and the rules must handle:
 
@@ -150,9 +197,22 @@ Two cases that community model folders present and the rules must handle:
   unsupported, never offered as SDXL; loaders refuse it with a clear message.
 - **"Decoder-only" VAEs are of two kinds.** Some community files marketed as decoder-only still carry
   a full key set (a stock encoder plus a fine-tuned decoder); others truly lack `encoder.*`. The
-  loader handles both; capability `encoder` is set only when encoder keys exist, and
+  loader handles both; capability `encoder` is set only when the file can really encode (rule above), and
   `VAEEncode.vae` declares `requires: ["encoder"]`, so wiring a truly decoder-only VAE into an
   encode is a compile-time error (`vae.no_encoder`) instead of random encoder weights.
+
+Detection details. The dominant dtype is the one holding most parameters; a GGUF `general.file_type`
+only refines a K-quant name (`Q4_K` → `Q4_K_S`) when the tensors agree. The header decides the kind;
+the folder hint (ComfyUI layout: `checkpoints`, `diffusion_models`/`unet`, `vae`, `loras`, `clip`/`text_encoders`,
+`upscale_models`, `sams`, `ultralytics/bbox|segm`, `luts`, `controlnet`, `ipadapter`, `clip_vision`,
+`annotators` → `annotator`) decides it for pickles, `.cube` files and files no
+rule recognises, so a FLUX transformer in a `checkpoints` folder is a `diffusion_model` (never offered as a
+checkpoint) while an unrecognised file there stays kind `checkpoint` and unsupported. A header that is
+damaged or cut short (an interrupted download) yields `unsupported` with the reason instead of failing
+the scan. Header reads are bounded (safetensors headers over 100 MiB, GGUF counts and strings beyond sane
+limits, tensor offsets past the end of the file are refused). Hidden files and folders (`.cache`, download
+locks) are never indexed. The persisted index records the detection rule version, so a rule change
+re-detects every file while keeping the hashes; it is written atomically and readable by its owner only.
 
 Hashing: SHA-256 (interoperable with community hashes) on a background thread, cached by
 `(path, size, mtime)` in the persisted index, so large files are hashed once. A run that needs an

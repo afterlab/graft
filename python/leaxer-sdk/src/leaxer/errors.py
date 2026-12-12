@@ -11,3 +11,11 @@ class Cancelled(Exception):
 
 class Dependency(Exception):
     """A missing optional dependency (maps to `dependency`)."""
+
+
+class ModelLoadError(Exception):
+    """A model file could not be read or does not fit the loader (maps to `model_load`)."""
+
+
+class Unsupported(Exception):
+    """A valid request this implementation cannot serve (maps to `unsupported`)."""

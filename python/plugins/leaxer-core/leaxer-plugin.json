@@ -79,6 +79,1211 @@
   ],
   "nodes": [
     {
+      "id": "LoadCheckpoint",
+      "version": "1.0",
+      "title": "Load checkpoint",
+      "category": "loaders",
+      "description": "Load an SDXL single-file checkpoint as UNet, both text encoders and VAE. The prediction type (eps, v, or v with zero-terminal SNR) is detected from the file's markers unless set.",
+      "inputs": [
+        {
+          "name": "ckpt",
+          "ty": "ModelFile<checkpoint>",
+          "widget": {
+            "model": {
+              "kind": "checkpoint",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "prediction",
+          "ty": "String",
+          "description": "auto reads the v_pred / ztsnr markers of the file.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "eps",
+              "v",
+              "v_ztsnr"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "UNet and text encoders (auto: fp16). The VAE runs in bf16 (fp32 without bf16 support).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "fp16",
+              "bf16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>"
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "caps_from": "ckpt"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "ckpt"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.sdxl.nodes:load_checkpoint",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CheckpointLoaderSimple",
+        "inputs": {
+          "ckpt_name": "ckpt"
+        },
+        "outputs": [
+          "model",
+          "clip",
+          "vae"
+        ],
+        "widgets": [
+          "ckpt"
+        ]
+      }
+    },
+    {
+      "id": "LoadVAE",
+      "version": "1.0",
+      "title": "Load VAE",
+      "category": "loaders",
+      "description": "Load a KL autoencoder: SD-family (4 channels, including decoder-only files of both kinds) or the FLUX autoencoder (16 channels). A file without a usable encoder decodes but cannot encode.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "ModelFile<vae>",
+          "widget": {
+            "model": {
+              "kind": "vae",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "auto: bf16 where supported, else fp32 (fp16 overflows in the SD VAE).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "caps_from": "vae"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "vae"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.sdxl.nodes:load_vae_file",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "VAELoader",
+        "inputs": {
+          "vae_name": "vae"
+        },
+        "outputs": [
+          "vae"
+        ],
+        "widgets": [
+          "vae"
+        ]
+      }
+    },
+    {
+      "id": "ClipSetLastLayer",
+      "version": "1.0",
+      "title": "Set CLIP last layer",
+      "category": "loaders",
+      "description": "Which text-encoder layer feeds the conditioning (the clip skip setting): -1 is the last layer, -2 the penultimate (the SDXL default). Changes the descriptor only; the weights stay shared.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "constraints": {}
+        },
+        {
+          "name": "last_layer",
+          "ty": "Int",
+          "constraints": {
+            "min": -24,
+            "max": -1
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": -2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "sdxl"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.sdxl.nodes:clip_set_last_layer",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CLIPSetLastLayer",
+        "inputs": {
+          "stop_at_clip_layer": "last_layer"
+        },
+        "outputs": [
+          "clip"
+        ],
+        "widgets": [
+          "last_layer"
+        ]
+      }
+    },
+    {
+      "id": "LoadLoRA",
+      "version": "1.0",
+      "title": "Load LoRA",
+      "category": "loaders",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "lora",
+          "ty": "ModelFile<lora>",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength_model",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "strength_clip",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.loras.nodes:load_lora",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "LoraLoader",
+        "inputs": {
+          "lora_name": "lora"
+        },
+        "outputs": [
+          "model",
+          "clip"
+        ],
+        "widgets": [
+          "lora",
+          "strength_model",
+          "strength_clip"
+        ]
+      }
+    },
+    {
+      "id": "TextEncodeSDXL",
+      "version": "1.0",
+      "title": "Text encode (SDXL)",
+      "category": "conditioning",
+      "description": "Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, and the size / crop / target micro-conditioning. A negative prompt is a second encode.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<sdxl>",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Original image width the model is told about.",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "crop_w",
+          "ty": "Int",
+          "description": "Crop offset from the left.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "crop_h",
+          "ty": "Int",
+          "description": "Crop offset from the top.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "target_width",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "target_height",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "weighting",
+          "ty": "String",
+          "description": "comfy: z = empty + (z - empty) * w; a1111: z * w, rescaled to the unweighted mean.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "comfy",
+              "a1111"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "comfy"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<sdxl>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.conditioning.nodes:text_encode_sdxl",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "text"
+        ]
+      }
+    },
+    {
+      "id": "ConditioningCombine",
+      "version": "1.0",
+      "title": "Combine conditioning",
+      "category": "conditioning",
+      "description": "Several conditionings as one: every entry is evaluated at sampling and the predictions are averaged by their strengths.",
+      "inputs": [
+        {
+          "name": "items",
+          "ty": "Conditioning<A>",
+          "variadic": {
+            "min": 2,
+            "max": null
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.conditioning.nodes:conditioning_combine",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ConditioningConcat",
+      "version": "1.0",
+      "title": "Concat conditioning",
+      "category": "conditioning",
+      "description": "Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; pooled output and extras stay those of `to`.",
+      "inputs": [
+        {
+          "name": "to",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "from",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.conditioning.nodes:conditioning_concat",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ConditioningConcat",
+        "inputs": {
+          "conditioning_to": "to",
+          "conditioning_from": "from"
+        },
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": []
+      }
+    },
+    {
+      "id": "EmptyLatent",
+      "version": "1.0",
+      "title": "Empty latent",
+      "category": "latent",
+      "description": "A zero latent of the given size for text-to-image. A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
+      "inputs": [
+        {
+          "name": "arch",
+          "ty": "String",
+          "const_only": true,
+          "constraints": {
+            "choices": [
+              "sdxl",
+              "flux1"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "sdxl"
+        },
+        {
+          "name": "preset",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "1024x1024",
+              "832x1216",
+              "1216x832",
+              "896x1152",
+              "1152x896",
+              "768x1344",
+              "1344x768",
+              "640x1536",
+              "1536x640",
+              "custom"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "1024x1024"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Used by the custom preset.",
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 64
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_input": "arch"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.latent.nodes:empty_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {
+          "batch_size": "batch"
+        },
+        "outputs": [
+          "latent"
+        ],
+        "widgets": [
+          "width",
+          "height",
+          "batch"
+        ]
+      }
+    },
+    {
+      "id": "LatentUpscale",
+      "version": "1.0",
+      "title": "Upscale latent",
+      "category": "latent",
+      "description": "Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "nearest",
+              "bilinear",
+              "bicubic",
+              "area"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bicubic"
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "by_factor",
+              "to_size"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "by_factor"
+        },
+        {
+          "name": "factor",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.1,
+            "max": 8.0,
+            "step": 0.05
+          },
+          "default": 1.5
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1536
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1536
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.latent.nodes:latent_upscale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "VAEEncode",
+      "version": "1.0",
+      "title": "VAE encode",
+      "category": "latent",
+      "description": "Encode an image into a latent (the distribution mean, so it is deterministic). Sides are cropped to the VAE's multiple. A decoder-only VAE is a compile-time error (vae.no_encoder).",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "tiled",
+          "ty": "Bool",
+          "description": "Encode in overlapping tiles to bound memory.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "tile_size",
+          "ty": "Int",
+          "description": "Tile side in pixels.",
+          "advanced": true,
+          "constraints": {
+            "min": 128,
+            "max": 2048,
+            "step": 64
+          },
+          "default": 512
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.latent.nodes:vae_encode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "VAEEncode",
+        "inputs": {
+          "pixels": "image"
+        },
+        "outputs": [
+          "latent"
+        ],
+        "widgets": []
+      }
+    },
+    {
+      "id": "VAEDecode",
+      "version": "1.0",
+      "title": "VAE decode",
+      "category": "latent",
+      "description": "Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE).",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "tiled",
+          "ty": "Bool",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "tile_size",
+          "ty": "Int",
+          "description": "Tile side in pixels.",
+          "advanced": true,
+          "constraints": {
+            "min": 128,
+            "max": 2048,
+            "step": 64
+          },
+          "default": 512
+        },
+        {
+          "name": "overlap",
+          "ty": "Int",
+          "description": "Tile overlap in pixels.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 512,
+            "step": 8
+          },
+          "default": 64
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.latent.nodes:vae_decode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": "latent"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": []
+      }
+    },
+    {
+      "id": "SetLatentNoiseMask",
+      "version": "1.0",
+      "title": "Set latent noise mask",
+      "category": "latent",
+      "description": "Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original.",
+      "inputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.latent.nodes:set_latent_noise_mask",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "SetLatentNoiseMask",
+        "inputs": {
+          "samples": "latent"
+        },
+        "outputs": [
+          "latent"
+        ],
+        "widgets": []
+      }
+    },
+    {
+      "id": "LatentBatch",
+      "version": "1.0",
+      "title": "Batch latents",
+      "category": "latent",
+      "description": "Concatenate latents into one batch; later items are resized to the first one's size (bilinear).",
+      "inputs": [
+        {
+          "name": "items",
+          "ty": "Latent<A>",
+          "variadic": {
+            "min": 2,
+            "max": null
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.latent.nodes:latent_batch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
       "id": "Sampler",
       "version": "1.0",
       "title": "Sampler",
@@ -135,7 +1340,9 @@
         {
           "name": "cfg",
           "ty": "Float",
+          "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
           "constraints": {
+            "min": 0.0,
             "max": 30.0,
             "step": 0.1
           },
@@ -183,6 +1390,7 @@
           "name": "denoise",
           "ty": "Float",
           "constraints": {
+            "min": 0.0,
             "max": 1.0,
             "step": 0.01
           },
@@ -191,9 +1399,12 @@
         {
           "name": "cfg_rescale",
           "ty": "Float",
+          "description": "CFG rescale (phi): pull the guided prediction back to the conditional one's spread.",
           "advanced": true,
           "constraints": {
-            "max": 1.0
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
           },
           "default": 0.0
         }
@@ -254,9 +1465,1655 @@
           "denoise"
         ]
       }
+    },
+    {
+      "id": "SamplerAdvanced",
+      "version": "1.0",
+      "title": "Sampler (advanced)",
+      "category": "sampling",
+      "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 28
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "description": "Classifier-free guidance scale; 1 runs one pass (FLUX takes its guidance from the conditioning).",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 6.0
+        },
+        {
+          "name": "sampler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "euler",
+              "euler_ancestral",
+              "dpmpp_2m",
+              "dpmpp_2m_sde",
+              "dpmpp_sde",
+              "dpmpp_3m_sde",
+              "ddim",
+              "uni_pc"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "euler"
+        },
+        {
+          "name": "scheduler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "karras",
+              "exponential",
+              "sgm_uniform",
+              "simple",
+              "beta"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "normal"
+        },
+        {
+          "name": "denoise",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "cfg_rescale",
+          "ty": "Float",
+          "description": "CFG rescale (phi): pull the guided prediction back to the conditional one's spread.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "add_noise",
+          "ty": "Bool",
+          "description": "Off when the latent already carries noise.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "start_step",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 10000
+          },
+          "default": 0
+        },
+        {
+          "name": "end_step",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 10000
+          },
+          "default": 10000
+        },
+        {
+          "name": "return_leftover_noise",
+          "ty": "Bool",
+          "description": "Stop at the end step's noise level instead of denoising to the end.",
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.sampling.nodes:sampler_advanced",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "KSamplerAdvanced",
+        "inputs": {
+          "latent_image": "latent",
+          "noise_seed": "seed",
+          "sampler_name": "sampler",
+          "start_at_step": "start_step",
+          "end_at_step": "end_step",
+          "return_with_leftover_noise": "return_leftover_noise"
+        },
+        "outputs": [
+          "latent"
+        ],
+        "widgets": [
+          "add_noise",
+          "seed",
+          "~control_after_generate",
+          "steps",
+          "cfg",
+          "sampler",
+          "scheduler",
+          "start_step",
+          "end_step",
+          "return_leftover_noise"
+        ]
+      }
+    },
+    {
+      "id": "SetFlowShift",
+      "version": "1.0",
+      "title": "Set flow shift",
+      "category": "sampling",
+      "description": "Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). Changes the descriptor only.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "dynamic",
+              "fixed"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dynamic"
+        },
+        {
+          "name": "base_shift",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "max_shift",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 1.15
+        },
+        {
+          "name": "shift",
+          "ty": "Float",
+          "description": "mu when the mode is fixed.",
+          "constraints": {
+            "min": -4.0,
+            "max": 8.0,
+            "step": 0.01
+          },
+          "default": 1.15
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "flux1"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.sampling.nodes:set_flow_shift",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ImageScale",
+      "version": "1.0",
+      "title": "Scale image",
+      "category": "image",
+      "description": "Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the box and trims the overflow.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "to_size",
+              "by_factor"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "by_factor"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "factor",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.05,
+            "max": 16.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "method",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "lanczos",
+              "bicubic",
+              "bilinear",
+              "area",
+              "nearest"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "lanczos"
+        },
+        {
+          "name": "crop",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "center"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.scale:image_scale",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageScale",
+        "inputs": {
+          "upscale_method": "method"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": [
+          "method",
+          "width",
+          "height",
+          "crop"
+        ]
+      }
+    },
+    {
+      "id": "ImageBatch",
+      "version": "1.0",
+      "title": "Image batch",
+      "category": "image",
+      "description": "Join images and batches into one batch, in input order. Images of another size are resized to the first.",
+      "inputs": [
+        {
+          "name": "items",
+          "ty": "Image",
+          "variadic": {
+            "min": 1,
+            "max": null
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.batch:image_batch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageBatch",
+        "inputs": {
+          "image1": "items"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": []
+      }
+    },
+    {
+      "id": "BatchToList",
+      "version": "1.0",
+      "title": "Batch to list",
+      "category": "image",
+      "description": "Turn a batch (images, masks or latents) into a list with one item per batch entry, so downstream nodes run once per entry.",
+      "inputs": [
+        {
+          "name": "batch",
+          "ty": "T",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "items",
+          "ty": "List<T>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "T",
+          "kind": {
+            "type": {
+              "one_of": [
+                "Image",
+                "Mask",
+                "Latent<sdxl>",
+                "Latent<flux1>"
+              ]
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.batch:batch_to_list",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ListToBatch",
+      "version": "1.0",
+      "title": "List to batch",
+      "category": "image",
+      "description": "Join a list of images, masks or latents into one batch, in list order (sizes follow the first item).",
+      "inputs": [
+        {
+          "name": "items",
+          "ty": "List<T>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "batch",
+          "ty": "T"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "T",
+          "kind": {
+            "type": {
+              "one_of": [
+                "Image",
+                "Mask",
+                "Latent<sdxl>",
+                "Latent<flux1>"
+              ]
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.batch:list_to_batch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ColorAdjust",
+      "version": "1.0",
+      "title": "Adjust colors",
+      "category": "image",
+      "description": "Basic colour correction. Exposure is in stops, hue in degrees; temperature (warm +) and tint (magenta +) scale red/blue and green; contrast pivots on mid grey; saturation works on Rec. 709 luma. The optional curve is a master tone curve (control points, evaluated as a monotone cubic).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "exposure",
+          "ty": "Float",
+          "constraints": {
+            "min": -5.0,
+            "max": 5.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "brightness",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "contrast",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "saturation",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "gamma",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.1,
+            "max": 5.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "hue",
+          "ty": "Float",
+          "constraints": {
+            "min": -180.0,
+            "max": 180.0,
+            "step": 1.0
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "temperature",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "tint",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.0
+        },
+        {
+          "name": "curve",
+          "ty": "String",
+          "description": "Curve control points as JSON; empty = no curve.",
+          "widget": {
+            "curve": {
+              "channels": "rgb"
+            }
+          },
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.color:color_adjust",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "ImageComposite",
+      "version": "1.0",
+      "title": "Composite images",
+      "category": "image",
+      "description": "Place a source image on a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). The source may reach past the edges.",
+      "inputs": [
+        {
+          "name": "destination",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "source",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Int",
+          "constraints": {
+            "min": -16384,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "y",
+          "ty": "Int",
+          "constraints": {
+            "min": -16384,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "blend",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "multiply",
+              "screen",
+              "overlay",
+              "soft_light",
+              "add",
+              "difference",
+              "lighten",
+              "darken"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "normal"
+        },
+        {
+          "name": "opacity",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.composite:image_composite",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageCompositeMasked",
+        "inputs": {
+          "destination": "destination",
+          "source": "source"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": [
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "id": "ImageCrop",
+      "version": "1.0",
+      "title": "Crop image",
+      "category": "image",
+      "description": "Cut a rectangle out of an image. The rectangle must start inside the image; a width or height that runs past the edge is trimmed to it.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "y",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.crop:image_crop",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageCrop",
+        "inputs": {},
+        "outputs": [
+          "image"
+        ],
+        "widgets": [
+          "width",
+          "height",
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "id": "LoadImage",
+      "version": "1.0",
+      "title": "Load image",
+      "category": "image",
+      "description": "Read an image file. The mask comes from the painted mask file when there is one (painted or white = selected), otherwise from the image's transparency (transparent = selected), otherwise it is empty.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/*>",
+          "widget": {
+            "image": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "mask_file",
+          "ty": "File<image/png>",
+          "optional": true,
+          "widget": {
+            "mask_painter": {
+              "image_port": "file"
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.load:load_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "LoadImage",
+        "inputs": {
+          "image": "file"
+        },
+        "outputs": [
+          "image",
+          "mask"
+        ],
+        "widgets": [
+          "file",
+          "~upload"
+        ]
+      }
+    },
+    {
+      "id": "ApplyLUT",
+      "version": "1.0",
+      "title": "Apply LUT",
+      "category": "image",
+      "description": "Apply a .cube colour lookup table (3-D with trilinear interpolation, or 1-D) and blend it in by strength.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "lut",
+          "ty": "ModelFile<lut>",
+          "widget": {
+            "model": {
+              "kind": "lut",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.lut:apply_lut_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "SaveImage",
+      "version": "1.0",
+      "title": "Save image",
+      "category": "image",
+      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the run manifest and the graph (iTXt chunks leaxer.manifest and leaxer.graph); webp and jpeg carry no embedded workflow, only the sidecar manifest the app writes.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "leaxer"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "png",
+              "webp",
+              "jpeg"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "png"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "webp and jpeg quality (100 = lossless webp).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 100
+          },
+          "default": 95
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<image/*>>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.save:save_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "images": "images"
+        },
+        "outputs": [],
+        "widgets": [
+          "filename_prefix"
+        ]
+      }
+    },
+    {
+      "id": "PreviewImage",
+      "version": "1.0",
+      "title": "Preview image",
+      "category": "image",
+      "description": "Show images in the viewer without saving them to the output folder (temporary PNG files, no embedded graph).",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "Image",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "ty": "List<File<image/png>>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.save:preview_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "PreviewImage",
+        "inputs": {
+          "images": "images"
+        },
+        "outputs": [],
+        "widgets": []
+      }
+    },
+    {
+      "id": "LoadUpscaleModel",
+      "version": "1.0",
+      "title": "Load upscale model",
+      "category": "loaders",
+      "description": "Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). Only plain weights are read; files that need arbitrary code to load are refused.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<upscale>",
+          "widget": {
+            "model": {
+              "kind": "upscale",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "upscale_model",
+          "ty": "Opaque<leaxer.core.upscale_model>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.upscale:load_upscale_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "UpscaleModelLoader",
+        "inputs": {
+          "model_name": "file"
+        },
+        "outputs": [
+          "upscale_model"
+        ],
+        "widgets": [
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "UpscaleWithModel",
+      "version": "1.0",
+      "title": "Upscale with model",
+      "category": "image",
+      "description": "Upscale an image with an upscaling model, in overlapping tiles blended across the overlap. A tile of 0 runs the whole image at once; an out-of-memory error halves the tile and retries.",
+      "inputs": [
+        {
+          "name": "upscale_model",
+          "ty": "Opaque<leaxer.core.upscale_model>",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "tile",
+          "ty": "Int",
+          "description": "Tile side in input pixels; 0 = no tiling.",
+          "constraints": {
+            "min": 0,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "overlap",
+          "ty": "Int",
+          "description": "Overlap between tiles, in input pixels.",
+          "constraints": {
+            "min": 0,
+            "max": 512,
+            "step": 8
+          },
+          "default": 32
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.image.upscale:upscale_with_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ImageUpscaleWithModel",
+        "inputs": {
+          "upscale_model": "upscale_model"
+        },
+        "outputs": [
+          "image"
+        ],
+        "widgets": []
+      }
+    },
+    {
+      "id": "TiledUpscale",
+      "version": "1.0",
+      "title": "Tiled upscale",
+      "category": "image",
+      "description": "Upscale an image and re-render it tile by tile at a low denoise (Ultimate-SD-Upscale style): each tile with its context goes through VAE encode, the sampler and VAE decode and is pasted back with a feathered mask. Seam fix modes re-render the tile boundaries afterwards: band (a strip along each seam), half_tile (tiles centred on the seams), half_tile_intersections (plus tiles on the crossings). Tile k uses seed + k.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "upscale_model",
+          "ty": "Opaque<leaxer.core.upscale_model>",
+          "description": "Upscales first (then Lanczos to the exact size); without it the image is scaled with Lanczos.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "upscale_by",
+          "ty": "Float",
+          "constraints": {
+            "min": 1.0,
+            "max": 8.0,
+            "step": 0.05
+          },
+          "default": 2.0
+        },
+        {
+          "name": "tile_width",
+          "ty": "Int",
+          "constraints": {
+            "min": 256,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "tile_height",
+          "ty": "Int",
+          "constraints": {
+            "min": 256,
+            "max": 4096,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "tile_padding",
+          "ty": "Int",
+          "description": "Context rendered around every tile.",
+          "constraints": {
+            "min": 0,
+            "max": 512,
+            "step": 8
+          },
+          "default": 32
+        },
+        {
+          "name": "mask_blur",
+          "ty": "Int",
+          "description": "Feather width of the paste (capped at the padding).",
+          "constraints": {
+            "min": 0,
+            "max": 128
+          },
+          "default": 8
+        },
+        {
+          "name": "seam_fix",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "none",
+              "band",
+              "half_tile",
+              "half_tile_intersections"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "seam_fix_denoise",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.35
+        },
+        {
+          "name": "seam_fix_width",
+          "ty": "Int",
+          "description": "Strip width of the band mode.",
+          "constraints": {
+            "min": 8,
+            "max": 512,
+            "step": 8
+          },
+          "default": 64
+        },
+        {
+          "name": "seam_fix_padding",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 512,
+            "step": 8
+          },
+          "default": 32
+        },
+        {
+          "name": "seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "steps",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 200
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 20
+        },
+        {
+          "name": "cfg",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 6.0
+        },
+        {
+          "name": "sampler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "euler",
+              "euler_ancestral",
+              "dpmpp_2m",
+              "dpmpp_2m_sde",
+              "dpmpp_sde",
+              "dpmpp_3m_sde",
+              "ddim",
+              "uni_pc"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "dpmpp_2m"
+        },
+        {
+          "name": "scheduler",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "normal",
+              "karras",
+              "exponential",
+              "sgm_uniform",
+              "simple",
+              "beta"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "karras"
+        },
+        {
+          "name": "denoise",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.35
+        },
+        {
+          "name": "tiled_decode",
+          "ty": "Bool",
+          "description": "Decode each tile with the VAE's own tiling (less memory).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.tiled.nodes:tiled_upscale_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "model",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "5bae8ec7ca1865b05c46614cfd2a6e1eed2a011154d20b7ed506ac92bcbbf824",
-  "code_hash": "977fd5e1099680e210310b17b9f84afb30c90e4a1c7bb1e29d085418eebb8b89"
+  "manifest_hash": "ef28c381fb9e23f2b1f10b019eb838b99d17b5f9825b6c81fa94145d976e3402",
+  "code_hash": "8e4bd167800c3242bb7a26dd2464f2f5cdea451af6effc5254249d6a44378e31"
 }
