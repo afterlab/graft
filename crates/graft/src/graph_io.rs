@@ -21,6 +21,13 @@ pub fn load_graph(path: &Path) -> CliResult<GraphDoc> {
         let text = png_graph_text(path)?;
         return Ok(parse(&text, path)?.with_new_id());
     }
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+        return Err(CliError::failed(format!(
+            "{} is a workflow bundle: unpack it with `graft graph import {}`, then use the workflow.graft it prints",
+            path.display(),
+            path.display()
+        )));
+    }
     let text = std::fs::read_to_string(path).map_err(|e| CliError::failed(format!("{}: {e}", path.display())))?;
     let doc = parse(&text, path)?;
     Ok(anchor_files(doc, path))
