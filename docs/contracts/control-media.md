@@ -203,6 +203,36 @@ directory (`ctx.sink()`) with the usual sidecar manifest.
 `mode` is the initial mode; switching modes in a viewer is a `SetInput` on `mode` (one undo entry). Wipe
 position, onion opacity, zoom and the playback position are view state, not document state.
 
+### 4.6 Control node catalog as built (CT7)
+
+From the generated `leaxer.control` manifest (manifest_hash 13237fce9b98); where it differs from the tables above, the
+manifest is right. Add Node shows two sections:
+
+| section | node (title) | runs on | declared models |
+|---|---|---|---|
+| `control` | ApplyControlNet (Apply ControlNet) | CPU (reads the file header; the weights load with the sampler) | `control_net` |
+| `control` | ApplyIPAdapter (Apply IP-Adapter) | GPU (vision encoder and projection) | `ipadapter`, `clip_vision` |
+| `control/preprocess` | Canny (Canny edges) | CPU always | — |
+| `control/preprocess` | DepthMap (Depth map) | GPU when there is one | annotator (`model`) |
+| `control/preprocess` | Lineart (Line art) | GPU when there is one | annotator (`model`) |
+| `control/preprocess` | OpenPose (OpenPose (DWPose)) | onnxruntime: CPU unless its CUDA provider is installed | annotators (`detector`, `pose`) |
+| `control/preprocess` | SoftEdge (Soft edges (HED)) | GPU when there is one | annotator (`model`) |
+| `control/preprocess` | TileResample (Tile resample) | CPU always | — |
+
+- Every node is cached in memory and none is an output node: the maps are shown by wiring a `PreviewImage` (the example
+  graphs do).
+- Every preprocessor has `resolution: Int = 1024` (0–16384, step 8; 0 = input size) and an advanced `device`
+  (`auto|gpu|cpu`), also Canny and TileResample, which ignore it. TileResample: `downscale` 1–16 (step 0.1), `blur` 0–64
+  (Gaussian sigma in pixels). Canny `low` / `high` 0–255.
+- The annotator pickers filter by kind only (`ModelFile<annotator>`, every annotator file is listed); a file without the layout
+  the node needs (checked on its tensors or folder, not on the registry subtype) is a `UserError` naming the file when the node runs.
+- ApplyControlNet: `strength` is a 0–2 slider; `mask`, `resize` and `dtype` are advanced; `vae` is an ordinary optional
+  input. It carries an import mapping from the reference `ControlNetApplyAdvanced` (strength, start, end).
+- ApplyIPAdapter: `weight` is a −1–3 slider; `image_weights`, `weight_composition` (−1–3), `crop` and `noise` (0–1) are
+  advanced; `combine`, `weight_type` and `attn_mask` are not. No import mapping.
+- Both apply nodes take `A` from their model file (`from_model_file`), so `leaxer validate` refuses a ControlNet or
+  IP-Adapter of another family than the conditioning (`type.arch`, exit 2), before any worker starts.
+
 ## 5. Value formats
 
 ### 5.1 File metadata (`FileValue.meta`, carried as `ValueRepr::File.meta`)
@@ -368,7 +398,7 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
 
 | Lane | File / API | Request | Needed by | Fallback |
 |---|---|---|---|---|
-| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT6 | gates install `leaxer_control.tools.seam_shim` (the §8 API and the tile/crop region wiring, in the gate process only; a reference for the real hook) |
+| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT7 | gates install `leaxer_control.tools.seam_shim` (the §8 API and the tile/crop region wiring, in the gate process only; a reference for the real hook); CT7's engine runs install it inside the worker through `leaxer_control.tools.engine_shim` (§12), which also turns a `CropToMask` result into the sampler `region` that the missing input would carry. Still open on lane/nodes at CT7 |
 | nodes | `sampling/nodes.py` | `region: Opaque<leaxer.core.crop>` optional input on Sampler / SamplerAdvanced (1.1) | CT3, CT5 | control applies to the whole crop (no per-detection hint crop) |
 | nodes-image | `tiled/run.py`, `subgraphs/face_detailer.leaxer.json` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | as above |
 | core | `leaxer-registry` detection + hints | §3 rules, kinds, `.onnx`, annotator pickles weights-only | CT2–CT7 engine runs | gates resolve files by path through the node harness |
@@ -412,3 +442,54 @@ ONNX through onnxruntime; any file that needs code execution is refused or goes 
 path. No network access at load (no hub calls; configs vendored or read from the sibling `config.json`).
 ffmpeg runs without a shell (§7). Dropped and picked media files are untrusted: probes are bounded
 (duration, frame count, dimensions ≤ 16384), and the app's decoders run off the UI thread.
+
+## 12. Example graphs and engine runs (CT7)
+
+Three example graphs ship with the plugin (`python/plugins/leaxer-control/examples/`, placeholder model names, `PreviewImage`
+nodes on the control maps). Each one opens with `cargo xtask check-graph` and validates in `leaxer validate`; the model pickers
+resolve through the registry rules of §3 and run through `leaxer run` headless with the real files.
+
+| file | shows |
+|---|---|
+| `sdxl-canny-depth-hires-face` | Canny and DepthMap maps of one photo, two stacked ApplyControlNet (a canny ControlNet at 0.7 until 80 %, a union ControlNet set to `depth` at 0.5 until 70 %), a 1.5x hires pass and FaceDetailer, all on the same conditioning; the detailer's face crop cuts the maps to its region |
+| `sdxl-ip-adapter-control` | canny ControlNet for the layout of one photo, IP-Adapter plus (ViT-H) for the look of another image, one sampler; needs an epsilon-prediction checkpoint to look clean (see below) |
+| `flux-union-ip-adapter-offload` | FLUX.1 dev fp8 with a diffusers-layout union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (ViT-L/14), transformer under `sequential_offload` |
+
+As built (CT7):
+
+- **Environment sharing needs matching locks.** The host puts `leaxer.control` into the core environment only while the locks agree
+  on every shared package. `leaxer-control/uv.lock` had drifted (two packages newer than the core pack's pins), so the planner gave
+  control its own environment and its own worker, where the core sampler can never see the control extensions. The lock is now
+  resolved with the core pack's versions (`uv lock -P <package>==<core version>`); `leaxer env status` shows one environment for
+  `leaxer.core`, `leaxer.detect` and `leaxer.control`. Whoever bumps a pin in core or detect must re-lock control the same way.
+- **Hook stand-in.** Lane nodes has not landed §8, so `ApplyControlNet` refused to run in the engine ("this leaxer.core sampler has no
+  extension hook"), as designed. The CT7 runs start the worker with a `sitecustomize` outside the repository that calls
+  `leaxer_control.tools.engine_shim.watch()`: just before the worker's first node it installs `seam_shim` and, for the face crop, queues
+  the `CropToMask` region and hands it to the next sampler call whose latent has the crop's output size (the real wiring is the
+  `region` input of `Sampler`); when that call fails and the host retries it (the retry does not re-run `CropToMask`), the retry gets
+  the same crop. Logs (`stand-in hook: ...`, with the PyTorch peak per sampler attempt and the error of a failed one) go to a file
+  named by `CT7_SHIM_LOG`. With the real hook, `install()` returns False and the shim does nothing.
+- **Emulated cards.** The worker setting `vram_budget_mb` only steers model placement; activations could still use the whole card.
+  For the 8 / 12 / 16 GB runs `CT7_VRAM_CAP_MB` also caps the PyTorch allocator at the same size (`set_per_process_memory_fraction`),
+  so an attempt that would not fit such a card fails with an out-of-memory error as it would there (the CUDA context is not counted).
+- **Engine runs.** Each example runs headless through `leaxer run --cache off` with the model pickers set (`--set`) to names
+  relative to the model roots; the registry resolves them and its rules give the kinds, subtypes and archs of §3. Memory mode
+  `auto` everywhere; the FLUX transformer is fixed to `sequential_offload` by the graph. Peak PyTorch allocation of the sampler attempts that completed (largest call of the graph):
+
+  | example | 8 GB | 12 GB | 16 GB | no cap |
+  |---|---|---|---|---|
+  | `sdxl-canny-depth-hires-face` | 4.9 GiB (each of the three sampler calls retried once) | 11.5 GiB (hires call retried once) | 12.3 GiB | 12.3 GiB |
+  | `sdxl-ip-adapter-control` | 4.7 GiB (retried once) | 11.0 GiB | 11.0 GiB | 11.0 GiB |
+  | `flux-union-ip-adapter-offload` | 2.6 GiB | 7.4 GiB | 7.4 GiB | 7.4 GiB |
+
+  Every run completes and the pictures agree across caps to rounding (SDXL at most 2/255 per pixel; FLUX at 8 GB 1.7/255 on
+  average, same picture). The retries are the host's one out-of-memory retry, which moves `auto` one level down (`model_offload`):
+  at 8 GB the manager places the UNet and the first ControlNet on the GPU and then cannot fit the second ("cannot fit ... every
+  resident model is in use"); at 12 GB the 1.5x hires latent with both ControlNets resident exceeds the allocator. Planning all
+  models of one sampler call together (the workers' joined-entries rule) removes these retries; until then they cost one failed
+  attempt each (3 to 5 s).
+- **Family check.** Pointing the ControlNet and IP-Adapter pickers of the SDXL IP-Adapter graph at FLUX files is refused by
+  `leaxer validate` and by `leaxer run` before any worker starts (`type.arch` on the first apply node and on the sampler, exit 2).
+- **Checkpoint and IP-Adapter.** The IP-Adapter (plus and base) on the v-prediction SDXL checkpoint tried gives streaky, over-textured
+  images from weight 0.5 on, with or without a ControlNet; on an epsilon-prediction checkpoint the same graph is clean. The IP-Adapter
+  example therefore names an epsilon checkpoint. ControlNet alone works on both.

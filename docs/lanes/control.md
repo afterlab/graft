@@ -387,3 +387,66 @@ and looked at):
 composite not rendered with CFG / a negative row, with a non-Euler sampler, with a ControlNet in the same run, in the offload modes
 or on the GGUF base; the earlier CT6 sections (sweep, types, multi, control, window, modes, gguf) were not re-run (unmasked calls
 take the same path, confirmed by the unchanged unmasked hashes above).
+
+## CT7 — control integration: example graphs, engine runs, emulated cards (2026-12-12)
+
+**Built** (`python/plugins/leaxer-control`, contract §4.6 and §12):
+
+- `examples/`: `sdxl-canny-depth-hires-face`, `sdxl-ip-adapter-control`, `flux-union-ip-adapter-offload` (placeholder model names,
+  interface inputs for seed, strengths / weights and (SDXL) the prompt, `PreviewImage` on every control map).
+- `tools/engine_shim.py`: the §8 stand-in inside a real worker for engine runs (started by a `sitecustomize` outside the repository);
+  a failed sampler call that the host retries gets the same face crop again; `CT7_VRAM_CAP_MB` caps the PyTorch allocator so the
+  emulated cards are hard limits; the log names the error of a failed attempt and the PyTorch peak of each attempt.
+- `uv.lock` re-resolved with the core pack's versions so `leaxer.control` shares the core environment and worker (contract §12).
+- Contract: §4.6 node catalog as built (sections, devices, declared models, defaults and advanced flags from the manifest), §9 row
+  for the stand-in, §12 engine runs, emulated cards and the peak table. Plan row CT7: evidence list as run.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/CT7/final/`; inputs: a portrait photo, a street photo with a bus, an anime-style
+render as the IP-Adapter reference; SDXL runs on an epsilon-prediction checkpoint; every image named here opened and looked at):
+
+- `check-graph.txt`: `cargo xtask check-graph` on each example, exit 0. `validate.txt`: `leaxer validate` on each example (only
+  model.missing warnings for the placeholder names) and on a wrong-family copy of the IP-Adapter graph (FLUX ControlNet and
+  IP-Adapter files on SDXL conditioning): four `type.arch` errors, exit 2; the same graph with SDXL files: no diagnostics.
+  `run-wrong-family.txt`: `leaxer run` refuses it before a worker starts ("graph is invalid", exit 2).
+- `model-scan.txt`: `leaxer models list --json` for the new kinds: controlnet sdxl / sdxl_union / flux_xlabs / flux_diffusers,
+  ipadapter sdxl_base / sdxl_plus / flux_xlabs, clip_vision vit_h / vit_l, annotator depth_anything_v2 / dwpose_det / dwpose_pose /
+  hed, each with its rule; the two standard line-art pickles have no subtype (names say neither, as §3 specifies).
+- `<example>-<cap>.console.log` (`leaxer run --headless --cache off` transcript), `.hook.log`, `.samples` (worker VRAM / RSS / free
+  RAM every 0.5 s), `.png` (output), `.mapN.png` (control maps) for canny / ip / flux at cap8 / cap12 / cap16 / real: all 12 exit 0.
+  `vram-table.md`: the peak table with the error of each failed first attempt. `caps-diff.txt`, `sheet-{canny,ip,flux}.png`: outputs
+  per cap side by side with the maps.
+- What the pictures show: canny + depth + hires + face: an elderly woman in a white naval uniform with a peaked cap and round
+  glasses, smiling, the flag's stars on the left as in the photo; pose, cap, glasses, name tag and ribbon bar follow the canny map,
+  the head volume follows the depth map; `canny-real-facecrop.png`: the detailed face region (632x632 crop, hook log "sampler
+  region 632x632+299+260 of 1152x1440", both control hints built for the crop) with no visible seam. IP-Adapter + ControlNet: the
+  street layout (bus, two standing figures, a walker cut by the right edge, balconies) with two anime women in red kimonos,
+  cherry blossoms and a pink / purple palette from the reference; strongly stylised and saturated, the cobblestones harsh where the
+  canny map is dense. FLUX union + IP-Adapter: the same street as a clean illustration, blue-and-white bus, the left man in a red
+  jacket and red shoes and red foliage from the reference; the prompt's woman in a kimono does not appear (the map's figures win at
+  strength 0.6 until 65 %).
+- Peak PyTorch allocation of the completed sampler attempts (8 / 12 / 16 GB / no cap): canny-depth-hires-face 4.9 / 11.5 / 12.3 /
+  12.3 GiB, IP-Adapter + ControlNet 4.7 / 11.0 / 11.0 / 11.0 GiB, FLUX (sequential offload) 2.6 / 7.4 / 7.4 / 7.4 GiB. Retries: at 8 GB
+  each SDXL sampler call fails once (two ControlNets: the second does not fit beside the UNet and the first, "every resident model is
+  in use"; IP-Adapter graph: allocator limit), at 12 GB the hires call; the host's retry at `model_offload` passes. Outputs equal to
+  the uncapped run within 2/255 (SDXL); FLUX at 8 GB 1.65/255 mean, same picture.
+- `budgetonly-canny-cap8.*`: the 8 GB run with `vram_budget_mb` alone: 14.7 GiB of real VRAM used (the budget does not limit
+  activations), which is why the hard cap was added. `pass1-cached/`: a first pass without `--cache off`; most runs were served
+  from the engine cache and say nothing about memory (kept, not used).
+
+**Deviations**
+- The emulated cards are the worker budget plus a PyTorch allocator cap set from the stand-in (CUDA context not counted), not a
+  setting of the product; the product's budget alone does not stop activations from using the whole card (see above).
+- The face crop reaches the sampler through the stand-in (size match of the next sampler call), not the `region` input, which
+  lane nodes adds with the real hook.
+
+**Inbox**: `control.md` holds only the K8 note (handled before CT7). Sent to integration: the build wrapper's `_buildslot` hands
+`command cargo` to `systemd-run`, which cannot execute `command` ("Failed to find executable command"); builds and xtask runs here
+went through `_buildslot /usr/bin/cargo ...` (still the build slots and memory cap). The earlier CT7 note about another session's
+worker holding VRAM is resolved for these runs (the card was free when they ran).
+
+**Honest gaps**: the stand-in hook is still the one that runs (integration package X2 replaces it with the real sampler hook and the
+`region` input, then these runs repeat on it); the retries at 8 / 12 GB stay until the model manager plans one call's models together
+(workers' joined-entries rule); no TiledUpscale-with-tile-ControlNet example (CT3 rendered it through the harness); available RAM
+drops by 26 to 29 GiB during every FLUX run and the 8 GB canny-depth run (20 GiB for the 8 GB IP-Adapter run, 14 GiB at 12 GB;
+under 4 GiB otherwise), worker RSS 35 to 47 GiB (mmapped files plus host copies for offload): these runs need about 30 GiB of free
+RAM, which matters for the pinned-memory release item of the workers lane.
