@@ -151,6 +151,13 @@ impl CanvasView {
                 cx.notify();
             }
             EngineEvent::SelectionChanged { doc } if self.editor.doc_id() == Some(doc) => self.refresh(cx),
+            // A model arrived or went away (a download finished, a folder was copied in): the
+            // model.missing issues and their Download / Locate buttons follow at once.
+            EngineEvent::ModelsChanged => {
+                self.issue_cache.0 = (u64::MAX, graft_graph::Scope::Root);
+                self.refresh(cx);
+                cx.notify();
+            }
             EngineEvent::DocClosed { doc } => {
                 if let Some(tab) = self.uid_of_doc(doc).and_then(|uid| self.tab_of(uid)) {
                     self.close_workflow_forced(tab, cx);

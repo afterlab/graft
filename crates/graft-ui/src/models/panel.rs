@@ -161,7 +161,10 @@ impl ModelsPanel {
         }
         self.rows = rows;
         self.declared = self.bridge.read(cx).engine().map(|e| e.declared_models()).unwrap_or_default().into_iter().filter(|d| d.installed.is_none()).collect();
-        if self.kind.as_ref().is_some_and(|k| !self.kinds.iter().any(|(name, _)| name == k)) {
+        // A kind with nothing installed shows everything, except in a picker that can offer a
+        // download of that kind: other kinds would only be refused by the input.
+        let offered = matches!(self.mode, Mode::Picker { .. }) && self.declared.iter().any(|d| Some(d.model.kind.as_str()) == self.kind.as_deref());
+        if !offered && self.kind.as_ref().is_some_and(|k| !self.kinds.iter().any(|(name, _)| name == k)) {
             self.kind = None;
         }
         self.refilter();

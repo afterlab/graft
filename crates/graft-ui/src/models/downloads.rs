@@ -53,6 +53,9 @@ impl DownloadBoard {
     pub fn apply(&mut self, p: &DownloadProgress) {
         let item = self.item(&p.plugin, &p.model);
         item.title = p.title.clone();
+        if item.waiting {
+            item.message = None; // consent given: "Waiting for your consent" no longer applies
+        }
         item.waiting = false;
         if p.message.is_some() {
             item.message = p.message.clone();

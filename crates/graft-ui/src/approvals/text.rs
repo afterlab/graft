@@ -3,7 +3,6 @@
 use graft_core::{ApprovalKind, ApprovalRequest};
 use graft_graph::Origin;
 
-use crate::widgets::human_bytes;
 
 pub struct ApprovalText {
     pub title: String,
@@ -33,7 +32,8 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         ApprovalKind::Download { url_or_repo, bytes, license, link: page, gated } => {
             lines.push(("Download", url_or_repo.clone()));
             if let Some(b) = bytes {
-                lines.push(("Size", human_bytes(*b)));
+                // Decimal units, as the request's summary and the downloads card write them.
+                lines.push(("Size", graft_registry::download::size_label(*b)));
             }
             if let Some(l) = license {
                 lines.push(("Licence", l.clone()));
