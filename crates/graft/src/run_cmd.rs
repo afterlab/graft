@@ -157,24 +157,25 @@ fn copy_if_attached(path: &Path, args: &RunArgs, session: &Session) -> CliResult
     Ok(target)
 }
 
-/// "memory: VRAM 8.10 of 23.53 GiB used, RAM ..., resident: name (gpu, 6490 MiB, keep_loaded), ..."
+/// "memory: VRAM 8.70 of 25.27 GB used, RAM ..., resident: name (gpu, 6.81 GB, keep loaded), ..." (decimal units, as
+/// the app and downloads show sizes)
 fn memory_line(m: &graft_core::MemoryState) -> String {
-    let gib = |b: u64| b as f64 / (1u64 << 30) as f64;
-    let mem = |u: &Option<graft_core::MemUse>| u.map_or_else(|| "n/a".to_owned(), |u| format!("{:.2} of {:.2} GiB used", gib(u.used), gib(u.total)));
+    let gb = |b: u64| b as f64 / 1e9;
+    let mem = |u: &Option<graft_core::MemUse>| u.map_or_else(|| "n/a".to_owned(), |u| format!("{:.2} of {:.2} GB used", gb(u.used), gb(u.total)));
     let models: Vec<String> = m
         .models
         .iter()
-        .map(|r| format!("{} ({}, {} MiB{}{})", r.label, format!("{:?}", r.tier).to_lowercase(), r.bytes >> 20, if r.in_use { ", in use" } else { "" }, match r.residency {
+        .map(|r| format!("{} ({}, {}{}{})", r.label, format!("{:?}", r.tier).to_lowercase(), crate::env_cmd::human(r.bytes), if r.in_use { ", in use" } else { "" }, match r.residency {
             graft_core::Residency::Auto => "",
             graft_core::Residency::KeepLoaded => ", keep loaded",
             graft_core::Residency::UnloadAfterUse => ", unload after use",
         }))
         .collect();
     format!(
-        "memory: VRAM {}, RAM {}, pinned host {} MiB; resident: {}",
+        "memory: VRAM {}, RAM {}, pinned host {}; resident: {}",
         mem(&m.vram),
         mem(&m.ram),
-        m.pinned_host_bytes >> 20,
+        crate::env_cmd::human(m.pinned_host_bytes),
         if models.is_empty() { "none".to_owned() } else { models.join(", ") }
     )
 }

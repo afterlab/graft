@@ -88,7 +88,7 @@ pub async fn models(cmd: ModelsCmd) -> CliResult {
                 let text = |v: &dyn erased::Text| v.text();
                 let what = if m.is_folder() { format!("folder, {} files", m.folder.as_ref().map_or(0, |f| f.files)) } else { "file".into() };
                 let state = m.detected.unsupported.as_ref().map(|u| format!("\tunsupported: {u}")).unwrap_or_default();
-                println!("{}\t{}\t{}\t{} MiB\t{what}{state}", m.name, text(&m.detected.kind), m.detected.arch.as_ref().map(|a| text(a)).unwrap_or_default(), m.size >> 20);
+                println!("{}\t{}\t{}\t{}\t{what}{state}", m.name, text(&m.detected.kind), m.detected.arch.as_ref().map(|a| text(a)).unwrap_or_default(), crate::env_cmd::human(m.size));
             }
             Ok(exit::OK)
         }
