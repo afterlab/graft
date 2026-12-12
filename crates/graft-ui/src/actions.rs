@@ -64,6 +64,11 @@ actions!(
         // Run.
         RunGraph,
         CancelRun,
+        // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
+        FreeVram,
+        UnloadAllModels,
+        ShowPlugins,
+        ReloadPlugins,
         // Edit (canvas context).
         Undo,
         Redo,
@@ -149,6 +154,9 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
+    shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
+    shortcut!("secondary-shift-p", Some(ctx::SHELL), "Plugins", ShowPlugins),
+    shortcut!("secondary-shift-r", Some(ctx::SHELL), "Reload plugins", ReloadPlugins),
     shortcut!("secondary-z", Some(ctx::CANVAS), "Undo", Undo),
     shortcut!("secondary-shift-z", Some(ctx::CANVAS), "Redo", Redo),
     shortcut!("secondary-y", Some(ctx::CANVAS), "Redo", Redo),

@@ -20,6 +20,8 @@ pub mod editor;
 pub mod icons;
 pub mod layout_store;
 pub mod media;
+mod memory;
+mod plugins;
 pub mod logs;
 pub mod models;
 pub mod panels;

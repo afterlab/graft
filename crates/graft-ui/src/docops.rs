@@ -24,7 +24,7 @@ fn extension(path: &Path) -> String {
 }
 
 impl Shell {
-    fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+    pub(crate) fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         let text = text.into();
         self.graph_do(cx, |c, cx| c.tell(text, cx));
     }
