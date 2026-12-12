@@ -60,6 +60,14 @@ impl Store {
         }
     }
 
+    /// The catalog a stand-in session types against (an engine document follows the engine's
+    /// registry by itself; a local session keeps the specs it was opened with).
+    pub fn set_catalog(&mut self, next: Arc<Catalog>) {
+        if let Store::Engine { catalog, .. } = self {
+            *catalog = next;
+        }
+    }
+
     /// The engine document this store is, if it is one.
     pub fn doc_id(&self) -> Option<&DocId> {
         match self {

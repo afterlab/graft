@@ -54,6 +54,21 @@ impl Workflows {
 }
 
 impl CanvasView {
+    /// Plugins were installed, updated or removed: every workflow types against the engine's new
+    /// registry, so nodes of a plugin installed just now draw (and validate) at once.
+    pub(super) fn plugins_changed(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = &self.engine else { return };
+        let catalog = Arc::new(self.editor.catalog().with_registry(engine.registry()));
+        self.editor.set_catalog(catalog.clone());
+        for parked in self.flows.parked.iter_mut().flatten() {
+            parked.editor.set_catalog(catalog.clone());
+        }
+        // The issues were worked out against the old specs.
+        self.issue_cache.0.0 = u64::MAX;
+        self.refresh(cx);
+        cx.notify();
+    }
+
     /// A workflow's editor: its document lives in the engine's document table when an engine is
     /// attached (one engine document per tab), else in the editor.
     pub(super) fn make_editor(&self, doc: GraphDoc, path: Option<PathBuf>) -> Editor {

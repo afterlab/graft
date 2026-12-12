@@ -100,6 +100,12 @@ impl Editor {
         &self.catalog
     }
 
+    /// Types the workflow against `catalog` from now on (plugins changed).
+    pub fn set_catalog(&mut self, catalog: Arc<Catalog>) {
+        self.store.set_catalog(catalog.clone());
+        self.catalog = catalog;
+    }
+
     pub fn revision(&self) -> Revision {
         self.with(|s| s.revision())
     }

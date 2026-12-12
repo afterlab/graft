@@ -75,6 +75,7 @@ impl PluginsWindow {
         let p = self.pending.clone()?;
         let r = &p.resolved;
         let title = match (&p.replaces, p.pin) {
+            (Some(name), _) if p.switch => format!("{name} is installed: switch it to this version?"),
             (Some(name), true) => format!("Pin {name} at this version?"),
             (Some(name), false) => format!("Update {name} to this version?"),
             (None, _) => "Install this plugin?".to_owned(),
@@ -118,8 +119,9 @@ impl PluginsWindow {
             let detail = match &src {
                 Some(s) => {
                     let version = s.tag.clone().or(s.branch.clone()).unwrap_or_else(|| p.version.clone());
-                    let commit = s.commit.as_deref().map(|c| format!("  commit {}", short(c))).unwrap_or_default();
-                    format!("{}  {version}{commit}", s.location)
+                    // Version and commit first: a long source is what gets cut at the edge.
+                    let commit = s.commit.as_deref().map(|c| format!("commit {}  ", short(c))).unwrap_or_default();
+                    format!("{version}  {commit}{}", s.location)
                 }
                 None if p.origin == PluginOrigin::User => p.root.as_ref().map(|r| r.display().to_string()).unwrap_or_default(),
                 None => String::new(),

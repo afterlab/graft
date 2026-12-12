@@ -151,6 +151,7 @@ impl CanvasView {
                 cx.notify();
             }
             EngineEvent::SelectionChanged { doc } if self.editor.doc_id() == Some(doc) => self.refresh(cx),
+            EngineEvent::PluginsChanged => self.plugins_changed(cx),
             EngineEvent::DocClosed { doc } => {
                 if let Some(tab) = self.uid_of_doc(doc).and_then(|uid| self.tab_of(uid)) {
                     self.close_workflow_forced(tab, cx);

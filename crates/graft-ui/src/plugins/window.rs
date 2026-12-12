@@ -22,9 +22,11 @@ pub(super) struct Pending {
     pub resolved: ResolvedPlugin,
     /// The text given (kept, so a URL that is not the identity's default still installs from there).
     pub source: String,
-    /// The installed plugin this replaces (update, pin).
+    /// The installed plugin this replaces (update, pin, or another version of an installed one).
     pub replaces: Option<String>,
     pub pin: bool,
+    /// Picked under Add from git, though a version of the plugin is installed: Install switches it.
+    pub switch: bool,
 }
 
 pub struct PluginsWindow {
@@ -116,7 +118,11 @@ impl PluginsWindow {
         let req = ResolvePlugin { source: source.clone(), version: Some(version) };
         rt::call(cx, async move { engine.resolve_plugin(req).await }, move |this, result, cx| match result {
             Ok(resolved) => {
-                this.pending = Some(Pending { resolved, source, replaces, pin });
+                // Another version of a plugin that is installed from this repository: Install switches it.
+                let installed = || this.plugins.iter().find(|p| p.source.as_ref().is_some_and(|s| s.store && s.location == resolved.source)).map(|p| p.name.clone());
+                let switch = replaces.is_none() && installed().is_some();
+                let replaces = replaces.or_else(installed);
+                this.pending = Some(Pending { resolved, source, replaces, pin, switch });
                 this.say("Check the repository, version and commit, then Install.", tk::ColorRole::Muted, cx);
             }
             Err(e) => this.say(format!("Could not resolve that version: {e}"), tk::ColorRole::Error, cx),
@@ -147,7 +153,7 @@ impl PluginsWindow {
                 this.say(format!("{name} is already at the newest version ({}).", resolved.resolution.label()), tk::ColorRole::Ok, cx)
             }
             Ok(resolved) => {
-                this.pending = Some(Pending { resolved, source, replaces: Some(name), pin: false });
+                this.pending = Some(Pending { resolved, source, replaces: Some(name), pin: false, switch: false });
                 this.say("A newer version: check it, then Install.", tk::ColorRole::Muted, cx);
             }
             Err(e) => this.say(format!("Could not check for updates: {e}"), tk::ColorRole::Error, cx),
