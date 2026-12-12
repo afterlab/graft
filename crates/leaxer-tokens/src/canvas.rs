@@ -77,9 +77,41 @@ pub const WIDGET_CACHE_MAX: usize = 400;
 pub const NODE_TITLE_ROLE: ColorRole = ColorRole::SurfaceRaised;
 pub const NODE_BODY_ROLE: ColorRole = ColorRole::Surface;
 
+/// Type roles of node text: the title, the muted category at the title's right, row labels and
+/// the painted values. Row labels use the interface role, not the small one, so they stay readable
+/// at zoom 1.0.
+pub const NODE_TITLE_TYPE: crate::TypeRole = crate::TypeRole::Title;
+pub const NODE_CATEGORY_TYPE: crate::TypeRole = crate::TypeRole::UiSmall;
+pub const NODE_LABEL_TYPE: crate::TypeRole = crate::TypeRole::Ui;
+
+/// The header's category is at most this share of the card width.
+pub const CATEGORY_SHARE: f32 = 0.4;
+
+/// A prompt field is this many text lines tall at least and at most; it grows with its text in
+/// between (a longer text scrolls inside the field).
+pub const PROMPT_MIN_LINES: usize = 3;
+pub const PROMPT_MAX_LINES: usize = 8;
+/// Average advance of a proportional-font glyph as a share of the font size, used to estimate how
+/// many lines a prompt wraps to (geometry never reads layout back).
+pub const PROSE_ADVANCE: f32 = 0.54;
+/// Lines of an error or warning message shown on a node (the hover card shows all of it).
+pub const ISSUE_LINES: usize = 2;
+/// Fill of an error or warning band on a node, as a share of its colour over the card body.
+pub const ISSUE_FILL: f32 = 0.16;
+/// Rows of a node the curve plot is divided into on each axis (grid lines).
+pub const CURVE_GRID: usize = 4;
+/// Samples of a drawn curve.
+pub const CURVE_SAMPLES: usize = 48;
+/// Grab radius of a curve point (graph units).
+pub const CURVE_GRAB: f32 = 8.0;
+
+/// Prompt weight highlighting: a weight above 1 is drawn in the accent colour, below 1 muted.
+pub const WEIGHT_UP: crate::ColorRole = crate::ColorRole::Accent;
+pub const WEIGHT_DOWN: crate::ColorRole = crate::ColorRole::Muted;
+
 /// Share of a node row given to the input's label at full and compact level of detail. At the
 /// default card width this leaves a seed field room for all 16 digits of the largest seed.
-pub const LABEL_SHARE: f32 = 0.30;
+pub const LABEL_SHARE: f32 = 0.34;
 
 /// Digits of the largest seed (2^53 - 1 = 9007199254740991): a card with a seed field is never so
 /// narrow that they do not all show.
