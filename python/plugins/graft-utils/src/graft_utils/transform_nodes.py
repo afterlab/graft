@@ -43,7 +43,7 @@ def apply_geometry(image, mask, geometry: Callable[[Image.Image], Image.Image]) 
 
 
 @lx.node(id="Crop", version="1.0", title="Crop", description="Cut a rectangle out of the image. The box is clamped to the image; from_center treats x and y as "
-         "the centre of the box. A box with no pixels inside the image is an error (the original returned the image unchanged).",
+         "the centre of the box. A box with no pixels inside the image is an error.",
          inputs=[In("image", "Image"), MASK_IN, In("x", "Int", default=0, min=0, max=8192, step=1), In("y", "Int", default=0, min=0, max=8192, step=1),
                  In("width", "Int", default=512, min=1, max=8192, step=1), In("height", "Int", default=512, min=1, max=8192, step=1),
                  In("from_center", "Bool", default=False, label="from center")],

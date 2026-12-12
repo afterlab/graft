@@ -38,7 +38,7 @@ def blur(ctx: lx.Context, *, image, blur_type, radius) -> dict:
 
 @lx.node(id="ChromaticAberration", version="1.0", title="Chromatic aberration",
          description="Shift the red channel by (strength, angle) and the blue channel the opposite way. Offsets are whole pixels "
-                     "and the channels wrap around the edge, as in the original.",
+                     "and the channels wrap around the edge.",
          inputs=[In("image", "Image"), f("strength", 5.0, 0.0, 50.0, 0.1), f("angle", 0.0, 0.0, 360.0, 1.0)],
          outputs=[Out("image", "Image")], **CAT)
 def chromatic_aberration(ctx: lx.Context, *, image, strength, angle) -> dict:
@@ -104,7 +104,7 @@ def glare(ctx: lx.Context, *, image, intensity, threshold, blur_radius) -> dict:
 
 
 @lx.node(id="Grain", version="1.0", title="Grain", description="Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per "
-         "channel. The noise comes from the seed, so a run is reproducible (the original used an unseeded generator).",
+         "channel. The noise comes from the seed, so a run is reproducible.",
          inputs=[In("image", "Image"), f("intensity", 0.1, 0.0, 1.0), In("grain_type", "String", default="gaussian", choices=["gaussian", "uniform"], label="grain type"),
                  In("monochrome", "Bool", default=True), In("seed", "Seed", default=lx.seed("fixed", 0), widget=lx.w.seed())],
          outputs=[Out("image", "Image")], **CAT)

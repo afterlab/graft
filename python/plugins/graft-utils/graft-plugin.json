@@ -186,7 +186,7 @@
       "version": "1.0",
       "title": "Chromatic aberration",
       "category": "image/effects",
-      "description": "Shift the red channel by (strength, angle) and the blue channel the opposite way. Offsets are whole pixels and the channels wrap around the edge, as in the original.",
+      "description": "Shift the red channel by (strength, angle) and the blue channel the opposite way. Offsets are whole pixels and the channels wrap around the edge.",
       "inputs": [
         {
           "name": "image",
@@ -546,7 +546,7 @@
       "version": "1.0",
       "title": "Crop",
       "category": "image/transform",
-      "description": "Cut a rectangle out of the image. The box is clamped to the image; from_center treats x and y as the centre of the box. A box with no pixels inside the image is an error (the original returned the image unchanged).",
+      "description": "Cut a rectangle out of the image. The box is clamped to the image; from_center treats x and y as the centre of the box. A box with no pixels inside the image is an error.",
       "inputs": [
         {
           "name": "image",
@@ -920,7 +920,7 @@
       "version": "1.0",
       "title": "Grain",
       "category": "image/effects",
-      "description": "Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per channel. The noise comes from the seed, so a run is reproducible (the original used an unseeded generator).",
+      "description": "Add film grain: Gaussian (sigma = intensity x 255) or uniform noise, grey or per channel. The noise comes from the seed, so a run is reproducible.",
       "inputs": [
         {
           "name": "image",
@@ -2363,6 +2363,6 @@
     "text/io": "Load",
     "text/select": "Select"
   },
-  "manifest_hash": "19b6205b1048ce955fc9c55159c69af3a74658f747347b80d8f1c7486830f068",
-  "code_hash": "c2be5bd371654dcb287397404c9cf728f37487ca33fd8bbb4fbe61eccbc986cf"
+  "manifest_hash": "a850b6af676a887d7750025a17802da308dc9ade0086ab29920ee558ca578840",
+  "code_hash": "2773e06bca8de8ce86bdcf53dc60eaee29d535831e8bfd3d610c9acfc67e7f8a"
 }

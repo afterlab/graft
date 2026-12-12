@@ -26,6 +26,22 @@ starting at 0) run `n` selects item `(n // images_per_item) mod item_count` and 
 overall progress. `batch_count_needed` is `items x images_per_item`, the number of runs for one full pass; after the last
 item it wraps to the first. `fixed` mode pins one position.
 
+## Differences from the original pack
+
+- Every node processes the whole batch (the original handled only the first image of a batch).
+- Random choices use a `Seed` input; Grain gained a `seed` (the original used an unseeded generator). Round robin's hidden
+  per-batch log file is replaced by the seed position above.
+- Load text and Random line from file take a `File` input (file picker) instead of a folder name or an arbitrary path
+  string, so a shared graph cannot read paths the user did not pick; the 8 MiB limit applies and Latin-1 is the fallback encoding.
+- Crop with a box that has no pixels inside the image is an error instead of returning the image unchanged; Levels needs
+  `white_point > black_point`.
+- Compress and save writes through the run's output folder (same numbering and sub-folder rules as Save image), PNGs embed the
+  graph, and for PNG the quality sets the compression level (the original also passed `optimize`, which forced level 9, so
+  its quality never changed a PNG).
+- Choices are lowercase ids (`multiply`, `black_and_white`); the transform nodes take and return an optional mask.
+- Image values are 8-bit RGB inside each node (rounded to nearest, the original truncated); alpha is not carried (Graft images
+  are RGB, masks are separate).
+
 ## Credits
 
 Parts of this plugin are ported from [isekai-comfy-node](https://github.com/isekai-sh/isekai-comfy-node) by isekai-sh,
