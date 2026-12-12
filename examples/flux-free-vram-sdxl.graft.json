@@ -1,0 +1,457 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-6d20-7f11-8a3e-52b1c0d4e9f5",
+  "meta": {
+    "title": "FLUX base pass, Free VRAM, SDXL refine",
+    "description": "A FLUX image is decoded, Free VRAM moves the FLUX models off the GPU, then SDXL refines the image (img2img at denoise 0.45). Model names are placeholders.",
+    "tags": [
+      "flux",
+      "sdxl",
+      "memory",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_unet": {
+      "type": "graft.core@1.0/LoadDiffusionModel",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "flux-dev-transformer-q4.gguf",
+            "kind": "diffusion_model",
+            "arch": "flux1.dev"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "quantize": {
+          "value": "none"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadFluxTextEncoders",
+      "inputs": {
+        "clip_l": {
+          "value": {
+            "name": "clip-l-text-encoder.safetensors",
+            "kind": "text_encoder",
+            "arch": "flux1"
+          }
+        },
+        "t5": {
+          "value": {
+            "name": "t5xxl-encoder-q8.gguf",
+            "kind": "text_encoder",
+            "arch": "flux1"
+          }
+        },
+        "t5_dtype": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "flux-autoencoder.safetensors",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 1234
+          }
+        }
+      }
+    },
+    "n_fpos": {
+      "type": "graft.core@1.0/TextEncodeFlux",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "clip_text": {
+          "value": "a lighthouse keeper at dusk, film grain"
+        },
+        "t5_text": {
+          "value": "A weathered lighthouse keeper stands in the doorway at dusk, warm lamp light on his face, sea spray, 35mm film photograph."
+        },
+        "guidance": {
+          "value": 3.5
+        }
+      }
+    },
+    "n_flat": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "flux1"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_fsamp": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "FLUX base pass",
+      "inputs": {
+        "model": {
+          "from": "n_unet:model"
+        },
+        "positive": {
+          "from": "n_fpos:conditioning"
+        },
+        "latent": {
+          "from": "n_flat:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_fdec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "latent": {
+          "from": "n_fsamp:latent"
+        }
+      }
+    },
+    "n_fsave": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_fdec:image"
+        },
+        "filename_prefix": {
+          "value": "flux-base"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_free": {
+      "type": "graft.std@1.0/FreeVRAM",
+      "inputs": {
+        "value": {
+          "from": "n_fdec:image"
+        },
+        "mode": {
+          "value": "offload"
+        },
+        "target_free_gb": {
+          "value": 16
+        }
+      }
+    },
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "sdxl-eps.safetensors",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_spos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "photo of a weathered lighthouse keeper, detailed skin, film grain"
+        }
+      }
+    },
+    "n_sneg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, lowres, deformed"
+        }
+      }
+    },
+    "n_venc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "image": {
+          "from": "n_free:value"
+        }
+      }
+    },
+    "n_ssamp": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "SDXL refine",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_spos:conditioning"
+        },
+        "negative": {
+          "from": "n_sneg:conditioning"
+        },
+        "latent": {
+          "from": "n_venc:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 0.45
+        }
+      }
+    },
+    "n_sdec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_ssamp:latent"
+        }
+      }
+    },
+    "n_ssave": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_sdec:image"
+        },
+        "filename_prefix": {
+          "value": "flux-sdxl-refine"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_sdec:image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_unet": {
+          "pos": [
+            -700,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            -700,
+            280
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            -700,
+            560
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            -400,
+            560
+          ]
+        },
+        "n_fpos": {
+          "pos": [
+            -400,
+            240
+          ],
+          "width": 360
+        },
+        "n_flat": {
+          "pos": [
+            -400,
+            0
+          ]
+        },
+        "n_fsamp": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_fdec": {
+          "pos": [
+            300,
+            0
+          ]
+        },
+        "n_fsave": {
+          "pos": [
+            600,
+            -200
+          ]
+        },
+        "n_free": {
+          "pos": [
+            600,
+            0
+          ]
+        },
+        "n_ckpt": {
+          "pos": [
+            300,
+            400
+          ]
+        },
+        "n_spos": {
+          "pos": [
+            600,
+            300
+          ],
+          "width": 320
+        },
+        "n_sneg": {
+          "pos": [
+            600,
+            560
+          ],
+          "width": 320
+        },
+        "n_venc": {
+          "pos": [
+            900,
+            0
+          ]
+        },
+        "n_ssamp": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_sdec": {
+          "pos": [
+            1500,
+            0
+          ]
+        },
+        "n_ssave": {
+          "pos": [
+            1800,
+            0
+          ],
+          "width": 320
+        }
+      },
+      "frames": {
+        "f_flux": {
+          "rect": [
+            -720,
+            -80,
+            1200,
+            820
+          ],
+          "title": "FLUX base pass",
+          "color": "label6"
+        },
+        "f_sdxl": {
+          "rect": [
+            580,
+            260,
+            1560,
+            620
+          ],
+          "title": "SDXL refine",
+          "color": "label3"
+        }
+      },
+      "viewport": {
+        "center": [
+          500,
+          200
+        ],
+        "zoom": 0.6
+      }
+    }
+  }
+}

@@ -24,10 +24,18 @@ variable (`TypeParamKind::Type`), optionally bounded by `one_of` ([types.md §3]
 | std/ListLength | `list: List<T>` | `length: Int` | |
 | std/PreviewText | `text: String` | `file: File<text/plain>` | output node (not pure): writes the text as UTF-8 to the session temp folder (`std-previews/text-<hash>.txt`), shown inline and in Outputs; graphs of primitives preview without starting Python |
 | std/PreviewAny | `value: T` (any type) | `file: File<application/vnd.graft.value+json>` | output node: a value summary ([control-media.md §5.3](control-media.md) on lane control): `{format: "graft.value", version: 1, type, summary, value, meta, truncated}`; `value` for constants up to 64 KiB (longer: first items or the start of a string, `truncated: true`); `meta` is the `ValueMeta` JSON of a worker value (shapes, arch, model summary) read from its descriptor, so the value never comes to the host |
+| std/FreeVRAM | `value: T` (link only), `mode: offload unload trim` (default `offload`), `target_free_gb: Float` (default 8, advanced; `trim` only) | `value: T` | category `utils/memory`; cache `passthrough` (runs every time it is reached, never cached, and the nodes downstream keep their cache keys). The engine waits for the GPU lease, sends `free_vram` to every live worker (worker-protocol.md §7: models in use or kept loaded stay; then the CUDA and pinned host caches are emptied) and passes `value` on. The log line names the mode, the VRAM freed, VRAM free before and after, and the models that moved; the same goes to `JobSnapshot.info[node]` (`{kind: "free_vram", mode, freed_bytes, vram_free_before, vram_free_bytes, vram_total_bytes, moved}`) for the node's hover card. Wire it between stages ("decode the FLUX image → Free VRAM → SDXL VAE encode") |
+| std/UnloadModel | `trigger: T` (link only), `model`, `clip`, `vae`, `other` (optional model handles, link only) | `trigger: T` | category `utils/memory`; output node; cache `passthrough`. Waits until every other node of its body that uses the wired models (directly or through nodes that pass a model on, such as a LoRA loader) has finished, then unloads exactly those models from their workers (kept-loaded ones too: an explicit request) and passes `trigger` on; run info `{kind: "unload_model", unloaded, vram_free_bytes}` |
 | flow/Map, Loop, If, Retry | [graph-format.md §4](graph-format.md) | same | regions; manifest nodes with `ports_from`, executed by the engine |
 
 Lists, `Switch` and `ListIndex` route values without reading them, so they accept worker handles
-(`Model`, `Image`…) at run time; only constants fold.
+(`Model`, `Image`…) at run time; only constants fold. FreeVRAM and UnloadModel have entries in the `graft.std`
+manifest (`std.free_vram`, `std.unload_model`) but no `graft_std::node` implementation: the engine runs them itself
+because they talk to the worker pool.
+
+**Loader residency.** A worker loader with a `residency` input (python-sdk.md §1) set to `unload_after_use` has its
+models unloaded by the engine once the last node of the body that uses them has finished, also when the loader itself
+was a cache hit.
 
 ## Wildcard engine (`Wildcard`, `graft_std::expand_wildcards`)
 

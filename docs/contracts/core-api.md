@@ -260,6 +260,10 @@ hit equals a miss.
 | `cancel`, `job_status`, `outputs` | |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |
+| `model_state() -> MemoryState` | the memory picture for the status bar and the resident-model card: `vram` and `ram` `{used, total}` (VRAM `None` while no accelerator worker runs), `models[{env, key, label, arch, tier: gpu\|cpu\|mmap, bytes, in_use, residency}]`, `pinned_host_bytes`; from the live workers' last `model_state` reports |
+| `free_vram(mode, target_free_gb?) -> FreeReport` | Run menu → Free VRAM: `offload` \| `unload` \| `trim` (to `target_free_gb` free) in every live worker; models in use or kept loaded stay; `FreeReport {mode, before, after, freed_bytes, moved}` |
+| `unload_all()` | Run menu → Unload All Models: every model not in use, kept-loaded ones included |
+| `unload_model(env, key)` | the unload button of one resident model (`ResidentModel.env`, `.key`) |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
 The last five methods were added after the first implementations; their default bodies answer "not supported by this engine connection" until an implementation forwards them. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
@@ -270,10 +274,14 @@ repaint per frame).
 
 `EngineEvent`: `doc_changed {doc, revision, origin, label, changes}` (agent edits appear live through
 this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `models_changed`,
-`recipes_changed`, `approval_requested`, `approval_resolved`. `RunEvent`: `job_queued`, `job_started`,
+`recipes_changed`, `approval_requested`, `approval_resolved`, `memory {state: MemoryState}` (after every worker report and
+worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it). `RunEvent`: `job_queued`, `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Skipped}`, `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
-{status, outputs, error}`, `worker_state`, `log`.
+{status, outputs, error}`, `worker_state`, `log`. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
+freed and remaining VRAM and the models that moved; Unload Model: what it unloaded), for the node hover card.
+Approved pickle model files (`load_unsafe_model`, asked before the job is queued) travel to every worker task of the
+job as `ExecHints.approved_models` (sha256 and file names).
 
 ## 8. Execution
 
