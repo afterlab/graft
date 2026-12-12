@@ -613,6 +613,8 @@ Built (the lane-app part of app-media's "Remaining for other lanes"):
 - `canvas/runinfo.rs` keeps each node's records per job: they stay after the run and are replaced by the next job's (a rerun that rewrites the same file starts a fresh host so the picture updates). Nodes the engine sent no `node_outputs` for fall back to the `job_finished` list.
 - Picking a mode in a compare slot writes the node's mode input (`SetInput`, undoable); a changed mode input (the row's select, undo, an agent) moves the view. A file picked or dropped on a loader slot writes its file input.
 - Rows: the slot sits under the inputs; its height is `preferred_height` at the node width (never read back from layout), the node's minimum width fits the slot, and the canvas redraws when a host's height changes on its own (a text finished loading).
+- Text cards size by the lines they draw: each logical line is wrapped at the slot width (value font, monospace advance), counted up to the view's rows (12 in a node, 24 in the dock); past that the card scrolls.
+- Keep clear (`canvas/clearance.rs`): a node whose slot grew pushes the nodes under it down. Saved positions do not change; the push is a display offset (`CanvasNode::shift`) recomputed from the saved layout whenever a slot height changes (not during a move or resize). Per node in saved top-to-bottom order, every node above it that overlaps it horizontally and was clear of it in the saved layout keeps the saved gap, up to `NodeRowGap`, under its grown and pushed bottom; nodes that overlapped in the saved layout stay as they were. A frame that held a grown or pushed node grows the same way (`Frame::grown`), and a node below such a frame keeps clear of it. A move or nudge of a pushed node commits where it was shown (`clearance::settle` adds its push to the transaction), so it does not jump on release.
 - Culling and detail: every frame `set_visible` (slot rectangle intersects the view, not silhouette) and `set_lod`. Full: live players, wipe handle, transports (the slot owns the pointer). Compact: the slot is laid out at its rectangle over the painted card; stills, video posters and now compare pictures (image pairs and the paused players' frames of a video pair) without controls. Silhouette: plain boxes, no textures, players paused; node sizes do not change with zoom.
 - dev_app hands the `[media]` ffmpeg / ffprobe paths to the UI's players and probes.
 
@@ -620,7 +622,8 @@ Evidence ($LEAXER_EVIDENCE_DIR/PV/, nested headless sway under the display lock,
 
 Open items:
 
-- Long single-line text in Preview text is cut at the slot width (the text card does not wrap).
 - A multi-line constant in a single-line `text` widget loses its newlines when the graph opens and the change is committed as an edit (seen on PreviewText's `text`); not changed here.
-- Nodes keep their saved positions when they grow, so a tall slot can overlap the node below it.
 - Pick and drop on loader slots were not exercised (no file dialog or drag source in the nested compositor).
+- A frame grown by keep clear does not push nodes beside it that it now covers unless they sit wholly below it; a frame moved or resized while grown commits its grown size.
+
+Review gaps closed (same harness, display lock, release dev_app; this pass ran the text and media nodes on the CPU because another process held most of the GPU memory; all looked at): `pv-fix-text-wrap.png` and `pv-fix-text-wrap-zoom.png` (Preview text with the one-line prompt wrapped to six lines, all shown, nothing cut), `pv-fix-clear-media.png` (the Load audio waveform no longer covers Load text: Load text, and Load image under it, are pushed clear, and the frame holding both grew), `pv-fix-clear-compact.png` (the same column at compact detail), `pv-fix-before-drag.png` / `pv-fix-drag-pushed.png` (the pushed Load text dragged sideways out of the frame lands where it was dropped; the frame falls back to its saved size and Load image to its saved place).
