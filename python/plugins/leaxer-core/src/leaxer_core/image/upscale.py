@@ -128,9 +128,11 @@ def load_upscale_model(ctx: lx.Context, *, file) -> dict:
 
 
 def _starts(length: int, tile: int, stride: int) -> list[int]:
+    """Tile origins covering `length`: as few tiles as the stride allows, spread evenly so no two nearly coincide."""
     if length <= tile:
         return [0]
-    return sorted({*range(0, length - tile, stride), length - tile})
+    n = -(-(length - (tile - stride)) // stride)
+    return [round(i * (length - tile) / (n - 1)) for i in range(n)]
 
 
 def _ramp(n: int, ramp: int, lead: bool, trail: bool, device: torch.device) -> torch.Tensor:
