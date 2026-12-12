@@ -167,6 +167,7 @@ Every output gets a sidecar `<file>.leaxer-manifest.json` (`RunManifest` in `cra
 resolved graph (interface overrides applied, every seed fixed), seeds by node path, model references
 (name + hash, never absolute paths), plugin versions with manifest and code hashes, worker environment
 (Python, torch, device model, lock hash), output file hashes, timings and cache hit counts. `SaveImage`
-writes two compressed iTXt chunks into PNGs: `leaxer.manifest` and `leaxer.graph`. Dropping a PNG on the
+writes two compressed iTXt chunks into PNGs: `leaxer.manifest` and `leaxer.graph`; when the job ends the
+engine replaces them with the finished manifest (outputs, timings; core-api.md §9). Dropping a PNG on the
 app (or `DocSource::Png`, or `leaxer graph from-png`) opens the embedded graph as a new document that
 reproduces the image.

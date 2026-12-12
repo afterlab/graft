@@ -1,6 +1,7 @@
 //! Output records: every file an output node produced (`File` values, also inside lists), with its
-//! size, dimensions and sidecar manifest path. A fresh PNG that lacks the `leaxer.manifest` /
-//! `leaxer.graph` chunks gets them embedded (core `SaveImage` writes them itself).
+//! concrete mime, size, dimensions and sidecar manifest path. When the job ends every fresh PNG gets the
+//! finished run manifest (outputs, timings) and the graph as its `leaxer.manifest` / `leaxer.graph`
+//! chunks, replacing the provisional manifest core `SaveImage` wrote while the job was still running.
 
 use crate::{exec::{JobCtx, Outs}, jobs::*, manifest::*, png_meta, value::{Val, Value}};
 use leaxer_compile::PlanNode;
@@ -23,6 +24,40 @@ fn concrete(mime: &str) -> Option<&str> {
     (!mime.contains('*')).then_some(mime)
 }
 
+/// The type a file's extension names, when it belongs to the family of the pattern (`image/*` with
+/// `.png` → `image/png`; `*/*` accepts every known type).
+fn by_extension(pattern: &str, path: &Path) -> Option<&'static str> {
+    let family = pattern.strip_suffix("/*")?;
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    let known = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "wav" => "audio/wav",
+        "flac" => "audio/flac",
+        "mp3" => "audio/mpeg",
+        _ => return None,
+    };
+    (family == "*" || known.strip_prefix(family).is_some_and(|rest| rest.starts_with('/'))).then_some(known)
+}
+
+/// The concrete mime of an output file: the producer's `FileValue.meta.mime`, then a concrete type (the
+/// value's own, then the port's), then the type the extension names inside the declared pattern
+/// (`File<image/*>` + `.png` → `image/png`), else `application/octet-stream`.
+fn file_mime(meta: &Json, own: Option<&str>, declared: Option<&str>, path: &Path) -> String {
+    let pattern = || own.filter(|m| m.contains('*')).or(declared.filter(|m| m.contains('*')));
+    meta.get("mime")
+        .and_then(Json::as_str)
+        .or_else(|| own.and_then(concrete))
+        .or_else(|| declared.and_then(concrete))
+        .or_else(|| pattern().and_then(|p| by_extension(p, path)))
+        .unwrap_or(OCTET)
+        .to_owned()
+}
+
 /// The `File` mime a port declares, also inside a list (`List<File<image/png>>`).
 fn declared_mime(ty: Option<&Type>) -> Option<String> {
     match ty? {
@@ -40,13 +75,17 @@ fn files(v: &Value, declared: Option<&str>, out: &mut Vec<Found>) {
                     Type::File(m) => Some(m.as_str()),
                     _ => None,
                 };
-                // The producer's concrete mime wins over the declared pattern (`File<video/*>` → `video/mp4`).
-                let mime = meta.get("mime").and_then(Json::as_str).or_else(|| own.and_then(concrete)).or(declared.and_then(concrete)).unwrap_or(OCTET);
-                out.push(Found { path: PathBuf::from(path), mime: mime.to_owned(), meta: meta.clone() });
+                let path = PathBuf::from(path);
+                let mime = file_mime(meta, own, declared, &path);
+                out.push(Found { path, mime, meta: meta.clone() });
             }
         }
         // A Rust node's file (PreviewText, PreviewAny): typed by the port.
-        Val::Const(ConstValue::File(f)) => out.push(Found { path: PathBuf::from(&f.path), mime: declared.and_then(concrete).unwrap_or(OCTET).to_owned(), meta: Json::Null }),
+        Val::Const(ConstValue::File(f)) => {
+            let path = PathBuf::from(&f.path);
+            let mime = file_mime(&Json::Null, None, declared, &path);
+            out.push(Found { path, mime, meta: Json::Null });
+        }
         Val::List(items) => items.iter().for_each(|i| files(i, declared, out)),
         _ => {}
     }
@@ -69,9 +108,6 @@ pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh:
         let mut found = Vec::new();
         files(v, declared.as_deref(), &mut found);
         for (index, Found { path, mime, meta }) in found.into_iter().enumerate() {
-            if fresh && mime == "image/png" {
-                embed(job, node, &path);
-            }
             let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
             let (width, height) = match (meta_u32(&meta, "width"), meta_u32(&meta, "height")) {
                 (Some(w), Some(h)) => (Some(w), Some(h)),
@@ -104,16 +140,10 @@ pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh:
     }
 }
 
-fn embed(job: &JobCtx, node: &str, path: &Path) {
-    match png_meta::read_text_chunks(path) {
-        Ok(t) if t.contains_key(PNG_KEY_MANIFEST) => {}
-        Ok(_) => {
-            let manifest = serde_json::to_string(&*crate::lock(&job.manifest)).unwrap_or_default();
-            if let Err(e) = png_meta::embed(path, &[(PNG_KEY_MANIFEST, &manifest), (PNG_KEY_GRAPH, &job.graph_json)]) {
-                job.log("warning", node, format!("could not embed the manifest into {}: {e}", path.display()));
-            }
-        }
-        Err(e) => job.log("warning", node, format!("{} is not a readable PNG: {e}", path.display())),
+/// Writes the finished manifest and the graph into a PNG output (pixels unchanged, chunks replaced).
+fn embed(job: &JobCtx, rec: &OutputRecord, manifest: &str) {
+    if let Err(e) = png_meta::embed(&rec.path, &[(PNG_KEY_MANIFEST, manifest), (PNG_KEY_GRAPH, &job.graph_json)]) {
+        job.log("warning", &rec.node, format!("could not embed the manifest into {}: {e}", rec.path.display()));
     }
 }
 
@@ -126,15 +156,30 @@ pub(crate) fn sha256_file(path: &Path) -> std::io::Result<String> {
     Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// At the end of a job: output hashes and timings into the manifest, sidecars for fresh outputs.
+/// At the end of a job: output hashes and timings into the manifest, that manifest into fresh PNGs, then
+/// sidecars for fresh outputs. A PNG cannot carry its own hash, so the embedded copy lists the fresh PNG
+/// outputs with an empty `sha256`; the sidecars and the job's manifest have every hash, taken after
+/// embedding.
 pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
-    let outs: Vec<(OutputRecord, bool)> = crate::lock(&job.outputs).clone();
+    let mut outs: Vec<(OutputRecord, bool)> = crate::lock(&job.outputs).clone();
     let mut m = crate::lock(&job.manifest).clone();
     m.timings.total_ms = job.started.elapsed().as_millis() as u64;
-    for (rec, _) in &outs {
-        let sha256 = sha256_file(&rec.path).unwrap_or_default();
+    let embeds = |rec: &OutputRecord, fresh: bool| fresh && rec.mime == "image/png";
+    let first = m.outputs.len();
+    for (rec, fresh) in &outs {
+        let sha256 = if embeds(rec, *fresh) { String::new() } else { sha256_file(&rec.path).unwrap_or_default() };
         let file = rec.path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
         m.outputs.push(OutputEntry { node: rec.node.clone(), port: rec.port.clone(), index: rec.index, file, sha256 });
+    }
+    if outs.iter().any(|(rec, fresh)| embeds(rec, *fresh)) {
+        let manifest = serde_json::to_string(&m).unwrap_or_default();
+        for (i, (rec, fresh)) in outs.iter_mut().enumerate() {
+            if embeds(rec, *fresh) {
+                embed(job, rec, &manifest);
+                rec.bytes = std::fs::metadata(&rec.path).map_or(rec.bytes, |md| md.len());
+                m.outputs[first + i].sha256 = sha256_file(&rec.path).unwrap_or_default();
+            }
+        }
     }
     for (rec, fresh) in &outs {
         if *fresh && let Err(e) = std::fs::write(&rec.manifest, serde_json::to_vec_pretty(&m).unwrap_or_default()) {
