@@ -4,11 +4,13 @@ wiring, memory-mode switching and image sheets. Dev tooling; no node imports it.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import leaxer as lx
 import torch
@@ -74,6 +76,17 @@ class Hosts:
             self.core.models.offload(key, "cpu")
         torch.cuda.empty_cache()
 
+    @contextmanager
+    def oom_retry(self) -> Iterator[None]:
+        """The host's one automatic retry after an out-of-memory failure: the node runs again with
+        `hints.oom_retry` set, which moves the memory manager one level down."""
+        real = self.core.executor.run
+        self.core.executor.run = lambda execute, cancel: real(dataclasses.replace(execute, hints=dataclasses.replace(execute.hints, oom_retry=True)), cancel)
+        try:
+            yield
+        finally:
+            self.core.executor.run = real
+
     def save(self, image: torch.Tensor, name: str) -> Image.Image:
         pil = to_pil(image[0])
         pil.save(self.out / name)
@@ -98,6 +111,7 @@ class HintTap:
     """Records every hint `leaxer_control.hint.prepare` produces (with the region it was cut to)."""
 
     seen: list[tuple[Any, torch.Tensor]] = field(default_factory=list)
+    masks: list[tuple[Any, torch.Tensor]] = field(default_factory=list)  # control masks as prepared for the latent frame
     active: bool = False
 
     def __post_init__(self) -> None:
@@ -105,8 +119,8 @@ class HintTap:
 
         def prepare(image: torch.Tensor, width: int, height: int, mode: str, region: Any = None) -> torch.Tensor:
             out = original(image, width, height, mode, region)
-            if self.active and out.shape[1] == 3:
-                self.seen.append((region, out.detach().float().cpu()))
+            if self.active:
+                (self.seen if out.shape[1] == 3 else self.masks).append((region, out.detach().float().cpu()))
             return out
 
         hints.prepare = prepare
