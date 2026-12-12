@@ -11,7 +11,6 @@ from graft import In, Out
 
 from graft_core.loading import vae as kl
 
-CATEGORY = "latent"
 DOWNSCALE = 8
 LATENT_CHANNELS = {"sdxl": 4, "flux1": 16}
 PRESETS = ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768", "640x1536", "1536x640", "custom"]
@@ -31,7 +30,8 @@ def _family(arch: str) -> str:
     id="EmptyLatent",
     version="1.0",
     title="Empty latent",
-    category=CATEGORY,
+    category="latent/empty",
+    keywords=["EmptyLatentImage", "empty latent image", "blank latent", "EmptySD3LatentImage", "latent size"],
     description="A zero latent of the given size for text-to-image. A bucket preset sets the size; `custom` uses "
                 "width and height (multiples of 8, of 16 for FLUX).",
     type_params={"A": lx.arch(from_input="arch")},
@@ -67,7 +67,8 @@ def _resize(t: torch.Tensor, size: tuple[int, int], method: str) -> torch.Tensor
     id="LatentUpscale",
     version="1.0",
     title="Upscale latent",
-    category=CATEGORY,
+    category="latent/upscale",
+    keywords=["LatentUpscale", "LatentUpscaleBy", "upscale latent by", "hires fix"],
     description="Resize a latent by a factor or to a pixel size (the hires-fix building block). The noise mask is resized with it.",
     type_params={"A": lx.arch()},
     inputs=[
@@ -124,12 +125,13 @@ def _check_vae(vae: lx.ModelHandle, channels: int | None = None) -> None:
     id="VAEEncode",
     version="1.0",
     title="VAE encode",
-    category=CATEGORY,
+    category="latent/vae",
+    keywords=["VAEEncode", "VAEEncodeTiled", "encode image", "image to latent"],
     description="Encode an image into a latent (the distribution mean, so it is deterministic). Sides are cropped to the "
                 "VAE's multiple. A decoder-only VAE is a compile-time error (vae.no_encoder).",
     type_params={"A": lx.arch()},
     inputs=[
-        In("vae", "Vae<A>", requires=["encoder"]),
+        In("vae", "Vae<A>", label="VAE", requires=["encoder"]),
         In("image", "Image"),
         In("tiled", "Bool", default=False, widget=lx.w.toggle(), description="Encode in overlapping tiles to bound memory."),
         In("tile_size", "Int", default=512, min=128, max=2048, step=64, advanced=True, description="Tile side in pixels."),
@@ -163,11 +165,12 @@ def vae_encode(ctx: lx.Context, *, vae: lx.ModelHandle, image: lx.ImageValue, ti
     id="VAEDecode",
     version="1.0",
     title="VAE decode",
-    category=CATEGORY,
+    category="latent/vae",
+    keywords=["VAEDecode", "VAEDecodeTiled", "decode latent", "latent to image"],
     description="Decode a latent into an image. Tiled decoding bounds memory for large images (diffusers' tiled VAE).",
     type_params={"A": lx.arch()},
     inputs=[
-        In("vae", "Vae<A>"),
+        In("vae", "Vae<A>", label="VAE"),
         In("latent", "Latent<A>"),
         In("tiled", "Bool", default=False, widget=lx.w.toggle()),
         In("tile_size", "Int", default=512, min=128, max=2048, step=64, advanced=True, description="Tile side in pixels."),
@@ -182,7 +185,18 @@ def vae_encode(ctx: lx.Context, *, vae: lx.ModelHandle, image: lx.ImageValue, ti
 def vae_decode(ctx: lx.Context, *, vae: lx.ModelHandle, latent: lx.LatentValue, tiled: bool, tile_size: int, overlap: int) -> dict:
     _check_vae(vae, latent.samples.shape[1])
     entry = ctx.models.materialize(vae)
-    workspace = 0 if tiled else decode_workspace(latent.samples.shape, DOWNSCALE, entry.module)
+    shape = tuple(int(n) for n in latent.samples.shape)
+    workspace = decode_workspace(shape, DOWNSCALE, entry.module)
+    fits = getattr(ctx.models, "fits", None)
+    if not tiled and fits is not None and not fits(workspace, entry):
+        # A whole-image decode needs more activation memory than the card has beside the VAE: decode in tiles
+        # instead of failing and retrying (the retry would only switch the memory mode, which does not help here).
+        tiled = True
+        ctx.log.info("decoding %dx%d whole needs about %.1f GiB of activations beside the VAE, more than fits: decoding in %d px tiles",
+                     shape[3] * DOWNSCALE, shape[2] * DOWNSCALE, workspace / 2**30, tile_size)
+    if tiled:
+        side = max(1, tile_size // DOWNSCALE)
+        workspace = decode_workspace((1, shape[1], min(side, shape[2]), min(side, shape[3])), DOWNSCALE, entry.module)
     with ctx.models.use(entry, workspace=workspace):
         nchw = kl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap)
     return {"image": lx.ImageValue(tensor=nchw.permute(0, 2, 3, 1).contiguous())}
@@ -192,7 +206,8 @@ def vae_decode(ctx: lx.Context, *, vae: lx.ModelHandle, latent: lx.LatentValue, 
     id="SetLatentNoiseMask",
     version="1.0",
     title="Set latent noise mask",
-    category=CATEGORY,
+    category="latent/inpaint",
+    keywords=["SetLatentNoiseMask", "VAEEncodeForInpaint", "inpaint mask", "latent mask"],
     description="Attach an inpaint mask (1 = repaint, 0 = keep) to a latent; samplers keep the unmasked region on the original.",
     type_params={"A": lx.arch()},
     inputs=[In("latent", "Latent<A>"), In("mask", "Mask")],
@@ -215,7 +230,8 @@ def set_latent_noise_mask(ctx: lx.Context, *, latent: lx.LatentValue, mask: lx.M
     id="LatentBatch",
     version="1.0",
     title="Batch latents",
-    category=CATEGORY,
+    category="latent/batch",
+    keywords=["LatentBatch", "combine latents", "batch latents"],
     description="Concatenate latents into one batch; later items are resized to the first one's size (bilinear).",
     type_params={"A": lx.arch()},
     inputs=[In("items", "Latent<A>", variadic=(2, None))],

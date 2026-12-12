@@ -162,8 +162,14 @@ impl Render for ModelsPanel {
         }
         let header = self.render_header(window, cx);
         let hashing = self.render_hashing();
+        let declared = self.render_declared(cx);
+        let none_offered = declared.is_none();
         let body: AnyElement = if self.registry.is_none() {
             message(Icon::Stack, "No engine is attached, so there are no model folders to read.", tk::ColorRole::Faint).into_any_element()
+        } else if self.rows.is_empty() && !none_offered {
+            div().into_any_element()
+        } else if self.visible.is_empty() && !none_offered && self.is_picker() {
+            message(Icon::Stack, "Nothing installed fits this input yet; download one below.", tk::ColorRole::Faint).into_any_element()
         } else if self.rows.is_empty() {
             message(Icon::Stack, "No model files found yet. Model folders are scanned when the engine starts.", tk::ColorRole::Faint).into_any_element()
         } else if self.visible.is_empty() {
@@ -209,6 +215,7 @@ impl Render for ModelsPanel {
             .child(header)
             .children(hashing)
             .child(div().flex_1().min_h_0().flex().flex_col().child(body))
+            .children(declared)
             .children(notice)
             .children(details)
     }

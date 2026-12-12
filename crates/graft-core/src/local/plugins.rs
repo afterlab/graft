@@ -39,6 +39,12 @@ impl LocalEngine {
         }
     }
 
+    /// The install record of a plugin folder: its own record, else its `plugins.lock` entry.
+    pub(crate) fn source_for(&self, root: Option<&Path>) -> Option<InstallSource> {
+        let root = root?;
+        read_source(root).or_else(|| self.store_entry_of(root).map(|(_, e)| super::gitplug::lock_source(&e)))
+    }
+
     /// Everything the registry found, one entry per plugin folder (plugins in use, disabled ones and
     /// folders whose manifest cannot be read).
     pub fn plugin_infos(&self) -> Vec<PluginInfo> {
@@ -64,7 +70,7 @@ impl LocalEngine {
                 version: m.version.to_string(),
                 title: m.title.clone(),
                 origin: self.origin_of(root.as_deref()),
-                source: root.as_deref().and_then(read_source),
+                source: self.source_for(root.as_deref()),
                 environment: envs.env_of(m.name.as_str()).and_then(|id| envs.info(&id)).map(|e| env_info(&e)),
                 issues: issues_of(Some(m.name.as_str()), root.as_deref()),
                 root,
@@ -78,7 +84,7 @@ impl LocalEngine {
                 version: d.version.to_string(),
                 title: String::new(),
                 origin: self.origin_of(d.root.as_deref()),
-                source: d.root.as_deref().and_then(read_source),
+                source: self.source_for(d.root.as_deref()),
                 environment: None,
                 issues: issues_of(Some(d.name.as_str()), d.root.as_deref()),
                 root: d.root.clone(),
@@ -118,10 +124,12 @@ impl LocalEngine {
     /// Makes `registry` the one in use and re-plans the Python environments.
     fn install_registry(&self, registry: NodeRegistry) {
         let rules = registry.model_rules();
+        let declared = registry.declared_models();
         self.nodes.replace(registry);
         self.runtime.plan_environments();
-        // A plugin's model detection rules changed: detect the model files again.
-        if self.models.set_plugin_rules(rules) {
+        // A plugin's model detection rules (or declared models) changed: detect the model files again.
+        let rules_changed = self.models.set_plugin_rules(rules);
+        if self.models.set_declared(declared) | rules_changed {
             self.spawn_model_scan();
         }
     }
@@ -221,6 +229,13 @@ impl LocalEngine {
                 Ok((m, fresh)) => !fresh || python_code_hash(&root).is_some_and(|h| h != m.code_hash),
                 Err(_) => continue,
             };
+            // The store is immutable: a git plugin ships the manifest its author built.
+            if root.starts_with(crate::gitsrc::store::store_root(&self.config.data_dir)) {
+                if stale {
+                    issues.push(PluginIssue { severity: Severity::Warning, plugin: Some(name.clone()), root: Some(root.clone()), message: "its committed manifest does not match its code; ask its author to rebuild and commit graft-plugin.json".into() });
+                }
+                continue;
+            }
             if !stale && !named {
                 continue;
             }

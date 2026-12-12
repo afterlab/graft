@@ -18,7 +18,7 @@ pub struct Entry {
 }
 
 pub struct Catalog {
-    registry: NodeRegistry,
+    registry: Arc<NodeRegistry>,
     /// Node types from extra manifests that the registry does not have.
     extra: Vec<(PluginName, Arc<NodeSpec>)>,
     /// Architecture parents declared by extra manifests.
@@ -56,9 +56,18 @@ impl Catalog {
                 }
             }
         }
-        let mut catalog = Self { registry, extra: specs, extra_archs, entries: Vec::new() };
+        let mut catalog = Self { registry: Arc::new(registry), extra: specs, extra_archs, entries: Vec::new() };
         catalog.entries = catalog.collect_entries();
         Ok(catalog)
+    }
+
+    /// The same catalog over `registry` (the engine's, after plugins were installed, updated or
+    /// removed); the extra manifests still stand in for what it lacks.
+    pub fn with_registry(&self, registry: Arc<NodeRegistry>) -> Self {
+        let extra = self.extra.iter().filter(|(p, s)| registry.versions(p, &s.id).is_empty()).cloned().collect();
+        let mut catalog = Self { registry, extra, extra_archs: self.extra_archs.clone(), entries: Vec::new() };
+        catalog.entries = catalog.collect_entries();
+        catalog
     }
 
     fn collect_entries(&self) -> Vec<Entry> {
@@ -67,7 +76,9 @@ impl Catalog {
             spec: spec.clone(),
         };
         let mut newest: BTreeMap<(PluginName, String), Entry> = BTreeMap::new();
-        let all = self.registry.latest_nodes().map(|(p, s)| (p.clone(), s.clone())).chain(self.extra.iter().cloned());
+        // A plugin's subgraph nodes (FaceDetailer) sit in the tree beside the nodes of its manifest.
+        let subgraphs = self.registry.subgraph_specs(&NoModels);
+        let all = self.registry.latest_nodes().map(|(p, s)| (p.clone(), s.clone())).chain(subgraphs).chain(self.extra.iter().cloned());
         for (plugin, spec) in all {
             if spec.deprecated.is_some() {
                 continue;
@@ -97,6 +108,15 @@ impl Catalog {
     }
 }
 
+/// Subgraph node specs are typed from their document's interface; none of their ports reads a model file.
+struct NoModels;
+
+impl ModelTypes for NoModels {
+    fn arch_of(&self, _: &ModelRef) -> Option<ArchId> {
+        None
+    }
+}
+
 impl SpecSource for Catalog {
     fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         self.registry.spec(ty).or_else(|| {
@@ -110,7 +130,7 @@ impl SpecSource for Catalog {
     }
 
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
-        let real = SpecSource::versions(&self.registry, plugin, name);
+        let real = SpecSource::versions(&*self.registry, plugin, name);
         if !real.is_empty() {
             return real;
         }

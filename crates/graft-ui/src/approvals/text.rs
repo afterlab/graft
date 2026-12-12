@@ -3,7 +3,6 @@
 use graft_core::{ApprovalKind, ApprovalRequest};
 use graft_graph::Origin;
 
-use crate::widgets::human_bytes;
 
 pub struct ApprovalText {
     pub title: String,
@@ -12,6 +11,8 @@ pub struct ApprovalText {
     /// The risk in one sentence.
     pub risk: &'static str,
     pub approve_label: &'static str,
+    /// A page to open before deciding (a model's licence and terms).
+    pub link: Option<String>,
 }
 
 /// Who raised the request, as the dialog names it.
@@ -26,11 +27,23 @@ pub fn requester(origin: &Origin) -> String {
 
 pub fn describe(req: &ApprovalRequest) -> ApprovalText {
     let mut lines = vec![("Asked by", requester(&req.origin))];
+    let mut link = None;
     let (title, risk, approve_label) = match &req.kind {
-        ApprovalKind::Download { url_or_repo, bytes } => {
+        ApprovalKind::Download { url_or_repo, bytes, license, link: page, gated } => {
             lines.push(("Download", url_or_repo.clone()));
             if let Some(b) = bytes {
-                lines.push(("Size", human_bytes(*b)));
+                // Decimal units, as the request's summary and the downloads card write them.
+                lines.push(("Size", graft_registry::download::size_label(*b)));
+            }
+            if let Some(l) = license {
+                lines.push(("Licence", l.clone()));
+            }
+            if let Some(p) = page {
+                lines.push(("Terms", p.clone()));
+                link = Some(p.clone());
+            }
+            if *gated {
+                lines.push(("Gated", "you must have accepted the terms on the source page; your Hugging Face token from the OS keychain is used".to_owned()));
             }
             ("Download files", "Files from the internet are written to this computer.", "Download")
         }
@@ -54,5 +67,5 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
         }
     };
     lines.push(("Summary", req.summary.clone()));
-    ApprovalText { title: title.to_owned(), lines, risk, approve_label }
+    ApprovalText { title: title.to_owned(), lines, risk, approve_label, link }
 }

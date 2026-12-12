@@ -56,7 +56,7 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::File { extensions, .. } => (json!({"file": {"extensions": extensions.to_vec()}}), json!({})),
         WidgetKind::Mask { .. } => (json!({"mask_painter": {}}), json!({})),
         WidgetKind::Curve { rgb } => (json!({"curve": {"channels": if *rgb { "rgb" } else { "master" }}}), json!({})),
-        WidgetKind::Model { kind } => (json!({"model": {"kind": kind.as_ref()}}), json!({})),
+        WidgetKind::Model { kind, .. } => (json!({"model": {"kind": kind.as_ref()}}), json!({})),
     }
 }
 
@@ -129,7 +129,7 @@ pub fn build() -> (PluginManifest, GraphDoc) {
     }
     for f in &g.frames {
         let rect = [f.bounds.origin.x, f.bounds.origin.y, f.bounds.size.width, f.bounds.size.height];
-        layout.frames.insert(FrameId::new(f.id.as_ref()), DocFrame { rect, title: f.title.to_string(), color: TokenName::new(format!("label{}", f.label)) });
+        layout.frames.insert(FrameId::new(f.id.as_ref()), DocFrame { rect, title: f.title.to_string(), color: TokenName::new(format!("label{}", f.label)), locked: false });
     }
     doc.layout.0.insert("root".into(), layout);
     (manifest, doc)

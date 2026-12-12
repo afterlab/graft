@@ -123,7 +123,7 @@ pub async fn set_active_document(c: &Call<'_>, a: Args) -> ToolResult {
 pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::ExportWorkflow = parse("export_workflow", a)?;
     let doc = c.doc(a.doc).await?;
-    let report = c.engine.export_workflow(doc, a.path).await?;
+    let report = c.engine.export_workflow_with(doc, a.path, graft_core::ExportOptions { vendor_plugins: a.vendor_plugins }).await?;
     Ok(Reply::json(&report))
 }
 
@@ -157,6 +157,7 @@ pub async fn list_models(c: &Call<'_>, a: Args) -> ToolResult {
                 "unsupported": m.detected.unsupported,
                 "size": m.size,
                 "sha256": m.sha256,
+                "folder": m.is_folder(),
                 "path": m.path,
             })
         })

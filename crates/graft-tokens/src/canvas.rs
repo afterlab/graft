@@ -156,4 +156,13 @@ pub mod socket {
     /// Width and depth of the notch cut into the top of a notched circle (seeds).
     pub const NOTCH_WIDTH: f32 = 0.28;
     pub const NOTCH_DEPTH: f32 = 0.42;
+    /// A required input with no value or link: a calm Error ring around its socket (diameter and
+    /// stroke as shares of the dot, then its opacity). No band, no border: the hover card explains.
+    pub const MISSING_RING: f32 = 1.75;
+    pub const MISSING_STROKE: f32 = 0.18;
+    pub const MISSING_ALPHA: f32 = 0.7;
+    /// A Run refused for that input: the ring swells `MISSING_PULSE_COUNT` times over
+    /// `activity::MISSING_PULSE`, up to `MISSING_PULSE_GROWTH` times its size, fading as it grows.
+    pub const MISSING_PULSE_COUNT: f32 = 3.0;
+    pub const MISSING_PULSE_GROWTH: f32 = 2.4;
 }

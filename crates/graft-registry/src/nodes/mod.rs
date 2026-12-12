@@ -144,6 +144,11 @@ impl NodeRegistry {
             .collect()
     }
 
+    /// The models every loaded plugin declares for download (`PluginManifest.models`), plugin name order.
+    pub fn declared_models(&self) -> Vec<(graft_types::PluginName, graft_types::DeclaredModel)> {
+        self.plugins().flat_map(|p| p.manifest.models.iter().map(|m| (p.manifest.name.clone(), m.clone()))).collect()
+    }
+
     /// Same major, highest installed minor ≥ requested.
     pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
@@ -158,6 +163,18 @@ impl NodeRegistry {
     /// Every node's newest version, in plugin then name order.
     pub fn latest_nodes(&self) -> impl Iterator<Item = (&PluginName, &Arc<NodeSpec>)> {
         self.nodes.iter().filter_map(|((p, _), v)| v.last().map(|s| (p, s)))
+    }
+
+    /// The node specs of every plugin subgraph node (`FaceDetailer`): what its document's interface implies, placed
+    /// by the document's meta. `models` types the ports that read model files.
+    pub fn subgraph_specs(&self, models: &dyn graft_graph::ModelTypes) -> Vec<(PluginName, Arc<NodeSpec>)> {
+        self.subgraph_nodes
+            .iter()
+            .filter_map(|s| {
+                let ty = NodeTypeRef::Plugin { plugin: s.plugin.clone(), version: s.version, name: s.id.clone() };
+                graft_graph::resolve_spec(self, models, &ty).map(|spec| (s.plugin.clone(), spec))
+            })
+            .collect()
     }
 
     pub fn search(&self, q: &NodeQuery) -> Vec<NodeSummary> {

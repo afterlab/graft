@@ -14,6 +14,7 @@ pub(crate) fn interpret(ty: Option<&Type>, v: &Value) -> ConstValue {
         (Some(Type::String), Value::String(s)) => Some(ConstValue::String(s.clone())),
         (Some(Type::Seed), v) => serde_json::from_value(v.clone()).ok().map(ConstValue::Seed),
         (Some(Type::ModelFile(_)), v) => serde_json::from_value(v.clone()).ok().map(ConstValue::ModelFile),
+        (Some(Type::ModelDir(_)), v) => serde_json::from_value::<ModelRef>(v.clone()).ok().map(|m| ConstValue::ModelFile(ModelRef { folder: true, ..m })),
         (Some(Type::File(_)), v) => serde_json::from_value(v.clone()).ok().map(ConstValue::File),
         (Some(Type::List(e)), Value::Array(items)) => Some(ConstValue::List(items.iter().map(|i| interpret(Some(e), i)).collect())),
         _ => None,

@@ -47,6 +47,10 @@ pub struct PluginManifest {
     /// and architectures but never relabel a file the built-in nodes load.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub model_rules: Vec<ModelRuleSpec>,
+    /// Models this plugin needs or recommends, which Graft can download for the user (with consent:
+    /// size, source and licence shown first), resumably and hash-checked, into its own model folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<crate::DeclaredModel>,
     /// sha256 of the canonical JSON of `nodes` (sorted keys, no whitespace) with the nodes ordered by
     /// `id`, computed by the SDK at build time and again by the worker at start; a mismatch means a
     /// stale manifest and the worker refuses the plugin. Declaration and import order do not matter.
@@ -94,6 +98,9 @@ pub struct ArchSpec {
 /// A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in
 /// the file's header (safetensors or GGUF), under one of the optional key prefixes, with the given
 /// shape when one is set. A matching file gets `kind`, `arch`, `subtype` and `capabilities`.
+/// A `folder` rule matches model folders instead: its tensors are looked up across every shard of the
+/// folder (names in a sub-model folder carry its path, `text_encoder/…`), and its `config` fields
+/// and `files` must match too.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ModelRuleSpec {
     /// The kind the file gets, i.e. the `ModelFile<kind>` ports that accept it.
@@ -109,8 +116,22 @@ pub struct ModelRuleSpec {
     /// Key prefixes tried for every tensor (`""` is always tried first): `["model.", "transformer."]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prefixes: Vec<String>,
-    /// Tensors that must all be present; at least one.
+    /// Tensors that must all be present; at least one (a folder rule may use `config` or `files`
+    /// instead).
+    #[serde(default)]
     pub tensors: Vec<TensorRuleSpec>,
+    /// The rule matches model folders (`ModelDir<kind>`), not single files.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folder: bool,
+    /// Folder rules: fields of the folder's `config.json` (else `model_index.json`) that must have
+    /// these values; a dotted path reaches nested objects, and an array field matches when it contains
+    /// the value (`{"model_type": "bert", "architectures": "BertModel"}`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub config: BTreeMap<String, serde_json::Value>,
+    /// Folder rules: files that must exist in the folder (relative paths; `*` matches within one path
+    /// part: `tokenizer*.json`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
     /// Shown as the rule that matched ("why" in the model browser).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
@@ -199,6 +220,10 @@ pub struct NodeSpec {
     /// `"io": "I/O"`); the app title-cases whatever has no label here.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub category_labels: BTreeMap<String, String>,
+    /// Extra search words: synonyms and the names other tools use for this node ("KSampler" for Sampler).
+    /// Node search and the palette match them like a title; `comfy.class_type` is searched too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keywords: Vec<String>,
 }
 
 impl NodeSpec {
@@ -370,7 +395,7 @@ impl WidgetHint {
             Type::String => Self::Text {},
             Type::Bool => Self::Toggle {},
             Type::Seed => Self::Seed {},
-            Type::ModelFile(kind) => Self::Model { kind: kind.clone(), arch: None },
+            Type::ModelFile(kind) | Type::ModelDir(kind) => Self::Model { kind: kind.clone(), arch: None },
             Type::File(mime) => match mime.as_str().split('/').next().unwrap_or_default() {
                 "image" => Self::Image {},
                 "video" => Self::Video {},

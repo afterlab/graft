@@ -72,6 +72,8 @@ pub struct ExportWorkflow {
     pub doc: Option<String>,
     /// A `.zip` file or a new folder.
     pub path: PathBuf,
+    #[serde(default)]
+    pub vendor_plugins: bool,
 }
 
 #[derive(Deserialize)]

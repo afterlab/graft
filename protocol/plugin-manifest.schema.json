@@ -53,6 +53,13 @@
         "$ref": "#/$defs/ModelRuleSpec"
       }
     },
+    "models": {
+      "description": "Models this plugin needs or recommends, which Graft can download for the user (with consent:\nsize, source and licence shown first), resumably and hash-checked, into its own model folder.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DeclaredModel"
+      }
+    },
     "name": {
       "description": "Prefix of node type ids: `graft.core`.",
       "type": "string"
@@ -285,6 +292,100 @@
         "rgb"
       ]
     },
+    "DeclaredFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Relative path with `/` separators (inside the folder, or the file name of a single file).",
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "url": {
+          "description": "The file's URL (required for `Url` sources; overrides the Hugging Face URL otherwise).",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "path",
+        "size",
+        "sha256"
+      ]
+    },
+    "DeclaredModel": {
+      "description": "One downloadable model: a folder (a Hugging Face or diffusers-style repo) or a single file.",
+      "type": "object",
+      "properties": {
+        "arch": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "files": {
+          "description": "Every file, with its size and sha256 (checked after the download). For a folder the paths are\nrelative to it; a single-file model has exactly one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DeclaredFile"
+          }
+        },
+        "folder": {
+          "description": "A folder (`ModelDir`) rather than one file (`ModelFile`).",
+          "type": "boolean"
+        },
+        "gated": {
+          "description": "The source requires accepting terms (and a Hugging Face token) before it serves the files.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "Unique within the plugin: `[a-z0-9][a-z0-9._-]*` (`graft models download <plugin> <id>`).",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The kind the model gets in the registry (the `ModelFile<kind>` / `ModelDir<kind>` ports that\ntake it); also the first folder under Graft's model folder it is installed into.",
+          "type": "string"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LicenseInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "required": {
+          "description": "Needed by the plugin's nodes (`true`) or only recommended.",
+          "type": "boolean"
+        },
+        "source": {
+          "$ref": "#/$defs/ModelDownloadSource"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind",
+        "source",
+        "files"
+      ]
+    },
     "Device": {
       "type": "string",
       "enum": [
@@ -401,6 +502,28 @@
       "required": [
         "channels",
         "downscale"
+      ]
+    },
+    "LicenseInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "SPDX id or name: `apache-2.0`, `openrail++`, `other`.",
+          "type": "string"
+        },
+        "note": {
+          "description": "What the user agrees to (shown with the consent prompt).",
+          "type": "string"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
       ]
     },
     "Migration": {
@@ -540,8 +663,52 @@
         }
       ]
     },
+    "ModelDownloadSource": {
+      "oneOf": [
+        {
+          "description": "`https://huggingface.co/<repo>/resolve/<revision>/<path>`. `revision` should be a commit, so the\nhashes stay true; `patterns` documents which repo files were taken (every file matches one).",
+          "type": "object",
+          "properties": {
+            "patterns": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "repo": {
+              "type": "string"
+            },
+            "revision": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "hugging_face"
+            }
+          },
+          "required": [
+            "type",
+            "repo",
+            "revision"
+          ]
+        },
+        {
+          "description": "Plain HTTPS URLs, one per file (`DeclaredFile.url`).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "url"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
     "ModelRuleSpec": {
-      "description": "A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in\nthe file's header (safetensors or GGUF), under one of the optional key prefixes, with the given\nshape when one is set. A matching file gets `kind`, `arch`, `subtype` and `capabilities`.",
+      "description": "A plugin's model detection rule (`docs/contracts/types.md` §6): every listed tensor must exist in\nthe file's header (safetensors or GGUF), under one of the optional key prefixes, with the given\nshape when one is set. A matching file gets `kind`, `arch`, `subtype` and `capabilities`.\nA `folder` rule matches model folders instead: its tensors are looked up across every shard of the\nfolder (names in a sub-model folder carry its path, `text_encoder/…`), and its `config` fields\nand `files` must match too.",
       "type": "object",
       "properties": {
         "arch": {
@@ -558,9 +725,25 @@
             "type": "string"
           }
         },
+        "config": {
+          "description": "Folder rules: fields of the folder's `config.json` (else `model_index.json`) that must have\nthese values; a dotted path reaches nested objects, and an array field matches when it contains\nthe value (`{\"model_type\": \"bert\", \"architectures\": \"BertModel\"}`).",
+          "type": "object",
+          "additionalProperties": true
+        },
         "description": {
           "description": "Shown as the rule that matched (\"why\" in the model browser).",
           "type": "string"
+        },
+        "files": {
+          "description": "Folder rules: files that must exist in the folder (relative paths; `*` matches within one path\npart: `tokenizer*.json`).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "folder": {
+          "description": "The rule matches model folders (`ModelDir<kind>`), not single files.",
+          "type": "boolean"
         },
         "kind": {
           "description": "The kind the file gets, i.e. the `ModelFile<kind>` ports that accept it.",
@@ -580,16 +763,16 @@
           ]
         },
         "tensors": {
-          "description": "Tensors that must all be present; at least one.",
+          "description": "Tensors that must all be present; at least one (a folder rule may use `config` or `files`\ninstead).",
           "type": "array",
+          "default": [],
           "items": {
             "$ref": "#/$defs/TensorRuleSpec"
           }
         }
       },
       "required": [
-        "kind",
-        "tensors"
+        "kind"
       ]
     },
     "NodeSpec": {
@@ -658,6 +841,13 @@
           "default": [],
           "items": {
             "$ref": "#/$defs/PortSpec"
+          }
+        },
+        "keywords": {
+          "description": "Extra search words: synonyms and the names other tools use for this node (\"KSampler\" for Sampler).\nNode search and the palette match them like a title; `comfy.class_type` is searched too.",
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         },
         "migrations": {

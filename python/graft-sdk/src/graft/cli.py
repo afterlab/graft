@@ -1,4 +1,5 @@
-"""`python -m graft build-manifest <plugin dir> [--out FILE]` and `python -m graft check <plugin dir>`."""
+"""`python -m graft build-manifest <plugin dir> [--out FILE]`, `python -m graft check <plugin dir>` and
+`python -m graft resolve-models <plugin dir>` (the files of declared Hugging Face models, as TOML)."""
 
 from __future__ import annotations
 
@@ -17,7 +18,14 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--out", type=Path, help="write here instead of into the plugin directory")
     check = sub.add_parser("check", help="import the plugin and check declarations against the manifest")
     check.add_argument("plugin_dir", type=Path)
+    resolve = sub.add_parser("resolve-models", help="print the files (size, sha256) of each declared Hugging Face model, as TOML")
+    resolve.add_argument("plugin_dir", type=Path)
     args = p.parse_args(argv)
+    if args.cmd == "resolve-models":
+        from graft import model_decl
+
+        print(model_decl.resolve(args.plugin_dir), end="")
+        return 0
     try:
         if args.cmd == "build-manifest":
             path = manifest.build(args.plugin_dir, args.out)

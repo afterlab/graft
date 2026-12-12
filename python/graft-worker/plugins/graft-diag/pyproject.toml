@@ -23,6 +23,12 @@ modules = ["graft_diag.nodes", "graft_diag.faults"]
 environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
 archs = [{ id = "diag", title = "Diagnostic", latent = { channels = 4, downscale = 8 } }]
 
+[tool.graft.category_labels]
+"diagnostics" = "Diagnostics"
+"diagnostics/faults" = "Faults and Timing"
+"diagnostics/models" = "Fake Models"
+"diagnostics/probes" = "Probes"
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"

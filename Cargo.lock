@@ -3650,8 +3650,10 @@ dependencies = [
  "graft-workers",
  "keyring",
  "schemars",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
  "tokio",
  "toml 0.8.23",
@@ -3763,6 +3765,7 @@ dependencies = [
  "blake3",
  "graft-graph",
  "graft-types",
+ "libc",
  "notify",
  "schemars",
  "semver",
@@ -3771,6 +3774,8 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "toml 0.8.23",
+ "ureq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

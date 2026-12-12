@@ -1,5 +1,5 @@
 //! Port types (contract C1). Text form: `Int`, `Latent<sdxl>`, `Model<A: flux1>`, `List<Image>`,
-//! `Opaque<graft.detect.detections>`, `File<image/*>`, `ModelFile<lora>`, `T`.
+//! `Opaque<graft.detect.detections>`, `File<image/*>`, `ModelFile<lora>`, `ModelDir<text_encoder>`, `T`.
 //! Identifiers starting with an upper-case ASCII letter inside `<…>` (or alone) are type variables.
 
 use crate::{string_id, string_serde, VarName};
@@ -137,6 +137,10 @@ pub enum Type {
     File(Mime),
     /// Hash-addressed reference to a model file (`ModelRef` value).
     ModelFile(ModelKind),
+    /// Reference to a model folder (a Hugging Face or diffusers-style repo: `config.json`, sharded
+    /// weights, tokenizer files, sub-models), addressed by a content hash over its files (`ModelRef`
+    /// value with `folder: true`). Nodes receive the folder path.
+    ModelDir(ModelKind),
 }
 
 impl Type {
@@ -158,11 +162,20 @@ impl Type {
     pub fn is_list(&self) -> bool {
         matches!(self, Self::List(_))
     }
+    /// The kind of a model reference type (`ModelFile<kind>` or `ModelDir<kind>`) and whether it names
+    /// a folder.
+    pub fn model_kind(&self) -> Option<(&ModelKind, bool)> {
+        match self {
+            Self::ModelFile(k) => Some((k, false)),
+            Self::ModelDir(k) => Some((k, true)),
+            _ => None,
+        }
+    }
     /// Types with a constant (JSON) form (`docs/contracts/types.md` §5): scalars, `Seed`,
     /// `ModelFile`, `File` and lists of those. Only these may be graph interface inputs.
     pub fn is_constant_capable(&self) -> bool {
         match self {
-            Self::Int | Self::Float | Self::String | Self::Bool | Self::Seed | Self::ModelFile(_) | Self::File(_) => true,
+            Self::Int | Self::Float | Self::String | Self::Bool | Self::Seed | Self::ModelFile(_) | Self::ModelDir(_) | Self::File(_) => true,
             Self::List(t) => t.is_constant_capable(),
             _ => false,
         }
@@ -222,6 +235,7 @@ impl fmt::Display for Type {
             Self::Opaque(k) => write!(f, "Opaque<{k}>"),
             Self::File(m) => write!(f, "File<{m}>"),
             Self::ModelFile(k) => write!(f, "ModelFile<{k}>"),
+            Self::ModelDir(k) => write!(f, "ModelDir<{k}>"),
         }
     }
 }
@@ -267,6 +281,7 @@ impl FromStr for TypeExpr {
             "Opaque" => Self::Concrete(Type::Opaque(OpaqueKind::new(inner))),
             "File" => Self::Concrete(Type::File(Mime::new(inner))),
             "ModelFile" => Self::Concrete(Type::ModelFile(ModelKind::new(inner))),
+            "ModelDir" => Self::Concrete(Type::ModelDir(ModelKind::new(inner))),
             c => {
                 let ctor = ArchCtor::from_name(c).ok_or_else(bad)?;
                 let (head, bound) = match inner.split_once(':') {

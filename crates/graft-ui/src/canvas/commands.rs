@@ -154,7 +154,7 @@ impl CanvasView {
     }
 
     /// The locked ones among nodes of the current scope.
-    fn locked_among(&self, ids: &[NodeId]) -> Vec<NodeId> {
+    pub(super) fn locked_among(&self, ids: &[NodeId]) -> Vec<NodeId> {
         let locks = self.editor.locked_nodes(self.editor.scope());
         ids.iter().filter(|id| locks.contains(*id)).cloned().collect()
     }
@@ -208,7 +208,7 @@ impl CanvasView {
     pub(super) fn group(&mut self, cx: &mut Context<Self>) {
         let ids = self.selected_nodes();
         if ids.is_empty() {
-            self.notice("Select nodes to group");
+            self.notice("Select nodes to convert to a subgraph");
             return;
         }
         let locked = self.locked_among(&ids);
@@ -219,8 +219,8 @@ impl CanvasView {
         let scope = self.editor.scope().clone();
         let doc = self.editor.doc();
         let (call, subgraph): (NodeId, SubgraphId) = (doc.fresh_node_id(&scope), doc.fresh_subgraph_id());
-        let label = format!("Group {}", self.named(&ids));
-        let op = EditOp::CollapseToSubgraph { scope: scope.clone(), ids, subgraph: Some(subgraph), call: Some(call.clone()), title: "Group".into() };
+        let label = format!("Convert {} to a subgraph", self.named(&ids));
+        let op = EditOp::CollapseToSubgraph { scope: scope.clone(), ids, subgraph: Some(subgraph), call: Some(call.clone()), title: "Subgraph".into() };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Node(scope, call)]), cx);
         }
@@ -237,7 +237,7 @@ impl CanvasView {
             .filter(|id| doc.node(&scope, id).is_some_and(|n| matches!(n.ty, graft_types::NodeTypeRef::Subgraph(_))))
             .collect();
         if calls.is_empty() {
-            self.notice("Select a group to ungroup");
+            self.notice("Select a subgraph node to unpack");
             return;
         }
         // Expanding a call removes the call node, so a locked group is refused like Delete.
@@ -246,7 +246,7 @@ impl CanvasView {
             self.refuse_locked(&locked);
             return;
         }
-        let label = format!("Ungroup {}", plural(calls.len(), "group"));
+        let label = format!("Unpack {}", plural(calls.len(), "subgraph"));
         let ops = calls.into_iter().map(|id| EditOp::ExpandSubgraphCall { scope: scope.clone(), id, ids: BTreeMap::new() }).collect();
         if let Some(applied) = self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx) {
             let added: Vec<Item> = applied.changes.nodes_added.into_iter().filter(|(s, _)| *s == scope).map(|(s, id)| Item::Node(s, id)).collect();
@@ -270,7 +270,7 @@ impl CanvasView {
         let rect = [b.origin.x - pad, b.origin.y - top, b.size.width + 2.0 * pad, b.size.height + top + pad];
         let scope = self.editor.scope().clone();
         let id: FrameId = self.editor.doc().fresh_frame_id(&scope);
-        let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")) };
+        let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")), locked: false };
         let label = format!("Frame {}", self.named(&ids));
         let op = EditOp::AddFrame { scope: scope.clone(), id: Some(id.clone()), frame };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
@@ -316,7 +316,8 @@ impl CanvasView {
         Some(PendingLink::OnLink(in_ref(&graph, wire.to.0, wire.to.1), ty))
     }
 
-    /// Double click: on a wire adds a reroute, on a group opens its tab.
+    /// Double click: on a wire adds a reroute, on a node or frame title renames it in place, on a
+    /// subgraph node's body opens its tab, on empty canvas opens the node search.
     pub(super) fn double_click(&mut self, hit: Hit, at: Point<Pixels>, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match hit {
             // A double-click on empty canvas opens the node palette at the pointer.
@@ -324,9 +325,26 @@ impl CanvasView {
                 self.open_palette(at, None, window, cx);
                 true
             }
+            Hit::NodeSize(ix, _) => {
+                self.reset_size(ix, cx);
+                true
+            }
+            // A double-click on a frame title renames the frame in place.
+            Hit::FrameTitle(f) => {
+                self.open_frame_rename(f, window, cx);
+                true
+            }
             Hit::Wire(w) => {
                 let p = self.viewport.to_graph(at, canvas);
                 self.add_reroute(w, p, cx);
+                true
+            }
+            // A double-click on a node's title band renames it in place (a subgraph node too);
+            // elsewhere on a subgraph node it opens the subgraph.
+            Hit::Node(ix) if self.on_title(ix, at, canvas) && !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => {
+                let id = NodeId::new(self.shared.graph.borrow().nodes[ix as usize].id.as_ref());
+                self.select(SelectOp::Set(vec![Item::Node(self.editor.scope().clone(), id)]), cx);
+                self.open_rename(window, cx);
                 true
             }
             Hit::Node(ix) if self.shared.graph.borrow().nodes[ix as usize].call.is_some() => {
@@ -337,7 +355,15 @@ impl CanvasView {
         }
     }
 
-    /// Opens the subgraph a group node calls in its own tab.
+    /// Whether screen point `at` lies on node `ix`'s title band.
+    fn on_title(&self, ix: u32, at: Point<Pixels>, canvas: Bounds<Pixels>) -> bool {
+        let p = self.viewport.to_graph(at, canvas);
+        let graph = self.shared.graph.borrow();
+        let n = &graph.nodes[ix as usize];
+        p.y >= n.pos.y && p.y <= n.pos.y + geometry::title_band()
+    }
+
+    /// Opens the subgraph a subgraph node calls in its own tab.
     pub(super) fn open_group(&mut self, ix: u32, cx: &mut Context<Self>) {
         let Some(call) = self.shared.graph.borrow().nodes.get(ix as usize).and_then(|n| n.call.clone()) else { return };
         self.show_scope(Scope::Subgraph(SubgraphId::new(call.as_ref())), cx);

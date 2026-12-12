@@ -15,8 +15,6 @@ from PIL import Image, ImageChops, ImageEnhance
 from graft_core.image.tensors import broadcast_batch, pil_to_tensor, rgb_of, to_pil
 from graft_utils.common import map_frames, slider
 
-LABELS = {"image": "Image", "image/blend": "Blend and color"}
-CAT = {"category": "image/blend", "category_labels": LABELS, "device": "cpu"}
 BLEND_MODES = ["normal", "multiply", "screen", "add", "subtract", "difference", "lighten", "darken"]
 BLEND_OPS = {
     "multiply": ImageChops.multiply, "screen": ImageChops.screen, "add": ImageChops.add, "subtract": ImageChops.subtract,
@@ -25,12 +23,15 @@ BLEND_OPS = {
 
 
 @lx.node(
-    id="Blend", version="1.0", title="Blend images", description="Blend image B over image A with a blend mode and an opacity "
+    id="Blend", version="1.0", title="Blend images",
+    category="image/blend",
+    keywords=["blend", "mix", "multiply", "screen", "overlay", "ImageBlend", "layer blend"],
+    device="cpu", description="Blend image B over image A with a blend mode and an opacity "
     "(8-bit Pillow blend modes). B is resized to A with Lanczos when the sizes differ; a batch of one repeats against a longer batch.",
     inputs=[In("image_a", "Image", label="image A"), In("image_b", "Image", label="image B"),
             In("blend_mode", "String", default="normal", choices=BLEND_MODES, label="blend mode"),
             In("opacity", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=slider())],
-    outputs=[Out("image", "Image")], **CAT,
+    outputs=[Out("image", "Image")],
 )
 def blend(ctx: lx.Context, *, image_a, image_b, blend_mode, opacity) -> dict:
     a, b = broadcast_batch(rgb_of(image_a, "image_a"), rgb_of(image_b, "image_b"), "Blend")
@@ -45,11 +46,14 @@ def blend(ctx: lx.Context, *, image_a, image_b, blend_mode, opacity) -> dict:
 
 
 @lx.node(
-    id="SimpleColorAdjust", version="1.0", title="Color adjust", description="Brightness, contrast, saturation and sharpness as "
+    id="SimpleColorAdjust", version="1.0", title="Color adjust",
+    category="image/adjust",
+    keywords=["brightness contrast", "saturation", "color correct"],
+    device="cpu", description="Brightness, contrast, saturation and sharpness as "
     "Pillow enhancement factors: 1.0 leaves the image unchanged, 0 is black / grey / flat / blurred, 2 doubles the effect.",
     inputs=[In("image", "Image")] + [In(n, "Float", default=1.0, min=0.0, max=2.0, step=0.01, widget=slider())
                                      for n in ("brightness", "contrast", "saturation", "sharpness")],
-    outputs=[Out("image", "Image")], **CAT,
+    outputs=[Out("image", "Image")],
 )
 def color_adjust(ctx: lx.Context, *, image, brightness, contrast, saturation, sharpness) -> dict:
     def run(img: Image.Image) -> Image.Image:
@@ -70,11 +74,14 @@ RAMPS = {
 
 
 @lx.node(
-    id="ColorRamp", version="1.0", title="Color ramp", description="Map the brightness (mean of R, G and B) of the image onto a two-colour "
+    id="ColorRamp", version="1.0", title="Color ramp",
+    category="image/adjust",
+    keywords=["gradient map", "color gradient"],
+    device="cpu", description="Map the brightness (mean of R, G and B) of the image onto a two-colour "
     "ramp. Intensity mixes the mapped result with the original.",
     inputs=[In("image", "Image"), In("preset", "String", default="cool_to_warm", choices=list(RAMPS)),
             In("intensity", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=slider())],
-    outputs=[Out("image", "Image")], **CAT,
+    outputs=[Out("image", "Image")],
 )
 def color_ramp(ctx: lx.Context, *, image, preset, intensity) -> dict:
     start, end = (np.array(c, dtype=np.float32) for c in RAMPS[preset])
@@ -90,13 +97,16 @@ def color_ramp(ctx: lx.Context, *, image, preset, intensity) -> dict:
 
 
 @lx.node(
-    id="SimpleLevels", version="1.0", title="Levels", description="Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, "
+    id="SimpleLevels", version="1.0", title="Levels",
+    category="image/adjust",
+    keywords=["levels", "black point", "white point", "gamma"],
+    device="cpu", description="Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, "
     "then x ** (1 / gamma).",
     inputs=[In("image", "Image"),
             In("black_point", "Float", default=0.0, min=0.0, max=0.99, step=0.01, widget=slider(), label="black point"),
             In("white_point", "Float", default=1.0, min=0.01, max=1.0, step=0.01, widget=slider(), label="white point"),
             In("gamma", "Float", default=1.0, min=0.1, max=3.0, step=0.01, widget=slider())],
-    outputs=[Out("image", "Image")], **CAT,
+    outputs=[Out("image", "Image")],
 )
 def levels(ctx: lx.Context, *, image, black_point, white_point, gamma) -> dict:
     if white_point <= black_point:
@@ -116,14 +126,17 @@ TINTS = {"warm": (255, 200, 150), "cool": (150, 200, 255), "yellow": (255, 255, 
 
 
 @lx.node(
-    id="SplitToning", version="1.0", title="Split toning", description="Tint the highlights and the shadows with different colours. Pixels "
+    id="SplitToning", version="1.0", title="Split toning",
+    category="image/adjust",
+    keywords=["shadows highlights tint", "color grade", "toning"],
+    device="cpu", description="Tint the highlights and the shadows with different colours. Pixels "
     "whose luminance is above the balance are highlights, the rest are shadows; intensity is how far each pixel moves to its tint.",
     inputs=[In("image", "Image"),
             In("highlight_color", "String", default="warm", choices=list(TINTS), label="highlight color"),
             In("shadow_color", "String", default="cool", choices=list(TINTS), label="shadow color"),
             In("intensity", "Float", default=0.3, min=0.0, max=1.0, step=0.01, widget=slider()),
             In("balance", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=slider())],
-    outputs=[Out("image", "Image")], **CAT,
+    outputs=[Out("image", "Image")],
 )
 def split_toning(ctx: lx.Context, *, image, highlight_color, shadow_color, intensity, balance) -> dict:
     hi, lo = np.array(TINTS[highlight_color], dtype=np.float32), np.array(TINTS[shadow_color], dtype=np.float32)

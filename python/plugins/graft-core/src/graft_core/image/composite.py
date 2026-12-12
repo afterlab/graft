@@ -66,7 +66,8 @@ def composite(dst: torch.Tensor, src: torch.Tensor, x: int, y: int, *, blend: st
     id="ImageComposite",
     version="1.0",
     title="Composite images",
-    category="image",
+    category="image/blend",
+    keywords=["ImageCompositeMasked", "paste", "overlay", "composite masked"],
     description="Place a source image on a destination at (x, y) with a blend mode, an opacity and an optional mask "
                 "(the mask has the source's size; other sizes are resampled). The source may reach past the edges.",
     inputs=[

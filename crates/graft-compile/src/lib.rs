@@ -55,6 +55,11 @@ pub trait SeedState: Send + Sync {
 /// Resolves a model reference to its hash, size and detected architecture.
 pub trait ModelResolver: Send + Sync {
     fn resolve(&self, model: &ModelRef) -> Option<ResolvedModel>;
+    /// For a missing model a plugin declares: how to download it (`graft models download <plugin> <id>`).
+    fn download_hint(&self, model: &ModelRef) -> Option<String> {
+        let _ = model;
+        None
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -163,7 +168,7 @@ pub fn compile(doc: &GraphDoc, specs: &dyn SpecSource, opts: &CompileOptions<'_>
     let mut work = doc.clone();
     prepare::prepare(&mut work, specs, opts, &mut st.diags);
     let cx = Ctx { doc: Arc::new(work), specs, opts, models: RefCell::default() };
-    let flat = inline::root(&cx, &mut st.diags);
+    let flat = inline::root(&cx);
     let tgts = prune::root_targets(&flat, &opts.targets, &mut st.diags);
     let built = pipeline::run(&cx, &mut st, flat, &tgts);
     if st.diags.has_errors() {

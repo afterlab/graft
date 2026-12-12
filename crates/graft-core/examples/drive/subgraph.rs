@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 const CORE: &str = "graft.core@1.0";
 
 fn first(engine: &LocalEngine, kind: &str, arch: Option<&str>) -> Option<ModelEntry> {
-    let q = ModelQuery { kind: Some(kind.into()), arch: arch.map(Into::into), query: None };
+    let q = ModelQuery { kind: Some(kind.into()), arch: arch.map(Into::into), query: None, folder: None };
     engine.models().list(&q).into_iter().find(|m| m.detected.unsupported.is_none())
 }
 

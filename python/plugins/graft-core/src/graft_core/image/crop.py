@@ -12,7 +12,8 @@ from graft_core.image.tensors import rgb_of
     id="ImageCrop",
     version="1.0",
     title="Crop image",
-    category="image",
+    category="image/transform",
+    keywords=["ImageCrop", "crop image"],
     description="Cut a rectangle out of an image. The rectangle must start inside the image; a width or height "
                 "that runs past the edge is trimmed to it.",
     inputs=[

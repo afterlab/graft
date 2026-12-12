@@ -118,7 +118,7 @@ fn feed(kind: &str) -> async_channel::Receiver<EngineEvent> {
 
 fn approval_kind(name: &str) -> ApprovalKind {
     match name {
-        "download" => ApprovalKind::Download { url_or_repo: "example-org/example-model".into(), bytes: Some(6_900_000_000) },
+        "download" => ApprovalKind::Download { url_or_repo: "example-org/example-model".into(), bytes: Some(6_900_000_000), license: Some("other: research use only".into()), link: Some("https://example.org/model".into()), gated: false },
         "install_plugin" => ApprovalKind::InstallPlugin { name: "example.plugin".into() },
         "sync_environment" => ApprovalKind::SyncEnvironment { env: "core".into() },
         "side_effect" => ApprovalKind::SideEffect { node: "n_post".into(), effect: "post_to_service".into() },

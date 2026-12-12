@@ -26,7 +26,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   "id": "<uuidv7>",
   "meta": { "title": "…", "description": "…", "tags": [],
             "recipe": { "slug": "sdxl_portrait", "description": "…", "publish": true } },
-  "requires": { "plugins": { "graft.core": "^0.1", "graft.std": "^0.1" } },
+  "requires": { "plugins": {
+    "graft.core": { "source": "builtin", "version": "0.1.0" },
+    "acme.hello": { "source": "github.com/acme/graft-hello", "version": "v0.2.0",
+                    "commit": "5d12b2640cd5883b26d6af76224d9a9a26759e4c", "hash": "sha256:b709…" },
+    "graft.std": "^0.1" } },
   "nodes": {
     "n_ckpt": { "type": "graft.core@1.0/LoadCheckpoint",
                 "inputs": { "ckpt": { "value": { "name": "sdxl-vpred.safetensors", "kind": "checkpoint", "arch": "sdxl" } } } },
@@ -67,8 +71,22 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   `fresh_subgraph_id`); a caller may pass its own entropy for reproducible ids.
 - **Loading and saving.** `GraphDoc::load` refuses a different `format` tag and a newer `version`. Documents saved before the product was renamed (old `format` tag, old plugin ids in node `type` and `requires.plugins`, `.leaxer.json` files, old PNG keys and bundle document names, `LEAXER_*` variables) are read under the new names (`graft_types::legacy`); everything written uses the new ones.
   Saving leaves out defaulted fields (empty `meta`, `requires`, `subgraphs`, `interface`,
-  `layout` sections, `constraints`), so a load → save round trip adds nothing and a second save is
-  byte-identical.
+  `layout` sections, `constraints`), so a load → save round trip adds nothing but the plugin
+  requirements (below) and a second save is byte-identical while the installed plugins stay the same.
+- **Plugin requirements** (`requires.plugins`, plugin name → entry). An entry is either a semver range
+  string (`"^0.1"`: hand-written documents and documents saved by older builds; any installed version
+  of that plugin satisfies it) or a pin object `{source, version, commit?, url?, hash?}`: `source` is
+  `builtin` (a pack shipped with Graft), `local` (a plugin folder or link with no git source) or the git
+  identity (`github.com/owner/repo`, any `host/path`, optional `//subdir`, or a `file://` URL);
+  `version` is the plugin's version (`builtin`, `local`) or the tag it was installed at (else the
+  branch or requested version); `commit` is the exact commit, `url` the fetch URL when the identity
+  does not imply it, `hash` the content hash of the repository tree at that commit
+  ([core-api.md §7a](core-api.md)). Saving records one entry for every plugin the document's nodes use,
+  as installed at that moment (a plugin that is not installed keeps the entry it had); entries for
+  plugins no node uses are dropped. Opening a document whose pinned git plugins are missing or
+  installed at another commit lists them (app prompt, `graft run` hint, `check_plugins`); nothing is
+  installed without the user agreeing. Documents without `requires`, or with range strings only, open
+  and run as before.
 - **Ports are named** (`[a-z][a-z0-9_]*`), never positional; variadic instances are `name.N`.
 - **Inputs** are `{ "value": <json> }` (constant) or `{ "from": "<node>:<port>" }` (link). An absent
   input takes the spec default. Every input may be either: there is no widget-versus-socket split.
@@ -96,12 +114,16 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   keys and graph identity. Coordinates are graph units (logical pixels at zoom 1 with the default rem
   size). Reroutes are layout only: a link is identified by its destination port and `routes` lists the
   reroute dots its wire passes through, so a reroute can never change semantics and agents may ignore
-  them. A node's layout may carry `collapsed`, `color` (a label-colour token such as `label3`, or
+  them. A node's layout may carry `width` and `height` (graph units, positive; a card resized by hand:
+  every node keeps a `width`, only nodes that show media in their body (previews, Save Image, compares,
+  loaders with an inline preview) keep a `height`, other cards follow their content; a card is never
+  smaller than its content, and no size means the default), `collapsed`, `color` (a label-colour token such as `label3`, or
   `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
   [core-api.md §2](core-api.md)); the engine ignores all three. Locks written by interim builds into
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
-  (`graft_graph::migrate_layout`, document marked dirty). Frames are visual groups (title, label colour token, rectangle; membership by containment when
-  dragged). Functional grouping is a subgraph.
+  (`graft_graph::migrate_layout`, document marked dirty). Frames are visual boxes (title, label colour token, rectangle, and `locked`, written only
+  when true: a locked frame does not move or resize; membership by containment when dragged).
+  Functional grouping is a subgraph.
 - **Portable inputs** (Linux ↔ Windows unchanged). `File` constants in a saved document are relative to
   the document's folder, with `/` separators and their `sha256`; an absolute path exists only in
   memory (a file just picked in an unsaved document). Saving makes every input portable as one
@@ -118,11 +140,16 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   `ModelRef` hash references.
 - **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `graft graph export`):
   the document plus every input file, as a `.zip` (conventionally `<name>.graft.zip`) or a new folder,
-  laid out exactly like a saved document folder: `workflow.graft.json` and `inputs/<hash>/<name>`.
+  laid out exactly like a saved document folder: `workflow.graft.json` and `inputs/<hash>/<name>`. The
+  document records its plugins (`requires.plugins`, with commits). With "vendor plugin sources"
+  (`ExportOptions.vendor_plugins`, `graft graph export --vendor-plugins`, File > Export Workflow with
+  Plugin Sources) the bundle also carries `plugins/<host>/<path>@<commit>/…`, the repository files of
+  every pinned git plugin; opening it puts each tree whose content hash matches the pin into the plugin
+  store, so installing it needs no network.
   Export refuses a document with a missing input (`file.missing`); a zip is written under a
   temporary name and renamed. Opening a bundle (`import_workflow`, or `open_document` on a `.zip`)
   unpacks a zip into a new folder next to it (or a chosen one) and opens it; a folder bundle opens in
-  place. Unpacking accepts only `workflow.graft.json` and `inputs/…` entries with portable names
+  place. Unpacking accepts only `workflow.graft.json`, `inputs/…` and `plugins/…` entries with portable names
   (no absolute paths, no `..`), at most 100,000 entries and 64 GiB, and checks this before writing.
   Model files are never bundled.
 - **Unknown fields** at the top level and on nodes are preserved on load and save.

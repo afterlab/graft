@@ -104,8 +104,6 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     }
     let (left, right) = geo::widget_span(node);
     if row.linked {
-        let source: SharedString = format!("< {}", row.source.clone().unwrap_or_default()).into();
-        text(window, cx, &source, label_role, pen.font(label_role), pen.s(point(left, y)), theme::color(ColorRole::Faint), false);
         return;
     }
     let Some(kind) = row.widget.as_ref() else { return };
@@ -207,7 +205,7 @@ fn fold(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pe
 }
 
 fn issues(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pen: &Pen) {
-    let Some(first) = node.issues.first() else { return };
+    let Some((_, first, _)) = node.band() else { return };
     let ink = if first.error { ColorRole::Error } else { ColorRole::Warn };
     let r = pen.rect(b);
     let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
@@ -224,7 +222,8 @@ fn issues(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, 
     let top = b.origin.y + b.size.height - pad - h;
     let mut x = b.origin.x + pad;
     let locate = node.issues.iter().any(|i| i.locate.is_some()).then(|| (SharedString::from("Locate\u{2026}"), first.fix.is_none()));
-    let labels: Vec<(SharedString, bool)> = first.fix.iter().map(|(t, _)| (t.clone(), true)).chain(locate).chain([("Show in log".into(), false)]).collect();
+    let download = node.issues.iter().any(|i| i.download.is_some()).then(|| (SharedString::from("Download…"), true));
+    let labels: Vec<(SharedString, bool)> = first.fix.iter().map(|(t, _)| (t.clone(), true)).chain(download).chain(locate).chain([("Show in log".into(), false)]).collect();
     for (label, primary) in labels {
         let w = label.chars().count() as f32 * tk::font(role).size * tk::canvas::PROSE_ADVANCE + 2.0 * pad;
         let chip = Bounds::from_corners(pen.s(point(x, top)), pen.s(point(x + w, top + h)));

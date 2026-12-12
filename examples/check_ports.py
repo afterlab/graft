@@ -313,7 +313,7 @@ class Checker:
 
     def interface(self):
         root = self.doc["nodes"]
-        for i in self.doc["interface"]["inputs"]:
+        for i in self.doc.get("interface", {}).get("inputs", []):
             for b in i["bind"]:
                 self.stats["binds"] += 1
                 nid, pn = b.split(":")
@@ -324,7 +324,7 @@ class Checker:
                     self.err("interface", f"input {i['name']} binds {b}, which is not a port")
                 elif not self.match(parse(p["ty"]), parse(i["type"]), {}):
                     self.err("interface", f"input {i['name']}: {i['type']} does not fit {b} ({p['ty']})")
-        for o in self.doc["interface"]["outputs"]:
+        for o in self.doc.get("interface", {}).get("outputs", []):
             self.stats["binds"] += 1
             if self.out_ref("root", root, o["from"]) is None:
                 pass

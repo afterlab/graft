@@ -180,7 +180,9 @@ impl CanvasView {
             .iter()
             .filter_map(|&i| {
                 let s = &entries[i].spec;
-                let best = [fuzzy(&q, &s.title).map(|v| v + 5), fuzzy(&q, &s.id), fuzzy(&q, &s.category).map(|v| v - 20)].into_iter().flatten().max();
+                let aliases = s.keywords.iter().map(String::as_str).chain(s.comfy.iter().map(|c| c.class_type.as_str()));
+                let by_alias = aliases.filter_map(|a| fuzzy(&q, a)).max().map(|v| v - 5);
+                let best = [fuzzy(&q, &s.title).map(|v| v + 5), fuzzy(&q, &s.id), fuzzy(&q, &s.category).map(|v| v - 20), by_alias].into_iter().flatten().max();
                 best.map(|v| (v, i))
             })
             .collect();

@@ -200,6 +200,24 @@ pub trait EngineApi: Send + Sync {
         Err(unsupported("unload_model"))
     }
 
+    // Declared model downloads (contract: core-api.md §8).
+
+    /// Every model the loaded plugins declare, with its install state and download plan.
+    async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>> {
+        Err(unsupported("list_declared_models"))
+    }
+    /// Downloads declared models after the user's consent (size, source and licence shown first);
+    /// waits until they are installed. Progress streams as `EngineEvent::ModelDownload`.
+    async fn download_models(&self, req: crate::ModelDownloadRequest) -> Result<crate::ModelDownloadReport> {
+        let _ = req;
+        Err(unsupported("download_models"))
+    }
+    /// Stops a running download; what arrived is kept and the next download resumes it.
+    async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
+        let _ = (plugin, model);
+        Err(unsupported("cancel_model_download"))
+    }
+
     // Plugin management (contract: core-api.md §7).
 
     /// Every plugin found: built-in, from the plugin folders and installed by the user.
@@ -226,5 +244,35 @@ pub trait EngineApi: Send + Sync {
     async fn remove_plugin(&self, name: String) -> Result<crate::PluginAction> {
         let _ = name;
         Err(unsupported("remove_plugin"))
+    }
+
+    // Git plugin sources (contract: core-api.md §7a).
+
+    /// The tags and branches of a plugin's git repository (nothing is downloaded but the ref list).
+    async fn plugin_versions(&self, source: String) -> Result<crate::PluginVersions> {
+        let _ = source;
+        Err(unsupported("plugin_versions"))
+    }
+    /// What installing `source` at `version` would install (repository, version, exact commit).
+    async fn resolve_plugin(&self, req: crate::ResolvePlugin) -> Result<crate::ResolvedPlugin> {
+        let _ = req;
+        Err(unsupported("resolve_plugin"))
+    }
+    /// The plugins a workflow records (`requires.plugins`) that are missing or installed differently.
+    async fn check_plugins(&self, graph: GraphSource) -> Result<crate::PluginCheck> {
+        let _ = graph;
+        Err(unsupported("check_plugins"))
+    }
+    /// Installs what `check_plugins` lists, exactly as recorded (asks first, see `AddPlugin.origin`).
+    async fn sync_plugins(&self, req: crate::PluginSync) -> Result<crate::SyncReport> {
+        let _ = req;
+        Err(unsupported("sync_plugins"))
+    }
+    /// `export_workflow` with options (vendor the plugin sources).
+    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: crate::ExportOptions) -> Result<crate::BundleReport> {
+        if !opts.vendor_plugins {
+            return self.export_workflow(doc, target).await;
+        }
+        Err(unsupported("export_workflow_with"))
     }
 }

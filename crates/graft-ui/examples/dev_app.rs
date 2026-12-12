@@ -22,6 +22,8 @@
 //! - `--demo-agent SECS[:TAB]`: after SECS seconds an agent stand-in edits the document of workflow tab TAB through the engine (the agent-edit highlight).
 //! - `--also-graph PATH`: open another graph document in its own workflow tab (repeatable; the first graph stays on screen).
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
+//! - `--plugins-window`: open Window > Plugins at launch; `--plugins-source SRC` types a git source into
+//!   its "Add from git" field and lists its versions (the evidence compositor has no clipboard).
 //! - `--history`: show the history list from the start (also Ctrl+H on the canvas).
 //! - `--zoom Z`, `--center NODE_ID|X,Y`: initial view (default: the document's saved view, else fit
 //!   the whole graph).
@@ -274,6 +276,7 @@ fn main() {
         run_on_start: has_flag("--run"),
         open: all_values("--open").into_iter().map(PathBuf::from).collect(),
         export_to: arg_value("--export-bundle").map(PathBuf::from),
+        plugins_window: has_flag("--plugins-window").then(|| arg_value("--plugins-source")),
         ..Default::default()
     });
 }

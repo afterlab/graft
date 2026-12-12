@@ -11,18 +11,18 @@ from graft_core.loras.engine import use_model
 from graft_core.sampling.models import size_ids
 from graft_core.sdxl.descriptors import DEFAULT_LAST_LAYER
 
-CATEGORY = "conditioning"
 
 
 @lx.node(
     id="TextEncodeSDXL",
     version="1.0",
     title="Text encode (SDXL)",
-    category=CATEGORY,
+    category="conditioning/text-encode",
+    keywords=["CLIPTextEncode", "CLIPTextEncodeSDXL", "clip text encode", "prompt", "positive prompt", "negative prompt"],
     description="Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, "
                 "and the size / crop / target micro-conditioning. A negative prompt is a second encode.",
     inputs=[
-        In("clip", "Clip<sdxl>"),
+        In("clip", "Clip<sdxl>", label="CLIP"),
         In("text", "String", default="", multiline=True, widget=lx.w.prompt()),
         In("width", "Int", default=1024, min=64, max=16384, step=8, advanced=True, description="Original image width the model is told about."),
         In("height", "Int", default=1024, min=64, max=16384, step=8, advanced=True),
@@ -37,6 +37,7 @@ CATEGORY = "conditioning"
     device="gpu",
     models=["clip"],
     chain=True,
+    cache="disk",
     comfy=lx.comfy("CLIPTextEncode", inputs={}, outputs=["conditioning"], widgets=["text"]),
 )
 def text_encode_sdxl(ctx: lx.Context, *, clip: lx.ModelHandle, text: str, width: int, height: int, crop_w: int, crop_h: int,
@@ -55,7 +56,8 @@ def text_encode_sdxl(ctx: lx.Context, *, clip: lx.ModelHandle, text: str, width:
     id="ConditioningCombine",
     version="1.0",
     title="Combine conditioning",
-    category=CATEGORY,
+    category="conditioning/combine",
+    keywords=["ConditioningCombine", "merge conditioning", "add prompts"],
     description="Several conditionings as one: every entry is evaluated at sampling and the predictions are averaged "
                 "by their strengths.",
     type_params={"A": lx.arch()},
@@ -78,7 +80,8 @@ def _grow_batch(t: torch.Tensor, b: int) -> torch.Tensor:
     id="ConditioningConcat",
     version="1.0",
     title="Concat conditioning",
-    category=CATEGORY,
+    category="conditioning/combine",
+    keywords=["ConditioningConcat", "join conditioning"],
     description="Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; "
                 "pooled output and extras stay those of `to`.",
     type_params={"A": lx.arch()},

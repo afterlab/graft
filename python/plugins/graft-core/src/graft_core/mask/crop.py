@@ -124,7 +124,8 @@ def as_list(value: Any) -> list:
     id="CropToMask",
     version="1.0",
     title="Crop to mask",
-    category="mask",
+    category="detail/crop-stitch",
+    keywords=["InpaintCrop", "crop by mask", "cropped inpainting", "crop for inpaint"],
     description="Cut the part of the image around a mask (its bounding box plus padding, widened to a square where the "
                 "image allows) and resize it so its long side is the target side, each side a multiple of `multiple_of`. "
                 "Returns the crop, the mask cut the same way and the crop region for StitchCrops. An empty mask is an error.",
@@ -148,7 +149,8 @@ def crop_to_mask_node(ctx: lx.Context, *, image, mask, padding, target_side, mul
     id="StitchCrops",
     version="1.0",
     title="Stitch crops",
-    category="mask",
+    category="detail/crop-stitch",
+    keywords=["InpaintStitch", "stitch crop", "paste back", "stitch"],
     description="Paste processed crops back into the base image, each resized to the region it was cut from and blended "
                 "with its mask softened by `feather` pixels. The three lists pair up by position; an empty list leaves "
                 "the base unchanged.",

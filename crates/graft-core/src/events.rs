@@ -21,6 +21,8 @@ pub enum EngineEvent {
     /// Plugins were reloaded, installed, updated or removed: node specs, categories and environments may differ.
     PluginsChanged,
     RecipesChanged,
+    /// Progress of a declared model download (`download_models`).
+    ModelDownload { progress: graft_registry::download::DownloadProgress },
     ApprovalRequested { req: ApprovalRequest },
     ApprovalResolved { id: String, decision: ApprovalDecision },
 }

@@ -66,6 +66,10 @@ pub fn print_events(engine: &LocalEngine) -> tokio::task::JoinHandle<()> {
                 EngineEvent::ApprovalResolved { id, decision } => say(format!("event approval_resolved {id}: {decision:?}")),
                 EngineEvent::Run { run } => print_run(run),
                 EngineEvent::PluginsChanged => say("event plugins_changed"),
+                EngineEvent::ModelDownload { progress } => say(format!(
+                    "event model_download {}/{}: {:?} {} of {} bytes",
+                    progress.plugin, progress.model, progress.state, progress.done_bytes, progress.total_bytes
+                )),
                 EngineEvent::Memory { state } => say(format!(
                     "event memory: vram {:?}, {} model(s) resident, pinned host {} MiB",
                     state.vram.map(|v| (v.used >> 20, v.total >> 20)),

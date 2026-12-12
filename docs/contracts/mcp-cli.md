@@ -69,10 +69,16 @@ not protocol errors.
 | `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | PNG image content blocks (≤ `max_side`, default 512) + JSON with paths, mime, size, manifest paths (large media by path only) |
 | `close_document` | `{doc?}` | `{closed}`; not saved (call `save_graph` first); the newest remaining document becomes active |
 | `set_active_document` | `{doc?}` | `{active}`: the document the user is looking at and the default target of every tool |
-| `export_workflow` | `{doc?, path}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes}`; `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing |
+| `export_workflow` | `{doc?, path, vendor_plugins?: bool}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes, plugins?}`; `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing. The document records its plugins (`requires.plugins`); `vendor_plugins` also carries the source of every git plugin it pins (`plugins/<host>/<path>@<commit>/`), listed in `plugins` |
 | `list_plugins` | `{}` | `PluginInfo[]` (core-api.md §7) |
 | `reload_plugins` | `{plugins?: string[], regenerate?: bool}` | `ReloadReport`: what changed, manifests rebuilt, workers stopped, problems per plugin. Open documents see the new node specs at once (`describe_node`, `search_nodes`, `validate_graph`); the tool list is unchanged |
-| `list_models` | `{kind?, arch?, query?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed), display path |
+| `plugin_versions` | `{source}` | `PluginVersions {source, url, versions: {tags[{name, kind, commit}], branches[…], default_branch?, head?}}`: tags newest semver first. `source`: a git path (`github.com/owner/repo`, `owner/repo`, any `host/path`, `//subdir`) or a URL (`https`, `http`, `ssh`, `git`, `file`, `user@host:path`) |
+| `check_plugins` | `{doc?, path?, graph?}` | `PluginCheck {needs[{name, state: missing\|different, source, version, commit, url?, hash?, installed_version?, installed_commit?, in_store, install?}], satisfied[]}`; `install` is the exact `graft plugin add <source>@<commit>` command (absent for built-in and local plugins Graft cannot fetch) |
+| `install_plugin` | `{source, version?, replace?: bool}` | resolves to an exact commit, then asks the user in the app (repository, version, commit); answers `{resolved, installed, report}`. Headless it is denied, and the denial names the command the user can run |
+| `sync_plugins` | `{doc?, path?, graph?}` | `SyncReport {installed[], failed[[name, why]], remaining: PluginCheck}`: installs every recorded commit that is missing or different, after one question in the app; denied headless |
+| `list_models` | `{kind?, arch?, query?, folder?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed; a folder's content hash), folder, display path |
+| `list_declared_models` | `{}` | the models plugins declare: plugin, model id, title, kind, arch, folder, required, name, sha256, installed, downloading, size, left to download, source, page, licence, gated |
+| `download_models` | `{plugin, model?}` | downloads after the user's consent (attached: the app's dialog shows size, source and licence and the call waits; headless: denied unless remembered), with progress notifications (bytes); the `ModelDownloadReport`, `is_error` when a model was not installed. A `validate_graph` diagnostic `model.missing` names the declared model in `download: {plugin, model}` |
 
 - **Progress.** When `run` (with `wait`) or `job_status` (with `wait`) carries a progress token, node
   progress events are forwarded as MCP progress notifications (`progress`, `total`, `message` = node and
@@ -122,16 +128,27 @@ graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--tar
 graft validate <graph> [--json]
 graft mcp [--attach-only | --headless]
 graft nodes list [--json] | graft nodes describe <type>
-graft models scan | list [--kind K] [--json] | hash <file>
+graft models scan | list [--kind K] [--folders | --files] [--json] | hash <file|folder>
+graft models declared [--json]                       what plugins declare: size, source, licence, installed or not
+graft models download <plugin> [<model>] [--yes] [--json]   prompt (size, source, licence), then resumable, hash-checked download
+graft models cancel <plugin> <model>                 stop a download in the running app (it resumes next time)
+graft models token set | clear | status              the Hugging Face token for gated models (OS keychain only; set reads stdin)
 graft env status | plan | sync [<plugin>] [-v]
 graft graph migrate <in> [-o out] | graph from-png <png> -o <out>
-graft graph export <graph|png> <out.zip|folder>      portable bundle: the graph and every input file it names
+graft graph export <graph|png> <out.zip|folder> [--vendor-plugins]   portable bundle: the graph, every input file it names (and the git plugins' sources)
 graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path
 graft plugin new <name> [--dir D] [--no-build]       scaffold a plugin that runs as is (name: acme.hello)
-graft plugin add <git URL | git repo path | folder> [--link]
-graft plugin list [--json] | update <name> | remove <name>
+graft plugin add <git path | URL | git repo path>[@version] [--version V] [--pin] [-y]   resolve, show repo/version/commit, ask, install
+graft plugin add <folder> [--link] [-y]               copy (or link) a plugin folder
+graft plugin versions <git source> [--json]          tags and branches
+graft plugin update <name> [--to V] [-y]             newest version its request allows (--to: that one, unpinned)
+graft plugin pin <name> <version> [-y]               install that version and keep it there
+graft plugin sync <workflow> [-y]                    install what a workflow records (requires.plugins)
+graft plugin list [--json] | remove <name>
 graft plugin reload [<plugin>…] [--no-regenerate] [--json]
 ```
+
+Git plugins (core-api.md §7a). A source is a git path, a GitHub shorthand `owner/repo`, any `host/path` (a loopback host is fetched over plain `http`), an optional `//subdir`, a full URL or a local repository; `@version` (or `--version`) is `latest` (default), `v1` / `v1.2` (newest matching tag), an exact tag, a branch or a commit (abbreviated is fine). `plugin add`, `update`, `pin` and `sync` print the repository, version and exact commit and ask `[y/N]` on stderr, reading the answer from stdin (`-y` / `--yes`: the command line is the consent; no answer is a no). The install fetches exactly that commit into the store and records it in `<data>/plugins/plugins.lock`; `remove` deactivates it (the store keeps the files). `graft run` on a workflow whose `requires.plugins` names a plugin that is missing or installed at another commit fails with exit code 2 and one `graft plugin add <source>@<commit>` line per plugin plus `graft plugin sync <workflow>`. Git runs non-interactively with timeouts (60 s to list refs, 600 s to fetch; `GRAFT_GIT_TIMEOUT` seconds overrides both).
 
 Plugins. Without `GRAFT_PLUGIN_DIRS` the built-in packs are found next to the executable (`plugins`, `../share/graft/plugins`) or in the checkout (`python/plugins` above the executable or the working directory; a development build also knows the checkout it was built in); the user's plugins live in `<data>/plugins` (`plugin add` installs there, `plugin list` shows built-in, pack and installed plugins with source, environment and problems). `plugin new` writes `pyproject.toml`, `src/<pkg>/nodes.py` (an example node), `example.graft.json`, a README and `graft-plugin.json`, then builds the plugin's own environment (naming the plugin is the consent to what that downloads) and its manifest; `--no-build` skips both. Every plugin command goes through the engine that serves the data directory (the app, `graft mcp`, or an in-process one), so `plugin reload` updates the running engine and its open documents. A `.zip` bundle given to `graph import` is unpacked next to itself unless `--into` names a folder; `graft run` / `validate` read relative input files (`inputs/…`) next to the graph file, so an imported bundle runs from any directory.
 

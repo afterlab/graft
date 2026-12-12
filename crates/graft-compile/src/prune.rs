@@ -1,6 +1,8 @@
-//! Targets and step 8: keep only what a target needs. Pruning runs once before the type check (so a
-//! half-built branch never blocks a run) and again after folding (lazy inputs dropped by a constant
-//! selector take their exclusive upstream with them).
+//! Targets and step 8: keep only what a target needs. Targets are the output and side-effect nodes
+//! (or what the run names). Pruning runs once before the type check, so a node that feeds no target
+//! is not run, not checked and reports nothing (a half-built or unused branch never blocks a run), and
+//! again after folding (lazy inputs dropped by a constant selector take their exclusive upstream with
+//! them).
 
 use crate::diags::Diags;
 use crate::flat::{FIn, Flat, Idx};
@@ -38,8 +40,9 @@ pub(crate) fn body_targets(flat: &Flat) -> Vec<Tgt> {
     out
 }
 
+/// Output nodes and side-effect nodes: they run even when nothing reads them.
 fn output_nodes(flat: &Flat) -> Vec<Tgt> {
-    flat.nodes.iter().enumerate().filter(|(_, n)| n.alive && n.spec.output_node).map(|(i, _)| Tgt::Node(i)).collect()
+    flat.nodes.iter().enumerate().filter(|(_, n)| n.alive && (n.spec.output_node || n.spec.effect.is_some())).map(|(i, _)| Tgt::Node(i)).collect()
 }
 
 fn by_path(flat: &Flat, path: &NodePath, diags: &mut Diags) -> Vec<Tgt> {
@@ -61,6 +64,32 @@ pub(crate) fn target_node(flat: &Flat, t: &Tgt) -> Option<Idx> {
             FIn::Link(i, _) => Some(i),
             _ => None,
         },
+    }
+}
+
+/// Reports the inlining diagnostics (`Flat::deferred`) of what the targets need, after the first
+/// `keep_reachable`: those of alive nodes (and of calls with alive nodes inside), and those of nodes
+/// that could not be inlined when they are needed by themselves or a needed node reads them.
+pub(crate) fn report_needed(flat: &mut Flat, diags: &mut Diags) {
+    let alive: Vec<&str> = flat.nodes.iter().filter(|n| n.alive).map(|n| n.path.0.as_str()).collect();
+    let under = |p: &str| alive.iter().any(|a| *a == p || (a.starts_with(p) && a.as_bytes().get(p.len()) == Some(&b'/')));
+    let mut needed: BTreeSet<NodePath> = flat.deferred.iter().filter(|d| d.failed == Some(true)).map(|d| d.path.clone()).collect();
+    loop {
+        let more: Vec<NodePath> =
+            flat.dangling.iter().filter(|(by, of)| !needed.contains(of) && (needed.contains(by) || under(&by.0))).map(|(_, of)| of.clone()).collect();
+        if more.is_empty() {
+            break;
+        }
+        needed.extend(more);
+    }
+    for d in std::mem::take(&mut flat.deferred) {
+        let keep = match d.failed {
+            Some(_) => needed.contains(&d.path),
+            None => under(&d.path.0),
+        };
+        if keep {
+            diags.0.push(d.diag);
+        }
     }
 }
 

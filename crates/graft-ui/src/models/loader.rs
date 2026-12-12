@@ -66,6 +66,7 @@ impl LoaderRequest {
             kind: entry.detected.kind.clone(),
             arch: entry.detected.arch.clone(),
             size: Some(entry.size),
+            folder: entry.is_folder(),
             sources: Vec::new(),
         };
         Some(Self { node_type: node_type.to_owned(), input, model, label: format!("Add loader for {}", entry.name) })

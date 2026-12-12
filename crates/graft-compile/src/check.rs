@@ -202,12 +202,15 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
                 at(diags, "file.missing", format!("{port}: input file {} cannot be read ({why})", f.path), port);
             }
         }
-        if let (Some(Type::ModelFile(_)), Ok(m)) = (&ty, serde_json::from_value::<ModelRef>(value.clone())) {
+        if let (Some(Type::ModelFile(_) | Type::ModelDir(_)), Ok(m)) = (&ty, serde_json::from_value::<ModelRef>(value.clone())) {
             match cx.model(&m) {
                 Some(r) => {
                     t.sizes.insert(r.sha256.clone(), r.size);
                 }
-                None => at(diags, "model.missing", format!("{port}: {} is not installed", m.name), port),
+                None => {
+                    let how = cx.opts.models.download_hint(&m).map(|h| format!("; {h}")).unwrap_or_default();
+                    at(diags, "model.missing", format!("{port}: {} is not installed{how}", m.name), port);
+                }
             }
         }
     }

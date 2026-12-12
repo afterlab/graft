@@ -60,7 +60,9 @@ impl CanvasView {
                         message: d.message.into(),
                         port: d.port.map(|p| p.to_string().into()),
                         fix,
+                        kind: super::model::IssueKind::Validation,
                         locate: Some(Locate::File),
+                        download: None,
                     });
                 }
                 if by_node.len() != view.files.by_node.len() || by_node.iter().any(|(k, v)| view.files.by_node.get(k).is_none_or(|o| o.len() != v.len())) {

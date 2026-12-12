@@ -38,6 +38,11 @@ opaque_types = [
 ]
 subgraph_nodes = [{ id = "FaceDetailer", version = "1.1", file = "subgraphs/face_detailer.graft.json" }]
 
+[tool.graft.category_labels]
+"detail" = "Detail and Restore"
+"detail/detect" = "Detect and Segment"
+"mask" = "Mask"
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"

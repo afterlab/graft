@@ -2,10 +2,11 @@
 //! workflow bundles), import from PNG, export a bundle, and Run / Cancel for the active workflow.
 
 use gpui_kit::*;
-use graft_core::{DocSource, EngineApi, RunRequest, RunTargets};
+use graft_core::{CoreError, DocSource, EngineApi, RunRequest, RunTargets};
 use graft_graph::{GraphDoc, Origin};
 use std::path::{Path, PathBuf};
 
+use crate::bridge::Severity;
 use crate::panels::PanelKind;
 use crate::rt;
 use crate::shell::Shell;
@@ -137,6 +138,12 @@ impl Shell {
 
     /// File > Export Workflow: the document and every input file it names, as a .zip.
     pub(crate) fn export_workflow(&mut self, cx: &mut Context<Self>) {
+        self.export_workflow_with(false, cx);
+    }
+
+    /// File > Export Workflow (with plugin sources when `vendor`: the bundle then opens and installs
+    /// its git plugins without a network).
+    pub(crate) fn export_workflow_with(&mut self, vendor: bool, cx: &mut Context<Self>) {
         let preset = EXPORT_TARGET.get().cloned();
         let Some(engine) = self.bridge.read(cx).engine().cloned() else {
             self.tell("Exporting a workflow needs the engine.", cx);
@@ -157,7 +164,7 @@ impl Shell {
             };
             let done = rt::spawn(async move {
                 let doc = engine.open_document(DocSource::Json { graph }).await?;
-                let report = engine.export_workflow(doc.clone(), target.clone()).await;
+                let report = engine.export_workflow_with(doc.clone(), target.clone(), graft_core::ExportOptions { vendor_plugins: vendor }).await;
                 engine.close_document(&doc).ok();
                 report.map(|_| target)
             });
@@ -180,6 +187,7 @@ impl Shell {
         };
         // The workflow on screen claims the jobs this Run starts (their events show on its tab).
         let ticket = self.panels.graph().update(cx, |canvas, _| canvas.begin_run());
+        self.blocked = None;
         let title = ticket.title;
         let req = RunRequest {
             source: ticket.source,
@@ -201,7 +209,24 @@ impl Shell {
             }
             Err(e) => {
                 this.panels.graph().update(cx, |canvas, _| canvas.run_refused());
-                this.tell(format!("Not run: {e}"), cx);
+                let block = match &e {
+                    CoreError::Invalid { diagnostics } => this.panels.graph().update(cx, |canvas, cx| canvas.run_blocked(diagnostics, cx)),
+                    _ => None,
+                };
+                match block {
+                    // A needed node lacks an input (or has another error): one status line, the details in the Log.
+                    Some(block) => {
+                        this.bridge.update(cx, |b, cx| {
+                            b.note(Severity::Error, "run", format!("Not run: {}", block.text), cx);
+                            for line in &block.details {
+                                b.note(Severity::Info, "run", line.clone(), cx);
+                            }
+                        });
+                        this.blocked = Some(block);
+                        cx.notify();
+                    }
+                    None => this.tell(format!("Not run: {e}"), cx),
+                }
             }
         });
     }

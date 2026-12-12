@@ -143,6 +143,18 @@ impl EngineApi for LocalEngine {
         Ok(self.plugin_infos())
     }
 
+    async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>> {
+        Ok(self.declared_models())
+    }
+
+    async fn download_models(&self, req: crate::ModelDownloadRequest) -> Result<crate::ModelDownloadReport> {
+        self.download_declared(req).await
+    }
+
+    async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
+        Ok(self.cancel_download(&plugin, &model))
+    }
+
     async fn reload_plugins(&self, opts: crate::ReloadOptions) -> Result<crate::ReloadReport> {
         self.reload(opts).await
     }
@@ -157,6 +169,27 @@ impl EngineApi for LocalEngine {
 
     async fn remove_plugin(&self, name: String) -> Result<crate::PluginAction> {
         self.remove_plugin_named(name).await
+    }
+
+    async fn plugin_versions(&self, source: String) -> Result<crate::PluginVersions> {
+        self.plugin_versions_of(source).await
+    }
+
+    async fn resolve_plugin(&self, req: crate::ResolvePlugin) -> Result<crate::ResolvedPlugin> {
+        self.resolve_plugin_req(req).await
+    }
+
+    async fn check_plugins(&self, graph: GraphSource) -> Result<crate::PluginCheck> {
+        let doc = self.graph_for(&graph).await?;
+        Ok(self.check_requires(&doc.requires))
+    }
+
+    async fn sync_plugins(&self, req: crate::PluginSync) -> Result<crate::SyncReport> {
+        self.sync_plugins_req(req).await
+    }
+
+    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: crate::ExportOptions) -> Result<crate::BundleReport> {
+        self.export_bundle_with(&doc, &target, &opts)
     }
 
     fn subscribe(&self) -> EventStream {

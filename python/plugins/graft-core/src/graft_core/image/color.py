@@ -58,7 +58,8 @@ def adjust(image: torch.Tensor, *, exposure: float = 0.0, temperature: float = 0
     id="ColorAdjust",
     version="1.0",
     title="Adjust colors",
-    category="image",
+    category="image/adjust",
+    keywords=["brightness", "contrast", "saturation", "hue", "gamma", "exposure"],
     description="Basic colour correction. Exposure is in stops, hue in degrees; temperature (warm +) and tint (magenta +) "
                 "scale red/blue and green; contrast pivots on mid grey; saturation works on Rec. 709 luma. The optional "
                 "curve is a master tone curve (control points, evaluated as a monotone cubic).",

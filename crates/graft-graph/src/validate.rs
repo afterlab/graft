@@ -31,6 +31,7 @@ impl Out {
             port_label: None,
             hint: None,
             fix: None,
+            download: None,
         });
         self.0.last_mut().expect("just pushed")
     }
@@ -188,14 +189,20 @@ fn check_constant(
             return;
         }
     }
-    if matches!(ty, Some(Type::ModelFile(_)))
+    if matches!(ty, Some(Type::ModelFile(_) | Type::ModelDir(_)))
         && let Ok(m) = serde_json::from_value::<ModelRef>(value.clone())
     {
         match models.status(&m) {
             ModelStatus::Present => {}
             ModelStatus::Missing => {
-                out.push(Severity::Warning, "model.missing", format!("{} is not installed", m.name), scope, Some(id), Some(port)).hint =
-                    Some("Locate the file or download it".to_owned());
+                let declared = models.declared(&m);
+                let hint = match &declared {
+                    Some(d) => format!("Download it (plugin {} declares it): Download in the app, or `graft models download {} {}`", d.plugin, d.plugin, d.model),
+                    None => "Locate the file or download it".to_owned(),
+                };
+                let d = out.push(Severity::Warning, "model.missing", format!("{} is not installed", m.name), scope, Some(id), Some(port));
+                d.hint = Some(hint);
+                d.download = declared;
             }
             ModelStatus::HashChanged => {
                 out.push(

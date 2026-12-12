@@ -16,7 +16,7 @@ checklist in [porting-a-model.md](porting-a-model.md). The exact contracts are i
 
 ```sh
 graft plugin new acme.hello                   # scaffold: pyproject.toml, src/acme_hello/nodes.py, example graph, README
-graft plugin add --link acme.hello            # install this folder as it is (without --link: a copy)
+graft plugin add --link acme.hello            # install this folder as it is (without --link: a copy; a git repo: see Sharing)
 graft run acme.hello/example.graft.json       # the example node runs
 # edit src/acme_hello/nodes.py, then:
 graft plugin reload                           # rebuilds the manifest when the code changed, restarts the worker
@@ -116,6 +116,7 @@ model output (a VAE that cannot encode refuses an encode node at compile time).
 | `Conditioning<A>` | `lx.ConditioningValue(arch, entries=[lx.CondEntry(cross_attn, pooled, extras)])` |
 | `Model<A>`, `Clip<A>`, `Vae<A>` | `lx.ModelHandle(descriptor, key, arch)`: a description the model manager can (re)build, never a live module |
 | `ModelFile<kind>` | `lx.ModelFileRef(path, sha256, name, kind, arch)`; call `ctx.resolve_model(ref)` for the path |
+| `ModelDir<kind>` | `lx.ModelDirRef(path, sha256, name, kind, arch)`: a model folder (a Hugging Face or diffusers-style repo); `ref.file("tokenizer.json")`, `ref.config()`, `ref.shards()` |
 | `File<mime>` | `lx.FileValue(path, mime, meta)` (`File<image/*>`, `File<video/*>`, ...) |
 | `List<T>` | `list`; a list reaching an input that wants one item maps the node over it |
 | `Opaque<"pkg.kind">` | any class registered with `@lx.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
@@ -259,6 +260,88 @@ built-in rule names but lists as unsupported. A file the built-in nodes load kee
 registry detects every file again when the installed rules change; `graft models list --kind <kind>` shows the
 result and the rule that matched.
 
+A model that ships as a repo (`config.json`, sharded safetensors, tokenizer files, sub-model folders) is a
+`ModelDir<kind>`, and a folder rule tells the registry which folders are yours. It sees the folder's
+`config.json`, its files, and the tensors of every shard together (a sub-model folder's tensors carry its path,
+`text_encoder/...`):
+
+```toml
+[[tool.graft.model_rules]]
+kind = "sentence_encoder"             # ModelDir<sentence_encoder>
+arch = "bert"
+folder = true
+config = { model_type = "bert", architectures = "BertModel" }     # config.json fields (arrays: contains)
+files = ["tokenizer.json", "*.safetensors"]                         # must exist (* within one path part)
+tensors = [{ name = "embeddings.word_embeddings.weight", shape = [-1, -1] }]
+description = "BERT sentence encoder folder"
+```
+
+`graft models list --folders` lists model folders with their file count and content hash (SHA-256 over the
+`sha256sum` listing of the folder).
+
+## Model folders and declared downloads
+
+A node takes a model folder with a `ModelDir<kind>` input; the picker on it lists model folders only, and the
+node receives the folder path (host-translated, long-path safe on Windows). Graphs store the reference as a
+registry name plus the content hash, never a path, so a workflow opens on another machine:
+
+```python
+@lx.node(
+    id="SentenceSimilarity", version="1.0", title="Sentence similarity", category="acme/text",
+    inputs=[In("encoder", "ModelDir<sentence_encoder>"), In("a", "String"), In("b", "String")],
+    outputs=[Out("similarity", "Float")],
+    device="cpu",
+)
+def sentence_similarity(ctx, *, encoder: lx.ModelDirRef, a, b):
+    cfg = encoder.config()                                   # config.json, parsed
+    tok = Tokenizer.from_file(str(encoder.file("tokenizer.json")))
+    weights = {}
+    for shard in encoder.shards():                           # model-00001-of-00002.safetensors, ...
+        weights.update(safetensors.numpy.load_file(str(shard)))
+    ...
+```
+
+The plugin can also declare the models it needs or recommends, so users get them with one click instead of a
+download page. Graft asks first (size, source, licence and its page; gated sources say so), checks the free
+space, downloads resumably with hash checks into its own model folder (`<data>/models/<kind>/<plugin>/<id>`), and
+the picker shows the model right after:
+
+```toml
+[[tool.graft.models]]
+id = "all-minilm-l6-v2"
+title = "all-MiniLM-L6-v2 sentence encoder"
+kind = "sentence_encoder"
+arch = "bert"
+folder = true                          # a ModelDir; false (default) for one file
+required = true                        # needed by the nodes; false: recommended
+license = { name = "apache-2.0", url = "https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2" }
+huggingface = { repo = "sentence-transformers/all-MiniLM-L6-v2", revision = "<commit sha>", patterns = ["*.json", "model.safetensors", "vocab.txt", "1_Pooling/config.json"] }
+files = [
+    { path = "config.json", size = 612, sha256 = "953f9c0d..." },
+    { path = "model.safetensors", size = 90868376, sha256 = "53aa5117..." },
+    # every file of the folder, with its size and sha256
+]
+```
+
+`python -m graft resolve-models <plugin>` prints the `files` list (and the revision pinned to a commit) for every
+declaration with a `huggingface` source, ready to paste. Plain URLs work too: leave out `huggingface` and give
+each file a `url`. Set `gated = true` for sources that need accepted terms; Graft then uses the user's Hugging
+Face token from the OS keychain (`graft models token set`), sends it to huggingface.co only, and never writes
+it to a workflow or a log.
+
+Users get declared models from the picker ("Available to download"), from a node whose model is missing
+("Download" in its issue band), from Window > Models, or from the command line and MCP:
+
+```sh
+graft models declared                        # what plugins declare: size, source, licence, installed or not
+graft models download acme.text all-minilm-l6-v2   # prompt, then progress; Ctrl+C keeps what arrived
+graft models download acme.text all-minilm-l6-v2   # resumes where it stopped
+```
+
+A run of a workflow whose declared model is missing fails with the exact `graft models download` command;
+MCP agents see `download: {plugin, model}` on the `model.missing` diagnostic and call `download_models` (the
+user still approves it in the app).
+
 ## Worked example 1: an image node
 
 `examples/plugins/hello-image` is the `example.image` plugin with one node, `Vignette`
@@ -334,14 +417,45 @@ The same plugin shows both, with the real families' code as the reference:
 - Over MCP (`graft mcp`): `search_nodes`, `describe_node`, `edit_graph`, `run`, `job_status`, `get_outputs`; an
   agent can build and run graphs with your nodes exactly as a user would.
 
-## Sharing a plugin
+## Sharing a plugin: git, Go style
+
+There is no registry. A plugin is published by pushing its repository anywhere git can reach and tagging
+releases `vX.Y.Z`; it is named by its git path, and every install is an exact commit.
 
 ```sh
-graft plugin add https://example.com/acme/hello.git     # or a local repository path or folder
-graft plugin update acme.hello                          # pull the new version (a link needs no update)
+graft plugin add github.com/acme/graft-hello            # newest release tag (else the default branch)
+graft plugin add acme/graft-hello@v1.2                  # GitHub shorthand; newest v1.2.x
+graft plugin add https://git.example.com/acme/hello.git@v1.2.3
+graft plugin add github.com/acme/tools//plugins/hello   # a plugin in a folder of a bigger repository
+graft plugin add ./hello.git@main                       # a local repository (file://), a branch
+graft plugin add github.com/acme/graft-hello@5d12b26    # a commit
+graft plugin versions acme/graft-hello                  # its tags and branches
+graft plugin update acme.hello                          # newest version the request allows (v1.2 → newest v1.2.x)
+graft plugin pin acme.hello v1.2.0                      # stay there (update leaves it alone)
 graft plugin remove acme.hello
 ```
 
-Commit `graft-plugin.json` and `uv.lock` so an installed copy works without rebuilding. Building its environment
-may need downloads, which the user approves; pickle-based model files still need the user's approval to load
-(`load_unsafe_model`), whatever the plugin.
+Every command shows the repository, the version and the exact commit and asks before anything is installed
+(`--yes` answers for scripts). In the app, Window > Plugins does the same: paste a URL or git path, List versions,
+pick a tag (or `latest`, a branch), check the repository, version and commit, Install; installed git plugins have
+Update, Pin… and Remove, and the list shows each plugin's source, version and commit.
+
+Installs live in an immutable store, one folder per repository and commit
+(`<data>/plugins/store/<host>/<path>@<commit>/`, read-only, several versions side by side);
+`<data>/plugins/plugins.lock` names the active one per plugin (source, requested version, tag, commit, content
+hash). Switching between versions already in the store needs no network.
+
+Workflows remember their plugins. Saving a workflow records each plugin its nodes use in `requires.plugins`
+(source, version, commit; built-in packs as `builtin`). Opening it where a plugin is missing or installed at
+another commit shows one prompt listing repository, version and commit, with Install. `graft run` on such a
+workflow stops with the exact `graft plugin add <source>@<commit>` lines, and `graft plugin sync <workflow>`
+installs everything it records; MCP has `check_plugins` and `sync_plugins` (always asked in the app). An exported
+bundle records the commits; "Export Workflow with Plugin Sources" (`graft graph export --vendor-plugins`) also
+carries the plugins' files, so it opens and installs offline.
+
+For the author: commit `graft-plugin.json` (and `uv.lock` when the manifest names one) so an installed copy works
+as it is; Graft never rebuilds the manifest of a store copy. Git runs without prompts and with timeouts, and
+nothing in a repository runs while Graft resolves or fetches it; the plugin's code runs only in its worker, once
+the user installed it. Building its environment may need downloads, which the user approves; pickle-based model
+files still need the user's approval to load (`load_unsafe_model`), whatever the plugin. A plain folder is still
+installed with `graft plugin add <folder>` (a copy; `--link` while developing).

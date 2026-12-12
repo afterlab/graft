@@ -4,6 +4,7 @@
 mod flow;
 pub(crate) mod memory;
 mod std_nodes;
+mod taxonomy;
 
 use graft_types::*;
 use serde_json::{json, Value};
@@ -29,7 +30,8 @@ pub fn flow_manifest() -> PluginManifest {
     FLOW.clone()
 }
 
-fn manifest(name: &str, title: &str, nodes: Vec<Value>) -> PluginManifest {
+fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
+    let category_labels = taxonomy::apply(&mut nodes);
     let nodes: Vec<NodeSpec> = nodes.into_iter().map(|n| serde_json::from_value(n).unwrap_or_else(|e| panic!("{name}: invalid built-in node spec: {e}"))).collect();
     let manifest_hash = nodes_hash(&nodes);
     PluginManifest {
@@ -43,9 +45,10 @@ fn manifest(name: &str, title: &str, nodes: Vec<Value>) -> PluginManifest {
         environment: None,
         archs: Vec::new(),
         opaque_types: Vec::new(),
+        models: Vec::new(),
         nodes,
         subgraph_nodes: Vec::new(),
-        category_labels: Default::default(),
+        category_labels,
         model_rules: Vec::new(),
         manifest_hash,
         code_hash: String::new(),

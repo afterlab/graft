@@ -106,6 +106,11 @@ def _inline(value: Any, ty: str) -> Any:
             raise lx.UserError("a model file input arrived without a resolved path")
         return lx.ModelFileRef(path=Path(value["path"]), sha256=value.get("sha256"), name=value.get("name", ""),
                                kind=value.get("kind", arg or ""), arch=value.get("arch"))
+    if base == "ModelDir":
+        if not isinstance(value, dict) or not value.get("path"):
+            raise lx.UserError("a model folder input arrived without a resolved path")
+        return lx.ModelDirRef(path=Path(value["path"]), sha256=value.get("sha256"), name=value.get("name", ""),
+                              kind=value.get("kind", arg or ""), arch=value.get("arch"))
     if base == "File":
         return _file(value, arg)
     if base == "Seed" and isinstance(value, dict):
@@ -223,8 +228,10 @@ def encode(value: Any, ty: str, worker_id: str, store: ValueStore) -> p.ValueDes
     if isinstance(value, (list, tuple)):
         inner = split_type(ty)[1] or "Any"
         return p.ValueDesc(ty=ty, repr=p.ValueReprList(items=[encode(v, inner, worker_id, store) for v in value]))
-    if isinstance(value, lx.ModelFileRef):
+    if isinstance(value, (lx.ModelFileRef, lx.ModelDirRef)):
         body = {"path": str(value.path), "sha256": value.sha256, "name": value.name, "kind": value.kind, "arch": value.arch}
+        if isinstance(value, lx.ModelDirRef):
+            body["folder"] = True
         return p.ValueDesc(ty=ty, repr=p.ValueReprInline(value=body))
     if isinstance(value, lx.FileValue):
         meta = {**value.meta, "mime": value.mime}

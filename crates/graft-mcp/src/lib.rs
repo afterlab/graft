@@ -12,8 +12,10 @@
 mod args;
 mod call;
 mod handler;
+pub mod models;
 pub mod jobs;
 pub mod outputs;
+pub mod plugins;
 pub mod recipes;
 pub mod reply;
 pub mod statics;
@@ -44,7 +46,13 @@ pub const STATIC_TOOLS: &[&str] = &[
     "export_workflow",
     "list_plugins",
     "reload_plugins",
+    "plugin_versions",
+    "check_plugins",
+    "install_plugin",
+    "sync_plugins",
     "list_models",
+    "list_declared_models",
+    "download_models",
 ];
 
 #[derive(Default)]

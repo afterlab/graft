@@ -93,6 +93,10 @@ pub fn resolve_data_dir(explicit: Option<&Path>) -> PathBuf {
         return PathBuf::from(dir);
     }
     directories::ProjectDirs::from("", "", "graft")
-        .map(|d| graft_types::legacy::old_sibling(d.data_dir()).unwrap_or_else(|| d.data_dir().to_path_buf()))
+        .map(|d| {
+            // The same folder as the engine's default (local AppData on Windows).
+            let dir = if cfg!(windows) { d.data_local_dir() } else { d.data_dir() };
+            graft_types::legacy::old_sibling(dir).unwrap_or_else(|| dir.to_path_buf())
+        })
         .unwrap_or_else(|| PathBuf::from(".graft-dev"))
 }

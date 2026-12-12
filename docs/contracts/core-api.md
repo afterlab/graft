@@ -56,7 +56,8 @@ fits it, the bypass rule; one undo step, the new links are in `links_added`), `a
 `unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
 fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
 outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
-back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. `set_node_title` is
+back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout; a `width` or `height` that is not a positive
+number is refused with `EditError::InvalidSize` (a node resize in the UI is one `set_node_layout`). `set_node_title` is
 "rename". A **locked** node (`NodeLayout.locked`) refuses `move_nodes`, `remove_nodes`, `dissolve_nodes`
 and a `set_node_layout` that keeps it locked at another position, with `EditError::Locked` ("node … is
 locked; unlock it before moving or deleting it (node.locked)"); colour, title, mode, inputs and grouping
@@ -146,7 +147,8 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
    (`TextEncodeFlux.max_length`), recorded in `plan.resolved` as well.
 7. **Constant folding**: `pure` Rust nodes with all-constant inputs run now; links to them become
    constants. Folding sees resolved seeds, so wildcards fold per run.
-8. **Prune** to nodes reachable backwards from targets (default: every `output_node`); lazy inputs of
+8. **Prune** to nodes reachable backwards from targets (default: every `output_node` and every node with
+   an `effect`); lazy inputs of
    `Switch`/`If` with constant selectors prune the unselected side.
 9. **Cache keys** (§6), topologically.
 10. **Placement**: Rust nodes run in-process; Python nodes go to the worker of their plugin's
@@ -162,8 +164,13 @@ Details (`crates/graft-compile`, one module per step; flow bodies run the same s
   (`environments`, from the supervisor's plan). Older majors are migrated first (`migration.applied`).
   Errors come back as `Err(Diagnostics)` (warnings included); a plan carries its warnings. A model file
   the resolver does not know is an error here (`model.missing`), since the run could not load it.
-- **Pruning twice.** Nodes no target reaches are dropped before the type check, so a half-built branch
-  never blocks a run, and again after folding.
+- **Pruning twice.** Nodes no target reaches are dropped before the type check, so a half-built or
+  unused branch never blocks a run, and again after folding. A pruned node is not run, not checked and
+  reports nothing: the diagnostics of inlining (`node.unknown`, `graph.cycle`, `flow.interface`,
+  `port.unknown`) wait until pruning and are kept only for needed nodes (a node that could not be
+  inlined is needed when a needed node reads it, when it is an output or side-effect node, or when its
+  type is unknown and nothing reads it). The editor's document validation still reports every node; the
+  app shows a missing required input there as a calm socket ring, never as an error band.
 - **Subgraph nodes** come from `SpecSource::subgraph_node` (the registry parses each `subgraph_nodes`
   document at load). The caller's inputs (else the interface defaults) override the inner inputs the
   document's `interface` binds; its interface outputs are the call's outputs. A muted or bypassed call is
@@ -266,9 +273,26 @@ hit equals a miss.
 | `unload_model(env, key)` | the unload button of one resident model (`ResidentModel.env`, `.key`) |
 | `list_plugins() -> Vec<PluginInfo>` | every plugin: name, version, origin (`builtin` / `pack` / `user`), install source (`git` / `path` / `link`, location, commit), Python environment and its state, node count, `active`, issues per plugin (manifest problems, disabled reason) |
 | `reload_plugins(ReloadOptions { plugins, regenerate }) -> ReloadReport` | re-reads every plugin folder; manifests whose code changed (`code_hash`, `manifest_hash`) are rebuilt first with `python -m graft build-manifest` in the plugin's environment; the node registry is replaced (`SharedRegistry`: open documents, `describe_node`, `validate` and the runtime see the new specs at once); the workers of changed plugins are stopped so the next run starts them on the new code (not while a job runs: reported as an issue). The report lists added / updated / removed plugins, rebuilt manifests, stopped workers and every manifest problem per plugin. Emits `plugins_changed` |
-| `add_plugin(AddPlugin { source, link }) -> PluginAction` | installs into `<data>/plugins/<plugin name>/`: a git URL or the path of a git repository is cloned, a plain folder is copied (`link`: symlinked). `.graft-source.json` records where it came from. The environment is built through the usual approval at the first run (or `graft env sync`); installing never downloads Python packages by itself |
-| `update_plugin(name)`, `remove_plugin(name)` | pull (git) or copy again (path) from the recorded source; remove deletes the folder and the environment nobody else uses. Only plugins installed by the user can be updated or removed |
+| `add_plugin(AddPlugin { source, link, version?, commit?, replace, pin, origin }) -> PluginAction` | a git source (git path, URL, local repository; §7a) is resolved, agreed to and fetched into the commit-addressed store and activated in `plugins.lock`; a plain folder is copied into `<data>/plugins/<plugin name>/` (`link`: symlinked) with `.graft-source.json` recording where it came from. The environment is built through the usual approval at the first run (or `graft env sync`); installing never downloads Python packages by itself |
+| `update_plugin(name)`, `remove_plugin(name)` | git: the newest version the recorded request allows (asks through the approval queue; the CLI and the app resolve and ask themselves, then call `add_plugin` with `replace`); remove takes it out of `plugins.lock` (the store keeps the files). Folders: copy again from the recorded source; remove deletes the folder and the environment nobody else uses. Only plugins installed by the user can be updated or removed |
+| `plugin_versions(source) -> PluginVersions`, `resolve_plugin(ResolvePlugin { source, version? }) -> ResolvedPlugin` | the tags and branches of a repository; what a version resolves to (`repo`, `subdir`, `url`, `resolution {requested, tag?, branch?, commit}`, `in_store`) without installing |
+| `check_plugins(GraphSource) -> PluginCheck`, `sync_plugins(PluginSync { graph, approved, origin }) -> SyncReport` | the plugins a workflow records that are missing or different (with the exact install command); install them exactly as recorded, after one question |
+| `export_workflow_with(doc, target, ExportOptions { vendor_plugins })` | `export_workflow`, optionally carrying the git plugins' sources |
+| `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated) |
+| `download_models(ModelDownloadRequest { plugin, model?, origin, approvals }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into Graft's model folder (`[models] download_dir`, default `<data>/models`, always one of the registry's roots). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
+| `cancel_model_download(plugin, model) -> bool` | stops a running download; what arrived is kept and the next download resumes it |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
+
+### 7a. Git plugin sources (`crates/graft-core/src/gitsrc/`, `local/gitplug.rs`, `local/requires.rs`)
+
+- **Identity** is the git path: `github.com/owner/repo` (the shorthand `owner/repo` means GitHub; a longer GitHub path is `owner/repo` plus a folder), any `host[:port]/path`, an optional `//subdir` naming the plugin's folder inside the repository, or a `file://` URL for a local repository. Full URLs (`https`, `http`, `ssh`, `git`, scp-like `user@host:path`) are accepted and reduced to `host/path`; the fetch URL is recorded beside the identity only when the identity does not imply it (`https://<host>/<path>`, plain `http` for a loopback host). A local repository path becomes its `file://` URL. Sources starting with `-`, other transports (`ext::`) and `..` are refused.
+- **Versions**: `latest` (newest release tag `vX.Y.Z`, else the default branch), `v1` / `v1.2` (newest tag of that major or minor; release tags before pre-releases), an exact tag, a branch, or a commit (an abbreviated one is found by fetching the history). Every install is recorded as an exact commit (and the tag or branch it was chosen through).
+- **Store**: `<data>/plugins/store/<host>/<path>@<commit>/` holds the repository's files at that commit, without `.git`, files read-only, never changed after it is written; several commits of one repository sit side by side and two plugins of one repository share the entry. Content hash: `sha256:` over every file (sorted `/` path, length, bytes; `__pycache__` and `.pyc` left out). A damaged entry (hash differs from the lock or the workflow) is fetched again. A fetched tree that holds no plugin at the named folder is removed again.
+- **`<data>/plugins/plugins.lock`** (JSON, `format: graft.plugins-lock`, `version: 1`): `plugins.<plugin name> = {source, url?, version (requested), tag?, branch?, commit, hash, pinned?, installed}`. It is the active set: the registry loads each entry's store folder (`Config::plugin_roots`); nothing else in the store is loaded. One version per plugin name is active at a time; switching to a version already in the store needs no network.
+- **Fetching**: `git ls-remote --symref` to resolve; then `git init --bare` (empty template, so no hooks), `git fetch --depth 1 <url> <commit>` (falling back to fetching all branches and tags when the server refuses a commit or for abbreviated commits), `read-tree` + `checkout-index`. Git runs with `GIT_TERMINAL_PROMPT=0`, no askpass, `ssh -o BatchMode=yes`, `GIT_ALLOW_PROTOCOL=https:http:ssh:git:file`, `protocol.ext.allow=never`, no submodules, LFS smudging off, and a timeout (60 s list, 600 s fetch, `GRAFT_GIT_TIMEOUT` overrides); nothing from a fetched repository is executed during resolution or fetching. The store's manifests are never regenerated (a stale committed manifest is a warning naming the author's fix).
+- **Consent**: installing third-party code always asks. The app's Plugins window and prompt and the CLI resolve first, show repository, version and commit, ask, and send `AddPlugin.commit` with origin `ui` / `cli`; the engine then installs exactly that commit (it fails when the version no longer resolves to it). Any other request (MCP, `update_plugin`) goes through the approval queue (`install_plugin`, summary `<source> <version> (commit <c>)`): the app asks, a headless engine denies with the `graft plugin add <source>@<commit>` command.
+- **Workflows**: saving (`save_document`, the app's Save, export) records each plugin the document's nodes use in `requires.plugins` (graph-format.md §2): store plugins with source, version, commit, url and hash; built-in packs as source `builtin`; plain folders as `local`. A plugin that is not installed keeps the entry the document had. `check_plugins` compares by name: a pinned git entry is satisfied only by that commit of that source; `builtin`, `local` and semver-range entries by any installed plugin of the name.
+- **Bundles**: `vendor_plugins` adds `plugins/<host>/<path>@<commit>/…` for every pinned git plugin in the store; importing a bundle moves vendored trees whose content hash matches the document's `hash` into the store (installing still asks; it then needs no network).
 
 The last five methods were added after the first implementations; their default bodies answer "not supported by this engine connection" until an implementation forwards them. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
 (`with_session`, `registry()`, `models()`) so drawing never awaits. `IpcEngine` (`graft-ipc`) implements
@@ -278,7 +302,7 @@ repaint per frame).
 
 `EngineEvent`: `doc_changed {doc, revision, origin, label, changes}` (agent edits appear live through
 this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `models_changed`,
-`recipes_changed`, `plugins_changed` (node specs, categories or environments may differ: ask again), `approval_requested`, `approval_resolved`, `memory {state: MemoryState}` (after every worker report and
+`recipes_changed`, `plugins_changed` (node specs, categories or environments may differ: ask again), `model_download {progress: DownloadProgress {plugin, model, title, state: checking \| downloading \| verifying \| installing \| done \| failed \| cancelled, file?, file_index, files, done_bytes, total_bytes, bytes_per_sec, message?}}` (a resume, a retry or an error in `message`; the app's downloads card and `graft models download` render it), `approval_requested`, `approval_resolved`, `memory {state: MemoryState}` (after every worker report and
 worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it). `RunEvent`: `job_queued`, `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Skipped}`, `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_outputs {node, outputs}` (an output node's files, §9), `job_finished

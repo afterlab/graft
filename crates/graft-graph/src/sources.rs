@@ -40,11 +40,24 @@ pub enum ModelStatus {
     Unsupported(String),
 }
 
+/// A model a plugin declares for download (`PluginManifest.models`).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct DeclaredModelRef {
+    pub plugin: String,
+    pub model: String,
+}
+
 /// Read-only view of the model registry: the detected architecture of a referenced file.
 pub trait ModelTypes: Send + Sync {
     fn arch_of(&self, model: &ModelRef) -> Option<ArchId>;
     fn status(&self, model: &ModelRef) -> ModelStatus {
         let _ = model;
         ModelStatus::Present
+    }
+    /// The plugin model a (missing) reference can be downloaded as: by content hash, by install name,
+    /// or by a `plugin` source the reference carries.
+    fn declared(&self, model: &ModelRef) -> Option<DeclaredModelRef> {
+        let _ = model;
+        None
     }
 }

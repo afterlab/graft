@@ -62,6 +62,8 @@ impl HostSize {
 /// The media slot of one node (node size) or the Outputs viewer (dock size).
 pub struct MediaHost {
     size: HostSize,
+    /// The width and, for a node sized by hand, the whole height the host lays out at (design px).
+    frame: (f32, Option<f32>),
     body: Body,
     lod: Lod,
     visible: bool,
@@ -88,6 +90,7 @@ impl MediaHost {
     pub fn new(size: HostSize) -> Self {
         Self {
             size,
+            frame: (size.width(), None),
             body: Body::Empty,
             lod: Lod::Full,
             visible: true,
@@ -110,7 +113,7 @@ impl MediaHost {
         let w = (width - inset).max(1.0);
         let strip = if self.sources.len() > 1 { tk::size(tk::Size::NodeControl) + tk::space(tk::Space::Xs) * 2.0 } else { 0.0 };
         let picture = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0 - strip).max(48.0);
-        let player = PlayerLayout { width: w, max_height: picture, zoom: 1.0 };
+        let player = PlayerLayout { width: w, max_height: picture, zoom: 1.0, fill: None };
         match &self.body {
             Body::Video(p) => p.update(cx, |p, cx| p.set_layout(player, cx)),
             Body::Compare(v) => {
@@ -124,7 +127,7 @@ impl MediaHost {
                 let wave = (height - video::transport_height() - tk::space(tk::Space::Xs) * 2.0).clamp(24.0, dock.wave_height);
                 AudioLayout { width: w, wave_height: wave, ..dock }
             }, cx)),
-            Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true }, cx)),
+            Body::Still(v) => v.update(cx, |v, cx| v.set_layout(StillLayout { width: w, max_height: (height - tk::space(tk::Space::Xs) * 2.0).max(48.0), dock: true, fill: None }, cx)),
             Body::Empty => return,
         }
         self.dock_fit = Some((width, height));
@@ -142,6 +145,56 @@ impl MediaHost {
 
     pub fn size(&self) -> HostSize {
         self.size
+    }
+
+    /// Lay out at `width` (design px), and at the whole `height` when the node was sized by hand:
+    /// the picture (or text, waveform, compare pictures) takes what the loader row, captions and
+    /// transport leave, letterboxed. `None`: the height follows the files.
+    pub fn set_frame(&mut self, width: f32, height: Option<f32>, cx: &mut Context<Self>) {
+        if self.frame != (width, height) {
+            self.frame = (width, height);
+            self.push_frame(cx);
+            cx.notify();
+        }
+    }
+
+    /// The width the host lays out at.
+    pub fn width(&self) -> f32 {
+        self.frame.0
+    }
+
+    /// Height of everything but the picture (loader row, strip, captions, transport, compare rows):
+    /// a hand-set height must leave room for these and a picture.
+    pub fn overhead(&self, cx: &App) -> f32 {
+        let body = match &self.body {
+            Body::Still(v) => v.read(cx).overhead(),
+            Body::Video(_) => super::video::transport_height(),
+            Body::Audio(_) => super::audio::audio_transport_height(),
+            Body::Compare(v) => v.read(cx).overhead(),
+            Body::Empty => 0.0,
+        };
+        self.chrome_height() + self.strip_height() + body
+    }
+
+    fn chrome_height(&self) -> f32 {
+        self.loader.as_ref().map_or(0.0, |l| chrome::height(l, !self.sources.is_empty()))
+    }
+
+    /// The body's share of a hand-set height.
+    fn body_fill(&self) -> Option<f32> {
+        self.frame.1.map(|h| h - self.chrome_height() - self.strip_height())
+    }
+
+    /// Hand the frame to the entity in the body (a new body starts at the host size's defaults).
+    fn push_frame(&mut self, cx: &mut Context<Self>) {
+        let (width, fill) = (self.frame.0, self.body_fill());
+        match &self.body {
+            Body::Still(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
+            Body::Video(p) => p.update(cx, |p, cx| p.set_frame(width, fill, cx)),
+            Body::Audio(p) => p.update(cx, |p, cx| p.set_frame(width, fill, cx)),
+            Body::Compare(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
+            Body::Empty => {}
+        }
     }
 
     /// The kind of what is shown now (`Unknown` when empty).
@@ -223,6 +276,7 @@ impl MediaHost {
         loader.path = path.clone();
         let sources = path.map(MediaSource::from_path).into_iter().collect();
         self.set_sources(sources, cx);
+        self.push_frame(cx);
         cx.notify();
     }
 
@@ -230,6 +284,7 @@ impl MediaHost {
     pub fn set_frame_range(&mut self, range: Option<FrameRange>, cx: &mut Context<Self>) {
         if let Some(loader) = &mut self.loader {
             loader.range = range;
+            self.push_frame(cx);
             cx.notify();
         }
     }
@@ -286,8 +341,7 @@ impl MediaHost {
     /// Height in design px at `width`, from tokens and file metadata only. Independent of the
     /// level of detail, so the node does not change size while zooming.
     pub fn preferred_height(&self, width: f32, cx: &App) -> f32 {
-        let chrome = self.loader.as_ref().map_or(0.0, |l| chrome::height(l, !self.sources.is_empty()));
-        chrome + self.body_height(width, cx) + self.strip_height()
+        self.chrome_height() + self.body_height(width, cx) + self.strip_height()
     }
 
     /// Textures held now (for readings): stills and compare pictures.
@@ -315,6 +369,7 @@ impl MediaHost {
 
     /// Push the level of detail and visibility to the entity in the body.
     fn apply(&mut self, cx: &mut Context<Self>) {
+        self.push_frame(cx);
         let (lod, visible) = (self.lod, self.visible);
         let live = visible && lod == Lod::Full;
         match &self.body {

@@ -36,9 +36,10 @@ no worker. Rust plugins (`graft.std`, `graft.flow`) are described by the same st
 | `archs` | `{id, parent?, title, latent?: {channels, downscale}}` |
 | `opaque_types` | `{kind, title, description}` |
 | `nodes` | `NodeSpec`s (§3) |
-| `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost) |
+| `subgraph_nodes` | `{id, version, file}`: node types implemented by a bundled graph whose `interface` becomes the ports; inlined by the compiler (no Python cost). The graph's `meta` places the node like a manifest node: `category` (a path), `category_labels`, and its `tags` are the search keywords; the node appears in Add Node and the palette |
 | `category_labels` | optional `{category path or segment: display label}` (`"image/io": "Image I/O"`, `"io": "I/O"`) for categories the app's title-casing and terms table would not label right; categories stay lowercase ids. The SDK reads it from `[tool.graft].category_labels` and also copies the entries that apply to each node into its `category_labels` |
-| `model_rules` | optional header rules for the model registry, `[{kind, arch?, subtype?, capabilities?, prefixes?, tensors: [{name, shape?}], description?}]`: a file whose header has every listed tensor (under one of the prefixes, `""` always tried; a name ending in `*` is a prefix; `shape` entries `null` = any size, GGUF in torch order) gets that kind, arch, subtype and capabilities. Applied only to files no built-in rule supports ([types.md §6](types.md)). The SDK reads `[[tool.graft.model_rules]]` (TOML has no null: `-1` in a shape is written as `null`) |
+| `model_rules` | optional header rules for the model registry, `[{kind, arch?, subtype?, capabilities?, prefixes?, tensors: [{name, shape?}], description?, folder?, config?, files?}]`: a file whose header has every listed tensor (under one of the prefixes, `""` always tried; a name ending in `*` is a prefix; `shape` entries `null` = any size, GGUF in torch order) gets that kind, arch, subtype and capabilities. Applied only to files no built-in rule supports ([types.md §6](types.md)). A rule with `folder: true` matches model folders instead (`ModelDir<kind>`, [types.md §6a](types.md)): its `tensors` are looked up across every shard of the folder (names in a sub-model folder carry its path), `config` maps dotted `config.json` fields to the values they must have (an array field matches when it contains the value) and `files` lists path patterns that must exist (`*` within one path part); a folder rule needs at least one of the three. The SDK reads `[[tool.graft.model_rules]]` (TOML has no null: `-1` in a shape is written as `null`) |
+| `models` | optional models Graft downloads for the user, `[{id, title, description?, kind, arch?, folder?, required?, source, files: [{path, size, sha256, url?}], license?: {name, url?, note?}, gated?}]`. `source` is `{type: "hugging_face", repo, revision, patterns?}` (`https://huggingface.co/<repo>/resolve/<revision>/<path>`; pin `revision` to a commit so the hashes stay true; every file must match a pattern when patterns are given) or `{type: "url"}` (every file has an https `url`). A folder model (`folder: true`) lists every file of the folder; a single-file model exactly one. Graft installs it under its own model folder as `<kind>/<plugin>/<id>` (a file: `<kind>/<plugin>/<file>`), the registry name graphs refer to; the content hash of the installed model is known from the declared sha256s. A declaration with a problem (bad id, path, hash or URL) is left out. The SDK reads `[[tool.graft.models]]` (`huggingface = {repo, revision, patterns}` or per-file `url`); `python -m graft resolve-models` lists a repo's files with sizes and sha256 |
 | `manifest_hash` | sha256 of the canonical JSON of `nodes` (ordered by `id`, sorted keys, no whitespace), computed by the SDK at build time and again by the worker at start (the registry checks it too); a mismatch means a stale manifest and the worker refuses the plugin. Ordering by id makes it independent of the order in which modules declared the nodes or a process imported them; the SDK also writes `nodes` in that order |
 | `code_hash` | sha256 over the source files at build time (informational; the host computes its own source-tree hash for cache keys) |
 
@@ -61,12 +62,37 @@ was wrong).
 | `resources` | `{device: gpu\|cpu\|any, models: [ports carrying models], vram_hint_mb, chain}`; `chain` marks GPU chain members to co-locate |
 | `cache` | `memory` (default) \| `disk` \| `none` \| `passthrough` (never cached and runs whenever it is reached, but its outputs are its inputs passed on, so the nodes downstream keep their cache keys: Free VRAM, Unload Model) |
 | `category_labels` | optional `{category path or segment: display label}` for this node's category (the app uses the whole path first, then the last segment, then title-casing) |
+| `keywords` | optional search words: synonyms and the names other tools use for the node ("KSampler" for Sampler). Search (palette, `search_nodes`) matches them like a title; `comfy.class_type` is searched too |
 | `pure` | Rust only: may be constant-folded |
 | `effect` | `{kind, requires_approval}`: side-effect node |
 | `output_node` | default compile target (save, preview) |
 | `deprecated`, `migrations` | §5 |
 | `comfy` | ComfyUI import alias (product scope, declared now): `{class_type, inputs: {comfy name: port}, outputs, widgets (widgets_values order; `~name` skips a ComfyUI-only value)}` |
 | `view` | optional, closed set: `{"compare": {"a": <output>, "b": <output>, "media": "image"\|"video", "mode_input"?: <input>}}` draws two outputs against each other (wipe, side by side, difference, onion); without it an output node shows its latest files inline, one viewer per mime. A view naming ports the node lacks is dropped with a registry warning; an unknown view kind reads as absent |
+
+### 3.1 Category tree
+
+Categories are lowercase paths, shared by every plugin so Add Node reads the same whichever plugin a node comes
+from. Each plugin writes the display labels of the paths it uses in `[tool.graft.category_labels]` (the same label for the
+same path everywhere):
+
+| Top level | Sub-categories |
+|---|---|
+| `loaders` Loaders | `checkpoint`, `diffusion-model`, `text-encoders`, `vae`, `lora`, `upscale-model` |
+| `conditioning` Conditioning | `text-encode`, `combine`, `guidance`, `controlnet`, `ip-adapter` |
+| `sampling` Sampling | `advanced`, `schedulers` |
+| `latent` Latent | `empty`, `vae`, `upscale`, `inpaint`, `batch` |
+| `image` Image | `io` (Load and Save), `transform`, `adjust`, `effects`, `blend`, `batch`, `upscale` |
+| `mask` Mask | |
+| `detail` Detail and Restore | `detect` (Detect and Segment), `crop-stitch` |
+| `control` Control | `preprocessors` |
+| `video`, `audio` | |
+| `text` Text and Prompts | `combine`, `select` (Select and Random), `load` |
+| `preview` Preview and Compare | `compare` |
+| `utils` Utilities | `primitives`, `math`, `logic`, `lists`, `flow`, `memory` |
+| `diagnostics` (development builds) | `models`, `faults`, `probes` |
+
+No category holds more than about 15 nodes directly. Every model loader declares `residency` (`lx.residency_input()`).
 
 ## 4. Widget kinds (closed set; plugins never ship UI code)
 

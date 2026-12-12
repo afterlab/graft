@@ -15,11 +15,11 @@ import numpy as np
 import graft as lx
 from graft import In, Out
 
-CATEGORY = "diagnostic"
 
 
 @lx.node(
-    id="Echo", title="Echo", category=CATEGORY, description="Return the input unchanged (inline values round trip).",
+    id="Echo", title="Echo",
+    category="diagnostics/probes", description="Return the input unchanged (inline values round trip).",
     type_params={"T": lx.tvar("Int", "Float", "String", "Bool")},
     inputs=[In("value", "T")], outputs=[Out("value", "T")], device="cpu",
 )
@@ -29,8 +29,8 @@ def echo(ctx: lx.Context, *, value):
 
 
 @lx.node(
-    id="Sleep", title="Sleep", category=CATEGORY,
-    description="Sleep in equal slices, reporting progress and checking for cancel between slices.",
+    id="Sleep", title="Sleep",
+    category="diagnostics/faults", description="Sleep in equal slices, reporting progress and checking for cancel between slices.",
     inputs=[
         In("seconds", "Float", default=1.0, min=0.0, max=3600.0),
         In("steps", "Int", default=10, min=1, max=10000),
@@ -51,8 +51,8 @@ def _libc() -> ctypes.CDLL:
 
 
 @lx.node(
-    id="PrintSpam", title="Print spam", category=CATEGORY,
-    description="Write lines to stdout from Python (print and sys.stdout.write) and from C (puts). "
+    id="PrintSpam", title="Print spam",
+    category="diagnostics/faults", description="Write lines to stdout from Python (print and sys.stdout.write) and from C (puts). "
                 "The worker's protocol frames must stay intact.",
     inputs=[
         In("lines", "Int", default=1000, min=1, max=1000000),
@@ -78,8 +78,8 @@ def print_spam(ctx: lx.Context, *, lines, width, source):
 
 
 @lx.node(
-    id="Crash", title="Crash", category=CATEGORY,
-    description="Fail on purpose: a raised exception, a bad input, out of memory, a hard exit, abort, "
+    id="Crash", title="Crash",
+    category="diagnostics/faults", description="Fail on purpose: a raised exception, a bad input, out of memory, a hard exit, abort, "
                 "a segmentation fault or SIGKILL (the last four kill the worker process).",
     inputs=[
         In("mode", "String", default="exception",
@@ -113,8 +113,8 @@ def crash(ctx: lx.Context, *, mode, after_steps):
 
 
 @lx.node(
-    id="Hang", title="Hang", category=CATEGORY,
-    description="Ignore cancel and keep running: the host must kill the worker after its grace period.",
+    id="Hang", title="Hang",
+    category="diagnostics/faults", description="Ignore cancel and keep running: the host must kill the worker after its grace period.",
     inputs=[In("seconds", "Float", default=3600.0, min=0.0, max=86400.0)],
     outputs=[Out("elapsed", "Float")], device="cpu",
 )
@@ -138,8 +138,8 @@ def _moving_latent(size: int, step: int, total: int) -> np.ndarray:
 
 
 @lx.node(
-    id="ProgressPreview", title="Progress and preview", category=CATEGORY,
-    description="Emit progress and throttled previews for N steps, then return an image.",
+    id="ProgressPreview", title="Progress and preview",
+    category="diagnostics/probes", description="Emit progress and throttled previews for N steps, then return an image.",
     inputs=[
         In("steps", "Int", default=40, min=1, max=100000),
         In("delay_ms", "Float", default=20.0, min=0.0, max=10000.0),
@@ -157,8 +157,8 @@ def progress_preview(ctx: lx.Context, *, steps, delay_ms, size):
 
 
 @lx.node(
-    id="NoiseHash", title="Noise hash", category=CATEGORY,
-    description="Draw ctx.noise(seed, shape, start_index) and report the SHA-256 of the batch and of each item.",
+    id="NoiseHash", title="Noise hash",
+    category="diagnostics/probes", description="Draw ctx.noise(seed, shape, start_index) and report the SHA-256 of the batch and of each item.",
     inputs=[
         In("seed", "Seed", default=lx.seed("fixed", 1234)),
         In("batch", "Int", default=4, min=1, max=64),
@@ -191,8 +191,8 @@ def _fake_descriptor(name: str, size_mb: int) -> dict:
 
 
 @lx.node(
-    id="FakeModelLoad", title="Fake model load", category=CATEGORY,
-    description="Pretend to load a model of a given size: reports load progress and registers it with the model manager. "
+    id="FakeModelLoad", title="Fake model load",
+    category="diagnostics/models", description="Pretend to load a model of a given size: reports load progress and registers it with the model manager. "
                 "The descriptor names a loader, so the model can be rebuilt after a restart or a drop to the mmap tier.",
     inputs=[
         In("name", "String", default="fake-model"),
@@ -222,8 +222,8 @@ def fake_model_load(ctx: lx.Context, *, name, size_mb, load_ms):
 
 
 @lx.node(
-    id="FakeModelUse", title="Fake model use", category=CATEGORY,
-    description="Use a model produced by FakeModelLoad (a resident value) while it is pinned.",
+    id="FakeModelUse", title="Fake model use",
+    category="diagnostics/models", description="Use a model produced by FakeModelLoad (a resident value) while it is pinned.",
     inputs=[In("model", "Model<diag>")], outputs=[Out("label", "String"), Out("tier", "String")], device="cpu", models=["model"],
 )
 def fake_model_use(ctx: lx.Context, *, model):
@@ -234,8 +234,8 @@ def fake_model_use(ctx: lx.Context, *, model):
 
 
 @lx.node(
-    id="FakeModelPressure", title="Fake model pressure", category=CATEGORY,
-    description="Pin one model, then load more models while it is in use: the model manager must evict others to stay within "
+    id="FakeModelPressure", title="Fake model pressure",
+    category="diagnostics/models", description="Pin one model, then load more models while it is in use: the model manager must evict others to stay within "
                 "its budgets and must never touch the pinned one.",
     inputs=[
         In("model", "Model<diag>"),
@@ -263,8 +263,8 @@ def _sha256_of(tensor) -> str:
 
 
 @lx.node(
-    id="TensorSource", title="Tensor source", category=CATEGORY,
-    description="A deterministic float32 image [1, side, side, 3] (CPU generator, seeded) kept resident, with the "
+    id="TensorSource", title="Tensor source",
+    category="diagnostics/probes", description="A deterministic float32 image [1, side, side, 3] (CPU generator, seeded) kept resident, with the "
                 "SHA-256 of its bytes. Source of the transfer evidence: the host exports it and compares digests.",
     inputs=[
         In("seed", "Int", default=1, min=0, max=2**31),
@@ -280,8 +280,8 @@ def tensor_source(ctx: lx.Context, *, seed, side):
 
 
 @lx.node(
-    id="TensorDigest", title="Tensor digest", category=CATEGORY,
-    description="SHA-256 and shape of an image the host imported (the other half of the transfer evidence).",
+    id="TensorDigest", title="Tensor digest",
+    category="diagnostics/probes", description="SHA-256 and shape of an image the host imported (the other half of the transfer evidence).",
     inputs=[In("image", "Image")], outputs=[Out("sha256", "String"), Out("shape", "String")], device="cpu",
 )
 def tensor_digest(ctx: lx.Context, *, image):
@@ -289,7 +289,8 @@ def tensor_digest(ctx: lx.Context, *, image):
 
 
 @lx.node(
-    id="SavePng", title="Save PNG", category=CATEGORY, output_node=True,
+    id="SavePng", title="Save PNG",
+    category="diagnostics/probes", output_node=True,
     description="Write the first image of a batch as a PNG under the sink's output folder.",
     inputs=[In("image", "Image")], outputs=[Out("file", "File<image/png>")], device="cpu",
 )

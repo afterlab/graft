@@ -23,6 +23,7 @@ pub mod media;
 pub mod logs;
 pub mod models;
 pub mod panels;
+pub mod plugins;
 mod rt;
 pub mod runs;
 mod docops;
@@ -68,6 +69,8 @@ pub struct Launch {
     pub open: Vec<PathBuf>,
     /// Export the open workflow as a bundle to this path once the window is up (same reason).
     pub export_to: Option<PathBuf>,
+    /// Open Window > Plugins at launch, optionally with this git source typed in and its versions listed.
+    pub plugins_window: Option<Option<String>>,
 }
 
 /// Open the main window on `engine` and run the event loop. Blocks until the app quits.
@@ -80,7 +83,7 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker, run_on_start, open, export_to } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker, run_on_start, open, export_to, plugins_window } = launch;
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -128,12 +131,20 @@ pub fn run_with(launch: Launch) {
                 for path in open {
                     shell.open_any(path, cx);
                 }
+                if let Some(source) = plugins_window {
+                    shell.preset_plugins(source, window, cx);
+                }
                 if let Some(path) = export_to {
                     docops::preset_export_target(path);
                     shell.export_workflow(cx);
                 }
                 if let Some(kind) = model_picker {
-                    shell.show_model_picker(&kind, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
+                    // `dir:<kind>` opens the picker of a ModelDir<kind> input (model folders).
+                    let (kind, folder) = match kind.strip_prefix("dir:") {
+                        Some(k) => (k.to_owned(), true),
+                        None => (kind, false),
+                    };
+                    shell.show_model_picker(&kind, folder, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
                 }
                 shell
             })

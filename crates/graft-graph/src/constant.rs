@@ -49,9 +49,19 @@ fn check_typed(ty: &Type, port: &PortSpec, value: &Value) -> Result<(), ConstPro
                 serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected {{\"mode\", \"value\"}}: {e}")))?;
             if s.value >= 1 << 53 { Err(invalid("a seed must be below 2^53")) } else { Ok(()) }
         }
-        Type::ModelFile(kind) => {
+        Type::ModelFile(kind) | Type::ModelDir(kind) => {
             let m: ModelRef = serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected a model reference: {e}")))?;
-            if &m.kind == kind { Ok(()) } else { Err(invalid(format!("expected a {kind} model, found a {} model", m.kind))) }
+            if FileRef::is_absolute_anywhere(&m.name) || m.name.split(['/', '\\']).any(|p| p == "..") {
+                // Graph references are portable: a registry name (relative to a model root) or a hash, never a path.
+                return Err(invalid(format!("model reference {:?} is a path; use the model's name from the registry", m.name)));
+            }
+            if &m.kind != kind {
+                Err(invalid(format!("expected a {kind} model, found a {} model", m.kind)))
+            } else if m.folder && matches!(ty, Type::ModelFile(_)) {
+                Err(invalid("expected a model file, found a model folder"))
+            } else {
+                Ok(())
+            }
         }
         Type::File(_) => {
             let f: FileRef = serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected {{\"path\": …}}: {e}")))?;

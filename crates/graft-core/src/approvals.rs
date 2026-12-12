@@ -29,7 +29,19 @@ pub struct ApprovalRequest {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ApprovalKind {
-    Download { url_or_repo: String, bytes: Option<u64> },
+    Download {
+        url_or_repo: String,
+        bytes: Option<u64>,
+        /// The licence the files come under (name and what the user agrees to), shown before consent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        license: Option<String>,
+        /// A page with the source and its terms.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<String>,
+        /// The source is gated: the user's Hugging Face token (from the OS keychain) is used.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        gated: bool,
+    },
     InstallPlugin { name: String },
     SyncEnvironment { env: String },
     SideEffect { node: String, effect: String },

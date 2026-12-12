@@ -39,10 +39,16 @@ pub struct Shell {
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
     /// The jobs the Run button started (Cancel stops them).
     pub(crate) jobs: Vec<graft_engine::JobId>,
+    /// The last Run the engine refused: one status-bar line (a click pans to the node).
+    pub(crate) blocked: Option<crate::canvas::RunBlock>,
     /// The interface and recipe dialog, while open.
     pub(crate) interface: Option<Entity<crate::interface::InterfaceDialog>>,
     /// The settings dialog, while open.
     pub(crate) settings: Option<Entity<crate::settings::SettingsDialog>>,
+    /// Window > Plugins, while open.
+    pub(crate) plugins_window: Option<Entity<crate::plugins::PluginsWindow>>,
+    /// The missing-plugins prompt of a workflow just opened.
+    pub(crate) plugin_prompt: Option<Entity<crate::plugins::PluginPrompt>>,
     approvals: Entity<ApprovalCenter>,
     /// The first-run Python setup screen (also opened by runs that need Python).
     setup: Entity<SetupScreen>,
@@ -104,8 +110,11 @@ impl Shell {
             focus: cx.focus_handle(),
             menu_bar,
             jobs: Vec::new(),
+            blocked: None,
             interface: None,
             settings: None,
+            plugins_window: None,
+            plugin_prompt: None,
             approvals,
             setup,
             start,
@@ -225,10 +234,10 @@ impl Shell {
 
     /// Open the model picker for one loader kind at a window position. The canvas calls this from a
     /// loader node's model field; the choice comes back as a `ModelsEvent::Picked` note on the log.
-    pub fn show_model_picker(&mut self, kind: &str, current: Option<String>, at: Point<Pixels>, target: Option<crate::canvas::InputTarget>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn show_model_picker(&mut self, kind: &str, folder: bool, current: Option<String>, at: Point<Pixels>, target: Option<crate::canvas::InputTarget>, window: &mut Window, cx: &mut Context<Self>) {
         let bridge = self.bridge.clone();
         let kind = kind.to_owned();
-        let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, current, cx));
+        let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, current, folder, cx));
         self._picker_subscription = Some(cx.subscribe_in(&panel, window, move |this, _, event: &ModelsEvent, window, cx| match event {
             ModelsEvent::Picked(entry) => {
                 let text = format!("model picked: {} ({})", entry.name, entry.detected.kind);
@@ -239,6 +248,7 @@ impl Shell {
                 }
             }
             ModelsEvent::Closed => this.close_picker(window, cx),
+            ModelsEvent::Download { plugin, model } => this.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
             ModelsEvent::AddLoader(_) => {}
         }));
         let focus = panel.read(cx).focus_handle(cx);
@@ -252,9 +262,11 @@ impl Shell {
         use crate::canvas::CanvasEvent;
         match event {
             CanvasEvent::ShowLog => self.show_panel(PanelKind::Log, window, cx),
-            CanvasEvent::PickModel { target, kind, current, at } => self.show_model_picker(kind, current.clone(), *at, Some(target.clone()), window, cx),
+            CanvasEvent::PickModel { target, kind, folder, current, at } => self.show_model_picker(kind, *folder, current.clone(), *at, Some(target.clone()), window, cx),
+            CanvasEvent::DownloadModel { plugin, model } => self.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
             CanvasEvent::WorkflowsChanged => cx.notify(),
             CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
+            CanvasEvent::WorkflowOpened { graph, title } => self.check_workflow_plugins(graph.clone(), title.clone(), cx),
             CanvasEvent::PaintMask { image, target } => {
                 self.panels.set_mask_target(Some(target.clone()));
                 // The mask painter lives in the output viewer: open the node's image there.
@@ -346,6 +358,8 @@ impl Render for Shell {
                     this.close_picker(window, cx);
                 } else if this.settings.is_some() {
                     this.close_settings(window, cx);
+                } else if this.plugins_window.is_some() {
+                    this.close_plugins(window, cx);
                 } else if this.interface.is_some() {
                     this.close_interface(window, cx);
                 } else {
@@ -356,7 +370,7 @@ impl Render for Shell {
                 match this.panels.selected_loader_kind(cx) {
                     Some(kind) => {
                         let at = window.mouse_position();
-                        this.show_model_picker(kind, None, at, None, window, cx);
+                        this.show_model_picker(kind, false, None, at, None, window, cx);
                     }
                     None => this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Warn, "models", "select one loader node to choose its model", cx)),
                 }
@@ -387,6 +401,8 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)))
             .on_action(cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowSettings, w, cx| this.show_settings(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ShowPlugins, w, cx| this.show_plugins(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| this.export_workflow_with(true, cx)))
             .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
             .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
             .child(self.render_menu_row(cx))
@@ -407,6 +423,8 @@ impl Render for Shell {
             }))
             .children(self.interface.clone())
             .children(self.settings.clone())
+            .children(self.plugins_window.clone())
+            .children(self.plugin_prompt.clone())
             .children(self.about_open.then(|| {
                 let weak = cx.entity().downgrade();
                 crate::about::about_dialog(move |_, cx| {
@@ -417,6 +435,7 @@ impl Render for Shell {
                     .ok();
                 })
             }))
+            .children(crate::models::downloads_card(&self.bridge, cx))
             .child(self.setup.clone())
             .child(self.approvals.clone())
     }
@@ -443,6 +462,7 @@ impl Shell {
             .child(chrome::status_text(engine))
             .child(chrome::status_text(format!("{} events", bridge.events_seen())))
             .children(self.run_segment(cx))
+            .children(self.blocked_segment())
             .child(div().flex_1())
             .child(
                 div()
@@ -485,6 +505,26 @@ impl Shell {
                 .cursor_pointer()
                 .on_click(cx.listener(|this, _, _, cx| this.setup.update(cx, |s, cx| s.show(cx))))
                 .child(chrome::status_text(label).text_color(theme::color(ink))),
+        )
+    }
+
+    /// A refused Run: "Sampler: Latent is not connected" in the error colour; a click pans to the node
+    /// and pulses its socket.
+    fn blocked_segment(&self) -> Option<AnyElement> {
+        let block = self.blocked.as_ref()?;
+        let path = block.path.clone();
+        let graph = self.panels.graph().clone();
+        Some(
+            div()
+                .id("run-blocked")
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xs))
+                .cursor_pointer()
+                .child(icon(Icon::ErrorCircle, tk::Size::IconSmall, tk::ColorRole::Error))
+                .child(chrome::status_text(block.text.clone()).text_color(theme::color(tk::ColorRole::Foreground)))
+                .on_click(move |_, _, cx| graph.update(cx, |c, cx| c.show_blocked(&path, cx)))
+                .into_any_element(),
         )
     }
 
