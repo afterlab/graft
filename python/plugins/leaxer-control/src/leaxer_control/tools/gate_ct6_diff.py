@@ -10,7 +10,9 @@ same weights and inputs:
    `FluxIpProcessor` around the block's own processor against the reference processor (both stream outputs);
 3. the real transformer (the gate's base, bf16 compute) on a 512x512 latent with every double block's layer: ours
    against the reference processors at weight 1 (linear) and with per-block weights (ease_in, the reference scale per
-   processor), the adapter's own effect printed next to the difference; after restoring, the output equals the plain one;
+   processor), the adapter's own effect printed next to the difference; a left-half mask on one block's image attention,
+   then one whole call with the mask on the injection only and with the regional composite; after restoring, the
+   output equals the plain one;
 4. the vision side: our loader + preparation against transformers' `from_pretrained` model + `CLIPImageProcessor`.
 
 Dev tooling; no node imports it. The transformer's processors are restored before it returns.
@@ -25,6 +27,7 @@ import torch
 
 from leaxer_control.ipadapter import attention
 from leaxer_control.ipadapter.flux_attention import FluxIpProcessor, double_names
+from leaxer_control.ipadapter.flux_regional import RegionalComposite
 from leaxer_control.ipadapter.weights import flux_blocks, layer_weights
 from leaxer_control.loaders.ipadapter import FLUX_K, FLUX_V, ipadapter_descriptors, load_ip_layers, load_ip_projection
 
@@ -154,10 +157,11 @@ def _transformer(net: torch.nn.Module, state: dict[str, torch.Tensor], layers: A
 def _mask_checks(net: torch.nn.Module, layers: Any, tokens: torch.Tensor, names: list[str], originals: dict, kw: dict,
                  plain: torch.Tensor, device: torch.device) -> list[str]:
     """Where a left-half mask (frame 512x512, latent 64x64) lands on the packed image tokens (32x32 patch grid): one
-    block's image attention directly, then the whole transformer's output for one call."""
+    block's image attention directly, then the whole transformer's output for one call, with the mask on the injection
+    only and with the regional composite."""
     blocks = flux_blocks(len(names))
     run = attention.IpRun({"ip": layers}, None, device, names, blocks=blocks)
-    run.latent = (64, 64)
+    run.latent, run.sigma, run.entries, run.b = (64, 64), 1.0, [None], 1
     run.parts = [_part(layers, tokens, [1.0] * len(names), _left_mask(512))]
     q = torch.randn(1, 1024, 3072, generator=torch.Generator().manual_seed(4)).to(device, tokens.dtype)
     acc = run.attend(0, 24, lambda: q)
@@ -171,8 +175,19 @@ def _mask_checks(net: torch.nn.Module, layers: Any, tokens: torch.Tensor, names:
     finally:
         attention.restore(net, originals)
     left, right = _halves(masked - plain, 32)
-    lines.append(f"one transformer call with the left mask, change of the output vs plain: mean |x| left {left:.3e}, right {right:.3e} "
-                 "(the right half changes only through the joint attention of later blocks)")
+    lines.append(f"one transformer call with the left mask on the injection only, change of the output vs plain: mean |x| left {left:.3e}, "
+                 f"right {right:.3e} (the right half changes only through the joint attention of later blocks)")
+    attention.install(net, run, FluxIpProcessor)
+    regional = RegionalComposite(net, run)
+    try:
+        composed = net(**kw)[0]
+    finally:
+        regional.remove()
+        attention.restore(net, originals)
+    left, right = _halves(composed - plain, 32)
+    same = int((composed.view(32, 32, -1)[:, 16:] == plain.view(32, 32, -1)[:, 16:]).all(-1).sum())
+    lines.append(f"the same call with the regional composite ({regional.passes} extra pass): change vs plain mean |x| left {left:.3e}, "
+                 f"right {right:.3e}; right-half tokens exactly equal to plain: {same} of 512 (the rest: the mask's boundary column)")
     return lines
 
 

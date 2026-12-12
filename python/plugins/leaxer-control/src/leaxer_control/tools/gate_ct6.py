@@ -21,6 +21,7 @@ import leaxer as lx
 import torch
 
 from leaxer_control.ipadapter.flux_attention import FluxIpProcessor
+from leaxer_control.ipadapter.flux_regional import RegionalComposite
 from leaxer_control.tools.gate_ct3_support import GIB, Hosts, img, labelled_sheet, short
 from leaxer_control.tools.gate_ct4_support import CallTimer, others_vram_gib, ram, reset_peak
 from leaxer_core.image.gate_host import SinkHost
@@ -159,27 +160,37 @@ class Gate:
                       ("render-multi-norm_average", "norm_average 0.3 / 0.7")], "multi.png", columns=4)
         self.keep()
 
-    def mask(self) -> None:
-        self.say("== attention mask on the packed image tokens: two-women prompt, reference 1 at 1 and 0.6, left half vs right half")
+    def half(self, side: str) -> torch.Tensor:
         size = self.a.size
+        m = torch.zeros(1, size, size)
+        m[:, :, : size // 2] = 1.0
+        return m if side == "left" else 1.0 - m
+
+    def halves(self, name: str, label: str) -> None:
+        size = self.a.size
+        d = (self.results[name] - self.results["render-pair-plain"]).abs()
+        self.say(f"  {label} vs plain: mean abs diff left half {float(d[:, :, : size // 2].mean()) * 255:.2f}/255, "
+                 f"right half {float(d[:, :, size // 2:].mean()) * 255:.2f}/255")
+
+    def mask(self) -> None:
+        self.say("== attention mask (regional composite): two-women prompt, reference 1 at 1 and 0.6, left half vs right half")
         self.sample(self.pair, "render-pair-plain", "two women, no adapter")
         cells = [("input-style", "reference 1"), ("render-pair-plain", "no adapter")]
         for w in (1.0, 0.6):
             self.sample(self.adapter(self.pair, self.style, weight=w), f"render-pair-full-{w:g}", f"two women, adapter {w:g} everywhere")
             cells.append((f"render-pair-full-{w:g}", f"adapter {w:g}, no mask"))
             for side in ("left", "right"):
-                m = torch.zeros(1, size, size)
-                if side == "left":
-                    m[:, :, : size // 2] = 1.0
-                else:
-                    m[:, :, size // 2:] = 1.0
                 name = f"render-mask-{side}-{w:g}"
-                self.sample(self.adapter(self.pair, self.style, weight=w, attn_mask=(lx.MaskValue(m), "Mask")), name,
+                self.sample(self.adapter(self.pair, self.style, weight=w, attn_mask=(lx.MaskValue(self.half(side)), "Mask")), name,
                             f"two women, adapter {w:g} masked to the {side} half")
                 cells.append((name, f"adapter {w:g}, mask: {side} half"))
-                d = (self.results[name] - self.results["render-pair-plain"]).abs()
-                self.say(f"  {w:g}, {side}-masked vs plain: mean abs diff left half {float(d[:, :, : size // 2].mean()) * 255:.2f}/255, "
-                         f"right half {float(d[:, :, size // 2:].mean()) * 255:.2f}/255")
+                self.halves(name, f"{w:g}, {side}-masked")
+        self.say("  two masked adapters in one run: reference 1 on the left half, reference 2 on the right half, weight 1 each")
+        both = self.adapter(self.adapter(self.pair, self.style, weight=1.0, attn_mask=(lx.MaskValue(self.half("left")), "Mask")),
+                            self.portrait, weight=1.0, attn_mask=(lx.MaskValue(self.half("right")), "Mask"))
+        self.sample(both, "render-mask-two", "reference 1 left + reference 2 right")
+        cells += [("input-portrait", "reference 2"), ("render-mask-two", "ref 1 left + ref 2 right, 1")]
+        self.halves("render-mask-two", "two masked adapters")
         self.compare(cells, "mask.png", columns=4)
         self.keep()
 
@@ -228,6 +239,9 @@ class Gate:
             procs = entry.module.attn_processors.values()
             self.say(f"  transformer processors now: {sorted({type(p).__name__ for p in procs})}; "
                      f"FluxIpProcessor left installed: {sum(isinstance(p, FluxIpProcessor) for p in procs)}")
+            hooks = [*entry.module._forward_pre_hooks.values(), *entry.module._forward_hooks.values()]
+            self.say(f"  regional composite hooks left on the transformer: "
+                     f"{sum(isinstance(getattr(h, '__self__', None), RegionalComposite) for h in hooks)} (root hooks {len(hooks)})")
         self.sample(self.pos, "render-plain-after", "plain after the adapter renders")
         self.say(f"  plain after vs baseline: {self.latents['render-plain-after']} vs {self.latents['render-plain']} -> "
                  f"{self.same('render-plain-after')}")
