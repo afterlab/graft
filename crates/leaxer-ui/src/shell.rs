@@ -167,10 +167,6 @@ impl Shell {
         .detach();
     }
 
-    fn dock_open(&self, placement: DockPlacement, cx: &App) -> bool {
-        self.area.read(cx).is_dock_open(placement)
-    }
-
     fn toggle(&mut self, placement: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
         self.area.update(cx, |area, cx| area.toggle_dock(placement, window, cx));
         cx.notify();
@@ -327,8 +323,8 @@ impl Render for Shell {
             .bg(theme::color(tk::ColorRole::Background))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .on_drop(cx.listener(|this, drag: &crate::models::ModelDrag, _, cx| {
-                PanelSet::loader_requested(&this.bridge, &drag.0, "a drop on the window", cx);
+            .on_drop(cx.listener(|this, drag: &crate::models::ModelDrag, window, cx| {
+                PanelSet::add_loader(&this.bridge, this.panels.graph(), &drag.0, Some(window.mouse_position()), "a drop on the window", cx);
             }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| this.drop_paths(paths.paths(), window, cx)))
             .on_action(cx.listener(|this, _: &actions::Quit, _, cx| this.quit(cx)))
@@ -342,6 +338,15 @@ impl Render for Shell {
                     this.close_interface(window, cx);
                 } else {
                     this.show_models(false, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &actions::PickLoaderModel, window, cx| {
+                match this.panels.selected_loader_kind(cx) {
+                    Some(kind) => {
+                        let at = window.mouse_position();
+                        this.show_model_picker(kind, None, at, None, window, cx);
+                    }
+                    None => this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Warn, "models", "select one loader node to choose its model", cx)),
                 }
             }))
             .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| this.show_panel(PanelKind::Graph, w, cx)))

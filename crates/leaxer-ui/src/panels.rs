@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::actions::ctx;
-use crate::bridge::{BridgeEvent, EngineBridge};
+use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::logs::LogPanel;
 use crate::runs::QueuePanel;
 use crate::models::{ModelsEvent, ModelsPanel};
@@ -160,9 +160,9 @@ impl PanelSet {
         })
         .detach();
         let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
-        let note_bridge = bridge.clone();
+        let (note_bridge, note_graph) = (bridge.clone(), graph.clone());
         cx.subscribe(&models, move |_, event: &ModelsEvent, cx| match event {
-            ModelsEvent::AddLoader(request) => Self::loader_requested(&note_bridge, request, "the Add loader button", cx),
+            ModelsEvent::AddLoader(request) => Self::add_loader(&note_bridge, &note_graph, request, None, "the Add loader button", cx),
             ModelsEvent::Picked(_) | ModelsEvent::Closed => {}
         })
         .detach();
@@ -180,12 +180,41 @@ impl PanelSet {
         Self { graph, outputs, models, log, queue, mask_target }
     }
 
-    /// A loader was asked for (button or drop): say so in the log. The graph panel applies
-    /// `LoaderRequest::transaction` when it takes the request (it owns the document session).
-    pub fn loader_requested(bridge: &Entity<EngineBridge>, request: &crate::models::LoaderRequest, via: &str, cx: &mut App) {
-        let text = format!("loader requested through {via}: {} ({}, input {})", request.model.name, request.node_type, request.input);
+    /// A loader was asked for (button or drop): the graph panel adds the node (one undoable edit,
+    /// at `at` in window coordinates or the canvas centre) and the log says what happened.
+    pub fn add_loader(
+        bridge: &Entity<EngineBridge>,
+        graph: &Entity<CanvasView>,
+        request: &crate::models::LoaderRequest,
+        at: Option<Point<Pixels>>,
+        via: &str,
+        cx: &mut App,
+    ) {
+        let result = graph.update(cx, |canvas, cx| canvas.add_loader(request, at, cx));
+        let (severity, text) = match result {
+            Ok(id) => (Severity::Info, format!("added {} ({id}) with {} through {via}", request.node_type, request.model.name)),
+            Err(e) => (Severity::Warn, format!("could not add the loader for {} through {via}: {e}", request.model.name)),
+        };
         tracing::info!("{text}");
-        bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Info, "models", text, cx));
+        bridge.update(cx, |b, cx| b.note(severity, "models", text, cx));
+    }
+
+    /// A model picked in the picker popover: set it on the selected loader node.
+    pub fn model_picked(&self, bridge: &Entity<EngineBridge>, entry: &leaxer_registry::ModelEntry, cx: &mut App) {
+        let (severity, text) = match crate::models::LoaderRequest::for_entry(entry) {
+            None => (Severity::Warn, format!("{} has no loader node", entry.name)),
+            Some(request) => match self.graph.update(cx, |canvas, cx| canvas.set_loader_model(&request, cx)) {
+                Ok(id) => (Severity::Info, format!("set {} on {id}", entry.name)),
+                Err(e) => (Severity::Warn, format!("model {} not set: {e}", entry.name)),
+            },
+        };
+        tracing::info!("{text}");
+        bridge.update(cx, |b, cx| b.note(severity, "models", text, cx));
+    }
+
+    /// The model kind of the selected loader node, for opening its picker.
+    pub fn selected_loader_kind(&self, cx: &App) -> Option<&'static str> {
+        self.graph.read(cx).selected_loader().map(|(_, kind)| kind)
     }
 
     /// Files dropped on the window: the outputs panel opens them (and restores an embedded graph).

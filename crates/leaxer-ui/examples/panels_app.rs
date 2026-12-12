@@ -1,4 +1,4 @@
-//! Dev launcher for the A7 panels: model browser, log console, app mode, approval dialogs and the
+//! Dev launcher for the A7 panels: model browser, log console, interface and recipe dialog, approval dialogs and the
 //! start screen, in the whole shell, on a real engine (or a synthetic event feed).
 //!
 //! `cargo run -p leaxer-ui --example panels_app -- [options]`
@@ -13,6 +13,7 @@
 //!   `--origin ui|mcp:NAME|cli`.
 //! - `--check-templates`: validate every template against the engine's node and model registries, print the
 //!   diagnostics and exit.
+//! - `--plugins DIR` (repeatable): a plugin folder for the graph panel's node catalog (loader nodes).
 //! - `--size WxH`, `--data-dir PATH`.
 //!
 //! A flag value that cannot be read stops with a usage error (exit code 2).
@@ -50,6 +51,19 @@ fn parsed<T>(name: &str, expected: &str, parse: impl Fn(&str) -> Option<T>) -> O
         Some(v) => Some(v),
         None => usage_error(&format!("{name} {raw:?} not understood: expected {expected}")),
     }
+}
+
+/// Every value given to a repeatable flag.
+fn all_values(name: &str) -> Vec<PathBuf> {
+    let args = args();
+    let mut out = Vec::new();
+    for (i, _) in args.iter().enumerate().filter(|(_, a)| *a == name) {
+        match args.get(i + 1) {
+            Some(v) => out.push(PathBuf::from(v)),
+            None => usage_error(&format!("{name} needs a value: a path")),
+        }
+    }
+    out
 }
 
 fn root() -> PathBuf {
@@ -193,6 +207,7 @@ fn main() {
         start_screen: flag("--start"),
         models_dialog: flag("--models"),
         model_picker: value("--picker"),
+        canvas: leaxer_ui::canvas::CanvasOptions { plugins: all_values("--plugins"), graph: value("--graph").map(PathBuf::from), ..Default::default() },
         ..Default::default()
     });
 }

@@ -139,7 +139,7 @@ impl CanvasView {
     /// A model dropped on the canvas becomes its loader node at the drop point, one edit.
     pub(super) fn drop_loader(&mut self, request: &crate::models::LoaderRequest, at: Point<Pixels>, cx: &mut Context<Self>) {
         let p = self.graph_point(at);
-        match request.transaction(self.editor.scope().clone(), [p.x, p.y]) {
+        match request.transaction(self.editor.scope().clone(), None, [p.x, p.y]) {
             Ok(tx) => {
                 self.end_coalescing();
                 self.transact(tx, cx);

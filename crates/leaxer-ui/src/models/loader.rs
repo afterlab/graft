@@ -4,7 +4,7 @@
 use gpui_kit::*;
 use leaxer_graph::{EditOp, Input, Scope, Transaction};
 use leaxer_registry::ModelEntry;
-use leaxer_types::{ModelRef, NodeTypeRef, PortName};
+use leaxer_types::{ModelRef, NodeId, NodeTypeRef, PortName};
 use std::sync::Arc;
 
 use crate::theme::{self, StyledExt};
@@ -44,6 +44,19 @@ pub fn loader_for(entry: &ModelEntry) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// The model kind a loader node type takes (the inverse of [`loader_for`]); `None` for other nodes.
+pub fn kind_of_loader(node_type: &str) -> Option<&'static str> {
+    match node_type.rsplit('/').next()? {
+        "LoadCheckpoint" => Some("checkpoint"),
+        "LoadVAE" => Some("vae"),
+        "LoadLoRA" => Some("lora"),
+        "LoadUpscaleModel" => Some("upscale"),
+        "LoadDiffusionModel" => Some("diffusion_model"),
+        "LoadFluxTextEncoders" => Some("text_encoder"),
+        _ => None,
+    }
+}
+
 impl LoaderRequest {
     pub fn for_entry(entry: &ModelEntry) -> Option<Self> {
         let (node_type, input) = loader_for(entry)?;
@@ -59,13 +72,24 @@ impl LoaderRequest {
     }
 
     /// The transaction that adds the loader at `at` (graph units) in `scope`.
-    pub fn transaction(&self, scope: Scope, at: [f32; 2]) -> Result<Transaction, String> {
+    pub fn transaction(&self, scope: Scope, id: Option<NodeId>, at: [f32; 2]) -> Result<Transaction, String> {
         let ty: NodeTypeRef = self.node_type.parse()?;
-        let value = serde_json::to_value(&self.model).map_err(|e| e.to_string())?;
         let mut inputs = std::collections::BTreeMap::new();
-        inputs.insert(PortName::new(self.input), Input::Const { value });
-        let op = EditOp::AddNode { scope, id: None, ty, inputs, pos: Some(at), title: None, props: Default::default() };
+        inputs.insert(PortName::new(self.input), self.value()?);
+        let op = EditOp::AddNode { scope, id, ty, inputs, pos: Some(at), title: None, props: Default::default() };
         Ok(Transaction { ops: vec![op], label: Some(self.label.clone()), coalesce: None })
+    }
+
+    /// The transaction that sets this model on an existing loader node of the same type.
+    pub fn set_input(&self, scope: Scope, node: NodeId) -> Result<Transaction, String> {
+        let to = leaxer_types::InPortRef { node, port: PortName::new(self.input) };
+        let value = serde_json::to_value(&self.model).map_err(|e| e.to_string())?;
+        let op = EditOp::SetInput { scope, to, value };
+        Ok(Transaction { ops: vec![op], label: Some(format!("Set model to {}", self.model.name)), coalesce: None })
+    }
+
+    fn value(&self) -> Result<Input, String> {
+        Ok(Input::Const { value: serde_json::to_value(&self.model).map_err(|e| e.to_string())? })
     }
 }
 

@@ -54,6 +54,7 @@ mod jobs;
 mod interface;
 mod labels;
 mod live;
+mod loader;
 mod menu_tree;
 mod minimap;
 pub mod model;

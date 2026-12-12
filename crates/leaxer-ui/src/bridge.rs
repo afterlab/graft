@@ -195,11 +195,13 @@ impl EngineBridge {
             RunEvent::WorkerState { env, state } => {
                 self.push_log(Severity::Info, "worker", format!("{env}: {state}"));
             }
+            RunEvent::NodeOutputs { node, outputs, .. } => {
+                self.push_log(Severity::Debug, "run", format!("node {node} produced {} file{}", outputs.len(), if outputs.len() == 1 { "" } else { "s" }));
+            }
             RunEvent::JobQueued { .. }
             | RunEvent::NodeState { .. }
             | RunEvent::NodeProgress { .. }
-            | RunEvent::NodePreview { .. }
-            | RunEvent::NodeOutputs { .. } => {}
+            | RunEvent::NodePreview { .. } => {}
         }
     }
 }

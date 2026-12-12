@@ -118,6 +118,20 @@ impl ApprovalCenter {
         cx.notify();
     }
 
+    /// Escape: deny the oldest waiting request, else close the remembered list. `false` when
+    /// there was nothing to close.
+    pub fn dismiss(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.queue.is_empty() {
+            self.answer(false, cx);
+            true
+        } else if self.settings {
+            self.close_settings(cx);
+            true
+        } else {
+            false
+        }
+    }
+
     pub fn open_settings(&mut self, cx: &mut Context<Self>) {
         self.sync(cx);
         self.settings = true;

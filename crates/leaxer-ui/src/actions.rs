@@ -57,6 +57,7 @@ actions!(
         ShowApprovals,
         // Floating overlays (Models dialog, loader picker).
         CloseOverlay,
+        PickLoaderModel,
         // Run.
         RunGraph,
         CancelRun,
@@ -142,6 +143,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
     shortcut!("secondary-shift-a", Some(ctx::SHELL), "Remembered approvals", ShowApprovals),
     shortcut!("escape", Some(ctx::SHELL), "Close the Models dialog or picker", CloseOverlay),
+    shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
     shortcut!("secondary-z", Some(ctx::CANVAS), "Undo", Undo),

@@ -13,6 +13,7 @@ mod keys;
 mod manifest_diff;
 mod mask;
 mod options;
+mod route;
 mod panel;
 mod pixel_diff;
 pub mod png_meta;
