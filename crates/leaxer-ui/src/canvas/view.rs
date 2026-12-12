@@ -126,7 +126,7 @@ pub struct CanvasView {
     pub(super) focus: FocusHandle,
     pub(super) pending_fit: bool,
     pan_origin: Option<(Instant, Point<f32>)>,
-    probed: Option<(Bounds<Pixels>, Viewport, u64)>,
+    probed: Option<(Bounds<Pixels>, Viewport, u64, u64)>,
     /// The focused card field last seen (outer None: nothing seen yet).
     probed_focus: Option<Option<Key>>,
     /// The open option list of a select trigger, if any.
@@ -184,6 +184,8 @@ pub struct CanvasView {
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
     pub(super) dwell: Option<(u32, Instant)>,
+    /// The media slots of the nodes on screen (previews, compares, loader files).
+    pub(super) media_slots: super::media_slots::MediaSlots,
 }
 
 impl EventEmitter<CanvasEvent> for CanvasView {}
@@ -336,6 +338,7 @@ impl CanvasView {
             released: 0,
             dwell: None,
             pressed_live: None,
+            media_slots: Default::default(),
         };
         view.reindex();
         if let Some(p) = problem {
@@ -438,12 +441,14 @@ impl CanvasView {
         live
     }
 
-    fn build_cards(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Vec<(u32, RemZoom)> {
+    /// The live cards, and the media slots of painted (compact) nodes.
+    fn build_cards(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> (Vec<(u32, RemZoom)>, Vec<(u32, RemZoom)>) {
         let lod = Lod::for_zoom(self.viewport.zoom);
-        if lod == Lod::Silhouette {
-            return Vec::new();
-        }
         let vis = self.viewport.visible(bounds);
+        self.cull_media(vis, lod, cx);
+        if lod == Lod::Silhouette {
+            return (Vec::new(), Vec::new());
+        }
         let graph = self.shared.graph.clone();
         let graph = graph.borrow();
         let on_screen = |i: &u32| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis);
@@ -451,12 +456,21 @@ impl CanvasView {
             Lod::Full => self.shared.nodes.query(vis).into_iter().filter(on_screen).collect(),
             _ => self.live_at_compact(window, cx).into_iter().filter(on_screen).collect(),
         };
-        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node };
+        let media = self.media_slots.by_ix();
+        let painted: Vec<(u32, RemZoom)> = match lod {
+            Lod::Full => Vec::new(),
+            _ => media
+                .iter()
+                .filter(|(ix, _)| !ids.contains(*ix) && graph.nodes.get(**ix as usize).and_then(geometry::media_rect).is_some_and(|r| r.intersects(&vis)))
+                .map(|(ix, host)| (*ix, RemZoom::new(self.viewport.zoom, card::media_only(*ix, host))))
+                .collect(),
+        };
+        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node, media };
         self.widgets.begin_frame();
         let cards = ids.into_iter().map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
         self.shared.stats.borrow_mut().entities = (self.widgets.len(), self.widgets.evicted());
-        cards
+        (cards, painted)
     }
 
     /// Widget entities follow the last projection; typed values become `SetInput` edits.
@@ -556,6 +570,7 @@ impl Render for CanvasView {
             self.refresh(cx);
         }
         self.sync_widgets(window, cx);
+        self.sync_media(cx);
         self.track_dwell(cx);
         self.update_palette(cx);
         self.arm_notice_timer(cx);
@@ -574,21 +589,22 @@ impl Render for CanvasView {
             self.close_menu(window, cx);
         }
         let revision = self.editor.revision();
-        if let Some(b) = bounds.filter(|b| self.options.probe && matches!(self.gesture, Gesture::Idle) && self.probed != Some((*b, self.viewport, revision))) {
-            self.probed = Some((b, self.viewport, revision));
+        if let Some(b) = bounds.filter(|b| self.options.probe && matches!(self.gesture, Gesture::Idle) && self.probed != Some((*b, self.viewport, revision, self.shared.generation.get()))) {
+            self.probed = Some((b, self.viewport, revision, self.shared.generation.get()));
             let graph = self.shared.graph.borrow();
             probe::print(&graph, &self.viewport, b, self.options.widgets, self.wire_shape());
             let vis = self.viewport.visible(b);
             let visible: Vec<u32> = self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis)).collect();
             probe::nodes(&graph, &visible, &self.viewport, b, self.wire_shape());
         }
-        let cards = bounds.map(|b| self.build_cards(b, window, cx)).unwrap_or_default();
+        let (cards, media_cards) = bounds.map(|b| self.build_cards(b, window, cx)).unwrap_or_default();
         let empty = self.is_empty();
         let element = CanvasElement {
             view: cx.entity(),
             shared: self.shared.clone(),
             viewport: self.viewport,
             cards,
+            media_cards,
             hovered_wire: self.hover.wire,
             hovered_node: self.hover.node,
             hovered_socket: self.hover.socket,

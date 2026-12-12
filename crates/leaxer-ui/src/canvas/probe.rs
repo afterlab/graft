@@ -94,6 +94,10 @@ pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds
             println!("probe socket={}.{dir}.{name} x={} y={}", n.id, r(s.x), r(s.y));
         }
         controls(n, vp, canvas);
+        if let Some(m) = geometry::media_rect(n) {
+            let s = vp.rect_to_screen(m, canvas);
+            println!("probe media={} x={} y={} w={} h={}", n.id, r(s.origin.x), r(s.origin.y), r(s.size.width), r(s.size.height));
+        }
     }
     let vis = vp.visible(canvas);
     for w in &graph.wires {

@@ -23,6 +23,8 @@ pub struct Slots {
     pub fold: Option<Span>,
     /// How many inputs the closed fold hides.
     pub hidden: usize,
+    /// The media slot under the rows (a preview, a compare view, a loader's file).
+    pub media: Option<Span>,
     /// The error band under the rows.
     pub issues: Option<Span>,
     pub height: f32,
@@ -94,6 +96,11 @@ fn has_text(v: &Value) -> bool {
     matches!(v, Value::Text(t) if !t.is_empty())
 }
 
+/// Space above and below the media slot's content.
+pub fn media_pad() -> f32 {
+    tk::space(Space::Xs)
+}
+
 /// The error band's height: the message lines and the action buttons.
 pub fn issue_height() -> f32 {
     2.0 * tk::space(Space::S) + tk::canvas::ISSUE_LINES as f32 * line() + tk::space(Space::Xs) + tk::size(Size::NodeControl)
@@ -133,6 +140,11 @@ pub fn compute(node: &CanvasNode) -> Slots {
         } else {
             slots.hidden = advanced.len();
         }
+    }
+    if node.media.is_some() && node.media_height > 0.0 {
+        let height = node.media_height + 2.0 * media_pad();
+        slots.media = Some(Span { top: y, height });
+        y += height;
     }
     if !node.issues.is_empty() {
         slots.issues = Some(Span { top: y, height: issue_height() });

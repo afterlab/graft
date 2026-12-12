@@ -106,7 +106,9 @@ pub fn seed_min_width() -> f32 {
 pub fn min_width(node: &CanvasNode) -> f32 {
     let base = tk::size(Size::NodeMinWidth);
     let has_seed = node.inputs.iter().any(|r| matches!(r.widget, Some(WidgetKind::Seed)));
-    if has_seed { base.max(seed_min_width()) } else { base }
+    let base = if has_seed { base.max(seed_min_width()) } else { base };
+    // A media slot is the host's fixed width plus the card's padding.
+    if node.media.is_some() { base.max(crate::media::HostSize::Node.width() + 2.0 * tk::space(Space::S)) } else { base }
 }
 
 /// The control of input `input` (graph units): beside the label for most inputs, full width under
@@ -149,6 +151,16 @@ pub fn preview_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
     let span = input_span(node, input).unwrap_or_default();
     let top = node.pos.y + span.top + row_height();
     Bounds::from_corners(point(node.pos.x + row_inset(), top), point(node.pos.x + node.width - row_inset(), top + tk::size(Size::NodeImagePreview)))
+}
+
+/// The media slot's content (graph units): the host's fixed width centred in the card, under the
+/// rows. `None` when the node has nothing in its slot (or is collapsed).
+pub fn media_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
+    let span = node.slots.media.filter(|_| !node.collapsed)?;
+    let width = crate::media::HostSize::Node.width().min(node.width);
+    let left = node.pos.x + (node.width - width) / 2.0;
+    let top = node.pos.y + span.top + rows::media_pad();
+    Some(Bounds { origin: point(left, top), size: size(width, node.media_height) })
 }
 
 /// The fold row and the error band as bounds (graph units).

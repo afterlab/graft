@@ -250,6 +250,8 @@ fn main() {
                 config.plugin_dirs.push(dir);
             }
         }
+        // The `[media]` paths reach the UI's players and probes too (workers get them from the engine).
+        leaxer_ui::media::ffmpeg::configure(leaxer_ui::media::MediaConfig { ffmpeg: config.media.ffmpeg.clone(), ffprobe: config.media.ffprobe.clone() });
         leaxer_core::LocalEngine::start(config, false).expect("engine start")
     });
     if let (Some(engine), Some(spec)) = (&engine, arg_value("--demo-agent")) {

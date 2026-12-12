@@ -69,6 +69,10 @@ impl CanvasView {
                 if geometry::fold_rect(n).into_iter().chain(geometry::issue_rect(n)).any(|b| b.contains(&p)) {
                     return Hit::Widget((ix, 0));
                 }
+                // A live media slot (player transport, wipe handle, mode switcher) owns the pointer.
+                if lod == Lod::Full && self.media_slots.host(ix).is_some() && geometry::media_rect(n).is_some_and(|b| b.contains(&p)) {
+                    return Hit::Widget((ix, 0));
+                }
             }
             let socket_r = reach(Size::NodeSocketHit, vp.zoom);
             let socket = candidates
