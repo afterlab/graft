@@ -649,3 +649,84 @@ for the run and restored afterwards, as in the first gap pass)
 **Inbox**: sent to mcp: add `fix: None` to the `ErrorSummary` literal in stub.rs.
 
 **Open items**: as in the K6 gap pass above.
+
+
+## K7 — engine facade (2026-12-12)
+
+Merged `lane/nodes` (the full leaxer.core manifest the SDXL example needs; this branch only had the skeleton one) and
+`lane/workers` (already current).
+
+**Built** (`crates/leaxer-core`, contract section 10 of core-api.md)
+
+- `LocalEngine::start` (own multi-thread tokio runtime, usable inside or outside another runtime), `with_session`,
+  `registry()`, `models()`, `runtime()`, `environments()`, `enable_environment`, `scan_models`, `wait_job`, `shutdown`.
+  The full `EngineApi` over it: documents (open from path / new / JSON / PNG, save atomically, close, active
+  document), the single write path with `doc_changed` events carrying origin and label, undo / redo with origin
+  `undo` / `redo`, `set_selection`, validate (document, inline graph, recipe), run / cancel / job_status / outputs,
+  node search and describe, models, recipes, approvals, event fan-out (one bounded queue per subscriber).
+- Config layering (`config.rs`): defaults → user file → dev file → environment; unparsable file is an error; new keys
+  for worker RAM/VRAM budgets, cache sizes and the recovery interval; `Config::load_from(&Layers)` also returns which
+  layers took part.
+- Seed store: `<data>/seed-state.json` (`JsonSeedState`) handed to the runtime; `Runtime::environments()` /
+  `impl_hashes()` are read at each job's compile (so they are current at the head of the queue).
+- Approvals (`remembered.rs`, `policy.rs`, `local/approve.rs`): remembered entries per (kind, blake3 of subject) read
+  from `<data>/approvals.json` on every check; headless: CLI grants of the requesting run (run and request must both
+  be origin cli), everything else denied with an explanation (and a note when a grant was ignored for its origin);
+  the app engine queues requests (`pending_approvals`, `resolve_approval`, "remember" written only there).
+  `run` asks for side effects (when `approve_effects`), pickle model files and environment builds before queueing;
+  an approved build lets environments download while the job is unfinished.
+- Recovery autosave (`local/recovery.rs`), recipes folder + watcher (`local/recipes.rs`), `apply_failure_fix`,
+  credential facade (`credentials.rs`, keyring with the Secret Service backend; Windows and macOS backends compiled in
+  by feature for H6).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K7/`, `cargo run -p leaxer-core --example drive -- <scenario>`, `CUDA_VISIBLE_DEVICES`
+empty; `all.txt` is one run of every scenario on the final commit)
+
+- `config.txt` — layers shown with a hand-made user file, dev file and environment (which one won per key), a broken
+  file is an error, and this machine's layers.
+- `sdxl.txt` — the SDXL example opened with its models missing: 8 diagnostics (4 `model.missing`, 3 `node.unknown`,
+  1 `type.unbound`), a run refused before queueing with the diagnostics; again with this machine's model roots (92
+  files indexed; the example's placeholder names are still missing). The 3 unknown nodes (`LoadLoRA` x2,
+  `FaceDetailer`) are not declared by the nodes lane's manifests yet.
+- `docs.txt` — UI, agent and CLI edits, stale base revision refused, no-op sends no event, agent selection, undo/redo
+  events, atomic save.
+- `run.txt` + `run-output.png` — a primitives graph compiled and run (Rust node), then a diagnostic-worker graph:
+  worker start events, outputs with a PNG (looked at: the diagnostic noise tensor, 192x192), second run cached, a
+  count-2 batch whose increment seeds advance 43 → 44 with the seed store printed.
+- `oom.txt` — out of memory in mode `gpu`: `ErrorSummary.fix` offered, applied to the open document through
+  `apply_failure_fix` (revision 1, `doc_changed`), the next run succeeds.
+- `recovery.txt` — autosave file written 1 s after an edit, a simulated crash (engine dropped), recovery listed and
+  restored in a new engine (dirty), saving removes the file.
+- `recipes.txt` — folder watched: `recipes_changed` on add and on removal; only the published recipe is listed; an
+  unparsable file is skipped with a warning.
+- `approvals.txt` — headless denial with the explanation; the app engine queue, approved with remember, written to
+  approvals.json; the headless engine honours it for that file only; CLI grant approved, MCP-origin grant denied (with
+  the note that it was ignored), a CLI grant naming another file denied; the same policy through real runs: a
+  side-effect node denied without a grant and with an MCP grant, approved and run with `--approve side_effect`
+  (ledger entry recorded); an unbuilt environment refused without a CLI grant (build not started).
+- `keychain.txt` — store, read back (verified, not printed), delete, read after delete, delete again, invalid name
+  refused, on the local Secret Service.
+
+**Deviations / decisions**
+
+- A published recipe is one with `meta.recipe.publish`; `list_recipes` returns only those (the MCP contract says the
+  engine lists published recipes).
+- Every job of a batch compiles with `run_index` 0 (the engine commits seeds at compile; see core-api.md §10). The
+  K4 note "(+ run_index)" holds for a batch compiled at once.
+- `request_approval_with(req, consent)` is public so IPC and examples can pass the requesting run's consent; the trait
+  method looks it up through `details.job`.
+- Documents opened from a PNG get a new id (a restore is a new document).
+
+**Inbox**: no requests addressed to the core lane since the K6 gap pass. Remaining W3/W4 information notes are used:
+`WorkerPool::ensure` through the engine, `EnvError::DownloadRequired` avoided by asking `sync_environment` first,
+the disabled state refused with the re-enable path (`enable_environment`), RAM/VRAM budgets forwarded from config.
+
+**Open items**
+
+- A real pickle model through a run was not exercised (no pickle file feeds the diagnostic graphs); the
+  `load_unsafe_model` policy is shown through `request_approval` and the run path asks for it by the same code
+  (`approve_plan`).
+- The compiler item from the K6 notes (a whole-type variable fed only by a constant) is still open in K4's code.
+- Plugin changes after start are not hot-reloaded (the node registry is immutable inside the runtime); a restart
+  picks them up.
+- `lane/mcp`'s stub needs `fix: None` in its `ErrorSummary` literal (request already sent).
