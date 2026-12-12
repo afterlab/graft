@@ -103,6 +103,7 @@ def sampler_advanced(ctx: lx.Context, *, model, positive, negative, latent, seed
     ],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
+    models=["model"],
 )
 def set_flow_shift(ctx: lx.Context, *, model, mode, base_shift, max_shift, shift) -> dict:
     if mode not in ("dynamic", "fixed"):
