@@ -7,7 +7,6 @@ from pathlib import Path
 import graft as lx
 from graft import In, Out
 
-from graft_media import common
 
 TEXT_EXTENSIONS = ["txt", "md", "json", "csv"]
 MAX_BYTES = 8 * 1024 * 1024  # a text input this large is not text a prompt or a list node wants
