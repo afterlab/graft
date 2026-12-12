@@ -90,8 +90,11 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str) -> Re
             return Err(Fail::Skipped);
         }
         (plan, true) => {
+            // The inputs' identities without the fresh nonce a `cache: none` node's run identity carries:
+            // the same effect on the same inputs is the same key in every run.
             let base = plan.as_ref().map_or("", |k| k.0.as_str());
-            let key = hex(&digest(&[base.as_bytes(), path.as_bytes(), &ident]));
+            let inputs_ident = run_ident(&n.ty.to_string(), &inputs, false);
+            let key = hex(&digest(&[base.as_bytes(), path.as_bytes(), &inputs_ident]));
             if let Some(done) = job.rt.ledger.get(&key) {
                 job.log("info", path, format!("effects ledger: {} already ran (job {}, {}); not repeated", key, done.job, done.at));
                 return Ok(done.outputs.iter().map(|(p, v)| (PortName::new(p), Value::constant(crate::value::typed_const(None, v)))).collect());
