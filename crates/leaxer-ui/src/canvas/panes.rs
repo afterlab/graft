@@ -1,0 +1,137 @@
+//! Canvas chrome: the breadcrumb (the graph and each open group), the history list (the session's
+//! undo stack, one row per transaction, newest last; Ctrl+H or `--history`) and the notice toast.
+
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use leaxer_graph::Origin;
+use leaxer_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRole};
+
+use super::view::CanvasView;
+use crate::icons::{Icon, icon};
+use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
+
+fn origin_tag(o: &Origin) -> &'static str {
+    match o {
+        Origin::Ui => "ui",
+        Origin::Mcp { .. } => "agent",
+        Origin::Cli => "cli",
+        Origin::Undo | Origin::Redo | Origin::System => "system",
+    }
+}
+
+/// A floating panel over the canvas; it takes the pointer, so presses on it start no gesture.
+pub(super) fn panel() -> Div {
+    div()
+        .occlude()
+        .p(px_space(Space::Xxs))
+        .rounded(px_radius(Radius::Medium))
+        .bg(theme::color(ColorRole::SurfaceRaised))
+        .border_1()
+        .border_color(theme::color(ColorRole::Border))
+        .elevation(Elevation::Popup)
+        .text_color(theme::color(ColorRole::Foreground))
+}
+
+impl CanvasView {
+    /// The breadcrumb at the canvas's top left (Graph > Detail pass): the open scopes, the current
+    /// one lit. Only shown while a subgraph is open; the tab row above the canvas holds workflows.
+    pub(super) fn tabs_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let tabs = self.editor.tabs();
+        if tabs.len() < 2 {
+            return None;
+        }
+        let current = self.editor.scope().clone();
+        let mut crumbs: Vec<AnyElement> = Vec::new();
+        for (i, scope) in tabs.iter().enumerate() {
+            if i > 0 {
+                crumbs.push(icon(Icon::CaretRight, Size::IconSmall, ColorRole::Faint).into_any_element());
+            }
+            let active = *scope == current;
+            let (open, close) = (scope.clone(), scope.clone());
+            crumbs.push(
+                div()
+                    .id(ElementId::NamedInteger("scope-tab".into(), i as u64))
+                    .h(px_size(Size::Control))
+                    .px(px_space(Space::S))
+                    .flex()
+                    .items_center()
+                    .gap(px_space(Space::Xs))
+                    .rounded(px_radius(Radius::Small))
+                    .cursor_pointer()
+                    .type_role(TypeRole::Ui)
+                    .text_color(theme::color(if active { ColorRole::Foreground } else { ColorRole::Muted }))
+                    .when(active, |d| d.bg(theme::hsla(tk::selection_wash())))
+                    .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+                    .child(self.editor.scope_title(scope))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_scope(open.clone(), cx)))
+                    .when(!scope.is_root(), |d| {
+                        d.child(
+                            div()
+                                .id(ElementId::NamedInteger("scope-tab-close".into(), i as u64))
+                                .child(icon(Icon::Close, Size::IconSmall, ColorRole::Muted))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.close_scope(close.clone(), cx);
+                                })),
+                        )
+                    })
+                    .into_any_element(),
+            );
+        }
+        Some(div().absolute().top(px_space(Space::S)).left(px_space(Space::S)).child(panel().flex().items_center().gap(px_space(Space::Xxs)).children(crumbs)).into_any_element())
+    }
+
+    pub(super) fn history_element(&self) -> Option<AnyElement> {
+        if !self.history_open {
+            return None;
+        }
+        let h = self.editor.history();
+        let done = h.labels();
+        let first = done.len().saturating_sub(tk::canvas::HISTORY_ROWS);
+        let row = |n: String, label: String, tag: &'static str, ink: ColorRole| {
+            div()
+                .h(px_size(Size::PropertyRow))
+                .px(px_space(Space::S))
+                .flex()
+                .items_center()
+                .gap(px_space(Space::S))
+                .child(div().w(px_size(Size::IconLarge)).flex_none().type_role(TypeRole::Value).text_color(theme::color(ColorRole::Faint)).child(n))
+                .child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).text_color(theme::color(ink)).child(label))
+                .child(div().flex_none().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tag))
+        };
+        let rows = done.iter().enumerate().skip(first).map(|(i, (label, origin))| row((i + 1).to_string(), (*label).to_owned(), origin_tag(origin), ColorRole::Foreground));
+        let undone = h.redo.iter().rev().map(|e| row("↺".into(), e.label.clone(), origin_tag(&e.origin), ColorRole::Faint));
+        let header = format!("History · {} done, {} undone", done.len(), h.redo.len());
+        Some(
+            div()
+                .absolute()
+                .top(px_space(Space::S))
+                .right(px_space(Space::S))
+                .w(px_size(Size::PanelMinWidth))
+                .child(
+                    panel()
+                        .flex()
+                        .flex_col()
+                        .child(div().px(px_space(Space::S)).py(px_space(Space::Xs)).type_role(TypeRole::UiSmallStrong).child(header))
+                        .children(rows)
+                        .children(undone),
+                )
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn notice_element(&self) -> Option<AnyElement> {
+        let text = self.notice.clone()?;
+        Some(
+            div()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(px_space(Space::L))
+                .flex()
+                .justify_center()
+                .child(panel().px(px_space(Space::M)).py(px_space(Space::Xs)).flex().items_center().gap(px_space(Space::S)).type_role(TypeRole::Ui).child(icon(Icon::Info, Size::Icon, ColorRole::Muted)).child(text))
+                .into_any_element(),
+        )
+    }
+}

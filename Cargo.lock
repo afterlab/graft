@@ -4313,12 +4313,23 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "directories",
+ "flate2",
  "gpui-kit",
  "image",
  "leaxer-core",
+ "leaxer-engine",
  "leaxer-graph",
+ "leaxer-registry",
+ "leaxer-std",
  "leaxer-tokens",
  "leaxer-types",
+ "png",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

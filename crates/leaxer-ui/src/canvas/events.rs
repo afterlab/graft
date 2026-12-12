@@ -1,0 +1,27 @@
+//! What the canvas asks the rest of the app to do: show the log, open the model picker for a
+//! loader input, launch the mask painter. The shell subscribes and answers (a picked model comes
+//! back through `CanvasView::apply_model`).
+
+use gpui_kit::*;
+use std::path::PathBuf;
+
+/// An input of a node, named so it stays valid while the document changes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct InputTarget {
+    pub node: SharedString,
+    pub port: SharedString,
+}
+
+#[derive(Clone, Debug)]
+pub enum CanvasEvent {
+    /// An error band's "Show in log".
+    ShowLog,
+    /// A model input was clicked: open the picker for this kind of file at a window position.
+    PickModel { target: InputTarget, kind: String, current: Option<String>, at: Point<Pixels> },
+    /// A mask input was clicked: open the painter on this image (when the node has one).
+    PaintMask { target: InputTarget, image: Option<PathBuf> },
+    /// The open workflows, their order, titles or unsaved marks changed (the tab row redraws).
+    WorkflowsChanged,
+    /// A graph file was opened or saved (the recent list remembers it).
+    PathUsed { path: PathBuf, title: String },
+}
