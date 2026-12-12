@@ -117,6 +117,9 @@ pub const PROMPT_MAX_LINES: usize = 8;
 /// Average advance of a proportional-font glyph as a share of the font size, used to estimate how
 /// many lines a prompt wraps to (geometry never reads layout back).
 pub const PROSE_ADVANCE: f32 = 0.54;
+/// The same estimate for menu rows, which sizes a menu to its widest row: medium-weight labels and
+/// shortcut text with capitals and "+" run wider than prose, and a cut label is worse than spare room.
+pub const MENU_ADVANCE: f32 = 0.6;
 /// Lines of an error or warning message shown on a node (the hover card shows all of it).
 pub const ISSUE_LINES: usize = 2;
 /// Fill of an error or warning band on a node, as a share of its colour over the card body.

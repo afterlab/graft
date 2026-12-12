@@ -310,11 +310,11 @@ impl CanvasView {
         let p = self.palette.as_ref()?;
         let entries = self.editor.catalog().entries();
         let header = match &p.link {
-            None => "Add node".to_owned(),
+            None => "Add Node".to_owned(),
             Some(PendingLink::OnLink(..)) => "Insert on link".to_owned(),
             Some(PendingLink::FromOutput(_, Some(t))) => format!("Nodes that take {t}"),
             Some(PendingLink::FromInput(_, Some(t))) => format!("Nodes that make {t}"),
-            Some(_) => "Add node".to_owned(),
+            Some(_) => "Add Node".to_owned(),
         };
         let first = p.highlight.saturating_sub(tk::canvas::PALETTE_ROWS - 1);
         let rows = p.rows.iter().enumerate().skip(first).take(tk::canvas::PALETTE_ROWS).map(|(row, r)| {

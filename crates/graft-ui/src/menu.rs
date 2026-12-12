@@ -107,13 +107,13 @@ fn content_height<T: Entry>(items: &[T]) -> Pixels {
 
 /// A level's width: its widest label, shortcut and chevron, never below the menu minimum.
 fn level_width(specs: &[Spec]) -> Pixels {
-    let font = tk::font(TypeRole::Ui).size * tk::canvas::PROSE_ADVANCE;
-    let small = tk::font(TypeRole::UiSmall).size * tk::canvas::PROSE_ADVANCE;
+    let font = tk::font(TypeRole::Ui).size * tk::canvas::MENU_ADVANCE;
+    let small = tk::font(TypeRole::UiSmall).size * tk::canvas::MENU_ADVANCE;
     let widest = specs
         .iter()
         .filter(|s| !s.separator)
         .map(|s| {
-            let trail = s.shortcut.as_ref().map_or(0.0, |k| k.chars().count() as f32 * small + tk::space(Space::M)) + if s.submenu { tk::size(Size::IconSmall) } else { 0.0 };
+            let trail = s.shortcut.as_ref().map_or(0.0, |k| k.chars().count() as f32 * small + tk::space(Space::L)) + if s.submenu { tk::size(Size::IconSmall) } else { 0.0 };
             s.label.chars().count() as f32 * font + trail
         })
         .fold(0.0_f32, f32::max);

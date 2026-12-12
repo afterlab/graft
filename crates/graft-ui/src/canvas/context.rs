@@ -82,7 +82,7 @@ impl Command {
             Command::ResetDefaults => "Reset to Defaults",
             Command::ResetInput(_) => "Reset",
             Command::ColourMenu => "Colour",
-            Command::Colour(None) => "No colour",
+            Command::Colour(None) => "No Colour",
             Command::Colour(Some(n)) => return tk::canvas::LABEL_NAMES[(n.clamp(1, 8) - 1) as usize].to_owned(),
             Command::Collapse(true) => "Collapse",
             Command::Collapse(false) => "Expand",
@@ -99,19 +99,19 @@ impl Command {
             Command::Group => "Convert to Subgraph",
             Command::Ungroup => "Unpack Subgraph",
             Command::OpenGroup(_) => "Open Subgraph",
-            Command::FrameSelection => "Frame selection",
-            Command::SelectAll => "Select all",
-            Command::AddNode => "Search nodes…",
+            Command::FrameSelection => "Frame Selection",
+            Command::SelectAll => "Select All",
+            Command::AddNode => "Search Nodes…",
             Command::Category(_) | Command::Entry(_) => "",
-            Command::InsertNode(_) => "Insert node…",
-            Command::AddReroute(..) => "Add reroute",
-            Command::DeleteLink(_) => "Delete link",
-            Command::WireStyleMenu => "Wire style",
+            Command::InsertNode(_) => "Insert Node…",
+            Command::AddReroute(..) => "Add Reroute",
+            Command::DeleteLink(_) => "Delete Link",
+            Command::WireStyleMenu => "Wire Style",
             Command::WireStyle(w) => w.label(),
             Command::Minimap => "Minimap",
-            Command::Snap => "Snap to grid",
-            Command::FitView => "Fit view",
-            Command::ApplyFix(..) => "Apply fix",
+            Command::Snap => "Snap to Grid",
+            Command::FitView => "Zoom to Fit",
+            Command::ApplyFix(..) => "Apply Fix",
             Command::FrameColourMenu => "Colour",
             Command::FrameColour(_, n) => return tk::canvas::LABEL_NAMES[(n.clamp(1, 8) - 1) as usize].to_owned(),
             Command::FitFrame(_) => "Fit to Contents",
@@ -148,9 +148,11 @@ impl Command {
             Command::Rename => "Rename".to_owned(),
             Command::Collapse(_) => "Collapse".to_owned(),
             Command::Lock(_) => "Lock".to_owned(),
+            Command::FitView => "Fit view".to_owned(),
             other => other.label(),
         };
-        let keys = crate::actions::keys_text(SHORTCUTS.iter().find(|s| s.label == label)?.keys);
+        // Menus write labels in title case; the keymap table may not.
+        let keys = crate::actions::keys_text(SHORTCUTS.iter().find(|s| s.label.eq_ignore_ascii_case(&label))?.keys);
         (keys != self.label()).then_some(keys)
     }
 
