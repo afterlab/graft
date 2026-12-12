@@ -25,6 +25,7 @@ if os.environ.get("CT7_SHIM_LOG"):  # the worker's own log lines are not shown b
     log.setLevel(logging.INFO)
 EXECUTOR = "leaxer_worker.executor"
 _CROPS: list[Any] = []
+_LAST: list[Any] = []
 
 
 def install() -> bool:
@@ -33,6 +34,7 @@ def install() -> bool:
 
     from leaxer_control.tools import seam_shim
 
+    _hard_cap(torch)
     if not seam_shim.install():
         return False
     from leaxer_core.mask import crop as crop_module
@@ -46,11 +48,16 @@ def install() -> bool:
         return image, mask, region
 
     def sample(ctx: Any, *, latent: Any, region: Any = None, **kwargs: Any) -> Any:
-        if region is None and _CROPS:
-            height, width = latent.samples.shape[-2:]
-            head = _CROPS[0]
-            if (head.out_width, head.out_height) == (width * 8, height * 8):
-                _CROPS.pop(0)
+        height, width = latent.samples.shape[-2:]
+        if region is None:
+            # the next queued crop, or the crop of a call that failed when the host retries it (a retry does not re-run CropToMask)
+            head = next((c for c in _CROPS if (c.out_width, c.out_height) == (width * 8, height * 8)), None)
+            if head is not None:
+                _CROPS.remove(head)
+                _LAST[:] = [head]
+            elif _LAST and (_LAST[0].out_width, _LAST[0].out_height) == (width * 8, height * 8):
+                head = _LAST[0]
+            if head is not None:
                 region = seam_shim.Region(head.x, head.y, head.width, head.height, head.image_width, head.image_height)
                 log.info("stand-in hook: sampler region %dx%d+%d+%d of %dx%d", region.width, region.height, region.x, region.y,
                          region.frame_width, region.frame_height)
@@ -61,7 +68,12 @@ def install() -> bool:
         if cuda:
             torch.cuda.reset_peak_memory_stats()
         try:
-            return inner(ctx, latent=latent, region=region, **kwargs)
+            result = inner(ctx, latent=latent, region=region, **kwargs)
+            _LAST.clear()  # only a failed call is retried with the same crop
+            return result
+        except Exception as exc:
+            log.info("stand-in hook: sampler call failed: %s: %s", type(exc).__name__, str(exc).splitlines()[0][:160] if str(exc) else "")
+            raise
         finally:
             if cuda:
                 log.info("stand-in hook: sampler call peak allocated %.2f GiB, reserved %.2f GiB", torch.cuda.max_memory_allocated() / 2**30,
@@ -72,6 +84,19 @@ def install() -> bool:
         seam_shim._FACTORIES[key] = _logged(key, factory)
     log.info("stand-in sampler hook installed (lane nodes has not landed the real one); sampler module %s id %x", sampler_nodes.__name__, id(sampler_nodes))
     return True
+
+
+def _hard_cap(torch: Any) -> None:
+    """`CT7_VRAM_CAP_MB`: make the emulated card a hard limit for the PyTorch allocator as well.
+
+    The worker's `vram_budget_mb` only steers model placement; activations can still use the whole card. With this cap the
+    allocator frees its cache and raises an out-of-memory error at the cap, as on a card of that size (CUDA context not counted)."""
+    cap = os.environ.get("CT7_VRAM_CAP_MB")
+    if not cap or not torch.cuda.is_available():
+        return
+    total = torch.cuda.get_device_properties(0).total_memory
+    torch.cuda.set_per_process_memory_fraction(min(1.0, int(cap) * 2**20 / total))
+    log.info("stand-in hook: PyTorch allocator capped at %s MiB of %d MiB", cap, total // 2**20)
 
 
 def _logged(key: str, factory: Any) -> Any:
