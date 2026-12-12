@@ -44,6 +44,7 @@ mod gesture;
 mod hit;
 mod hovercard;
 mod index;
+mod interface;
 mod labels;
 mod minimap;
 pub mod model;
@@ -67,11 +68,14 @@ pub mod values;
 mod view;
 pub mod viewport;
 mod wires;
+mod workflows;
 mod zoom_controls;
 
 pub use controls::WidgetSet;
 pub use events::{CanvasEvent, InputTarget};
 pub use wires::WireStyle;
+pub use interface::InterfaceView;
+pub use workflows::WorkflowInfo;
 pub use view::{CanvasOptions, CanvasView};
 
 use gpui_kit::*;

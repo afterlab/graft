@@ -1,4 +1,4 @@
-//! Canvas chrome: the scope tabs (the graph and each open group), the history list (the session's
+//! Canvas chrome: the breadcrumb (the graph and each open group), the history list (the session's
 //! undo stack, one row per transaction, newest last; Ctrl+H or `--history`) and the notice toast.
 
 use gpui_kit::prelude::FluentBuilder as _;
@@ -33,50 +33,52 @@ pub(super) fn panel() -> Div {
 }
 
 impl CanvasView {
+    /// The breadcrumb at the canvas's top left (Graph > Detail pass): the open scopes, the current
+    /// one lit. Only shown while a subgraph is open; the tab row above the canvas holds workflows.
     pub(super) fn tabs_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let tabs = self.editor.tabs();
         if tabs.len() < 2 {
             return None;
         }
         let current = self.editor.scope().clone();
-        let chips = tabs.iter().enumerate().map(|(i, scope)| {
+        let mut crumbs: Vec<AnyElement> = Vec::new();
+        for (i, scope) in tabs.iter().enumerate() {
+            if i > 0 {
+                crumbs.push(icon(Icon::CaretRight, Size::IconSmall, ColorRole::Faint).into_any_element());
+            }
             let active = *scope == current;
             let (open, close) = (scope.clone(), scope.clone());
-            div()
-                .id(ElementId::NamedInteger("scope-tab".into(), i as u64))
-                .h(px_size(Size::Control))
-                .px(px_space(Space::S))
-                .flex()
-                .items_center()
-                .gap(px_space(Space::Xs))
-                .rounded(px_radius(Radius::Small))
-                .cursor_pointer()
-                .type_role(TypeRole::Ui)
-                .text_color(theme::color(if active { ColorRole::Foreground } else { ColorRole::Muted }))
-                .when(active, |d| d.bg(theme::hsla(tk::selection_wash())))
-                .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-                .child(self.editor.scope_title(scope))
-                .on_click(cx.listener(move |this, _, _, cx| this.show_scope(open.clone(), cx)))
-                .when(!scope.is_root(), |d| {
-                    d.child(
-                        div()
-                            .id(ElementId::NamedInteger("scope-tab-close".into(), i as u64))
-                            .child(icon(Icon::Close, Size::IconSmall, ColorRole::Muted))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.close_scope(close.clone(), cx);
-                            })),
-                    )
-                })
-        });
-        Some(
-            div()
-                .absolute()
-                .top(px_space(Space::S))
-                .left(px_space(Space::S))
-                .child(panel().flex().items_center().gap(px_space(Space::Xxs)).children(chips))
-                .into_any_element(),
-        )
+            crumbs.push(
+                div()
+                    .id(ElementId::NamedInteger("scope-tab".into(), i as u64))
+                    .h(px_size(Size::Control))
+                    .px(px_space(Space::S))
+                    .flex()
+                    .items_center()
+                    .gap(px_space(Space::Xs))
+                    .rounded(px_radius(Radius::Small))
+                    .cursor_pointer()
+                    .type_role(TypeRole::Ui)
+                    .text_color(theme::color(if active { ColorRole::Foreground } else { ColorRole::Muted }))
+                    .when(active, |d| d.bg(theme::hsla(tk::selection_wash())))
+                    .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+                    .child(self.editor.scope_title(scope))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_scope(open.clone(), cx)))
+                    .when(!scope.is_root(), |d| {
+                        d.child(
+                            div()
+                                .id(ElementId::NamedInteger("scope-tab-close".into(), i as u64))
+                                .child(icon(Icon::Close, Size::IconSmall, ColorRole::Muted))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.close_scope(close.clone(), cx);
+                                })),
+                        )
+                    })
+                    .into_any_element(),
+            );
+        }
+        Some(div().absolute().top(px_space(Space::S)).left(px_space(Space::S)).child(panel().flex().items_center().gap(px_space(Space::Xxs)).children(crumbs)).into_any_element())
     }
 
     pub(super) fn history_element(&self) -> Option<AnyElement> {

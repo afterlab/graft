@@ -40,10 +40,10 @@ pub(super) fn rounded(bounds: Bounds<Pixels>, radius: Pixels, bg: Hsla, border: 
 
 /// The canvas background: a dotted grid. Dots grow with the zoom (within the token limits) and
 /// fade out towards far zoom; every `GRID_MAJOR_EVERY`-th dot is larger and brighter.
-pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport) {
+pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport, dots: bool) {
     window.paint_quad(fill(canvas, theme::color(ColorRole::Canvas)));
     let fade = tk::canvas::grid_fade(vp.zoom);
-    if fade <= 0.0 {
+    if fade <= 0.0 || !dots {
         return;
     }
     let cell = tk::size(Size::NodeGrid);

@@ -1,6 +1,6 @@
 //! The native UI on gpui-kit. Draws and turns input into edit operations; it never owns graph state
-//! (the core session does). Panels: graph canvas, outputs (viewer/gallery/compare), inspector,
-//! queue, model browser, log console; app mode. See `docs/PLAN.md` lane "app".
+//! (the core session does). A menu row, workflow tabs, the graph canvas and one bottom dock (queue,
+//! outputs, log), plus the model browser dialog. See `docs/PLAN.md` lane "app".
 
 use gpui_kit::*;
 use leaxer_core::{EngineApi, EngineEvent, LocalEngine};
@@ -8,7 +8,6 @@ use leaxer_tokens as tk;
 use std::{path::PathBuf, sync::Arc};
 
 pub mod actions;
-pub mod appmode;
 pub mod approvals;
 mod arrangement;
 pub mod assets;
@@ -22,7 +21,11 @@ pub mod logs;
 pub mod models;
 pub mod panels;
 mod rt;
+mod docops;
+mod interface;
+mod menus;
 mod shell;
+mod titlebar;
 pub mod start;
 pub mod theme;
 mod theme_map;
@@ -47,8 +50,6 @@ pub struct Launch {
     pub canvas: canvas::CanvasOptions,
     /// Open the start screen (templates, recent graphs) over the window at launch.
     pub start_screen: bool,
-    /// Open in app mode (the form over the open graph's interface).
-    pub app_mode: bool,
     /// Open the Models dialog at launch.
     pub models_dialog: bool,
     /// Open the loader picker for this model kind at launch (a dev preset for the screenshots).
@@ -65,7 +66,7 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas, start_screen, app_mode, models_dialog, model_picker } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker } = launch;
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -73,6 +74,7 @@ pub fn run_with(launch: Launch) {
         gpui_kit::init(cx);
         theme::apply(cx);
         actions::install(cx);
+        menus::install(cx);
         viewer::install_keys(cx);
 
         let data_dir = layout_store::resolve_data_dir(data_dir.as_deref().or_else(|| engine.as_ref().map(|e| e.config.data_dir.as_path())));
@@ -97,9 +99,6 @@ pub fn run_with(launch: Launch) {
                 let mut shell = Shell::new(bridge, store, canvas, window, cx);
                 if start_screen {
                     shell.show_start_first(window, cx);
-                }
-                if app_mode {
-                    shell.show_app_mode(cx);
                 }
                 if models_dialog {
                     shell.show_models(true, window, cx);

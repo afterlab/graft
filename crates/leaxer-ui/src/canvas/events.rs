@@ -20,4 +20,8 @@ pub enum CanvasEvent {
     PickModel { target: InputTarget, kind: String, current: Option<String>, at: Point<Pixels> },
     /// A mask input was clicked: open the painter on this image (when the node has one).
     PaintMask { target: InputTarget, image: Option<PathBuf> },
+    /// The open workflows, their order, titles or unsaved marks changed (the tab row redraws).
+    WorkflowsChanged,
+    /// A graph file was opened or saved (the recent list remembers it).
+    PathUsed { path: PathBuf, title: String },
 }
