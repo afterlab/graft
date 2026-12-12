@@ -31,6 +31,7 @@ mod menu;
 mod menubar;
 mod menus;
 mod settings;
+pub mod setup;
 mod shell;
 mod titlebar;
 pub mod start;

@@ -1,7 +1,7 @@
 //! The approval queue and its answers.
 
 use gpui_kit::*;
-use graft_core::{ApprovalDecision, ApprovalKindTag, ApprovalRequest, EngineEvent, RememberedApproval};
+use graft_core::{ApprovalDecision, ApprovalKind, ApprovalKindTag, ApprovalRequest, EngineEvent, RememberedApproval};
 use graft_tokens as tk;
 
 use crate::bridge::{BridgeEvent, EngineBridge};
@@ -29,6 +29,10 @@ pub struct ApprovalCenter {
     _subscription: Subscription,
 }
 
+fn is_setup(req: &ApprovalRequest) -> bool {
+    matches!(req.kind, ApprovalKind::SyncEnvironment { .. })
+}
+
 impl ApprovalCenter {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_event(&event.0, cx));
@@ -51,13 +55,15 @@ impl ApprovalCenter {
     /// Requests that arrived before the panel existed.
     fn sync(&mut self, cx: &mut Context<Self>) {
         if let Some(engine) = self.bridge.read(cx).engine().cloned() {
-            self.queue = engine.pending_approvals();
+            // Environment setups are the setup screen's to ask (sizes, progress, retry).
+            self.queue = engine.pending_approvals().into_iter().filter(|r| !is_setup(r)).collect();
             self.remembered = engine.remembered_approvals();
         }
     }
 
     fn on_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
         match event {
+            EngineEvent::ApprovalRequested { req } if is_setup(req) => {}
             EngineEvent::ApprovalRequested { req } => {
                 if self.bridge.read(cx).engine().is_some() {
                     // The engine publishes the request before it knows whether a remembered approval

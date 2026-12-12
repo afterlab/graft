@@ -1,0 +1,343 @@
+//! The first-run setup screen. It replaces the bare "Set up a Python environment" approval: it lists
+//! what will be downloaded (uv when none is found, the managed Python, PyTorch for this GPU, the
+//! plugins' packages) with sizes and the disk check, starts the setup when the user agrees, shows
+//! live progress per step, explains a failure (offline, proxy, disk full) with a Retry button, and
+//! can be hidden while the setup runs: graphs of built-in nodes keep working meanwhile. A run that
+//! needs an environment asks through this screen; its approval is answered by Start or Later.
+
+mod view;
+
+use gpui_kit::*;
+use graft_core::{ApprovalDecision, ApprovalKind, ApprovalRequest, EngineEvent, EnvId, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState};
+use graft_tokens as tk;
+use std::{collections::BTreeMap, time::Instant};
+
+use crate::bridge::{BridgeEvent, EngineBridge, Severity};
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Stage {
+    /// Measuring what will be downloaded.
+    Planning,
+    /// The plan is shown; nothing started.
+    Ready,
+    Running,
+    Done,
+    Failed(SetupFailure),
+}
+
+/// What one step shows: its state, bytes and the line uv is on.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StepView {
+    pub state: StepState,
+    pub done: u64,
+    pub total: u64,
+    pub exact: bool,
+    pub current: Option<String>,
+}
+
+pub struct SetupScreen {
+    pub(crate) bridge: Entity<EngineBridge>,
+    pub(crate) plan: Option<SetupPlan>,
+    pub(crate) stage: Stage,
+    /// Live progress per (step, environment).
+    pub(crate) progress: BTreeMap<(StepKey, Option<String>), StepView>,
+    pub(crate) open: bool,
+    /// Runs waiting for the environment (their approval requests).
+    pub(crate) requests: Vec<ApprovalRequest>,
+    pub(crate) started: Option<Instant>,
+    pub(crate) finished: Option<std::time::Duration>,
+    pub(crate) last_line: Option<String>,
+    pub(crate) focus: FocusHandle,
+    pub(crate) was_open: bool,
+    /// Refreshes elapsed time and progress text once a second while the setup runs.
+    ticker: Option<Task<()>>,
+    _tasks: Vec<Task<()>>,
+    _subscription: Subscription,
+}
+
+impl SetupScreen {
+    pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
+        let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_event(&event.0, cx));
+        let mut tasks = Vec::new();
+        let engine = bridge.read(cx).engine().cloned();
+        if let Some(engine) = &engine {
+            let mut progress = engine.env_setup_progress();
+            tasks.push(cx.spawn(async move |this, cx| {
+                while let Some(p) = progress.recv().await {
+                    if this.update(cx, |s, cx| s.on_progress(p, cx)).is_err() {
+                        break;
+                    }
+                }
+            }));
+            let mut lines = engine.env_setup_lines();
+            tasks.push(cx.spawn(async move |this, cx| {
+                while let Some(e) = lines.recv().await {
+                    let Some(line) = e.line else { continue };
+                    if this.update(cx, |s, cx| s.on_line(line, cx)).is_err() {
+                        break;
+                    }
+                }
+            }));
+        }
+        let open = engine.as_ref().is_some_and(|e| e.needs_env_setup());
+        let mut screen = Self {
+            bridge,
+            plan: None,
+            stage: Stage::Planning,
+            progress: BTreeMap::new(),
+            open,
+            requests: Vec::new(),
+            started: None,
+            finished: None,
+            last_line: None,
+            focus: cx.focus_handle(),
+            was_open: false,
+            ticker: None,
+            _tasks: tasks,
+            _subscription: subscription,
+        };
+        if open {
+            screen.refresh_plan(cx);
+        }
+        screen
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    pub fn focus_handle(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    /// The status bar text while the screen is hidden: setup progress, or that setup is needed.
+    pub fn status(&self) -> Option<(String, tk::ColorRole)> {
+        match &self.stage {
+            Stage::Running => Some((format!("Python setup {:.0}%", self.fraction() * 100.0), tk::ColorRole::Accent)),
+            Stage::Failed(f) => Some((format!("Python setup failed: {}", f.title), tk::ColorRole::Error)),
+            Stage::Ready | Stage::Planning if self.plan.as_ref().is_none_or(|p| !p.is_ready()) && !self.open && self.needs_setup_hint() => {
+                Some(("Python setup needed".into(), tk::ColorRole::Warn))
+            }
+            _ => None,
+        }
+    }
+
+    fn needs_setup_hint(&self) -> bool {
+        self.plan.as_ref().is_some_and(|p| !p.is_ready())
+    }
+
+    /// Open the screen (status bar, a run that needs Python, the Run menu).
+    pub fn show(&mut self, cx: &mut Context<Self>) {
+        self.open = true;
+        // A finished setup keeps showing what it did; otherwise measure again (plugins may differ).
+        if matches!(self.stage, Stage::Ready | Stage::Planning) || (self.stage == Stage::Done && self.started.is_none()) {
+            self.refresh_plan(cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn refresh_plan(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+        if self.stage != Stage::Done {
+            self.stage = Stage::Planning;
+        }
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let plan = engine.env_setup_plan().await;
+            this.update(cx, |s, cx| {
+                if matches!(s.stage, Stage::Planning) {
+                    s.stage = if plan.is_ready() { Stage::Done } else { Stage::Ready };
+                }
+                s.plan = Some(plan);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Start (or retry) the setup: the button is the consent for the downloads the plan listed, and
+    /// answers the runs that were waiting for it.
+    pub(crate) fn start(&mut self, cx: &mut Context<Self>) {
+        if self.stage == Stage::Running {
+            return;
+        }
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+        for req in self.requests.drain(..) {
+            engine.resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
+        }
+        self.progress.clear();
+        self.stage = Stage::Running;
+        self.started = Some(Instant::now());
+        self.finished = None;
+        self.last_line = None;
+        self.bridge.update(cx, |b, cx| b.note(Severity::Info, "setup", "Python setup started", cx));
+        cx.notify();
+        self.ticker = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+            }
+        }));
+        let job = engine.start_env_setup();
+        cx.spawn(async move |this, cx| {
+            let result = job.await;
+            this.update(cx, |s, cx| {
+                s.ticker = None;
+                s.finished = s.started.map(|t| t.elapsed());
+                match result {
+                    Ok(Ok(_)) => {
+                        // The plan stays: every step it listed now shows done, with what it took.
+                        s.stage = Stage::Done;
+                        s.bridge.update(cx, |b, cx| b.note(Severity::Info, "setup", "Python setup finished", cx));
+                    }
+                    Ok(Err(f)) => {
+                        s.bridge.update(cx, |b, cx| b.note(Severity::Error, "setup", format!("Python setup failed: {}", f.title), cx));
+                        s.stage = Stage::Failed(f);
+                        s.open = true;
+                    }
+                    Err(e) => s.stage = Stage::Failed(SetupFailure { kind: graft_core::FailureKind::Other, title: "Setup stopped".into(), hint: "Press Retry.".into(), detail: e.to_string() }),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Close the screen. Before a start this is "Later" (waiting runs are told so); while the setup
+    /// runs it keeps running in the background.
+    pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
+        if self.stage != Stage::Running {
+            if let Some(engine) = self.bridge.read(cx).engine().cloned() {
+                for req in self.requests.drain(..) {
+                    engine.resolve_approval(&req.id, ApprovalDecision::Denied { reason: Some("Python setup was postponed in the app; set it up from the status bar.".into()) });
+                }
+            }
+        }
+        self.open = false;
+        cx.emit(SetupClosed);
+        cx.notify();
+    }
+
+    /// Enter: start, retry, or close when finished.
+    pub(crate) fn primary(&mut self, cx: &mut Context<Self>) {
+        match self.stage {
+            Stage::Ready | Stage::Failed(_) => self.start(cx),
+            Stage::Done | Stage::Running => self.close(cx),
+            Stage::Planning => {}
+        }
+    }
+
+    fn on_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
+        match event {
+            EngineEvent::ApprovalRequested { req } if matches!(req.kind, ApprovalKind::SyncEnvironment { .. }) => {
+                let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+                // A remembered approval may answer it at once: look again a moment later.
+                let id = req.id.clone();
+                cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(tk::timing::DEV_FEED_INTERVAL).await;
+                    this.update(cx, |s, cx| {
+                        if let Some(req) = engine.pending_approvals().into_iter().find(|r| r.id == id) {
+                            if !s.requests.iter().any(|r| r.id == req.id) {
+                                s.requests.push(req);
+                            }
+                            if s.stage == Stage::Running {
+                                // Already setting up: the run may go ahead and wait for it.
+                                for req in s.requests.drain(..) {
+                                    engine.resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
+                                }
+                            } else {
+                                s.show(cx);
+                            }
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+            }
+            EngineEvent::ApprovalResolved { id, .. } => {
+                self.requests.retain(|r| r.id != *id);
+                cx.notify();
+            }
+            EngineEvent::PluginsChanged if !matches!(self.stage, Stage::Running) => self.refresh_plan(cx),
+            _ => {}
+        }
+    }
+
+    fn on_progress(&mut self, p: SetupProgress, cx: &mut Context<Self>) {
+        let key = (p.step, p.env.as_ref().map(|e: &EnvId| e.0.clone()));
+        self.progress.insert(key, StepView { state: p.state, done: p.done, total: p.total, exact: p.exact, current: p.current });
+        cx.notify();
+    }
+
+    fn on_line(&mut self, line: String, cx: &mut Context<Self>) {
+        if self.stage == Stage::Running {
+            self.last_line = Some(line);
+            cx.notify();
+        }
+    }
+
+    /// One step as shown: the planned size until progress arrives, then the sum over environments.
+    pub(crate) fn step_view(&self, key: StepKey) -> StepView {
+        let planned = self.plan.as_ref().and_then(|p| p.step(key));
+        let entries: Vec<&StepView> = self.progress.iter().filter(|((k, _), _)| *k == key).map(|(_, v)| v).collect();
+        let idle = if planned.is_some_and(|s| s.needed) { StepState::Waiting } else { StepState::Skipped };
+        if entries.is_empty() {
+            let total = planned.map_or(0, |s| s.bytes);
+            let state = if self.stage == Stage::Done { StepState::Done } else { idle };
+            return StepView { state, done: if state == StepState::Done { total } else { 0 }, total, exact: planned.is_none_or(|s| s.exact), current: None };
+        }
+        let per_env = matches!(key, StepKey::Torch | StepKey::Packages | StepKey::Install);
+        let planned_envs = self.plan.as_ref().map_or(1, |p| p.envs.len().max(1));
+        let envs_reported = entries.len();
+        let any = |s: StepState| entries.iter().any(|v| v.state == s);
+        let all_finished = entries.iter().all(|v| matches!(v.state, StepState::Done | StepState::Skipped));
+        let state = if any(StepState::Failed) {
+            StepState::Failed
+        } else if any(StepState::Running) {
+            StepState::Running
+        } else if all_finished && (!per_env || envs_reported >= planned_envs || self.stage == Stage::Done) {
+            if entries.iter().all(|v| v.state == StepState::Skipped) { StepState::Skipped } else { StepState::Done }
+        } else if self.stage == Stage::Running && all_finished {
+            StepState::Running
+        } else {
+            idle
+        };
+        let reported: u64 = entries.iter().map(|v| v.total).sum();
+        // uv and Python report their real size; until then the planned estimate stands.
+        let total = if per_env || reported > 0 { reported } else { planned.map_or(0, |s| s.bytes) };
+        let done: u64 = entries.iter().map(|v| v.done).sum();
+        let current = entries.iter().rev().find(|v| v.state == StepState::Running).or(entries.last()).and_then(|v| v.current.clone());
+        StepView { state, done, total, exact: entries.iter().all(|v| v.exact), current }
+    }
+
+    /// Share of all bytes done (steps without bytes count as one unit each).
+    pub(crate) fn fraction(&self) -> f32 {
+        let (mut done, mut total) = (0f64, 0f64);
+        for key in StepKey::ALL {
+            let v = self.step_view(key);
+            if v.state == StepState::Skipped {
+                continue;
+            }
+            if v.total > 0 {
+                total += v.total as f64;
+                done += v.done.min(v.total) as f64;
+            } else {
+                total += 1.0;
+                if v.state == StepState::Done {
+                    done += 1.0;
+                }
+            }
+        }
+        if total == 0.0 { 0.0 } else { (done / total) as f32 }
+    }
+}
+
+/// The screen was closed (focus goes back to the canvas).
+pub struct SetupClosed;
+
+impl EventEmitter<SetupClosed> for SetupScreen {}

@@ -19,6 +19,7 @@ use crate::icons::{Icon, icon};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore, SavedLayouts};
 use crate::panels::{PanelKind, PanelSet};
 use crate::runs;
+use crate::setup::SetupScreen;
 use crate::models::{ModelsEvent, ModelsPanel, models_dialog, picker_popover};
 use crate::start::{RecentStore, StartEvent, StartScreen};
 use crate::theme::{self, StyledExt};
@@ -43,6 +44,8 @@ pub struct Shell {
     /// The settings dialog, while open.
     pub(crate) settings: Option<Entity<crate::settings::SettingsDialog>>,
     approvals: Entity<ApprovalCenter>,
+    /// The first-run Python setup screen (also opened by runs that need Python).
+    setup: Entity<SetupScreen>,
     start: Entity<StartScreen>,
     start_open: bool,
     /// The About box, while open.
@@ -67,6 +70,7 @@ impl Shell {
         skin.set_panel_style(PanelStyle::Auto, cx);
 
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
+        let setup = cx.new(|cx| SetupScreen::new(bridge.clone(), cx));
         let recent = RecentStore::in_dir(store.path().parent().unwrap_or_else(|| std::path::Path::new(".")));
         let start = cx.new(|cx| StartScreen::new(bridge.clone(), recent, cx));
         let subscriptions = vec![
@@ -75,6 +79,8 @@ impl Shell {
                 StartEvent::Dismissed => this.set_start(false, cx),
             }),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
+            cx.observe(&setup, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&setup, window, |this, _, _: &crate::setup::SetupClosed, window, cx| this.focus_canvas(window, cx)),
             cx.subscribe_in(panels.models(), window, |this, _, event: &ModelsEvent, window, cx| {
                 if matches!(event, ModelsEvent::Closed) {
                     this.show_models(false, window, cx);
@@ -101,6 +107,7 @@ impl Shell {
             interface: None,
             settings: None,
             approvals,
+            setup,
             start,
             start_open: false,
             about_open: false,
@@ -368,6 +375,7 @@ impl Render for Shell {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &actions::ShowApprovals, _, cx| this.approvals.update(cx, |a, cx| a.open_settings(cx))))
+            .on_action(cx.listener(|this, _: &actions::ShowSetup, _, cx| this.setup.update(cx, |s, cx| s.show(cx))))
             .on_action(cx.listener(|this, _: &actions::NewDocument, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx))))
             .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
             .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| this.graph_do(cx, |c, cx| c.save_workflow(cx))))
@@ -409,6 +417,7 @@ impl Render for Shell {
                     .ok();
                 })
             }))
+            .child(self.setup.clone())
             .child(self.approvals.clone())
     }
 }
@@ -445,6 +454,7 @@ impl Shell {
                     }))
                     .child(chrome::status_text("Models")),
             )
+            .children(self.setup_badge(cx))
             .child(self.approvals_badge(cx))
             .child(chrome::status_text(format!("{layout} layout, {width} px")))
     }
@@ -463,6 +473,19 @@ impl Shell {
         let (node, job) = (running.node.clone(), running.job.clone());
         let graph = self.panels.graph().clone();
         Some(runs::running_segment(&running, &title, waiting, move |_, _, cx| graph.update(cx, |c, cx| c.reveal_job_node(&job, &node, cx))).into_any_element())
+    }
+
+    /// The Python setup in the status bar while its screen is hidden: progress, a failure, or that
+    /// it is needed; a click opens the screen.
+    fn setup_badge(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let (label, ink) = self.setup.read(cx).status().filter(|_| !self.setup.read(cx).is_open())?;
+        Some(
+            div()
+                .id("setup-badge")
+                .cursor_pointer()
+                .on_click(cx.listener(|this, _, _, cx| this.setup.update(cx, |s, cx| s.show(cx))))
+                .child(chrome::status_text(label).text_color(theme::color(ink))),
+        )
     }
 
     /// "Approvals" in the status bar: a warning count while requests wait, otherwise the entry to the

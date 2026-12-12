@@ -107,6 +107,7 @@ pub(crate) fn menus() -> Vec<Menu> {
                 sep(),
                 item("Models…", ShowModels),
                 item("Remembered Approvals…", ShowApprovals),
+                item("Python Setup…", ShowSetup),
                 sep(),
                 item("Reset Layout", ResetLayout),
             ],

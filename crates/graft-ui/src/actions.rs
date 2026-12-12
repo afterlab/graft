@@ -57,6 +57,7 @@ actions!(
         // Start screen, approvals.
         ShowStart,
         ShowApprovals,
+        ShowSetup,
         ShowAbout,
         // Floating overlays (Models dialog, loader picker).
         CloseOverlay,
@@ -145,6 +146,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-alt-i", Some(ctx::CANVAS), "Interface and recipe", EditInterface),
     shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
     shortcut!("secondary-shift-a", Some(ctx::SHELL), "Remembered approvals", ShowApprovals),
+    shortcut!("secondary-shift-p", Some(ctx::SHELL), "Python setup", ShowSetup),
     shortcut!("escape", Some(ctx::SHELL), "Close the Models dialog or picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
