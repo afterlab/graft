@@ -99,7 +99,7 @@
         {
           "name": "control_type",
           "ty": "String",
-          "description": "Union ControlNets only: what the map is (auto is an error for them); ignored by single-type models.",
+          "description": "Union ControlNets with types or modes only: what the map is (auto is an error for them); ignored by single-type models and by FLUX union models without a mode embedder.",
           "constraints": {
             "choices": [
               "auto",
@@ -123,7 +123,7 @@
         {
           "name": "vae",
           "ty": "Vae<A>",
-          "description": "Needed by FLUX ControlNets in the diffusers layout; unused for SDXL.",
+          "description": "Needed by FLUX ControlNets in the diffusers layout (the map is VAE-encoded at the sampling size); unused otherwise.",
           "optional": true,
           "constraints": {}
         },
@@ -155,7 +155,7 @@
         {
           "name": "dtype",
           "ty": "String",
-          "description": "ControlNet weights: auto = fp16; fp8_e4m3fn stores linear weights in fp8 and casts them per call.",
+          "description": "ControlNet weights: auto = fp16 (SDXL) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and casts them per call.",
           "advanced": true,
           "constraints": {
             "choices": [
@@ -767,6 +767,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "6e0969a90646603017663bdf267fcf3926cf3be5ee24fe35b637af6042b831b9",
-  "code_hash": "21c24deabfc5dd0bc59c43d1ff689d09109af19388a2096530a1ba28fca469c5"
+  "manifest_hash": "c5a4f433ae560e7a45e01c0a928b84d34a31701c095a862cf3e3582b110b1fe6",
+  "code_hash": "cc67195c087c4a4d240a8c6aed59681d53e9c1293119f337dcb161e8f6f70d66"
 }
