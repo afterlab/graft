@@ -1,0 +1,371 @@
+//! uv-managed Python and environments. Short paths for MAX_PATH: `<data>/py` (managed Python),
+//! `<data>/e/<8 hex>` (one generated project and its `.venv` per environment), `<data>/uvc` (uv
+//! cache). Environments are grouped by `EnvironmentSpec.group`; one worker per environment.
+//! Creating or updating an environment runs under a file lock; uv runs offline unless downloads
+//! were approved, so nothing is fetched behind the user's back.
+
+mod plan;
+mod project;
+mod uv;
+
+pub use uv::UvLocator;
+
+use crate::fanout::Fanout;
+use leaxer_types::{PluginManifest, WorkerKind};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+use tokio::sync::mpsc;
+use uv::{FileLock, Uv, UvFailure};
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+pub struct EnvId(pub String);
+
+impl std::fmt::Display for EnvId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// A plugin as an environment loads it (`Init.plugins`).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct EnvPlugin {
+    pub name: String,
+    pub version: String,
+    pub root: PathBuf,
+    /// The plugin's lockfile (`environment.lock`, default `uv.lock`).
+    pub lock: PathBuf,
+    pub manifest_hash: String,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct EnvInfo {
+    pub id: EnvId,
+    pub dir: PathBuf,
+    pub python: PathBuf,
+    pub group: String,
+    pub kind: WorkerKind,
+    /// `3.13`.
+    pub python_version: String,
+    pub plugins: Vec<EnvPlugin>,
+    /// The plugins' PyTorch wheel-set preferences, in order (`cu130`, `cu128`, `cpu`).
+    pub torch_indexes: Vec<String>,
+    /// The wheel set chosen for this machine when the environment was built.
+    pub torch_index: Option<String>,
+    /// blake3 of the generated lock; recorded in manifests.
+    pub lock_hash: String,
+    /// Planning notes for the UI (a plugin split off by a dependency clash, an unreadable lock).
+    pub notes: Vec<String>,
+    pub state: EnvState,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EnvState {
+    Missing,
+    Syncing,
+    Ready,
+    /// Built, but the plugins' manifests or locks changed since: the generated project no longer
+    /// matches what `leaxer-env.json` records. `ensure` (or `WorkerPool::sync_env`) rebuilds it.
+    Outdated,
+    /// Three crashes in 60 s; the user re-enables it from the UI. Kept whatever happens to the
+    /// environment meanwhile (a re-plan finding it outdated or missing, a rebuild, a failed
+    /// rebuild): only `EnvManager::set_disabled(env, false)` lifts it.
+    Disabled,
+    Failed { message: String },
+}
+
+/// Progress of an environment build: a phase change (`line = None`) or one line of uv output.
+#[derive(Clone, Debug)]
+pub struct EnvEvent {
+    pub env: EnvId,
+    /// `python` | `project` | `lock` | `sync` | `ready` | `failed`.
+    pub phase: String,
+    pub line: Option<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum EnvError {
+    #[error("uv not found; set LEAXER_UV or install uv")]
+    UvMissing,
+    #[error("uv failed: {0}")]
+    Uv(String),
+    #[error("dependency conflict in group {group}: {detail}")]
+    Conflict { group: String, detail: String },
+    #[error("building environment {env} needs downloads ({step}); approve downloads to continue")]
+    DownloadRequired { env: EnvId, step: String },
+    #[error("unknown environment {0}; plan the plugins first")]
+    Unknown(EnvId),
+    #[error("environments of kind {0:?} are declared but not supported in this build")]
+    Unsupported(WorkerKind),
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// What `leaxer-env.json` records next to a built environment.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct BuiltState {
+    inputs_hash: String,
+    lock_hash: String,
+    torch_index: Option<String>,
+}
+
+const STATE_FILE: &str = "leaxer-env.json";
+
+pub struct EnvManager {
+    pub uv: UvLocator,
+    pub data_dir: PathBuf,
+    /// Directory holding the `leaxer-sdk` and `leaxer-worker` projects every environment installs.
+    pub python_root: PathBuf,
+    /// uv's cache (`<data>/uvc`; `LEAXER_UV_CACHE_DIR` overrides it).
+    pub cache_dir: PathBuf,
+    downloads: AtomicBool,
+    envs: Mutex<BTreeMap<EnvId, EnvInfo>>,
+    /// Environments disabled after repeated crashes. The source of truth for `EnvState::Disabled`:
+    /// it outlives re-plans and builds, so the state never depends on what the disk check finds.
+    /// Locked after `envs` when both are needed, never the other way round.
+    disabled: Mutex<BTreeSet<EnvId>>,
+    events: Fanout<EnvEvent>,
+}
+
+impl EnvManager {
+    pub fn new(uv: UvLocator, data_dir: PathBuf) -> Self {
+        let cache_dir = std::env::var_os("LEAXER_UV_CACHE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("uvc"));
+        Self { uv, python_root: default_python_root(), cache_dir, data_dir, downloads: AtomicBool::new(false), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default() }
+    }
+
+    pub fn with_python_root(mut self, root: PathBuf) -> Self {
+        self.python_root = root;
+        self
+    }
+
+    /// Allow uv to download (Python, wheels). Off by default: the approval policy turns it on.
+    pub fn set_downloads_approved(&self, approved: bool) {
+        self.downloads.store(approved, Ordering::SeqCst);
+    }
+
+    pub fn subscribe(&self) -> mpsc::UnboundedReceiver<EnvEvent> {
+        self.events.subscribe()
+    }
+
+    /// Plan environments for the installed Python plugins (grouping, conflicts split off). An
+    /// environment already built for the same inputs is reported `Ready`; one built from other
+    /// inputs (a plugin's lock or dependencies changed) `Outdated`. A disabled environment stays
+    /// `Disabled` across re-plans whatever the disk check finds (`Ready`, `Outdated` or
+    /// `Missing`); `set_disabled(env, false)` re-checks it.
+    pub fn plan(&self, plugins: &[(PluginManifest, PathBuf)]) -> Vec<EnvInfo> {
+        let planned = plan::group(plugins, &self.data_dir);
+        let mut envs = crate::lock(&self.envs);
+        envs.clear();
+        for mut info in planned {
+            self.check_built(&mut info);
+            self.keep_disabled(&mut info);
+            envs.insert(info.id.clone(), info);
+        }
+        envs.values().cloned().collect()
+    }
+
+    /// Compare the environment on disk with the current inputs: `Ready` (with the recorded lock
+    /// hash and wheel set) when the project generated now, for the wheel set it was built with,
+    /// hashes to what `leaxer-env.json` records; `Outdated` when it differs; `Missing` when
+    /// nothing was built. The driver check for the wheel set is left to `ensure` (it is async).
+    fn check_built(&self, info: &mut EnvInfo) {
+        info.lock_hash.clear();
+        info.torch_index = None;
+        let Some(built) = read_state(&info.dir).filter(|_| info.python.is_file()) else {
+            info.state = EnvState::Missing;
+            return;
+        };
+        let current = project::generate(info, &self.python_root, built.torch_index.as_deref()).map(|text| inputs_hash(&text));
+        if current.is_ok_and(|h| h == built.inputs_hash) {
+            info.lock_hash = built.lock_hash;
+            info.torch_index = built.torch_index;
+            info.state = EnvState::Ready;
+        } else {
+            info.state = EnvState::Outdated;
+        }
+    }
+
+    pub fn info(&self, env: &EnvId) -> Option<EnvInfo> {
+        crate::lock(&self.envs).get(env).cloned()
+    }
+
+    pub fn status(&self) -> Vec<EnvInfo> {
+        crate::lock(&self.envs).values().cloned().collect()
+    }
+
+    /// The environment that serves a plugin.
+    pub fn env_of(&self, plugin: &str) -> Option<EnvId> {
+        crate::lock(&self.envs).values().find(|e| e.plugins.iter().any(|p| p.name == plugin)).map(|e| e.id.clone())
+    }
+
+    /// Mark an environment disabled (three crashes in 60 s; the pool calls this), or re-enable it:
+    /// it is then `Ready`, `Outdated` or `Missing` again, whichever the environment on disk is.
+    pub fn set_disabled(&self, env: &EnvId, disabled: bool) {
+        let mut envs = crate::lock(&self.envs);
+        let changed = {
+            let mut set = crate::lock(&self.disabled);
+            if disabled { set.insert(env.clone()) } else { set.remove(env) }
+        };
+        if let Some(info) = envs.get_mut(env).filter(|_| changed) {
+            if disabled {
+                info.state = EnvState::Disabled;
+            } else if info.state == EnvState::Disabled {
+                self.check_built(info);
+            }
+        }
+    }
+
+    /// Overrides the state an environment check or build arrived at while the environment is disabled.
+    fn keep_disabled(&self, info: &mut EnvInfo) {
+        if crate::lock(&self.disabled).contains(&info.id) {
+            info.state = EnvState::Disabled;
+        }
+    }
+
+    /// Install uv-managed Python if needed, write the aggregate project, `uv lock`, `uv sync --frozen`.
+    /// A no-op when the environment on disk was built from the same inputs (wheel set included), so
+    /// it is cheap enough to call before every worker start. Callers stop the environment's worker
+    /// first (Windows file locks): `WorkerPool::sync_env` does both. A disabled environment stays
+    /// disabled through the build, a successful one or a failed one (only `set_disabled(env, false)`
+    /// lifts that); a failure is still returned as the error.
+    pub async fn ensure(&self, env: &EnvId) -> Result<EnvInfo, EnvError> {
+        let info = self.info(env).ok_or_else(|| EnvError::Unknown(env.clone()))?;
+        if info.kind != WorkerKind::Python {
+            return Err(EnvError::Unsupported(info.kind));
+        }
+        let _guard = FileLock::acquire(self.data_dir.join("e").join(format!("{}.lock", env.0))).await?;
+        let torch_index = project::choose_torch_index(&info.torch_indexes).await;
+        let text = project::generate(&info, &self.python_root, torch_index.as_deref())?;
+        let inputs_hash = inputs_hash(&text);
+        if let Some(built) = read_state(&info.dir).filter(|b| b.inputs_hash == inputs_hash && info.python.is_file()) {
+            return Ok(self.update(env, |i| {
+                i.lock_hash = built.lock_hash;
+                i.torch_index = built.torch_index;
+                i.state = EnvState::Ready;
+            }));
+        }
+        self.update(env, |i| i.state = EnvState::Syncing);
+        match self.build(&info, &text, torch_index.as_deref()).await {
+            Ok(lock_hash) => {
+                let built = BuiltState { inputs_hash, lock_hash: lock_hash.clone(), torch_index: torch_index.clone() };
+                std::fs::write(info.dir.join(STATE_FILE), serde_json::to_vec_pretty(&built).unwrap_or_default())?;
+                self.phase(env, "ready");
+                Ok(self.update(env, |i| {
+                    i.lock_hash = lock_hash;
+                    i.torch_index = torch_index;
+                    i.state = EnvState::Ready;
+                }))
+            }
+            Err(e) => {
+                self.phase(env, "failed");
+                self.update(env, |i| i.state = EnvState::Failed { message: e.to_string() });
+                Err(e)
+            }
+        }
+    }
+
+    async fn build(&self, info: &EnvInfo, project_text: &str, torch_index: Option<&str>) -> Result<String, EnvError> {
+        let env = &info.id;
+        let uv = Uv { exe: self.uv.locate()?, vars: self.uv_vars(&info.python_version) };
+        let on_line = |line: &str| self.events.send(EnvEvent { env: env.clone(), phase: "uv".into(), line: Some(line.to_string()) });
+        let fail = |step: &str, f: UvFailure| classify(env, &info.group, step, f);
+
+        self.phase(env, "python");
+        {
+            let _py = FileLock::acquire(self.data_dir.join("py.lock")).await?;
+            std::fs::create_dir_all(self.data_dir.join("py"))?;
+            // No shims on PATH, no Windows registry entry: the managed Python stays private to Leaxer.
+            uv.run(&["python", "install", "--no-bin", "--no-registry", &info.python_version], &self.data_dir, &on_line).await.map_err(|f| fail("install Python", f))?;
+        }
+
+        self.phase(env, "project");
+        std::fs::create_dir_all(&info.dir)?;
+        write_if_changed(&info.dir.join("pyproject.toml"), project_text)?;
+        if let Some(ix) = torch_index {
+            on_line(&format!("PyTorch wheel set: {ix}"));
+        }
+
+        self.phase(env, "lock");
+        uv.run(&["lock"], &info.dir, &on_line).await.map_err(|f| fail("lock", f))?;
+        self.phase(env, "sync");
+        uv.run(&["sync", "--frozen"], &info.dir, &on_line).await.map_err(|f| fail("sync", f))?;
+        if !info.python.is_file() {
+            return Err(EnvError::Uv(format!("uv sync finished but {} is missing", info.python.display())));
+        }
+        let lock = std::fs::read(info.dir.join("uv.lock"))?;
+        Ok(blake3::hash(&lock).to_hex().to_string())
+    }
+
+    fn uv_vars(&self, python_version: &str) -> Vec<(String, String)> {
+        let path = |p: &Path| p.to_string_lossy().into_owned();
+        let mut vars = vec![
+            ("UV_CACHE_DIR".into(), path(&self.cache_dir)),
+            ("UV_PYTHON_INSTALL_DIR".into(), path(&self.data_dir.join("py"))),
+            ("UV_PYTHON_PREFERENCE".into(), "only-managed".into()),
+            ("UV_PYTHON".into(), python_version.into()),
+            ("UV_NO_CONFIG".into(), "1".into()),
+            ("UV_NO_PROGRESS".into(), "1".into()),
+        ];
+        if !self.downloads.load(Ordering::SeqCst) {
+            vars.push(("UV_OFFLINE".into(), "1".into()));
+        }
+        vars
+    }
+
+    fn phase(&self, env: &EnvId, phase: &str) {
+        self.events.send(EnvEvent { env: env.clone(), phase: phase.into(), line: None });
+    }
+
+    /// Apply a state change from a build; a disabled environment stays `Disabled` (`keep_disabled`).
+    fn update(&self, env: &EnvId, f: impl FnOnce(&mut EnvInfo)) -> EnvInfo {
+        let mut envs = crate::lock(&self.envs);
+        let info = envs.get_mut(env).expect("planned environment");
+        f(info);
+        self.keep_disabled(info);
+        info.clone()
+    }
+}
+
+/// `LEAXER_PYTHON_ROOT` → `python/` next to the executable (bundled) → the source tree's `python/`.
+fn default_python_root() -> PathBuf {
+    if let Some(root) = std::env::var_os("LEAXER_PYTHON_ROOT").filter(|v| !v.is_empty()) {
+        return PathBuf::from(root);
+    }
+    let bundled = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|d| d.join("python")));
+    let root = bundled.filter(|d| d.join("leaxer-worker").is_dir()).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python"));
+    root.canonicalize().unwrap_or(root)
+}
+
+/// blake3 of the generated project text: what `leaxer-env.json` records as `inputs_hash`.
+fn inputs_hash(project_text: &str) -> String {
+    blake3::hash(project_text.as_bytes()).to_hex().to_string()
+}
+
+fn read_state(dir: &Path) -> Option<BuiltState> {
+    serde_json::from_slice(&std::fs::read(dir.join(STATE_FILE)).ok()?).ok()
+}
+
+fn write_if_changed(path: &Path, text: &str) -> std::io::Result<()> {
+    if std::fs::read_to_string(path).ok().as_deref() != Some(text) {
+        std::fs::write(path, text)?;
+    }
+    Ok(())
+}
+
+/// Offline failures become an approval request; resolver failures a group conflict.
+fn classify(env: &EnvId, group: &str, step: &str, f: UvFailure) -> EnvError {
+    let t = f.tail.to_ascii_lowercase();
+    if t.contains("offline") || t.contains("network connectivity is disabled") || t.contains("network was disabled") {
+        EnvError::DownloadRequired { env: env.clone(), step: step.into() }
+    } else if t.contains("no solution found") {
+        EnvError::Conflict { group: group.into(), detail: f.tail }
+    } else {
+        EnvError::Uv(f.tail)
+    }
+}

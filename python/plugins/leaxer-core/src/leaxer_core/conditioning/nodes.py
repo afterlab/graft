@@ -1,0 +1,100 @@
+"""Conditioning nodes: TextEncodeSDXL, ConditioningCombine, ConditioningConcat (node-catalog.md section 2, 4.5)."""
+
+from __future__ import annotations
+
+import leaxer as lx
+import torch
+from leaxer import In, Out
+
+from leaxer_core.conditioning.sdxl_text import WEIGHTINGS, encode_sdxl
+from leaxer_core.sampling.models import size_ids
+from leaxer_core.sdxl.descriptors import DEFAULT_LAST_LAYER
+
+CATEGORY = "conditioning"
+
+
+@lx.node(
+    id="TextEncodeSDXL",
+    version="1.0",
+    title="Text encode (SDXL)",
+    category=CATEGORY,
+    description="Encode a prompt with both SDXL text encoders: (word:1.2) and [word] weights, BREAK, 75-token chunks, "
+                "and the size / crop / target micro-conditioning. A negative prompt is a second encode.",
+    inputs=[
+        In("clip", "Clip<sdxl>"),
+        In("text", "String", default="", multiline=True, widget=lx.w.prompt()),
+        In("width", "Int", default=1024, min=64, max=16384, step=8, advanced=True, description="Original image width the model is told about."),
+        In("height", "Int", default=1024, min=64, max=16384, step=8, advanced=True),
+        In("crop_w", "Int", default=0, min=0, max=16384, advanced=True, description="Crop offset from the left."),
+        In("crop_h", "Int", default=0, min=0, max=16384, advanced=True, description="Crop offset from the top."),
+        In("target_width", "Int", default=1024, min=64, max=16384, step=8, advanced=True),
+        In("target_height", "Int", default=1024, min=64, max=16384, step=8, advanced=True),
+        In("weighting", "String", default="comfy", choices=list(WEIGHTINGS), advanced=True,
+           description="comfy: z = empty + (z - empty) * w; a1111: z * w, rescaled to the unweighted mean."),
+    ],
+    outputs=[Out("conditioning", "Conditioning<sdxl>")],
+    device="gpu",
+    models=["clip"],
+    chain=True,
+    comfy=lx.comfy("CLIPTextEncode", inputs={}, outputs=["conditioning"], widgets=["text"]),
+)
+def text_encode_sdxl(ctx: lx.Context, *, clip: lx.ModelHandle, text: str, width: int, height: int, crop_w: int, crop_h: int,
+                     target_width: int, target_height: int, weighting: str) -> dict:
+    last = int(clip.descriptor.get("last_layer", DEFAULT_LAST_LAYER))
+    entry = ctx.models.materialize(clip)
+    with ctx.models.use(entry):
+        towers = entry.module
+        enc = encode_sdxl(towers.clip_l, towers.clip_g, text, last_layer=last, weighting=weighting, device=ctx.device)
+    ctx.log.info("encoded %d chunk(s) of 75 tokens, layer %d, %s weighting", enc.chunks, last, weighting)
+    extras = {"time_ids": size_ids(height, width, crop_h, crop_w, (target_height, target_width))}
+    entry = lx.CondEntry(cross_attn=enc.context.float().cpu(), pooled=enc.pooled.float().cpu(), extras=extras)
+    return {"conditioning": lx.ConditioningValue(arch="sdxl", entries=[entry])}
+
+
+@lx.node(
+    id="ConditioningCombine",
+    version="1.0",
+    title="Combine conditioning",
+    category=CATEGORY,
+    description="Several conditionings as one: every entry is evaluated at sampling and the predictions are averaged "
+                "by their strengths.",
+    type_params={"A": lx.arch()},
+    inputs=[In("items", "Conditioning<A>", variadic=(2, None))],
+    outputs=[Out("conditioning", "Conditioning<A>")],
+    device="cpu",
+)
+def conditioning_combine(ctx: lx.Context, *, items: list[lx.ConditioningValue]) -> dict:
+    arch = items[0].arch
+    if any(item.arch != arch for item in items):
+        raise lx.UserError(f"cannot combine conditionings of different archs: {sorted({i.arch for i in items})}")
+    return {"conditioning": lx.ConditioningValue(arch=arch, entries=[e for item in items for e in item.entries])}
+
+
+def _grow_batch(t: torch.Tensor, b: int) -> torch.Tensor:
+    return t.expand(b, *t.shape[1:]) if t.shape[0] == 1 and b > 1 else t
+
+
+@lx.node(
+    id="ConditioningConcat",
+    version="1.0",
+    title="Concat conditioning",
+    category=CATEGORY,
+    description="Append the tokens of `from` (its first entry) to every entry of `to` along the token axis; "
+                "pooled output and extras stay those of `to`.",
+    type_params={"A": lx.arch()},
+    inputs=[In("to", "Conditioning<A>"), In("from", "Conditioning<A>")],
+    outputs=[Out("conditioning", "Conditioning<A>")],
+    device="cpu",
+    comfy=lx.comfy("ConditioningConcat", inputs={"conditioning_to": "to", "conditioning_from": "from"}, outputs=["conditioning"]),
+)
+def conditioning_concat(ctx: lx.Context, **ports) -> dict:
+    to, source = ports["to"], ports["from"]
+    if to.arch != source.arch:
+        raise lx.UserError(f"cannot concat conditionings of different archs: {to.arch} and {source.arch}")
+    tail = source.entries[0].cross_attn
+    entries = []
+    for e in to.entries:
+        b = max(e.cross_attn.shape[0], tail.shape[0])
+        joined = torch.cat([_grow_batch(e.cross_attn, b), _grow_batch(tail, b).to(e.cross_attn.dtype)], dim=1)
+        entries.append(lx.CondEntry(cross_attn=joined, pooled=e.pooled, extras=dict(e.extras)))
+    return {"conditioning": lx.ConditioningValue(arch=to.arch, entries=entries)}

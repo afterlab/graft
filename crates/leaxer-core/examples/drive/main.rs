@@ -1,0 +1,40 @@
+//! Engine facade transcripts (package K7), on the CPU with the diagnostic worker plugin.
+//!
+//! `cargo run -p leaxer-core --example drive -- [scenario…]`; scenarios (default: all, in this order):
+//! `config` (the layers and which one won), `sdxl` (the SDXL example opened with its models missing:
+//! diagnostics, a refused run), `docs` (edits from three origins, selection, undo/redo, events),
+//! `run` (a primitives graph, then a diagnostic-worker graph twice with events printed), `oom` (an out-of-memory failure, its one-click fix applied to the open document), `recovery`
+//! (autosave file, a "crash", restore), `recipes` (the recipes folder and its watcher), `approvals`
+//! (the headless policy through real runs and direct requests), `keychain` (store, read back, delete a
+//! dummy secret). Uses `LEAXER_DATA_DIR` and `LEAXER_OUTPUT_DIR`; run with `CUDA_VISIBLE_DEVICES=`.
+
+mod scenarios;
+mod support;
+
+use support::say;
+
+const ALL: [&str; 9] = ["config", "sdxl", "docs", "run", "oom", "recovery", "recipes", "approvals", "keychain"];
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let picked: Vec<&str> = args.iter().map(String::as_str).collect();
+    let run: Vec<&str> = if picked.is_empty() { ALL.to_vec() } else { picked };
+    say(format!("CUDA_VISIBLE_DEVICES={:?}", std::env::var("CUDA_VISIBLE_DEVICES").ok()));
+    for name in run {
+        println!("\n=== {name} ===");
+        match name {
+            "config" => scenarios::layers(),
+            "sdxl" => scenarios::sdxl().await,
+            "docs" => scenarios::docs().await,
+            "run" => scenarios::run().await,
+            "oom" => scenarios::oom().await,
+            "recovery" => scenarios::recovery().await,
+            "recipes" => scenarios::recipes().await,
+            "approvals" => scenarios::approvals().await,
+            "keychain" => scenarios::keychain().await,
+            other => anyhow::bail!("unknown scenario {other:?}; known: {ALL:?}"),
+        }
+    }
+    Ok(())
+}

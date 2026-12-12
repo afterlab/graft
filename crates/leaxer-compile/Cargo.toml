@@ -13,7 +13,15 @@ workspace = true
 leaxer-types.workspace = true
 leaxer-graph.workspace = true
 blake3.workspace = true
+sha2.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-rmp-serde.workspace = true
 thiserror.workspace = true
+unicode-normalization = "0.1.26"
+rand.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rmp-serde.workspace = true
+leaxer-registry.workspace = true
+leaxer-std.workspace = true

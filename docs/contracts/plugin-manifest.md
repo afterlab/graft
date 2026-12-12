@@ -53,6 +53,7 @@ was wrong).
 | `inputs[]` | `PortSpec`: `name`, `ty` (type expression), `label`, `description`, `default`, `optional`, `variadic {min, max}` (instances `name.0`, `name.1`…), `lazy` (evaluated only when asked: Switch/If), `link_only`, `const_only`, `advanced` (collapsed under "Advanced"), `constraints {min, max, step, choices, regex, multiline, extensions}`, `widget`, `requires` (capabilities, e.g. `["encoder"]`) |
 | `outputs[]` | `{name, ty, label, caps_from?}` (`caps_from`: carry the registry capabilities of that model-file input) |
 | `type_params[]` | `{name, kind: {arch: {bound?}} \| {type: {}}, bind?: {from_input: port} \| {from_model_file: port}}` |
+| `require_any[]` | groups of inputs that are individually optional but of which at least one must be set (constant or link): `[["bank", "bank_file"]]`; an unmet group is one `input.required` naming the ports |
 | `ports_from` | flow nodes: `{subgraph: {props: ["body"]}}` |
 | `implementations[]` | `{worker: rust\|python\|native\|wsl2\|comfy_compat, entry, priority, platforms}`; the scheduler picks the highest-priority available one (e.g. a native upscaler where the Python env is absent) |
 | `resources` | `{device: gpu\|cpu\|any, models: [ports carrying models], vram_hint_mb, chain}`; `chain` marks GPU chain members to co-locate |
@@ -84,7 +85,33 @@ exists and otherwise opened with the system default app.
   diagnostic and mark the document dirty.
 - The plugin implementation hash participates in cache keys; the node version identifies the contract.
 
-## 6. Example (as generated)
+## 6. Registry behaviour (`leaxer-registry`)
+
+- **Discovery.** A plugin root is either a plugin folder itself or a folder whose immediate (non-hidden)
+  subfolders are. Built-in manifests are registered first.
+- **Disabled, never half-working.** A plugin is left out, with a diagnostic and an entry in
+  `NodeRegistry::disabled()`, when its manifest version or name is invalid, its `sdk` range excludes the
+  build's SDK version (when the caller passes one), or a `requires` entry is missing or out of range;
+  disabling cascades to dependents. A bad plugin never fails the load.
+- **One version per plugin name.** The highest version wins, the earliest found on a tie (built-ins first);
+  the other is reported as shadowed.
+- **Stale manifests.** The host recomputes the sha256 of the canonical JSON of `nodes` and warns when it
+  differs from `manifest_hash` (the worker refuses such a plugin at start).
+- **Node versions.** `resolve` takes the highest installed minor of the requested major that is ≥ the
+  requested minor; `SpecSource::spec` is exact and `versions` lists every installed version (migration
+  input). Search lists each node's newest version and leaves out deprecated nodes.
+- **Implementation hash.** `impl_hash = blake3("leaxer.impl.1" ‖ version ‖ source-tree hash ‖ lock hash)`.
+  The source-tree hash covers every file of the plugin folder (relative path and bytes, sorted) except
+  hidden entries, `__pycache__`, `*.pyc`, `.venv`, `node_modules`, `target` and `uv.lock`; symlinked folders are not
+  followed. The lock hash covers the file named by `environment.lock`, which must stay inside the plugin
+  folder. Built-in plugins hash their version and `manifest_hash`.
+- **Subgraph nodes.** The registry checks that each `subgraph_nodes` file exists inside the plugin, parses
+  it as a graph document at load (at most 16 MiB; a file that does not parse is an error diagnostic and
+  the node is left out) and lists it (`NodeRegistry::subgraph_nodes`). `SpecSource::subgraph_node` resolves
+  a reference like `resolve` (same major, highest minor at or above the requested one); the compiler
+  inlines the document ([graph-format.md §3](graph-format.md)).
+
+## 7. Example (as generated)
 
 The generated `python/plugins/leaxer-core/leaxer-plugin.json` contains the reference `Sampler` spec:
 `type_params: [{name: "A", kind: {arch: {}}}]`, inputs `model: Model<A>`, `positive: Conditioning<A>`,

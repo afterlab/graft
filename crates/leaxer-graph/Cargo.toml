@@ -17,3 +17,4 @@ imbl.workspace = true
 thiserror.workspace = true
 schemars.workspace = true
 uuid.workspace = true
+regex.workspace = true

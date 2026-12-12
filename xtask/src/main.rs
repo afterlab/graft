@@ -1,10 +1,12 @@
 //! `cargo xtask schema [all|core|workers]`: write the committed schemas under `protocol/`. Each lane
 //! regenerates the schemas of its own types in the commit that changes them (core: plugin manifest,
 //! graph, edit transaction; workers: worker protocol); X1 runs `schema all` and commits any drift.
+//! `cargo xtask python-protocol [check]`: generate (or verify) the Python protocol module from the schema.
 //! `cargo xtask check-tokens`: raw design literals check (`tokens.rs`, owned by the app lane).
 //! `cargo xtask check-manifest <file>`: parse a generated plugin manifest with the Rust types.
 //! `cargo xtask check-graph <file>`: parse a graph document with the Rust types.
 
+mod pyproto;
 mod tokens;
 
 use std::{fs, path::{Path, PathBuf}};
@@ -60,9 +62,11 @@ fn main() -> anyhow::Result<()> {
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["schema"] => schema("all"),
         ["schema", which] => schema(which),
+        ["python-protocol"] => pyproto::run(&root(), false),
+        ["python-protocol", "check"] => pyproto::run(&root(), true),
         ["check-tokens"] => tokens::check(&root()),
         ["check-manifest", path] => check_manifest(path),
         ["check-graph", path] => check_graph(path),
-        _ => anyhow::bail!("usage: cargo xtask <schema [all|core|workers] | check-tokens | check-manifest <file> | check-graph <file>>"),
+        _ => anyhow::bail!("usage: cargo xtask <schema [all|core|workers] | python-protocol [check] | check-tokens | check-manifest <file> | check-graph <file>>"),
     }
 }

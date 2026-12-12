@@ -38,9 +38,15 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in
   index order. Return a dict keyed by output port name (only `want`ed outputs are required).
 - `@lx.opaque("leaxer.detect.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
-  and `from_bundle(tensors, meta)` — the only way an opaque value crosses a process (no pickle).
-- Errors: raise `lx.UserError` (bad input), `lx.Dependency` (missing optional dependency); never catch
-  `lx.Cancelled`.
+  and `from_bundle(tensors, meta)` — the only way an opaque value crosses a process (no pickle). The
+  kind is dotted lowercase and namespaced by the plugin; registering it twice for different classes is an
+  error. The registry (`leaxer.opaque_registry`: `to_bundle(value)`, `from_bundle(kind, tensors, meta)`,
+  `kind_of`, `lookup`, `opaque_classes`) validates every bundle: named tensors (anything with `shape` and
+  `dtype`) plus plain JSON metadata, nothing else. The worker uses it to export and import opaque values.
+- Errors: raise `lx.UserError` (bad input), `lx.Dependency` (missing optional dependency),
+  `lx.ModelLoadError` (unreadable or mismatching model file), `lx.Unsupported` (valid request this
+  implementation cannot serve); never catch `lx.Cancelled`. The mapping to protocol error kinds is in
+  [worker-protocol.md](worker-protocol.md).
 
 ## 2. Value classes (`leaxer.values`)
 
@@ -60,37 +66,87 @@ Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE sca
 ## 3. Context (`leaxer.context.Context`, implemented by `leaxer_worker`)
 
 `task_id`, `node_path`, `device`, `memory_mode` (`auto | gpu | model_offload | sequential_offload`),
-`log` (forwarded as `log` frames), `models: ModelManager`, and:
+`oom_retry` (the host's one retry after an out-of-memory failure), `effect` (`leaxer.EffectInfo(approved, idempotency_key)`
+for a side-effect node, else `None`: do the effect only when approved, and at most once per key), `log` (forwarded as
+`log` frames), `models: ModelManager`, and:
 
 | Method | Contract |
 |---|---|
 | `progress(step, total, activity="sample", message=None)` | throttled to ≥ 30 ms |
 | `preview(value, arch=None)` | throttled to `min_interval_ms`; latent → RGB via the arch's matrix |
 | `check_cancelled()` / `cancelled` | raises `lx.Cancelled`; call per step, per tile, between load shards |
-| `step_callback(total, arch=...)` | progress + preview + cancel in one callable for samplers |
+| `step_callback(total, arch=...)` | returns `cb(step, x0=None)`, called after finishing step `step` (0-based): reports progress `step + 1` of `total`, a throttled preview of `x0` when given, then checks for cancel |
 | `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
 | `temp_path(suffix)`, `sink()`, `emit_file(path, mime, meta=None)` | output nodes get `sink()` = manifest JSON, graph JSON, output dir, filename prefix |
 | `resolve_model(ref)` | host-resolved path |
 
 ## 4. Model manager (`ctx.models`)
 
-`get(key, load=…, bytes_hint, label, arch, offload)`, `materialize(handle)`, `use(*entries, device)`
-(context manager: pins for the call, makes room by offloading LRU unpinned entries, moves according to
-the entry's memory mode, unpins on exit), `offload(key, tier)`, `unload(key)`, `trim(target_free)`.
-Tiers: `gpu` → `cpu` → `mmap` (drop the CPU copy, reload from the memory-mapped file). Offload
-policies: `whole` (model CPU offload: move the whole module on `use`), `sequential` (block-level group
-offloading with CUDA streams), `none`. Base weights stay resident; LoRA patch sets are applied and
-removed per descriptor (merged into fp16/bf16 weights with CPU backups; side path for fp8/GGUF/NF4),
-so changing a LoRA strength never reloads the base. Residency changes are reported as `model_state`.
+`get(key, load=…, bytes_hint, label, arch, offload)`, `materialize(handle)`, `use(*entries, device)`, `offload(key, tier)`,
+`unload(key)`, `trim(target_free)`. Implemented by `leaxer_worker.models.ModelManager`.
+
+- **Entries and tiers.** `get` returns the entry for `key`, calling `load()` (without any lock held) when it is not
+  resident; `load` is kept as the entry's loader. Tiers: `gpu` (on the accelerator), `cpu` (in RAM), `mmap` (the RAM
+  copy dropped, `module` is None; the loader rebuilds it from the memory-mapped weight file, so a node's `load` should
+  map its weights: safetensors `safe_open`, `torch.load(…, mmap=True)`). `get` and `use` rebuild an `mmap` entry on demand.
+  Every move is logged on `leaxer.models` with its reason and sent to the host as `model_state`.
+- **LRU and pinning.** Eviction takes the least recently used *unpinned* entry. `use(*entries, device=None)` pins for
+  the call, makes room (offloading LRU unpinned accelerator entries to the CPU), places the entries per the memory
+  mode, and unpins on exit; a pinned entry is never moved, whatever the pressure. `device=torch.device("cpu")` runs the
+  entries on the CPU (encoders on the CPU) and keeps them off the accelerator.
+- **Budgets.** `WorkerSettings.ram_budget_bytes` caps the `cpu` tier: when loads or reloads exceed it, LRU unpinned
+  entries that have a loader drop to `mmap` (if everything left is pinned a warning is logged and the budget is
+  exceeded rather than failing the task). `vram_budget_bytes` emulates a smaller card: free accelerator memory is the
+  budget minus what torch has allocated (also bounded by the real free memory).
+- **Memory modes** (`ctx.memory_mode`, `auto | gpu | model_offload | sequential_offload`): `gpu` keeps models on the
+  accelerator after the call (offloaded only to make room), `model_offload` moves the whole module there for the call
+  and back to the CPU after it, `sequential_offload` leaves the module on the CPU and runs it through group-offload
+  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading
+  with CUDA streams, any other `torch.nn.Module` the generic hooks in `models/offload.py`; replace
+  `ModelManager.group_offload_hook` to use another). `auto` takes the first that fits the call's models with a
+  reserve for activations (a tenth of the card, at least 512 MiB). `ExecHints.oom_retry` (the host's one retry after
+  `out_of_memory`) moves the choice one step down. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
+  for one entry (`none`: the manager only pins and reloads it; the node places it). Diffusers' hooks cannot be taken
+  off, so an entry that leaves sequential mode is dropped and rebuilt through its loader. Without an accelerator
+  (the CPU-only worker) models stay in the `cpu` tier and only `mmap` moves happen.
+- **OOM capture.** A `MemoryError` / torch `OutOfMemoryError` leaving `use()` gets a note with the mode, level,
+  accelerator memory and every entry's tier, size and pin state (it reaches the host in `ErrorInfo.detail`); then
+  every unpinned entry leaves the accelerator and the cache is emptied so the retry starts clean. A model that
+  cannot fit at all raises `ModelOutOfMemory` (a `MemoryError`, so `out_of_memory`).
+- **Descriptors and loaders.** `@lx.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`
+  (`leaxer.loaders`). A model descriptor carries `loader`, `key`, `arch` and optionally `name` and `bytes`;
+  `materialize(handle)` rebuilds an entry that is not resident through it. After a worker restart the host's old
+  `resident` handle (it names the dead worker and carries the descriptor) is turned into a `ModelHandle` the same way,
+  so descriptor-backed models survive restarts; `model_cmd prefetch` loads a descriptor's model into the `cpu` tier
+  (or `mmap`) on a helper thread while a task runs.
+- Residency changes and `model_cmd` replies are reported as `model_state` (entries with tier, pinned, last use; VRAM
+  `{total, free, reserved}` where `total` and `free` honour the budget; RAM).
 
 ## 5. Entry points
 
 | Command | Purpose |
 |---|---|
 | `python -I -X utf8 -m leaxer_worker` | the worker process (the host launches it) |
-| `python -m leaxer build-manifest <plugin dir>` | write `leaxer-plugin.json` |
-| `python -m leaxer check <plugin dir>` | import + declaration/manifest consistency, no GPU |
-| `python -m leaxer_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node (or a small chain file) outside the app with an in-process fake host — how the nodes lane produces real outputs before the engine lands |
+| `python -m leaxer build-manifest <plugin dir> [--out FILE]` | write `leaxer-plugin.json` (atomic; same declarations, same bytes) |
+| `python -m leaxer check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.leaxer].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
+| `python -m leaxer_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `leaxer-plugin.json` — how the nodes lane produces real outputs before the engine lands |
+
+## 5a. Diagnostic plugin (`leaxer.diag`)
+
+`python/leaxer-worker/plugins/leaxer-diag` is an ordinary plugin (own manifest and lock) whose nodes exist to
+exercise the runtime on the CPU: `Echo`, `Sleep` (progress, cancel between slices), `PrintSpam` (Python and C
+prints), `Crash` (exception, user error, dependency, out of memory, exit, abort, segfault, SIGKILL), `Hang`
+(ignores cancel), `ProgressPreview` (progress and throttled previews, returns an image), `NoiseHash`
+(SHA-256 of `ctx.noise`, per item), `FakeModelLoad` / `FakeModelUse` / `FakeModelPressure` (model manager entries with
+a registered loader, resident model values, loads while another model is pinned), `TensorSource` / `TensorDigest`
+(a seeded float image with the SHA-256 of its bytes, and the digest of an imported image: the transfer evidence),
+`SavePng` (output node writing through the sink), `EffectWrite` (a side-effect node: reads `ctx.effect`, refuses without
+approval, writes one file per idempotency key and reports `performed = false` on a repeat), and `FakeMemoryModelLoad`
+(with a `memory_mode` input carried in the model descriptor) / `FakeMemoryModelUse` (raises a simulated out of memory
+when the model's share on a `card_mb` card does not fit in that mode; `auto` tries `gpu`, then `model_offload` on the
+host's `oom_retry`). Only `NoiseHash` needs torch.
+`LEAXER_DIAG_IMPORT_DELAY_S=<s>` makes importing the plugin sleep silently first (a first import under an
+antivirus scan), to exercise the supervisor's start-up progress.
 
 ## 6. Environments (uv)
 
@@ -104,3 +160,36 @@ editing plugin code never touches the environment. Updates stop the environment'
 (Windows file locks), run under an environment lock file, and are approval-gated when they download.
 Development: each project here is a uv project with its own `uv.lock`
 (`uv lock --project python/plugins/leaxer-core`).
+
+Implemented in `crates/leaxer-workers/src/env` (`EnvManager`):
+
+- **Planning** (`plan`): Python-side plugins are grouped by (worker kind, `group`, Python version). Each plugin's
+  pins are the registry packages of its `uv.lock` reachable from its runtime dependencies (its own optional extras
+  are not followed). A plugin whose pins clash with the environment it would join (same package, other version,
+  overlapping markers) gets an environment of its own and a note naming the clash. `leaxer.*` plugins claim a
+  group first, then the rest by name, so the plan is deterministic and a third-party plugin is the one split off.
+  The environment id is 8 hex of blake3 over kind, group, Python version and plugin names.
+- **Generated project** (`<data>/e/<id>/pyproject.toml`, virtual): dependencies = `leaxer-sdk`, `leaxer-worker`
+  (editable path sources from the bundled or source `python/` folder) + each plugin's `[project].dependencies`;
+  `constraint-dependencies` = the plugins' pins (runtime pins from `leaxer-worker`'s lock fill only names no
+  plugin pinned); plugin path sources made absolute; any index on download.pytorch.org becomes one explicit
+  `pytorch` index for the chosen wheel set; other named indexes are carried over. Built from the same inputs,
+  the core pack's environment locks exactly the core pack's versions.
+- **Wheel set**: `LEAXER_TORCH_INDEX` if set, else the first entry of the plugins' `torch.indexes` that the
+  installed NVIDIA driver supports (`cu130` ≥ 580, `cu128` ≥ 570, …), else `cpu`. Pins from another wheel set
+  are dropped and re-resolved.
+- **Build** (`ensure`): under `<data>/e/<id>.lock` (and `<data>/py.lock` for the Python install): `uv python
+  install --no-bin --no-registry <ver>` (no shims on PATH, no Windows registry entry), `uv lock`, `uv sync
+  --frozen`; uv runs with `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`,
+  `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless downloads were approved (`set_downloads_approved`): a build that
+  needs the network fails with `DownloadRequired` (the approval prompt), never fetches silently. `leaxer-env.json`
+  records the hash of the generated project, the lock hash (blake3, `EnvInfo.lock_hash`) and the wheel set; an
+  environment built from the same inputs is reused without running uv. `plan` regenerates the project for the
+  recorded wheel set and compares hashes: equal → `Ready` (with the recorded lock hash), different (a plugin's
+  lock, dependencies or sources changed) → `Outdated` (no lock hash); `ensure` and `WorkerPool::ensure` rebuild an
+  outdated environment before a worker uses it, and `ensure` also re-checks the wheel set against the driver. Phases and uv output stream as
+  `EnvEvent`s. A resolver failure is `Conflict`.
+- **Locations**: `LEAXER_UV` → `uv` next to the executable → PATH; `LEAXER_PYTHON_ROOT` overrides where
+  `leaxer-sdk` / `leaxer-worker` come from; `LEAXER_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
+  an existing uv cache instead of downloading wheels again).
+- Updating an environment stops its worker first: `WorkerPool::sync_env`.

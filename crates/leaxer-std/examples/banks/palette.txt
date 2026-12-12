@@ -1,0 +1,5 @@
+# bank_file of the RandomChoice node
+crimson
+teal
+ochre
+violet

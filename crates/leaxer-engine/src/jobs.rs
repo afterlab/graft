@@ -7,6 +7,13 @@ use std::{collections::BTreeMap, path::PathBuf};
 #[serde(transparent)]
 pub struct JobId(pub String);
 
+impl JobId {
+    /// A new time-ordered id (`j` + UUIDv7 hex).
+    pub fn fresh() -> Self {
+        Self(format!("j{}", uuid::Uuid::now_v7().simple()))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum JobStatus {
@@ -49,6 +56,10 @@ pub struct ErrorSummary {
     pub kind: String,
     pub message: String,
     pub detail: Option<String>,
+    /// A one-click fix for the failure (out of memory: the `SetInput` that sets the loader's
+    /// `memory_mode` to `model_offload`), applied as an edit transaction on the job's document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<leaxer_graph::Transaction>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

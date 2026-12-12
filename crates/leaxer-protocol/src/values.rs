@@ -6,6 +6,24 @@ use serde::{Deserialize, Serialize};
 
 pub type ValueId = u64;
 
+/// Schema marker for msgpack `bin` payloads (`serde_bytes`). The JSON schema says
+/// `{"type": "string", "format": "binary"}`; the Python generator maps it to `bytes`.
+pub struct BinaryData;
+
+impl schemars::JsonSchema for BinaryData {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "BinaryData".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "format": "binary" })
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ValueDesc {
     pub ty: Type,
@@ -23,12 +41,30 @@ pub enum ValueRepr {
     /// environment can rebuild it, so it survives restarts and moves between workers without bytes.
     Resident { id: ValueId, worker: String, #[serde(default)] descriptor: Option<Descriptor> },
     Shm(ShmRef),
-    Chunked { stream: u64, bytes: u64 },
-    File { path: String, delete_after: bool },
+    /// A tensor bundle sent as `chunk` frames of this stream (the stream id is the `req` of the export
+    /// or import). The concatenated chunks are the bundle bytes laid out as described by `tensors`.
+    Chunked {
+        stream: u64,
+        bytes: u64,
+        #[serde(default)]
+        tensors: Vec<TensorView>,
+        #[serde(default)]
+        meta: serde_json::Value,
+    },
+    /// A file in a shared folder. With `tensors` it is a tensor bundle (the bundle bytes, laid out as
+    /// described); without, a plain file value.
+    File {
+        path: String,
+        delete_after: bool,
+        #[serde(default)]
+        tensors: Vec<TensorView>,
+        #[serde(default)]
+        meta: serde_json::Value,
+    },
     /// ≤ 1 MiB.
     Bytes {
         #[serde(with = "serde_bytes")]
-        #[schemars(with = "Vec<u8>")]
+        #[schemars(with = "BinaryData")]
         data: Vec<u8>,
     },
     /// `List<T>` of descriptors.
@@ -36,7 +72,7 @@ pub enum ValueRepr {
 }
 
 /// A tensor bundle in a shared-memory segment. The creator keeps the segment alive until the
-/// reader answers `TransferDone`.
+/// reader answers `TransferDone`. `len` is the bundle length; the segment may be larger (pooled).
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ShmRef {
     pub segment: String,

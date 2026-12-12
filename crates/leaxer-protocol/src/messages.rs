@@ -232,7 +232,7 @@ pub struct Preview {
     pub width: u32,
     pub height: u32,
     #[serde(with = "serde_bytes")]
-    #[schemars(with = "Vec<u8>")]
+    #[schemars(with = "BinaryData")]
     pub rgb: Vec<u8>,
 }
 
@@ -313,6 +313,10 @@ pub enum QueryKind {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct ModelState {
+    /// Set when this frame answers a `model_cmd` or `query` (its `req`); `None` for the frames that
+    /// follow a task or a residency change.
+    #[serde(default)]
+    pub reply_to: Option<ReqId>,
     pub entries: Vec<ModelEntryState>,
     #[serde(default)]
     pub vram: Option<MemInfo>,
@@ -345,6 +349,6 @@ pub struct Chunk {
     pub seq: u32,
     pub last: bool,
     #[serde(with = "serde_bytes")]
-    #[schemars(with = "Vec<u8>")]
+    #[schemars(with = "BinaryData")]
     pub data: Vec<u8>,
 }
