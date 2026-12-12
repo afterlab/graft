@@ -25,6 +25,10 @@ use crate::widgets::text_button;
 use leaxer_graph::GraphDoc;
 use std::sync::Arc;
 
+#[cfg(test)]
+#[path = "shell_tests.rs"]
+mod shell_tests;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Sheet {
     Right,
@@ -230,11 +234,7 @@ impl Shell {
         let kind = kind.to_owned();
         let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, current, cx));
         self._picker_subscription = Some(cx.subscribe_in(&panel, window, |this, _, event: &ModelsEvent, window, cx| match event {
-            ModelsEvent::Picked(entry) => {
-                let text = format!("model picked: {} ({})", entry.name, entry.detected.kind);
-                tracing::info!("{text}");
-                this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Info, "models", text, cx));
-            }
+            ModelsEvent::Picked(entry) => this.panels.model_picked(&this.bridge, entry, cx),
             ModelsEvent::Closed => this.close_picker(window, cx),
             ModelsEvent::AddLoader(_) => {}
         }));
@@ -355,8 +355,8 @@ impl Render for Shell {
             .bg(theme::color(tk::ColorRole::Background))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .on_drop(cx.listener(|this, drag: &crate::models::ModelDrag, _, cx| {
-                PanelSet::loader_requested(&this.bridge, &drag.0, "a drop on the window", cx);
+            .on_drop(cx.listener(|this, drag: &crate::models::ModelDrag, window, cx| {
+                PanelSet::add_loader(&this.bridge, this.panels.graph(), &drag.0, Some(window.mouse_position()), "a drop on the window", cx);
             }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
                 this.show_panel(PanelKind::Outputs, window, cx);
@@ -367,11 +367,26 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| this.toggle(DockPlacement::Bottom, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)))
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
-                // The loader picker first, else the Models dialog.
-                if this.picker.is_some() {
+                // The topmost overlay first: an approval (Escape denies it), the start screen, the
+                // loader picker, then the Models dialog.
+                if this.approvals.update(cx, |a, cx| a.dismiss(cx)) {
+                    window.focus(&this.focus, cx);
+                } else if this.start_open {
+                    this.set_start(false, cx);
+                    window.focus(&this.focus, cx);
+                } else if this.picker.is_some() {
                     this.close_picker(window, cx);
                 } else {
                     this.show_models(false, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &actions::PickLoaderModel, window, cx| {
+                match this.panels.selected_loader_kind(cx) {
+                    Some(kind) => {
+                        let at = window.mouse_position();
+                        this.show_model_picker(kind, None, at, window, cx);
+                    }
+                    None => this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Warn, "models", "select one loader node to choose its model", cx)),
                 }
             }))
             .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| this.show_panel(PanelKind::Graph, w, cx)))

@@ -12,7 +12,7 @@ mod panel;
 mod render;
 mod view;
 
-pub use loader::{LoaderRequest, ModelDrag, loader_for};
+pub use loader::{LoaderRequest, ModelDrag, kind_of_loader, loader_for};
 mod dialog;
 
 pub use dialog::{models_dialog, picker_popover};

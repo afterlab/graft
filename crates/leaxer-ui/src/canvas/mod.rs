@@ -40,6 +40,7 @@ mod gesture;
 mod hit;
 mod index;
 mod labels;
+mod loader;
 mod minimap;
 pub mod model;
 mod node_commands;
