@@ -63,6 +63,7 @@ pub(crate) async fn to_desc(job: &JobCtx, v: &Value, ty: Option<Type>, env: &Env
                 })?;
                 let (host, mode) = src.export_auto(*id).await.map_err(transfer)?;
                 let (vid, _) = handle.import_auto(&host).await.map_err(transfer)?;
+                job.imported(env, handle, vid);
                 job.log("info", path, format!("moved a value from environment {from} to {env} ({mode:?})"));
                 Ok(ValueDesc { ty: host.ty.clone(), repr: ValueRepr::Resident { id: vid, worker: handle.worker_id().to_owned(), descriptor: None }, meta: host.meta.clone() })
             }
@@ -72,6 +73,7 @@ pub(crate) async fn to_desc(job: &JobCtx, v: &Value, ty: Option<Type>, env: &Env
             HostData::Plain(repr) => Ok(ValueDesc { ty: h.ty.clone(), repr: repr.clone(), meta: h.meta.clone() }),
             HostData::Bundle(_) => {
                 let (vid, mode) = handle.import_auto(h).await.map_err(transfer)?;
+                job.imported(env, handle, vid);
                 job.log("debug", path, format!("imported a disk-cached value ({mode:?})"));
                 Ok(ValueDesc { ty: h.ty.clone(), repr: ValueRepr::Resident { id: vid, worker: handle.worker_id().to_owned(), descriptor: None }, meta: h.meta.clone() })
             }

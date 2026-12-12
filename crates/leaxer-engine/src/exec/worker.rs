@@ -174,7 +174,17 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             l = sched.acquire(info.clone()) => l,
             _ = job.state.cancel.wait() => return Err(Fail::Cancelled),
         };
-        let handle = rt.handle(&call.env).await.map_err(|e| Fail::error(path, "worker_crashed", format!("the worker for {} could not start: {e}", n.spec.title)))?;
+        // The start runs in its own task: a cancel ends this task at once, and the worker still comes up
+        // for the next one (a start is never dropped half-way).
+        let start = tokio::spawn({
+            let (rt, env) = (rt.clone(), call.env.clone());
+            async move { rt.handle(&env).await }
+        });
+        let handle = tokio::select! {
+            h = start => h.map_err(|e| Fail::error(path, "internal", format!("the worker start panicked: {e}")))?,
+            () = job.state.cancel.wait() => return Err(Fail::Cancelled),
+        };
+        let handle = handle.map_err(|e| Fail::error(path, "worker_crashed", format!("the worker for {} could not start: {e}", n.spec.title)))?;
         job.note_worker(&call.env, &handle);
         let mut inputs = BTreeMap::new();
         for (port, v) in &call.inputs {

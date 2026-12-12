@@ -323,7 +323,9 @@ Runtime details (`crates/leaxer-engine`):
   `RuntimeConfig.run_order = Fifo` turns the scoring off (development comparison).
 - **Cancel.** Every worker task of a job waits on the job's cancel flag (`Runtime::cancel`, or the first
   failure): a cancel that comes before the task's `Execute` was sent (while it waits in the run queue,
-  while its worker starts, while its inputs move) ends it without starting it; one that comes later
+  while its worker starts, while its inputs move) ends it at once without starting it (a worker start
+  goes on in the background for the next task, and values already imported for it are released when
+  the job ends); one that comes later
   sends `Cancel` once the worker connection has registered the task, so it is never dropped.
 - **Jobs.** A job needs the worker slot when it has a worker node, unless every target is a readable
   memory hit. Jobs waiting for the slot keep their queue order and never hold up the jobs behind them: a
@@ -344,10 +346,14 @@ Runtime details (`crates/leaxer-engine`):
 - **Side effects.** Without `approve_effects` an effect node is `Skipped` (log `effect.unapproved`), as
   is whatever reads it; the job still succeeds. The run-time idempotency key is
   `blake3(plan idempotency key ‖ instance path ‖ input identity)`, the identity being a digest of the
-  node type and its inputs' identities (fresh for `cache: none` nodes). The ledger
+  node type and its inputs' identities, without the fresh nonce a `cache: none` node's run identity
+  carries, so the same effect on the same inputs keeps its key in every run. The ledger
   (`RuntimeConfig.ledger_path`, JSON lines) replays a recorded effect's constant outputs instead of
   running it again.
-- **Out of memory.** The retry sends `hints.oom_retry`; a second failure keeps the worker's message,
+- **Out of memory.** A task's memory mode is its own `memory_mode` input, else the constant
+  `memory_mode` of the node feeding it (a loader), else the worker setting; only `auto` is retried. The
+  retry sends `hints.oom_retry`; a failure that stands (after the retry, or at once outside `auto`)
+  keeps the worker's message,
   sets `ErrorSummary.fix` to the `SetInput` that moves a root node with a `memory_mode` input (the node
   or its producer) one mode down (`auto`/`gpu` → `model_offload` → `sequential_offload`; no fix once
   it is `sequential_offload`), with a `fix:` line naming it in `detail` (a general hint when there is no

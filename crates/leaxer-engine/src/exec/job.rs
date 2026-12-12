@@ -142,6 +142,12 @@ impl JobCtx {
         &self.state.id
     }
 
+    /// A value imported into a worker for one task (a disk-cache hit, a value from another environment):
+    /// nothing else holds it, so it is released when the job ends.
+    pub fn imported(&self, env: &EnvId, h: &WorkerHandle, value: u64) {
+        crate::lock(&self.unkept).push((env.clone(), h.worker_id().to_owned(), value));
+    }
+
     /// Remembers the resident values of outputs a cache keeps.
     pub fn keep(&self, outs: &super::Outs) {
         crate::lock(&self.kept).extend(residents(outs.values()).into_iter().map(|(_, worker, id)| (worker, id)));
