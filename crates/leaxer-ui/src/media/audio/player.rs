@@ -52,7 +52,7 @@ impl AudioLayout {
     pub fn dock() -> Self {
         let inset = tk::space(tk::Space::M) * 2.0;
         Self {
-            width: tk::dock::RIGHT_WIDTH - inset,
+            width: crate::media::dock_width() - inset,
             wave_height: tk::size(tk::Size::NodePreviewMax) / 2.0,
             zoom: 1.0,
         }

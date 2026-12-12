@@ -26,7 +26,7 @@ impl StillLayout {
     /// The dock size: the right dock's default width less its padding, any picture height.
     pub fn dock() -> Self {
         Self {
-            width: tk::dock::RIGHT_WIDTH - tk::space(tk::Space::M) * 2.0,
+            width: crate::media::dock_width() - tk::space(tk::Space::M) * 2.0,
             max_height: f32::MAX,
             dock: true,
         }

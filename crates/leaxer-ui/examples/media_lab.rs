@@ -464,7 +464,7 @@ impl Lab {
         }
         div()
             .flex_none()
-            .w(px(tk::dock::RIGHT_WIDTH))
+            .w(px(leaxer_ui::media::dock_width()))
             .border_1()
             .border_color(theme::color(tk::ColorRole::Border))
             .bg(theme::color(tk::ColorRole::Surface))
