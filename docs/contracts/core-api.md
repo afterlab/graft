@@ -270,7 +270,8 @@ repaint per frame).
 this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `models_changed`,
 `recipes_changed`, `approval_requested`, `approval_resolved`. `RunEvent`: `job_queued`, `job_started`,
 `node_state {Queued|Cached|Running|Done|Failed|Skipped}`, `node_progress {step, total, activity}`,
-`node_preview {RGB8 ≤ 512 px}`, `job_finished {status, outputs, error}`, `worker_state`, `log`.
+`node_preview {RGB8 ≤ 512 px}`, `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
+{status, outputs, error}`, `worker_state`, `log`.
 
 ## 8. Execution
 
@@ -375,7 +376,12 @@ Runtime details (`crates/leaxer-engine`):
 ## 9. Outputs
 
 `OutputRecord { job, node, port, index, path, mime, bytes, width?, height?, duration_ms?, kind:
-saved|preview, manifest }`. Saved outputs go to the configured outputs directory; previews to a
+saved|preview, manifest, meta }`. `mime` is the concrete type: a worker's `FileValue.meta.mime` wins over
+the declared pattern (`File<video/*>` → `video/mp4`), a Rust node's file takes its port's mime; `width`,
+`height` and `duration_ms` come from the file metadata (PNG dimensions are read when it has none), and
+`meta` is the whole metadata object (`null` when none; control-media.md §5.1). When an output node
+finishes, cache hits included, `node_outputs {job, node, outputs}` announces its records before
+`job_finished`, so inline previews update at once. Saved outputs go to the configured outputs directory; previews to a
 session temp directory removed on exit. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
 
 Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
@@ -400,7 +406,8 @@ Code: `crates/leaxer-core/src/local/`. Transcripts: `cargo run -p leaxer-core --
   `LEAXER_DATA_DIR`, `LEAXER_OUTPUT_DIR`, `LEAXER_UV`, `LEAXER_PLUGIN_DIRS`, `LEAXER_MODEL_DIRS` (the list
   replaces the roots; a root the files already name keeps its layout). A file that does not parse is an
   error. Extra keys: `[workers] ram_budget_mb / vram_budget_mb`, `[cache] disk_gb / memory_entries`,
-  `[recovery] interval_secs`.
+  `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
+  them as `LEAXER_FFMPEG` / `LEAXER_FFPROBE`, falling back to the host's own variables).
 - **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open

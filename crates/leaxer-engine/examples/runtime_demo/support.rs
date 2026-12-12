@@ -348,6 +348,7 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
                 RunEvent::NodeProgress { .. } => {}
                 RunEvent::NodePreview { node, step, width, height, .. } => say(format!("event   preview {node} step {step} {width}x{height}")),
                 RunEvent::WorkerState { env, state } => say(format!("event   worker {env}: {state}")),
+                RunEvent::NodeOutputs { node, outputs, .. } => say(format!("event   node_outputs {node}: {} file(s)", outputs.len())),
                 RunEvent::Log { level, source, message } => {
                     if source.starts_with("worker:") && level == "info" {
                         say(format!("log     {source} | {}", message.chars().take(120).collect::<String>()));

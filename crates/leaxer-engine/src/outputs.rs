@@ -3,37 +3,82 @@
 //! `leaxer.graph` chunks gets them embedded (core `SaveImage` writes them itself).
 
 use crate::{exec::{JobCtx, Outs}, jobs::*, manifest::*, png_meta, value::{Val, Value}};
+use leaxer_compile::PlanNode;
 use leaxer_protocol::ValueRepr;
-use leaxer_types::Type;
+use leaxer_types::{ConstValue, Type, TypeExpr};
+use serde_json::Value as Json;
 use std::path::{Path, PathBuf};
 
-fn files(v: &Value, out: &mut Vec<(PathBuf, String)>) {
+const OCTET: &str = "application/octet-stream";
+
+/// One output file: path, concrete mime, the file metadata the producer gave (`FileValue.meta`).
+struct Found {
+    path: PathBuf,
+    mime: String,
+    meta: Json,
+}
+
+/// A declared mime that names one type (`image/png`), not a pattern (`video/*`).
+fn concrete(mime: &str) -> Option<&str> {
+    (!mime.contains('*')).then_some(mime)
+}
+
+/// The `File` mime a port declares, also inside a list (`List<File<image/png>>`).
+fn declared_mime(ty: Option<&Type>) -> Option<String> {
+    match ty? {
+        Type::File(m) => Some(m.as_str().to_owned()),
+        Type::List(e) => declared_mime(Some(e)),
+        _ => None,
+    }
+}
+
+fn files(v: &Value, declared: Option<&str>, out: &mut Vec<Found>) {
     match &v.v {
         Val::Worker { desc, .. } => {
-            if let ValueRepr::File { path, .. } = &desc.repr {
-                let mime = match &desc.ty {
-                    Type::File(m) => m.as_str().to_owned(),
-                    _ => "application/octet-stream".to_owned(),
+            if let ValueRepr::File { path, meta, .. } = &desc.repr {
+                let own = match &desc.ty {
+                    Type::File(m) => Some(m.as_str()),
+                    _ => None,
                 };
-                out.push((PathBuf::from(path), mime));
+                // The producer's concrete mime wins over the declared pattern (`File<video/*>` → `video/mp4`).
+                let mime = meta.get("mime").and_then(Json::as_str).or_else(|| own.and_then(concrete)).or(declared.and_then(concrete)).unwrap_or(OCTET);
+                out.push(Found { path: PathBuf::from(path), mime: mime.to_owned(), meta: meta.clone() });
             }
         }
-        Val::List(items) => items.iter().for_each(|i| files(i, out)),
+        // A Rust node's file (PreviewText, PreviewAny): typed by the port.
+        Val::Const(ConstValue::File(f)) => out.push(Found { path: PathBuf::from(&f.path), mime: declared.and_then(concrete).unwrap_or(OCTET).to_owned(), meta: Json::Null }),
+        Val::List(items) => items.iter().for_each(|i| files(i, declared, out)),
         _ => {}
     }
 }
 
-/// Records the files of an output node; `fresh` is false for a cache hit (the file exists already).
-pub(crate) fn record(job: &JobCtx, node: &str, outs: &Outs, fresh: bool) {
+fn meta_u32(meta: &Json, key: &str) -> Option<u32> {
+    meta.get(key).and_then(Json::as_u64).and_then(|n| u32::try_from(n).ok())
+}
+
+/// Records the files of an output node and announces them (`node_outputs`) at once, so inline previews
+/// update before the job ends; `fresh` is false for a cache hit (the file exists already).
+pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh: bool) {
+    let mut recorded = Vec::new();
     for (port, v) in outs {
+        let ty = n.spec.outputs.iter().find(|o| &o.name == port).and_then(|o| match &o.ty {
+            TypeExpr::Concrete(t) => Some(t.clone()),
+            _ => None,
+        });
+        let declared = declared_mime(ty.as_ref());
         let mut found = Vec::new();
-        files(v, &mut found);
-        for (index, (path, mime)) in found.into_iter().enumerate() {
+        files(v, declared.as_deref(), &mut found);
+        for (index, Found { path, mime, meta }) in found.into_iter().enumerate() {
             if fresh && mime == "image/png" {
                 embed(job, node, &path);
             }
             let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
-            let (width, height) = if mime == "image/png" { png_meta::dimensions(&path).map_or((None, None), |(w, h)| (Some(w), Some(h))) } else { (None, None) };
+            let (width, height) = match (meta_u32(&meta, "width"), meta_u32(&meta, "height")) {
+                (Some(w), Some(h)) => (Some(w), Some(h)),
+                _ if mime == "image/png" => png_meta::dimensions(&path).map_or((None, None), |(w, h)| (Some(w), Some(h))),
+                _ => (None, None),
+            };
+            let duration_ms = meta.get("duration_ms").and_then(Json::as_u64);
             let kind = if path.starts_with(&job.rt.config.temp_dir) { OutputKind::Preview } else { OutputKind::Saved };
             let rec = OutputRecord {
                 job: job.id().clone(),
@@ -46,11 +91,16 @@ pub(crate) fn record(job: &JobCtx, node: &str, outs: &Outs, fresh: bool) {
                 bytes,
                 width,
                 height,
-                duration_ms: None,
+                duration_ms,
                 kind,
+                meta,
             };
+            recorded.push(rec.clone());
             crate::lock(&job.outputs).push((rec, fresh));
         }
+    }
+    if !recorded.is_empty() {
+        job.emit(RunEvent::NodeOutputs { job: job.id().clone(), node: node.to_owned(), outputs: recorded });
     }
 }
 
