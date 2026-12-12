@@ -30,19 +30,33 @@ class ModelEntry(Protocol):
     tier: str  # gpu | cpu | mmap
     bytes: int
     module: Any
+    residency: str  # auto | keep_loaded | unload_after_use (graft.memory)
 
 
 class ModelManager(Protocol):
     """LRU with pinning and offload tiers GPU → CPU → mmap."""
 
     def get(self, key: str, *, load: Callable[[], Any], bytes_hint: int | None = None, label: str = "",
-            arch: str | None = None, offload: str | None = None) -> ModelEntry: ...
+            arch: str | None = None, offload: str | None = None, residency: str | None = None) -> ModelEntry:
+        """`residency` (auto | keep_loaded | unload_after_use) is the loader's `residency` input; None keeps
+        what the entry has."""
+        ...
 
-    def materialize(self, handle: "ModelHandle") -> ModelEntry: ...
+    def materialize(self, handle: "ModelHandle") -> ModelEntry:
+        """The entry for a handle; the descriptor's `residency` (graft.with_residency) applies."""
+        ...
 
-    def use(self, *entries: ModelEntry, device: "torch.device | None" = None) -> AbstractContextManager[None]:
+    def use(self, *entries: ModelEntry, device: "torch.device | None" = None, workspace: int = 0) -> AbstractContextManager[None]:
         """Pin for the duration of a call: make room (offloading LRU unpinned entries), move to the
-        device per the entry's memory mode, unpin on exit."""
+        device per the entry's memory mode, unpin on exit. `workspace` is the call's estimate of its
+        activation memory in bytes (a VAE decode can compute one from the latent size): models not in
+        the call leave the accelerator until it is free, and auto mode runs the call's models in
+        sequential offload when models plus workspace do not fit."""
+        ...
+
+    def fits(self, workspace: int, *entries: ModelEntry) -> bool:
+        """Whether `entries` plus `workspace` bytes fit the accelerator once every model not in use is
+        moved off it (True without an accelerator). A node switches to a tiled path when it does not."""
         ...
 
     def offload(self, key: str, tier: str) -> None: ...
@@ -59,6 +73,9 @@ class Context(Protocol):
     memory_mode: str  # auto | gpu | model_offload | sequential_offload
     oom_retry: bool  # the host's one retry after an out-of-memory failure (auto mode goes one step more conservative)
     effect: EffectInfo | None  # set only for side-effect nodes
+    # Model files the user approved for this run (`load_unsafe_model`): sha256 hex digests and file names. A node
+    # that would load a pickle file outside its restricted loader loads it only when the file is in here.
+    approved_models: frozenset[str]
     log: logging.Logger
     models: ModelManager
 
