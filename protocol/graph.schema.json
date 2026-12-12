@@ -19,24 +19,14 @@
       "type": "string"
     },
     "interface": {
-      "$ref": "#/$defs/Interface",
-      "default": {
-        "inputs": [],
-        "outputs": []
-      }
+      "$ref": "#/$defs/Interface"
     },
     "layout": {
       "description": "Ignored by validation, compile and cache keys.",
-      "$ref": "#/$defs/Layout",
-      "default": {}
+      "$ref": "#/$defs/Layout"
     },
     "meta": {
-      "$ref": "#/$defs/GraphMeta",
-      "default": {
-        "description": "",
-        "tags": [],
-        "title": ""
-      }
+      "$ref": "#/$defs/GraphMeta"
     },
     "nodes": {
       "type": "object",
@@ -45,17 +35,13 @@
       }
     },
     "requires": {
-      "$ref": "#/$defs/Requires",
-      "default": {
-        "plugins": {}
-      }
+      "$ref": "#/$defs/Requires"
     },
     "subgraphs": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/Subgraph"
-      },
-      "default": {}
+      }
     },
     "version": {
       "type": "integer",
@@ -199,8 +185,7 @@
       "type": "object",
       "properties": {
         "description": {
-          "type": "string",
-          "default": ""
+          "type": "string"
         },
         "recipe": {
           "description": "Present when the graph is published as a recipe (app mode form, MCP recipe tool).",
@@ -215,14 +200,12 @@
         },
         "tags": {
           "type": "array",
-          "default": [],
           "items": {
             "type": "string"
           }
         },
         "title": {
-          "type": "string",
-          "default": ""
+          "type": "string"
         }
       },
       "additionalProperties": true
@@ -283,8 +266,7 @@
           }
         },
         "constraints": {
-          "$ref": "#/$defs/Constraints",
-          "default": {}
+          "$ref": "#/$defs/Constraints"
         },
         "default": true,
         "group": {
@@ -347,8 +329,7 @@
       "type": "object",
       "properties": {
         "constraints": {
-          "$ref": "#/$defs/Constraints",
-          "default": {}
+          "$ref": "#/$defs/Constraints"
         },
         "default": true,
         "group": {
@@ -479,10 +460,15 @@
           "type": "boolean"
         },
         "color": {
+          "description": "A label-colour token (`label3`) or `#RRGGBB` ([`is_node_color`]); tints the node card.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "locked": {
+          "description": "A locked node refuses `move_nodes`, `remove_nodes` and `dissolve_nodes` until unlocked.",
+          "type": "boolean"
         },
         "pos": {
           "type": "array",
@@ -561,8 +547,7 @@
           "type": "object",
           "additionalProperties": {
             "type": "string"
-          },
-          "default": {}
+          }
         }
       }
     },
@@ -573,15 +558,13 @@
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/Frame"
-          },
-          "default": {}
+          }
         },
         "nodes": {
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/NodeLayout"
-          },
-          "default": {}
+          }
         },
         "reroutes": {
           "type": "object",
@@ -593,8 +576,7 @@
             },
             "maxItems": 2,
             "minItems": 2
-          },
-          "default": {}
+          }
         },
         "routes": {
           "description": "A link (identified by its destination) passes through these reroutes in order.",
@@ -604,8 +586,7 @@
             "items": {
               "type": "string"
             }
-          },
-          "default": {}
+          }
         },
         "viewport": {
           "anyOf": [
@@ -903,6 +884,54 @@
           "additionalProperties": false,
           "required": [
             "model"
+          ]
+        },
+        {
+          "description": "On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling\n`start_frame` / `frame_count` / `every_nth` inputs when present.",
+          "type": "object",
+          "properties": {
+            "video": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "video"
+          ]
+        },
+        {
+          "description": "On `File<audio/*>`: pick / drop, waveform, play / pause / scrub, duration.",
+          "type": "object",
+          "properties": {
+            "audio": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "audio"
+          ]
+        },
+        {
+          "description": "On `File<text/*>`: pick / drop, scrollable monospace preview of the first 200 lines.",
+          "type": "object",
+          "properties": {
+            "text_file": {
+              "type": "object",
+              "properties": {
+                "extensions": {
+                  "type": "array",
+                  "default": [],
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "text_file"
           ]
         }
       ]

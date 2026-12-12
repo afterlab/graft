@@ -1,0 +1,322 @@
+//! Header-only readers: safetensors (8-byte little-endian length + JSON) and GGUF (magic, version,
+//! metadata, tensor infos). Weights are never read, and every length is bounded before it is used,
+//! so a hostile or truncated file costs one small read and a typed error.
+
+use crate::HeaderError;
+use std::{
+    collections::BTreeMap,
+    ops::Bound,
+    fs::File,
+    io::{BufReader, Read, Seek, SeekFrom},
+    path::Path,
+};
+
+/// The largest safetensors header accepted (the same bound the reference implementation uses).
+const MAX_SAFETENSORS_HEADER: u64 = 100 * 1024 * 1024;
+const MAX_GGUF_TENSORS: u64 = 1 << 20;
+const MAX_GGUF_ENTRIES: u64 = 1 << 20;
+const MAX_GGUF_STRING: u64 = 1 << 20;
+const MAX_GGUF_DIMS: u32 = 8;
+
+/// One tensor as the header describes it. `dtype` is already normalised (`bf16`, `fp8_e4m3fn`,
+/// `Q8_0`, …) and `shape` is in framework order (GGUF dimensions are reversed to match).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TensorMeta {
+    pub dtype: String,
+    pub shape: Vec<u64>,
+}
+
+impl TensorMeta {
+    pub fn elements(&self) -> u64 {
+        self.shape.iter().fold(1u64, |a, &d| a.saturating_mul(d))
+    }
+}
+
+/// GGUF metadata the detection rules and the dtype badge need.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GgufInfo {
+    pub version: u32,
+    /// `general.architecture` (`flux`, `t5encoder`, …).
+    pub architecture: Option<String>,
+    /// `general.file_type` (the llama.cpp quantisation enum), when present.
+    pub file_type: Option<u32>,
+}
+
+/// The tensors of a file, sorted by name so prefix queries are range scans.
+#[derive(Clone, Debug, Default)]
+pub struct Header {
+    pub tensors: BTreeMap<String, TensorMeta>,
+    pub gguf: Option<GgufInfo>,
+}
+
+impl Header {
+    pub fn tensor(&self, name: &str) -> Option<&TensorMeta> {
+        self.tensors.get(name)
+    }
+    /// True when any tensor name starts with `prefix`.
+    pub fn has_prefix(&self, prefix: &str) -> bool {
+        self.from_prefix(prefix).next().is_some_and(|(k, _)| k.starts_with(prefix))
+    }
+    /// Names starting with `prefix`.
+    pub fn with_prefix<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = (&'a String, &'a TensorMeta)> + 'a {
+        self.from_prefix(prefix).take_while(move |(k, _)| k.starts_with(prefix))
+    }
+    fn from_prefix<'a>(&'a self, prefix: &str) -> impl Iterator<Item = (&'a String, &'a TensorMeta)> + 'a {
+        self.tensors.range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
+    }
+    /// The dtype holding most parameters (small tensors such as norms and scales do not decide).
+    /// A GGUF file's `general.file_type` refines a K-quant (`Q4_K` becomes `Q4_K_S`) only when it
+    /// agrees with the tensors; the tensors win otherwise, since the metadata is whatever the
+    /// converter wrote.
+    pub fn dominant_dtype(&self) -> Option<String> {
+        let dominant = self.dominant_tensor_dtype()?;
+        let named = self.gguf.as_ref().and_then(|g| g.file_type).and_then(gguf_file_type_name);
+        Some(match named {
+            Some(n) if n.starts_with(dominant.as_str()) => n.to_owned(),
+            _ => dominant,
+        })
+    }
+
+    fn dominant_tensor_dtype(&self) -> Option<String> {
+        let mut by: BTreeMap<&str, u64> = BTreeMap::new();
+        for t in self.tensors.values() {
+            let e = by.entry(t.dtype.as_str()).or_default();
+            *e = e.saturating_add(t.elements());
+        }
+        by.into_iter().max_by_key(|(_, n)| *n).map(|(d, _)| d.to_owned())
+    }
+}
+
+/// Read only the header of a safetensors file.
+pub fn read_safetensors_header(path: &Path) -> Result<Header, HeaderError> {
+    let mut f = File::open(path)?;
+    let file_len = f.metadata()?.len();
+    let mut len_bytes = [0u8; 8];
+    f.read_exact(&mut len_bytes).map_err(|_| HeaderError::Malformed("shorter than 8 bytes".into()))?;
+    let len = u64::from_le_bytes(len_bytes);
+    if len > MAX_SAFETENSORS_HEADER {
+        return Err(HeaderError::Malformed(format!("header length {len} exceeds {MAX_SAFETENSORS_HEADER}")));
+    }
+    if 8 + len > file_len {
+        return Err(HeaderError::Truncated(format!("header needs {len} bytes, file has {}", file_len - 8)));
+    }
+    let mut json = vec![0u8; len as usize];
+    f.read_exact(&mut json)?;
+    let data_len = file_len - 8 - len;
+    parse_safetensors(&json, data_len)
+}
+
+fn parse_safetensors(json: &[u8], data_len: u64) -> Result<Header, HeaderError> {
+    let map: BTreeMap<String, serde_json::Value> =
+        serde_json::from_slice(json).map_err(|e| HeaderError::Malformed(format!("header json: {e}")))?;
+    let mut tensors = BTreeMap::new();
+    for (name, v) in map {
+        if name == "__metadata__" {
+            continue;
+        }
+        let dtype = v.get("dtype").and_then(|d| d.as_str()).ok_or_else(|| HeaderError::Malformed(format!("{name}: no dtype")))?;
+        let shape: Vec<u64> = v
+            .get("shape")
+            .and_then(|s| s.as_array())
+            .and_then(|a| a.iter().map(|d| d.as_u64()).collect())
+            .ok_or_else(|| HeaderError::Malformed(format!("{name}: bad shape")))?;
+        let end = v.get("data_offsets").and_then(|o| o.get(1)).and_then(|e| e.as_u64());
+        if end.is_some_and(|e| e > data_len) {
+            return Err(HeaderError::Truncated(format!("{name} ends past the end of the file")));
+        }
+        tensors.insert(name, TensorMeta { dtype: normalise_safetensors_dtype(dtype), shape });
+    }
+    Ok(Header { tensors, gguf: None })
+}
+
+/// Contract dtype names: `fp16`, `bf16`, `fp8_e4m3fn`, …
+fn normalise_safetensors_dtype(raw: &str) -> String {
+    match raw {
+        "F64" => "fp64",
+        "F32" => "fp32",
+        "F16" => "fp16",
+        "BF16" => "bf16",
+        "F8_E4M3" => "fp8_e4m3fn",
+        "F8_E5M2" => "fp8_e5m2",
+        "I8" => "int8",
+        "U8" => "uint8",
+        other => return other.to_ascii_lowercase(),
+    }
+    .to_owned()
+}
+
+/// Read only the header of a GGUF file (versions 2 and 3).
+pub fn read_gguf_header(path: &Path) -> Result<Header, HeaderError> {
+    let file_len = std::fs::metadata(path)?.len();
+    let mut r = Gguf { r: BufReader::with_capacity(1 << 16, File::open(path)?), file_len };
+    let mut magic = [0u8; 4];
+    r.r.read_exact(&mut magic).map_err(|_| HeaderError::Malformed("shorter than 4 bytes".into()))?;
+    if &magic != b"GGUF" {
+        return Err(HeaderError::Malformed("missing GGUF magic".into()));
+    }
+    let version = r.u32()?;
+    if !(2..=3).contains(&version) {
+        return Err(HeaderError::Malformed(format!("unsupported GGUF version {version}")));
+    }
+    let tensor_count = r.u64()?;
+    let entry_count = r.u64()?;
+    if tensor_count > MAX_GGUF_TENSORS || entry_count > MAX_GGUF_ENTRIES {
+        return Err(HeaderError::Malformed(format!("implausible counts ({tensor_count} tensors, {entry_count} entries)")));
+    }
+    let mut info = GgufInfo { version, ..GgufInfo::default() };
+    for _ in 0..entry_count {
+        let key = r.string()?;
+        let ty = r.u32()?;
+        match (key.as_str(), ty) {
+            ("general.architecture", 8) => info.architecture = Some(r.string()?),
+            ("general.file_type", 4) => info.file_type = Some(r.u32()?),
+            _ => r.skip_value(ty, 0)?,
+        }
+    }
+    let mut tensors = BTreeMap::new();
+    for _ in 0..tensor_count {
+        let name = r.string()?;
+        let dims = r.u32()?;
+        if dims > MAX_GGUF_DIMS {
+            return Err(HeaderError::Malformed(format!("{name}: {dims} dimensions")));
+        }
+        let mut shape = (0..dims).map(|_| r.u64()).collect::<Result<Vec<_>, _>>()?;
+        shape.reverse();
+        let ty = r.u32()?;
+        let offset = r.u64()?;
+        if offset > file_len {
+            return Err(HeaderError::Truncated(format!("{name} starts past the end of the file")));
+        }
+        tensors.insert(name, TensorMeta { dtype: gguf_type_name(ty), shape });
+    }
+    Ok(Header { tensors, gguf: Some(info) })
+}
+
+struct Gguf {
+    r: BufReader<File>,
+    file_len: u64,
+}
+
+impl Gguf {
+    fn u32(&mut self) -> Result<u32, HeaderError> {
+        let mut b = [0u8; 4];
+        self.read(&mut b)?;
+        Ok(u32::from_le_bytes(b))
+    }
+    fn u64(&mut self) -> Result<u64, HeaderError> {
+        let mut b = [0u8; 8];
+        self.read(&mut b)?;
+        Ok(u64::from_le_bytes(b))
+    }
+    fn read(&mut self, buf: &mut [u8]) -> Result<(), HeaderError> {
+        self.r.read_exact(buf).map_err(|e| match e.kind() {
+            std::io::ErrorKind::UnexpectedEof => HeaderError::Truncated("header ends early".into()),
+            _ => HeaderError::Io(e),
+        })
+    }
+    fn string(&mut self) -> Result<String, HeaderError> {
+        let len = self.u64()?;
+        if len > MAX_GGUF_STRING {
+            return Err(HeaderError::Malformed(format!("string of {len} bytes")));
+        }
+        let mut b = vec![0u8; len as usize];
+        self.read(&mut b)?;
+        Ok(String::from_utf8_lossy(&b).into_owned())
+    }
+    fn skip(&mut self, n: u64) -> Result<(), HeaderError> {
+        if n > self.file_len {
+            return Err(HeaderError::Truncated("value is longer than the file".into()));
+        }
+        self.r.seek(SeekFrom::Current(n as i64))?;
+        Ok(())
+    }
+    /// Skips a metadata value of GGUF type `ty`. Arrays (tokenizer vocabularies) are skipped without
+    /// being materialised.
+    fn skip_value(&mut self, ty: u32, depth: u8) -> Result<(), HeaderError> {
+        if depth > 2 {
+            return Err(HeaderError::Malformed("nested arrays".into()));
+        }
+        match ty {
+            0 | 1 | 7 => self.skip(1),
+            2 | 3 => self.skip(2),
+            4..=6 => self.skip(4),
+            10..=12 => self.skip(8),
+            8 => {
+                let len = self.u64()?;
+                self.skip(len)
+            }
+            9 => {
+                let elem = self.u32()?;
+                let len = self.u64()?;
+                match fixed_size(elem) {
+                    Some(size) => self.skip(len.checked_mul(size).ok_or_else(|| HeaderError::Malformed("array size".into()))?),
+                    None if len <= MAX_GGUF_ENTRIES * 16 => (0..len).try_for_each(|_| self.skip_value(elem, depth + 1)),
+                    None => Err(HeaderError::Malformed(format!("array of {len} elements"))),
+                }
+            }
+            other => Err(HeaderError::Malformed(format!("unknown metadata type {other}"))),
+        }
+    }
+}
+
+fn fixed_size(ty: u32) -> Option<u64> {
+    match ty {
+        0 | 1 | 7 => Some(1),
+        2 | 3 => Some(2),
+        4..=6 => Some(4),
+        10..=12 => Some(8),
+        _ => None,
+    }
+}
+
+/// ggml tensor type ids.
+fn gguf_type_name(ty: u32) -> String {
+    match ty {
+        0 => "fp32",
+        1 => "fp16",
+        2 => "Q4_0",
+        3 => "Q4_1",
+        6 => "Q5_0",
+        7 => "Q5_1",
+        8 => "Q8_0",
+        9 => "Q8_1",
+        10 => "Q2_K",
+        11 => "Q3_K",
+        12 => "Q4_K",
+        13 => "Q5_K",
+        14 => "Q6_K",
+        15 => "Q8_K",
+        24 => "int8",
+        25 => "int16",
+        26 => "int32",
+        27 => "int64",
+        28 => "fp64",
+        30 => "bf16",
+        other => return format!("ggml_{other}"),
+    }
+    .to_owned()
+}
+
+/// llama.cpp `LLAMA_FTYPE` names for `general.file_type`.
+fn gguf_file_type_name(ft: u32) -> Option<&'static str> {
+    Some(match ft {
+        0 => "fp32",
+        1 => "fp16",
+        2 => "Q4_0",
+        3 => "Q4_1",
+        7 => "Q8_0",
+        8 => "Q5_0",
+        9 => "Q5_1",
+        10 => "Q2_K",
+        11 => "Q3_K_S",
+        12 => "Q3_K_M",
+        13 => "Q3_K_L",
+        14 => "Q4_K_S",
+        15 => "Q4_K_M",
+        16 => "Q5_K_S",
+        17 => "Q5_K_M",
+        18 => "Q6_K",
+        32 => "bf16",
+        _ => return None,
+    })
+}

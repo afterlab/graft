@@ -64,11 +64,47 @@ pub enum ModelSource {
     Url { url: String },
 }
 
-/// A user file (input image, LUT, wildcard bank, painted mask). Relative paths resolve against
-/// the document's input directory.
+/// A user file (input image, LUT, wildcard bank, painted mask). Saved documents hold paths relative
+/// to the document's folder with `/` separators (portable between Linux and Windows); an absolute
+/// path exists only in memory until the document is saved, which copies the file next to it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct FileRef {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<Sha256>,
+}
+
+impl FileRef {
+    /// `path` with `/` separators and without `.` components (a document written on Windows may
+    /// carry `\`). Case is preserved.
+    pub fn portable_path(path: &str) -> String {
+        let parts: Vec<&str> = path.split(['/', '\\']).enumerate().filter(|(i, p)| !(*p == "." || (p.is_empty() && *i > 0))).map(|(_, p)| p).collect();
+        parts.join("/")
+    }
+
+    /// Absolute on any platform: `/x`, `\\x`, `C:/x`, `C:\\x`, `\\\\server\\share`.
+    pub fn is_absolute_anywhere(path: &str) -> bool {
+        let b = path.as_bytes();
+        path.starts_with(['/', '\\']) || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+    }
+
+    /// A path a shared document may hold: relative, `/` separators, no `..` and no empty parts.
+    pub fn is_portable(path: &str) -> bool {
+        !path.is_empty()
+            && !Self::is_absolute_anywhere(path)
+            && !path.contains('\\')
+            && path.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
+    }
+
+    /// The file on this machine: an absolute path as given, a relative one under `dir` (either
+    /// separator).
+    pub fn resolve_in(&self, dir: &std::path::Path) -> std::path::PathBuf {
+        let p = std::path::Path::new(&self.path);
+        if p.is_absolute() {
+            return p.to_path_buf();
+        }
+        let mut out = dir.to_path_buf();
+        out.extend(Self::portable_path(&self.path).split('/').filter(|s| !s.is_empty()));
+        out
+    }
 }

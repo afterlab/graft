@@ -16,6 +16,8 @@ leaxer-compile.workspace = true
 leaxer-std.workspace = true
 leaxer-registry.workspace = true
 leaxer-engine.workspace = true
+leaxer-protocol.workspace = true
+leaxer-workers.workspace = true
 tokio.workspace = true
 async-trait.workspace = true
 futures.workspace = true
@@ -27,3 +29,13 @@ directories.workspace = true
 thiserror.workspace = true
 schemars.workspace = true
 tracing.workspace = true
+uuid.workspace = true
+blake3.workspace = true
+# OS keychain: the Secret Service on Linux, Credential Manager on Windows, Keychain on macOS.
+# Portable workflow bundles (.zip): pure-Rust deflate only.
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+keyring = { version = "3.6", default-features = false, features = ["sync-secret-service", "crypto-rust", "windows-native", "apple-native"] }
+
+[dev-dependencies]
+anyhow.workspace = true
+tokio.workspace = true

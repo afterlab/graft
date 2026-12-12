@@ -3,7 +3,7 @@
 //! Identifiers starting with an upper-case ASCII letter inside `<…>` (or alone) are type variables.
 
 use crate::{string_id, string_serde, VarName};
-use std::{collections::BTreeMap, fmt, str::FromStr};
+use std::{fmt, str::FromStr};
 
 string_id!(
     /// Dotted architecture path. A descendant is accepted where an ancestor is required:
@@ -34,6 +34,30 @@ impl ArchId {
     /// The root family: `flux1` for `flux1.dev`.
     pub fn family(&self) -> &str {
         self.as_str().split('.').next().unwrap_or_default()
+    }
+    /// The dotted parent: `flux1` for `flux1.dev`, `None` for a family.
+    pub fn parent(&self) -> Option<ArchId> {
+        self.as_str().rsplit_once('.').map(|(p, _)| ArchId::new(p))
+    }
+    /// Number of segments: 1 for `flux1`, 2 for `flux1.dev`.
+    pub fn depth(&self) -> usize {
+        self.as_str().split('.').count()
+    }
+    /// `[a-z0-9_]+` segments joined by dots, the first starting with a letter.
+    pub fn is_valid(s: &str) -> bool {
+        s.starts_with(|c: char| c.is_ascii_lowercase())
+            && s.split('.').all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+    }
+    /// Of two architectures on one ancestor chain, the more specific; `None` when they are on
+    /// different chains (`sdxl` and `flux1`, or `flux1.dev` and `flux1.schnell`).
+    pub fn more_specific<'a>(&'a self, other: &'a ArchId) -> Option<&'a ArchId> {
+        if self.is_within(other) {
+            Some(self)
+        } else if other.is_within(self) {
+            Some(other)
+        } else {
+            None
+        }
     }
 }
 
@@ -117,10 +141,45 @@ pub enum Type {
 
 impl Type {
     pub fn arch(&self) -> Option<&ArchId> {
+        self.arch_parts().map(|(_, a)| a)
+    }
+    /// Constructor and architecture of an arch-parametrised type (`Model<flux1.dev>`).
+    pub fn arch_parts(&self) -> Option<(ArchCtor, &ArchId)> {
+        Some(match self {
+            Self::Model(a) => (ArchCtor::Model, a),
+            Self::Clip(a) => (ArchCtor::Clip, a),
+            Self::Vae(a) => (ArchCtor::Vae, a),
+            Self::Conditioning(a) => (ArchCtor::Conditioning, a),
+            Self::Latent(a) => (ArchCtor::Latent, a),
+            _ => return None,
+        })
+    }
+    /// True for `List<…>`.
+    pub fn is_list(&self) -> bool {
+        matches!(self, Self::List(_))
+    }
+    /// Types with a constant (JSON) form (`docs/contracts/types.md` §5): scalars, `Seed`,
+    /// `ModelFile`, `File` and lists of those. Only these may be graph interface inputs.
+    pub fn is_constant_capable(&self) -> bool {
         match self {
-            Self::Model(a) | Self::Clip(a) | Self::Vae(a) | Self::Conditioning(a) | Self::Latent(a) => Some(a),
+            Self::Int | Self::Float | Self::String | Self::Bool | Self::Seed | Self::ModelFile(_) | Self::File(_) => true,
+            Self::List(t) => t.is_constant_capable(),
+            _ => false,
+        }
+    }
+}
+
+impl TypeExpr {
+    /// The concrete type when the expression has no variables.
+    pub fn concrete(&self) -> Option<&Type> {
+        match self {
+            Self::Concrete(t) => Some(t),
             _ => None,
         }
+    }
+    /// True for `List<…>` expressions, concrete or not.
+    pub fn is_list(&self) -> bool {
+        matches!(self, Self::List(_) | Self::Concrete(Type::List(_)))
     }
 }
 
@@ -134,56 +193,6 @@ pub enum TypeExpr {
     Var(VarName),
     /// `List<T>` when the element contains a variable.
     List(Box<TypeExpr>),
-}
-
-/// How a source type was made to fit a destination.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Coercion {
-    None,
-    IntToFloat,
-    SeedToInt,
-    IntToSeed,
-    /// `List<T>` into a `T` port: the node is mapped over the list (zip; length 1 broadcasts).
-    ImplicitMap,
-}
-
-/// Why a link is refused. Display text is shown in the UI and returned verbatim over MCP.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Mismatch {
-    #[error("architecture mismatch: expected {expected}, found {found}")]
-    Arch { expected: String, found: String },
-    #[error("type mismatch: expected {expected}, found {found}")]
-    Kind { expected: String, found: String },
-    #[error("{var} is already bound to {bound}, cannot also be {found}")]
-    Binding { var: String, bound: String, found: String },
-    #[error("unbound type variable {var}")]
-    Unbound { var: String },
-    #[error("{var} must be one of {allowed}, found {found}")]
-    Bound { var: String, allowed: String, found: String },
-}
-
-/// Per-node-instance variable bindings built while type checking.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Bindings {
-    pub archs: BTreeMap<VarName, ArchId>,
-    pub types: BTreeMap<VarName, Type>,
-    /// `one_of` bounds of whole-type variables, seeded from the node's `type_params` before checking.
-    pub type_bounds: BTreeMap<VarName, Vec<Type>>,
-}
-
-/// Can `src` feed `dst`? Binds variables in `env`. The one rule used by wire snapping, the
-/// `Connect` edit op, validation and the compiler (see `docs/contracts/types.md` §Assignability).
-pub fn assignable(src: &Type, dst: &TypeExpr, env: &mut Bindings) -> Result<Coercion, Mismatch> {
-    let _ = (src, dst, env);
-    todo!("core lane: assignability and unification")
-}
-
-/// Substitute bindings into an expression; `None` while a variable is unbound.
-pub fn substitute(expr: &TypeExpr, env: &Bindings) -> Option<Type> {
-    let _ = (expr, env);
-    todo!("core lane: substitution")
 }
 
 fn is_var(s: &str) -> bool {

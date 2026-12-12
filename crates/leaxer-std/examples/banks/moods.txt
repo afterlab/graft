@@ -1,0 +1,4 @@
+# One entry per line. Entries may use {a|b} and other banks.
+soft {amber|rose}
+cold blue
+dramatic, high contrast
