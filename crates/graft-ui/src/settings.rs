@@ -115,7 +115,7 @@ fn write_media_section(file: &Path, config: &MediaConfig) -> Result<(), String> 
 
 impl Render for SettingsDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let label = |text: &'static str| div().w(theme::px_size(tk::Size::PanelMinWidth) * 0.5).flex_none().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(text);
+        let label = |text: &'static str| div().w(theme::px_size(tk::Size::SettingsLabelWidth)).flex_none().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(text);
         let row = |name: &'static str, state: &Entity<InputState>| div().flex().items_center().gap(theme::px_space(tk::Space::S)).child(label(name)).child(div().flex_1().min_w_0().child(Input::new(state)));
         let status = self.status.clone().map(|(text, ink)| div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(ink)).child(text));
         let panel = div()

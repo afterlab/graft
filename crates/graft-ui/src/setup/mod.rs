@@ -175,7 +175,7 @@ impl SetupScreen {
         cx.notify();
         self.ticker = Some(cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(std::time::Duration::from_secs(1)).await;
+                cx.background_executor().timer(tk::timing::SETUP_TICK).await;
                 if this.update(cx, |_, cx| cx.notify()).is_err() {
                     break;
                 }

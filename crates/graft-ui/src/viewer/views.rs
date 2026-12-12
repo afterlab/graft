@@ -93,7 +93,7 @@ impl OutputsPanel {
         if w < 1.0 {
             // The stage is measured while painting: draw once more so the bodies get its size.
             cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(std::time::Duration::from_millis(30)).await;
+                cx.background_executor().timer(tk::timing::STAGE_MEASURE_RETRY).await;
                 this.update(cx, |_, cx| cx.notify()).ok();
             })
             .detach();

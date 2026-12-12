@@ -92,6 +92,7 @@ pub enum Size {
     MenuMinWidth,
     PanelMinWidth,
     PropertiesLabelWidth,
+    SettingsLabelWidth,
     ValueCellMin,
     NodeGrid,
     NodeCardWidth,
@@ -217,6 +218,7 @@ pub fn size(s: Size) -> f32 {
         MenuMinWidth => 200.0,
         PanelMinWidth => 300.0,
         PropertiesLabelWidth => 96.0,
+        SettingsLabelWidth => 150.0,
         ValueCellMin => 72.0,
         NodeGrid => 16.0,
         NodeCardWidth => 272.0,
@@ -472,4 +474,8 @@ pub mod timing {
     pub const SUBMENU_DELAY: Duration = Duration::from_millis(180);
     /// How long the pointer rests on a node before its hover card appears.
     pub const HOVER_CARD_DELAY: Duration = Duration::from_millis(450);
+    /// Repaint period of the first-run setup screen's elapsed-time readout.
+    pub const SETUP_TICK: Duration = Duration::from_millis(1000);
+    /// Delay before a stage that was still unmeasured when painted is drawn once more.
+    pub const STAGE_MEASURE_RETRY: Duration = Duration::from_millis(30);
 }
