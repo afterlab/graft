@@ -2,4 +2,5 @@
 the sampler extension."""
 
 from leaxer_control import apply, loaders, sampling  # noqa: F401  (ApplyControlNet, the ControlNet loader, the extension)
+from leaxer_control.ipadapter import extension, node  # noqa: F401  (ApplyIPAdapter and the ip_adapter extension)
 from leaxer_control.preprocess import canny, depth, lineart, openpose, softedge, tile  # noqa: F401

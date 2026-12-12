@@ -239,6 +239,8 @@ def install() -> bool:
     sampler_nodes.sample = tiled.sample = sample
     tiled.render_rect = render_rect
     from leaxer_control import sampling as control_sampling
+    from leaxer_control.ipadapter import extension as ip_extension
 
     control_sampling.register_control()
+    ip_extension.register_ip_adapter()
     return True

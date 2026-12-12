@@ -229,6 +229,234 @@
       }
     },
     {
+      "id": "ApplyIPAdapter",
+      "version": "1.0",
+      "title": "Apply IP-Adapter",
+      "category": "control",
+      "description": "Prompt with reference images through an IP-Adapter: the positive side gets the image tokens, the negative the uncond tokens. Weight types steer where the reference acts (style_transfer, composition, ...). Chain to stack.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "Receives the uncond image tokens. A negative that bypasses this node runs without image attention (a stronger effect).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "ipadapter",
+          "ty": "ModelFile<ipadapter>",
+          "widget": {
+            "model": {
+              "kind": "ipadapter",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision",
+          "ty": "ModelFile<clip_vision>",
+          "description": "The adapter's image encoder: ViT-H for the SDXL adapters.",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "Image",
+          "description": "One or more reference images (a batch).",
+          "constraints": {}
+        },
+        {
+          "name": "image_weights",
+          "ty": "String",
+          "description": "Comma-separated weight per reference image; empty = all 1.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "combine",
+          "ty": "String",
+          "description": "How several references merge: concat (all tokens), average, or norm_average (weights normalised).",
+          "constraints": {
+            "choices": [
+              "concat",
+              "average",
+              "norm_average"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "concat"
+        },
+        {
+          "name": "weight",
+          "ty": "Float",
+          "constraints": {
+            "min": -1.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "weight_type",
+          "ty": "String",
+          "description": "Weight per UNet block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle style / composition blocks.",
+          "constraints": {
+            "choices": [
+              "linear",
+              "ease_in",
+              "ease_out",
+              "ease_in_out",
+              "reverse_in_out",
+              "weak_input",
+              "weak_output",
+              "weak_middle",
+              "strong_middle",
+              "style_transfer",
+              "composition",
+              "strong_style_transfer",
+              "style_and_composition"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "linear"
+        },
+        {
+          "name": "weight_composition",
+          "ty": "Float",
+          "description": "The composition weight of style_and_composition.",
+          "advanced": true,
+          "constraints": {
+            "min": -1.0,
+            "max": 3.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "description": "The adapter starts at this share of the schedule (in model time).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "attn_mask",
+          "ty": "Mask",
+          "description": "Where the reference applies (frame space).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "crop",
+          "ty": "String",
+          "description": "How a reference meets the encoder's square input: center crop, pad, or stretch.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "center",
+              "pad",
+              "stretch"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "center"
+        },
+        {
+          "name": "noise",
+          "ty": "Float",
+          "description": "Noise in the uncond image instead of zeros.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "ipadapter"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_control.ipadapter.node:apply_ipadapter",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "ipadapter",
+          "clip_vision"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
       "id": "Canny",
       "version": "1.0",
       "title": "Canny edges",
@@ -767,6 +995,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "c5a4f433ae560e7a45e01c0a928b84d34a31701c095a862cf3e3582b110b1fe6",
-  "code_hash": "cc67195c087c4a4d240a8c6aed59681d53e9c1293119f337dcb161e8f6f70d66"
+  "manifest_hash": "a05fabca8e98acfdebd5ebff46badd81d80516aa0cfa18b1f8125d4a4a6084b6",
+  "code_hash": "9de3e6ff35068e1b50c6664f7c09bbf1c12a46c7905ff5c7a640a0735099c318"
 }
