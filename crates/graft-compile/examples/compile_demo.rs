@@ -189,8 +189,8 @@ fn main() {
         println!("   impl hash {p:<14} {}", &h[..16.min(h.len())]);
     }
 
-    let sdxl = contract_example("sdxl-vpred-full.graft.json");
-    let flux = contract_example("flux-dev-gguf-sdxl-detail.graft.json");
+    let sdxl = contract_example("sdxl-vpred-full.graft");
+    let flux = contract_example("flux-dev-gguf-sdxl-detail.graft");
     let fixed = [("seed", json!({"mode": "fixed", "value": 42}))];
 
     section("1. sdxl-vpred-full (interface override: seed fixed 42)");
@@ -247,7 +247,7 @@ fn main() {
     }
 
     section("6. regions: implicit map fusion, Map, Loop, If (constant), Retry, lazy Switch, muted and bypassed nodes");
-    let regions = graph("regions.graft.json");
+    let regions = graph("regions.graft");
     let rp = env.plan(&regions, &[]);
     print!("{}", rp.render());
     let in_plan = keys(&rp);
@@ -288,14 +288,14 @@ fn main() {
         Err(d) => d.0.iter().for_each(|x| println!("   {:?} {}: {}", x.severity, x.code, x.message)),
     }
     section("9. side effects: no key for effect and cache: none nodes, their readers and the regions holding them");
-    let fx = env.plan(&graph("effects.graft.json"), &[]);
+    let fx = env.plan(&graph("effects.graft"), &[]);
     key_table(&fx);
-    let again = env.plan(&graph("effects.graft.json"), &[]);
+    let again = env.plan(&graph("effects.graft"), &[]);
     let same: Vec<&str> = fx.nodes.iter().zip(&again.nodes).filter(|(a, b)| a.effect.is_some() && a.effect == b.effect).map(|(a, _)| a.path.0.as_str()).collect();
     println!("   idempotency keys stable across compiles: {}", same.join(", "));
 
     section("10. explicit Map body reading model handles through parameters");
-    let vm = graph("vae_map.graft.json");
+    let vm = graph("vae_map.graft");
     let vp = env.plan(&vm, &[]);
     let refine = find(&vp, "n_refine");
     let ExecTarget::Region(r) = &refine.exec else { panic!("n_refine is a region") };
@@ -310,7 +310,7 @@ fn main() {
     diagnostics(env.compile(&decoder_only, &[], 0));
     section("11. input files: the key covers the file's content, read at compile time");
     let photo = inputs.join("input-photo.png");
-    let doc = graph("input_file.graft.json");
+    let doc = graph("input_file.graft");
     std::fs::write(&photo, b"first version of the input image").expect("write input");
     let a = env.plan(&doc, &[]);
     println!("   n_load.file in the plan: {:?}", find(&a, "n_load").inputs.get(&PortName::new("file")).expect("file input"));
@@ -326,8 +326,8 @@ fn main() {
     let shared: std::sync::Arc<dyn graft_graph::SpecSource> = std::sync::Arc::new(Specs::load(plugins_arg()));
     for (name, doc, nodes) in [
         ("sdxl-vpred-full", sdxl.clone(), &["n_face"][..]),
-        ("regions", graph("regions.graft.json"), &["n_map", "n_loop", "n_if", "n_retry"][..]),
-        ("vae_map", graph("vae_map.graft.json"), &["n_refine"][..]),
+        ("regions", graph("regions.graft"), &["n_map", "n_loop", "n_if", "n_retry"][..]),
+        ("vae_map", graph("vae_map.graft"), &["n_refine"][..]),
     ] {
         let (session, _) = Session::new(doc, shared.clone(), std::sync::Arc::new(Models));
         let diags = session.validate();
@@ -342,7 +342,7 @@ fn main() {
     }
     let mut wrong = sdxl.clone();
     link(&mut wrong, "n_face", "image", "n_ckpt:vae");
-    let mut bad_over = graph("regions.graft.json");
+    let mut bad_over = graph("regions.graft");
     if let Some(n) = bad_over.node_mut(&Scope::Root, &NodeId::new("n_map")) {
         n.props.insert("over".into(), json!(["prompt"]));
     }

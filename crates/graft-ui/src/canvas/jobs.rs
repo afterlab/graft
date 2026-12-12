@@ -4,7 +4,7 @@
 //! the command line) make to a workflow's engine document reach the canvas as `DocChanged`.
 
 use gpui_kit::*;
-use graft_core::{EngineEvent, GraphSource};
+use graft_core::{EngineApi, EngineEvent, GraphSource};
 use graft_engine::{JobId, RunEvent};
 use graft_graph::Origin;
 use std::collections::{HashMap, VecDeque};
@@ -116,12 +116,30 @@ impl CanvasView {
         self.parked_retired.extend(retired);
         if matches!(event, RunEvent::JobFinished { .. }) {
             self.owners.owner.remove(job);
+            self.fetch_run_info(job.clone(), uid, cx);
         }
         // A failure joins (or leaves) the node's issue band, which changes the node's rows.
         if on_screen && failed {
             self.refresh(cx);
         }
         cx.notify();
+    }
+
+    /// A job ended: the engine's run info for its nodes (what Free VRAM freed) goes to the node hover cards.
+    fn fetch_run_info(&mut self, job: JobId, uid: u64, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine.clone() else { return };
+        crate::rt::call(cx, async move { engine.job_status(job).await }, move |this, snapshot, cx| {
+            let Ok(snapshot) = snapshot else { return };
+            if snapshot.info.is_empty() {
+                return;
+            }
+            if let Some((log, _)) = this.state_of(uid) {
+                for (path, info) in snapshot.info {
+                    log.set_info(&path, info);
+                }
+                cx.notify();
+            }
+        });
     }
 
     /// Engine events about documents: an agent's edit of a workflow's document highlights the nodes

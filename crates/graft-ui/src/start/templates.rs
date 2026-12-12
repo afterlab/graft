@@ -8,7 +8,7 @@ use serde_json::Value;
 
 macro_rules! embedded {
     ($($file:literal),* $(,)?) => {
-        &[$(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/templates/", $file, ".graft.json"))),*]
+        &[$(include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/templates/", $file, ".graft"))),*]
     };
 }
 

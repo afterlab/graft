@@ -61,6 +61,12 @@ impl PluginsWindow {
         }
     }
 
+    /// Reload Plugins ran: the list follows and the window says what changed.
+    pub(super) fn reloaded(&mut self, text: String, ink: tk::ColorRole, cx: &mut Context<Self>) {
+        self.refresh();
+        self.say(text, ink, cx);
+    }
+
     pub(super) fn say(&mut self, text: impl Into<String>, ink: tk::ColorRole, cx: &mut Context<Self>) {
         self.status = Some((text.into(), ink));
         self.busy = false;

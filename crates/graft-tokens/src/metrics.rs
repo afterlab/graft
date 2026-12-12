@@ -173,6 +173,18 @@ pub enum Size {
     ModelsHashColumn,
     /// A row of the model list (name and details).
     ModelsRow,
+    /// The VRAM and RAM bars of the status bar.
+    MemoryBarWidth,
+    /// The resident-model card above the status bar.
+    MemoryCardWidth,
+    /// The model name column of the resident-model card.
+    MemoryNameColumn,
+    /// The size column of the resident-model card.
+    MemorySizeColumn,
+    /// The Plugins window.
+    PluginsDialogWidth,
+    /// Tallest plugin list in the Plugins window before it scrolls.
+    PluginsListMax,
     /// The progress bar of the status bar.
     StatusProgressWidth,
     /// Height of the status-bar progress bar.
@@ -260,6 +272,12 @@ pub fn size(s: Size) -> f32 {
         ModelsDetailHeight => 480.0,
         ModelsHashColumn => 57.6,
         ModelsRow => 51.2,
+        MemoryBarWidth => 44.0,
+        MemoryCardWidth => 560.0,
+        MemoryNameColumn => 230.0,
+        MemorySizeColumn => 70.0,
+        PluginsDialogWidth => 820.0,
+        PluginsListMax => 480.0,
         StatusProgressWidth => 80.0,
         StatusProgressHeight => 3.0,
         QueueStatusColumn => 60.0,
@@ -433,6 +451,11 @@ pub mod timing {
     use std::time::Duration;
     pub const PREVIEW_MIN_INTERVAL: Duration = Duration::from_millis(250);
     pub const TOAST: Duration = Duration::from_millis(4000);
+    /// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
+    pub const MEMORY_POLL: Duration = Duration::from_millis(2000);
+    /// How long the resident-model card stays after the pointer left both it and the status-bar segment
+    /// (moving between them crosses a frame where neither is hovered).
+    pub const MEMORY_GRACE: Duration = Duration::from_millis(250);
     pub const RECOVERY_DEBOUNCE: Duration = Duration::from_millis(3000);
     /// Dock layout changes are written to disk after this quiet period.
     pub const LAYOUT_SAVE_DEBOUNCE: Duration = Duration::from_millis(600);

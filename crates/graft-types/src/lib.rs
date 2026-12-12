@@ -5,6 +5,7 @@
 //! normative shapes. Everything is plain data: no I/O, no async, no UI toolkit.
 
 pub mod arch;
+pub mod docfile;
 pub mod assign;
 pub mod ids;
 pub mod legacy;

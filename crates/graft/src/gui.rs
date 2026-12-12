@@ -14,7 +14,7 @@ use std::time::Duration;
 /// How long a headless engine may take to finish or cancel its jobs before the app starts anyway.
 const HANDOVER_WAIT: Duration = Duration::from_secs(1200);
 
-pub fn start() -> CliResult {
+pub fn start(files: Vec<std::path::PathBuf>) -> CliResult {
     let config = engine::load_config()?;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -40,7 +40,7 @@ pub fn start() -> CliResult {
         .block_on(IpcServer::serve(local.clone(), config.data_dir.clone()))
         .map_err(|e| CliError::failed(format!("cannot serve the engine socket: {e}")))?;
     // The window runs on this thread (the platform requires it); the socket runs on `rt`.
-    graft_ui::run(Some(local.clone()));
+    graft_ui::run_with(graft_ui::Launch { engine: Some(local.clone()), open: files, ..Default::default() });
     rt.block_on(async {
         server.shutdown().await;
         local.shutdown().await;

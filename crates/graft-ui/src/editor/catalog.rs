@@ -40,6 +40,25 @@ impl Catalog {
     pub fn load(extra: Vec<PluginManifest>, plugins: &[PathBuf]) -> Result<Self, String> {
         let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
         let registry = NodeRegistry::load(builtin, plugins).map_err(|e| format!("node catalog: {e}"))?;
+        Ok(Self::over(Arc::new(registry), extra))
+    }
+
+    /// The catalog of an editor: with an engine, the engine's own registry (what it can run; a plugin
+    /// change replaces it through [`Catalog::with_registry`]), else the built-in plugins and the plugin
+    /// folders. A folder that cannot be read leaves the built-in catalog and a problem to report.
+    pub fn open(extra: Vec<PluginManifest>, plugins: &[PathBuf], engine: Option<&Arc<graft_core::LocalEngine>>) -> (Self, Option<String>) {
+        if let Some(engine) = engine {
+            return (Self::over(engine.registry(), extra), None);
+        }
+        match Self::load(extra, plugins) {
+            Ok(catalog) => (catalog, None),
+            Err(e) => (Self::load(Vec::new(), &[]).expect("the built-in catalog loads"), Some(e)),
+        }
+    }
+
+    /// The catalog over a registry that exists already (the engine's, so the editor offers what the
+    /// engine can run) and `extra` for the node types it lacks.
+    pub fn over(registry: Arc<NodeRegistry>, extra: Vec<PluginManifest>) -> Self {
         let mut specs: Vec<(PluginName, Arc<NodeSpec>)> = Vec::new();
         let mut extra_archs = BTreeMap::new();
         for m in extra {
@@ -56,9 +75,9 @@ impl Catalog {
                 }
             }
         }
-        let mut catalog = Self { registry: Arc::new(registry), extra: specs, extra_archs, entries: Vec::new() };
+        let mut catalog = Self { registry, extra: specs, extra_archs, entries: Vec::new() };
         catalog.entries = catalog.collect_entries();
-        Ok(catalog)
+        catalog
     }
 
     /// The same catalog over `registry` (the engine's, after plugins were installed, updated or

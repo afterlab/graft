@@ -41,7 +41,7 @@ pub fn files(n: &Names) -> Vec<(PathBuf, String)> {
         ("graft-plugin.json".into(), serde_json::to_string_pretty(&stub).unwrap_or_default() + "\n"),
         (Path::new("src").join(&n.package).join("__init__.py"), format!("\"\"\"{}.\"\"\"\n", n.title)),
         (Path::new("src").join(&n.package).join("nodes.py"), nodes_py(n)),
-        ("example.graft.json".into(), example_graph(n)),
+        ("example.graft".into(), example_graph(n)),
         ("README.md".into(), readme(n)),
         (".gitignore".into(), "__pycache__/\n*.pyc\n.venv/\n".into()),
     ]
@@ -120,7 +120,7 @@ fn example_graph(n: &Names) -> String {
     let id = format!("{:08x}-{:04x}-7{:03x}-8{:03x}-{:012x}", (nanos >> 64) as u32, (nanos >> 48) as u16, (nanos >> 36) as u16 & 0xfff, (nanos >> 24) as u16 & 0xfff, nanos as u64 & 0xffff_ffff_ffff);
     let graph = json!({
         "format": "graft.graph", "version": 1, "id": id,
-        "meta": {"title": format!("{} example", n.title), "description": "The Greeting node into a text preview. Run it: graft run example.graft.json"},
+        "meta": {"title": format!("{} example", n.title), "description": "The Greeting node into a text preview. Run it: graft run example.graft"},
         "requires": {"plugins": {n.plugin.clone(): "^0.1"}},
         "nodes": {
             "n_greeting": {"type": format!("{}@1.0/Greeting", n.plugin), "inputs": {"name": {"value": "Graft"}, "repeat": {"value": 2}}},
@@ -141,7 +141,7 @@ A Graft plugin (`{plugin}`) with one example node, `Greeting`.
 ```sh
 graft plugin add .                 # install a copy into Graft's plugin folder (--link: use this folder)
 graft plugin list
-graft run example.graft.json       # Greeting -> Preview text
+graft run example.graft       # Greeting -> Preview text
 ```
 
 ## Change it

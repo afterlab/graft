@@ -39,13 +39,14 @@ impl Pen<'_> {
     }
 }
 
-pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, hovered: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
+/// `title` is false while a rename field stands in for the node's title.
+pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, hovered: bool, title: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
     let node = &graph.nodes[ix as usize];
     let pen = Pen { vp, canvas };
     let r = pen.rect(geo::node_bounds(node));
     paint::card(window, r, vp.zoom, Some(border_role(node, hovered)), node.label);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
-        header(window, cx, node, &pen);
+        header(window, cx, node, title, &pen);
         if node.collapsed {
             return;
         }
@@ -68,7 +69,7 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
     });
 }
 
-fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, pen: &Pen) {
+fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, title: bool, pen: &Pen) {
     let y = node.pos.y + geo::title_band() / 2.0;
     let pad = tk::space(Space::S);
     let (title_role, cat_role) = (tk::canvas::NODE_TITLE_TYPE, tk::canvas::NODE_CATEGORY_TYPE);
@@ -80,9 +81,11 @@ fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, pen: &Pen) {
     let split = node.width * (1.0 - tk::canvas::CATEGORY_SHARE);
     let has_category = !node.category.is_empty();
     let title_end = if has_category { split } else { node.width - pad - lock };
-    window.with_content_mask(Some(band(0.0, title_end)), |window| {
-        text(window, cx, &node.title, title_role, pen.font(title_role), pen.at(node, pad, y), theme::color(ColorRole::Foreground), false);
-    });
+    if title {
+        window.with_content_mask(Some(band(0.0, title_end)), |window| {
+            text(window, cx, &node.title, title_role, pen.font(title_role), pen.at(node, pad, y), theme::color(ColorRole::Foreground), false);
+        });
+    }
     if has_category {
         window.with_content_mask(Some(band(split, node.width - pad - lock)), |window| {
             text(window, cx, &node.category, cat_role, pen.font(cat_role), pen.at(node, node.width - pad - lock, y), theme::color(ColorRole::Muted), true);

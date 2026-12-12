@@ -11,6 +11,7 @@
 //! engine calls, `view` only draws, and sections are separate functions.
 
 mod prompt;
+mod reload;
 mod shell;
 mod view;
 mod window;

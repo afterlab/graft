@@ -128,9 +128,11 @@ impl CanvasView {
                 .left_0()
                 .right_0()
                 .bottom(px_space(Space::L))
+                .px(px_space(Space::M))
                 .flex()
                 .justify_center()
-                .child(panel().px(px_space(Space::M)).py(px_space(Space::Xs)).flex().items_center().gap(px_space(Space::S)).type_role(TypeRole::Ui).child(icon(Icon::Info, Size::Icon, ColorRole::Muted)).child(text))
+                // A long notice (the Free VRAM report names models) wraps inside the canvas instead of running off both sides.
+                .child(panel().max_w_full().px(px_space(Space::M)).py(px_space(Space::Xs)).flex().items_center().gap(px_space(Space::S)).type_role(TypeRole::Ui).child(div().flex_none().child(icon(Icon::Info, Size::Icon, ColorRole::Muted))).child(div().min_w_0().child(text)))
                 .into_any_element(),
         )
     }

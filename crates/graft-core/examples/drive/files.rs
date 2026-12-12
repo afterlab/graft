@@ -88,7 +88,7 @@ pub async fn tabs() {
     let engine = start(config(false), true);
     let a = engine.open_document(DocSource::New { title: "Tab A".into() }).await.expect("a");
     let b = engine.open_document(DocSource::Json { graph: GraphDoc::new("Tab B") }).await.expect("b");
-    let c = engine.open_document(DocSource::Path { path: repo_root().join("docs/contracts/examples/sdxl-vpred-full.graft.json") }).await.expect("c");
+    let c = engine.open_document(DocSource::Path { path: repo_root().join("docs/contracts/examples/sdxl-vpred-full.graft") }).await.expect("c");
     let list = |infos: Vec<DocInfo>| infos.iter().map(|i| format!("{} {:?} rev {} dirty {} active {}", i.doc.0, i.title.chars().take(24).collect::<String>(), i.revision, i.dirty, i.active)).collect::<Vec<_>>();
     for line in list(engine.list_documents().await.unwrap()) {
         say(format!("open: {line}"));
@@ -105,7 +105,7 @@ pub async fn tabs() {
     say(format!("active: {:?} (the last opened)", engine.active_document().map(|d| d.0)));
     EngineApi::set_active_document(&*engine, b.clone()).await.expect("activate b");
     say(format!("after set_active_document(B): {:?}", engine.active_document().map(|d| d.0)));
-    let again = engine.open_document(DocSource::Path { path: repo_root().join("docs/contracts/examples/sdxl-vpred-full.graft.json") }).await.expect("reopen");
+    let again = engine.open_document(DocSource::Path { path: repo_root().join("docs/contracts/examples/sdxl-vpred-full.graft") }).await.expect("reopen");
     say(format!("opening C's file again returns the open tab: {} (same: {}), now active: {:?}", again.0, again == c, engine.active_document().map(|d| d.0)));
     EngineApi::close_document(&*engine, c.clone()).await.expect("close c");
     say(format!("closed C; active now {:?}", engine.active_document().map(|d| d.0)));
@@ -133,7 +133,7 @@ pub async fn portable() {
         say(hide(format!("  {v}"), &t));
     }
     let printer = print_events(&engine);
-    let saved = engine.save_document(doc.clone(), Some(t.join("project/portrait.graft.json"))).await.expect("save");
+    let saved = engine.save_document(doc.clone(), Some(t.join("project/portrait.graft"))).await.expect("save");
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     printer.abort();
     say(hide(format!("saved {}", saved.display()), &t));
@@ -170,7 +170,7 @@ pub async fn portable() {
     std::fs::remove_dir_all(t.join("outside")).unwrap();
     std::fs::remove_dir_all(t.join("elsewhere")).unwrap();
     let engine2 = start(config(false), true);
-    let moved = engine2.open_document(DocSource::Path { path: t.join("moved/portrait.graft.json") }).await.expect("open moved");
+    let moved = engine2.open_document(DocSource::Path { path: t.join("moved/portrait.graft") }).await.expect("open moved");
     for v in file_values(&engine2.get_graph(moved.clone()).await.unwrap().1) {
         say(format!("  {v}"));
     }
@@ -193,7 +193,7 @@ pub async fn bundle() {
     let doc = engine.open_document(DocSource::New { title: "Bundle me".into() }).await.expect("new");
     let ops = vec![load_image("n_a", &t.join("src/a.png").to_string_lossy()), load_image("n_b", &t.join("src/b.png").to_string_lossy()), load_image("n_a2", &t.join("src/a.png").to_string_lossy())];
     engine.edit_graph(doc.clone(), tx("Add images", ops), None, Origin::Ui).await.expect("add");
-    engine.save_document(doc.clone(), Some(t.join("work/bundle-me.graft.json"))).await.expect("save");
+    engine.save_document(doc.clone(), Some(t.join("work/bundle-me.graft"))).await.expect("save");
     for (label, target) in [("zip", t.join("out/bundle-me.graft.zip")), ("folder", t.join("out/bundle-me-folder"))] {
         let report = engine.export_workflow(doc.clone(), target.clone()).await.expect("export");
         say(hide(format!("export ({label}): {} with {} input file(s), {} bytes", report.path.display(), report.files.len(), report.bytes), &t));

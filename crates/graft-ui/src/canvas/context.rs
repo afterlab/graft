@@ -200,7 +200,7 @@ impl CanvasView {
     /// The node types the Add Node cascade lists, as a category tree.
     fn add_tree(&self) -> CatTree {
         let entries = self.editor.catalog().entries();
-        CatTree::build(entries, 0..entries.len())
+        CatTree::build(&entries, 0..entries.len())
     }
 
     /// The input a right press means to reset: the widget it is on, or the label it is on.

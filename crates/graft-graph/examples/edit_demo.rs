@@ -12,7 +12,7 @@ use graft_graph::*;
 use graft_types::*;
 use serde_json::{Value, json};
 
-const SDXL: &str = include_str!("../../../docs/contracts/examples/sdxl-vpred-full.graft.json");
+const SDXL: &str = include_str!("../../../docs/contracts/examples/sdxl-vpred-full.graft");
 
 fn n(s: &str) -> NodeId {
     NodeId::new(s)
@@ -442,7 +442,7 @@ fn main() {
     support::group_with_layout(&mut s);
 
     banner("9. diagnostics the document can raise");
-    let bad: GraphDoc = GraphDoc::from_json(include_str!("fixtures/diagnostics.graft.json")).expect("fixture doc");
+    let bad: GraphDoc = GraphDoc::from_json(include_str!("fixtures/diagnostics.graft")).expect("fixture doc");
     let (bs, report) = support::session(bad);
     println!("   {} diagnostics from loading the fixture graph", report.diagnostics.0.len());
     report.diagnostics.0.iter().for_each(show_diag);
@@ -451,7 +451,7 @@ fn main() {
     drop(bs);
 
     banner("10. declarative migrations on load");
-    let old = GraphDoc::from_json(include_str!("fixtures/migration.graft.json")).expect("fixture doc");
+    let old = GraphDoc::from_json(include_str!("fixtures/migration.graft")).expect("fixture doc");
     println!("   before: {}", j(&old.nodes[&n("n_blur")]));
     let (ms, report) = support::session(old);
     println!("   after:  {}", j(&ms.snapshot().nodes[&n("n_blur")]));

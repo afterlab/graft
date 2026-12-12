@@ -37,7 +37,7 @@ fn main() -> ExitCode {
         }
     };
     let Some(command) = cli.command else {
-        let result = gui::start();
+        let result = gui::start(cli.files);
         if let Err(e) = &result {
             // The app has no terminal on Windows: say it where the user looks.
             tracing::error!(target: "graft", "{}", e.message);

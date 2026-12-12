@@ -1,6 +1,6 @@
 //! Graph document round trip and document helpers (package K1 evidence).
 //!
-//! `cargo run -p graft-graph --example doc_roundtrip [graph.graft.json …]` (defaults to the two
+//! `cargo run -p graft-graph --example doc_roundtrip [graph.graft …]` (defaults to the two
 //! contract examples): each file is loaded, saved and compared with the original JSON. Numbers
 //! compare by value (`-640` and `-640.0` are the same coordinate); any other difference is printed
 //! with its JSON path. A second save must be byte-identical to the first. Then a new document is
@@ -127,7 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/contracts/examples");
     let mut files: Vec<PathBuf> = std::env::args().skip(1).map(PathBuf::from).collect();
     if files.is_empty() {
-        files = vec![root.join("sdxl-vpred-full.graft.json"), root.join("flux-dev-gguf-sdxl-detail.graft.json")];
+        files = vec![root.join("sdxl-vpred-full.graft"), root.join("flux-dev-gguf-sdxl-detail.graft")];
     }
     for f in &files {
         roundtrip(f)?;

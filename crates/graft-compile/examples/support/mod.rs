@@ -47,7 +47,7 @@ impl Specs {
         for m in CORE_FIXTURES.into_iter().chain(["graft-detect.fixture.json"]).map(manifest) {
             fixture.extend(m.nodes.into_iter().map(|s| (m.name.clone(), Arc::new(s))));
         }
-        Self { registry, fixture, face_detailer: Arc::new(graph("face_detailer.graft.json")) }
+        Self { registry, fixture, face_detailer: Arc::new(graph("face_detailer.graft")) }
     }
 
     /// Where each node type the demos use comes from.

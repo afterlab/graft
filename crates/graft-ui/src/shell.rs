@@ -32,7 +32,7 @@ pub struct Shell {
     pub(crate) panels: PanelSet,
     store: LayoutStore,
     saved: SavedLayouts,
-    breakpoint: Breakpoint,
+    pub(crate) breakpoint: Breakpoint,
     save_generation: u64,
     focus: FocusHandle,
     /// The menu bar of the top row.
@@ -58,6 +58,8 @@ pub struct Shell {
     about_open: bool,
     /// The floating Models dialog.
     models_open: bool,
+    /// The memory card (hover state, the last memory action).
+    pub(crate) memory: crate::memory::MemoryUi,
     /// The loader picker popover: its panel and the window position it opens at.
     picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
     _picker_subscription: Option<Subscription>,
@@ -121,6 +123,7 @@ impl Shell {
             start_open: false,
             about_open: false,
             models_open: false,
+            memory: Default::default(),
             picker: None,
             _picker_subscription: None,
             _subscriptions: subscriptions,
@@ -353,8 +356,10 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| this.toggle(DockPlacement::Bottom, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)))
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
-                // The loader picker first, then the interface dialog, else the Models dialog.
-                if this.picker.is_some() {
+                // The memory card first, then the loader picker, the settings, the Plugins window, the interface dialog, else the Models dialog.
+                if this.memory_close(cx) {
+                    // closed the card
+                } else if this.picker.is_some() {
                     this.close_picker(window, cx);
                 } else if this.settings.is_some() {
                     this.close_settings(window, cx);
@@ -405,10 +410,14 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| this.export_workflow_with(true, cx)))
             .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
             .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
+            .on_action(cx.listener(|this, _: &actions::FreeVram, _, cx| this.free_vram(cx)))
+            .on_action(cx.listener(|this, _: &actions::UnloadAllModels, _, cx| this.unload_all_models(cx)))
+            .on_action(cx.listener(|this, _: &actions::ReloadPlugins, _, cx| this.reload_plugins(cx)))
             .child(self.render_menu_row(cx))
             .child(self.render_tab_row(cx))
             .child(content)
             .child(self.render_status_bar(window, cx))
+            .children(self.memory_card(window, cx))
             .children(self.models_open.then(|| {
                 let weak = cx.entity().downgrade();
                 models_dialog(self.panels.models(), move |w, cx| {
@@ -464,6 +473,7 @@ impl Shell {
             .children(self.run_segment(cx))
             .children(self.blocked_segment())
             .child(div().flex_1())
+            .child(self.memory_segment(cx))
             .child(
                 div()
                     .id("models-badge")

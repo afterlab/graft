@@ -5,5 +5,5 @@ Worked example 1 of [docs/plugins.md](../../../docs/plugins.md): the `example.im
 
 ```sh
 graft plugin add --link examples/plugins/hello-image
-graft run examples/plugins/hello-image/vignette.graft.json --input image=<a picture>
+graft run examples/plugins/hello-image/vignette.graft --input image=<a picture>
 ```

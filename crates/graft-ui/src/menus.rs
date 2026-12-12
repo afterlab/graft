@@ -81,9 +81,6 @@ pub(crate) fn menus() -> Vec<Menu> {
         menu(
             "Graph",
             vec![
-                item("Run", RunGraph),
-                item("Cancel Run", CancelRun),
-                sep(),
                 item("Convert to Subgraph", GroupNodes),
                 item("Unpack Subgraph", UngroupNodes),
                 item("Frame Selection", FrameSelection),
@@ -99,6 +96,16 @@ pub(crate) fn menus() -> Vec<Menu> {
             ],
         ),
         menu(
+            "Run",
+            vec![
+                item("Run", RunGraph),
+                item("Cancel Run", CancelRun),
+                sep(),
+                item("Free VRAM", FreeVram),
+                item("Unload All Models", UnloadAllModels),
+            ],
+        ),
+        menu(
             "Window",
             vec![
                 item("Graph", ShowGraph),
@@ -108,6 +115,7 @@ pub(crate) fn menus() -> Vec<Menu> {
                 sep(),
                 item("Models…", ShowModels),
                 item("Plugins…", ShowPlugins),
+                item("Reload Plugins", ReloadPlugins),
                 item("Remembered Approvals…", ShowApprovals),
                 item("Python Setup…", ShowSetup),
                 sep(),

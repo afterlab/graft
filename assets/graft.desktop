@@ -2,8 +2,9 @@
 Type=Application
 Name=Afterlab Graft
 Comment=Local generative-media node graphs
-Exec=graft
+Exec=graft %F
 Icon=graft
 Terminal=false
 Categories=Graphics;
+MimeType=application/x-graft;
 StartupWMClass=graft

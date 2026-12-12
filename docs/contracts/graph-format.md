@@ -4,14 +4,14 @@ Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (gene
 R§5 (one format, versioned node types, named ports, constant-or-link inputs, separate layout,
 subgraphs as functions, structured control flow).
 
-One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft.json` (plain `.json`
-is accepted). Complete examples:
+One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft` (the content is JSON; plain `.json`, `.graft.json` from the first releases and
+`.leaxer.json` from before the rename still open, and saving one writes `<name>.graft` next to it). Complete examples:
 
-- [examples/sdxl-vpred-full.graft.json](examples/sdxl-vpred-full.graft.json): v-pred checkpoint,
+- [examples/sdxl-vpred-full.graft](examples/sdxl-vpred-full.graft): v-pred checkpoint,
   decoder-only VAE for the final decode, clip skip 2, a kohya LoRA and a LoCon LoRA stacked, wildcard
   banks + `BREAK` + weighted prompts, hires fix (latent upscale + second pass), face detailer, tiled
   upscale with an upscale model, LUT, save; published as a recipe with three interface inputs.
-- [examples/flux-dev-gguf-sdxl-detail.graft.json](examples/flux-dev-gguf-sdxl-detail.graft.json):
+- [examples/flux-dev-gguf-sdxl-detail.graft](examples/flux-dev-gguf-sdxl-detail.graft):
   FLUX.1-dev GGUF Q8_0 base pass at 1024² with a FLUX LoRA, dynamic shift and distilled guidance 3.5
   → decode → SDXL face-detail pass → model upscale → save. The scheduler swaps FLUX out for SDXL once.
 
@@ -140,7 +140,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   `ModelRef` hash references.
 - **Workflow bundles** ("Export workflow", `EngineApi::export_workflow`, CLI `graft graph export`):
   the document plus every input file, as a `.zip` (conventionally `<name>.graft.zip`) or a new folder,
-  laid out exactly like a saved document folder: `workflow.graft.json` and `inputs/<hash>/<name>`. The
+  laid out exactly like a saved document folder: `workflow.graft` and `inputs/<hash>/<name>`. The
   document records its plugins (`requires.plugins`, with commits). With "vendor plugin sources"
   (`ExportOptions.vendor_plugins`, `graft graph export --vendor-plugins`, File > Export Workflow with
   Plugin Sources) the bundle also carries `plugins/<host>/<path>@<commit>/…`, the repository files of
@@ -149,7 +149,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   Export refuses a document with a missing input (`file.missing`); a zip is written under a
   temporary name and renamed. Opening a bundle (`import_workflow`, or `open_document` on a `.zip`)
   unpacks a zip into a new folder next to it (or a chosen one) and opens it; a folder bundle opens in
-  place. Unpacking accepts only `workflow.graft.json`, `inputs/…` and `plugins/…` entries with portable names
+  place. Unpacking accepts only `workflow.graft`, `inputs/…` and `plugins/…` entries with portable names
   (no absolute paths, no `..`), at most 100,000 entries and 64 GiB, and checks this before writing.
   Model files are never bundled.
 - **Unknown fields** at the top level and on nodes are preserved on load and save.

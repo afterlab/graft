@@ -45,7 +45,7 @@ cd <dev folder>/<publisher>.<name> && git init && git add -A && git commit -m "c
 - [ ] Plugin name: dotted lower case, publisher first (`acme.depth`). It prefixes every node type id.
 - [ ] `[tool.graft] modules` lists every module that declares nodes.
 
-Check: `graft plugin add --link .` then `graft run example.graft.json` runs the scaffold's Greeting node.
+Check: `graft plugin add --link .` then `graft run example.graft` runs the scaffold's Greeting node.
 
 ## 2. Dependencies and environment
 

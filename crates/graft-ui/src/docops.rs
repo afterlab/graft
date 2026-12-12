@@ -24,7 +24,7 @@ fn extension(path: &Path) -> String {
 }
 
 impl Shell {
-    fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+    pub(crate) fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         let text = text.into();
         self.graph_do(cx, |c, cx| c.tell(text, cx));
     }
@@ -124,7 +124,7 @@ impl Shell {
         for path in paths {
             let ext = extension(path);
             let has_graph = ext == "png" && read_png_meta(path).is_ok_and(|m| m.graph.is_some());
-            if has_graph || ext == "zip" || path.to_string_lossy().ends_with(".graft.json") || ext == "json" {
+            if has_graph || ext == "zip" || graft_types::docfile::is_workflow_file(path) || ext == "json" {
                 self.open_any(path.clone(), cx);
             } else {
                 rest.push(path.clone());

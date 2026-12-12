@@ -11,5 +11,5 @@ The runnable examples of [docs/plugins.md](../../docs/plugins.md):
 graft plugin add --link examples/plugins/hello-image
 graft plugin add --link examples/plugins/toy-diffusion
 python examples/plugins/toy-diffusion/tools/make_weights.py <models-dir>/toy   # in the plugins' environment
-graft run examples/plugins/toy-diffusion/toy-basic.graft.json
+graft run examples/plugins/toy-diffusion/toy-basic.graft
 ```

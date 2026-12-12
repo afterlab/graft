@@ -4,13 +4,14 @@
 use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use graft_core::{PluginInfo, PluginOrigin};
+use graft_core::{PluginInfo, PluginIssue, PluginOrigin};
+use graft_registry::Severity as Level;
 use graft_tokens as tk;
 
 use super::window::{PluginsEvent, PluginsWindow};
 use crate::actions::ctx;
 use crate::chrome::icon_button;
-use crate::icons::Icon;
+use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, key_value, section_title, text_button};
 
@@ -23,6 +24,51 @@ fn short(c: &str) -> String {
 
 fn small(text: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
     div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(ink)).child(text.into())
+}
+
+fn environment_ink(state: &str) -> tk::ColorRole {
+    match state {
+        "ready" => tk::ColorRole::Ok,
+        "syncing" | "outdated" | "missing" => tk::ColorRole::Warn,
+        "failed" => tk::ColorRole::Error,
+        _ => tk::ColorRole::Faint,
+    }
+}
+
+/// One problem a plugin reported (a manifest that cannot be read, a node that failed to load), in full.
+fn issue_line(issue: &PluginIssue) -> Div {
+    let (glyph, ink) = match issue.severity {
+        Level::Error => (Icon::ErrorCircle, tk::ColorRole::Error),
+        Level::Warning => (Icon::Warning, tk::ColorRole::Warn),
+        Level::Info => (Icon::Info, tk::ColorRole::Muted),
+    };
+    div()
+        .flex()
+        .items_start()
+        .gap(theme::px_space(tk::Space::Xs))
+        .type_role(tk::TypeRole::UiSmall)
+        .child(icon(glyph, tk::Size::IconSmall, ink).mt(theme::px_space(tk::Space::Xxs)))
+        .child(div().flex_1().min_w_0().text_color(theme::color(ink)).child(issue.message.clone()))
+}
+
+/// Environment state and the node count of one plugin.
+fn facts_line(p: &PluginInfo) -> Div {
+    let nodes = format!("{} node type{}", p.nodes, if p.nodes == 1 { "" } else { "s" });
+    div()
+        .flex()
+        .items_center()
+        .gap(theme::px_space(tk::Space::M))
+        .type_role(tk::TypeRole::UiSmall)
+        .text_color(theme::color(tk::ColorRole::Muted))
+        .children(p.environment.as_ref().map(|e| {
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xs))
+                .child(div().text_color(theme::color(tk::ColorRole::Faint)).child("Environment"))
+                .child(chip(e.state.clone(), environment_ink(&e.state)))
+        }))
+        .child(nodes)
 }
 
 fn origin_chip(p: &PluginInfo) -> Div {
@@ -137,6 +183,7 @@ impl PluginsWindow {
                 .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth) * 1.4).flex_none().type_role(tk::TypeRole::UiSmallStrong).child(p.name.clone()))
                 .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth) * 0.5).flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(p.version.clone()))
                 .child(origin_chip(&p))
+                .when(!p.active, |d| d.child(chip("not in use", tk::ColorRole::Error)))
                 .when(src.as_ref().is_some_and(|s| s.pinned), |d| d.child(chip("pinned", tk::ColorRole::Warn)))
                 .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(detail))
                 .when(git, |d| {
@@ -144,7 +191,17 @@ impl PluginsWindow {
                         .child(text_button(("plugins-pin", i), "Pin…", false, !self.busy).on_click(cx.listener(move |this, _, _, cx| this.pin(name_p.clone(), cx))))
                 })
                 .when(removable, |d| d.child(text_button(("plugins-remove", i), "Remove", false, !self.busy).on_click(cx.listener(move |this, _, _, cx| this.remove(name_r.clone(), cx)))));
-            list = list.child(row);
+            let broken = p.issues.iter().any(|i| i.severity == Level::Error);
+            list = list.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(theme::px_space(tk::Space::Xxs))
+                    .when(broken, |d| d.border_1().border_color(theme::color(tk::ColorRole::Error)).rounded(theme::px_radius(tk::Radius::Medium)).p(theme::px_space(tk::Space::Xs)))
+                    .child(row)
+                    .child(facts_line(&p))
+                    .children(p.issues.iter().map(issue_line)),
+            );
         }
         div().flex().flex_col().gap(theme::px_space(tk::Space::S)).child(section_title(format!("Installed ({})", self.plugins.len()))).child(list)
     }

@@ -9,7 +9,7 @@ and outputs point at real ports, and subgraph bodies (including the Retry body) 
 The Rust std / flow nodes have no generated manifest yet, so their ports come from the table below
 (docs/contracts/std-nodes.md and graph-format.md section 4).
 
-    python3 examples/check_ports.py [graph.graft.json ...]     (default: every example)
+    python3 examples/check_ports.py [graph.graft ...]     (default: every example)
 """
 import glob, json, os, re, sys
 
@@ -338,7 +338,7 @@ def main():
     global SPECS
     SPECS, hashes = load_specs()
     print("manifests: " + ", ".join(f"{k} {v}" for k, v in hashes.items()) + "; std/flow from docs/contracts/std-nodes.md")
-    files = sys.argv[1:] or sorted(glob.glob(os.path.join(ROOT, "examples", "*.graft.json")))
+    files = sys.argv[1:] or sorted(glob.glob(os.path.join(ROOT, "examples", "*.graft")))
     bad = 0
     for f in files:
         doc = json.load(open(f))

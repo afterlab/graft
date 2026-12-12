@@ -194,7 +194,7 @@ async fn new(name: &str, dir: Option<PathBuf>, no_build: bool) -> CliResult {
         eprintln!("graft: build the environment with `graft env sync {name}` (it needs the folder on GRAFT_PLUGIN_DIRS or installed), then `graft plugin reload`");
         return Ok(exit::FAILED);
     }
-    println!("next: graft plugin add --link {}   then   graft run {}", folder.display(), folder.join("example.graft.json").display());
+    println!("next: graft plugin add --link {}   then   graft run {}", folder.display(), folder.join("example.graft").display());
     Ok(exit::OK)
 }
 

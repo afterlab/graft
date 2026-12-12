@@ -222,10 +222,8 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
     } else {
         GraphDoc::new("Untitled")
     };
-    let catalog = Catalog::load(extra, &options.plugins).unwrap_or_else(|e| {
-        problems.push(e);
-        Catalog::load(Vec::new(), &[]).expect("the built-in catalog loads")
-    });
+    let (catalog, problem) = Catalog::open(extra, &options.plugins, engine);
+    problems.extend(problem);
     let catalog = Arc::new(catalog);
     let editor = match engine {
         Some(engine) => Editor::in_engine(engine, doc, None, catalog),
@@ -474,7 +472,7 @@ impl CanvasView {
                 .map(|(ix, host)| (*ix, RemZoom::new(self.viewport.zoom, card::media_only(*ix, host))))
                 .collect(),
         };
-        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node, media };
+        let ctx = CardCtx { graph: &graph, set: self.options.widgets, actions: &self.actions, hovered: self.hover.node, media, renaming: self.renaming().0 };
         self.widgets.begin_frame();
         let cards = ids.into_iter().map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
@@ -631,6 +629,7 @@ impl Render for CanvasView {
             started,
             cursor: self.resize_cursor(),
             socket_pulse: self.socket_pulse(),
+            renaming: self.renaming(),
         };
         let root = div()
             .id("canvas-view")
