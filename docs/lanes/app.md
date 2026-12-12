@@ -321,3 +321,22 @@ Inbox:
 - Sent: core.md (interim lock storage in `meta.locked_nodes`, to migrate when `locked` lands).
 
 Open items (not A3's): the coordinator's ruling on items 2–6, 10 and the two owner decisions; the menu bar entries for Wire style and Minimap (item 6); core's `locked` field; prompt multi-line widget, advanced fold and type-ramp check (A4/A8); frame pacing on a real display (H3).
+
+## A3 final review (after the out-of-memory stop)
+
+The owner-feedback pass had committed everything (code c9ddef1, tokens 2181070, notes 2c75d32); the worktree was clean. A fourth A3 agent checked every item of the A3 row and the owner items A3 took on (1, 7, 8, 9, 11, and the history list off by default) against the code and evidence. Nothing was missing, so nothing in the code changed.
+
+Checked:
+
+- Row items (one gesture state machine and its hit order, marquee, multi-select drag, `can_connect` snapping with dimmed sockets, wire pickup, drop on canvas → filtered palette, insert on link, Escape restores, reroutes, frames, copy/paste/duplicate/delete, undo/redo, fuzzy palette, context menus, group/ungroup and subgraph tabs): the g1/g2/fixture/slider-esc evidence is in A3/ with one named history entry per gesture.
+- Item 8, Dissolve: `RemoveNodes { reconnect: true }` feeds each consumer from the first linked input that `can_connect` allows, in spec input order. That is "the producer of the first assignable input", and it is one transaction.
+- Items 1, 7, 8, 9, 11: looked at again: ctx-01/03a/03b/04/05b/08b/08c/12a, wirestyle-angled-z1/z0.3, wirestyle-straight-z2, the demo sweep 0.1–0.6 (as a montage), sweep-fixture-z0.2/z0.3, minimap-2/9, minimap-layout-2000-s1.5 and -900-s1.5, style-angled-z0.45-4 and style-straight-z0.2-2.
+- `cargo build --workspace` passes; `cargo xtask check-tokens` is clean; every leaxer-ui/leaxer-tokens file is under 700 lines (largest: canvas/view.rs, 585).
+
+New evidence ($LEAXER_EVIDENCE_DIR/A3/, from HEAD, same nested headless sway harness, 2000×1200, scale 1.0):
+
+- `verify-ctx-00…12c.png`: the node-menu run again on a fresh build, with `--wire-style angled`. The transcript has the same 12 edits with the same labels (Rename, Colour ×2, Collapse, Lock, Mute, Bypass, Insert, Dissolve, Duplicate, Paste, Delete), the lock notice twice and the undos. Looked at: 04 (collapsed node, angled wires end on its title band), 08c (dissolved, sampler wired straight to VAE decode, one entry), 12a (four undos bring Latent upscale and its links back).
+
+Inbox: no app inbox entry is A3's beyond what the owner-feedback pass recorded. The control-media request (node media slot, video/audio/text_file widgets, File socket hues, ffmpeg settings) is for A4/A5/AM5 and A8. File › Export Workflow is for the menu-bar package with core's API. Coordinator rulings applied as before: compact-LOD live cards and rem-only full-LOD controls accepted; real-display frame pacing is human check H3.
+
+Open items (not A3's): unchanged from the owner-feedback pass.
