@@ -370,6 +370,9 @@ impl Render for Shell {
                     this.close_interface(window, cx);
                 } else if this.models_open {
                     this.show_models(false, window, cx);
+                } else if this.about_open {
+                    this.about_open = false;
+                    cx.notify();
                 } else {
                     // Nothing of the shell's is open: Escape belongs to what has focus (a canvas
                     // context menu, a select list), which would otherwise need a second press.
