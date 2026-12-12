@@ -72,6 +72,7 @@ pub(super) fn remove_nodes(w: &mut Work, scope: &Scope, ids: &[NodeId], reconnec
     for id in ids {
         w.node(scope, id)?;
     }
+    w.unlocked(scope, ids)?;
     let undo = w.snapshot(std::slice::from_ref(scope), scope.is_root());
     for id in ids {
         if w.doc.node(scope, id).is_none() {

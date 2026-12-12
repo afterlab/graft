@@ -46,7 +46,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   },
   "layout": {
     "root": {
-      "nodes": { "n_ckpt": { "pos": [-640, 0], "width": 288 } },
+      "nodes": { "n_ckpt": { "pos": [-640, 0], "width": 288, "color": "label4", "locked": true } },
       "reroutes": { "r_1": [120, 40] },
       "routes": { "n_samp:model": ["r_1"] },
       "frames": { "f_1": { "rect": [-700, -80, 900, 520], "title": "Load", "color": "label3" } },
@@ -96,7 +96,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   keys and graph identity. Coordinates are graph units (logical pixels at zoom 1 with the default rem
   size). Reroutes are layout only: a link is identified by its destination port and `routes` lists the
   reroute dots its wire passes through, so a reroute can never change semantics and agents may ignore
-  them. Frames are visual groups (title, label colour token, rectangle; membership by containment when
+  them. A node's layout may carry `collapsed`, `color` (a label-colour token such as `label3`, or
+  `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
+  [core-api.md §2](core-api.md)); the engine ignores all three. Locks written by interim builds into
+  `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
+  (`leaxer_graph::migrate_layout`, document marked dirty). Frames are visual groups (title, label colour token, rectangle; membership by containment when
   dragged). Functional grouping is a subgraph.
 - **Unknown fields** at the top level and on nodes are preserved on load and save.
 - **Recovery.** The app writes a debounced recovery copy of every dirty document to

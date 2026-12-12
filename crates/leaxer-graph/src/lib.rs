@@ -30,7 +30,7 @@ pub use doc::*;
 pub use flow::{FlowKind, flow_body, flow_ports};
 pub use fragment::*;
 pub use history::*;
-pub use migrate::{MigrateError, migrate_document, upgrade_node};
+pub use migrate::{MigrateError, migrate_document, migrate_layout, upgrade_node};
 pub use ops::*;
 pub use selection::*;
 pub use session::*;

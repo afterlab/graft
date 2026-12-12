@@ -538,6 +538,89 @@
           ]
         },
         {
+          "description": "Sets (`Some`) or clears (`None`) the colour of each node: a label token (`label3`) or\n`#RRGGBB`. Layout only; a node without a layout gets one at the origin.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "set_node_color"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids"
+          ]
+        },
+        {
+          "description": "Locks or unlocks each node. A locked node refuses `move_nodes`, `remove_nodes`,\n`dissolve_nodes` and position changes through `set_node_layout` (`node.locked`).",
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "op": {
+              "type": "string",
+              "const": "set_node_locked"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids",
+            "locked"
+          ]
+        },
+        {
+          "description": "\"Dissolve\": removes the nodes and feeds each consumer of their outputs from the producer of\nthe node's first linked input that fits it (the bypass rule). One undo step; the change set\nlists the new links in `links_added`.",
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "op": {
+              "type": "string",
+              "const": "dissolve_nodes"
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "op",
+            "scope",
+            "ids"
+          ]
+        },
+        {
           "description": "`None` removes the node's layout (it is placed automatically again).",
           "type": "object",
           "properties": {
@@ -1428,10 +1511,15 @@
           "type": "boolean"
         },
         "color": {
+          "description": "A label-colour token (`label3`) or `#RRGGBB` ([`is_node_color`]); tints the node card.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "locked": {
+          "description": "A locked node refuses `move_nodes`, `remove_nodes` and `dissolve_nodes` until unlocked.",
+          "type": "boolean"
         },
         "pos": {
           "type": "array",

@@ -460,10 +460,15 @@
           "type": "boolean"
         },
         "color": {
+          "description": "A label-colour token (`label3`) or `#RRGGBB` ([`is_node_color`]); tints the node card.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "locked": {
+          "description": "A locked node refuses `move_nodes`, `remove_nodes` and `dissolve_nodes` until unlocked.",
+          "type": "boolean"
         },
         "pos": {
           "type": "array",

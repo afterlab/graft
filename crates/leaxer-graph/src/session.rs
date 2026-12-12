@@ -66,6 +66,7 @@ impl Session {
     /// Runs declarative migrations and initial validation.
     pub fn new(mut doc: GraphDoc, specs: Arc<dyn SpecSource>, models: Arc<dyn ModelTypes>) -> (Session, LoadReport) {
         let migrated = migrate_document(&mut doc, &*specs);
+        let relaid = migrate_layout(&mut doc);
         let session = Session {
             doc: Arc::new(doc),
             revision: 0,
@@ -74,7 +75,7 @@ impl Session {
             specs,
             models,
             path: None,
-            dirty: !migrated.is_empty(),
+            dirty: !migrated.is_empty() || relaid,
         };
         let mut diagnostics = session.validate();
         for (scope, id, from) in &migrated {

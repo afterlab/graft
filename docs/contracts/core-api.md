@@ -37,9 +37,9 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
   `None`.
 - **Validation per op**: ports exist, `can_connect`, no cycles (subgraph calls included), constants
   parse and satisfy constraints, `const_only`/`link_only`, interface binds point at existing ports.
-- **Change sets.** `Applied.changes: ChangeSet` lists added/removed nodes, changed inputs, changed
-  layout scopes, re-typed nodes (an arch variable resolved), changed subgraphs, interface and meta
-  flags. The UI invalidates only what changed; MCP returns it.
+- **Change sets.** `Applied.changes: ChangeSet` lists added/removed nodes, changed inputs, links
+  added and removed (`links_added` / `links_removed`: `(scope, destination, source)`), changed layout
+  scopes, re-typed nodes (an arch variable resolved), changed subgraphs, interface and meta flags. The UI invalidates only what changed; MCP returns it.
 - **Gestures commit once.** Node/reroute/frame drags, resizes and wire drags are transient UI state;
   one `MoveNodes` / `Connect` is committed on release. Esc discards the gesture; nothing reaches the
   document, so there is nothing to undo. `SetViewport` is never recorded in history.
@@ -48,13 +48,21 @@ Edit operations (`EditOp`, JSON `{"op": "<snake_case>", …}`; full list in `ops
 `remove_nodes` (`reconnect` splices through like bypass), `connect` (replaces an existing link on the
 target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_mode`, `set_node_title`,
 `set_node_props`, `change_node_version`, `add_variadic_port`, `remove_variadic_port`, `move_nodes`,
-`set_node_layout`, `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
+`set_node_layout`, `set_node_color` (label token or `#RRGGBB`, `null` clears), `set_node_locked`,
+`dissolve_nodes` (remove and feed each consumer from the producer of the node's first linked input that
+fits it, the bypass rule; one undo step, the new links are in `links_added`), `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
 `update_frame`, `remove_frames`, `collapse_to_subgraph` ("group"), `expand_subgraph_call` ("ungroup"),
 `set_subgraph_interface`, `remove_subgraph`, `expose_input`, `unexpose_input`, `expose_output`,
 `unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
 fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
 outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
-back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. Fragments are
+back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout. `set_node_title` is
+"rename". A **locked** node (`NodeLayout.locked`) refuses `move_nodes`, `remove_nodes`, `dissolve_nodes`
+and a `set_node_layout` that keeps it locked at another position, with `EditError::Locked` ("node … is
+locked; unlock it before moving or deleting it (node.locked)"); colour, title, mode, inputs and grouping
+stay editable. Undo and redo replay without the lock check (they restore recorded states).
+`collapse_to_subgraph` names each interface input after the inner port it feeds and each output after
+the inner port it reads (`clip`, `conditioning`), with `_2`, `_3` only on a clash. Fragments are
 `leaxer.fragment` JSON made by `Session::copy` and carry the subgraphs the nodes call and their layout.
 JSON schema: `protocol/edit-transaction.schema.json`.
 
@@ -74,7 +82,9 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 - **Coalescing**: consecutive transactions with the same `CoalesceKey` (`"set:<node>:<port>:<gesture
   id>"` for slider scrubs and wheel bursts) merge into one history entry until `end_coalescing()` (pointer
   up / focus out) or a different key arrives. One slider drag = one undo step. Merging keeps the first entry's inverse and label; a
-  repeated `set_input` on the same port replaces the earlier value, anything else is appended.
+  repeated setter on the same target (`set_input` on one port; `set_node_color`, `set_node_locked`,
+  `set_node_title` or `set_node_layout` on the same nodes; `update_frame` on one frame) replaces the
+  earlier value (a colour-picker scrub is one entry), anything else is appended.
 - **Selection** (`Item`: node, reroute, frame, link) lives in the session, outside the document and
   outside undo. Undo restores the selection that existed before the undone transaction (undoing a
   paste selects nothing new, undoing a delete reselects the restored nodes). Agents may set the
