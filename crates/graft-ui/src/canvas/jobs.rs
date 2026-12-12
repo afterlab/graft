@@ -19,11 +19,25 @@ pub(super) struct JobOwners {
     owner: HashMap<JobId, u64>,
     /// One entry per Run in flight, oldest first: the workflow that started it.
     claims: VecDeque<u64>,
+    /// The last title each job's node had, for a node deleted since (or a workflow briefly away).
+    titles: std::cell::RefCell<HashMap<(JobId, String), SharedString>>,
 }
 
 impl JobOwners {
     pub fn owner(&self, job: &JobId) -> Option<u64> {
         self.owner.get(job).copied()
+    }
+
+    /// Remembers `title` for the node at `path` of `job` when there is one, else gives the last one known.
+    pub fn title(&self, job: &JobId, path: &str, title: Option<SharedString>) -> Option<SharedString> {
+        let key = (job.clone(), path.to_owned());
+        match title {
+            Some(t) => {
+                self.titles.borrow_mut().insert(key, t.clone());
+                Some(t)
+            }
+            None => self.titles.borrow().get(&key).cloned(),
+        }
     }
 }
 
