@@ -48,7 +48,8 @@ GPUI_SHADERS_DIR=$PWD/shaders cargo xwin build --release --target x86_64-pc-wind
 
 For a build you hand out, keep local paths out of panic messages, e.g.
 `RUSTFLAGS="-C target-feature=+crt-static --remap-path-prefix=$HOME=/build"` (`RUSTFLAGS` replaces the rustflags in
-`.cargo/config.toml`, so the static runtime flag is repeated).
+`.cargo/config.toml`, so the static runtime flag is repeated), plus `CFLAGS="/clang:-ffile-prefix-map=$HOME=/build"` for
+bundled C code (cargo-xwin appends it to its clang-cl flags).
 
 Each object starts with `DXBC` and carries the container checksum; `vkd3d-compiler -x dxbc-tpf -b d3d-asm <file>`
 reads it back and rejects a bad checksum. Recompile the shaders whenever the `gpui-pre-d3d11` version in
