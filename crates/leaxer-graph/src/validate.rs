@@ -171,9 +171,13 @@ fn check_constant(
         }
         Err(ConstProblem::Range(m)) => {
             let d = out.push(Severity::Error, "input.range", format!("{port}: {m}"), scope, Some(id), Some(port));
-            let (min, max) = (ps.constraints.min, ps.constraints.max);
-            if let Some(n) = value.as_f64() {
-                let clamped = n.clamp(min.unwrap_or(f64::MIN), max.unwrap_or(f64::MAX));
+            let (lo, hi) = (ps.constraints.min.unwrap_or(f64::MIN), ps.constraints.max.unwrap_or(f64::MAX));
+            // A manifest may declare an empty range (min above max) or a NaN bound: there is no value to
+            // offer then, and `f64::clamp` would panic.
+            if let Some(n) = value.as_f64()
+                && lo <= hi
+            {
+                let clamped = n.clamp(lo, hi);
                 let v = if ty == Some(&Type::Int) { json!(clamped as i64) } else { json!(clamped) };
                 let to = InPortRef { node: id.clone(), port: port.clone() };
                 d.fix = Some(fix(format!("Set {to} to {clamped}"), EditOp::SetInput { scope: scope.clone(), to, value: v }));

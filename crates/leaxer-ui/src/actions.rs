@@ -22,6 +22,9 @@ pub mod ctx {
     pub const QUEUE: &str = "Queue";
     pub const MODELS: &str = "Models";
     pub const LOG: &str = "Log";
+    /// The start screen and app mode: modal-ish full-content views.
+    pub const START: &str = "Start";
+    pub const APP_MODE: &str = "AppMode";
     /// The add-node palette: arrows and Enter belong to its list.
     pub const PALETTE: &str = "Palette";
 }
@@ -36,7 +39,6 @@ actions!(
         SaveDocument,
         SaveDocumentAs,
         // Layout.
-        ToggleLeftDock,
         ToggleRightDock,
         ToggleBottomDock,
         ResetLayout,
@@ -46,6 +48,12 @@ actions!(
         ShowQueue,
         ShowModels,
         ShowLog,
+        // App mode, start screen, approvals.
+        ToggleAppMode,
+        ShowStart,
+        ShowApprovals,
+        // Floating overlays (Models dialog, loader picker).
+        CloseOverlay,
         // Run.
         RunGraph,
         CancelRun,
@@ -106,7 +114,6 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-b", Some(ctx::SHELL), "Toggle left dock", ToggleLeftDock),
     shortcut!("secondary-alt-b", Some(ctx::SHELL), "Toggle right dock", ToggleRightDock),
     shortcut!("secondary-j", Some(ctx::SHELL), "Toggle bottom dock", ToggleBottomDock),
     shortcut!("secondary-shift-0", Some(ctx::SHELL), "Reset layout", ResetLayout),
@@ -116,6 +123,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-4", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show log", ShowLog),
+    shortcut!("secondary-shift-m", Some(ctx::SHELL), "Toggle app mode", ToggleAppMode),
+    shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
+    shortcut!("secondary-shift-a", Some(ctx::SHELL), "Remembered approvals", ShowApprovals),
+    shortcut!("escape", Some(ctx::SHELL), "Close the Models dialog or picker", CloseOverlay),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
     shortcut!("secondary-z", Some(ctx::CANVAS), "Undo", Undo),

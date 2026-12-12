@@ -25,6 +25,7 @@ class TaskContext:
         self.device = device
         self.memory_mode = memory_mode
         self.oom_retry = task.hints.oom_retry  # the host's one retry after an out-of-memory failure
+        self.effect = lx.EffectInfo(approved=task.effect.approved, idempotency_key=task.effect.idempotency_key) if task.effect else None
         self.models = models
         self.log = logging.getLogger("leaxer.node")
         self._task = task

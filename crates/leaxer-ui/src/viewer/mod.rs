@@ -1,0 +1,28 @@
+//! The output viewer (A6): gallery over finished outputs and their manifests, the viewer with
+//! compare modes (side by side, wipe, difference), manifest diff, reuse seed, PNG drop that restores
+//! the graph, the mask painter, and "open with the system app" for outputs without a viewer.
+//!
+//! Outputs come from the engine's `OutputRecord`s (job-finished events), from the outputs folder, and
+//! from files opened or dropped. The panel reports what the rest of the app must act on as
+//! [`ViewerEvent`]s; it never edits a graph itself.
+
+mod actions;
+mod gallery;
+mod item;
+mod keys;
+mod manifest_diff;
+mod mask;
+mod options;
+mod panel;
+mod pixel_diff;
+pub mod png_meta;
+mod render;
+mod surface;
+mod table;
+pub(crate) mod ui;
+mod views;
+
+pub use item::{OutputItem, SIDECAR_SUFFIX, sidecar_of};
+pub use keys::install_keys;
+pub use options::{ViewerOptions, configure};
+pub use panel::{OutputsPanel, ViewMode, ViewerEvent};
