@@ -62,6 +62,8 @@ by their weights file; the loader reads the sibling `config.json` as JSON (never
 | `annotator` / `dwpose_det`, `dwpose_pose` | — | `.onnx` files under `annotators` (never parsed; subtype from the file stem pattern `det` / `pose`, else unset) |
 | `annotator` / `lineart`, `lineart_coarse`, `hed` | — | pickles under `annotators`: kind from the folder, `unsafe_format`; loaded only with `torch.load(weights_only=True)` (plain state dicts), anything else through the approval path |
 
+Annotator files that are never parsed (pickles, ONNX) take their subtype from the name: `dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a folder named `*pose*`, `hed`, `lineart_coarse` and `lineart` by stem; the standard line-art pickles whose names say neither get no subtype (kind `annotator`). The preprocessor nodes therefore accept any `annotator` file for their `ModelFile` input and validate the content when they build the network.
+
 `.onnx` is a new never-parsed format (ONNX graphs do not execute arbitrary code; onnxruntime runs them).
 
 ## 4. Nodes

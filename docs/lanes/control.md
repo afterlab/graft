@@ -151,3 +151,78 @@ matches.
 union types other than canny and depth were not rendered; the vendored union config was not exercised (only the vendored
 single-type config, through the LDM copy); Canny ran through the in-process harness, not `leaxer run` (CT7); step times are
 from a shared GPU.
+
+
+## CT2 — ControlNet preprocessors (2026-12-12)
+
+**Built** (`python/plugins/leaxer-control`, `preprocess/`): nodes DepthMap, Lineart, OpenPose, SoftEdge, TileResample and a polished
+Canny (all category `control/preprocess`; `image`, `resolution` short side with 0 = input size and the map resized back,
+`device` auto|gpu|cpu advanced; annotators are `ModelFile<annotator>` inputs).
+
+- `common.py`: shared ports, uint8 frame conversion, working-size and per-frame resize helpers, device choice, weights-only
+  reader (safetensors, or `torch.load(weights_only=True)`; anything needing code is refused with a message naming the
+  offending global; no full unpickling anywhere), model-manager entry per annotator file (key = tag + file hash).
+- `depth.py`: Depth Anything V2 through transformers' `DepthAnythingForDepthEstimation` from the HF-layout folder (safetensors +
+  JSON config, `local_files_only`, no remote code); input rounded to multiples of 14; depth upsampled to the input size, then
+  min-max normalised per image, near = white. Original-layout files are refused with a message.
+- `networks.py` (+ `networks_SOURCE.md`): the HED network (Apache-2.0 architecture) and the line-art generator (MIT architecture),
+  written to the published weights' tensor names; `lineart.py` (realistic and coarse files share the layout; residual-block count is
+  read from the state dict; `invert` = white lines on black) and `softedge.py` (sigmoid of the mean of the five side outputs; safe =
+  quantise to {0, 1/2, 1} then Gaussian blur, sigma 1.5 px at a 1024 short side).
+- `dwpose/` + `openpose.py`: ONNX person detector (letterboxed 640 input, decode, NMS) and SimCC whole-body pose model (padded box
+  crop to the model's aspect, argmax decode), regrouped to the OpenPose body-18 / face-70 / hand-21 orders (neck = shoulder midpoint),
+  drawn in the OpenPose colours (limb ellipses at 60 %, coloured joints, HSV hand bones with blue joints, white face dots); the
+  extra output `keypoints: String` is OpenPose JSON in the input image's pixel coordinates (an object for one image, an array for a
+  batch; switched-off parts are empty lists; invisible keypoints are 0, 0, 0). onnxruntime runs both models: `auto` = CUDA provider
+  when installed, else CPU; `gpu` without the provider is a clear error; `cpu` always works. ONNX sessions are manager entries
+  keyed by file and provider.
+- `tile.py`: downscale by a factor and back up, then blur; the defaults return the image unchanged. `canny.py`: shared ports and
+  helpers, `low`/`high` validated, the map is built from the 8-bit luminance as before.
+- Dependencies: `onnxruntime-gpu` (linux, windows; carries the CPU provider too) / `onnxruntime` (macOS), `transformers`; `uv.lock`
+  regenerated. Manifest regenerated (`python -m leaxer build-manifest .`, `python -m leaxer check .`, `cargo xtask check-manifest`
+  all clean), `cargo build --workspace` passes.
+- Gate: `tools/gate_preprocess.py` (in-process node host, same path as the worker; CPU and GPU, first run with model load and a warm run).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/CT2/`; every sheet opened and looked at). Inputs: a street photograph with several people (810x1080),
+a studio portrait (512x600) and an anime-style SDXL render from earlier evidence (1152x1152); resolution 1024 everywhere. Annotator files:
+`<depth-anything-v2-small>` (HF layout), `<lineart-realistic.pth>`, `<lineart-coarse.pth>`, `<hed.pth>`, `<dwpose-detector.onnx>`, `<dwpose-pose.onnx>`.
+
+- `canny-sheet.png`, `depth-sheet.png`, `lineart-sheet.png`, `lineart-coarse-sheet.png`, `softedge-safe-sheet.png`, `softedge-raw-sheet.png`,
+  `tile-sheet.png` (4x down, blur 2), `openpose-sheet.png`: input, GPU map, CPU map per row, timings in the labels. CPU and GPU maps agree
+  visually (depth, lineart, HED: no visible difference; numbers differ only by float noise).
+- `gate-preprocess.log`: first and warm timings per node, device and image. Warm times, ms (GPU / CPU): Canny 2-9 / 1-8 (CPU only);
+  depth small 54-86 / 1800-2900; lineart realistic 40-49 / 1600-2000; lineart coarse 41-52 / 1600-2050; HED safe 28-43 / 1200-1460 (raw
+  similar); tile 5-11 (CPU only); OpenPose (two ONNX models) 48-97 / 565-660. The first GPU run of a node includes loading the weights
+  (depth 1.8 s, the others under 200 ms); the GPU was shared.
+- `openpose-keypoints-excerpt.json` (full files `openpose-*.json`): four people in the street photo, one in each other image; face 70
+  entries (68 predicted, 2 pupils zero), hands 21 each. `openpose-sheet.png`: body colours, eyes/ears, hands and face as in the OpenPose
+  convention; people in the street photo found and placed over the right figures. The anime render gets a full-body skeleton including
+  legs that the picture hides (the model extrapolates; confidence thresholds are the usual 0.3); the bust portrait gets face, shoulders
+  and arms only.
+- `refused-pickle.log`: a scratch pickle holding a custom class (and a callable via `__reduce__`) refused by Lineart and a whole-model
+  pickle refused by SoftEdge, both with the "never executed" message; the callable did not run.
+- `manifest-check.txt`: `cargo xtask check-manifest`, `python -m leaxer check`, `build-manifest` (hash ea20d96f7a57).
+
+**Deviations**
+- The input of the DWPose pose model is fed RGB (compared with BGR on the three images: mean body confidence is equal on the portrait, higher with RGB on the anime render (0.49 against 0.42) and mixed per person on the street photo; the reference normalisation is RGB-ordered).
+- HED safe mode: the reference's exact blur parameters are not in the contract; quantisation levels {0, 0.5, 1} and a Gaussian blur are
+  this lane's reading of "quantise + blur"; raw mode is available.
+- Drawing line widths grow with the working canvas above 768 px (the reference draws at fixed widths on a ~512 px canvas) so a 1024+
+  map keeps visible bones.
+- Lineart realistic vs coarse is chosen by the file; the node cannot tell them apart (same layout), so no subtype is checked (core's
+  registry leaves the standard names without a subtype, see the inbox note below).
+- `onnxruntime-gpu` replaces the CPU wheel on Linux/Windows; its CUDA provider ran the detector and the pose model on the GPU here
+  (torch's CUDA 13 libraries were enough). Where CUDA libraries are missing it fails at session creation with onnxruntime's message.
+- The depth map is normalised after resizing back to the input size (not at the working size).
+
+**Inbox**: the one item in `control.md` was core's status note (K8). Handled: contract section 3 now states the name-based subtype
+rule for annotator files; no request needed action here.
+
+**Open items**: CT3 wires ApplyControlNet; `control_type` lines for union models are not touched here. A pose preview of a multi-person
+frame at very small resolution is unchecked.
+
+**Honest gaps**: batches larger than one were not run (the loops are per frame; batch 2 is untested); only the small Depth Anything
+variant exists locally; HED and lineart were compared by eye, not numerically against a reference implementation; DWPose was not
+compared against the reference keypoints numerically; no run through `leaxer run` (CT7); no memory-pressure test of the manager
+entries (peak VRAM of the depth node 0.8 GiB, lineart and HED about 1.2 GiB at 1024); the CUDA onnxruntime build was only verified
+in the dev environment.

@@ -59,7 +59,7 @@
         {
           "name": "resolution",
           "ty": "Int",
-          "description": "Short side the detector runs at; 0 = input size.",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
           "constraints": {
             "min": 0,
             "max": 16384,
@@ -109,9 +109,460 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null
+    },
+    {
+      "id": "DepthMap",
+      "version": "1.0",
+      "title": "Depth map",
+      "category": "control/preprocess",
+      "description": "Depth Anything V2 depth map for ControlNets: relative inverse depth normalised to 0..1 per image, near = white. Needs the annotator in Hugging Face layout (config.json next to model.safetensors).",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "Depth Anything V2 annotator (Hugging Face layout).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_control.preprocess.depth:depth_map",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "Lineart",
+      "version": "1.0",
+      "title": "Line art",
+      "category": "control/preprocess",
+      "description": "Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. Weights are read as plain tensors; a file that needs code to load is refused.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "Line-art generator weights (realistic or coarse).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "invert",
+          "ty": "Bool",
+          "description": "White lines on black (the ControlNet convention); off = dark lines on white.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_control.preprocess.lineart:lineart",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "OpenPose",
+      "version": "1.0",
+      "title": "OpenPose (DWPose)",
+      "category": "control/preprocess",
+      "description": "Whole-body pose map for ControlNets: DWPose keypoints drawn in the OpenPose colours (body, hands, face). Also returns the keypoints as OpenPose JSON. Runs on onnxruntime: the CPU unless its CUDA provider is installed.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "detector",
+          "ty": "ModelFile<annotator>",
+          "description": "Person detector (ONNX, YOLOX style).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "pose",
+          "ty": "ModelFile<annotator>",
+          "description": "Whole-body pose model (ONNX, DWPose).",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "body",
+          "ty": "Bool",
+          "description": "Draw the body skeleton.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "hands",
+          "ty": "Bool",
+          "description": "Draw the hands.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "face",
+          "ty": "Bool",
+          "description": "Draw the face points.",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses onnxruntime's CUDA provider when it is installed, else the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        },
+        {
+          "name": "keypoints",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_control.preprocess.openpose:open_pose",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "SoftEdge",
+      "version": "1.0",
+      "title": "Soft edges (HED)",
+      "category": "control/preprocess",
+      "description": "HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. Weights are read as plain tensors; a file that needs code to load is refused.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "model",
+          "ty": "ModelFile<annotator>",
+          "description": "HED annotator weights.",
+          "widget": {
+            "model": {
+              "kind": "annotator",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "safe",
+          "ty": "Bool",
+          "description": "Quantise and blur the edges (fewer noisy fine edges).",
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "auto uses the GPU when there is one.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_control.preprocess.softedge:soft_edge",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "TileResample",
+      "version": "1.0",
+      "title": "Tile resample",
+      "category": "control/preprocess",
+      "description": "The control image of a tile ControlNet: the image scaled down by `downscale` and back up, then blurred by `blur` (sigma in pixels at the working resolution). With the defaults the map is the image itself. Runs on the CPU.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "downscale",
+          "ty": "Float",
+          "description": "Shrink factor before scaling back up (1 = none).",
+          "constraints": {
+            "min": 1.0,
+            "max": 16.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "blur",
+          "ty": "Float",
+          "description": "Gaussian blur sigma in pixels.",
+          "constraints": {
+            "min": 0.0,
+            "max": 64.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Short side the annotator runs at; 0 = input size. The map is resized back to the input size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "Tile resampling always runs on the CPU.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "map",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_control.preprocess.tile:tile_resample",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "d090fd7cd9405551dbebd0dbec14a655eb64ae5123afa559c536843c1b363efa",
-  "code_hash": "27eff9956753cec97601ef0340bf155e40193c6aa8878aeb3bc7e9f0a87a3c03"
+  "manifest_hash": "ea20d96f7a57825ed08a7b7a8abd24cae9f088511dd2a4070cd6cab613112ab0",
+  "code_hash": "bf7efe00b0a79c8fb2a2891046631f93b84e38dd42205ea5c715d23de5aaa59e"
 }
