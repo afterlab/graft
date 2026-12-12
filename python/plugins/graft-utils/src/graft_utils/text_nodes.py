@@ -15,7 +15,6 @@ from graft import In, Out
 
 TEXT_EXTENSIONS = ["txt", "md", "csv", "json"]
 MAX_BYTES = 8 * 1024 * 1024
-LABELS = {"text": "Text", "text/combine": "Combine", "text/select": "Select", "text/io": "Load"}
 
 
 def read_text_file(file) -> str:
@@ -37,8 +36,9 @@ def valid_lines(text: str) -> list[str]:
 
 
 @lx.node(
-    id="ConcatenateString", version="1.0", title="Concatenate string", category="text/combine", category_labels=LABELS,
-    description="Join the connected strings with a delimiter. Empty strings are skipped; no input gives an empty string.",
+    id="ConcatenateString", version="1.0", title="Concatenate string",
+    category="text/combine",
+    keywords=["StringConcatenate", "join text", "append text"], description="Join the connected strings with a delimiter. Empty strings are skipped; no input gives an empty string.",
     inputs=[
         In("delimiter", "String", default=" ", description="Placed between the joined texts."),
         In("texts", "String", variadic=(1, 10), multiline=True),
@@ -54,8 +54,9 @@ def concatenate_string(ctx: lx.Context, *, delimiter, texts) -> dict:
 
 
 @lx.node(
-    id="DynamicString", version="1.0", title="Dynamic string", category="text/select", category_labels=LABELS,
-    description="Pick one line of a multi-line list. The seed decides which: the same seed gives the same line, so the run is "
+    id="DynamicString", version="1.0", title="Dynamic string",
+    category="text/select",
+    keywords=["dynamic prompt", "random text", "prompt variants"], description="Pick one line of a multi-line list. The seed decides which: the same seed gives the same line, so the run is "
                 "cached and reproducible. Use the seed widget's modes: fixed (always the same line), random (a new line each run) "
                 "or increment (a different line on each run of the graph). Blank lines are ignored.",
     inputs=[
@@ -76,8 +77,9 @@ def dynamic_string(ctx: lx.Context, *, text_list, seed) -> dict:
 
 
 @lx.node(
-    id="LoadTextFile", version="1.0", title="Load text", category="text/io", category_labels=LABELS,
-    description="Read a text file (txt, md, csv, json) and output its contents as one string. UTF-8 first, Latin-1 as a fallback.",
+    id="LoadTextFile", version="1.0", title="Load text",
+    category="text/load",
+    keywords=["load text", "read file", "prompt file"], description="Read a text file (txt, md, csv, json) and output its contents as one string. UTF-8 first, Latin-1 as a fallback.",
     inputs=[In("file", "File<text/*>", widget=lx.w.text_file(*TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS)],
     outputs=[Out("text", "String", label="text content")],
     device="cpu",
@@ -89,8 +91,9 @@ def load_text_file(ctx: lx.Context, *, file) -> dict:
 
 
 @lx.node(
-    id="RandomLineFromFile", version="1.0", title="Random line from file", category="text/select", category_labels=LABELS,
-    description="Pick one non-blank line of a text file. The same seed always gives the same line of the same file "
+    id="RandomLineFromFile", version="1.0", title="Random line from file",
+    category="text/select",
+    keywords=["random prompt", "wildcard file", "line picker"], description="Pick one non-blank line of a text file. The same seed always gives the same line of the same file "
                 "(Python's random.Random(seed).choice over the stripped, non-empty lines).",
     inputs=[
         In("file", "File<text/*>", widget=lx.w.text_file(*TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS),
@@ -110,8 +113,9 @@ def random_line_from_file(ctx: lx.Context, *, file, seed) -> dict:
 
 
 @lx.node(
-    id="RoundRobin", version="1.0", title="Round robin", category="text/select", category_labels=LABELS,
-    description="Walk through a list, giving every item the same number of runs before moving to the next. Graft runs are cached "
+    id="RoundRobin", version="1.0", title="Round robin",
+    category="text/select",
+    keywords=["cycle", "rotate list", "sequence"], description="Walk through a list, giving every item the same number of runs before moving to the next. Graft runs are cached "
                 "and deterministic, so the position is not kept in a hidden counter: it is the seed's value. Set the seed to "
                 "increment mode starting at 0 and the item advances with every run of the graph (run n gives item "
                 "(n // images_per_item) mod item count, and wraps around after the last item); fixed mode pins one position. "
@@ -164,8 +168,9 @@ def parse_presets(presets: str) -> dict[str, str]:
 
 
 @lx.node(
-    id="TagSelector", version="1.0", title="Tag selector", category="text/select", category_labels=LABELS,
-    description="Look a key up in a table of sections. Presets are written as `[Key]` followed by its text (the lines of a "
+    id="TagSelector", version="1.0", title="Tag selector",
+    category="text/select",
+    keywords=["tag", "section", "key text"], description="Look a key up in a table of sections. Presets are written as `[Key]` followed by its text (the lines of a "
                 "section are joined with commas), or as `Key: text` lines when there are no sections. Matching ignores case "
                 "and surrounding spaces; a key that is not found gives the default value.",
     inputs=[
