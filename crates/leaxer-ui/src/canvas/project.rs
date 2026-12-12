@@ -120,6 +120,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         category: spec.as_ref().map(|s| s.category.clone()).unwrap_or_default().into(),
         summary: spec.as_ref().map(|s| s.description.clone()).unwrap_or_default().into(),
         type_id: node.ty.to_string().into(),
+        output: spec.as_ref().is_some_and(|s| s.output_node),
         ..CanvasNode::default()
     }
 }

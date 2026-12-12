@@ -228,6 +228,8 @@ pub struct CanvasNode {
     pub summary: SharedString,
     /// The type id, shown in the hover card.
     pub type_id: SharedString,
+    /// An output node: a run executes it and everything that feeds it.
+    pub output: bool,
     pub issues: Vec<Issue>,
     /// The "Advanced" fold is open.
     pub fold_open: bool,

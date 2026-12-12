@@ -1,8 +1,13 @@
-//! What the canvas remembers of runs, per node: the last state, how often the node ran or came
-//! from the cache, and its timings. The hover card reads it; the engine events feed it.
+//! What the canvas remembers of runs, per node: the last state and step progress, the node the
+//! engine is executing right now, the latest preview image, a failure with its one-click fix, how
+//! often the node ran or came from the cache, and its timings. The node cards (activity look), the
+//! hover card and the edge indicator read it; the engine events feed it.
 
+use gpui_kit::{RenderImage, SharedString};
+use image::{Frame, RgbaImage};
 use leaxer_engine::{NodeRunState, RunEvent};
-use std::collections::HashMap;
+use leaxer_tokens::activity::ActivityPhase;
+use std::{collections::HashMap, rc::Rc, sync::Arc};
 
 #[derive(Clone, Debug, Default)]
 pub struct NodeRun {
@@ -14,9 +19,49 @@ pub struct NodeRun {
     pub total_ms: u64,
 }
 
+/// A preview the engine sent for a node (an RGB frame, at most 512 px on a side).
+#[derive(Clone)]
+pub struct Preview {
+    pub image: Arc<RenderImage>,
+    pub width: u32,
+    pub height: u32,
+    pub step: u32,
+}
+
+impl std::fmt::Debug for Preview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Preview({}x{} step {})", self.width, self.height, self.step)
+    }
+}
+
+/// A node that failed in the latest run: the engine's message and the fix it offers.
+#[derive(Clone, Debug)]
+pub struct Failure {
+    pub message: SharedString,
+    pub fix: Option<(SharedString, Rc<leaxer_graph::Transaction>)>,
+}
+
+/// What a node's card shows of its run: the phase, how far along it is and the tag text.
+#[derive(Clone, Debug)]
+pub struct Visual {
+    pub phase: ActivityPhase,
+    /// Step progress 0..=1 (the running phase).
+    pub frac: Option<f32>,
+    pub tag: SharedString,
+    pub preview: Option<Preview>,
+}
+
 #[derive(Debug, Default)]
 pub struct RunLog {
     nodes: HashMap<String, NodeRun>,
+    previews: HashMap<String, Preview>,
+    failures: HashMap<String, Failure>,
+    /// The node the engine reported as executing most recently (cleared when it settles).
+    active: Option<String>,
+    /// Preview images that were replaced: the canvas drops them from the GPU atlas at its next paint.
+    retired: Vec<Arc<RenderImage>>,
+    /// Bumped by every change, so views rebuild what they derived only when something happened.
+    generation: u64,
 }
 
 impl RunLog {
@@ -24,8 +69,78 @@ impl RunLog {
         self.nodes.get(node)
     }
 
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// The node being executed now (a path as the engine names it).
+    pub fn active(&self) -> Option<&str> {
+        self.active.as_deref()
+    }
+
+    /// Preview images currently held (one per node at most).
+    pub fn previews_alive(&self) -> usize {
+        self.previews.len()
+    }
+
+    pub fn failures(&self) -> &HashMap<String, Failure> {
+        &self.failures
+    }
+
+    /// Images no longer shown, to be released from the GPU atlas.
+    pub fn take_retired(&mut self) -> Vec<Arc<RenderImage>> {
+        std::mem::take(&mut self.retired)
+    }
+
+    /// The card look of node `path`; a group (`calls`) summarises the nodes inside it (`path/…`).
+    pub fn visual(&self, path: &str, calls: bool) -> Option<Visual> {
+        let own = self.nodes.get(path).and_then(|n| n.state.as_ref());
+        let state = match (own, calls) {
+            (Some(s), _) => Some(s.clone()),
+            (None, true) => self.inside(path),
+            (None, false) => None,
+        };
+        let preview = self.previews.get(path).cloned();
+        let (phase, frac, tag) = match state? {
+            NodeRunState::Queued => (ActivityPhase::Queued, None, "queued".into()),
+            NodeRunState::Cached => (ActivityPhase::Cached, None, "cached".into()),
+            NodeRunState::Running { step, total, activity } => {
+                let frac = (total > 0).then(|| (step as f32 / total as f32).clamp(0.0, 1.0));
+                let tag = if total > 1 { format!("{step}/{total}") } else if activity.is_empty() { "running".to_owned() } else { activity };
+                (ActivityPhase::Running, frac, tag.into())
+            }
+            NodeRunState::Done { ms } => (ActivityPhase::Done, None, duration_text(ms).into()),
+            NodeRunState::Failed { .. } => (ActivityPhase::Failed, None, "failed".into()),
+            NodeRunState::Skipped => (ActivityPhase::Skipped, None, "skipped".into()),
+        };
+        Some(Visual { phase, frac, tag, preview })
+    }
+
+    /// A group's state from the nodes inside it: running over failed over queued over the rest.
+    fn inside(&self, group: &str) -> Option<NodeRunState> {
+        let prefix = format!("{group}/");
+        let mut best: Option<(u8, NodeRunState)> = None;
+        for run in self.nodes.iter().filter(|(p, _)| p.starts_with(&prefix)).map(|(_, r)| r) {
+            let Some(state) = &run.state else { continue };
+            let rank = match state {
+                NodeRunState::Running { .. } => 5,
+                NodeRunState::Failed { .. } => 4,
+                NodeRunState::Queued => 3,
+                NodeRunState::Done { .. } => 2,
+                NodeRunState::Cached => 1,
+                NodeRunState::Skipped => 0,
+            };
+            if best.as_ref().is_none_or(|(r, _)| rank > *r) {
+                best = Some((rank, state.clone()));
+            }
+        }
+        best.map(|(_, s)| s)
+    }
+
     pub fn apply(&mut self, event: &RunEvent) {
+        self.generation += 1;
         match event {
+            RunEvent::JobStarted { .. } => self.new_run(),
             RunEvent::NodeState { node, state, .. } => {
                 let run = self.nodes.entry(node.clone()).or_default();
                 match state {
@@ -38,13 +153,97 @@ impl RunLog {
                     _ => {}
                 }
                 run.state = Some(state.clone());
+                match state {
+                    NodeRunState::Running { .. } => self.active = Some(node.clone()),
+                    NodeRunState::Failed { message } => {
+                        self.failures.insert(node.clone(), Failure { message: message.clone().into(), fix: None });
+                        self.settle(node);
+                    }
+                    _ => self.settle(node),
+                }
             }
             RunEvent::NodeProgress { node, step, total, activity, .. } => {
                 self.nodes.entry(node.clone()).or_default().state = Some(NodeRunState::Running { step: *step, total: *total, activity: activity.clone() });
+                self.active = Some(node.clone());
+            }
+            RunEvent::NodePreview { node, step, width, height, rgb, .. } => {
+                if let Some(image) = render_rgb(*width, *height, rgb) {
+                    let old = self.previews.insert(node.clone(), Preview { image, width: *width, height: *height, step: *step });
+                    self.retired.extend(old.map(|p| p.image));
+                }
+            }
+            RunEvent::JobFinished { error, status, .. } => {
+                self.active = None;
+                if *status == leaxer_engine::JobStatus::Cancelled {
+                    // The node that was running when the user cancelled reports "cancelled": that is not a failure.
+                    let stopped: Vec<String> = self.failures.iter().filter(|(_, f)| f.message.to_lowercase().contains("cancel")).map(|(n, _)| n.clone()).collect();
+                    for node in stopped {
+                        self.failures.remove(&node);
+                        self.nodes.entry(node).or_default().state = Some(NodeRunState::Skipped);
+                    }
+                }
+                if let Some(error) = error {
+                    if let Some(node) = &error.node {
+                        let fix = error.fix.as_ref().map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Apply fix".into())), Rc::new(tx.clone())));
+                        let message: SharedString = error.message.clone().into();
+                        self.failures.insert(node.clone(), Failure { message, fix });
+                    }
+                }
+                // A cancelled or failed run leaves nodes that never finished: they stop looking busy.
+                // A node still waiting when the run succeeded was not needed: its result came from the cache.
+                let succeeded = *status == leaxer_engine::JobStatus::Succeeded;
+                for run in self.nodes.values_mut() {
+                    match run.state {
+                        Some(NodeRunState::Queued) if succeeded => {
+                            run.state = Some(NodeRunState::Cached);
+                            run.cache_hits += 1;
+                        }
+                        Some(NodeRunState::Running { .. } | NodeRunState::Queued) => run.state = None,
+                        _ => {}
+                    }
+                }
             }
             _ => {}
         }
     }
+
+    /// Mark these nodes as waiting for the run (those that have not reported anything yet).
+    pub fn queue(&mut self, nodes: impl IntoIterator<Item = String>) {
+        for node in nodes {
+            let run = self.nodes.entry(node).or_default();
+            run.state.get_or_insert(NodeRunState::Queued);
+        }
+        self.generation += 1;
+    }
+
+    /// A new run starts: last run's looks go (counters stay), its previews are released.
+    fn new_run(&mut self) {
+        for run in self.nodes.values_mut() {
+            run.state = None;
+        }
+        self.retired.extend(self.previews.drain().map(|(_, p)| p.image));
+        self.failures.clear();
+        self.active = None;
+    }
+
+    fn settle(&mut self, node: &str) {
+        if self.active.as_deref() == Some(node) {
+            self.active = None;
+        }
+    }
+}
+
+/// RGB8 to a GPUI image (BGRA in memory); `None` when the buffer does not match its size.
+fn render_rgb(width: u32, height: u32, rgb: &[u8]) -> Option<Arc<RenderImage>> {
+    if width == 0 || height == 0 || rgb.len() != width as usize * height as usize * 3 {
+        return None;
+    }
+    let mut bgra = Vec::with_capacity(width as usize * height as usize * 4);
+    for p in rgb.chunks_exact(3) {
+        bgra.extend_from_slice(&[p[2], p[1], p[0], u8::MAX]);
+    }
+    let image = RgbaImage::from_raw(width, height, bgra)?;
+    Some(Arc::new(RenderImage::new(vec![Frame::new(image)])))
 }
 
 /// A duration as short text ("84 ms", "1.4 s", "2 min 5 s").

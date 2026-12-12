@@ -217,7 +217,7 @@ impl CanvasView {
         if self.issue_cache.0 != key {
             self.issue_cache = (key, project::issues_by_node(&self.editor, self.editor.scope()));
         }
-        let graph = project::project(&self.editor, &self.folds, &self.issue_cache.1);
+        let graph = project::project(&self.editor, &self.folds, &self.issues_with_failures());
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
             let Some(ni) = graph.find(id) else { continue };

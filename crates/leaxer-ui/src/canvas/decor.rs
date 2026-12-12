@@ -32,7 +32,7 @@ pub struct Decor {
 }
 
 /// An outline `edge` px wide just outside `r`.
-fn outline(window: &mut Window, r: Bounds<Pixels>, radius: Pixels, edge: Pixels, ink: Hsla) {
+pub(super) fn outline(window: &mut Window, r: Bounds<Pixels>, radius: Pixels, edge: Pixels, ink: Hsla) {
     let grown = r.dilate(edge / 2.0);
     window.paint_quad(quad(grown, Corners::all(radius + edge / 2.0), transparent_black(), Edges::all(edge), ink, BorderStyle::Solid));
 }

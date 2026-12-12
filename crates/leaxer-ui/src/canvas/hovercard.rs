@@ -36,7 +36,16 @@ impl CanvasView {
 
     /// An engine run event: remembered per node for the hover card.
     pub fn on_run_event(&mut self, event: &leaxer_engine::RunEvent, cx: &mut Context<Self>) {
+        let failures = self.runs.failures().len();
         self.runs.apply(event);
+        if matches!(event, leaxer_engine::RunEvent::JobStarted { .. }) && self.editor.scope().is_root() {
+            let pending = self.pending_nodes();
+            self.runs.queue(pending);
+        }
+        // A failure joins (or leaves) the node's issue band, which changes the node's rows.
+        if self.runs.failures().len() != failures || matches!(event, leaxer_engine::RunEvent::JobFinished { error: Some(_), .. }) {
+            self.refresh(cx);
+        }
         cx.notify();
     }
 

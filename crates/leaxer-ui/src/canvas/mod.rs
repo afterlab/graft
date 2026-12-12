@@ -13,6 +13,7 @@
 //! | `commit`, `commands`, `labels` | the write path (transactions, selection, widget values), editing commands, history labels |
 //! | `palette`, `context`, `panes`, `decor` | add-node palette, context menus, tabs/history/notice, editing paint |
 //! | `node_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve) and the rename field |
+//! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
 //! | `geometry` | node, row and socket positions from tokens |
 //! | `viewport` | pan/zoom transform and level-of-detail bands |
@@ -25,6 +26,9 @@
 //! | `element`, `view` | the element and the panel view (input, cards, actions) |
 //! | `overlay`, `probe`, `fixture`, `fixture_doc` | frame-time overlay, evidence probes, the 1,200-node fixture (as a document) |
 
+mod activity;
+mod activity_edge;
+mod activity_paint;
 mod card;
 mod commands;
 mod compact;
@@ -75,6 +79,8 @@ mod wires;
 mod workflows;
 mod zoom_controls;
 
+pub use activity::ActiveNode;
+pub use runinfo::duration_text;
 pub use controls::WidgetSet;
 pub use events::{CanvasEvent, InputTarget};
 pub use wires::WireStyle;

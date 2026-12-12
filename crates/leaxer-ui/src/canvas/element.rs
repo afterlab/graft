@@ -6,8 +6,11 @@
 use gpui_kit::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Instant;
 
+use super::activity::Activity;
+use super::activity_paint as activity_paint;
 use super::compact;
 use super::decor::{self, Decor};
 use super::geometry;
@@ -55,6 +58,9 @@ pub struct CanvasElement {
     pub overlay: bool,
     pub animate: bool,
     pub frame_log: bool,
+    /// What the run looks like on each node, and the preview images to release from the GPU atlas.
+    pub activity: Rc<Activity>,
+    pub retired: Vec<Arc<RenderImage>>,
     /// When the view began building this frame (cards included): the overlay's "canvas" time.
     pub started: Instant,
 }
@@ -117,6 +123,10 @@ impl Element for CanvasElement {
         let far = lod == Lod::Silhouette;
         let graph = self.shared.graph.clone();
         let graph = graph.borrow();
+        for image in self.retired.drain(..) {
+            window.drop_image(image).ok();
+        }
+        let pulse = activity_paint::pulse();
         let mut counts = Counts { nodes_total: graph.nodes.len(), wires_total: graph.wires.len(), ..Counts::default() };
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             paint::grid(window, bounds, &vp, self.grid);
@@ -135,6 +145,9 @@ impl Element for CanvasElement {
             for &ix in &state.nodes {
                 if lod != Lod::Silhouette {
                     paint::shadow(window, &graph.nodes[ix as usize], self.decor.selection.nodes.contains(&ix), &vp, bounds);
+                    if self.activity.active == Some(ix) {
+                        activity_paint::glow(window, &graph.nodes[ix as usize], &vp, bounds, pulse);
+                    }
                 }
                 // Full LOD has a card for every visible node; compact LOD only for live nodes
                 // (pointer, focus, slider drag, open option list); the rest are painted.
@@ -151,6 +164,9 @@ impl Element for CanvasElement {
                     paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);
                 }
                 decor::node(window, &graph, ix, &self.decor, &vp, bounds);
+                if let Some(v) = self.activity.nodes.get(&ix) {
+                    activity_paint::mark(window, cx, &graph.nodes[ix as usize], v, &vp, bounds);
+                }
                 if lod != Lod::Silhouette {
                     let emphasis = self.decor.snap.or(self.hovered_socket);
                     paint::sockets(window, &graph, ix, &vp, bounds, emphasis, &self.decor.dim);
@@ -159,6 +175,12 @@ impl Element for CanvasElement {
             if far {
                 counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
+            }
+            // Tags and previews go over every node, so a preview is never hidden by its neighbour.
+            for &ix in &state.nodes {
+                if let Some(v) = self.activity.nodes.get(&ix) {
+                    activity_paint::tag_and_preview(window, cx, &graph.nodes[ix as usize], v, &vp, bounds, lod);
+                }
             }
             decor::temp_wire(window, &self.decor, &vp, bounds, shape);
             decor::marquee(window, &self.decor, &vp, bounds);
@@ -181,7 +203,7 @@ impl Element for CanvasElement {
         if self.frame_log {
             stats.maybe_log();
         }
-        if self.animate {
+        if self.animate || self.activity.running() {
             window.request_animation_frame();
         }
     }

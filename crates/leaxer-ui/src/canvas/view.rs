@@ -16,6 +16,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
+use super::activity::Activity;
 use super::card::{self, CardCtx};
 use super::commit::SelView;
 use super::context_menu::ContextMenu;
@@ -164,6 +165,8 @@ pub struct CanvasView {
     pub(super) issue_cache: ((u64, leaxer_graph::Scope), HashMap<String, Vec<Issue>>),
     /// What the engine reported per node (the hover card).
     pub(super) runs: RunLog,
+    /// The activity look derived from `runs` for one run-log and graph generation.
+    pub(super) activity_cache: Option<((u64, u64, bool), Rc<Activity>)>,
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
@@ -301,6 +304,7 @@ impl CanvasView {
             folds: HashSet::new(),
             issue_cache: (seen_key, issues),
             runs: RunLog::default(),
+            activity_cache: None,
             dwell: None,
             pressed_live: None,
         };
@@ -560,6 +564,8 @@ impl Render for CanvasView {
             overlay: self.options.overlay,
             animate: self.options.auto_pan,
             frame_log: self.options.frame_log,
+            activity: self.activity(),
+            retired: self.take_retired_previews(),
             started,
         };
         let root = div()
@@ -616,6 +622,7 @@ impl Render for CanvasView {
             .children(self.palette_element(cx))
             .children(self.context_element(cx))
             .children(self.hover_card_element())
+            .children(self.edge_indicator_element(cx))
             .child(self.zoom_controls_element(cx))
             .children(self.rename_element(cx))
     }
