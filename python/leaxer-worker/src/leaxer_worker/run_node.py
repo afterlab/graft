@@ -5,7 +5,8 @@
 
 `inputs.json` maps port names to JSON values (scalars as themselves; a model file as
 `{"path": ..., "name": ..., "kind": ...}`; a typed value as `{"$type": "Latent<sdxl>", "value": ...}`).
-A chain file is a list of `{"id": ..., "node": ..., "inputs": {...}}`; an input written
+A chain file is a list of `{"id": ..., "node": ..., "inputs": {...}}` (optional `"effect": {"approved": true,
+"idempotency_key": "..."}` for a side-effect node, `"oom_retry": true` for the host's retry after an out-of-memory failure); an input written
 `{"$from": "<step id>.<port>"}` takes the earlier step's output, which stays resident in the worker.
 The plugin's `leaxer-plugin.json` (build it with `python -m leaxer build-manifest`) is what the fake host
 "knows"; a stale manifest is refused by the worker, as in the app.
@@ -108,6 +109,8 @@ def main(argv: list[str] | None = None) -> int:
                     task=task, job="fake-job", node_path=step["id"], node_type=f"{manifest['name']}@{spec['version']}/{spec['id']}",
                     entry=spec["implementations"][0]["entry"], inputs=inputs, want=[o["name"] for o in spec["outputs"]],
                     preview=p.PreviewSpec(enabled=True, max_side=args.preview_side, min_interval_ms=args.preview_ms),
+                    effect=p.EffectCtx(**step["effect"]) if step.get("effect") else None,
+                    hints=p.ExecHints(memory_mode=step.get("memory_mode"), oom_retry=bool(step.get("oom_retry", False))),
                     sink=p.SinkCtx(manifest_json="{}", graph_json="{}", output_dir=str(out / "files"), filename_prefix=spec["id"].lower()),
                 )
                 end = host.run_task(execute, cancel_after=args.cancel_after, grace=args.cancel_grace, ping_every=args.ping_every)
