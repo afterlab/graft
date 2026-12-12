@@ -67,6 +67,7 @@ class IpRun:
         self.blocks: list[Block] = blocks if blocks is not None else blocks_of(names)
         self.parts: list[Part] = []
         self.latent = (0, 0)
+        self.sigma, self.entries, self.b = 0.0, [], 1  # of the current call (the FLUX regional composite reads them)
         self._parsed: dict[int, tuple[lx.CondEntry, list[IpAdapter]]] = {}
         self._windows: dict[tuple[float, float], Window] = {}
         self._weights: dict[tuple[str, float, float], torch.Tensor] = {}
@@ -105,6 +106,7 @@ class IpRun:
         self.calls += 1
         b = x_in.shape[0] // len(rows)
         self.latent = (int(x_in.shape[-2]), int(x_in.shape[-1]))
+        self.sigma, self.entries, self.b = float(sigma.flatten()[0]), list(rows), b
         slots: dict[tuple, list[tuple[int, IpAdapter]]] = {}
         for r, entry in enumerate(rows):
             seen: Counter[str] = Counter()

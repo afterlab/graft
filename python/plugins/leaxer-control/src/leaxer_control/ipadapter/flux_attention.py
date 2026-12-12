@@ -19,6 +19,10 @@ CT6 gate's differential.
 The mask is placed on the packed image tokens: the latent's 2x2 patch grid (`h/2 x w/2`, row-major as `pack`),
 cut to the sampler's region first (`IpRun`). The adapter's layer i is double block i; the single blocks are left
 alone (the release has no single-stream projections).
+
+Masking only the injection does not confine the reference on FLUX: every later block's joint attention lets the
+unmasked image tokens read the changed masked ones, so the whole picture follows the reference (measured in CT6).
+`flux_regional.RegionalComposite` makes the mask hold.
 """
 
 from __future__ import annotations
