@@ -1,0 +1,685 @@
+{
+  "format": "leaxer.graph",
+  "version": 1,
+  "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5c01",
+  "meta": {
+    "title": "SDXL canny + depth, hires fix, face detail",
+    "description": "One photo drives two stacked ControlNets (a canny map through a canny ControlNet, a depth map through a union ControlNet set to depth), then a 1.5x hires pass and a face detail pass that both keep the controls (the map is cut to each crop). Model names are placeholders: pick your own files.",
+    "tags": [
+      "sdxl",
+      "controlnet",
+      "hires",
+      "example"
+    ],
+    "recipe": {
+      "slug": "sdxl_control_canny_depth",
+      "description": "One photo drives two stacked ControlNets (a canny map through a canny ControlNet, a depth map through a union ControlNet set to depth), then a 1.5x hires pass and a face detail pass that both keep the controls (the map is cut to each crop). Model names are placeholders: pick your own files.",
+      "publish": true
+    }
+  },
+  "requires": {
+    "plugins": {
+      "leaxer.core": "^0.1",
+      "leaxer.control": "^0.1",
+      "leaxer.detect": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "leaxer.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "sdxl-illustrious.safetensors",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_clip": {
+      "type": "leaxer.core@1.0/ClipSetLastLayer",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "last_layer": {
+          "value": -2
+        }
+      }
+    },
+    "n_img": {
+      "type": "leaxer.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "reference/portrait.png"
+          }
+        }
+      }
+    },
+    "n_fit": {
+      "type": "leaxer.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_img:image"
+        },
+        "mode": {
+          "value": "to_size"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 960
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "crop": {
+          "value": "center"
+        }
+      }
+    },
+    "n_canny": {
+      "type": "leaxer.control@1.0/Canny",
+      "inputs": {
+        "image": {
+          "from": "n_fit:image"
+        },
+        "low": {
+          "value": 100
+        },
+        "high": {
+          "value": 200
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_depth": {
+      "type": "leaxer.control@1.0/DepthMap",
+      "inputs": {
+        "image": {
+          "from": "n_fit:image"
+        },
+        "model": {
+          "value": {
+            "name": "depth-anything-v2.safetensors",
+            "kind": "annotator"
+          }
+        },
+        "resolution": {
+          "value": 1024
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "leaxer.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_clip:clip"
+        },
+        "text": {
+          "value": "1girl, solo, elderly woman, white naval officer uniform, peaked cap, round glasses, smiling, portrait, bright soft studio light, blue sky background, masterpiece, best quality"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 960
+        },
+        "target_width": {
+          "value": 768
+        },
+        "target_height": {
+          "value": 960
+        }
+      }
+    },
+    "n_neg": {
+      "type": "leaxer.core@1.0/TextEncodeSDXL",
+      "inputs": {
+        "clip": {
+          "from": "n_clip:clip"
+        },
+        "text": {
+          "value": "lowres, bad anatomy, watermark, signature, blurry"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 960
+        },
+        "target_width": {
+          "value": 768
+        },
+        "target_height": {
+          "value": 960
+        }
+      }
+    },
+    "n_cn_canny": {
+      "type": "leaxer.control@1.0/ApplyControlNet",
+      "inputs": {
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "control_net": {
+          "value": {
+            "name": "controlnet-sdxl-canny.safetensors",
+            "kind": "controlnet",
+            "arch": "sdxl"
+          }
+        },
+        "image": {
+          "from": "n_canny:map"
+        },
+        "strength": {
+          "value": 0.7
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 0.8
+        },
+        "control_type": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_cn_depth": {
+      "type": "leaxer.control@1.0/ApplyControlNet",
+      "inputs": {
+        "positive": {
+          "from": "n_cn_canny:positive"
+        },
+        "negative": {
+          "from": "n_cn_canny:negative"
+        },
+        "control_net": {
+          "value": {
+            "name": "controlnet-sdxl-union.safetensors",
+            "kind": "controlnet",
+            "arch": "sdxl"
+          }
+        },
+        "image": {
+          "from": "n_depth:map"
+        },
+        "strength": {
+          "value": 0.5
+        },
+        "start_percent": {
+          "value": 0
+        },
+        "end_percent": {
+          "value": 0.7
+        },
+        "control_type": {
+          "value": "depth"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "leaxer.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 768
+        },
+        "height": {
+          "value": 960
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_base": {
+      "type": "leaxer.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_cn_depth:positive"
+        },
+        "negative": {
+          "from": "n_cn_depth:negative"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261212
+          }
+        },
+        "steps": {
+          "value": 24
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        },
+        "cfg_rescale": {
+          "value": 0.7
+        }
+      }
+    },
+    "n_up": {
+      "type": "leaxer.core@1.0/LatentUpscale",
+      "inputs": {
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "method": {
+          "value": "bicubic"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 1.5
+        }
+      }
+    },
+    "n_hires": {
+      "type": "leaxer.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_cn_depth:positive"
+        },
+        "negative": {
+          "from": "n_cn_depth:negative"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261212
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 0.5
+        },
+        "cfg_rescale": {
+          "value": 0.7
+        }
+      }
+    },
+    "n_dec": {
+      "type": "leaxer.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_hires:latent"
+        },
+        "tiled": {
+          "value": true
+        }
+      }
+    },
+    "n_face": {
+      "type": "leaxer.detect@1.0/FaceDetailer",
+      "inputs": {
+        "image": {
+          "from": "n_dec:image"
+        },
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_cn_depth:positive"
+        },
+        "negative": {
+          "from": "n_cn_depth:negative"
+        },
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "detector": {
+          "value": {
+            "name": "face-detector-bbox.pt",
+            "kind": "detector"
+          }
+        },
+        "sam": {
+          "value": {
+            "name": "sam-vit-b.pth",
+            "kind": "sam"
+          }
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261212
+          }
+        },
+        "steps": {
+          "value": 20
+        },
+        "cfg": {
+          "value": 5
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "normal"
+        },
+        "denoise": {
+          "value": 0.4
+        },
+        "padding": {
+          "value": 32
+        },
+        "target_side": {
+          "value": 1024
+        },
+        "feather": {
+          "value": 16
+        },
+        "grow": {
+          "value": 8
+        },
+        "threshold": {
+          "value": 0.5
+        }
+      }
+    },
+    "n_save": {
+      "type": "leaxer.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_face:image"
+        },
+        "filename_prefix": {
+          "value": "control-sdxl-canny-depth"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    },
+    "n_prev_canny": {
+      "type": "leaxer.core@1.0/PreviewImage",
+      "inputs": {
+        "images": {
+          "from": "n_canny:map"
+        }
+      },
+      "title": "Control map"
+    },
+    "n_prev_depth": {
+      "type": "leaxer.core@1.0/PreviewImage",
+      "inputs": {
+        "images": {
+          "from": "n_depth:map"
+        }
+      },
+      "title": "Control map"
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "widget": {
+          "prompt": {}
+        },
+        "default": "1girl, solo, elderly woman, white naval officer uniform, peaked cap, round glasses, smiling, portrait, bright soft studio light, blue sky background, masterpiece, best quality"
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "bind": [
+          "n_base:seed",
+          "n_hires:seed",
+          "n_face:seed"
+        ],
+        "widget": {
+          "seed": {}
+        },
+        "default": {
+          "mode": "fixed",
+          "value": 20261212
+        }
+      },
+      {
+        "name": "canny_strength",
+        "type": "Float",
+        "label": "Canny strength",
+        "group": "Control",
+        "bind": [
+          "n_cn_canny:strength"
+        ],
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2,
+          "step": 0.05
+        },
+        "default": 0.7
+      },
+      {
+        "name": "depth_strength",
+        "type": "Float",
+        "label": "Depth strength",
+        "group": "Control",
+        "bind": [
+          "n_cn_depth:strength"
+        ],
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0,
+          "max": 2,
+          "step": 0.05
+        },
+        "default": 0.5
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_face:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            -700,
+            0
+          ]
+        },
+        "n_img": {
+          "pos": [
+            -700,
+            320
+          ]
+        },
+        "n_clip": {
+          "pos": [
+            -320,
+            0
+          ]
+        },
+        "n_fit": {
+          "pos": [
+            -320,
+            320
+          ]
+        },
+        "n_canny": {
+          "pos": [
+            60,
+            0
+          ]
+        },
+        "n_depth": {
+          "pos": [
+            60,
+            320
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            440,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            440,
+            320
+          ]
+        },
+        "n_cn_canny": {
+          "pos": [
+            820,
+            0
+          ]
+        },
+        "n_cn_depth": {
+          "pos": [
+            820,
+            320
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1200,
+            0
+          ]
+        },
+        "n_base": {
+          "pos": [
+            1200,
+            320
+          ]
+        },
+        "n_up": {
+          "pos": [
+            1580,
+            0
+          ]
+        },
+        "n_hires": {
+          "pos": [
+            1580,
+            320
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1960,
+            0
+          ]
+        },
+        "n_face": {
+          "pos": [
+            1960,
+            320
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2340,
+            0
+          ]
+        },
+        "n_prev_canny": {
+          "pos": [
+            440,
+            0
+          ]
+        },
+        "n_prev_depth": {
+          "pos": [
+            440,
+            520
+          ]
+        }
+      },
+      "viewport": {
+        "center": [
+          0,
+          0
+        ],
+        "zoom": 0.5
+      }
+    }
+  }
+}
