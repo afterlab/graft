@@ -48,6 +48,11 @@ pub enum Command {
         #[command(subcommand)]
         cmd: GraphCmd,
     },
+    /// Plugins: scaffold, install, list, update, remove, reload.
+    Plugin {
+        #[command(subcommand)]
+        cmd: PluginCmd,
+    },
 }
 
 #[derive(Args)]
@@ -132,6 +137,61 @@ pub enum GraphCmd {
         png: PathBuf,
         #[arg(short)]
         o: PathBuf,
+    },
+    /// Write a graph and every input file it names as a portable bundle (a .zip file or a new folder).
+    Export {
+        /// A graph file or a Graft PNG.
+        graph: PathBuf,
+        /// The .zip file to write, or the folder to create.
+        out: PathBuf,
+    },
+    /// Open a bundle (a .zip is unpacked first) and print the path of its workflow document.
+    Import {
+        bundle: PathBuf,
+        /// Unpack a .zip into this folder (default: a folder named after it, next to it).
+        #[arg(long)]
+        into: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum PluginCmd {
+    /// Create a plugin folder with an example node, a README and a manifest, ready to run.
+    New {
+        /// Dotted lower-case plugin name, e.g. acme.hello.
+        name: String,
+        /// Create the folder inside this directory (default: the working directory).
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Do not build the plugin's environment and manifest (this command is the consent for what building the environment downloads).
+        #[arg(long)]
+        no_build: bool,
+    },
+    /// Install a plugin from a git URL, a local git repository or a plugin folder.
+    Add {
+        source: String,
+        /// For a plugin folder: link to it instead of copying, so edits show at the next reload.
+        #[arg(long)]
+        link: bool,
+    },
+    /// The installed plugins: name, version, source, environment, node count, errors.
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Pull (git) or copy again (path) an installed plugin from where it came from.
+    Update { name: String },
+    /// Remove a plugin installed with `plugin add`.
+    Remove { name: String },
+    /// Re-read the plugins: rebuild manifests whose code changed, update the running engine, restart changed workers.
+    Reload {
+        /// Only rebuild the manifests of these plugins.
+        plugins: Vec<String>,
+        /// Only re-read the manifests as they are.
+        #[arg(long)]
+        no_regenerate: bool,
+        #[arg(long)]
+        json: bool,
     },
 }
 

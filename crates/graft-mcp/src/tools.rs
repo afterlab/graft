@@ -67,7 +67,7 @@ fn set_selection_schema() -> Value {
     s
 }
 
-/// The fourteen static tools, in the order of `STATIC_TOOLS`.
+/// The static tools, in the order of `STATIC_TOOLS`.
 pub fn static_tools() -> Vec<Tool> {
     let graph_arg = json!({"type": "object", "description": "A whole graph document (graft.graph JSON), instead of an open document."});
     vec![
@@ -108,6 +108,19 @@ pub fn static_tools() -> Vec<Tool> {
         tool("cancel_job", "Cancel a queued or running job. Produced values stay cached.", object(json!({"job_id": {"type": "string"}}), &["job_id"]), false),
         tool("get_outputs", "The outputs of a job: image blocks (PNG thumbnails no larger than max_side) plus a JSON block with paths, mime, size and manifest paths. Large media come by path only.",
             object(json!({"job_id": {"type": "string"}, "thumbnails": {"type": "boolean", "default": true}, "max_side": {"type": "integer", "minimum": 16, "maximum": 2048, "default": 512}}), &["job_id"]), true),
+        tool("close_document", "Close an open document (it is not saved: call save_graph first to keep its changes). The next document becomes active.",
+            object(json!({"doc": {"type": "string", "description": DOC}}), &[]), false),
+        tool("set_active_document", "Make a document the one the user is looking at (the default target of every other tool).",
+            object(json!({"doc": {"type": "string", "description": DOC}}), &[]), false),
+        tool("export_workflow", "Write a document and every input file it names as a portable bundle: a .zip file or a new folder (path). Refused, naming the files, when an input file is missing. Returns the bundle path and the files stored.",
+            object(json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string", "description": "A .zip file to write, or a folder that does not exist yet."}}), &["path"]), false),
+        tool("list_plugins", "The installed plugins: name, version, where they come from, their Python environment and its state, node count, and problems per plugin.",
+            object(json!({}), &[]), true),
+        tool("reload_plugins", "Re-read the plugins after editing one: manifests whose code changed are rebuilt (in the plugin's own environment), open documents see the new node specs at once (describe_node, search_nodes, validate_graph), and the workers of changed plugins restart on the next run. Returns what changed and every manifest problem per plugin.",
+            object(json!({
+                "plugins": {"type": "array", "items": {"type": "string"}, "description": "Only rebuild these plugins' manifests (plugin names). Default: every plugin whose manifest is out of date."},
+                "regenerate": {"type": "boolean", "default": true, "description": "false only re-reads the manifests as they are."},
+            }), &[]), false),
         tool("list_models", "The model files the registry knows: name, kind, arch, prediction, dtype, adapter, size, sha256 (once hashed). Use the name in ModelRef inputs.",
             object(json!({"kind": {"type": "string"}, "arch": {"type": "string"}, "query": {"type": "string"}}), &[]), true),
     ]

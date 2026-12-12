@@ -87,6 +87,7 @@ impl Session {
                 scope: scope.clone(),
                 node: Some(id.clone()),
                 port: None,
+                port_label: None,
                 hint: None,
                 fix: None,
             });

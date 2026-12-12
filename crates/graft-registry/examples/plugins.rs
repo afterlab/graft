@@ -7,6 +7,9 @@
 //! manifest, and an implementation hash that follows the plugin's files.
 //!
 //! `cargo run -p graft-registry --example plugins -- <scratch dir> [plugin root]...`
+//!
+//! Part 2 only ever writes into (and removes) a fresh folder it creates inside `<scratch dir>`; the
+//! argument itself and anything else in it stay untouched, so it is safe to point it at any folder.
 
 use graft_graph::SpecSource;
 use graft_registry::{LoadOptions, NodeQuery, NodeRegistry};
@@ -16,7 +19,8 @@ use std::{fs, path::{Path, PathBuf}};
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let scratch = PathBuf::from(args.next().expect("usage: plugins <scratch dir> [plugin root]..."));
+    let base = PathBuf::from(args.next().expect("usage: plugins <scratch dir> [plugin root]..."));
+    let scratch = base.join(format!("registry-example-{}", std::process::id()));
     let mut roots: Vec<PathBuf> = args.map(PathBuf::from).collect();
     if roots.is_empty() {
         roots.push("python/plugins".into());
@@ -34,7 +38,7 @@ fn main() {
     println!("  accepts \"Latent<\" (not a type): {:?}", reg.try_search(&NodeQuery { accepts: Some("Latent<".into()), ..Default::default() }).map(|v| v.len()).map_err(|e| e.to_string()));
 
     println!("\n== part 2: synthetic plugin folders\n");
-    let _ = fs::remove_dir_all(&scratch);
+    fs::create_dir_all(&scratch).expect("create the scratch folder");
     let a = scratch.join("root-a");
     let b = scratch.join("root-b");
     write_plugin(&a.join("demo-one"), "demo.one", "1.0.0", &[("Blur", "1.0"), ("Blur", "1.2"), ("Blur", "2.0"), ("Sharpen", "1.0")], &[], true);
@@ -74,6 +78,7 @@ fn main() {
     println!("  after editing a source file:        {}", hash_of(&NodeRegistry::load(Vec::new(), &[a.clone(), b.clone()]).unwrap(), "demo.one"));
     fs::write(p.join("uv.lock"), b"# locked: torch 2.13\n").unwrap();
     println!("  after changing the environment lock: {}", hash_of(&NodeRegistry::load(Vec::new(), &[a.clone(), b.clone()]).unwrap(), "demo.one"));
+    let _ = fs::remove_dir_all(&scratch);
 }
 
 fn report(reg: &NodeRegistry) {

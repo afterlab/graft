@@ -504,8 +504,7 @@ pub mod fonts { pub const INTERFACE: &str = "Inter"; pub const MONO: &str = "Gei
 
 ### 8.2 Application shell and dock
 
-- One window; gpui-kit `Root` → title bar → `DockArea`. Center: graph tabs (one `GraphCanvas` per open graph;
-  App mode toggle per tab). Right: Inspector. Bottom: Queue and Log console (tabs). Left: Model browser.
+- One window; gpui-kit `Root` → title bar → `DockArea`. Center: graph tabs (one `GraphCanvas` per open graph). Right: Inspector. Bottom: Queue and Log console (tabs). Left: Model browser.
   Output viewer/gallery: a dock panel, by default stacked with the Inspector, detachable.
 - Panels implement gpui-component's `Panel`; Graft persists its own layout description (panel ids, positions,
   sizes) in the app config and rebuilds the dock from it (no reliance on an unverified serialisation API).
@@ -628,12 +627,11 @@ Every widget edit becomes `SetInput` with a `merge_key` so drags and typing are 
 - **Log console:** virtual list of engine and worker lines (level, source, time), filter/search, copy, jump from a
   node error to its log lines.
 
-### 8.7 App mode
+### 8.7 Interface and recipe dialog
 
-Toggle per graph tab. A form is generated from `interface.inputs` (label, widget kind, constraints taken from the
-bound node input's manifest entry) plus a Run button and an output area bound to `interface.outputs`. Form edits
-are ordinary `SetInput` operations on the bound nodes, so the canvas and the form never diverge. The same interface
-drives MCP recipe tools (§9).
+A dialog in the Graph menu edits `interface.inputs` and `interface.outputs` (label, widget kind, constraints taken
+from the bound node input's manifest entry) and publishes the graph as a recipe. Edits are ordinary operations on
+the document. The same interface drives MCP recipe tools (§9).
 
 ### 8.8 Core ↔ UI bridge
 

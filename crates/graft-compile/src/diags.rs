@@ -21,6 +21,7 @@ impl Diags {
             scope: origin.scope.clone(),
             node: Some(origin.node.clone()),
             port: if origin.exact { port.cloned() } else { None },
+            port_label: None,
             hint: None,
             fix: None,
         });
@@ -40,6 +41,7 @@ impl Diags {
             scope: Scope::Root,
             node: None,
             port: port.cloned(),
+            port_label: None,
             hint: None,
             fix: None,
         });

@@ -45,6 +45,11 @@ impl GraftMcp {
             "cancel_job" => jobs::cancel_job(c, args).await,
             "get_outputs" => outputs::get_outputs(c, args).await,
             "list_models" => statics::list_models(c, args).await,
+            "close_document" => statics::close_document(c, args).await,
+            "set_active_document" => statics::set_active_document(c, args).await,
+            "export_workflow" => statics::export_workflow(c, args).await,
+            "list_plugins" => statics::list_plugins(c).await,
+            "reload_plugins" => statics::reload_plugins(c, args).await,
             _ => {
                 let slug = name.strip_prefix(recipes::PREFIX)?;
                 recipes::call(c, slug, args).await

@@ -22,7 +22,34 @@ pub fn load_graph(path: &Path) -> CliResult<GraphDoc> {
         return Ok(parse(&text, path)?.with_new_id());
     }
     let text = std::fs::read_to_string(path).map_err(|e| CliError::failed(format!("{}: {e}", path.display())))?;
-    parse(&text, path)
+    let doc = parse(&text, path)?;
+    Ok(anchor_files(doc, path))
+}
+
+/// Relative input files of a graph read from a file are relative to that file's folder (a bundle's
+/// `inputs/…`), not to where the command runs: they are made absolute when the file is there.
+fn anchor_files(doc: GraphDoc, path: &Path) -> GraphDoc {
+    let Some(dir) = std::path::absolute(path).ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return doc };
+    let Ok(mut value) = serde_json::to_value(&doc) else { return doc };
+    fn walk(v: &mut serde_json::Value, dir: &Path, in_value: bool) {
+        match v {
+            serde_json::Value::Object(map) => {
+                if in_value && let Some(serde_json::Value::String(p)) = map.get_mut("path") {
+                    let candidate = dir.join(&*p);
+                    if Path::new(p.as_str()).is_relative() && candidate.is_file() {
+                        *p = candidate.to_string_lossy().into_owned();
+                    }
+                }
+                for (k, child) in map.iter_mut() {
+                    walk(child, dir, in_value || k == "value");
+                }
+            }
+            serde_json::Value::Array(items) => items.iter_mut().for_each(|c| walk(c, dir, in_value)),
+            _ => {}
+        }
+    }
+    walk(&mut value, &dir, false);
+    serde_json::from_value(value).unwrap_or(doc)
 }
 
 fn parse(text: &str, path: &Path) -> CliResult<GraphDoc> {

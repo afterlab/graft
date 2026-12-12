@@ -21,7 +21,7 @@ crates/graft-ui/src/
   widgets/               port editor factory + seed, model picker, prompt, mask painter, curve, color,
                          image picker
   panels/                inspector/, viewer/ (single, compare, gallery, manifest_diff), queue.rs,
-                         models/ (tree, table, details), log.rs, app_mode/
+                         models/ (tree, table, details), log.rs, interface_dialog/
   bridge/                session.rs: subscribes to Host change sets and engine events; entity updates
 ~~~
 
@@ -151,7 +151,7 @@ Compact (< 1400, e.g. 900):
 ~~~
 
   The canvas never gets narrower than 420 px; at Compact the inspector and viewer share one tab group and
-  the side docks open on demand (gpui-kit's collapsed tab bar). App mode replaces the center with the form.
+  the side docks open on demand (gpui-kit's collapsed tab bar).
 - Window: first show 1600×1000 (clamped to the screen), minimum 900×600, title "Graft — <graph>". All
   metrics are logical px, so 1.0 and 1.5 scale factors render the same layout with crisper glyphs at 1.5;
   hairlines and socket dots are snapped to device pixels so nothing blurs at 1.5.
@@ -298,12 +298,12 @@ click inserts the node into it (`InsertOnLink`, best-matching ports). Esc cancel
 **Copy/paste** uses a `graft.clip/1` JSON payload (nodes, internal links, layout, frames) on the system
 clipboard, pasted at the pointer with ids renamed on collision. **Context menus** on card, wire, reroute,
 frame and canvas list only applicable commands (card: Run to here, Bypass, Collapse, Open subgraph, Expose
-input to app, Copy as JSON, Reveal model, Help).
+input to interface, Copy as JSON, Reveal model, Help).
 
-### 6.7 Widgets (shared by node cards, inspector and app mode)
+### 6.7 Widgets (shared by node cards and the inspector)
 
 `widgets::port_editor(port: &PortDef, value: &Value, cx) -> AnyElement` is the one factory; node cards use
-the compact size, the inspector and app mode the roomy one. Kinds (R§4): slider (gpui-kit slider with the
+the compact size, the inspector the roomy one. Kinds (R§4): slider (gpui-kit slider with the
 number in Value role; drag = coalesced edit), number (value field: scrub by dragging the label, wheel
 step, type to edit, Esc reverts), text, multiline prompt (gpui-kit code-editor input in Value role with
 weight highlighting from the shared prompt parser; Ctrl+Up/Down adjusts the weight of the selection),
@@ -324,7 +324,7 @@ precision badges; missing hashes show a "Locate…" row).
 - **Several selected**: shared inputs edited together (one transaction).
 - **Nothing selected**: graph properties — name, description, **interface editor** (exposed inputs:
   label, widget override, group, order by drag; outputs), seed policy, run defaults, and "Publish as
-  recipe" (makes the graph an MCP tool, 7.2). Any widget's context menu offers "Expose to app" which adds
+  recipe" (makes the graph an MCP tool, 7.2). Any widget's context menu offers "Expose to interface" which adds
   it here with one `SetInterface`.
 
 ### 6.9 Output viewer, gallery and compare
@@ -358,14 +358,12 @@ precision badges; missing hashes show a "Locate…" row).
 - **Log**: virtual list of records (time, level glyph, source, message in Value role), level and source
   filters, search, pause auto-scroll on manual scroll, click a node-tagged line to select that node.
 
-### 6.11 App mode
+### 6.11 Interface and recipe dialog
 
-A form generated from `graph.interface`: title and description, inputs in declared groups and order using
-the roomy widget factory (prompt boxes grow, seeds show dice, image inputs accept drops, model inputs show
-only compatible files), a large Run button, the viewer (right at Wide, below at Compact) and a history strip
-of this graph's outputs. Validation messages appear under the field they concern. Switching back to Graph
-keeps state; both edit the same document through the same transactions. App mode is also the "recipe
-form" for future shared recipes (R§3).
+A dialog in the Graph menu edits `graph.interface`: title and description, inputs in declared groups and order
+(widgets from the shared factory, model inputs offering only compatible files) and outputs, and publishes the graph
+as a recipe, the one-file form for future shared recipes (R§3). It edits the same document through the same
+transactions as the canvas. Graft has no separate generated-form view of a graph.
 
 ### 6.12 Error states (where and how each failure appears)
 
@@ -570,7 +568,7 @@ prototype gets one validation (X1) and one landing.
 | U6 | Inspector incl. run info, errors with apply-fix, interface editor, publish recipe | U5 | M | Sonnet |
 | U7 | Viewer, gallery, compare modes, difference, manifest diff, restore/reuse seed, mask paint mode | U2, E6 | L | Sonnet |
 | U8 | Queue panel (with node timeline), model browser, log console | U2, E2, E5 | M | Sonnet |
-| U9 | App mode form | U5, U7 | M | Sonnet |
+| U9 | Interface and recipe dialog | U5, U7 | M | Sonnet |
 | U10 | Polish at 2000 and 900 logical widths × 1.0 and 1.5 scale; agent presence; error-state catalog (6.12) pass | U6–U9, M2 | M | Sonnet |
 
 **Lane 5 — Agent surface and CLI**

@@ -137,7 +137,7 @@ element.
 | L5.2 | Canvas core | CanvasElement, viewport/zoom with rem scaling, deterministic metrics, spatial index + culling, three LOD levels, sockets/wires/reroutes/frames painting, gesture FSM, hit testing, marquee, multi-drag, wire snapping to compatible ports, Esc semantics | L1.2, L5.1 | L | Opus |
 | L5.3 | Node content | WidgetPool + all widget kinds (seed, model, file, image, color, curve, mask painter editor), SetInput coalescing, linked-input display, previews (RenderImage + drop_image), per-node progress/error states | L5.2 | L | Sonnet |
 | L5.4 | Editing UX | add-node palette (incl. wire-drop filtering + auto-connect), copy/paste/duplicate/delete, undo/redo, context menus, subgraph body tabs + collapse/expand, frames commands, PNG/model/image drops | L5.3 | M | Sonnet |
-| L5.5 | Panels and app mode | Outputs viewer/gallery + compare modes, Inspector, Queue, Model browser, Log console, App mode form + publish recipe, approvals UI; screenshot pass at ≈2000/≈900 px × 1.0/1.5 and fixes | L5.4, L1.5 | L | Sonnet |
+| L5.5 | Panels and dialogs | Outputs viewer/gallery + compare modes, Inspector, Queue, Model browser, Log console, interface and recipe dialog, approvals UI; screenshot pass at ≈2000/≈900 px × 1.0/1.5 and fixes | L5.4, L1.5 | L | Sonnet |
 
 ### Validation and landing (one for the whole group)
 

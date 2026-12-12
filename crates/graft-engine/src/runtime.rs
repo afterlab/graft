@@ -12,7 +12,7 @@ use crate::{
 use graft_compile::{CacheKey, Plan, SeedState};
 use graft_graph::Transaction;
 use graft_protocol::{CancelReason, TaskId};
-use graft_registry::{ModelRegistry, NodeRegistry};
+use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
 use graft_std::RustNode;
 use graft_types::{PluginManifest, PluginName};
 use graft_workers::{EnvId, WorkerError, WorkerHandle, WorkerLifecycle, WorkerPool};
@@ -92,7 +92,7 @@ pub(crate) struct Queued {
 /// Everything the queue and the executor share.
 pub(crate) struct Inner {
     pub config: RuntimeConfig,
-    pub nodes: Arc<NodeRegistry>,
+    pub nodes: Arc<SharedRegistry>,
     pub models: Arc<ModelRegistry>,
     pub pool: Arc<WorkerPool>,
     pub events: broadcast::Sender<RunEvent>,
@@ -200,7 +200,8 @@ impl Drop for Inner {
 
 pub struct Runtime {
     pub config: RuntimeConfig,
-    pub nodes: Arc<NodeRegistry>,
+    /// The installed plugins; replaced as a whole by a plugin reload.
+    pub nodes: Arc<SharedRegistry>,
     pub models: Arc<ModelRegistry>,
     pub workers: Arc<WorkerPool>,
     inner: Arc<Inner>,
@@ -208,6 +209,12 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn new(config: RuntimeConfig, nodes: Arc<NodeRegistry>, models: Arc<ModelRegistry>, workers: Arc<WorkerPool>) -> Self {
+        let nodes = Arc::new(SharedRegistry::new((*nodes).clone()));
+        Self::with_registry(config, nodes, models, workers)
+    }
+
+    /// A runtime over a registry the caller keeps a handle to (the engine swaps it on a plugin reload).
+    pub fn with_registry(config: RuntimeConfig, nodes: Arc<SharedRegistry>, models: Arc<ModelRegistry>, workers: Arc<WorkerPool>) -> Self {
         let (events, _) = broadcast::channel(4096);
         let (memory, _) = broadcast::channel(64);
         for dir in [&config.outputs_dir, &config.temp_dir, &config.cache_dir] {
@@ -245,8 +252,8 @@ impl Runtime {
 
     /// Plans the worker environments of the registry's Python plugins (again after plugin changes).
     pub fn plan_environments(&self) {
-        let plugins: Vec<(PluginManifest, PathBuf)> = self
-            .nodes
+        let nodes = self.nodes.get();
+        let plugins: Vec<(PluginManifest, PathBuf)> = nodes
             .plugins()
             .filter(|p| p.manifest.environment.is_some())
             .filter_map(|p| Some(((*p.manifest).clone(), p.root.clone()?)))
@@ -256,12 +263,12 @@ impl Runtime {
 
     /// The worker environment of each Python plugin (`CompileOptions.environments`).
     pub fn environments(&self) -> BTreeMap<PluginName, String> {
-        self.nodes.plugins().filter_map(|p| Some((p.manifest.name.clone(), self.workers.envs.env_of(p.manifest.name.as_str())?.0))).collect()
+        self.nodes.get().plugins().filter_map(|p| Some((p.manifest.name.clone(), self.workers.envs.env_of(p.manifest.name.as_str())?.0))).collect()
     }
 
     /// The implementation hash of each plugin (`CompileOptions.impl_hashes`).
     pub fn impl_hashes(&self) -> BTreeMap<PluginName, String> {
-        self.nodes.plugins().map(|p| (p.manifest.name.clone(), p.impl_hash.clone())).collect()
+        self.nodes.get().plugins().map(|p| (p.manifest.name.clone(), p.impl_hash.clone())).collect()
     }
 
     fn forward_worker_events(&self) {

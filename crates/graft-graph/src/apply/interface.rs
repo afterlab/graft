@@ -1,4 +1,4 @@
-//! Document-level ops: wildcard banks and the graph interface (app mode, recipes).
+//! Document-level ops: wildcard banks and the graph interface (recipes, MCP recipe tools).
 
 use super::*;
 use crate::constant::check_const;

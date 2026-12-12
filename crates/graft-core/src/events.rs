@@ -18,6 +18,8 @@ pub enum EngineEvent {
     /// The memory picture changed (a worker reported, a model moved, a worker stopped): status bar
     /// VRAM / RAM and the resident-model card.
     Memory { state: graft_engine::MemoryState },
+    /// Plugins were reloaded, installed, updated or removed: node specs, categories and environments may differ.
+    PluginsChanged,
     RecipesChanged,
     ApprovalRequested { req: ApprovalRequest },
     ApprovalResolved { id: String, decision: ApprovalDecision },

@@ -427,10 +427,10 @@ pub fn shadow(e: Elevation) -> Vec<BoxShadow>;
 - `gpui_kit::application().with_assets(gpui_kit::assets::Assets)`, `gpui_kit::init(cx)`,
   `gpui_kit::open_window(..)` [src]; client-side title bar from gpui-kit.
 - `EngineBridge` entity: owns `Arc<LocalEngine>`, drains engine events (§5.9), fans out to panels.
-- Actions via `gpui_kit::actions!` [src] + a keymap; key contexts `GraphCanvas`, `Gallery`, `AppMode` so
+- Actions via `gpui_kit::actions!` [src] + a keymap; key contexts `GraphCanvas`, `Gallery` so
   canvas shortcuts never fire while a text field inside a node has focus.
 - **Dock** (`gpui_kit::component::dock`, `DockArea` + `Panel` trait [src]): default layout — left: Models;
-  centre: graph tabs (one per open document, plus subgraph body tabs and App-mode tabs); right: Inspector
+  centre: graph tabs (one per open document, plus subgraph body tabs); right: Inspector
   above Outputs; bottom: Queue | Log. Layout persisted with `DockArea::dump/load` [src] into the user
   config.
 - Window-size behaviour: at ≥ 1600 px wide all docks are open; between 1100 and 1600 the right dock
@@ -605,16 +605,16 @@ from the model browser → the matching loader node with the `ModelFile` set.
   filters; drag to canvas; copy hash; reveal in file manager; re-scan.
 - **Log console**: virtualised list of `LogRecord` (app, `worker:<env>`, job), level and source filters,
   search, copy, follow-tail.
-- **App mode**: a form generated from `doc.interface` — inputs grouped by `group`, widgets chosen from
-  `widget`/type, Run and run-count, results gallery for interface outputs, and "Publish as recipe"
-  (sets `meta.recipe`, writes to the recipes folder, which exposes it as an MCP tool).
+- **Interface and recipe dialog** (Graph menu): edits `doc.interface` — inputs grouped by `group`, widgets chosen
+  from `widget`/type — and "Publish as recipe" (sets `meta.recipe`, writes to the recipes folder, which exposes
+  it as an MCP tool).
 - **Approvals**: pending `ApprovalRequest`s appear as notifications with Approve/Deny (+ remember).
 
 ### 14.6 Sizes and scale factors
 
 All layout is in rems and tokens; hairlines use `tokens::hairline(window.scale_factor())` so 1-px lines
 land on whole device pixels at 1.5×; images in the viewer are drawn device-pixel exact. The UI lane
-captures the main window, a 200-node graph, the gallery compare view and app mode at window widths
+captures the main window, a 200-node graph, the gallery compare view at window widths
 ≈ 2000 px and ≈ 900 px, each at scale factors 1.0 and 1.5, and fixes what looks wrong.
 
 

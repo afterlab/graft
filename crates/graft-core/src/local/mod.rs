@@ -8,6 +8,8 @@ mod api;
 mod approve;
 mod bundle;
 mod docs;
+mod install;
+mod plugins;
 mod recipes;
 mod recovery;
 mod resolver;
@@ -26,7 +28,7 @@ use graft_compile::JsonSeedState;
 use graft_engine::{RunEvent, Runtime, RuntimeConfig};
 use graft_graph::Session;
 use graft_protocol::WorkerDirs;
-use graft_registry::{ModelRegistry, NodeRegistry};
+use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
 use graft_workers::{EnvInfo, EnvManager, UvLocator, WorkerPool, WorkersConfig};
 use resolver::RegistryModels;
 use std::{
@@ -45,7 +47,9 @@ pub struct LocalEngine {
     /// CLI grants of the requesting job, and deny everything else.
     pub headless: bool,
     pub(crate) runtime: Runtime,
-    pub(crate) nodes: Arc<NodeRegistry>,
+    pub(crate) nodes: Arc<SharedRegistry>,
+    /// Plugin reloads and installs run one at a time.
+    pub(crate) plugin_ops: tokio::sync::Mutex<()>,
     pub(crate) models: Arc<ModelRegistry>,
     pub(crate) resolver: Arc<RegistryModels>,
     pub(crate) seeds: Arc<JsonSeedState>,
@@ -92,14 +96,14 @@ impl LocalEngine {
         let handle = owned.handle().clone();
         let _enter = owned.enter();
 
-        let nodes = Arc::new(load_nodes(&config)?);
+        let nodes = Arc::new(SharedRegistry::new(load_nodes(&config)?));
         let models = Arc::new(ModelRegistry::open(config.models.roots.clone(), config.data_dir.join("model-index.json")).map_err(|e| crate::util::io_err("model index", e))?);
         let pool = Arc::new(WorkerPool::new(workers_config(&config)?, Arc::new(EnvManager::new(UvLocator { explicit: config.uv.clone() }, config.data_dir.clone()))));
         let mut rc = RuntimeConfig::new(&config.data_dir, config.outputs_dir.clone());
         rc.disk_cache_bytes = config.cache.disk_gb << 30;
         rc.memory_cache_entries = config.cache.memory_entries;
         rc.wildcard_dirs = config.wildcard_dirs.clone();
-        let runtime = Runtime::new(rc, nodes.clone(), models.clone(), pool);
+        let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
         let seeds = Arc::new(JsonSeedState::open(config.data_dir.join("seed-state.json")).map_err(|e| crate::util::io_err("seed state", e))?);
         runtime.set_seed_state(seeds.clone());
 
@@ -110,6 +114,7 @@ impl LocalEngine {
             remembered: RememberedStore::new(&config.data_dir),
             recipes: Arc::new(recipes::RecipeBook::new(config.recipes_folder())),
             consents: Arc::default(),
+            plugin_ops: tokio::sync::Mutex::new(()),
             pending: Mutex::default(),
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
@@ -140,7 +145,13 @@ impl LocalEngine {
         lock(&self.docs).docs.get_mut(doc).map(|entry| f(&mut entry.session))
     }
 
+    /// The node registry as it is now (a plugin reload replaces it; ask again after `PluginsChanged`).
     pub fn registry(&self) -> Arc<NodeRegistry> {
+        self.nodes.get()
+    }
+
+    /// The replaceable registry itself, for holders that must always see the current one.
+    pub fn shared_registry(&self) -> Arc<SharedRegistry> {
         self.nodes.clone()
     }
 
@@ -199,10 +210,11 @@ impl LocalEngine {
     }
 
     fn log_registry_problems(&self) {
-        for d in self.nodes.diagnostics() {
+        let nodes = self.nodes.get();
+        for d in nodes.diagnostics() {
             tracing::warn!("plugins: {}", d.message);
         }
-        for d in self.nodes.disabled() {
+        for d in nodes.disabled() {
             tracing::warn!("plugin {} {} is disabled: {}", d.name, d.version, d.reason);
         }
     }
@@ -297,13 +309,9 @@ impl Drop for LocalEngine {
     }
 }
 
-fn load_nodes(config: &Config) -> crate::anyhow_like::Result<NodeRegistry> {
+pub(crate) fn load_nodes(config: &Config) -> crate::anyhow_like::Result<NodeRegistry> {
     let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
-    let mut roots = config.plugin_dirs.clone();
-    let user = config.data_dir.join("plugins");
-    if user.is_dir() && !roots.contains(&user) {
-        roots.push(user);
-    }
+    let roots = config.plugin_roots();
     NodeRegistry::load(builtin, &roots).map_err(|e| crate::util::other(format!("plugins: {e}")))
 }
 

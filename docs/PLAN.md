@@ -4,8 +4,8 @@ Binding inputs: [REQUIREMENTS.md](REQUIREMENTS.md) ("R§n") and the contracts in
 [contracts/](contracts/README.md). Scope decisions folded in: FLUX.1 (dev and schnell, quantised, with
 offloading) is in the prototype; there are no LLM or remote-API nodes.
 
-Everything below ships together: five lanes build in parallel, one integration package validates the
-whole loop on real models, and the result lands once.
+Everything below ships together: five lanes build in parallel, the integration packages (X1a to X10) merge them, add the owner
+decisions made after the first plan and validate the whole loop on real models, and the result lands once.
 
 ## 1. Design choice
 
@@ -192,14 +192,22 @@ dependent packages start only after its evidence was reviewed.
 
 | ID | Package | Owns | Needs | Evidence | Size | Model |
 |---|---|---|---|---|---|---|
-| A1 | Tokens, theme, shell: theme bridge (all gpui-kit theme colours, fonts, radii, rem), vendored Inter / Geist Mono (OFL) and an icon subset, window + `DockArea` with placeholder panels, actions + keymap with key contexts, `EngineBridge` (events via async-channel), persisted dock layout, breakpoints | `graft-tokens`, `graft-ui` (shell, theme), `assets/` | skeleton | shell screenshots at ≈2000 and ≈900 px × 1.0 and 1.5 | 1,400 | Sonnet |
+| A1 | Tokens, theme, shell: theme bridge (all gpui-kit theme colours, fonts, radii, rem), vendored Inter / Geist Mono (OFL) and an icon subset, window with one bottom dock (Queue, Outputs, Log) and a status bar, and no sidebars, actions + keymap with key contexts, `EngineBridge` (events via async-channel), persisted dock layout, breakpoints | `graft-tokens`, `graft-ui` (shell, theme), `assets/` | skeleton | shell screenshots at ≈2000 and ≈900 px × 1.0 and 1.5 | 1,400 | Sonnet |
 | A2 ◆ | Canvas gate: `CanvasElement` + a rem-zoom wrapper around request_layout, prepaint and paint, geometry from tokens, grid index, culling, three LOD bands, wires batched per colour, reroutes, frames, real gpui-kit widgets at full LOD, frame-time overlay, synthetic 1,200-node / 1,800-wire fixture | `graft-ui` (canvas) | A1 | screenshots at zoom 0.3 / 0.6 / 1.0 / 1.6 / 2.0 × scale 1.0 / 1.5; typing, focus and slider drag at each zoom; overlay readings while panning the fixture. Fallback if gpui-kit's px paddings distort: Graft-owned rem-only slider, number, toggle, select trigger and seed controls | 2,400 | Opus |
 | A3 ◆ | Gestures and editing: one gesture state machine (hit priority widget > port > reroute > node > frame title > canvas; window-level move/up), marquee, multi-select drag, wire drag snapping via `can_connect` (incompatible ports dim), drag a connected input to pick the wire up, drop on empty canvas → filtered palette + auto-connect, insert on link, Esc restores, reroutes, frames, copy/paste/duplicate/delete, undo/redo, add-node palette (fuzzy), context menus, group/ungroup + subgraph tabs | `graft-ui` (canvas interaction, palette) | A2, K2 | end-state screenshot for every gesture in the checklist; one transaction per gesture shown in the history list | 2,200 | Opus |
-| A4 | Node content and inspector: every widget kind (slider, number, text, prompt with weight highlighting, select, toggle, seed, color, image, mask-painter launch, curve, file, model picker with badges), linked-input display, advanced fold, coalesced `SetInput`, inspector (inputs, run info, errors with fix button, interface editor, publish recipe) | `graft-ui` (widgets, inspector) | A3 | a node per widget kind at 1.0 and 1.5; a slider drag undoes in one step | 2,000 | Sonnet |
+| A4 | Node content: every widget kind (slider, number, text, prompt with weight highlighting, select, toggle, seed, color, image, mask-painter launch, curve, file, model picker with badges), linked-input display, advanced fold, coalesced `SetInput`; the functions of an inspector live inline (inputs on the node, errors with a fix button and "show in log" on the node, run info in the node hover card, interface editor and Publish Recipe as a dialog in the Graph menu) | `graft-ui` (widgets, interface dialog) | A3 | a node per widget kind at 1.0 and 1.5; a slider drag undoes in one step | 2,000 | Sonnet |
 | A5 | Live run state (launched through `crates/graft-ui/examples/dev_app.rs`, which builds a `LocalEngine` until M3 wires the binary; CPU-only diagnostic workers): node progress bars, cached badges, running pulse, error state with message and "show in log", preview thumbnails (`RenderImage` + `drop_image`), queue panel (graph, live node, step, ETA, per-node timeline, cancel), agent-edit highlight | `graft-ui` (run state, queue, `examples/`) | A4, K7, W3 | a 200-step diagnostic run with previews: screenshots mid-run, GPU atlas memory flat | 1,200 | Sonnet |
 | A6 | Output viewer: viewer + gallery over manifests, compare (side by side, wipe, difference), manifest diff, reuse seed, PNG drop restores the graph, mask-painter editor, open `File<mime>` with the system app | `graft-ui` (viewer) | A5 | screenshots of each mode | 1,800 | Sonnet |
-| A7 | Models, log, app mode, approvals: model browser (badges, why-tooltip, hashing progress, drag to create a loader), log console (levels, worker tags), app mode form from the interface with run + outputs, approval dialogs, start screen with templates | `graft-ui` (panels, app mode) | A6 | screenshots; a run started from app mode | 1,500 | Sonnet |
+| A7 | Models, log, approvals: model picker popover on loader nodes and a Models dialog (badges, why-tooltip, hashing progress, search, drag to create a loader), log console (levels, worker tags), approval dialogs, start screen with templates. Graft is node-only | `graft-ui` (models, log, dialogs) | A6 | screenshots of the picker, the Models dialog and the Log tab; a loader created by dragging a model | 1,500 | Sonnet |
 | A8 | Polish: breakpoint behaviour at ≈900 px, spacing/typography/state audit against tokens, error-state catalogue, `cargo xtask check-tokens` clean (A8 owns `xtask/src/tokens.rs` and may tighten it) | `graft-ui`, `xtask/src/tokens.rs` | A7 | screenshot matrix: every panel × two widths × two scales; `cargo xtask check-tokens` output | 800 | Sonnet |
+
+Layout (owner decisions after the first plan, REQUIREMENTS §8): no sidebars. The window is a menu row, a row
+of workflow folder tabs, a full-width canvas, one bottom dock (Queue, Outputs, Log) and a status bar. There is
+no inspector, no model-browser panel and no generated-form view; their functions are inline on nodes, in popovers, in
+dialogs and in menus. The packages above deliver pieces of it (A1 shell and dock, A3 canvas interaction,
+A4 node content, A5 run state, A7 picker and dialogs, A8 menus, tabs and polish); owner refinements of the
+canvas and menus (cascading menus, snap to grid, wire styles, minimap, node colours and context menu,
+Reset to Defaults, display labels) were built in this lane under those packages and are audited in X10.
 
 ### Lane mcp (Rust)
 
@@ -213,10 +221,21 @@ dependent packages start only after its evidence was reviewed.
 
 | ID | Package | Owns | Needs | Evidence | Size | Model |
 |---|---|---|---|---|---|---|
-| X1 | Merge `lane/core`, `lane/workers`, `lane/nodes`, `lane/app`, `lane/mcp` into an integration branch (regenerate `Cargo.lock`), resolve seams, wire real manifests. Then prove the loop on real models: build the SDXL contract workflow in the editor and run it from the GUI (live progress + previews, outputs with manifest); re-run (cached nodes skip); run its saved PNG with `graft run` (the pickle detector approved once in the GUI with "remember", and in a fresh data dir with `--approve load_unsafe_model=<sha256>`); drive it from an MCP session attached to the app (edits and `set_selection` appear live, run with progress, outputs with thumbnails, recipe tool) and headless (the remembered approval honoured); run the FLUX → SDXL contract workflow with N5's synthetic kohya FLUX LoRA unless the owner supplied a real one (one model-family swap in the log); FLUX schnell fp8 with sequential offload and FLUX dev GGUF Q4_K_S; cancel mid-sampling; kill the worker mid-run (clean failure, recovery); app mode run; 1,200-node fixture screenshots; screenshot matrix; `cargo xtask schema all` with no drift; every lane inbox handled; privacy scan of tracked files and commit messages. Write the gap list against §6; each gap goes to a new fresh agent package with the exact list; when the list is empty, land once by fast-forwarding `main` | integration-owned files + seam fixes | all | the evidence bundle above, reviewed by the main session against §6 before landing | 800 + fixes | Opus |
+| X1a | Merge the lanes (core, workers, nodes, app, app-panels, app-media, mcp) into an integration branch (regenerate `Cargo.lock`), resolve seams, wire real manifests, CPU smoke run | root Cargo files, conflict files, generated manifests and schemas | all lanes | merge log, build, schema drift, manifest and graph checks, start-up without manifest warnings | 200 | Sonnet |
+| X1b | Merge `lane/control`, regenerate its manifest | conflict files | X1a | merge log, build, manifest check | 100 | Sonnet |
+| X2 | Sampler extension hook and regions: ControlNet and IP-Adapter apply through one hook (stacking, hires, tiled, face detail), `region` input on the samplers, SDXL preview matrix refit; the interim shim goes | `python/plugins` (core sampling, control, detect) | X1b | plain render hash unchanged by the hook; control and region gates re-run on the real hook | 700 | Opus |
+| X3 | Runtime: VRAM control (Free VRAM and Unload Model nodes, loader `residency`, model state stream, free and unload API), media metadata through the SDK and protocol, approved models, pinned-memory release, manifest `category_labels` | worker, SDK, protocol, engine memory nodes | X1b | a FLUX → Free VRAM → SDXL run with VRAM before and after in the log; residency keeps and frees; no OOM retry on an emulated 12 GiB card | 1,400 | Opus |
+| X4 | UI: media in the app (inline loader and preview nodes, compare, video, audio and text viewers, Locate, bundle open), Outputs selects the newest output, seed mode control | `graft-ui`, `graft-tokens` | X1b | in-app screenshots at 2000 and 900 px, scales 1.0 and 1.5 | 1,000 | Sonnet |
+| X5 | Engine, CLI, MCP and the plugin developer backend: `graft plugin new`, `add`, `list`, `update`, `remove`, `reload` (CLI, engine, MCP), default plugin roots, workflow export and import, `export_workflow`, `close_document`, `set_active_document`, diagnostics with port labels | registry, core config and local engine, IPC, MCP, CLI | X1b | scaffold created and run, install from a local git repository, reload with edits visible through `describe_node`, graph export and import transcripts | 1,200 | Sonnet |
+| X6 | Node manifests: nested categories and display labels, `residency` on every loader, port labels, workspace estimates for VAE decode, safe file prefixes | plugin manifests and nodes | X2, X3 | the category and label list per plugin, manifest checks, an emulated-12-GiB decode | 800 | Sonnet |
+| X7 | UI: VRAM and RAM in the status bar, Run menu Free VRAM and Unload All Models, resident-models hover card, Reload Plugins, Window > Plugins, category labels in Add Node | `graft-ui` | X3, X4, X5 | screenshots of the status bar during a run and after Free VRAM, the Plugins window, a reload with the app running | 900 | Sonnet |
+| X8a | Documentation for the owner decisions: REQUIREMENTS §8, this plan, removal of every remnant of the old generated-form view | `docs/` | X1a | the REQUIREMENTS and PLAN diffs; a text search for the old view with no hit outside the lane history notes | 300 | Sonnet |
+| X8b | Plugin guide and porting checklist (also an agent skill), proven by a real port | `docs/plugins.md`, `docs/porting-a-model.md`, `examples/plugins/` | X3, X5 | each guide example built and run; a model ported through the checklist and driven over MCP | 1,200 | Opus |
+| X9 | Product rename to Afterlab Graft across crates, packages, ids, file extensions, environment variables, CLI and strings | the whole repository | all above | a search for the old name with no hit; build; one workflow run; window title | one refactor | Sonnet |
+| X10 | Final proof on real models: the full loop in the app, the CLI and MCP, FLUX → SDXL, offload and GGUF, cancel and worker kill, ControlNet and IP-Adapter graphs, media and compare, VRAM, plugins, bundles, the 1,200-node fixture; a screenshot audit of every UI requirement at 2000 and 900 px and scales 1.0 and 1.5; schema drift; privacy scan; this plan's §6 checked row by row. Gaps go to new fresh packages; when none remain the work lands once | integration-owned files and seam fixes | X9 | the evidence bundle, reviewed against §6 before landing | 800 + fixes | Opus |
 
-Totals: 32 packages, 11 on Opus (K1, K4, K6, W3, N1, N2, N3, N5, A2, A3, X1) and 21 on Sonnet; about
-49,000 changed lines across Rust and Python.
+Totals: 31 lane packages (10 on Opus: K1, K4, K6, W3, N1, N2, N3, N5, A2, A3; 21 on Sonnet), about
+49,000 changed lines across Rust and Python, plus the integration packages X1a to X10.
 
 Critical paths: core K1→K7 and workers W1→W4 run side by side (K6 needs W3 and W4); nodes N1–N2 need
 nothing but the skeleton, N3 needs W2's `run_node`; app A1–A2 need nothing but the skeleton, A3 needs
@@ -270,7 +289,10 @@ only (product scope); [contracts/README.md](contracts/README.md) shows where eac
 | 4 | Primitive/control nodes in Rust in-process; compiler folds constants | K5, K4 |
 | 4 | Model files by content hash + friendly name + optional source; registry indexes folders, hash cache by path+size+mtime, header detection, configurable incl. ComfyUI layouts read-only | K3 |
 | 4 | Static plugin manifests; listing and type checking without Python; core pack is an ordinary plugin | W1, K3, N3–N8 |
+| 4 | Plugin developer experience: guide with worked examples, `graft plugin new`, Reload Plugins (app, CLI, MCP), install from a git URL or path with a Plugins list, porting checklist and agent skill | X8b (guide, checklist); X5 (CLI, engine, MCP); X7 (app); X10 |
 | 4 | No plugin UI code; app widget kinds; new media types via type + container + viewer; `File<mime>` preview or system app | A4, A6, contracts (plugin-manifest §4) |
+| 5 | Portable workflows between Linux and Windows; Export Workflow bundle, File > Open of a bundle, Locate; graph export and import on the CLI and MCP | K7, X5 (CLI, IPC, MCP), X4 (Open, Locate); H6 (Windows run) |
+| 5 | Several workflows open as engine documents with independent undo; node colour, lock and title in the document | K7, A8; X5 (MCP document tools) |
 | 5 | One file format; versioned node types with migrations; named ports; constant or link; separate layout | K1, K2 |
 | 5 | Subgraphs as typed functions; map, loop, if, retry | K2, K4, K5, K6; N9 (retry example) |
 | 5 | Parametric types; wrong-architecture links rejected while editing; lists vs batches; implicit map | K1, K2, K4, A3 |
@@ -280,6 +302,7 @@ only (product scope); [contracts/README.md](contracts/README.md) shows where eac
 | 5 | CPU noise with an explicit generator | W2 (`ctx.noise`, item replay), N1, N3 (CPU vs CUDA noise hash, cache-off re-run) |
 | 6 | Resource-aware scheduler: declared models and VRAM, worker residency reports, swap-minimising order, co-located GPU chains | K6, W4 |
 | 6 | Model manager: LRU, pinning, GPU → CPU → mmap tiers, `models.use()`; kill as fallback unload | W4, W3 |
+| 6 | VRAM control: Free VRAM and Unload Model nodes, loader `residency`, model state stream, free and unload actions, status bar and hover card | X3 (runtime), X6 (loaders), X7 (app) |
 | 6 | Per-step progress, live latent previews, reliable cancel, job queue | W2, N3, K6, A5 |
 | 7 | Real-world SDXL community checkpoints incl. v-pred + zero-terminal-SNR, decoder-only VAEs, LoCon | N1, N4, N5 |
 | 7 | Loaders: checkpoint (eps vs v-pred/ztsnr), VAE incl. decoder-only, LoRA (kohya, LoCon, LoHa; model/clip strengths; stackable), upscale model (spandrel), clip skip | N4 (clip skip −1/−2 pair), N5 (LoHa synthesised if none is local), N7 |
@@ -297,6 +320,8 @@ only (product scope); [contracts/README.md](contracts/README.md) shows where eac
 | 7 | FLUX img2img and masked inpaint | N6 |
 | 7 | FLUX LoRA formats (kohya, XLabs, diffusers/ai-toolkit) | N5 (one sample per format, synthesised if none is local) |
 | 7 | Memory modes for 8–16 GB cards (model offload, sequential offload, encoders on CPU) | N6, W4; H5 |
+| 7 | ControlNet and IP-Adapter through one sampler hook, regions, stacking, hires and tiled passes | X2, X6; X10 |
+| 7 | Media nodes: load, preview and compare for image, video, audio and text; inline previews on nodes; compare modes; media viewers in Outputs | X3 (media metadata), X4 (app), X6 (media plugin); X10 |
 | 7 | Mixed-family graphs; scheduler handles the swaps | K6; X1 (FLUX → SDXL example) |
 | 7 | PyTorch + diffusers/transformers components (no monolithic pipelines), k-diffusion-style samplers, spandrel, safetensors | N1–N8 |
 | 7 | Quality and speed comparable to ComfyUI (SDPA, models resident between runs) | N1, N2 gates, W4 (residency); H1, H2 |
@@ -307,8 +332,21 @@ only (product scope); [contracts/README.md](contracts/README.md) shows where eac
 | 8 | Undo/redo, copy/paste, delete, add-node palette, reroutes, frames/groups | A3 |
 | 8 | Viewport culling for 1000+ nodes | A2; H3 |
 | 8 | Live preview thumbnails, per-node progress and error states | A5 |
-| 8 | Docked panels: graph, output viewer/gallery with compare, inspector, queue, model browser, log console | A1, A4, A5, A6, A7 |
-| 8 | App mode: form from declared inputs/outputs | A7 |
+| 8 | No sidebars: menu row, workflow tab row, full-width canvas, one bottom dock (Queue, Outputs with viewer, gallery and compare, Log; collapsible, resizable, remembered), status bar; no inspector or model-browser panel | A1, A5, A6, A8; X10 audit |
+| 8 | Inspector functions inline: inputs on the node, errors with fix and "show in log", run info in the node hover card and Queue, interface and recipe dialog in the Graph menu | A4, A5, A7; X10 audit |
+| 8 | Node-only (no generated-form view): `interface`, Publish Recipe and recipes stay for MCP recipe tools and `graft run` overrides | A7 (removal), A4 (dialog), M2; X8a (docs), X10 |
+| 8 | Model picker popover on loader nodes; Models dialog (Window) with drag to create a loader; Locate on nodes with missing files or models | A7; X4 (Locate); X10 |
+| 8 | Menu row: brand icon, product name, File / Edit / View / Window / Help, one run button at the far right (run options in its state, tooltip and dropdown) | A8; X9 (the word); X10 |
+| 8 | Workflow folder tabs: one engine document per tab, unsaved dot, close, "+", middle-click, reorder, overflow, Ctrl+Tab / W / T; subgraph breadcrumb | A8, A5; K7 (documents); X10 |
+| 8 | Status bar: engine state, running node and step (click pans), GPU VRAM and RAM, queue count | A5, A8; X7 (VRAM and RAM) |
+| 8 | Cascading menus with an icon column, shortcuts shown, aligned dropdowns; Add Node category tree and palette tree | A4, A8; X6 (nested content); X10 |
+| 8 | Dotted grid, snap to grid, node drop shadows, brand icon, header category label, no layout shift at compact zoom | A4, A8; X10 |
+| 8 | Wire styles (spline, angled, straight) correct at every zoom, hit-test, insert-on-link and pickup; continuous wires at far zoom | A3, A8; X10 |
+| 8 | Node activity indicator, progress steps, edge indicator, status bar and Queue name the running node | A5; X10 |
+| 8 | Minimap and zoom controls | A3; X10 |
+| 8 | Node colours, node context menu (Rename, Lock, Mute, Bypass, Dissolve, Colour, Collapse, ...), Reset to Defaults | A3, A4; K7 (document fields); X10 |
+| 8 | Category display labels, nested category paths, port display labels | X3 (manifest field), X6 (paths, labels), X7 (UI); A8 (title-casing); X5 (diagnostics) |
+| 8 | Seed mode control; Outputs selects the newest output | X4 |
 | 8 | Polished at ≈2000 and ≈900 px, scale 1.0 and 1.5 | A8; H4 |
 | 9 | `graft mcp` (stdio, rmcp) attaches to the running app via local socket / named pipe, else headless | M1, M2 |
 | 9 | Tools: search_nodes, describe_node, get_graph, edit_graph, validate_graph, run, job_status (progress), get_outputs (thumbnails, paths), list_models | M2 |

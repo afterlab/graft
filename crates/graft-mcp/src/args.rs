@@ -62,6 +62,34 @@ pub struct Save {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct DocOnly {
+    pub doc: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportWorkflow {
+    pub doc: Option<String>,
+    /// A `.zip` file or a new folder.
+    pub path: PathBuf,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReloadPlugins {
+    /// Only rebuild these plugins' manifests (names); default: every plugin whose manifest is out of date.
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    #[serde(default = "yes")]
+    pub regenerate: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Run {
     pub doc: Option<String>,
     pub graph: Option<GraphDoc>,

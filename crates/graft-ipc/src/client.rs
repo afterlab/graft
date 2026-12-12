@@ -309,6 +309,36 @@ impl EngineApi for IpcEngine {
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         self.rpc(ApiCall::RequestApproval { req }).await
     }
+    async fn close_document(&self, doc: DocId) -> Result<()> {
+        self.rpc(ApiCall::CloseDocument { doc }).await
+    }
+    async fn set_active_document(&self, doc: DocId) -> Result<()> {
+        self.rpc(ApiCall::SetActiveDocument { doc }).await
+    }
+    async fn locate_file(&self, doc: DocId, target: FileTarget, file: PathBuf, origin: graph::Origin) -> Result<graph::Applied> {
+        self.rpc(ApiCall::LocateFile { doc, target, file, origin }).await
+    }
+    async fn export_workflow(&self, doc: DocId, target: PathBuf) -> Result<BundleReport> {
+        self.rpc(ApiCall::ExportWorkflow { doc, target }).await
+    }
+    async fn import_workflow(&self, bundle: PathBuf, dest: Option<PathBuf>) -> Result<DocId> {
+        self.rpc(ApiCall::ImportWorkflow { bundle, dest }).await
+    }
+    async fn list_plugins(&self) -> Result<Vec<PluginInfo>> {
+        self.rpc(ApiCall::ListPlugins).await
+    }
+    async fn reload_plugins(&self, opts: ReloadOptions) -> Result<ReloadReport> {
+        self.rpc(ApiCall::ReloadPlugins { opts }).await
+    }
+    async fn add_plugin(&self, req: AddPlugin) -> Result<PluginAction> {
+        self.rpc(ApiCall::AddPlugin { req }).await
+    }
+    async fn update_plugin(&self, name: String) -> Result<PluginAction> {
+        self.rpc(ApiCall::UpdatePlugin { name }).await
+    }
+    async fn remove_plugin(&self, name: String) -> Result<PluginAction> {
+        self.rpc(ApiCall::RemovePlugin { name }).await
+    }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();
         self.inner.subscribers.lock().expect("subscribers").push(tx);

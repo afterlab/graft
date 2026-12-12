@@ -104,6 +104,42 @@ pub async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(Reply::json(&json!({"path": path})))
 }
 
+/// Closes a document without saving (the user is asked about unsaved changes only in the app).
+pub async fn close_document(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::DocOnly = parse("close_document", a)?;
+    let doc = c.doc(a.doc).await?;
+    c.engine.close_document(doc.clone()).await?;
+    Ok(Reply::json(&json!({"closed": doc})))
+}
+
+pub async fn set_active_document(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::DocOnly = parse("set_active_document", a)?;
+    let doc = c.doc(a.doc).await?;
+    c.engine.set_active_document(doc.clone()).await?;
+    Ok(Reply::json(&json!({"active": doc})))
+}
+
+/// Writes the document and every input file it names as a portable bundle.
+pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::ExportWorkflow = parse("export_workflow", a)?;
+    let doc = c.doc(a.doc).await?;
+    let report = c.engine.export_workflow(doc, a.path).await?;
+    Ok(Reply::json(&report))
+}
+
+/// Every installed plugin with its environment, node count and problems.
+pub async fn list_plugins(c: &Call<'_>) -> ToolResult {
+    Ok(Reply::json(&c.engine.list_plugins().await?))
+}
+
+/// Re-reads the plugins: manifests whose code changed are rebuilt, open documents see the new node
+/// specs, the workers of changed plugins restart. Returns what changed and every manifest problem.
+pub async fn reload_plugins(c: &Call<'_>, a: Args) -> ToolResult {
+    let a: args::ReloadPlugins = parse("reload_plugins", a)?;
+    let report = c.engine.reload_plugins(graft_core::ReloadOptions { plugins: a.plugins, regenerate: a.regenerate }).await?;
+    Ok(Reply::json(&report))
+}
+
 /// Registry entries as the agent needs them (the display path is the host path the user sees).
 pub async fn list_models(c: &Call<'_>, a: Args) -> ToolResult {
     let q: ModelQuery = parse("list_models", a)?;

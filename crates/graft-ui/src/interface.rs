@@ -1,6 +1,6 @@
 //! The interface and recipe dialog (Graph menu): the inputs and outputs the graph exposes to
 //! recipes, MCP recipe tools and `graft run`, exposing the selected node's ports, and publishing
-//! the graph as a recipe. Graft has no app mode; these are the only places the interface is edited.
+//! the graph as a recipe. This dialog is the only place the interface is edited.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;

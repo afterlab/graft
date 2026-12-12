@@ -1246,7 +1246,7 @@
           "type": "string"
         },
         "recipe": {
-          "description": "Present when the graph is published as a recipe (app mode form, MCP recipe tool).",
+          "description": "Present when the graph is published as a recipe (MCP recipe tool).",
           "anyOf": [
             {
               "$ref": "#/$defs/RecipeMeta"
@@ -1294,7 +1294,7 @@
       ]
     },
     "Interface": {
-      "description": "Root interface: app mode, recipes, MCP recipe tools and `graft run --input`.",
+      "description": "Root interface: recipes, MCP recipe tools and `graft run --input`.",
       "type": "object",
       "properties": {
         "inputs": {
