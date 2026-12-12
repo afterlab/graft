@@ -45,7 +45,9 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
 - Manifests list nodes ordered by id and hash them in that order (`manifest_hash`), so the order in which modules
   declare nodes, or in which a process imported them, never makes a manifest stale. `[tool.graft].category_labels`
   (category path or segment → display label) is written to the manifest, and the entries that apply to a node's
-  category (its path prefixes and segments) are copied into the node's `category_labels`.
+  category (its path prefixes and segments) are copied into the node's `category_labels`. `[[tool.graft.model_rules]]`
+  (header rules for the model registry: kind, arch, tensors with shapes) is written to the manifest's `model_rules`
+  ([plugin-manifest.md §2](plugin-manifest.md)). The developer guide is [docs/plugins.md](../plugins.md).
 - Inputs arrive as keyword arguments: scalars as `int/float/str/bool`; `Seed` as `int` (resolved);
   `ModelFile` as `lx.ModelFileRef(path, sha256, name, kind, arch)` (path host-translated and long-path
   safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in

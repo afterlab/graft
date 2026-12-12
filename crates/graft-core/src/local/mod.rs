@@ -98,6 +98,8 @@ impl LocalEngine {
 
         let nodes = Arc::new(SharedRegistry::new(load_nodes(&config)?));
         let models = Arc::new(ModelRegistry::open(config.models.roots.clone(), config.data_dir.join("model-index.json")).map_err(|e| crate::util::io_err("model index", e))?);
+        // Plugins may add detection rules for the architectures they load; set before the first scan.
+        models.set_plugin_rules(nodes.get().model_rules());
         let pool = Arc::new(WorkerPool::new(workers_config(&config)?, Arc::new(EnvManager::new(UvLocator { explicit: config.uv.clone() }, config.data_dir.clone()))));
         let mut rc = RuntimeConfig::new(&config.data_dir, config.outputs_dir.clone());
         rc.disk_cache_bytes = config.cache.disk_gb << 30;

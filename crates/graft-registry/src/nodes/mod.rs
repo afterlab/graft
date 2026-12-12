@@ -137,6 +137,13 @@ impl NodeRegistry {
         &self.archs
     }
 
+    /// The model detection rules of every loaded plugin, in plugin name order (built-ins first).
+    pub fn model_rules(&self) -> Vec<crate::models::PluginModelRule> {
+        self.plugins()
+            .flat_map(|p| p.manifest.model_rules.iter().map(|spec| crate::models::PluginModelRule { plugin: p.manifest.name.clone(), spec: spec.clone() }))
+            .collect()
+    }
+
     /// Same major, highest installed minor ≥ requested.
     pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };

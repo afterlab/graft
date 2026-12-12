@@ -117,8 +117,13 @@ impl LocalEngine {
 
     /// Makes `registry` the one in use and re-plans the Python environments.
     fn install_registry(&self, registry: NodeRegistry) {
+        let rules = registry.model_rules();
         self.nodes.replace(registry);
         self.runtime.plan_environments();
+        // A plugin's model detection rules changed: detect the model files again.
+        if self.models.set_plugin_rules(rules) {
+            self.spawn_model_scan();
+        }
     }
 
     fn plugin_envs(&self, reg: &NodeRegistry) -> BTreeMap<String, String> {

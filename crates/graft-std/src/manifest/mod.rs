@@ -46,6 +46,7 @@ fn manifest(name: &str, title: &str, nodes: Vec<Value>) -> PluginManifest {
         nodes,
         subgraph_nodes: Vec::new(),
         category_labels: Default::default(),
+        model_rules: Vec::new(),
         manifest_hash,
         code_hash: String::new(),
     }

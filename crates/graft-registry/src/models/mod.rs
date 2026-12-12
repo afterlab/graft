@@ -5,6 +5,7 @@
 mod detect;
 mod detect_adapter;
 mod detect_control;
+mod detect_plugin;
 mod detect_text;
 mod fingerprint;
 mod hash;
@@ -14,7 +15,8 @@ mod index;
 mod registry;
 mod walk;
 
-pub use detect::{detect, DETECT_VERSION};
+pub use detect::{detect, detect_with, DETECT_VERSION};
+pub use detect_plugin::{rules_fingerprint, PluginModelRule};
 pub use hash::{hash_file, HashJob, HashProgress, HashReport};
 pub use header::{read_gguf_header, read_safetensors_header, GgufInfo, Header, TensorMeta};
 pub use hint::{folder_hint, FolderHint};
