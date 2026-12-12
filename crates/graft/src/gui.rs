@@ -29,6 +29,8 @@ pub fn start() -> CliResult {
         Takeover::NoEngine => None,
         Takeover::HandedOver(report) => Some(report),
     };
+    // This process is the app for the data directory now: its log file is ours to start.
+    crate::logfile::start(&config.data_dir);
     let local = engine::local_only_app(config.clone())?;
     if let Some(report) = moved {
         rt.block_on(open_handed_over(&local, &report));
