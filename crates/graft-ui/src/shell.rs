@@ -6,6 +6,7 @@ use gpui_kit::component::dock::{
     DockArea, DockAreaState, DockEvent, DockPlacement, DockSkin, DockToggleEvent, PanelId, PanelStyle, register_panel,
 };
 use graft_tokens::{self as tk, breakpoints::Breakpoint};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::rc::Rc;
 
@@ -356,6 +357,16 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::Quit, _, cx| this.quit(cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| this.toggle(DockPlacement::Bottom, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)))
+            // The About box closes on Escape wherever the keyboard is (the canvas binds Escape itself).
+            .when(self.about_open, |root| {
+                root.capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                    if event.keystroke.key == "escape" {
+                        this.about_open = false;
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }))
+            })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
                 // The memory card first, then the loader picker, the settings, the Plugins window, the interface dialog, else the Models dialog.
                 if this.memory_close(cx) {
