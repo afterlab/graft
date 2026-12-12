@@ -96,6 +96,16 @@ pub fn selection_wash() -> Rgba {
     color(ColorRole::Accent).with_alpha(SELECTION_WASH_OPACITY)
 }
 
+/// Hover recipe for a coloured fill (accent, status): 12 % towards white.
+pub fn hover_of(resting: Rgba) -> Rgba {
+    resting.mix(color(ColorRole::CanvasWhite), 0.12)
+}
+
+/// Pressed recipe for a coloured fill: 15 % towards black.
+pub fn pressed_of(resting: Rgba) -> Rgba {
+    resting.mix(color(ColorRole::CanvasBlack), 0.15)
+}
+
 pub fn disabled_ink(resting: Rgba) -> Rgba {
     resting.with_alpha(resting.a * DISABLED_OPACITY)
 }
@@ -105,6 +115,14 @@ pub const SELECTION_WASH_OPACITY: f32 = 0.24;
 pub const MARQUEE_FILL_OPACITY: f32 = 0.15;
 pub const GHOST_OPACITY: f32 = 0.60;
 pub const DIM_OPACITY: f32 = 0.60;
+/// The scrim behind a dialog.
+pub const SCRIM_OPACITY: f32 = 0.45;
+/// The theme overlay (popover backdrops).
+pub const OVERLAY_OPACITY: f32 = 0.60;
+/// Selected text.
+pub const TEXT_SELECTION_OPACITY: f32 = 0.35;
+/// A scrollbar thumb.
+pub const SCROLLBAR_THUMB_OPACITY: f32 = 0.70;
 pub const UNCONNECTED_OPTIONAL_OPACITY: f32 = 0.40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -182,7 +200,18 @@ pub fn socket_for(ty: &Type) -> (SocketRole, SocketShape) {
         Type::String => (S::String, Circle),
         Type::Bool => (S::Bool, Circle),
         Type::Opaque(_) => (S::Opaque, Square),
-        Type::File(_) => (S::File, Square),
+        // File sockets keep the square shape; media files take the media hue.
+        Type::File(m) => {
+            let mime = m.to_string();
+            let role = if mime.starts_with("video/") {
+                S::Video
+            } else if mime.starts_with("audio/") {
+                S::Audio
+            } else {
+                S::File
+            };
+            (role, Square)
+        }
         Type::ModelFile(_) => (S::ModelFile, Circle),
         Type::Audio => (S::Audio, Circle),
         Type::Video => (S::Video, Circle),

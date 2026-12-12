@@ -1,0 +1,296 @@
+//! `CanvasElement`: one GPUI element that paints the whole canvas: grid, frames, wires batched
+//! per colour, reroutes, nodes at their level of detail (full-detail cards laid out through the
+//! rem-zoom wrapper), sockets and the frame-time overlay. Culling goes through the grid indices;
+//! input goes to the canvas view.
+
+use gpui_kit::*;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Instant;
+
+use super::activity::Activity;
+use super::activity_paint as activity_paint;
+use super::compact;
+use super::decor::{self, Decor};
+use super::geometry;
+use super::index::GridIndex;
+use super::minimap::{self, MinimapCache};
+use super::model::{CanvasGraph, Socket};
+use super::overlay::{Counts, FrameStats};
+use super::paint;
+use super::rem_zoom::RemZoom;
+use super::view::CanvasView;
+use super::viewport::{Lod, Viewport};
+use super::wires::{self, Shape, WireBatch, WireStyle};
+
+/// Shared between the view and its element across frames.
+#[derive(Clone)]
+pub struct Shared {
+    pub graph: Rc<RefCell<CanvasGraph>>,
+    pub nodes: Rc<GridIndex>,
+    pub wires: Rc<GridIndex>,
+    pub wire_bounds: Rc<Vec<Bounds<f32>>>,
+    pub stats: Rc<RefCell<FrameStats>>,
+    /// The canvas bounds of the last prepaint (window coordinates).
+    pub bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Wires drawn last frame (hover hit-testing looks only at these).
+    pub drawn_wires: Rc<RefCell<Vec<u32>>>,
+    /// Bumped whenever the view-model's geometry changes (projection, drag step): the minimap
+    /// rebuilds its blocks only then.
+    pub generation: Rc<Cell<u64>>,
+    pub minimap: Rc<RefCell<Option<MinimapCache>>>,
+    /// A redraw is already scheduled (animations redraw at `activity::REDRAW_INTERVAL`, not every vsync).
+    pub tick: Rc<Cell<bool>>,
+}
+
+pub struct CanvasElement {
+    pub view: Entity<CanvasView>,
+    pub shared: Shared,
+    pub viewport: Viewport,
+    pub cards: Vec<(u32, RemZoom)>,
+    pub hovered_wire: Option<u32>,
+    pub hovered_node: Option<u32>,
+    pub hovered_socket: Option<Socket>,
+    pub decor: Decor,
+    pub wire_style: WireStyle,
+    pub minimap: bool,
+    /// Whether the dotted grid shows.
+    pub grid: bool,
+    pub overlay: bool,
+    pub animate: bool,
+    pub frame_log: bool,
+    /// What the run looks like on each node, and the preview images to release from the GPU atlas.
+    pub activity: Rc<Activity>,
+    /// Nodes an agent just edited, by index, with how visible the mark still is (1 fresh, 0 gone).
+    pub agent: std::collections::HashMap<u32, f32>,
+    pub retired: Vec<Arc<RenderImage>>,
+    /// When the view began building this frame (cards included): the overlay's "canvas" time.
+    pub started: Instant,
+}
+
+pub struct Prepaint {
+    hitbox: Hitbox,
+    nodes: Vec<u32>,
+    wires: Vec<u32>,
+    started: Instant,
+}
+
+impl Element for CanvasElement {
+    type RequestLayoutState = ();
+    type PrepaintState = Prepaint;
+
+    fn id(&self) -> Option<ElementId> {
+        Some("leaxer-canvas".into())
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
+        let mut style = Style::default();
+        style.size.width = relative(1.).into();
+        style.size.height = relative(1.).into();
+        (window.request_layout(style, [], cx), ())
+    }
+
+    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> Prepaint {
+        let started = self.started;
+        if self.shared.bounds.get() != Some(bounds) {
+            // The view chose its cards for other bounds: draw this frame, rebuild for the next.
+            self.shared.bounds.set(Some(bounds));
+            cx.notify(self.view.entity_id());
+        }
+        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+        let vp = self.viewport;
+        let vis = vp.visible(bounds);
+        let graph = self.shared.graph.borrow();
+        let nodes: Vec<u32> =
+            self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis)).collect();
+        let wire_bounds = &self.shared.wire_bounds;
+        let wires: Vec<u32> = self.shared.wires.query(vis).into_iter().filter(|i| wire_bounds[*i as usize].intersects(&vis)).collect();
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            for (ix, card) in &mut self.cards {
+                let r = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[*ix as usize]), bounds);
+                card.prepaint(r, window, cx);
+            }
+        });
+        Prepaint { hitbox, nodes, wires, started }
+    }
+
+    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), state: &mut Prepaint, window: &mut Window, cx: &mut App) {
+        let vp = self.viewport;
+        let lod = Lod::for_zoom(vp.zoom);
+        let shape = Shape::new(self.wire_style, vp.zoom);
+        // Far out the silhouettes would hide most of every wire: simplified wires go over them.
+        let far = lod == Lod::Silhouette;
+        let graph = self.shared.graph.clone();
+        let graph = graph.borrow();
+        for image in self.retired.drain(..) {
+            if window.drop_image(image).is_ok() {
+                super::runinfo::count_dropped();
+            }
+        }
+        let pulse = activity_paint::pulse();
+        let mut counts = Counts { nodes_total: graph.nodes.len(), wires_total: graph.wires.len(), ..Counts::default() };
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            paint::grid(window, bounds, &vp, self.grid);
+            let vis = vp.visible(bounds);
+            for f in graph.frames.iter().filter(|f| f.bounds.intersects(&vis)) {
+                paint::frame(window, cx, f, &vp, bounds);
+            }
+            decor::frame_selected(window, &graph, &self.decor, &vp, bounds);
+            counts.wires = state.wires.len();
+            let shown: Vec<u32> = state.wires.iter().copied().filter(|w| Some(*w) != self.decor.hidden_wire).collect();
+            if !far {
+                counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
+                decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
+                decor::reroutes_selected(window, &graph, &self.decor, &vp, bounds);
+            }
+            for &ix in &state.nodes {
+                if lod != Lod::Silhouette {
+                    paint::shadow(window, &graph.nodes[ix as usize], self.decor.selection.nodes.contains(&ix), &vp, bounds);
+                    if self.activity.active == Some(ix) {
+                        activity_paint::glow(window, &graph.nodes[ix as usize], &vp, bounds, pulse);
+                    }
+                    if let Some(s) = self.agent.get(&ix) {
+                        activity_paint::agent_glow(window, &graph.nodes[ix as usize], *s, &vp, bounds);
+                    }
+                }
+                // Full LOD has a card for every visible node; compact LOD only for live nodes
+                // (pointer, focus, slider drag, open option list); the rest are painted.
+                let card = self.cards.iter_mut().find(|(c, _)| *c == ix);
+                match (lod, card) {
+                    (Lod::Silhouette, _) => paint::silhouette(window, &graph.nodes[ix as usize], &vp, bounds),
+                    (_, Some((_, card))) => {
+                        card.paint(window, cx);
+                        counts.cards += 1;
+                    }
+                    (_, None) => compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), &vp, bounds),
+                }
+                if lod != Lod::Silhouette {
+                    paint::lock_glyph(window, cx, &graph.nodes[ix as usize], &vp, bounds);
+                }
+                decor::node(window, &graph, ix, &self.decor, &vp, bounds);
+                if let Some(v) = self.activity.nodes.get(&ix) {
+                    activity_paint::mark(window, cx, &graph.nodes[ix as usize], v, &vp, bounds);
+                }
+                if let Some(s) = self.agent.get(&ix) {
+                    activity_paint::agent_outline(window, &graph.nodes[ix as usize], *s, &vp, bounds);
+                }
+                if lod != Lod::Silhouette {
+                    let emphasis = self.decor.snap.or(self.hovered_socket);
+                    paint::sockets(window, &graph, ix, &vp, bounds, emphasis, &self.decor.dim);
+                }
+            }
+            if far {
+                counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
+                decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
+            }
+            // Tags and previews go over every node, so a preview is never hidden by its neighbour.
+            for &ix in &state.nodes {
+                if let Some(v) = self.activity.nodes.get(&ix) {
+                    let blocked = |r: Bounds<f32>| self.shared.nodes.query(r).into_iter().any(|j| j != ix && geometry::node_bounds(&graph.nodes[j as usize]).intersects(&r));
+                    activity_paint::tag_and_preview(window, cx, &graph.nodes[ix as usize], v, &vp, bounds, lod, &blocked);
+                }
+            }
+            decor::temp_wire(window, &self.decor, &vp, bounds, shape);
+            decor::marquee(window, &self.decor, &vp, bounds);
+            if self.minimap {
+                minimap::paint(window, &self.shared, &vp, bounds);
+            }
+            counts.nodes = state.nodes.len();
+            let mut stats = self.shared.stats.borrow_mut();
+            stats.counts = counts;
+            stats.zoom = vp.zoom;
+            stats.lod = Some(lod);
+            if self.overlay {
+                stats.paint(window, cx, bounds);
+            }
+        });
+        *self.shared.drawn_wires.borrow_mut() = std::mem::take(&mut state.wires);
+        self.listen(window, bounds, &state.hitbox);
+        let mut stats = self.shared.stats.borrow_mut();
+        stats.record(state.started);
+        if self.frame_log {
+            stats.maybe_log();
+        }
+        if self.animate {
+            window.request_animation_frame();
+        } else if self.activity.running() || !self.agent.is_empty() {
+            self.schedule_redraw(window, cx);
+        }
+    }
+}
+
+impl CanvasElement {
+    /// The glow pulse and the agent fade redraw at the pulse rate instead of every vsync: one timer
+    /// at a time, whatever number of paints ask.
+    fn schedule_redraw(&self, window: &mut Window, cx: &mut App) {
+        if self.shared.tick.replace(true) {
+            return;
+        }
+        let tick = self.shared.tick.clone();
+        window
+            .spawn(cx, async move |cx| {
+                cx.background_executor().timer(leaxer_tokens::activity::REDRAW_INTERVAL).await;
+                tick.set(false);
+                cx.update(|window, _| window.refresh()).ok();
+            })
+            .detach();
+    }
+}
+
+fn paint_wires(window: &mut Window, graph: &CanvasGraph, visible: &[u32], hovered: Option<u32>, vp: &Viewport, canvas: Bounds<Pixels>, shape: Shape) -> usize {
+    let mut batch = WireBatch::new(vp.zoom, shape);
+    let mut routed = Vec::new();
+    for &i in visible {
+        let w = &graph.wires[i as usize];
+        batch.add(w.role, &wires::points(graph, w), vp, canvas);
+        routed.extend(w.route.iter().copied());
+    }
+    let mut paths = batch.paint(window);
+    if let Some(w) = hovered.and_then(|i| graph.wires.get(i as usize)) {
+        wires::paint_single(window, w.role, &wires::points(graph, w), vp, canvas, shape);
+        paths += 1;
+    }
+    if !shape.simple {
+        for r in routed {
+            paint::reroute(window, &graph.reroutes[r as usize], vp, canvas);
+        }
+    }
+    paths
+}
+
+impl CanvasElement {
+    /// Pointer input: wheel zoom and pan anywhere over the canvas (cards let the wheel through),
+    /// drags and hover through the view; move and up are window-level so a drag never loses them.
+    fn listen(&self, window: &mut Window, bounds: Bounds<Pixels>, hitbox: &Hitbox) {
+        let (view, hb) = (self.view.clone(), hitbox.clone());
+        window.on_mouse_event(move |e: &ScrollEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble && hb.should_handle_scroll(window) {
+                view.update(cx, |v, cx| v.on_scroll(e, bounds, window, cx));
+            }
+        });
+        let (view, hb) = (self.view.clone(), hitbox.clone());
+        window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble && hb.is_hovered(window) {
+                view.update(cx, |v, cx| v.on_down(e, bounds, window, cx));
+            }
+        });
+        let (view, hb) = (self.view.clone(), hitbox.clone());
+        window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble {
+                let over = hb.is_hovered(window);
+                view.update(cx, |v, cx| v.on_move(e, bounds, over, window, cx));
+            }
+        });
+        let view = self.view.clone();
+        window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
+            if phase == DispatchPhase::Bubble {
+                view.update(cx, |v, cx| v.on_up(e, bounds, window, cx));
+            }
+        });
+    }
+}

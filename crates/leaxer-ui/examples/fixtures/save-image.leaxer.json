@@ -1,0 +1,65 @@
+{
+  "format": "leaxer.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a70000000a7",
+  "meta": {
+    "title": "Save an image (CPU)",
+    "description": "Loads an image and saves it as a file output.",
+    "tags": [
+      "demo"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "leaxer.core": "^1.0"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "leaxer.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "src.png"
+          }
+        }
+      }
+    },
+    "n_save": {
+      "type": "leaxer.core@1.0/SaveImage",
+      "title": "Save",
+      "inputs": {
+        "images": {
+          "from": "n_load:image"
+        },
+        "filename_prefix": {
+          "value": "a7-interface"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prefix",
+        "type": "String",
+        "label": "File name prefix",
+        "group": "Output",
+        "bind": [
+          "n_save:filename_prefix"
+        ],
+        "default": "a7-interface"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "saved",
+        "from": "n_save:files",
+        "label": "Saved image"
+      }
+    ]
+  }
+}

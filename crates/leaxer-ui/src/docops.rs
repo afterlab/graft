@@ -1,0 +1,187 @@
+//! Shell commands that work on whole documents: open (graph files, PNGs with an embedded graph,
+//! workflow bundles), import from PNG, export a bundle, and Run / Cancel for the active workflow.
+
+use gpui_kit::*;
+use leaxer_core::{DocSource, EngineApi, RunRequest, RunTargets};
+use leaxer_graph::{GraphDoc, Origin};
+use std::path::{Path, PathBuf};
+
+use crate::panels::PanelKind;
+use crate::rt;
+use crate::shell::Shell;
+use crate::viewer::png_meta::read_png_meta;
+
+fn extension(path: &Path) -> String {
+    path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
+}
+
+impl Shell {
+    fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let text = text.into();
+        self.graph_do(cx, |c, cx| c.tell(text, cx));
+    }
+
+    /// File > Open: pick files (graphs, PNGs, bundles) and open each in a tab.
+    pub(crate) fn open_dialog(&mut self, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = chosen.await {
+                this.update(cx, |shell, cx| {
+                    for path in paths {
+                        shell.open_any(path, cx);
+                    }
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// Opens one file by what it is: a workflow bundle (.zip) through the engine, a PNG with an
+    /// embedded graph, or a graph file.
+    pub(crate) fn open_any(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        match extension(&path).as_str() {
+            "zip" => self.open_bundle(path, cx),
+            "png" => self.import_png(&path, cx),
+            _ => self.graph_do(cx, |c, cx| {
+                c.open_workflow_path(path, cx);
+            }),
+        }
+    }
+
+    /// A workflow bundle: the engine unpacks it (its input files go into the document's store).
+    fn open_bundle(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            self.tell("Opening a workflow bundle needs the engine.", cx);
+            return;
+        };
+        rt::call(
+            cx,
+            async move {
+                let doc = engine.open_document(DocSource::Path { path }).await?;
+                engine.get_graph(doc).await.map(|(_, graph)| graph)
+            },
+            |this, result, cx| match result {
+                Ok(graph) => this.graph_do(cx, |c, cx| c.open_workflow(graph, None, cx)),
+                Err(e) => this.tell(format!("Could not open the bundle: {e}"), cx),
+            },
+        );
+    }
+
+    /// File > Import Workflow from PNG.
+    pub(crate) fn import_png_dialog(&mut self, cx: &mut Context<Self>) {
+        let chosen = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = chosen.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                this.update(cx, |shell, cx| shell.import_png(&path, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    /// The graph a Leaxer PNG carries opens as a new workflow.
+    pub(crate) fn import_png(&mut self, path: &Path, cx: &mut Context<Self>) {
+        let graph = read_png_meta(path).map_err(|e| e.to_string()).and_then(|m| m.graph.ok_or_else(|| "it carries no workflow".to_owned())).and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()));
+        match graph {
+            Ok(doc) => self.graph_do(cx, |c, cx| c.open_workflow(doc, None, cx)),
+            Err(e) => self.tell(format!("Could not import {}: {e}", path.display()), cx),
+        }
+    }
+
+    /// Files dropped on the window: graphs and PNGs with a workflow open tabs, the rest goes to the
+    /// output viewer.
+    pub(crate) fn drop_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+        let mut rest = Vec::new();
+        for path in paths {
+            let ext = extension(path);
+            let has_graph = ext == "png" && read_png_meta(path).is_ok_and(|m| m.graph.is_some());
+            if has_graph || ext == "zip" || path.to_string_lossy().ends_with(".leaxer.json") || ext == "json" {
+                self.open_any(path.clone(), cx);
+            } else {
+                rest.push(path.clone());
+            }
+        }
+        if !rest.is_empty() {
+            self.show_panel_pub(PanelKind::Outputs, window, cx);
+            self.panels.drop_files(&rest, cx);
+        }
+    }
+
+    /// File > Export Workflow: the document and every input file it names, as a .zip.
+    pub(crate) fn export_workflow(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            self.tell("Exporting a workflow needs the engine.", cx);
+            return;
+        };
+        let graph = (*self.panels.graph().read(cx).active_graph()).clone();
+        let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
+        let dir = std::env::current_dir().unwrap_or_default();
+        let chosen = cx.prompt_for_new_path(&dir, Some(&name));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(target))) = chosen.await else { return };
+            let done = rt::spawn(async move {
+                let doc = engine.open_document(DocSource::Json { graph }).await?;
+                let report = engine.export_workflow(doc.clone(), target.clone()).await;
+                engine.close_document(&doc).ok();
+                report.map(|_| target)
+            });
+            if let Ok(result) = done.recv().await {
+                this.update(cx, |shell, cx| match result {
+                    Ok(target) => shell.tell(format!("Exported to {}", target.display()), cx),
+                    Err(e) => shell.tell(format!("Export failed: {e}"), cx),
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    /// The Run button and Ctrl+Enter: queue the active workflow.
+    pub(crate) fn run_graph(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            self.tell("No engine is attached.", cx);
+            return;
+        };
+        // The workflow on screen claims the jobs this Run starts (their events show on its tab).
+        let ticket = self.panels.graph().update(cx, |canvas, _| canvas.begin_run());
+        let title = ticket.title;
+        let req = RunRequest {
+            source: ticket.source,
+            inputs: Default::default(),
+            set: Vec::new(),
+            targets: RunTargets::AllOutputs,
+            count: 1,
+            priority: 0,
+            approve_effects: false,
+            approvals: Vec::new(),
+            cache: Default::default(),
+            origin: Origin::Ui,
+        };
+        rt::call(cx, async move { engine.run(req).await }, move |this, result, cx| match result {
+            Ok(jobs) => {
+                this.panels.graph().update(cx, |canvas, _| canvas.run_accepted(&jobs));
+                this.bridge.update(cx, |b, cx| b.name_jobs(&jobs, &title, cx));
+                this.jobs = jobs;
+            }
+            Err(e) => {
+                this.panels.graph().update(cx, |canvas, _| canvas.run_refused());
+                this.tell(format!("Not run: {e}"), cx);
+            }
+        });
+    }
+
+    /// Stops the jobs the Run button started.
+    pub(crate) fn cancel_run(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+        for job in std::mem::take(&mut self.jobs) {
+            let engine = engine.clone();
+            rt::call(cx, async move { engine.cancel(job).await }, |this, result, cx| {
+                if let Err(e) = result {
+                    this.tell(format!("Could not cancel: {e}"), cx);
+                }
+            });
+        }
+    }
+}

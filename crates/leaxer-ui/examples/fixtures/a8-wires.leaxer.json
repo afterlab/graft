@@ -1,0 +1,101 @@
+{
+ "format": "leaxer.graph",
+ "version": 1,
+ "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000a09",
+ "meta": {
+  "title": "A8 wires"
+ },
+ "requires": {
+  "plugins": {
+   "leaxer.a8": "*"
+  }
+ },
+ "nodes": {
+  "l1": {
+   "type": "leaxer.a8@1.0/LoadLora",
+   "inputs": {}
+  },
+  "l2": {
+   "type": "leaxer.a8@1.0/LoadLora",
+   "inputs": {
+    "vae": {
+     "from": "l1:lora"
+    }
+   }
+  },
+  "l3": {
+   "type": "leaxer.a8@1.0/LoadLora",
+   "inputs": {
+    "vae": {
+     "from": "l2:lora"
+    }
+   }
+  },
+  "c1": {
+   "type": "leaxer.a8@1.0/ClipEnc",
+   "inputs": {
+    "clip_skip": {
+     "from": "l1:lora"
+    }
+   }
+  },
+  "s1": {
+   "type": "leaxer.a8@1.0/CkptSdxl",
+   "inputs": {
+    "seed": {
+     "from": "c1:io_out"
+    }
+   }
+  },
+  "c2": {
+   "type": "leaxer.a8@1.0/ClipEnc",
+   "inputs": {
+    "clip_skip": {
+     "from": "l3:lora"
+    }
+   }
+  }
+ },
+ "layout": {
+  "root": {
+   "nodes": {
+    "l1": {
+     "pos": [
+      0,
+      0
+     ]
+    },
+    "l2": {
+     "pos": [
+      420,
+      200
+     ]
+    },
+    "l3": {
+     "pos": [
+      840,
+      0
+     ]
+    },
+    "c1": {
+     "pos": [
+      420,
+      -250
+     ]
+    },
+    "s1": {
+     "pos": [
+      840,
+      -250
+     ]
+    },
+    "c2": {
+     "pos": [
+      1260,
+      150
+     ]
+    }
+   }
+  }
+ }
+}

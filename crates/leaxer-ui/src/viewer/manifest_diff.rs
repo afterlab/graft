@@ -1,0 +1,173 @@
+//! Manifest diff: what differs between two runs, grouped the way a person asks "what changed":
+//! node inputs first (the resolved graph), then seeds, models, plugins, workers, cache and timings.
+//! Output file hashes always differ between two outputs and are left out.
+
+use leaxer_engine::RunManifest;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Section {
+    Inputs,
+    Seeds,
+    Models,
+    Plugins,
+    Workers,
+    Run,
+}
+
+impl Section {
+    pub fn title(self) -> &'static str {
+        match self {
+            Section::Inputs => "Node inputs",
+            Section::Seeds => "Seeds",
+            Section::Models => "Models",
+            Section::Plugins => "Plugins",
+            Section::Workers => "Workers",
+            Section::Run => "Run",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Changed,
+    /// Only the second run has it.
+    Added,
+    /// Only the first run has it.
+    Removed,
+}
+
+#[derive(Clone, Debug)]
+pub struct DiffRow {
+    pub section: Section,
+    pub label: String,
+    pub a: Option<String>,
+    pub b: Option<String>,
+    pub change: Change,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ManifestDiff {
+    pub rows: Vec<DiffRow>,
+    /// Fields compared that were equal.
+    pub same: usize,
+}
+
+/// A value as one short line: seeds read `fixed 1234`, links `from n_x:port`, long text is cut.
+pub fn short(value: &Value) -> String {
+    const LIMIT: usize = 72;
+    let text = match value {
+        Value::String(s) => s.clone(),
+        Value::Object(o) if o.contains_key("from") => format!("from {}", o["from"].as_str().unwrap_or("?")),
+        Value::Object(o) if o.contains_key("mode") && o.contains_key("value") => {
+            format!("{} {}", o["mode"].as_str().unwrap_or("?"), short(&o["value"]))
+        }
+        Value::Object(o) if o.len() == 1 && o.contains_key("value") => short(&o["value"]),
+        other => other.to_string(),
+    };
+    if text.chars().count() > LIMIT {
+        let cut: String = text.chars().take(LIMIT).collect();
+        format!("{cut}\u{2026}")
+    } else {
+        text
+    }
+}
+
+type Flat = BTreeMap<String, String>;
+
+/// `node.input` and `node (type)` lines of the graph's root nodes.
+fn flatten_inputs(graph: &Value) -> Flat {
+    let mut out = Flat::new();
+    let Some(nodes) = graph.get("nodes").and_then(Value::as_object) else { return out };
+    for (id, node) in nodes {
+        out.insert(format!("{id} type"), node.get("type").map(short).unwrap_or_default());
+        if let Some(mode) = node.get("mode").and_then(Value::as_str) {
+            out.insert(format!("{id} mode"), mode.to_owned());
+        }
+        if let Some(inputs) = node.get("inputs").and_then(Value::as_object) {
+            for (name, input) in inputs {
+                out.insert(format!("{id}.{name}"), short(input));
+            }
+        }
+        if let Some(props) = node.get("props").and_then(Value::as_object) {
+            for (name, value) in props {
+                out.insert(format!("{id}.props.{name}"), short(value));
+            }
+        }
+    }
+    out
+}
+
+fn flatten(manifest: &RunManifest) -> Vec<(Section, Flat)> {
+    let seeds: Flat = manifest.seeds.iter().map(|(k, v)| (k.clone(), v.to_string())).collect();
+    let models: Flat = manifest
+        .models
+        .iter()
+        .map(|m| {
+            let hash = m.sha256.as_ref().map(|h| h.to_string()).unwrap_or_default();
+            let hash = hash.get(..12).unwrap_or(&hash).to_owned();
+            (format!("{} {}", m.kind.as_str(), m.name), if hash.is_empty() { "unhashed".into() } else { hash })
+        })
+        .collect();
+    let plugins: Flat =
+        manifest.plugins.iter().map(|p| (p.name.clone(), format!("{} code {}", p.version, p.code_hash.get(..10).unwrap_or(&p.code_hash)))).collect();
+    let workers: Flat = manifest
+        .workers
+        .iter()
+        .flat_map(|w| {
+            let env = w.env.clone();
+            [
+                (format!("{env} python"), w.python.clone()),
+                (format!("{env} torch"), w.torch.clone()),
+                (format!("{env} device"), w.device.clone()),
+                (format!("{env} lock"), Some(w.lock_hash.get(..10).unwrap_or(&w.lock_hash).to_owned())),
+            ]
+        })
+        .filter_map(|(k, v)| Some((k, v?)))
+        .collect();
+    let mut run: Flat = Flat::new();
+    run.insert("app version".into(), manifest.app.version.clone());
+    run.insert("app os".into(), manifest.app.os.clone());
+    run.insert("cache hits".into(), manifest.cache.hits.to_string());
+    run.insert("cache misses".into(), manifest.cache.misses.to_string());
+    run.insert("total ms".into(), manifest.timings.total_ms.to_string());
+    for (node, ms) in &manifest.timings.nodes {
+        run.insert(format!("{node} ms"), ms.to_string());
+    }
+    vec![
+        (Section::Inputs, flatten_inputs(&manifest.graph)),
+        (Section::Seeds, seeds),
+        (Section::Models, models),
+        (Section::Plugins, plugins),
+        (Section::Workers, workers),
+        (Section::Run, run),
+    ]
+}
+
+/// Every field of one manifest, for the single-output view.
+pub fn describe(manifest: &RunManifest) -> Vec<(Section, String, String)> {
+    flatten(manifest).into_iter().flat_map(|(s, flat)| flat.into_iter().map(move |(k, v)| (s, k, v))).collect()
+}
+
+/// Compare two manifests field by field.
+pub fn diff(a: &RunManifest, b: &RunManifest) -> ManifestDiff {
+    let mut out = ManifestDiff::default();
+    for ((section, fa), (_, fb)) in flatten(a).into_iter().zip(flatten(b)) {
+        let keys: BTreeSet<&String> = fa.keys().chain(fb.keys()).collect();
+        for key in keys {
+            let (va, vb) = (fa.get(key), fb.get(key));
+            let change = match (va, vb) {
+                (Some(x), Some(y)) if x == y => {
+                    out.same += 1;
+                    continue;
+                }
+                (Some(_), Some(_)) => Change::Changed,
+                (None, Some(_)) => Change::Added,
+                _ => Change::Removed,
+            };
+            out.rows.push(DiffRow { section, label: key.clone(), a: va.cloned(), b: vb.cloned(), change });
+        }
+    }
+    out
+}
