@@ -28,7 +28,8 @@ pub(crate) fn record(job: &JobCtx, node: &str, outs: &Outs, fresh: bool) {
     for (port, v) in outs {
         let mut found = Vec::new();
         files(v, &mut found);
-        for (index, (path, mime)) in found.into_iter().enumerate() {
+        for (index, (path, declared)) in found.into_iter().enumerate() {
+            let mime = concrete_mime(&declared, &path);
             if fresh && mime == "image/png" {
                 embed(job, node, &path);
             }
@@ -52,6 +53,27 @@ pub(crate) fn record(job: &JobCtx, node: &str, outs: &Outs, fresh: bool) {
             crate::lock(&job.outputs).push((rec, fresh));
         }
     }
+}
+
+/// The media type of a file whose port declares a pattern (`File<image/*>`): taken from the file's
+/// extension when it names a type of the declared family, so PNG outputs get their manifest chunks,
+/// dimensions and thumbnails. Anything else keeps the declared type.
+fn concrete_mime(declared: &str, path: &Path) -> String {
+    let Some(family) = declared.strip_suffix("/*") else { return declared.to_owned() };
+    let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+    let known = match ext.as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("mp4") => "video/mp4",
+        Some("webm") => "video/webm",
+        Some("wav") => "audio/wav",
+        Some("flac") => "audio/flac",
+        Some("mp3") => "audio/mpeg",
+        _ => return declared.to_owned(),
+    };
+    if family == "*" || known.starts_with(&format!("{family}/")) { known.to_owned() } else { declared.to_owned() }
 }
 
 fn embed(job: &JobCtx, node: &str, path: &Path) {
