@@ -93,29 +93,43 @@ pub fn swap(prompts: usize, first: usize) -> GraphDoc {
     }))
 }
 
-/// Retry until the attempt number reaches 2 (checked through a worker node); the body's notification
-/// is a side effect, so only the accepted attempt may send it.
-pub fn retry() -> GraphDoc {
-    doc(5, "K6 retry with a side effect", json!({
+/// The side-effect node in a Retry body: the demo plugin's Rust `Notify`, or the diagnostic worker's
+/// `EffectWrite` (the worker-side effect path: `Execute.effect` with the idempotency key).
+#[derive(Clone, Copy)]
+pub enum Effect {
+    Notify,
+    DiagWrite,
+}
+
+/// Retry until the attempt number reaches 2 (checked through a worker node); the body's effect node
+/// is a side effect, so only the accepted attempt may run it.
+pub fn retry(fx: Effect) -> GraphDoc {
+    let (id, title, fx_node, receipts) = match fx {
+        Effect::Notify => (5, "K6 retry with a side effect", node(format!("{DEMO}/Notify"), json!({"text": from("n_noise:hash")})), vec![("receipt", "String")]),
+        Effect::DiagWrite => (13, "K6 retry with a diagnostic effect node", node(format!("{DIAG}/EffectWrite"), json!({"text": from("n_noise:hash")})),
+                              vec![("idempotency_key", "String"), ("approved", "Bool"), ("performed", "Bool")]),
+    };
+    let mut outputs = vec![json!({"name": "accept", "type": "Bool", "from": "n_ok:result"}), json!({"name": "hash", "type": "String", "from": "n_noise:hash"})];
+    let mut nodes = json!({
         "n_retry": {"type": "leaxer.flow@1.0/Retry", "props": {"body": "sg_try", "on_exhausted": "fail"},
                     "inputs": {"max_attempts": v(json!(5)), "seed": v(json!({"mode": "fixed", "value": 100}))}},
-        "n_show_receipt": show("n_retry:receipt"),
         "n_show_hash": show("n_retry:hash"),
         "n_show_attempts": show("n_retry:attempts"),
-    }), json!({
+    });
+    for (port, ty) in receipts {
+        outputs.push(json!({"name": port, "type": ty, "from": format!("n_fx:{port}")}));
+        nodes[format!("n_show_{port}")] = show(&format!("n_retry:{port}"));
+    }
+    doc(id, title, nodes, json!({
         "sg_try": {
             "title": "Attempt",
             "inputs": [{"name": "attempt", "type": "Int"}, {"name": "seed", "type": "Seed"}],
-            "outputs": [
-                {"name": "accept", "type": "Bool", "from": "n_ok:result"},
-                {"name": "hash", "type": "String", "from": "n_noise:hash"},
-                {"name": "receipt", "type": "String", "from": "n_fx:receipt"}
-            ],
+            "outputs": outputs,
             "nodes": {
                 "n_echo": node(format!("{DIAG}/Echo"), json!({"value": from("$in:attempt")})),
                 "n_ok": node(format!("{STD}/Compare"), json!({"op": v(json!("ge")), "a": from("n_echo:value"), "b": v(json!(2))})),
                 "n_noise": node(format!("{DIAG}/NoiseHash"), json!({"seed": from("$in:seed"), "batch": v(json!(1)), "channels": v(json!(4)), "height": v(json!(16)), "width": v(json!(16))})),
-                "n_fx": node(format!("{DEMO}/Notify"), json!({"text": from("n_noise:hash")})),
+                "n_fx": fx_node,
             }
         }
     }))
@@ -157,6 +171,17 @@ pub fn oom_fix() -> GraphDoc {
         "n_loader": node(format!("{DEMO}/MemorySettings"), json!({"memory_mode": v(json!("auto")), "steps": v(json!(3))})),
         "n_crash": node(format!("{DIAG}/Crash"), json!({"mode": v(json!("out_of_memory")), "after_steps": from("n_loader:steps")})),
         "n_show": show("n_crash:never"),
+    }), json!({}))
+}
+
+/// The diagnostic memory-mode loader (a 1536 MiB fake model, `memory_mode` = `mode`) feeding a node
+/// that runs it on a pretend 1024 MiB card: `gpu` needs all of it (out of memory), `model_offload`
+/// half, `auto` tries `gpu` and on the host's one retry `model_offload`.
+pub fn oom_diag(mode: &str) -> GraphDoc {
+    doc(14, "K6 out of memory with the diagnostic memory-mode loader", json!({
+        "n_load": node(format!("{DIAG}/FakeMemoryModelLoad"), json!({"name": v(json!("fake-big-model")), "size_mb": v(json!(1536)), "memory_mode": v(json!(mode))})),
+        "n_use": node(format!("{DIAG}/FakeMemoryModelUse"), json!({"model": from("n_load:model"), "card_mb": v(json!(1024))})),
+        "n_show": show("n_use:report"),
     }), json!({}))
 }
 

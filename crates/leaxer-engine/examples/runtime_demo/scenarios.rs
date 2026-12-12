@@ -1,7 +1,8 @@
 //! The scenarios added when the K6 gaps were closed: cancel during worker start-up, the job queue with
 //! a Rust-only job beside two worker jobs, model-set swaps with the worker's own load counts, prefetch
-//! after a worker restart, releases at the end of map elements, the out-of-memory fix transaction, and
-//! whole-type variables bound by constants.
+//! after a worker restart, releases at the end of map elements, the out-of-memory fix transaction (with
+//! the demo's loader stand-in and with the diagnostic memory-mode loader), and whole-type variables bound
+//! by constants.
 
 use crate::{graphs, support::*};
 use leaxer_engine::*;
@@ -142,29 +143,65 @@ pub async fn release(o: &Options) {
     demo.stop().await;
 }
 
+/// Prints the failed job's fix (`ErrorSummary.fix`, `Runtime::failure_fix`) and applies it to `doc`
+/// through an editing session, showing `loader`'s `memory_mode` before and after. The fixed
+/// document, or None when the job offered no fix.
+pub fn apply_fix(demo: &Demo, doc: &leaxer_graph::GraphDoc, s: &JobSnapshot, loader: &str) -> Option<leaxer_graph::GraphDoc> {
+    let Some(error) = s.error.clone() else {
+        say("DEMO    the job did not fail: no fix");
+        return None;
+    };
+    say(format!("DEMO    ErrorSummary as JSON: {}", serde_json::to_string(&error).unwrap_or_default()));
+    let Some(fix) = demo.rt.failure_fix(&s.job) else {
+        say("DEMO    Runtime::failure_fix: None");
+        return None;
+    };
+    say(format!("DEMO    Runtime::failure_fix equals ErrorSummary.fix: {}", error.fix.as_ref() == Some(&fix)));
+    say(format!("DEMO    fix transaction: {}", serde_json::to_string(&fix).unwrap_or_default()));
+    let (mut session, _) = demo.session(doc);
+    let mode = |s: &leaxer_graph::Session| {
+        let d = s.snapshot();
+        d.node(&Scope::Root, &NodeId::new(loader)).and_then(|n| n.inputs.get(&PortName::new("memory_mode")).cloned())
+    };
+    say(format!("DEMO    before the fix: {loader}.memory_mode = {:?}", mode(&session)));
+    match session.apply(fix, Origin::Ui, None) {
+        Ok(applied) => say(format!("DEMO    applied {:?} (revision {:?}); {loader}.memory_mode = {:?}", applied.changes, applied.revision, mode(&session))),
+        Err(e) => say(format!("DEMO    the fix did not apply: {e}")),
+    }
+    Some((*session.snapshot()).clone())
+}
+
 /// Out of memory twice behind a node with a `memory_mode` input: the error carries the fix, and the
 /// fix applies to the document as an ordinary edit transaction.
 pub async fn oom_fix(o: &Options) {
     let demo = Demo::start(o.clone());
     let doc = graphs::oom_fix();
     let s = demo.run(&doc, CacheMode::Off, false).await;
-    let error = s.error.clone().expect("the job failed");
-    say(format!("DEMO    ErrorSummary as JSON: {}", serde_json::to_string(&error).unwrap_or_default()));
-    let fix = demo.rt.failure_fix(&s.job).expect("a fix is offered");
-    say(format!("DEMO    Runtime::failure_fix equals ErrorSummary.fix: {}", error.fix.as_ref() == Some(&fix)));
-    let (mut session, _) = demo.session(&doc);
-    let mode = |s: &leaxer_graph::Session| {
-        let d = s.snapshot();
-        d.node(&Scope::Root, &NodeId::new("n_loader")).and_then(|n| n.inputs.get(&PortName::new("memory_mode")).cloned())
+    let Some(fixed) = apply_fix(&demo, &doc, &s, "n_loader") else {
+        demo.stop().await;
+        return;
     };
-    say(format!("DEMO    before the fix: n_loader.memory_mode = {:?}", mode(&session)));
-    match session.apply(fix, Origin::Ui, None) {
-        Ok(applied) => say(format!("DEMO    applied {:?} (revision {:?}); n_loader.memory_mode = {:?}", applied.changes, applied.revision, mode(&session))),
-        Err(e) => say(format!("DEMO    the fix did not apply: {e}")),
-    }
     say("--- the fixed document runs again (the diagnostic Crash fails whatever the mode; the stand-in reports the mode it got)");
-    let s2 = demo.run(&session.snapshot(), CacheMode::Off, false).await;
+    let s2 = demo.run(&fixed, CacheMode::Off, false).await;
     say(format!("DEMO    fix offered now: {:?}", s2.error.and_then(|e| e.fix).map(|t| t.label)));
+    demo.stop().await;
+}
+
+/// The diagnostic memory-mode loader feeding a node that runs out of memory: in `auto` the one retry
+/// (`hints.oom_retry`) succeeds; in `gpu` the failure carries the fix that sets the loader to
+/// `model_offload`, and the fixed document runs.
+pub async fn oom_diag(o: &Options) {
+    let demo = Demo::start(o.clone());
+    say("--- loader memory_mode = auto: out of memory in gpu, retried once, fits in model_offload");
+    demo.run(&graphs::oom_diag("auto"), CacheMode::Off, false).await;
+    say("--- loader memory_mode = gpu: out of memory, no automatic retry (not auto); the failure offers the fix");
+    let doc = graphs::oom_diag("gpu");
+    let s = demo.run(&doc, CacheMode::Off, false).await;
+    if let Some(fixed) = apply_fix(&demo, &doc, &s, "n_load") {
+        say("--- the fixed document runs again");
+        let s2 = demo.run(&fixed, CacheMode::Off, false).await;
+        say(format!("DEMO    after the fix: {:?}, fix offered now: {:?}", s2.status, s2.error.and_then(|e| e.fix).map(|t| t.label)));
+    }
     demo.stop().await;
 }
 

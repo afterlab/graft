@@ -100,6 +100,11 @@ pub fn notify_log() -> PathBuf {
     demo_dir().join("notifications.log")
 }
 
+/// Where the diagnostic `EffectWrite` leaves one file per performed effect (the worker's temp folder).
+pub fn diag_effect_dir() -> PathBuf {
+    demo_dir().join("worker").join("temp").join("effects")
+}
+
 fn notify(ctx: &RustCtx<'_>, inputs: &BTreeMap<PortName, RValue>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
     let text = text_of(inputs.get(&PortName::new("text")));
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(notify_log())?;

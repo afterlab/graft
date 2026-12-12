@@ -7,8 +7,10 @@
 //! clean failure, the next run restarts it), `swap` (a map over prompts using two model sets: one swap,
 //! then FIFO order, with the worker's own model loads counted), `swap-restart` (a prefetch that fits,
 //! after a worker restart), `retry` (a Retry body with a side-effect node: the effect runs only for the
-//! accepted attempt, the ledger stops a repeat, an unapproved run skips it), `oom` (one automatic retry
-//! after out of memory, then a clean failure carrying the fix transaction, applied to the document),
+//! accepted attempt, the ledger stops a repeat, an unapproved run skips it), `retry-diag` (the same with
+//! the diagnostic worker's effect node), `oom` (one automatic retry after out of memory, then a clean
+//! failure carrying the fix transaction, applied to the document), `oom-diag` (the same with the
+//! diagnostic memory-mode loader: the retry in auto mode succeeds, the fix makes the failing graph run),
 //! `cancel-start` (cancel while the worker starts), `queue` (a Rust-only job passes two worker jobs),
 //! `release` (map elements release their values), `typing` (constants bind whole-type variables).
 //! Uses `LEAXER_DATA_DIR` (environments, runtime state) and `LEAXER_OUTPUT_DIR`. Run with
@@ -23,7 +25,7 @@ use scenarios::worker_pid;
 use std::time::Instant;
 use support::*;
 
-const ALL: [&str; 12] = ["cache", "png", "cancel", "cancel-start", "kill", "queue", "swap", "swap-restart", "release", "retry", "oom", "typing"];
+const ALL: [&str; 14] = ["cache", "png", "cancel", "cancel-start", "kill", "queue", "swap", "swap-restart", "release", "retry", "retry-diag", "oom", "oom-diag", "typing"];
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -49,8 +51,10 @@ async fn main() -> anyhow::Result<()> {
             "swap" => scenarios::swap(&opts(RunOrder::Scored, None)).await,
             "swap-restart" => scenarios::swap_restart(&opts(RunOrder::Scored, None)).await,
             "release" => scenarios::release(&opts(RunOrder::Scored, None)).await,
-            "retry" => retry(&opts(RunOrder::Scored, None)).await,
+            "retry" => retry(&opts(RunOrder::Scored, None), graphs::Effect::Notify).await,
+            "retry-diag" => retry(&opts(RunOrder::Scored, None), graphs::Effect::DiagWrite).await,
             "oom" => scenarios::oom_fix(&opts(RunOrder::Scored, None)).await,
+            "oom-diag" => scenarios::oom_diag(&opts(RunOrder::Scored, None)).await,
             "typing" => scenarios::typing(&opts(RunOrder::Scored, None)).await,
             other => anyhow::bail!("unknown scenario {other}"),
         }
@@ -162,18 +166,19 @@ async fn kill(o: &Options) {
     demo.stop().await;
 }
 
-async fn retry(o: &Options) {
+async fn retry(o: &Options, fx: graphs::Effect) {
     let _ = std::fs::remove_file(demo_dir().join("effects-ledger.jsonl"));
     let _ = std::fs::remove_file(notify_log());
+    let _ = std::fs::remove_dir_all(diag_effect_dir());
     let demo = Demo::start(o.clone());
     say("--- run 1: effects approved; accept = (attempt >= 2), computed through a worker Echo");
-    demo.run(&graphs::retry(), CacheMode::Off, true).await;
+    demo.run(&graphs::retry(fx), CacheMode::Off, true).await;
     print_ledger(&demo.rt);
-    say("--- run 2: the same graph again (cache off, so every attempt re-runs): the ledger stops a second notification");
-    demo.run(&graphs::retry(), CacheMode::Off, true).await;
+    say("--- run 2: the same graph again (cache off, so every attempt re-runs): the ledger stops a second effect");
+    demo.run(&graphs::retry(fx), CacheMode::Off, true).await;
     print_ledger(&demo.rt);
     say("--- run 3: effects not approved: the effect node and what reads it are skipped");
-    demo.run(&graphs::retry(), CacheMode::Off, false).await;
+    demo.run(&graphs::retry(fx), CacheMode::Off, false).await;
     print_ledger(&demo.rt);
     demo.stop().await;
 }
@@ -187,4 +192,9 @@ fn print_ledger(rt: &Runtime) {
     for l in log.lines() {
         say(format!("        {l}"));
     }
+    let mut files: Vec<String> = std::fs::read_dir(diag_effect_dir())
+        .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default();
+    files.sort();
+    say(format!("EffectWrite FILES ({}): {}", files.len(), files.join(", ")));
 }
