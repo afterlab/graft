@@ -353,6 +353,528 @@
       }
     },
     {
+      "id": "LoadDiffusionModel",
+      "version": "1.0",
+      "title": "Load diffusion model",
+      "category": "loaders",
+      "description": "Load a FLUX.1 dev or schnell transformer from a single file (bf16 / fp8 safetensors or GGUF). weight_dtype re-stores plain weights, quantize nf4 stores the block linears as 4-bit NF4, memory_mode overrides the worker's mode for this model.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the linear weights (auto: as the file; GGUF files stay quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn",
+              "fp8_e5m2"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "quantize",
+          "ty": "String",
+          "description": "nf4: bitsandbytes 4-bit weights for the double and single blocks (about 6.5 GiB resident; needs CUDA).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "none",
+              "nf4"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "none"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.flux.nodes:load_diffusion_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "UNETLoader",
+        "inputs": {
+          "unet_name": "file"
+        },
+        "outputs": [
+          "model"
+        ],
+        "widgets": [
+          "file",
+          "weight_dtype"
+        ]
+      }
+    },
+    {
+      "id": "LoadFluxTextEncoders",
+      "version": "1.0",
+      "title": "Load FLUX text encoders",
+      "category": "loaders",
+      "description": "Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. t5_dtype re-stores plain weights; device auto runs the encoders on the CPU when they are too big for the card.",
+      "inputs": [
+        {
+          "name": "clip_l",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "t5",
+          "ty": "ModelFile<text_encoder>",
+          "widget": {
+            "model": {
+              "kind": "text_encoder",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "t5_dtype",
+          "ty": "String",
+          "description": "Storage of the T5 linear weights (auto: as the file; GGUF stays quantised). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "fp16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "device",
+          "ty": "String",
+          "description": "cpu keeps both encoders off the card; auto picks cpu when their weights exceed half of it.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "cpu"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.flux.nodes:load_flux_text_encoders",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "DualCLIPLoader",
+        "inputs": {
+          "clip_name1": "clip_l",
+          "clip_name2": "t5"
+        },
+        "outputs": [
+          "clip"
+        ],
+        "widgets": [
+          "clip_l",
+          "t5"
+        ]
+      }
+    },
+    {
+      "id": "TextEncodeFlux",
+      "version": "1.0",
+      "title": "Text encode (FLUX)",
+      "category": "conditioning",
+      "description": "Encode a prompt for FLUX: CLIP-L pooled output plus the T5-XXL sequence padded to max_length tokens (512 for dev, 256 for schnell; auto picks it from the sampler's model). guidance is the distilled guidance value for dev and is ignored by schnell.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<flux1>",
+          "constraints": {}
+        },
+        {
+          "name": "clip_text",
+          "ty": "String",
+          "description": "Prompt for CLIP-L (pooled).",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "t5_text",
+          "ty": "String",
+          "description": "Prompt for T5; empty uses the CLIP-L text.",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "description": "Distilled guidance (FLUX dev).",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "default": 3.5
+        },
+        {
+          "name": "max_length",
+          "ty": "String",
+          "description": "T5 sequence length. Padding takes part in T5's attention, so this changes the encoding.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "256",
+              "512"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "arch_defaults": {
+            "flux1": 512,
+            "flux1.schnell": 256
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.flux.nodes:text_encode_flux",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CLIPTextEncodeFlux",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "clip_text",
+          "t5_text",
+          "guidance"
+        ]
+      }
+    },
+    {
+      "id": "FluxGuidance",
+      "version": "1.0",
+      "title": "FLUX guidance",
+      "category": "conditioning",
+      "description": "Set the distilled guidance value of every entry of a FLUX conditioning (FLUX dev; schnell ignores it).",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>",
+          "constraints": {}
+        },
+        {
+          "name": "guidance",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 100.0,
+            "step": 0.1
+          },
+          "default": 3.5
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.flux.nodes:flux_guidance",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FluxGuidance",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "guidance"
+        ]
+      }
+    },
+    {
+      "id": "LoadLoRA",
+      "version": "1.0",
+      "title": "Load LoRA",
+      "category": "loaders",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "lora",
+          "ty": "ModelFile<lora>",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength_model",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "strength_clip",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.loras.nodes:load_lora",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "LoraLoader",
+        "inputs": {
+          "lora_name": "lora"
+        },
+        "outputs": [
+          "model",
+          "clip"
+        ],
+        "widgets": [
+          "lora",
+          "strength_model",
+          "strength_clip"
+        ]
+      }
+    },
+    {
       "id": "TextEncodeSDXL",
       "version": "1.0",
       "title": "Text encode (SDXL)",
@@ -2977,9 +3499,274 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null
+    },
+    {
+      "id": "MaskGrow",
+      "version": "1.0",
+      "title": "Grow mask",
+      "category": "mask",
+      "description": "Grow a mask by a number of pixels, or shrink it with a negative number. Tapered rounds the corners (an octagonal footprint); otherwise the footprint is a square.",
+      "inputs": [
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "pixels",
+          "ty": "Int",
+          "constraints": {
+            "min": -1024,
+            "max": 1024
+          },
+          "default": 8
+        },
+        {
+          "name": "tapered",
+          "ty": "Bool",
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.mask.grow:mask_grow",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "GrowMask",
+        "inputs": {
+          "expand": "pixels",
+          "tapered_corners": "tapered"
+        },
+        "outputs": [
+          "mask"
+        ],
+        "widgets": [
+          "pixels",
+          "tapered"
+        ]
+      }
+    },
+    {
+      "id": "MaskFeather",
+      "version": "1.0",
+      "title": "Feather mask",
+      "category": "mask",
+      "description": "Soften the edge of a mask with a Gaussian blur; the radius is in pixels (sigma = radius / 2).",
+      "inputs": [
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "radius",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1024
+          },
+          "default": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.mask.grow:mask_feather",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "FeatherMask",
+        "inputs": {},
+        "outputs": [
+          "mask"
+        ],
+        "widgets": [
+          "radius"
+        ]
+      }
+    },
+    {
+      "id": "CropToMask",
+      "version": "1.0",
+      "title": "Crop to mask",
+      "category": "mask",
+      "description": "Cut the part of the image around a mask (its bounding box plus padding, widened to a square where the image allows) and resize it so its long side is the target side, each side a multiple of `multiple_of`. Returns the crop, the mask cut the same way and the crop region for StitchCrops. An empty mask is an error.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "padding",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 32
+        },
+        {
+          "name": "target_side",
+          "ty": "Int",
+          "description": "Long side of the crop in pixels; 0 keeps the cut size.",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "multiple_of",
+          "ty": "Int",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 256
+          },
+          "default": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "crop",
+          "ty": "Opaque<leaxer.core.crop>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.mask.crop:crop_to_mask_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "StitchCrops",
+      "version": "1.0",
+      "title": "Stitch crops",
+      "category": "mask",
+      "description": "Paste processed crops back into the base image, each resized to the region it was cut from and blended with its mask softened by `feather` pixels. The three lists pair up by position; an empty list leaves the base unchanged.",
+      "inputs": [
+        {
+          "name": "base",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "images",
+          "ty": "List<Image>",
+          "constraints": {}
+        },
+        {
+          "name": "masks",
+          "ty": "List<Mask>",
+          "constraints": {}
+        },
+        {
+          "name": "crops",
+          "ty": "List<Opaque<leaxer.core.crop>>",
+          "constraints": {}
+        },
+        {
+          "name": "feather",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 1024
+          },
+          "default": 16
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.mask.crop:stitch_crops",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "any"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "812f01bb163049d178c676eb5f3596a5c55734cecf195f83af77df1dd8e042b7",
-  "code_hash": "e10b37c7915c0a7f2913013df9b51ecc33352ed401de0722fc6b1464d77c602b"
+  "manifest_hash": "5284080f2f621d00983b4e88eef8f52de903147824554b8888908def0a055fcc",
+  "code_hash": "0548fa5b4e8a3c5e8db709b0f0d0895f0a91ee15c0d2fcdc20c5ee28855eca1a"
 }

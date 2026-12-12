@@ -28,7 +28,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 |---|---|---|---|
 | core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `leaxer_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
-| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float` | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon, LoHa, LoKr, FLUX kohya/XLabs/diffusers; chain to stack |
+| core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path`) | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon (+Tucker), LoHa, LoKr, full diff, DoRA; SDXL and FLUX kohya/XLabs/diffusers; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<leaxer.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
@@ -83,13 +83,13 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| detect/Detect | `image: Image`, `model: ModelFile<detector>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<leaxer.detect.detections>`, `mask: Mask` | union mask; the registry's `subtype` (`bbox` \| `segm`) says whether per-instance masks come from the model (segm) or from the boxes (bbox) |
-| detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement |
-| core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | |
-| core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian |
-| detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps |
-| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<leaxer.core.crop>` | |
-| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<leaxer.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK |
+| detect/Detect | `image: Image`, `model: ModelFile<detector>`, `threshold: Float`, `labels: String` (filter), `max_detections: Int` | `detections: Opaque<leaxer.detect.detections>`, `mask: Mask` | union mask; a segmentation model gives per-instance masks, a box model filled boxes (decided by the network's head, which matches the registry's `subtype` badge); one image per call (a batch is refused, convert it to a list and map); `labels` is a comma separated list of class names (an unknown name is an error); `threshold` default 0.5, `max_detections` default 20 (the best scores are kept) |
+| detect/SamSegment | `image: Image`, `sam: ModelFile<sam>` (optional → passthrough), `detections: Opaque<…detections>`, `mask_threshold: Float` | `detections: Opaque<…detections>`, `mask: Mask` | box-prompted refinement: each box plus a positive point at its centre prompts one mask (a box alone gives patchy masks when it holds a face and hair); without a SAM file the detections pass through; `mask_threshold` is the logit cut (default 0) |
+| core/MaskGrow | `mask: Mask`, `pixels: Int` (negative shrinks), `tapered: Bool` | `mask: Mask` | `tapered` alternates plus-shaped and square steps (an octagonal footprint that rounds corners), otherwise a square footprint; within +-1024 px; the border replicates, so a mask touching it keeps its edge |
+| core/MaskFeather | `mask: Mask`, `radius: Int` | `mask: Mask` | Gaussian, sigma = radius / 2, replicated border |
+| detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
+| core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<leaxer.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
+| core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<leaxer.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
 | detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `leaxer.detect` (`subgraphs/face_detailer.leaxer.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops |
 | core/TiledUpscale | `image, model, positive, negative (opt.), vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style |
 
@@ -140,9 +140,15 @@ Shared loader utilities in `leaxer_core/loading/`:
   "patches": [ { "kind": "lora", "file": { "sha256": "…" }, "strength": 0.8, "targets": "unet" } ] }
 ```
 
-Keys: `base key = blake3(loader, file hash, dtype, quantisation)` for the weights; `patched key = base
-key + patches + strengths`. The model manager keeps base weights resident and applies/removes patch
-sets (§4.5 below), so switching LoRA strength never reloads the base.
+Keys: `base key = (loader, file hash, dtype, quantisation)` names the weights and is the handle's `key` (the model
+manager's entry), also after LoRA patches; the descriptor's `patched_key = base key + sha256(patches, strengths)`
+names the patched weights. The model manager keeps base weights resident and the node that runs the module brings
+it to the descriptor's patch set (§4.5 below), so switching LoRA strength never reloads the base.
+
+A patch entry: `{"kind": "lora", "file": {"sha256", "path", "name"}, "strength", "targets": "unet" | "transformer" |
+"clip", "apply": "auto" | "side"}`; the descriptor also carries `lora_role: model | clip`. A clip entry's module
+exposes its towers as attributes `clip_l`, `clip_g` (SDXL) and `clip_l`, `t5` (FLUX); file namespace `te1` is CLIP-L,
+`te2` is CLIP-G (SDXL) or T5-XXL (FLUX).
 
 The `sampling` block tells the sampling nodes how to drive the network (the manager entry's module is the
 network itself: a diffusers `UNet2DConditionModel` or `FluxTransformer2DModel`):
@@ -267,17 +273,30 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   - Key mapping: SDXL kohya keys use LDM module paths (`lora_unet_input_blocks_4_1_…`). The loader
     builds an exact LDM→diffusers module map by running the diffusers UNet converter over the
     checkpoint's own key list with sentinel values and reading back where each key went; text encoder
-    keys `lora_te1_*`/`lora_te2_*` map to Hugging Face CLIP module names directly. FLUX: kohya (fused
-    `qkv` → split the up-matrix into q/k/v rows), XLabs and diffusers/ai-toolkit formats via diffusers'
-    converters (`_convert_kohya_flux_lora_to_diffusers`, `_convert_xlabs_flux_lora_to_diffusers`;
-    private API — pinned diffusers version) plus our adapter math.
+    keys `lora_te1_*`/`lora_te2_*` map to Hugging Face CLIP module names directly. FLUX: the reference
+    (BFL) → diffusers map is traced row by row from diffusers' public transformer converter
+    (`convert_flux_transformer_checkpoint_to_diffusers`) run over the base file's own key list with one
+    column of row codes per tensor, so fused sources (`img_attn.qkv` → `to_q/to_k/to_v`, `linear1` → q, k, v,
+    `proj_mlp`) and the `norm_out` scale/shift swap give each live module its exact source rows. kohya
+    names are underscored reference names; XLabs `processor.qkv_lora1/2`, `proj_lora1/2` (double) and
+    `qkv_lora`, `proj_lora` (single: rows 0..9216 of `linear1`, and `linear2`) translate to reference names;
+    diffusers/ai-toolkit (`transformer.*`) and reference names with PEFT suffixes map directly. Every
+    adapter kind works in every layout. diffusers' private converters
+    (`_convert_kohya_flux_lora_to_diffusers`, `_convert_xlabs_flux_lora_to_diffusers`) are the differential
+    reference for the plain-LoRA case (same per-module deltas), not a runtime dependency.
   - Adapters: LoRA (`up @ down · α/r`), **LoCon** (conv down `[r, in, k, k]` + up `[out, r, 1, 1]`, optional
-    Tucker `lora_mid`), **LoHa** (`(w1a@w1b) ⊙ (w2a@w2b) · α/r`, optional `t1/t2`), LoKr (Kronecker),
-    DoRA magnitude (`dora_scale`) when present.
+    Tucker `lora_mid`), **LoHa** (`(w1a@w1b) ⊙ (w2a@w2b) · α/r`, optional `t1/t2`), LoKr (Kronecker; `α/r`
+    only when a side is factorised), full diff (`diff`, `diff_b`), DoRA magnitude (`dora_scale`, PEFT's
+    `lora_magnitude_vector`) when present: `W' = m·(W + ΔW)/‖W + ΔW‖` (norm per output row for an `[out, 1]`
+    magnitude, per input column for `[1, in]`), then `W + s·(W' − W)`. A group with any tensor outside its
+    kind's vocabulary is reported unsupported, never merged as a plainer kind.
   - Application: for fp16/bf16 base weights, deltas are **merged in place** with the originals backed up
     on CPU (unmerge = restore); for fp8/GGUF/NF4 base weights, adapters run as a **side path** in a
     forward hook (`y = Wx + s·B(Ax)`, conv analog), so quantised weights are never dequantised for
-    merging. Separate model/clip strengths; any number of LoRAs stack (descriptor patch list order).
+    merging (`apply: side_path` forces the side path on any weight; DoRA on a side path dequantises the base
+    once to form its dense change). Separate model/clip strengths; any number of LoRAs stack (descriptor patch
+    list order). Nodes run a model or clip only through `loras.engine.use_model(ctx, handle)` (materialise, pin,
+    sync the patch set, yield the entry); a handle without patches gets the base back, bit-exactly.
 
 ### 4.6 FLUX specifics (`leaxer_core/flux/`)
 
@@ -296,8 +315,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   - bf16 / fp16 safetensors: plain linears in bf16 (a bf16 transformer needs ≈ 22 GiB; when that does
     not fit the free VRAM it runs with block-level group offloading).
   - NF4 (option `quantize: nf4`): quantise `nn.Linear` weights at load into bitsandbytes 4-bit layers
-    (compute bf16). Primary path `BitsAndBytesConfig(load_in_4bit, nf4)` via the quantizer hook; if that
-    rejects an fp8 source, dequantise per layer to bf16 then quantise (our own replace loop).
+    (compute bf16): our own replace loop, which works from any source storage (fp8, GGUF, bf16): each block
+    linear is dequantised to bf16, quantised on the accelerator and moved back, so the transient is one layer.
 - **Text encoders**: CLIP-L fp16; T5-XXL fp16, fp8 or GGUF, all computing in bf16 (fp16 compute
   overflows in T5 v1.1). transformers can read a T5 GGUF but dequantises everything at load, so we build
   `T5EncoderModel` from the vendored config and swap its `nn.Linear` layers for the same GGUF linear
@@ -332,7 +351,12 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   tensor without a target and every encoder parameter left unfilled; zero of each is required.
 - **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
   (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`),
-  encoders on CPU. Interaction of group offloading with GGUF parameters is unverified (the risk list in PLAN.md).
+  encoders on CPU. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
+  our own replace loop (bitsandbytes `Linear4bit`, quantised one layer at a time on the accelerator, the block linears
+  only); its quantisation state cannot follow group offloading, so `sequential_offload` runs as `model_offload`
+  for NF4 models (logged). Group offloading with GGUF parameters works (same latent as model offload).
+  After a sequential use the host's pinned-memory cache is emptied (the diffusers hooks pin a copy of the model).
+  `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card.
 - **img2img**: VAEEncode → Sampler(denoise < 1) — the σ sequence starts at the shifted σ for that denoise.
   **Masked inpaint**: SetLatentNoiseMask + the same per-step blending as §4.4 below.
 
@@ -352,6 +376,24 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
 - Crop-to-mask: bbox of the mask (+padding, square-ish expansion, clamped), resized so the long side is
   `target_side` (multiple of 8/16 per arch), returns the crop, its mask and a `leaxer.core.crop` opaque
   (source rect, scale, original size). Stitch: inverse resize, feathered mask, composite onto the base.
+  As built (N8): the crop is the mask's bounding box over the batch plus `padding`, widened to a square about its
+  centre and shifted inside the image; it is resized (Lanczos down, bicubic up) to `target_side` on the long side with
+  each side rounded to `multiple_of`. Stitch resizes the processed crop back to the region, feathers the (resized)
+  mask with a Gaussian and blends per pixel.
+- Detector and SAM loading (N8, `leaxer_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
+  Ultralytics detector files pickle whole networks, which that mode refuses, so they load through a restricted
+  unpickler: only the torch.nn layer classes, an explicit list of ultralytics blocks, heads and task models, the tensor
+  rebuild helpers and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; everything else is
+  refused with an error naming the global. A refused file loads in full only when the host reports a
+  `load_unsafe_model` approval for it: the node reads `ctx.approved_models` (sha256 or file name), absent today
+  (requests are in the workers and core inboxes), so refused files stay refused. Inference is ours (letterbox,
+  forward, NMS, mask protos) on the loaded network, no `YOLO(path)`; boxes and masks match ultralytics' own predictor
+  within a pixel on its sample image.
+- FaceDetailer (`subgraphs/face_detailer.leaxer.json` of `leaxer.detect`): an ordinary graph whose interface holds
+  the ports (`image, model, positive, negative, vae, detector, sam, seed, steps, cfg, sampler, scheduler, denoise,
+  padding, target_side, feather, grow, threshold`, bound to the inner nodes) and outputs `image` and `mask` (the SAM
+  face mask). Everything from `MaskGrow` to `VAEDecode` is implicitly mapped over the face list. `sam` and
+  `negative` have no constant and are optional on the inner nodes.
 - Tiled upscale: grid of tiles over the upscaled image with `tile_padding` context; each tile is
   VAE-encoded, sampled at `denoise`, decoded and blended with a `mask_blur` feather; seam fix modes
   `none`, `band` (re-sample bands along seams), `half_tile` (offset grid), `half_tile_intersections`;

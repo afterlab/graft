@@ -94,12 +94,18 @@ def load_quantized(
     device: str | torch.device,
     compute_dtype: torch.dtype,
     ignore_unexpected: Iterable[str] = (),
+    storage: torch.dtype | None = None,
 ) -> QuantReport:
     """Swap linears by storage format, cast the remaining tensors and assign everything to `module`.
+
+    `storage` re-types the plain floating weights of linears first (fp8 from bf16, bf16 from fp8, ...); GGUF
+    blocks, norms, biases and embeddings are left alone.
 
     Raises `LoadError` listing every unexpected key and every parameter left on the meta device.
     """
     report = QuantReport()
+    if storage is not None:
+        state = retype_linears(module, state, storage)
     keep = _swap_linears(module, state, compute_dtype, report)
     gguf_keys = {k for k in keep if is_quantized(state[k])}
     for key in sorted(gguf_keys):
@@ -122,6 +128,17 @@ def load_quantized(
     if report.unfilled:
         raise LoadError(f"{type(module).__name__}: {len(report.unfilled)} parameters left unfilled: {report.unfilled[:20]}")
     return report
+
+
+def retype_linears(module: nn.Module, state: Mapping[str, torch.Tensor], dtype: torch.dtype) -> dict[str, torch.Tensor]:
+    """`state` with the plain floating weight of every `nn.Linear` of `module` cast to `dtype`."""
+    out = dict(state)
+    for name, child in module.named_modules():
+        key = f"{name}.weight"
+        weight = out.get(key)
+        if type(child) is nn.Linear and weight is not None and weight.is_floating_point() and not is_quantized(weight):
+            out[key] = weight.to(dtype)
+    return out
 
 
 def meta_parameters(module: nn.Module) -> list[str]:

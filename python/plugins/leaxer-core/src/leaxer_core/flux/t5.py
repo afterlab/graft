@@ -129,8 +129,10 @@ def read_t5_state(path: str | Path) -> tuple[dict[str, torch.Tensor], T5KeyRepor
     return out, report
 
 
-def load_t5(path: str | Path, *, device: str | torch.device, compute_dtype: torch.dtype = torch.bfloat16):
-    """Build `T5EncoderModel` from the vendored config and the file's tensors. Returns `(model, T5Info)`."""
+def load_t5(path: str | Path, *, device: str | torch.device, compute_dtype: torch.dtype = torch.bfloat16,
+            storage: torch.dtype | None = None):
+    """Build `T5EncoderModel` from the vendored config and the file's tensors (`storage` re-types plain linear
+    weights; GGUF blocks stay quantised). Returns `(model, T5Info)`."""
     from transformers import T5Config, T5EncoderModel
 
     state, keys = read_t5_state(path)
@@ -144,8 +146,8 @@ def load_t5(path: str | Path, *, device: str | torch.device, compute_dtype: torc
             f"T5 load report: {len(keys.without_target)} tensors without a target {keys.without_target[:10]}, "
             f"{len(keys.unfilled)} encoder parameters unfilled {keys.unfilled[:10]}, unexpected {unexpected[:10]}"
         )
-    storage = _storage(state)
-    quant = load_quantized(model, state, device=device, compute_dtype=compute_dtype)
+    file_storage = _storage(state)
+    quant = load_quantized(model, state, device=device, compute_dtype=compute_dtype, storage=storage)
     keys.unfilled = quant.unfilled
     # One embedding table serves both names (the file may hold it once or twice).
     model.encoder.embed_tokens.weight = model.shared.weight
@@ -153,7 +155,7 @@ def load_t5(path: str | Path, *, device: str | torch.device, compute_dtype: torc
     for module in model.modules():
         if isinstance(module, ffn.__mro__[1]):
             module.__class__ = ffn
-    return model.eval().requires_grad_(False), T5Info(storage, keys, quant)
+    return model.eval().requires_grad_(False), T5Info(file_storage, keys, quant)
 
 
 def _storage(state: dict[str, torch.Tensor]) -> str:
