@@ -2,7 +2,9 @@
 //! a rectangle, in the canvas's bottom-right corner. A press or drag in it pans the view there, the
 //! wheel over it zooms; View › Minimap and Ctrl+Alt+M toggle it (kept in the canvas settings). The
 //! blocks are computed once per graph change (`Shared::generation`), not per frame, so it stays
-//! cheap at 1,200+ nodes.
+//! cheap at 1,200+ nodes. The map shows the content and the visible area together, so the viewport
+//! rectangle is always inside it, also when the view holds all the content (Fit, far zoom); a press
+//! holds that map still until the drag ends, so the rectangle stays under the pointer.
 
 use gpui_kit::*;
 use leaxer_tokens::{self as tk, ColorRole, Radius, Size, Space, zoom};
@@ -17,7 +19,10 @@ use crate::theme;
 /// What the minimap draws, in graph units, for one graph generation.
 pub struct MinimapCache {
     generation: u64,
-    world: Bounds<f32>,
+    /// The scope's content (`geometry::content_bounds`: nodes, frames and reroutes).
+    content: Option<Bounds<f32>>,
+    /// The map a minimap press fixed for the rest of its drag.
+    held: Option<Bounds<f32>>,
     nodes: Vec<(Bounds<f32>, Option<u8>)>,
     frames: Vec<(Bounds<f32>, u8)>,
 }
@@ -26,8 +31,14 @@ impl MinimapCache {
     fn build(graph: &CanvasGraph, generation: u64) -> Self {
         let nodes: Vec<(Bounds<f32>, Option<u8>)> = graph.nodes.iter().map(|n| (geometry::node_bounds(n), n.label)).collect();
         let frames: Vec<(Bounds<f32>, u8)> = graph.frames.iter().map(|f| (f.bounds, f.label)).collect();
-        let world = nodes.iter().map(|n| n.0).chain(frames.iter().map(|f| f.0)).reduce(|a, b| a.union(&b)).unwrap_or_default();
-        Self { generation, world, nodes, frames }
+        Self { generation, content: geometry::content_bounds(graph), held: None, nodes, frames }
+    }
+
+    /// The graph area the minimap shows: the held map during a drag, else the content together
+    /// with the visible area.
+    fn world(&self, vp: &Viewport, canvas: Bounds<Pixels>) -> Bounds<f32> {
+        let visible = vp.visible(canvas);
+        self.held.unwrap_or_else(|| self.content.map_or(visible, |c| c.union(&visible)))
     }
 }
 
@@ -88,7 +99,7 @@ pub fn paint(window: &mut Window, shared: &Shared, vp: &Viewport, canvas: Bounds
     let backdrop = theme::hsla(tk::color(ColorRole::SurfaceSunken).with_alpha(tk::canvas::MINIMAP_OPACITY));
     let line = theme::px_size(Size::Hairline);
     window.paint_quad(quad(r, Corners::all(radius), backdrop, Edges::all(line), theme::color(ColorRole::Border), BorderStyle::Solid));
-    let map = Map::new(cache.world, r);
+    let map = Map::new(cache.world(vp, canvas), r);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
         for (b, label) in &cache.frames {
             let ink = tk::color(ColorRole::Label(*label)).with_alpha(tk::canvas::MINIMAP_FRAME_OPACITY);
@@ -112,12 +123,28 @@ impl CanvasView {
         self.settings.minimap && rect(canvas).contains(&at)
     }
 
-    /// Centre the view on the graph point under a minimap point (press and drag).
+    /// A press in the minimap: hold the map it shows now for the drag, then pan there.
+    pub(super) fn minimap_press(&mut self, at: Point<Pixels>, canvas: Bounds<Pixels>, cx: &mut Context<Self>) {
+        if let Some(cache) = current(&self.shared).as_mut() {
+            cache.held = Some(cache.world(&self.viewport, canvas));
+        }
+        self.minimap_pan(at, canvas, cx);
+    }
+
+    /// The minimap drag ended (release or Escape): the map follows the view again.
+    pub(super) fn minimap_release(&mut self) {
+        if let Some(cache) = self.shared.minimap.borrow_mut().as_mut() {
+            cache.held = None;
+        }
+    }
+
+    /// Centre the view on the graph point under a minimap point (press and drag), mapped by the
+    /// same map the minimap is painted with.
     pub(super) fn minimap_pan(&mut self, at: Point<Pixels>, canvas: Bounds<Pixels>, cx: &mut Context<Self>) {
         let center = {
             let slot = current(&self.shared);
             let Some(cache) = slot.as_ref() else { return };
-            Map::new(cache.world, rect(canvas)).to_world(at)
+            Map::new(cache.world(&self.viewport, canvas), rect(canvas)).to_world(at)
         };
         self.viewport.center = center;
         cx.notify();

@@ -123,8 +123,7 @@ impl CanvasView {
             }
         }
         links.retain(|l| !nodes.contains(&l.node));
-        let locks = self.editor.locked_nodes(&scope);
-        let locked: Vec<NodeId> = nodes.iter().filter(|id| locks.contains(*id)).cloned().collect();
+        let locked = self.locked_among(&nodes);
         if !locked.is_empty() {
             nodes.retain(|id| !locked.contains(id));
             self.refuse_locked(&locked);
@@ -152,6 +151,12 @@ impl CanvasView {
         }
         let label = if label.starts_with("Delete") || label == "Dissolve" { format!("{label} {}", parts.join(", ")) } else { label.to_owned() };
         self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
+    }
+
+    /// The locked ones among nodes of the current scope.
+    fn locked_among(&self, ids: &[NodeId]) -> Vec<NodeId> {
+        let locks = self.editor.locked_nodes(self.editor.scope());
+        ids.iter().filter(|id| locks.contains(*id)).cloned().collect()
     }
 
     /// Locked nodes stay where they are and are not deleted: say so.
@@ -198,10 +203,17 @@ impl CanvasView {
         self.transact(Transaction { ops: vec![EditOp::SetNodeMode { scope, ids, mode }], label: Some(label), coalesce: None }, cx);
     }
 
+    /// Collapses the selected nodes into a new group (subgraph call). A locked node can't leave
+    /// its scope, so a selection that holds one is refused as a whole, with the lock notice.
     pub(super) fn group(&mut self, cx: &mut Context<Self>) {
         let ids = self.selected_nodes();
         if ids.is_empty() {
             self.notice("Select nodes to group");
+            return;
+        }
+        let locked = self.locked_among(&ids);
+        if !locked.is_empty() {
+            self.refuse_locked(&locked);
             return;
         }
         let scope = self.editor.scope().clone();
@@ -214,6 +226,8 @@ impl CanvasView {
         }
     }
 
+    /// Expands the selected groups back into their nodes. A locked group is refused as a whole,
+    /// with the lock notice, as Group and Delete are.
     pub(super) fn ungroup(&mut self, cx: &mut Context<Self>) {
         let scope = self.editor.scope().clone();
         let doc = self.editor.doc();
@@ -224,6 +238,12 @@ impl CanvasView {
             .collect();
         if calls.is_empty() {
             self.notice("Select a group to ungroup");
+            return;
+        }
+        // Expanding a call removes the call node, so a locked group is refused like Delete.
+        let locked = self.locked_among(&calls);
+        if !locked.is_empty() {
+            self.refuse_locked(&locked);
             return;
         }
         let label = format!("Ungroup {}", plural(calls.len(), "group"));

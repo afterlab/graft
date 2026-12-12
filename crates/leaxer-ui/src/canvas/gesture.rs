@@ -107,7 +107,7 @@ impl CanvasView {
             MouseButton::Left if self.over_minimap(e.position, canvas) => {
                 window.focus(&self.focus, cx);
                 self.gesture = Gesture::Minimap;
-                self.minimap_pan(e.position, canvas, cx);
+                self.minimap_press(e.position, canvas, cx);
             }
             MouseButton::Left => {
                 let hit = self.hit_at(e.position, canvas);
@@ -169,7 +169,8 @@ impl CanvasView {
         }
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             Gesture::Slider { key, start } => self.finish_slider(key, start, cx),
-            Gesture::Pan { .. } | Gesture::Idle | Gesture::Minimap => {}
+            Gesture::Minimap => self.minimap_release(),
+            Gesture::Pan { .. } | Gesture::Idle => {}
             g => self.finish(g, e.position, canvas, window, cx),
         }
         cx.notify();
@@ -181,6 +182,7 @@ impl CanvasView {
         match g {
             Gesture::Idle => false,
             g => {
+                self.minimap_release();
                 self.log(format_args!("gesture cancelled: {}", g.name()));
                 self.refresh(cx);
                 true
