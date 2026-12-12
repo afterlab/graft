@@ -120,6 +120,7 @@ macro_rules! shortcut {
 /// The default keymap, one row per binding.
 pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-q", None, "Quit", Quit),
+    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-n", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
@@ -131,7 +132,6 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-4", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
     shortcut!("secondary-6", Some(ctx::SHELL), "Show log", ShowLog),
-    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-w", Some(ctx::SHELL), "Close workflow", CloseWorkflow),
     shortcut!("ctrl-tab", Some(ctx::SHELL), "Next workflow", NextWorkflow),
     shortcut!("ctrl-shift-tab", Some(ctx::SHELL), "Previous workflow", PreviousWorkflow),
