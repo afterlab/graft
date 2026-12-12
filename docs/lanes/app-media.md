@@ -375,3 +375,97 @@ second resized to 640x704, and two clips made from the AM1 clip with ffmpeg in t
 - A and B can differ by up to one A frame in what is on screen while playing (B's frame is chosen at half a B frame before its time).
 - Large (> 2048 px) pictures and very long clips were not tried; the same bounds as the still viewer and the player apply.
 - Dev profile only; frame pacing in the nested compositor is capped at about 35 ms, as noted for AM1.
+
+## AM5 — node-body and Outputs integration surface (2026-12-12)
+
+**Built** (`media/node/`, merged lane/control, lane/app and lane/media; lane/core was already in)
+
+- `MediaHost` (`node/mod.rs`) with `NodeMedia` (node-card width) and `MediaViewer` (dock width, `media::dock_width()`) as aliases of it: one entity per node or panel.
+  API as in contract §10: `set_sources(Vec<MediaSource>)` (one viewer per family, the first file decides: stills, JSON, text and value summaries in the still viewer
+  with its strip, clips in the video player, sounds in the audio player; lists of clips and sounds get a row of numbers), `set_compare(a, b, media, mode)`
+  (image: the pair list with the pair row; video: first file of each side on one transport; the compare view's `ModeChanged` is re-emitted), `set_mode`,
+  `set_input_file(path, kind, extensions)` for the loader widgets, `set_frame_range` (video loaders: "frames 12 to 60, every 2nd" from the sibling inputs),
+  `select`, `set_lod`, `set_visible`, `preferred_height(width, cx)` (tokens and file metadata only, the same at every level of detail) and `MediaEvent`
+  `ModeChanged` / `FileChosen` / `Error`.
+- Loader widgets (`node/loader.rs`, `node/chrome.rs`): the `video`, `audio` and `text_file` bodies are the player / waveform player / text view of the file the input
+  points at (a drop zone when there is none), a file row with "Choose file" (the gpui file dialog) and a drop target. A picked or dropped file is checked against the
+  widget's family (and the `text_file` extension list); an accepted file is shown at once and reported as `FileChosen(path)`, a refused one as `Error(why)`
+  without changing anything. This is the owner's loader-preview request: Load Video, Load Audio and Load Text preview their file before any run.
+- Levels of detail: full = the live player / viewer; compact = the still frame of a clip (or "Audio, duration" tile) without transport; silhouette = a plain box; the node
+  height does not change. Players pause when culled or hidden (`set_visible`); the still and compare views handle compact and silhouette themselves (AM3, AM4).
+- `examples/media_cards.rs`: node-sized cards (or dock-sized panels with `--dock`) hosting the entities with the OutputRecords of a real `leaxer run --json`
+  (`--events`, `--card NODE[:TITLE[:cmp-image|cmp-video]]`) and loader cards (`--loader video|audio|text=PATH`); mode switches and picked files are written as the
+  `SetInput` the canvas would send to a panel, stderr and `--log`.
+- `media::dock_width()`: lane app removed the side docks (`tk::dock::RIGHT_WIDTH` is gone), so the viewer widths in `still/item.rs`, `video/model.rs` and
+  `audio/player.rs` (and `media_lab`) now use `PanelMinWidth` plus the extra-large space. Needed to build after merging lane/app. The bottom dock owner may want another width token.
+
+**Cross-lane state found** (so the slot is not wired in the app; the evidence uses `media_cards`)
+
+- lane app (merged): no node-body media slot, no media widgets and no `socket_for` hues for video / audio yet.
+- lane app-panels: `git merge lane/app-panels` into lane/app (A4 / A7 overlap) conflicts in nine files (Cargo.toml, actions, canvas/mod, canvas/interface, lib, models/view, panels,
+  shell, panels_app); I aborted it and did not resolve them (their files). Its Outputs routing (`viewer/route.rs`, commit "route non-PNG outputs to a media slot")
+  is therefore not in this branch, and its `viewer_app` example does not build here (`OutputRecord.meta` missing; fixed on their branch).
+- lane core: merged; `RunEvent::NodeOutputs`, `OutputRecord.meta` and the widget hints exist; engine records carry the concrete mime.
+- lane workers: `FileValue.meta` still does not cross the worker boundary, so clip and sound records have `width` / `height` / `duration_ms` null and no `meta`
+  (the viewers probe the file instead; poster paths are lost, so the player decodes frame 0).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/AM5/`; nested headless sway under the display lock, started and killed by its own PID, `LEAXER_AUDIO_OUT=null`, CPU only; all
+shots below were looked at; 1600x1000 logical, scale 1.0). Input: a 6 s clip with a 330 Hz tone (480 px wide after LoadVideo `resize`, 72 frames), a 5 s flac, a text
+file, one still. One `leaxer run` of the graph (`run/graph.leaxer.json`: LoadVideo to PreviewVideo, LoadAudio to PreviewAudio, LoadText to std PreviewText, LoadImage and
+ColorAdjust to CompareImages, LoadVideo and ColorAdjust to CompareVideos), `run/events.jsonl` has the five `node_outputs` events (video/mp4, audio/flac, text/plain, a and b
+for each compare) that the cards read.
+
+- `cards-1600x1000-s1.0-1-full.png`, `-1b-later.png` — Preview Video (poster, transport, 0:03.0), Preview Audio (waveform, 0:05.0), Preview Text (monospace, first lines), Compare
+  Images (wipe divider, A/B tags, mode switcher), Compare Videos (wipe, one transport) from the run's records; below, the three loader cards before any run: Load Video
+  (player, "clip.mp4", "Choose file", "frames 12 to 60, every 2nd"), Load Audio (waveform, "tone.flac"), Load Text ("notes.txt").
+- `modes-1600x1000-s1.0-{1-diff,2-onion,3-video-side}.png` + `mode-switch-events.log` — real pointer clicks on the switchers: Diff (gain row, "mean 21.17 max 123 changed 100.0%"),
+  Onion (opacity row) and Side on the video compare; the log has the three events: `SetInput { node: n_ci, input: mode, value: "difference" }`, `"onion"`, and
+  `n_cv` `"side_by_side"`. That is the SetInput the canvas sends on `ModeChanged` (the example only logs it).
+- `modes-1600x1000-s1.0-{4-preview-video-playing,5-preview-audio-playing}.png` — clicks on the play buttons: the clip at f 56 / 2.33 s (burned-in label agrees with the
+  timecode), the waveform filled to 0:02.3 with the playhead (null sink).
+- `lod-1600x1000-s1.0-{compact,silhouette,hidden,dock}.png` — compact (clip frames, "Audio, 0:05.0", text summary; compare views are blank, see gaps), silhouette (plain
+  boxes, same heights), all hidden (players keep their poster, compare textures released), dock-size panels (same entities, wider; "44.1 kHz mono" line appears).
+
+**Requirement 3 / 4 checklist** (R§3 media types, R§4 viewers; lane app-media's share)
+
+| Requirement | State |
+|---|---|
+| Inline preview of video, audio, text, JSON / value, images, masks, latents on nodes | done in `NodeMedia`; shown in cards from real records (video, audio, text, image compare, video compare); masks, latents, JSON and values run through the AM3 still viewer (AM3 evidence) |
+| Loader nodes preview their file before running (owner request) | done for the three widgets (shots above); not hosted by the canvas yet |
+| Pick and drop on loader widgets | pick opens the file dialog, drop and pick share `choose`; neither could be exercised in the headless session (no portal, no drag source): logic only |
+| Compare nodes: modes, SetInput on switch | done, shot and event log above; the canvas must write the input |
+| Outputs tab routing for non-PNG and compare pairs | `MediaViewer` is ready; not wired (lane app-panels) |
+| Players pause when culled, at most four decoders, release textures | via `set_visible`, budget from AM1; hide shot above |
+| Heights from tokens and metadata | `preferred_height` (not read back from layout) |
+
+**Remaining for other lanes (exact)**
+
+- lane app: create one `Entity<NodeMedia>` per node whose spec has a media widget (`WidgetHint::Video | Audio | TextFile`), a `NodeSpec.view = Compare` or an output node; call
+  `set_input_file` from the input's constant (and `set_frame_range` from `start_frame` / `frame_count` / `every_nth`), `set_sources` / `set_compare` from `NodeOutputs`
+  records (compare: ports named by the view, `mode` from the `mode_input` constant), `set_lod` / `set_visible` from the canvas culling, row height from
+  `preferred_height`; subscribe to `MediaEvent` and send `SetInput` for `ModeChanged` (`mode_input`) and `FileChosen` (the file input); socket hues for `File<video/*>` and `File<audio/*>`.
+- lane app-panels: resolve the lane/app merge, then replace the media slot placeholder with `MediaViewer::dock()`, feed it the selected records (compare pairs through
+  `set_compare`), keep the onion / video A/B there out of the old viewer (`viewer/pixel_diff.rs` fold request from AM4 still open).
+- lane workers: forward `FileValue.meta` (see MD3 gap list) so records carry width, height, duration and `meta.poster`.
+
+**Deviations**
+
+- `NodeMedia` and `MediaViewer` are type aliases of one `MediaHost` (constructors `MediaHost::node()` / `dock()`), not two structs.
+- Video compare uses the first file of each side only (the contract has no list of clips).
+- The Preview Text file the engine wrote is session temporary and removed at the end of the run, so the text card reads a copy of the loaded text (same byte count as the record: 1680).
+  The record itself (path, mime `text/plain`) is the real one from the run.
+- Output files of the run were copied out of the engine's temp directory and the paths in the events file rewritten (`events.local.jsonl`, scratch) because the engine's session cleanup
+  removes them; `run/events.jsonl` in the evidence folder is the untouched log.
+
+**Inbox handled**: the owner's loader-preview request and the control scoping note (both covered by `set_input_file` and the three widget bodies); requests for lanes app and app-panels appended.
+
+**Honest gaps**
+
+- Not wired into the real canvas or Outputs tab; no in-app screenshots (the slot and routing have not landed). The cards are an example host, not the app.
+- Pick and drop were not exercised (no file dialog or drag source in the nested compositor).
+- Compare views are blank at compact detail (an AM4 behaviour); a compact poster for compare nodes is not drawn.
+- Scale 1.5 and 900 px windows were not shot; one window size (1600x1000) and scale (1.0).
+- The environment for the run was reused through hard links from another lane's data directory and a read-only look at the media lane's plugin sources (the shared worker project hash depends on the
+  checkout path); nothing was downloaded (`UV_OFFLINE`). The `download` approval did not need to be granted.
+- `cargo build -p leaxer-ui --examples` fails on lane app-panels' `viewer_app.rs` (missing `meta`), not touched here.
+
