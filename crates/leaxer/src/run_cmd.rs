@@ -207,6 +207,7 @@ impl Printer {
                 | RunEvent::JobStarted { job }
                 | RunEvent::NodeState { job, .. }
                 | RunEvent::NodeProgress { job, .. }
+                | RunEvent::NodeOutputs { job, .. }
                 | RunEvent::JobFinished { job, .. } => self.ids.contains(job),
             },
             EngineEvent::ApprovalRequested { .. } | EngineEvent::ApprovalResolved { .. } => true,

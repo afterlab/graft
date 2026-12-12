@@ -167,6 +167,7 @@ impl StubEngine {
             height: Some(h),
             duration_ms: None,
             kind: OutputKind::Saved,
+            meta: serde_json::Value::Null,
         })
     }
 }
