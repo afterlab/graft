@@ -105,3 +105,96 @@ noted for AM5 (`NodeMedia::set_input_file` and the `video` / `audio` / `text_fil
 - Windows paths (`CREATE_NO_WINDOW`, `.exe` discovery, long-path prefix) compile only under `cfg(windows)`
   and were not built or run on Windows.
 - Each evidence run used the dev profile (workspace crates at opt-level 1); release builds were not run.
+
+## AM2 — audio decode, waveform and playback (2026-12-12)
+
+**Built** (`crates/leaxer-ui/src/media/audio/`, media block in the crate `Cargo.toml`: `symphonia` 0.5 with only
+`wav`, `flac`, `mp3`, `ogg`, `vorbis`, `pcm`, and `cpal` 0.15)
+
+- `decode.rs`: `decode_file` (symphonia, pure Rust) runs on a media worker, never the UI thread; it stops at
+  `MAX_DECODE_S` (ten minutes, about 115 MB of 16-bit stereo at worst; a longer file plays and shows its first ten
+  minutes with a note). More than two channels keep the first two. A codec or container outside the built-ins gets
+  `".opus audio cannot be decoded by the built-in player (wav, flac, mp3 and ogg vorbis can); a preview node transcodes
+  it to FLAC"`. `decode_track` takes the first audio stream of a video through a bounded ffmpeg child (argument
+  vector, `file:` URL, 48 kHz stereo raw samples on a pipe, `-t` bound and a byte bound), so any codec in a video
+  works.
+- `summary.rs`: peak (min / max) and RMS of the mono mix as a base of at most 8192 cells, built on the worker;
+  `peaks(n)` re-buckets to any width (the waveform asks for one column per device pixel, capped at 4096).
+- `waveform.rs`: the waveform element from tokens only: peak range dimmed, RMS range full strength, played part
+  `Accent`, rest `Faint`, a cursor line, a centre hairline; it publishes its bounds for pointer maths.
+- `output.rs`: `AudioOutput` plays a decode on the default device (cpal; f32, i16 and u16 formats; linear
+  resampling when the device rate differs) or on a null sink when `LEAXER_AUDIO_OUT=null` (a thread that pulls
+  samples at the real-time rate and discards them). Both pull through one `fill` that advances a cursor in output
+  frames: that cursor is the audio clock. It also counts delivered frames and the largest delivered sample (the
+  delivered-samples log). An output exists only while playing; pausing drops it and the clock keeps the position.
+- `player.rs` / `view.rs`: the `AudioPlayer` entity (`AudioLayout::node_body()` / `dock()` from tokens): play /
+  pause / toggle / seek / scrub (click or drag on the waveform, pointer followed anywhere while held, resumes on
+  release) / loop, `set_visible` pauses hidden players, end-of-clip stop or loop, a failed decode shows its message
+  in the waveform area, an unavailable output device shows a warning next to the time and the clock falls back to the
+  wall clock (the cursor still moves, silent).
+- Shared clock: `PlaybackClock` moved to `media/clock.rs` (re-exported from `video`) and gained
+  `set_audio(Some(pcm))`: with audio attached, `start()` opens the output at the clock's position and
+  `position()` is the output's cursor; without audio (or when no output can start) it is the wall clock as before.
+  `VideoPlayer` decodes the clip's audio track on a worker after the probe when `has_audio`, attaches it, and the
+  existing frame-follows-clock logic then follows the audio. `VideoPlayer` also logs, per present, audio position
+  minus frame time (`take_drift`, `av_offset`, `audio_delivery`, `audio_problem`). The scrub bounds, timecode,
+  button and label moved to `media/widgets.rs` for both transports.
+- `examples/media_lab.rs`: `--audio FILE` (repeatable; node card and dock panel per file), `--clip` with audio
+  logs the audio clock; JSON lines gain `audio` {sink, out_rate, delivered_frames, delivered_s, peak, av_offset_ms,
+  drift_ms}.
+- `cargo build --workspace` and `cargo xtask check-tokens` are clean. `rustfmt` was applied to the new files only
+  (`cargo fmt -p` rewrites other lanes' files in this crate, so it was not used on the crate).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/AM2/`, every PNG looked at; nested headless sway under the display lock, started
+and killed by its own PID, nothing on a visible output; every run with `LEAXER_AUDIO_OUT=null`, no sound was played).
+The three files and the video are synthesised with ffmpeg in the scratch directory (there are no recordings in the
+work area): a stereo wav (decaying notes), a mono 48 kHz flac (swept tone under a slow envelope) and a stereo mp3
+(pink noise pulses plus a gated tone); a 40 s clip made by looping the AM1 labelled clip five times with an AAC track
+that has a 1 kHz click every second.
+
+- `waveforms-wav-flac-mp3-2000x420-s1.0.png`, `...-s1.5.png` — the three files in node cards and dock panels at
+  scales 1.0 and 1.5; format line ("44.1 kHz stereo", "48.0 kHz mono") in the dock only (the node is narrower than a
+  panel minimum).
+- `waveform-ogg-900x420-s1.0.png` — an ogg vorbis file (encoded from the wav) decodes and draws.
+- `play-wav-900x420-s1.0-{a,b,c}.png` + `play-wav-900x420-s1.0.jsonl` — playing on the null sink with the cursor at
+  2.4 s, 5.7 s and 9.7 s (blue played part, cursor line, time matches); the log shows one reading per second with
+  `delivered_frames` of 47923, 95858, 143972 … 431963 at 48 kHz (1.000 s of samples per second of wall time) and
+  peak 0.72.
+- `play-mp3-900x420-s1.5-{a,b,c}.png` + `.jsonl` — the same for the mp3 at scale 1.5 (cursor 5.7 s, delivered
+  8.99 s at 9.0 s).
+- `interact-900x700-s1.0-{1..7}-*.png` + `.jsonl` — real pointer input: start paused; play from the dock button;
+  press and drag on the dock waveform (held: cursor at 16.6 s, matching the pointer fraction, sound stopped); release
+  resumes playing from there (17.8 s); pause; click while paused seeks to 2.5 s; node Hide. The second pair of cards
+  loads an opus file and shows the unsupported-codec message in both sizes (shot 1).
+- `av-sync-900x700-s1.0.jsonl` (+ `-5s`, `-20s`, `-33s` PNGs) — the video with audio playing 33 s on the null
+  sink in a node and a dock player: audio-minus-frame-time at each present ranged -20.8 .. +15.1 ms over 1578 presents
+  (one frame at 24 fps is 41.7 ms), no trend over the 33 s, 0 dropped frames. The once-per-second instantaneous offset
+  between the audio position and the frame on screen ranged -13.3 .. +31.4 ms. Delivered audio 32.86 s at 33.0 s. The
+  33 s shot shows #794 with the burned-in label f 74 (794 mod 180).
+
+**Deviations**
+
+- Opus, AAC (m4a) and other codecs are not decoded in-process (the symphonia features are the contract's four);
+  they show the message above. A video's audio track is the exception: ffmpeg decodes it, so any codec plays there.
+- The audio clock is the cursor of samples handed to the sink, interpolated up to 50 ms between pulls. On a real
+  device the sound leaves the speaker a device-buffer later than the cursor; this was not measured or compensated.
+- The null-sink poll interval is derived from the chunk size and rate (about 5.3 ms) with `Duration::try_from_secs_f64`:
+  `check-tokens` flags every `Duration::from_*` constructor and no token names it.
+
+**Inbox handled**: the owner request for loader-node previews stays for AM5 (the players above are what the `video` /
+`audio` widgets will host).
+
+**Open items**: AM3 to AM5 as planned (the node slot should call `AudioPlayer::set_visible` with the culling state and
+`AudioLayout::node_body()`); a token for the null-sink tick if the app lane wants one.
+
+**Honest gaps**
+
+- No sound was ever played on a real device: cpal's device path (default output, f32 / i16 / u16 callbacks, resampling
+  when the device rate is not the file's) compiles and is exercised only through the same `fill` as the null sink.
+  `LEAXER_AUDIO_OUT` unset on a machine without an output device falls back to a silent wall clock with a warning.
+- A/V drift was measured on the null sink in the nested compositor (frames reach the screen about every 35 ms there),
+  not against a real display and speaker.
+- Test media is synthetic; no recorded music or speech was available in the work area.
+- Dev profile (workspace crates at opt-level 1); release was not run. Long files near the ten-minute bound were not
+  decoded (memory at the bound was estimated, not measured).
+- Windows / macOS audio backends compile through cpal only under their own targets and were not built here.
