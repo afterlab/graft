@@ -3,10 +3,19 @@
 //! (an absolute path shared by several worktrees) or else `.leaxer-dev/config.toml` in the working
 //! directory (gitignored) → environment variables (`LEAXER_MODEL_DIRS`, `LEAXER_DATA_DIR`,
 //! `LEAXER_OUTPUT_DIR`, `LEAXER_UV`, `LEAXER_PLUGIN_DIRS`). Nothing machine-specific is tracked.
+//!
+//! Files are TOML; tables merge key by key, every other value (including lists) is replaced by the
+//! later layer. A file that exists but does not parse is an error naming it: a typo never silently
+//! falls back to the defaults.
 
 use leaxer_registry::ModelRoot;
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, time::Duration};
+use std::{
+    collections::BTreeMap,
+    ffi::OsString,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Config {
@@ -14,16 +23,22 @@ pub struct Config {
     pub outputs_dir: PathBuf,
     #[serde(default)]
     pub models: ModelsConfig,
+    /// Plugin folders: a folder holding `leaxer-plugin.json`, or one holding such folders.
     #[serde(default)]
     pub plugin_dirs: Vec<PathBuf>,
     #[serde(default)]
     pub wildcard_dirs: Vec<PathBuf>,
+    /// Defaults to `<data>/recipes`.
     #[serde(default)]
     pub recipes_dir: Option<PathBuf>,
     #[serde(default)]
     pub uv: Option<PathBuf>,
     #[serde(default)]
     pub workers: WorkersSection,
+    #[serde(default)]
+    pub cache: CacheSection,
+    #[serde(default)]
+    pub recovery: RecoverySection,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -39,11 +54,43 @@ pub struct WorkersSection {
     /// `auto` | `gpu` | `model_offload` | `sequential_offload`.
     pub memory_mode: String,
     pub device_index: u32,
+    /// Cap for the models kept in system memory (`WorkerSettings.ram_budget_bytes`).
+    #[serde(default)]
+    pub ram_budget_mb: Option<u64>,
+    /// Emulated smaller card (`WorkerSettings.vram_budget_bytes`).
+    #[serde(default)]
+    pub vram_budget_mb: Option<u64>,
 }
 
 impl Default for WorkersSection {
     fn default() -> Self {
-        Self { idle_timeout: Duration::from_secs(600), memory_mode: "auto".into(), device_index: 0 }
+        Self { idle_timeout: Duration::from_secs(600), memory_mode: "auto".into(), device_index: 0, ram_budget_mb: None, vram_budget_mb: None }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CacheSection {
+    /// Disk cache bound in GiB.
+    pub disk_gb: u64,
+    /// Memory cache bound in node entries.
+    pub memory_entries: usize,
+}
+
+impl Default for CacheSection {
+    fn default() -> Self {
+        Self { disk_gb: 20, memory_entries: 2048 }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RecoverySection {
+    /// Seconds between autosaves of documents with unsaved changes (0 turns the autosave off).
+    pub interval_secs: u64,
+}
+
+impl Default for RecoverySection {
+    fn default() -> Self {
+        Self { interval_secs: 30 }
     }
 }
 
@@ -57,10 +104,125 @@ mod secs {
     }
 }
 
+/// Where the layers come from. [`Layers::discover`] reads the real machine; tests and tools can build
+/// one by hand.
+#[derive(Clone, Debug, Default)]
+pub struct Layers {
+    pub user_file: Option<PathBuf>,
+    pub dev_file: Option<PathBuf>,
+    /// The `LEAXER_*` variables (name → value).
+    pub env: BTreeMap<String, OsString>,
+}
+
+impl Layers {
+    pub fn discover(cwd: &Path) -> Self {
+        let env: BTreeMap<String, OsString> = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v))).filter(|(k, _)| k.starts_with("LEAXER_")).collect();
+        let user_file = directories::ProjectDirs::from("", "", "leaxer").map(|d| d.config_dir().join("config.toml"));
+        let dev_file = match env.get("LEAXER_DEV_CONFIG").filter(|v| !v.is_empty()) {
+            Some(path) => Some(PathBuf::from(path)),
+            None => Some(cwd.join(".leaxer-dev").join("config.toml")),
+        };
+        Self { user_file, dev_file, env }
+    }
+}
+
 impl Config {
+    /// The built-in defaults (a per-user data folder; outputs inside it).
+    pub fn defaults() -> Self {
+        let data_dir = directories::ProjectDirs::from("", "", "leaxer").map(|d| d.data_dir().to_path_buf()).unwrap_or_else(|| std::env::temp_dir().join("leaxer"));
+        Self {
+            outputs_dir: data_dir.join("outputs"),
+            data_dir,
+            models: ModelsConfig::default(),
+            plugin_dirs: Vec::new(),
+            wildcard_dirs: Vec::new(),
+            recipes_dir: None,
+            uv: None,
+            workers: WorkersSection::default(),
+            cache: CacheSection::default(),
+            recovery: RecoverySection::default(),
+        }
+    }
+
     /// Load all layers. `cwd` locates `.leaxer-dev/config.toml`.
-    pub fn load(cwd: &std::path::Path) -> Result<Self, String> {
-        let _ = cwd;
-        todo!("core lane: config layering")
+    pub fn load(cwd: &Path) -> Result<Self, String> {
+        Self::load_from(&Layers::discover(cwd)).map(|(config, _)| config)
+    }
+
+    /// Merges the layers; also returns one line per layer that took part (for logs and transcripts).
+    pub fn load_from(layers: &Layers) -> Result<(Self, Vec<String>), String> {
+        let mut merged = toml::Value::try_from(Self::defaults()).map_err(|e| format!("defaults: {e}"))?;
+        let mut applied = vec!["built-in defaults".to_owned()];
+        for (label, file, required) in [("user config", &layers.user_file, false), ("development config", &layers.dev_file, layers.env.contains_key("LEAXER_DEV_CONFIG"))] {
+            let Some(path) = file else { continue };
+            match std::fs::read_to_string(path) {
+                Ok(text) => {
+                    let layer: toml::Value = text.parse().map_err(|e| format!("{label} {}: {e}", path.display()))?;
+                    merge(&mut merged, layer);
+                    applied.push(format!("{label} {}", path.display()));
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && !required => {}
+                Err(e) => return Err(format!("{label} {}: {e}", path.display())),
+            }
+        }
+        let mut config: Config = merged.try_into().map_err(|e| format!("configuration: {e}"))?;
+        config.apply_env(&layers.env, &mut applied);
+        Ok((config, applied))
+    }
+
+    fn apply_env(&mut self, env: &BTreeMap<String, OsString>, applied: &mut Vec<String>) {
+        let non_empty = |name: &str| env.get(name).filter(|v| !v.is_empty());
+        let paths = |v: &OsString| std::env::split_paths(v).filter(|p| !p.as_os_str().is_empty()).collect::<Vec<_>>();
+        let mut used = Vec::new();
+        if let Some(v) = non_empty("LEAXER_DATA_DIR") {
+            self.data_dir = PathBuf::from(v);
+            used.push("LEAXER_DATA_DIR");
+        }
+        if let Some(v) = non_empty("LEAXER_OUTPUT_DIR") {
+            self.outputs_dir = PathBuf::from(v);
+            used.push("LEAXER_OUTPUT_DIR");
+        }
+        if let Some(v) = non_empty("LEAXER_UV") {
+            self.uv = Some(PathBuf::from(v));
+            used.push("LEAXER_UV");
+        }
+        if let Some(v) = non_empty("LEAXER_PLUGIN_DIRS") {
+            self.plugin_dirs = paths(v);
+            used.push("LEAXER_PLUGIN_DIRS");
+        }
+        if let Some(v) = non_empty("LEAXER_MODEL_DIRS") {
+            // The list replaces the configured roots; a root the config already knows keeps its layout.
+            let old = std::mem::take(&mut self.models.roots);
+            self.models.roots = paths(v)
+                .into_iter()
+                .map(|path| old.iter().find(|r| r.path == path).cloned().unwrap_or(ModelRoot { path, layout: Default::default(), read_only: true }))
+                .collect();
+            used.push("LEAXER_MODEL_DIRS");
+        }
+        if !used.is_empty() {
+            applied.push(format!("environment {}", used.join(", ")));
+        }
+    }
+
+    /// The recipes folder (`recipes_dir`, else `<data>/recipes`).
+    pub fn recipes_folder(&self) -> PathBuf {
+        self.recipes_dir.clone().unwrap_or_else(|| self.data_dir.join("recipes"))
+    }
+}
+
+/// Tables merge recursively; anything else is replaced.
+fn merge(base: &mut toml::Value, layer: toml::Value) {
+    match (base, layer) {
+        (toml::Value::Table(base), toml::Value::Table(layer)) => {
+            for (key, value) in layer {
+                match base.get_mut(&key) {
+                    Some(slot) => merge(slot, value),
+                    None => {
+                        base.insert(key, value);
+                    }
+                }
+            }
+        }
+        (slot, value) => *slot = value,
     }
 }
