@@ -145,6 +145,7 @@ impl Shell {
             return;
         };
         let graph = (*self.panels.graph().read(cx).active_graph()).clone();
+        let title = if graph.meta.title.is_empty() { "Untitled".to_owned() } else { graph.meta.title.clone() };
         let req = RunRequest {
             source: GraphSource::Graph { graph },
             inputs: Default::default(),
@@ -157,8 +158,11 @@ impl Shell {
             cache: Default::default(),
             origin: Origin::Ui,
         };
-        rt::call(cx, async move { engine.run(req).await }, |this, result, cx| match result {
-            Ok(jobs) => this.jobs = jobs,
+        rt::call(cx, async move { engine.run(req).await }, move |this, result, cx| match result {
+            Ok(jobs) => {
+                this.bridge.update(cx, |b, cx| b.name_jobs(&jobs, &title, cx));
+                this.jobs = jobs;
+            }
             Err(e) => this.tell(format!("Not run: {e}"), cx),
         });
     }

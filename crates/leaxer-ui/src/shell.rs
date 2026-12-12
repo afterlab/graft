@@ -18,6 +18,7 @@ use crate::chrome;
 use crate::icons::{Icon, icon};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore, SavedLayouts};
 use crate::panels::{PanelKind, PanelSet};
+use crate::runs;
 use crate::models::{ModelsEvent, ModelsPanel, models_dialog, picker_popover};
 use crate::start::{RecentStore, StartEvent, StartScreen};
 use crate::theme::{self, StyledExt};
@@ -406,6 +407,7 @@ impl Shell {
             .child(icon(Icon::Plug, tk::Size::IconSmall, ink))
             .child(chrome::status_text(engine))
             .child(chrome::status_text(format!("{} events", bridge.events_seen())))
+            .children(self.run_segment(cx))
             .child(div().flex_1())
             .child(
                 div()
@@ -419,6 +421,22 @@ impl Shell {
             )
             .child(self.approvals_badge(cx))
             .child(chrome::status_text(format!("{layout} layout, {width} px")))
+    }
+
+    /// The node running now (name, step, bar, ETA); a click pans the canvas to it. With nothing
+    /// running, the number of jobs waiting.
+    fn run_segment(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let bridge = self.bridge.read(cx);
+        let board = bridge.board();
+        let Some(running) = board.running() else {
+            let live = board.live();
+            return (live > 0).then(|| chrome::status_text(format!("{live} queued")).text_color(theme::color(tk::ColorRole::Warn)).into_any_element());
+        };
+        let title = self.panels.graph().read(cx).run_node_title(&running.node).map_or_else(|| running.node.clone(), |t| t.to_string());
+        let waiting = board.waiting();
+        let node = running.node.clone();
+        let graph = self.panels.graph().clone();
+        Some(runs::running_segment(&running, &title, waiting, move |_, _, cx| graph.update(cx, |c, cx| c.reveal_node(&node, cx))).into_any_element())
     }
 
     /// "Approvals" in the status bar: a warning count while requests wait, otherwise the entry to the

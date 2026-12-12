@@ -11,6 +11,8 @@ use leaxer_core::{EngineEvent, LocalEngine};
 use leaxer_engine::RunEvent;
 use std::{collections::VecDeque, sync::Arc};
 
+use crate::runs::RunBoard;
+
 /// Log lines kept for the log console.
 const LOG_CAPACITY: usize = 2000;
 
@@ -44,6 +46,8 @@ pub struct EngineBridge {
     events_seen: u64,
     jobs_active: u32,
     jobs_finished: u32,
+    /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
+    board: RunBoard,
     connected: bool,
     _task: Task<()>,
 }
@@ -78,6 +82,7 @@ impl EngineBridge {
             events_seen: 0,
             jobs_active: 0,
             jobs_finished: 0,
+            board: RunBoard::default(),
             connected,
             _task: task,
         };
@@ -88,6 +93,16 @@ impl EngineBridge {
 
     pub fn engine(&self) -> Option<&Arc<LocalEngine>> {
         self.engine.as_ref()
+    }
+
+    pub fn board(&self) -> &RunBoard {
+        &self.board
+    }
+
+    /// Name the jobs a Run started after the graph they run.
+    pub fn name_jobs(&mut self, jobs: &[leaxer_engine::JobId], title: &str, cx: &mut Context<Self>) {
+        self.board.set_title(jobs, title);
+        cx.notify();
     }
 
     pub fn is_connected(&self) -> bool {
@@ -158,6 +173,7 @@ impl EngineBridge {
     }
 
     fn ingest_run(&mut self, run: &RunEvent) {
+        self.board.apply(run);
         match run {
             RunEvent::JobStarted { .. } => self.jobs_active += 1,
             RunEvent::JobFinished { error, .. } => {

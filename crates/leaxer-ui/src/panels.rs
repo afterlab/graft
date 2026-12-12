@@ -4,16 +4,15 @@
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, panel_handle};
 use gpui_kit::*;
-use leaxer_tokens as tk;
 use std::sync::Arc;
 
 use crate::actions::ctx;
 use crate::bridge::{BridgeEvent, EngineBridge};
 use crate::logs::LogPanel;
+use crate::runs::QueuePanel;
 use crate::models::{ModelsEvent, ModelsPanel};
 use crate::canvas::{CanvasOptions, CanvasView};
-use crate::icons::{Icon, icon};
-use crate::theme::{self, StyledExt};
+use crate::icons::Icon;
 use crate::viewer::{OutputsPanel, ViewerEvent};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -89,136 +88,6 @@ impl PanelKind {
             PanelKind::Log => ctx::LOG,
         }
     }
-
-    fn empty_state(self) -> &'static str {
-        match self {
-            PanelKind::Graph => "No graph open. Press Space to add a node.",
-            PanelKind::Outputs => "Finished images and their manifests appear here.",
-            PanelKind::Queue => "No jobs yet.",
-            PanelKind::Models => "Model folders are scanned when the engine starts.",
-            PanelKind::Log => "",
-        }
-    }
-}
-
-pub struct PlaceholderPanel {
-    kind: PanelKind,
-    focus: FocusHandle,
-    bridge: Entity<EngineBridge>,
-}
-
-impl PlaceholderPanel {
-    pub fn new(kind: PanelKind, bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&bridge, |_, _, cx| cx.notify()).detach();
-        Self { kind, focus: cx.focus_handle(), bridge }
-    }
-
-    pub fn kind(&self) -> PanelKind {
-        self.kind
-    }
-}
-
-impl EventEmitter<PanelEvent> for PlaceholderPanel {}
-
-impl Focusable for PlaceholderPanel {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
-    }
-}
-
-impl BasePanel for PlaceholderPanel {
-    fn panel_name(&self) -> &'static str {
-        self.kind.name()
-    }
-
-    /// Docks are toggled, panels are not closed: the layout stays well formed.
-    fn closable(&self, _: &App) -> bool {
-        false
-    }
-}
-
-impl Panel for PlaceholderPanel {
-    fn tab_name(&self, _: &App) -> Option<SharedString> {
-        Some(self.kind.title().into())
-    }
-
-    fn title(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::Xs))
-            .child(icon(self.kind.icon(), tk::Size::IconSmall, tk::ColorRole::Muted))
-            .child(self.kind.title())
-    }
-
-    fn zoom_control(&self, _: &App) -> Option<PanelControl> {
-        None
-    }
-
-    fn inner_padding(&self, _: &App) -> bool {
-        false
-    }
-
-    /// The graph fills the centre without a title bar.
-    fn title_bar(&self, _: &App) -> bool {
-        self.kind != PanelKind::Graph
-    }
-}
-
-impl Render for PlaceholderPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = match self.kind {
-            PanelKind::Queue => self.queue_summary(cx).into_any_element(),
-            _ => self.empty(self.kind.empty_state()).into_any_element(),
-        };
-        let background = match self.kind {
-            PanelKind::Graph => tk::ColorRole::Canvas,
-            _ => tk::ColorRole::Surface,
-        };
-        div()
-            .id(self.kind.name())
-            .key_context(self.kind.key_context())
-            .track_focus(&self.focus)
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme::color(background))
-            .text_color(theme::color(tk::ColorRole::Foreground))
-            .type_role(tk::TypeRole::Ui)
-            .child(body)
-    }
-}
-
-impl PlaceholderPanel {
-    fn empty(&self, text: &'static str) -> impl IntoElement {
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap(theme::px_space(tk::Space::S))
-            .text_color(theme::color(tk::ColorRole::Faint))
-            .child(icon(self.kind.icon(), tk::Size::IconLarge, tk::ColorRole::Faint))
-            .child(div().type_role(tk::TypeRole::Ui).child(text))
-    }
-
-    fn queue_summary(&self, cx: &App) -> impl IntoElement {
-        let bridge = self.bridge.read(cx);
-        let (active, finished) = (bridge.jobs_active(), bridge.jobs_finished());
-        if active == 0 && finished == 0 {
-            return self.empty(self.kind.empty_state()).into_any_element();
-        }
-        div()
-            .p(theme::px_space(tk::Space::M))
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xs))
-            .child(div().child(format!("Running: {active}")).type_role(tk::TypeRole::Value))
-            .child(div().child(format!("Finished: {finished}")).type_role(tk::TypeRole::Value))
-            .into_any_element()
-    }
-
 }
 
 impl EventEmitter<PanelEvent> for CanvasView {}
@@ -256,24 +125,19 @@ impl Panel for CanvasView {
     }
 }
 
-/// The six panel entities, built once per window and reused across arrangements.
+/// The panel entities, built once per window and reused across arrangements.
 #[derive(Clone)]
 pub struct PanelSet {
     graph: Entity<CanvasView>,
     outputs: Entity<OutputsPanel>,
     models: Entity<ModelsPanel>,
     log: Entity<LogPanel>,
-    others: Vec<(PanelKind, Entity<PlaceholderPanel>)>,
+    queue: Entity<QueuePanel>,
 }
 
 impl PanelSet {
     pub fn new(bridge: &Entity<EngineBridge>, canvas: CanvasOptions, cx: &mut App) -> Self {
         let graph = cx.new(|cx| CanvasView::new(canvas, cx));
-        let others = PanelKind::ALL
-            .into_iter()
-            .filter(|k| !matches!(k, PanelKind::Graph | PanelKind::Outputs | PanelKind::Models | PanelKind::Log))
-            .map(|kind| (kind, cx.new(|cx| PlaceholderPanel::new(kind, bridge.clone(), cx))))
-            .collect();
         let outputs = cx.new(|cx| OutputsPanel::new(bridge.clone(), cx));
         cx.subscribe(&outputs, |_, event: &ViewerEvent, _| tracing::info!(?event, "viewer event")).detach();
         let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
@@ -284,6 +148,7 @@ impl PanelSet {
         })
         .detach();
         let log = cx.new(|cx| LogPanel::new(bridge.clone(), cx));
+        let queue = cx.new(|cx| QueuePanel::new(bridge.clone(), graph.clone(), cx));
         // Run events reach the canvas for its node hover cards.
         let canvas = graph.clone();
         cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| {
@@ -292,7 +157,7 @@ impl PanelSet {
             }
         })
         .detach();
-        Self { graph, outputs, models, log, others }
+        Self { graph, outputs, models, log, queue }
     }
 
     /// A loader was asked for (button or drop): say so in the log. The graph panel applies
@@ -301,10 +166,6 @@ impl PanelSet {
         let text = format!("loader requested through {via}: {} ({}, input {})", request.model.name, request.node_type, request.input);
         tracing::info!("{text}");
         bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Info, "models", text, cx));
-    }
-
-    fn placeholder(&self, kind: PanelKind) -> &Entity<PlaceholderPanel> {
-        self.others.iter().find(|(k, _)| *k == kind).map(|(_, e)| e).expect("every kind is built")
     }
 
     /// Files dropped on the window: the outputs panel opens them (and restores an embedded graph).
@@ -318,7 +179,7 @@ impl PanelSet {
             PanelKind::Outputs => self.outputs.entity_id(),
             PanelKind::Models => self.models.entity_id(),
             PanelKind::Log => self.log.entity_id(),
-            _ => self.placeholder(kind).entity_id(),
+            PanelKind::Queue => self.queue.entity_id(),
         }
     }
 
@@ -336,7 +197,7 @@ impl PanelSet {
             PanelKind::Outputs => self.outputs.clone().into(),
             PanelKind::Models => self.models.clone().into(),
             PanelKind::Log => self.log.clone().into(),
-            _ => self.placeholder(kind).clone().into(),
+            PanelKind::Queue => self.queue.clone().into(),
         }
     }
 
@@ -346,7 +207,7 @@ impl PanelSet {
             PanelKind::Outputs => panel_handle(self.outputs.clone()),
             PanelKind::Models => panel_handle(self.models.clone()),
             PanelKind::Log => panel_handle(self.log.clone()),
-            _ => panel_handle(self.placeholder(kind).clone()),
+            PanelKind::Queue => panel_handle(self.queue.clone()),
         }
     }
 }

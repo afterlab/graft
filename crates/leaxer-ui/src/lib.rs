@@ -21,6 +21,7 @@ pub mod logs;
 pub mod models;
 pub mod panels;
 mod rt;
+pub mod runs;
 mod docops;
 mod interface;
 mod menu;
@@ -56,6 +57,8 @@ pub struct Launch {
     pub models_dialog: bool,
     /// Open the loader picker for this model kind at launch (a dev preset for the screenshots).
     pub model_picker: Option<String>,
+    /// Queue the open graph once the window is up (a dev preset for the run-state evidence).
+    pub run_on_start: bool,
 }
 
 /// Open the main window on `engine` and run the event loop. Blocks until the app quits.
@@ -68,7 +71,7 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker, run_on_start } = launch;
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -104,6 +107,9 @@ pub fn run_with(launch: Launch) {
                 }
                 if models_dialog {
                     shell.show_models(true, window, cx);
+                }
+                if run_on_start {
+                    shell.run_graph(cx);
                 }
                 if let Some(kind) = model_picker {
                     shell.show_model_picker(&kind, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
