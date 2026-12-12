@@ -203,7 +203,7 @@ impl Editor {
 /// A subgraph call's ports as a node spec (interface inputs and outputs).
 fn call_spec(id: &SubgraphId, sg: &Subgraph) -> NodeSpec {
     let spec = serde_json::json!({
-        "id": id.to_string(), "version": "1.0", "title": sg.title, "category": "groups", "implementations": [],
+        "id": id.to_string(), "version": "1.0", "title": sg.title, "category": "subgraph", "implementations": [],
     });
     let mut spec: NodeSpec = serde_json::from_value(spec).expect("a minimal node spec");
     spec.inputs = sg.inputs.iter().map(|i| graft_graph::flow::port(i, i.ty.clone())).collect();

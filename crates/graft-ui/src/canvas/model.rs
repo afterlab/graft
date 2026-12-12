@@ -242,15 +242,30 @@ pub struct InputRow {
     pub changed: bool,
     /// A seed row's mode (`Fixed` for every other row).
     pub seed_mode: SeedMode,
+    /// A required input with no value or link: its socket carries the missing ring.
+    pub missing: bool,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false }
     }
 }
 
-/// An error or warning the document's validation reports for a node (or one of its inputs).
+/// What an issue is, which decides how a node shows it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IssueKind {
+    /// A validation problem: the issue band under the rows.
+    #[default]
+    Validation,
+    /// A required input with no value or link: only a calm ring on its socket and a line in the hover
+    /// cards. It never blocks editing; a Run that needs the node is refused with one status line.
+    Missing,
+    /// The node failed in the last run: a slim accent on the title band, the message in the hover card.
+    Runtime,
+}
+
+/// An error or warning the document's validation (or the last run) reports for a node or one of its inputs.
 #[derive(Clone, Debug)]
 pub struct Issue {
     pub error: bool,
@@ -258,8 +273,16 @@ pub struct Issue {
     pub port: Option<SharedString>,
     /// The one-click fix: its label and the transaction it applies.
     pub fix: Option<(SharedString, Rc<graft_graph::Transaction>)>,
+    pub kind: IssueKind,
     /// "Locate": the input holds a file or a model that cannot be found.
     pub locate: Option<Locate>,
+}
+
+impl Issue {
+    /// Shown as the band under the rows (and the card border).
+    pub fn banded(&self) -> bool {
+        self.kind == IssueKind::Validation
+    }
 }
 
 /// What a Locate action does for a missing input.
@@ -288,6 +311,10 @@ pub struct CanvasNode {
     /// Top-left corner in graph units.
     pub pos: Point<f32>,
     pub width: f32,
+    /// The height saved in the layout for a node sized by hand; only nodes that resize in height
+    /// (`rows::resizes_height`: a media slot or an inline image preview) keep one. The card is never
+    /// shorter than its content.
+    pub height: Option<f32>,
     pub outputs: Vec<PortSpec>,
     pub inputs: Vec<InputRow>,
     /// The node type's category from its manifest, shown muted at the right of the header.
@@ -306,11 +333,27 @@ pub struct CanvasNode {
     /// Height of the media slot's content in graph units, from the slot's `preferred_height` (0 while
     /// it has nothing to show); the canvas view sets it, `rows::compute` places it.
     pub media_height: f32,
+    /// What the media slot needs besides its picture (loader row, captions, transport, compare rows),
+    /// from the slot; a hand-set height keeps room for it and `NodePreviewMin`.
+    pub media_overhead: f32,
     /// How far `clearance::keep_clear` pushed the node down from its saved position (graph units,
     /// already in `pos`): a grown media slot above it would otherwise cover it.
     pub shift: f32,
     /// Row positions, from `rows::compute` (never set by hand: `CanvasGraph::new` fills it).
     pub slots: super::rows::Slots,
+}
+
+impl CanvasNode {
+    /// The first issue the band under the rows shows (its index in `issues`), and how many it holds.
+    pub fn band(&self) -> Option<(usize, &Issue, usize)> {
+        let (n, first) = self.issues.iter().enumerate().find(|(_, i)| i.banded())?;
+        Some((n, first, self.issues.iter().filter(|i| i.banded()).count()))
+    }
+
+    /// The node failed in the last run (the slim accent on its title band).
+    pub fn failed(&self) -> bool {
+        self.issues.iter().any(|i| i.kind == IssueKind::Runtime)
+    }
 }
 
 /// An output socket (`out`) of node `node`, or an input socket (`input`).
@@ -350,6 +393,8 @@ pub struct Frame {
     pub bounds: Bounds<f32>,
     pub title: SharedString,
     pub label: u8,
+    /// A locked frame does not move or resize.
+    pub locked: bool,
     /// How far `clearance::keep_clear` grew the frame's bottom past its saved rectangle (already in
     /// `bounds`), so a grown node it holds stays inside.
     pub grown: f32,

@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) -> Built {
     modes::drop_muted(&mut flat);
     prune::keep_reachable(&mut flat, tgts);
+    prune::report_needed(&mut flat, &mut st.diags);
     let typed = check::run(cx, st, &mut flat);
     seeds::resolve(cx, st, &mut flat, &typed);
     let failed = fold::run(cx, &mut flat, &typed, tgts);
@@ -23,7 +24,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) ->
 /// the output nodes inside it). `facts` is what the caller knows about the values bound to the
 /// parameters, so capabilities and model sets flow into the body as they do through links.
 pub(crate) fn body(cx: &Ctx<'_>, st: &mut State, info: &FlowInfo, sg: &SubgraphId, path: &str, facts: BTreeMap<PortName, Facts>) -> Built {
-    let mut flat = inline::body(cx, &mut st.diags, info, sg, path);
+    let mut flat = inline::body(cx, info, sg, path);
     flat.param_facts = facts;
     let tgts = prune::body_targets(&flat);
     run(cx, st, flat, &tgts)

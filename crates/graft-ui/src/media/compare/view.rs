@@ -44,7 +44,7 @@ impl CompareView {
     fn layer(&self, side: usize, scale: f32, cx: &App) -> Option<Layer> {
         match &self.body {
             Body::Images(pair) => {
-                let tex = pair.tex[side].as_ref()?;
+                let tex = pair.shown(side)?;
                 Some(Layer::Sized(
                     tex.image.clone(),
                     tex.original.0 as f32 * scale,
@@ -99,7 +99,7 @@ impl CompareView {
             Body::Images(pair) if pair.is_empty() => {
                 ("Nothing to compare".to_owned(), tk::ColorRole::Muted)
             }
-            Body::Images(pair) => match (&pair.error, pair.ready()) {
+            Body::Images(pair) => match (&pair.error, pair.showable()) {
                 (Some(e), _) => (e.clone(), tk::ColorRole::Error),
                 (None, false) => ("Loading".to_owned(), tk::ColorRole::Muted),
                 _ => return None,
@@ -233,7 +233,7 @@ impl CompareView {
         }
         if let Some(e) = &pair.error {
             frame = frame.child(Self::centered(e.clone(), tk::ColorRole::Error));
-        } else if !pair.ready() {
+        } else if !pair.showable() {
             frame = frame.child(Self::centered("Loading", tk::ColorRole::Muted));
         }
         frame
@@ -259,6 +259,7 @@ impl CompareView {
             .w_full()
             .h(theme::rem_of(area_h))
             .flex()
+            .items_center()
             .justify_center()
             .gap(theme::rem_of(layout::gap()))
             .bg(theme::color(tk::ColorRole::SurfaceSunken));
@@ -576,7 +577,11 @@ impl Render for CompareView {
             .gap(theme::rem_of(layout::gap()))
             .px(theme::rem_of(layout::gap()))
             .py(theme::rem_of(layout::gap()));
-        for row in self.rows() {
+        let rows = self.rows();
+        if rows.is_empty() {
+            return root.child(self.picture(cx));
+        }
+        for row in rows {
             controls = controls.child(self.row(row, cx));
         }
         root.child(self.picture(cx)).child(controls)

@@ -104,8 +104,6 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     }
     let (left, right) = geo::widget_span(node);
     if row.linked {
-        let source: SharedString = format!("< {}", row.source.clone().unwrap_or_default()).into();
-        text(window, cx, &source, label_role, pen.font(label_role), pen.s(point(left, y)), theme::color(ColorRole::Faint), false);
         return;
     }
     let Some(kind) = row.widget.as_ref() else { return };
@@ -207,7 +205,7 @@ fn fold(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pe
 }
 
 fn issues(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pen: &Pen) {
-    let Some(first) = node.issues.first() else { return };
+    let Some((_, first, _)) = node.band() else { return };
     let ink = if first.error { ColorRole::Error } else { ColorRole::Warn };
     let r = pen.rect(b);
     let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));

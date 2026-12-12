@@ -842,7 +842,7 @@
           ]
         },
         {
-          "description": "Selection → subgraph + one call node (\"group\").",
+          "description": "Selection → subgraph + one call node (\"Convert to Subgraph\").",
           "type": "object",
           "properties": {
             "call": {
@@ -885,7 +885,7 @@
           ]
         },
         {
-          "description": "Call node → inlined nodes (\"ungroup\").",
+          "description": "Call node → inlined nodes (\"Unpack Subgraph\").",
           "type": "object",
           "properties": {
             "id": {
@@ -1219,6 +1219,10 @@
         "color": {
           "type": "string"
         },
+        "locked": {
+          "description": "A locked frame does not move or resize (its context menu or `UpdateFrame` unlocks it).",
+          "type": "boolean"
+        },
         "rect": {
           "description": "x, y, width, height.",
           "type": "array",
@@ -1516,6 +1520,14 @@
             "string",
             "null"
           ]
+        },
+        "height": {
+          "description": "The height of a node sized by hand. Only nodes that show media in their body (previews,\ncompares, loaders with a preview) keep one; other nodes follow their content.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "float"
         },
         "locked": {
           "description": "A locked node refuses `move_nodes`, `remove_nodes` and `dissolve_nodes` until unlocked.",

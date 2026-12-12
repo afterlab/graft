@@ -96,12 +96,16 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   keys and graph identity. Coordinates are graph units (logical pixels at zoom 1 with the default rem
   size). Reroutes are layout only: a link is identified by its destination port and `routes` lists the
   reroute dots its wire passes through, so a reroute can never change semantics and agents may ignore
-  them. A node's layout may carry `collapsed`, `color` (a label-colour token such as `label3`, or
+  them. A node's layout may carry `width` and `height` (graph units, positive; a card resized by hand:
+  every node keeps a `width`, only nodes that show media in their body (previews, Save Image, compares,
+  loaders with an inline preview) keep a `height`, other cards follow their content; a card is never
+  smaller than its content, and no size means the default), `collapsed`, `color` (a label-colour token such as `label3`, or
   `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
   [core-api.md §2](core-api.md)); the engine ignores all three. Locks written by interim builds into
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
-  (`graft_graph::migrate_layout`, document marked dirty). Frames are visual groups (title, label colour token, rectangle; membership by containment when
-  dragged). Functional grouping is a subgraph.
+  (`graft_graph::migrate_layout`, document marked dirty). Frames are visual boxes (title, label colour token, rectangle, and `locked`, written only
+  when true: a locked frame does not move or resize; membership by containment when dragged).
+  Functional grouping is a subgraph.
 - **Portable inputs** (Linux ↔ Windows unchanged). `File` constants in a saved document are relative to
   the document's folder, with `/` separators and their `sha256`; an absolute path exists only in
   memory (a file just picked in an unsaved document). Saving makes every input portable as one

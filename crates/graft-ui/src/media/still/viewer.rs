@@ -155,8 +155,48 @@ impl StillViewer {
         cx.notify();
     }
 
-    /// Height in design px at `width`, from tokens and file metadata (contract §10).
+    /// The width and the hand-set whole height (`StillLayout::fill`) the viewer lays out at.
+    pub fn set_frame(&mut self, width: f32, fill: Option<f32>, cx: &mut Context<Self>) {
+        if self.layout.width != width || self.layout.fill != fill {
+            self.layout.width = width;
+            self.layout.fill = fill;
+            cx.notify();
+        }
+    }
+
+    /// Height of what is not the selected item's view: its caption and the strip of a list.
+    pub fn overhead(&self) -> f32 {
+        let Some(item) = self.items.get(self.selected) else {
+            return 0.0;
+        };
+        let caption = if size::caption(item, &self.layout).is_some() {
+            size::caption_height()
+        } else {
+            0.0
+        };
+        let strip = if self.items.len() > 1 {
+            tk::space(tk::Space::Xs) + size::strip_height()
+        } else {
+            0.0
+        };
+        caption + strip
+    }
+
+    /// Height of the selected item's view: from the file at the layout width, or what a hand-set
+    /// height leaves.
+    pub(super) fn stage_height(&self, item: &Item) -> f32 {
+        match self.layout.fill {
+            Some(total) => (total - self.overhead()).max(size::row_height()),
+            None => size::body_height(item, &self.layout, self.layout.width),
+        }
+    }
+
+    /// Height in design px at `width`, from tokens and file metadata (contract §10), or the
+    /// hand-set height.
     pub fn preferred_height(&self, width: f32) -> f32 {
+        if let Some(total) = self.layout.fill {
+            return total.max(self.overhead() + size::row_height());
+        }
         let Some(item) = self.items.get(self.selected) else {
             return size::row_height() * 2.0;
         };
@@ -229,8 +269,7 @@ impl StillViewer {
                     item.source.path.clone(),
                 );
             }
-            let want_poster =
-                picture && visible && lod != Lod::Silhouette && (strip || lod != Lod::Full);
+            let want_poster = picture && visible && lod != Lod::Silhouette;
             if want_poster && matches!(item.poster, Poster::Idle) {
                 item.poster = Poster::Loading;
                 request_poster(

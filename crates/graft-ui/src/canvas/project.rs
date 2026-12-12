@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use super::controls::pin;
 use super::geometry;
-use super::model::{CanvasGraph, CanvasNode, FileKind, Frame, InputRow, Issue, MediaSpec, PortSpec as Port, Reroute, Value, WidgetKind, Wire};
+use super::model::{CanvasGraph, CanvasNode, FileKind, Frame, InputRow, Issue, IssueKind, Locate, MediaSpec, PortSpec as Port, Reroute, Value, WidgetKind, Wire};
 use super::rows;
 use super::values;
 use crate::editor::Editor;
@@ -167,7 +167,9 @@ fn model_badge(widget: &Option<WidgetKind>, json: Option<&serde_json::Value>) ->
     Some(crate::models::arch_label(arch).into())
 }
 
-/// The error bands of a scope: validation diagnostics that name a node, grouped by node.
+/// The issues of a scope: validation diagnostics that name a node, grouped by node. A required input
+/// with no value or link is a `Missing` issue (a socket ring, never a band) and reads plainly
+/// ("Latent is not connected").
 pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Issue>> {
     let mut by_node: HashMap<String, Vec<Issue>> = HashMap::new();
     let doc = editor.doc();
@@ -177,16 +179,35 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         spec.map(|s| s.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(s.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()).unwrap_or_default()
     };
     for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
-        let Diagnostic { severity, message, node, port, fix, code, .. } = d;
+        let Diagnostic { severity, code, message, node, port, fix, .. } = d;
         let Some(node) = node else { continue };
-        let message = crate::display::message(&message, &ports_of(&node));
+        let ports = ports_of(&node);
+        let kind = if code == MISSING_CODE { IssueKind::Missing } else { IssueKind::Validation };
+        let plain = (kind == IssueKind::Missing).then(|| port.as_ref().and_then(|p| missing_message(editor, &doc, scope, &node, p.as_str()))).flatten();
+        let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports));
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
-        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, locate: (code == "model.missing").then_some(super::model::Locate::Model) });
+        by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model) });
     }
     for list in by_node.values_mut() {
         list.sort_by_key(|i| !i.error);
     }
     by_node
+}
+
+/// The diagnostic code of a required input with no value or link.
+pub const MISSING_CODE: &str = "input.required";
+
+/// "Latent is not connected" for a socket input, "Seed needs a value" for a widget input left empty.
+pub fn missing_message(editor: &Editor, doc: &GraphDoc, scope: &Scope, node: &NodeId, port: &str) -> Option<String> {
+    let n = doc.scope_nodes(scope)?.get(node)?;
+    let spec = editor.instance_spec(doc, n)?;
+    let p = spec.inputs.iter().find(|p| p.name.as_str() == PortName::new(port).base())?;
+    if p.variadic.is_some() {
+        return None;
+    }
+    let label = crate::display::port(p.name.as_str(), p.label.as_deref());
+    let valued = p.widget.is_some() || p.ty.concrete().is_some_and(|t| WidgetHint::default_for(t, false).is_some());
+    Some(if valued { format!("{label} needs a value") } else { format!("{label} is not connected") })
 }
 
 /// The interface pseudo-nodes of a subgraph scope.
@@ -200,7 +221,7 @@ fn interface_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<CanvasNode> {
     };
     let ins = sg.inputs.iter().map(|i| port(&i.name, i.label.as_deref(), &i.ty, i.ty.concrete().cloned(), false)).collect();
     let outs = sg.outputs.iter().map(|o| InputRow::new(port(&o.name, None, &o.ty, o.ty.concrete().cloned(), false), None, Value::Int(0))).collect();
-    vec![pseudo(INPUTS_ID, "Group inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Group outputs", Vec::new(), outs)]
+    vec![pseudo(INPUTS_ID, "Subgraph inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Subgraph outputs", Vec::new(), outs)]
 }
 
 /// Positions, widths, collapse and colour: the layout's, then a column right of the laid-out nodes
@@ -214,6 +235,7 @@ fn place(nodes: &mut [CanvasNode], layout: &ScopeLayout) {
             Some(l) if !is_fixed(&n.id) => {
                 n.pos = point(l.pos[0], l.pos[1]);
                 n.width = l.width.unwrap_or(n.width);
+                n.height = l.height.filter(|_| rows::resizes_height(n));
                 n.collapsed = l.collapsed;
                 n.label = l.color.as_ref().and_then(label_index);
                 rows::relayout(n);
@@ -272,6 +294,9 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
         .map(|(id, n)| {
             let mut view = node_view(editor, &doc, &scope, id, n, used.get(id).map_or(&[][..], Vec::as_slice), locked.contains(id), &linked);
             view.issues = issues.get(id.as_str()).cloned().unwrap_or_default();
+            for row in &mut view.inputs {
+                row.missing = !row.linked && view.issues.iter().any(|i| i.kind == IssueKind::Missing && i.port.as_ref() == Some(&row.port.name));
+            }
             view.fold_open = folds.contains(id.as_str());
             rows::relayout(&mut view);
             view
@@ -318,6 +343,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
             bounds: Bounds { origin: point(f.rect[0], f.rect[1]), size: size(f.rect[2], f.rect[3]) },
             title: f.title.clone().into(),
             label: label_index(&f.color).unwrap_or(1),
+            locked: f.locked,
             grown: 0.0,
         })
         .collect();
