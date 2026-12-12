@@ -220,7 +220,7 @@ fn interface_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<CanvasNode> {
     };
     let ins = sg.inputs.iter().map(|i| port(&i.name, i.label.as_deref(), &i.ty, i.ty.concrete().cloned(), false)).collect();
     let outs = sg.outputs.iter().map(|o| InputRow::new(port(&o.name, None, &o.ty, o.ty.concrete().cloned(), false), None, Value::Int(0))).collect();
-    vec![pseudo(INPUTS_ID, "Group inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Group outputs", Vec::new(), outs)]
+    vec![pseudo(INPUTS_ID, "Subgraph inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Subgraph outputs", Vec::new(), outs)]
 }
 
 /// Positions, widths, collapse and colour: the layout's, then a column right of the laid-out nodes

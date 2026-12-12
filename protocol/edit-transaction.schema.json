@@ -842,7 +842,7 @@
           ]
         },
         {
-          "description": "Selection → subgraph + one call node (\"group\").",
+          "description": "Selection → subgraph + one call node (\"Convert to Subgraph\").",
           "type": "object",
           "properties": {
             "call": {
@@ -885,7 +885,7 @@
           ]
         },
         {
-          "description": "Call node → inlined nodes (\"ungroup\").",
+          "description": "Call node → inlined nodes (\"Unpack Subgraph\").",
           "type": "object",
           "properties": {
             "id": {

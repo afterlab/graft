@@ -182,7 +182,7 @@ pub enum EditOp {
         scope: Scope,
         ids: Vec<FrameId>,
     },
-    /// Selection → subgraph + one call node ("group").
+    /// Selection → subgraph + one call node ("Convert to Subgraph").
     CollapseToSubgraph {
         scope: Scope,
         ids: Vec<NodeId>,
@@ -193,7 +193,7 @@ pub enum EditOp {
         call: Option<NodeId>,
         title: String,
     },
-    /// Call node → inlined nodes ("ungroup").
+    /// Call node → inlined nodes ("Unpack Subgraph").
     ExpandSubgraphCall {
         scope: Scope,
         id: NodeId,

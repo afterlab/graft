@@ -208,7 +208,7 @@ impl CanvasView {
     pub(super) fn group(&mut self, cx: &mut Context<Self>) {
         let ids = self.selected_nodes();
         if ids.is_empty() {
-            self.notice("Select nodes to group");
+            self.notice("Select nodes to convert to a subgraph");
             return;
         }
         let locked = self.locked_among(&ids);
@@ -219,8 +219,8 @@ impl CanvasView {
         let scope = self.editor.scope().clone();
         let doc = self.editor.doc();
         let (call, subgraph): (NodeId, SubgraphId) = (doc.fresh_node_id(&scope), doc.fresh_subgraph_id());
-        let label = format!("Group {}", self.named(&ids));
-        let op = EditOp::CollapseToSubgraph { scope: scope.clone(), ids, subgraph: Some(subgraph), call: Some(call.clone()), title: "Group".into() };
+        let label = format!("Convert {} to a subgraph", self.named(&ids));
+        let op = EditOp::CollapseToSubgraph { scope: scope.clone(), ids, subgraph: Some(subgraph), call: Some(call.clone()), title: "Subgraph".into() };
         if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
             self.select(SelectOp::Set(vec![Item::Node(scope, call)]), cx);
         }
@@ -237,7 +237,7 @@ impl CanvasView {
             .filter(|id| doc.node(&scope, id).is_some_and(|n| matches!(n.ty, leaxer_types::NodeTypeRef::Subgraph(_))))
             .collect();
         if calls.is_empty() {
-            self.notice("Select a group to ungroup");
+            self.notice("Select a subgraph node to unpack");
             return;
         }
         // Expanding a call removes the call node, so a locked group is refused like Delete.
@@ -246,7 +246,7 @@ impl CanvasView {
             self.refuse_locked(&locked);
             return;
         }
-        let label = format!("Ungroup {}", plural(calls.len(), "group"));
+        let label = format!("Unpack {}", plural(calls.len(), "subgraph"));
         let ops = calls.into_iter().map(|id| EditOp::ExpandSubgraphCall { scope: scope.clone(), id, ids: BTreeMap::new() }).collect();
         if let Some(applied) = self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx) {
             let added: Vec<Item> = applied.changes.nodes_added.into_iter().filter(|(s, _)| *s == scope).map(|(s, id)| Item::Node(s, id)).collect();
