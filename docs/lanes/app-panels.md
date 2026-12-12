@@ -106,14 +106,14 @@ Deviations and notes:
 - `panels_app` gained `--plugins DIR` (repeatable) for the graph panel's node catalog; without it the canvas has no loader node specs.
 - Escape on the start screen and approval dialog was not verified in the compositor harness (the key does not reach the app there); the tests above are the evidence.
 
-Inbox: `app-panels.md` now holds an owner decision "no app mode (binding)": remove the app-mode UI (form view, toggle, menu items) and keep `interface`, Publish Recipe and recipes, the interface/recipe editor moving to a Graph menu dialog. It arrived after this pass started and this pass's scope was the five review gaps, so it is NOT handled here: the `appmode/` module, `ToggleAppMode`, the app-mode entry from the start screen/templates and its status/title bar buttons are still present and need a dedicated removal package. Sent: `app.md` (loader field mounting; new `canvas/loader.rs`).
+Inbox: `app-panels.md` now holds an product decision "no app mode (binding)": remove the app-mode UI (form view, toggle, menu items) and keep `interface`, Publish Recipe and recipes, the interface/recipe editor moving to a Graph menu dialog. It arrived after this pass started and this pass's scope was the five review gaps, so it is NOT handled here: the `appmode/` module, `ToggleAppMode`, the app-mode entry from the start screen/templates and its status/title bar buttons are still present and need a dedicated removal package. Sent: `app.md` (loader field mounting; new `canvas/loader.rs`).
 
-Open items: (1) remove app mode per the owner decision above; (2) picker on the loader node's own model field (app lane); (3) `NodeOutputs` consumers after merging lane/core.
+Open items: (1) remove app mode per the product decision above; (2) picker on the loader node's own model field (app lane); (3) `NodeOutputs` consumers after merging lane/core.
 
 
 ## A7 removal pass: no app mode, loader field picker, core seams
 
-Owner decision "no app mode (binding)": Graft is node-only. A fifth A7 agent closed the review gaps below. The earlier sections above are history; where they mention app mode, this pass supersedes them.
+Product decision "no app mode (binding)": Graft is node-only. A fifth A7 agent closed the review gaps below. The earlier sections above are history; where they mention app mode, this pass supersedes them.
 
 Built:
 
@@ -135,7 +135,7 @@ Deviations and notes:
 - **MediaViewer does not exist yet.** The control request names `graft_ui::media::{MediaViewer, kind_for, CompareMode, CompareMedia}`; lane/app-media has the video and audio players but no `MediaViewer`, `kind_for` or compare elements (AM3 to AM5 are open). A trial merge of it conflicted in `lib.rs` and `Cargo.toml` and would have pulled in the audio output dependencies for nothing, so it was aborted. The routing seam is in place (`viewer/route.rs`: kind by MIME, the media slot, facts, text preview); video/audio playback, onion skin, A/B video compare and compare-node pairs stay for the package that owns `MediaViewer` (AM5 and the next app-panels package, X1, per the control note). They are not claimed as done.
 - The canvas does not follow engine documents yet (the A8 tabs own that); `open_document` is the seam. A graph opened from the start screen is shown on the canvas and opened in the engine, but canvas edits are not synced to the engine document (unchanged from before).
 - Escape on the start screen and the approval dialog is evidenced by the headless gpui tests only (`wtype` Escape does not reach the nested compositor's client); accepted as a harness limit.
-- `docs/PLAN.md` still names app mode in the A7 row, requirement row 8 and X1 ("app mode run"); that was stale against the owner decision and is corrected in integration package X8a (PLAN and REQUIREMENTS §8 now describe the node-only layout).
+- `docs/PLAN.md` still names app mode in the A7 row, requirement row 8 and X1 ("app mode run"); that was stale against the product decision and is corrected in integration package X8a (PLAN and REQUIREMENTS §8 now describe the node-only layout).
 - `cargo build --workspace` passes after touching the shared-target crates (the stale-rlib environment problem noted before).
 
 Inbox: `app-panels.md`: "no app mode (binding)" DONE; the K8 note (OutputRecord.meta, FileFormat::Onnx, RunEvent::NodeOutputs) DONE; the control/media Outputs-tab request is PARTLY done (kind routing, text/JSON previews, system-app fallback), its MediaViewer, onion-skin and compare parts are open until `MediaViewer` exists. Sent: `app.md` (canvas hook for the picker, `open_document`, `canvas/interface.rs`).

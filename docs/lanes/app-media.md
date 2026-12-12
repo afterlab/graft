@@ -44,7 +44,7 @@ Owns `crates/graft-ui/src/media/`, `crates/graft-ui/examples/media_*.rs` and thi
   (`gpui-kit`, `async-channel`, `image`, `serde_json`, `tracing`, `graft-tokens`).
 
 **Evidence** (`$GRAFT_EVIDENCE_DIR/AM1/`, all looked at; nested headless sway under the display lock, started
-and killed by its own PID, nothing on a visible output; clip: three SDXL renders from the N1 evidence encoded
+and killed by its own PID, nothing on a real display; clip: three SDXL renders from the N1 evidence encoded
 with ffmpeg into a scratch directory as a 1280×720, 24 fps, 7.5 s, 180-frame H.264 clip with pan/zoom,
 crossfades and a burned-in `f <frame> t <seconds>` label, so every shot shows which frame is on screen)
 
@@ -87,7 +87,7 @@ crossfades and a burned-in `f <frame> t <seconds>` label, so every shot shows wh
   delivered its first frame (added after the main evidence pass; the loop burst was re-shot with it, the other
   shots were taken one commit earlier, which differs only in that one-frame display detail).
 
-**Inbox handled**: the owner request (video player, waveform and text view in loader node bodies too) is
+**Inbox handled**: the request (video player, waveform and text view in loader node bodies too) is
 noted for AM5 (`NodeMedia::set_input_file` and the `video` / `audio` / `text_file` widgets per contract §6,
 §10); AM1 provides the player those widgets use. The control-lane scoping note is read; lane/control is merged.
 
@@ -146,7 +146,7 @@ noted for AM5 (`NodeMedia::set_input_file` and the `video` / `audio` / `text_fil
   (`cargo fmt -p` rewrites other lanes' files in this crate, so it was not used on the crate).
 
 **Evidence** (`$GRAFT_EVIDENCE_DIR/AM2/`, every PNG looked at; nested headless sway under the display lock, started
-and killed by its own PID, nothing on a visible output; every run with `GRAFT_AUDIO_OUT=null`, no sound was played).
+and killed by its own PID, nothing on a real display; every run with `GRAFT_AUDIO_OUT=null`, no sound was played).
 The three files and the video are synthesised with ffmpeg in the scratch directory (there are no recordings in the
 work area): a stereo wav (decaying notes), a mono 48 kHz flac (swept tone under a slow envelope) and a stereo mp3
 (pink noise pulses plus a gated tone); a 40 s clip made by looping the AM1 labelled clip five times with an AAC track
@@ -181,7 +181,7 @@ that has a 1 kHz click every second.
 - The null-sink poll interval is derived from the chunk size and rate (about 5.3 ms) with `Duration::try_from_secs_f64`:
   `check-tokens` flags every `Duration::from_*` constructor and no token names it.
 
-**Inbox handled**: the owner request for loader-node previews stays for AM5 (the players above are what the `video` /
+**Inbox handled**: the request for loader-node previews stays for AM5 (the players above are what the `video` /
 `audio` widgets will host).
 
 **Open items**: AM3 to AM5 as planned (the node slot should call `AudioPlayer::set_visible` with the culling state and
@@ -237,7 +237,7 @@ that has a 1 kHz click every second.
 - `cargo xtask check-tokens` is clean. New files are formatted with `rustfmt`; the largest is 439 lines.
 
 **Evidence** (`$GRAFT_EVIDENCE_DIR/AM3/`, every PNG looked at; nested headless sway under the display lock, started and
-killed by its own PID, nothing on a visible output). Inputs are real files kept in the scratch area: a render, a mask and a latent
+killed by its own PID, nothing on a real display). Inputs are real files kept in the scratch area: a render, a mask and a latent
 preview from the MD2 evidence, a second render, the control/media contract as the text file (346 lines), an ffprobe JSON as the
 JSON file (134 lines), and four value summaries in the §5.3 format with the shapes the core lane writes (Int, List<String>, an
 Image `ValueMeta` copied from the K8 PreviewAny run, a Model `ValueMeta` with a placeholder name and a made-up hash).
@@ -273,7 +273,7 @@ Image `ValueMeta` copied from the K8 PreviewAny run, a Model `ValueMeta` with a 
 - `media_lab` builds its sources from file extensions (`@mask`, `@latent`, `@value` set the role or mime), because there is no
   engine record here; the engine path gives the viewer `meta.role` and the concrete mime (§5.1).
 
-**Inbox handled**: the owner request for loader-node previews and the control-lane scoping note stay as recorded (AM5 builds
+**Inbox handled**: the request for loader-node previews and the control-lane scoping note stay as recorded (AM5 builds
 `NodeMedia::set_input_file` and the loader widgets on these viewers). New request to lane app: handle `RunEvent::NodeOutputs`
 in `bridge.rs` (the match is non-exhaustive since lane/control carries lane core's engine; see "Honest gaps").
 
@@ -327,7 +327,7 @@ call `StillViewer::set_visible` and `set_lod` from the canvas culling state and 
   `cargo xtask check-tokens` is clean. New files formatted with `rustfmt`; the largest is `view.rs` (579 lines).
 
 **Evidence** (`$GRAFT_EVIDENCE_DIR/AM4/`; nested headless sway under the display lock, started and killed by its own PID, nothing on a
-visible output; pointer input through the virtual-pointer client; logs are `media_lab --log` lines, one per second). Inputs: two real
+real display; pointer input through the virtual-pointer client; logs are `media_lab --log` lines, one per second). Inputs: two real
 SDXL renders (832x832, one prompt, different seeds), a soft copy of the first (blur and brightness step, to get small differences), the
 second resized to 640x704, and two clips made from the AM1 clip with ffmpeg in the scratch area: A 1280x720 at 24 fps and B 960x540 at
 12 fps with a hue shift, each with a large burned-in "A|B frame N t T s" label (N counts that clip's own frames).
@@ -364,7 +364,7 @@ second resized to 640x704, and two clips made from the AM1 clip with ffmpeg in t
 - Mode labels are "Wipe / Side / Diff / Onion" in the node and in the dock (the long names "Side by side", "Difference", "Onion skin" are used only above 1.5 panel minimum widths).
 - The video position bar and the compare bar are a second copy of the AM1 scrub-bar element (`compare/bar.rs`); not yet folded into one shared widget.
 
-**Inbox handled**: the owner's loader-preview request and the control scoping note remain for AM5; no new requests for this lane. Sent to `app-panels.md`: the pixel_diff fold request.
+**Inbox handled**: the loader-preview request and the control scoping note remain for AM5; no new requests for this lane. Sent to `app-panels.md`: the pixel_diff fold request.
 
 **Open items**: AM5 (`NodeMedia` / `MediaViewer` hosting `CompareView` for `view: compare` nodes and calling `set_mode` on the `mode` input; `select` for compare-node batches).
 
@@ -390,7 +390,7 @@ second resized to 640x704, and two clips made from the AM1 clip with ffmpeg in t
 - Loader widgets (`node/loader.rs`, `node/chrome.rs`): the `video`, `audio` and `text_file` bodies are the player / waveform player / text view of the file the input
   points at (a drop zone when there is none), a file row with "Choose file" (the gpui file dialog) and a drop target. A picked or dropped file is checked against the
   widget's family (and the `text_file` extension list); an accepted file is shown at once and reported as `FileChosen(path)`, a refused one as `Error(why)`
-  without changing anything. This is the owner's loader-preview request: Load Video, Load Audio and Load Text preview their file before any run.
+  without changing anything. This is the loader-preview request: Load Video, Load Audio and Load Text preview their file before any run.
 - Levels of detail: full = the live player / viewer; compact = the still frame of a clip (or "Audio, duration" tile) without transport; silhouette = a plain box; the node
   height does not change. Players pause when culled or hidden (`set_visible`); the still and compare views handle compact and silhouette themselves (AM3, AM4).
 - `examples/media_cards.rs`: node-sized cards (or dock-sized panels with `--dock`) hosting the entities with the OutputRecords of a real `graft run --json`
@@ -431,7 +431,7 @@ for each compare) that the cards read.
 | Requirement | State |
 |---|---|
 | Inline preview of video, audio, text, JSON / value, images, masks, latents on nodes | done in `NodeMedia`; shown in cards from real records (video, audio, text, image compare, video compare); masks, latents, JSON and values run through the AM3 still viewer (AM3 evidence) |
-| Loader nodes preview their file before running (owner request) | done for the three widgets (shots above); not hosted by the canvas yet |
+| Loader nodes preview their file before running (requested) | done for the three widgets (shots above); not hosted by the canvas yet |
 | Pick and drop on loader widgets | pick opens the file dialog, drop and pick share `choose`; neither could be exercised in the headless session (no portal, no drag source): logic only |
 | Compare nodes: modes, SetInput on switch | done, shot and event log above; the canvas must write the input |
 | Outputs tab routing for non-PNG and compare pairs | `MediaViewer` is ready; not wired (lane app-panels) |
@@ -457,7 +457,7 @@ for each compare) that the cards read.
 - Output files of the run were copied out of the engine's temp directory and the paths in the events file rewritten (`events.local.jsonl`, scratch) because the engine's session cleanup
   removes them; `run/events.jsonl` in the evidence folder is the untouched log.
 
-**Inbox handled**: the owner's loader-preview request and the control scoping note (both covered by `set_input_file` and the three widget bodies); requests for lanes app and app-panels appended.
+**Inbox handled**: the loader-preview request and the control scoping note (both covered by `set_input_file` and the three widget bodies); requests for lanes app and app-panels appended.
 
 **Honest gaps**
 

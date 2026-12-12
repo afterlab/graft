@@ -77,7 +77,7 @@ are not written here: they go to the owning lane's inbox, `$GRAFT_INBOX/<owning 
 - VAE `encoder` capability requires `encoder.*` and `quant_conv.*` (stricter than types.md §6); request sent to
   the core inbox. The two local "decoder-only" files carry full encoder + quant conv keys (first kind); the
   second kind was synthesised.
-- H2 (ComfyUI reference renders) was not run: no owner-approved reference PNGs were supplied.
+- H2 (ComfyUI reference renders) was not run: no approved reference PNGs were supplied.
 
 **Inbox**: nodes inbox had no requests. Sent: integration (tokenizer files vs commit guard), core (VAE `encoder`
 capability rule, marker and SDXL-check facts).
@@ -123,14 +123,14 @@ tokenizer request.
 **Open items**
 
 - **Still blocking: `configs/clip-l/tokenizer/vocab.json` and `merges.txt` are not committed.** There is no
-  coordinator or owner decision on the guard request in the integration inbox yet. A commit attempt in this
+  coordinator decision on the guard request in the integration inbox yet. A commit attempt in this
   pass was blocked by the guard again (two vocabulary entries and several merges). The guard was not bypassed,
   and the files were not altered or re-encoded to get past it. They are still untracked in the nodes
   worktree. Once a route is approved they need one commit, unmodified. They are covered by
   `clip-l/tokenizer/LICENSE` and the `SOURCE.md` row. Until then a fresh checkout raises
   `FileNotFoundError` in `configs.clip_tokenizer()`, and every CLIP text-encoding path fails from a clean
   tree.
-- H2 (ComfyUI reference comparison) was not run because no owner-approved reference PNGs were supplied.
+- H2 (ComfyUI reference comparison) was not run because no approved reference PNGs were supplied.
 
 ## N1 — tokenizer pass 3 (2026-12-12)
 
@@ -144,14 +144,14 @@ tokenizer request.
   worktree, which still has the files, it returns the reference ids `[320, 1125]` for "a photo".
 
 **Inbox**: the nodes inbox had no requests. In the integration inbox, a third follow-up was added under N1's
-tokenizer request. That inbox still has no coordinator or owner decision.
+tokenizer request. That inbox still has no coordinator decision.
 
 **Open items**
 
 - **Still blocking: `configs/clip-l/tokenizer/vocab.json` and `merges.txt` are not committed.** The guard was not
   bypassed, and the files were not altered or re-encoded. Once a decision is recorded, they need one commit,
   unmodified.
-- H2 was not run because no owner-approved reference PNGs were supplied. GGUF in `open_state_dict` is left to N2
+- H2 was not run because no approved reference PNGs were supplied. GGUF in `open_state_dict` is left to N2
   (see the deviation above).
 
 ## N1 — tokenizer pass 4 (2026-12-12)
@@ -162,7 +162,7 @@ tokenizer request. That inbox still has no coordinator or owner decision.
 
 - `tokenizer-guard-pass4.txt`: the SHA-256 values of the untracked `vocab.json` and `merges.txt` are unchanged.
   A guarded commit of exactly those two files was blocked again (exit 1), and the files were unstaged. The
-  integration inbox still has no DONE or REJECTED mark and no coordinator or owner decision on the N1 requests.
+  integration inbox still has no DONE or REJECTED mark and no coordinator decision on the N1 requests.
   `configs.clip_tokenizer()` raises `FileNotFoundError` on a clean `git archive HEAD` checkout. In the worktree,
   which still has the files, it returns the reference ids `[320, 1125]` for "a photo".
 
@@ -174,7 +174,7 @@ tokenizer request.
 - **Still blocking: `configs/clip-l/tokenizer/vocab.json` and `merges.txt` are not committed.** The guard was not
   bypassed or edited, and the files were not altered or re-encoded. Once a route is recorded, they need one commit,
   unmodified. These two files are the only untracked files on the branch.
-- H2 was not run because no owner-approved reference PNGs were supplied. GGUF in `open_state_dict` is left to N2.
+- H2 was not run because no approved reference PNGs were supplied. GGUF in `open_state_dict` is left to N2.
 
 ## N2 — FLUX gate (2026-12-12)
 
@@ -280,7 +280,7 @@ as N1's CLIP request), core (VAE `encoder` capability rule for autoencoders with
   nodes worktree next to N1's two CLIP files. Until a route is decided, a fresh checkout raises `FileNotFoundError`
   in `configs.t5_tokenizer()` and FLUX text encoding cannot run from a clean tree.
 - NF4, memory modes (incl. group offloading with GGUF), img2img and inpaint are N6. No FLUX LoRA (N5).
-- No comparison against ComfyUI renders (H1/H2): no owner-approved references.
+- No comparison against ComfyUI renders (H1/H2): no approved references.
 
 ## N2 — gap pass (2026-12-12)
 
@@ -362,7 +362,7 @@ numerics, moved without changes, and N3/N4 build on them.
 
 - ~~The history fixup of the loader commit is waiting for the coordinator, who has the request in the integration inbox.~~
   Done in N2 gap pass 2.
-- There is still no comparison against ComfyUI renders (H1/H2), because no owner-approved references were supplied.
+- There is still no comparison against ComfyUI renders (H1/H2), because no approved references were supplied.
 
 ## N2 — gap pass 2 (2026-12-12)
 
@@ -427,8 +427,8 @@ an appended note. The coordinator's call came with the package task.
 
 **Open items**
 
-- No comparison against ComfyUI renders (H1/H2). There are still no owner-approved reference renders and no permission
-  to generate them, and the resident ComfyUI service must not be touched. This stays open for H1/H2 once references
+- No comparison against ComfyUI renders (H1/H2). There are still no approved reference renders and no permission
+  to generate them, and the reference install must not be touched. This stays open for H1/H2 once references
   exist.
 
 ## N3 — sampling library and nodes (2026-12-12)
