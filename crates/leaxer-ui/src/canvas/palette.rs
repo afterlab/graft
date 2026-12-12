@@ -1,0 +1,305 @@
+//! The add-node palette: a search field over the node catalog with fuzzy matching (letters in order,
+//! word starts and runs score higher). Opened by Space / Shift+A at the pointer, by dropping a wire
+//! on empty canvas (only node types that can take the wire are listed, and the added node is wired
+//! to it) or from a link's context menu (the picked node is inserted on the link). Arrows move,
+//! Enter adds, Escape closes.
+
+use gpui_kit::component::input::{Enter, Escape, Input, InputState, MoveDown, MoveUp};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use leaxer_graph::{EditOp, Item, SelectOp, Transaction};
+use leaxer_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRole};
+use leaxer_types::*;
+use std::collections::BTreeMap;
+
+use super::view::CanvasView;
+use crate::editor::Entry;
+use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
+
+/// What the added node is wired to.
+#[derive(Clone, Debug)]
+pub enum PendingLink {
+    /// A wire dragged out of this output (its type, when known).
+    FromOutput(OutPortRef, Option<Type>),
+    /// A wire dragged out of this empty input.
+    FromInput(InPortRef, Option<Type>),
+    /// Insert on the link into this input (the type its source carries).
+    OnLink(InPortRef, Option<Type>),
+}
+
+pub struct Palette {
+    pub at: Point<Pixels>,
+    pub graph_at: Point<f32>,
+    pub link: Option<PendingLink>,
+    pub query: Entity<InputState>,
+    seen_query: Option<String>,
+    /// Catalog entries the link allows, then the ones matching the query, best first.
+    allowed: Vec<usize>,
+    pub matches: Vec<usize>,
+    pub highlight: usize,
+}
+
+/// Fuzzy score of `query` against `text` (letters in order); `None` when they are not all there.
+pub fn fuzzy(query: &str, text: &str) -> Option<i32> {
+    let text: Vec<char> = text.to_lowercase().chars().collect();
+    let mut score = 0;
+    let mut at = 0;
+    let mut last: Option<usize> = None;
+    for q in query.to_lowercase().chars().filter(|c| !c.is_whitespace()) {
+        let i = (at..text.len()).find(|&i| text[i] == q)?;
+        let word_start = i == 0 || !text[i - 1].is_alphanumeric();
+        score += 10 + if word_start { 20 } else { 0 } + if last == Some(i.wrapping_sub(1)) { 15 } else { 0 };
+        score -= (i - at) as i32;
+        last = Some(i);
+        at = i + 1;
+    }
+    Some(score)
+}
+
+/// Whether an output declared as `expr` can feed a port of the concrete type `dst`.
+fn produces(expr: &TypeExpr, dst: &Type) -> bool {
+    match expr {
+        TypeExpr::Concrete(t) => connectable(t, &TypeExpr::Concrete(dst.clone()), &Bindings::default()).is_allowed(),
+        TypeExpr::ArchVar { ctor, bound, .. } => {
+            dst.arch_parts().is_some_and(|(c, arch)| c == *ctor && bound.as_ref().is_none_or(|b| arch.is_within(b)))
+        }
+        TypeExpr::Var(_) => true,
+        TypeExpr::List(e) => matches!(dst, Type::List(inner) if produces(e, inner)),
+    }
+}
+
+fn accepts(spec: &NodeSpec, src: &Type) -> Option<(u8, PortName)> {
+    let env = Bindings::for_spec(spec);
+    spec.inputs
+        .iter()
+        .filter(|p| !p.const_only && p.variadic.is_none())
+        .map(|p| (connectable(src, &p.ty, &env).rank(), p.name.clone()))
+        .filter(|(rank, _)| *rank < 3)
+        .min_by_key(|(rank, _)| *rank)
+}
+
+fn producing(spec: &NodeSpec, dst: &Type) -> Option<PortName> {
+    spec.outputs.iter().find(|o| produces(&o.ty, dst)).map(|o| o.name.clone())
+}
+
+impl PendingLink {
+    fn allows(&self, spec: &NodeSpec) -> bool {
+        match self {
+            PendingLink::FromOutput(_, Some(t)) | PendingLink::OnLink(_, Some(t)) => accepts(spec, t).is_some(),
+            PendingLink::FromInput(_, Some(t)) => producing(spec, t).is_some(),
+            _ => true,
+        }
+    }
+
+    fn describe(&self) -> String {
+        match self {
+            PendingLink::FromOutput(_, Some(t)) | PendingLink::OnLink(_, Some(t)) => format!("accepts {t}"),
+            PendingLink::FromInput(_, Some(t)) => format!("produces {t}"),
+            _ => "none".into(),
+        }
+    }
+}
+
+impl CanvasView {
+    pub(super) fn open_palette(&mut self, at: Point<Pixels>, link: Option<PendingLink>, window: &mut Window, cx: &mut Context<Self>) {
+        self.context = None;
+        self.close_menu(window, cx);
+        let Some(canvas) = self.shared.bounds.get() else { return };
+        let entries = self.editor.catalog().entries();
+        let allowed: Vec<usize> = (0..entries.len()).filter(|&i| link.as_ref().is_none_or(|l| l.allows(&entries[i].spec))).collect();
+        let filter = link.as_ref().map_or_else(|| "none".to_owned(), PendingLink::describe);
+        let query = cx.new(|cx| InputState::new(window, cx).placeholder("Search nodes"));
+        query.update(cx, |s, cx| s.focus(window, cx));
+        self.log(format_args!("palette open at {},{} entries={} filter={filter}", f32::from(at.x).round(), f32::from(at.y).round(), allowed.len()));
+        let graph_at = self.viewport.to_graph(at, canvas);
+        self.palette = Some(Palette { at, graph_at, link, query, seen_query: None, matches: allowed.clone(), allowed, highlight: 0 });
+        cx.notify();
+    }
+
+    pub(super) fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.take().is_some() {
+            window.focus(&self.focus, cx);
+            cx.notify();
+        }
+    }
+
+    /// Re-filters the list when the query changed (each frame reads the field).
+    pub(super) fn update_palette(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = self.palette.as_mut() else { return };
+        let q = p.query.read(cx).value().to_string();
+        if p.seen_query.as_deref() == Some(q.as_str()) {
+            return;
+        }
+        let entries = self.editor.catalog().entries();
+        let mut scored: Vec<(i32, usize)> = p
+            .allowed
+            .iter()
+            .filter_map(|&i| {
+                let s = &entries[i].spec;
+                let best = [fuzzy(&q, &s.title).map(|v| v + 5), fuzzy(&q, &s.id), fuzzy(&q, &s.category).map(|v| v - 20)].into_iter().flatten().max();
+                best.map(|v| (v, i))
+            })
+            .collect();
+        if !q.trim().is_empty() {
+            scored.sort_by(|a, b| b.0.cmp(&a.0).then(entries[a.1].spec.title.cmp(&entries[b.1].spec.title)));
+        }
+        p.matches = scored.into_iter().map(|(_, i)| i).collect();
+        p.highlight = 0;
+        let first = p.seen_query.is_none();
+        p.seen_query = Some(q.clone());
+        if !first {
+            let top: Vec<&str> = p.matches.iter().take(5).map(|&i| entries[i].spec.title.as_str()).collect();
+            let line = format!("palette query \"{q}\" -> {}", top.join(", "));
+            self.log(format_args!("{line}"));
+        }
+        cx.notify();
+    }
+
+    fn palette_move(&mut self, d: isize, cx: &mut Context<Self>) {
+        if let Some(p) = self.palette.as_mut().filter(|p| !p.matches.is_empty()) {
+            p.highlight = (p.highlight as isize + d).rem_euclid(p.matches.len() as isize) as usize;
+            cx.notify();
+        }
+    }
+
+    fn palette_pick(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(p) = self.palette.take() else { return };
+        window.focus(&self.focus, cx);
+        let Some(&ix) = p.matches.get(row.unwrap_or(p.highlight)) else { return };
+        let entry = self.editor.catalog().entries()[ix].clone();
+        self.add_from_palette(&entry, p.graph_at, p.link, cx);
+    }
+
+    /// One transaction: the node (wired to the pending link, or inserted on it); then it is selected.
+    fn add_from_palette(&mut self, entry: &Entry, at: Point<f32>, link: Option<PendingLink>, cx: &mut Context<Self>) {
+        let scope = self.editor.scope().clone();
+        let id = self.editor.doc().fresh_node_id(&scope);
+        let title = entry.spec.title.clone();
+        let x = match &link {
+            Some(PendingLink::FromInput(..)) => at.x - tk::size(Size::NodeCardWidth),
+            _ => at.x,
+        };
+        let add = EditOp::AddNode {
+            scope: scope.clone(),
+            id: Some(id.clone()),
+            ty: entry.ty.clone(),
+            inputs: BTreeMap::new(),
+            pos: Some([x, at.y]),
+            title: None,
+            props: BTreeMap::new(),
+        };
+        let first_input = || entry.spec.inputs.iter().find(|p| !p.const_only).map(|p| p.name.clone());
+        let (ops, label) = match link {
+            None => (vec![add], format!("Add {title}")),
+            Some(PendingLink::OnLink(link, _)) => {
+                let op = EditOp::InsertOnLink { scope: scope.clone(), link: link.clone(), id: Some(id.clone()), ty: entry.ty.clone(), pos: [x, at.y] };
+                (vec![op], format!("Insert {title} on link to {link}"))
+            }
+            Some(PendingLink::FromOutput(from, ty)) => {
+                let Some(port) = ty.as_ref().map_or_else(first_input, |t| accepts(&entry.spec, t).map(|(_, p)| p)) else { return };
+                let to = InPortRef { node: id.clone(), port };
+                let label = format!("Add {title} and connect {from} → {to}");
+                (vec![add, EditOp::Connect { scope: scope.clone(), from, to }], label)
+            }
+            Some(PendingLink::FromInput(to, ty)) => {
+                let out = ty.as_ref().and_then(|t| producing(&entry.spec, t)).or_else(|| entry.spec.outputs.first().map(|o| o.name.clone()));
+                let Some(port) = out else { return };
+                let from = OutPortRef { node: id.clone(), port };
+                let label = format!("Add {title} and connect {from} → {to}");
+                (vec![add, EditOp::Connect { scope: scope.clone(), from, to }], label)
+            }
+        };
+        if self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx).is_some() {
+            self.select(SelectOp::Set(vec![Item::Node(scope, id)]), cx);
+        }
+    }
+
+    pub(super) fn palette_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let p = self.palette.as_ref()?;
+        let entries = self.editor.catalog().entries();
+        let header = match &p.link {
+            None => "Add node".to_owned(),
+            Some(PendingLink::OnLink(..)) => "Insert on link".to_owned(),
+            Some(PendingLink::FromOutput(_, Some(t))) => format!("Nodes that take {t}"),
+            Some(PendingLink::FromInput(_, Some(t))) => format!("Nodes that make {t}"),
+            Some(_) => "Add node".to_owned(),
+        };
+        let first = p.highlight.saturating_sub(tk::canvas::PALETTE_ROWS - 1);
+        let rows = p.matches.iter().enumerate().skip(first).take(tk::canvas::PALETTE_ROWS).map(|(row, &ix)| {
+            let spec = &entries[ix].spec;
+            let lit = row == p.highlight;
+            div()
+                .id(ElementId::NamedInteger("palette-row".into(), row as u64))
+                .h(px_size(Size::ListRow))
+                .px(px_space(Space::S))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px_space(Space::S))
+                .rounded(px_radius(Radius::Small))
+                .cursor_pointer()
+                .when(lit, |d| d.bg(theme::hsla(tk::selection_wash())))
+                .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+                .child(div().min_w_0().truncate().type_role(TypeRole::Ui).child(spec.title.clone()))
+                .child(div().flex_none().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(spec.category.clone()))
+                .on_click(cx.listener(move |this, _, window, cx| this.palette_pick(Some(row), window, cx)))
+        });
+        let empty = p.matches.is_empty().then(|| {
+            div().h(px_size(Size::ListRow)).px(px_space(Space::S)).flex().items_center().text_color(theme::color(ColorRole::Faint)).child("No node matches")
+        });
+        Some(
+            deferred(
+                anchored().position(p.at).snap_to_window_with_margin(px_space(Space::S)).child(
+                    div()
+                        .id("canvas-palette")
+                        .key_context(crate::actions::ctx::PALETTE)
+                        .occlude()
+                        .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                            this.palette_move(-1, cx);
+                            cx.stop_propagation();
+                        }))
+                        .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
+                            this.palette_move(1, cx);
+                            cx.stop_propagation();
+                        }))
+                        .capture_action(cx.listener(|this, _: &Enter, window, cx| {
+                            this.palette_pick(None, window, cx);
+                            cx.stop_propagation();
+                        }))
+                        .capture_action(cx.listener(|this, _: &Escape, window, cx| {
+                            this.close_palette(window, cx);
+                            cx.stop_propagation();
+                        }))
+                        .capture_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                            match e.keystroke.key.as_str() {
+                                "up" => this.palette_move(-1, cx),
+                                "down" => this.palette_move(1, cx),
+                                "enter" => this.palette_pick(None, window, cx),
+                                "escape" => this.close_palette(window, cx),
+                                _ => return,
+                            }
+                            cx.stop_propagation();
+                        }))
+                        .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close_palette(window, cx)))
+                        .w(px_size(Size::PanelMinWidth))
+                        .p(px_space(Space::Xs))
+                        .flex()
+                        .flex_col()
+                        .gap(px_space(Space::Xxs))
+                        .rounded(px_radius(Radius::Medium))
+                        .bg(theme::color(ColorRole::SurfaceRaised))
+                        .border_1()
+                        .border_color(theme::color(ColorRole::Border))
+                        .elevation(Elevation::Popup)
+                        .text_color(theme::color(ColorRole::Foreground))
+                        .child(div().px(px_space(Space::Xs)).type_role(TypeRole::UiSmallStrong).text_color(theme::color(ColorRole::Muted)).child(header))
+                        .child(Input::new(&p.query))
+                        .children(rows)
+                        .children(empty),
+                ),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
+    }
+}

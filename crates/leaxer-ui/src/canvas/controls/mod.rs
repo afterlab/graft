@@ -193,19 +193,51 @@ impl WidgetCache {
         self.entries.iter().find(|(_, e)| focused(&e.state, window, cx)).map(|(k, _)| *k)
     }
 
-    /// Copy every widget's value into the model; returns the rows that changed.
-    pub fn sync(&self, graph: &mut CanvasGraph, cx: &App) -> Vec<Key> {
+    /// Rows whose widget entity holds a value other than the model's (typed, picked), with that
+    /// value: the canvas turns them into `SetInput` edits.
+    pub fn changes(&self, graph: &CanvasGraph, cx: &App) -> Vec<(Key, Value)> {
         let mut changed = Vec::new();
         for (key, e) in &self.entries {
-            let row = &mut graph.nodes[key.0 as usize].inputs[key.1 as usize];
+            let Some(row) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)) else { continue };
             let Some(kind) = row.widget.as_ref() else { continue };
             let v = read(&e.state, kind, &row.value, cx);
             if v != row.value {
-                row.value = v;
-                changed.push(*key);
+                changed.push((*key, v));
             }
         }
+        changed.sort_by_key(|(k, _)| *k);
         changed
+    }
+
+    /// After the model was rebuilt from the document (an edit, undo, redo): keys follow their
+    /// rows through `remap` (rows that are gone lose their entity), and every entity that is not
+    /// being typed into shows the model's value again.
+    pub fn rebind(&mut self, remap: impl Fn(Key) -> Option<Key>, graph: &CanvasGraph, window: &mut Window, cx: &mut App) {
+        let old = std::mem::take(&mut self.entries);
+        for (key, e) in old {
+            match remap(key) {
+                Some(k) => {
+                    self.entries.insert(k, e);
+                }
+                None => self.evicted += 1,
+            }
+        }
+        for (key, e) in &self.entries {
+            let Some(row) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)) else { continue };
+            let Some(kind) = row.widget.as_ref() else { continue };
+            if focused(&e.state, window, cx) || read(&e.state, kind, &row.value, cx) == row.value {
+                continue;
+            }
+            match &e.state {
+                WidgetState::Input(s) => s.update(cx, |s, cx| s.set_value(row.value.display(Some(kind)), window, cx)),
+                WidgetState::Slider(s) => s.update(cx, |s, cx| s.set_value(row.value.as_f64() as f32, window, cx)),
+                WidgetState::Select(s) => {
+                    if let Value::Choice(i) = row.value {
+                        s.update(cx, |s, cx| s.set_selected_index(Some(IndexPath::new(i)), window, cx));
+                    }
+                }
+            }
+        }
     }
 
     /// Number and seed fields that are not focused but show text other than their value (typed out
@@ -255,6 +287,22 @@ pub fn control(set: WidgetSet, row: RowCtx, window: &mut Window, cx: &mut App) -
     match set {
         WidgetSet::Kit => kit::control(row, window, cx),
         WidgetSet::Rem => rem::control(row, window, cx),
+    }
+}
+
+/// A value held where its widget's bounds pin it (what the control would read back), so a
+/// document constant outside them shows as the control keeps it and is not re-sent as an edit.
+pub fn pin(kind: &WidgetKind, value: Value) -> Value {
+    match (kind, value) {
+        (WidgetKind::Slider { min, max, .. } | WidgetKind::Number { min, max, integer: false, .. }, Value::Float(v)) => {
+            let (lo, hi) = float_range(*min, *max);
+            Value::Float(v.clamp(lo, hi))
+        }
+        (WidgetKind::Number { .. } | WidgetKind::Seed, Value::Int(v)) => {
+            let (lo, hi) = int_range(kind);
+            Value::Int(v.clamp(lo, hi))
+        }
+        (_, v) => v,
     }
 }
 

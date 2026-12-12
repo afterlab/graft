@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
+use super::decor::{self, Decor};
 use super::geometry;
 use super::index::GridIndex;
 use super::model::{CanvasGraph, Socket};
@@ -39,6 +40,7 @@ pub struct CanvasElement {
     pub cards: Vec<(u32, RemZoom)>,
     pub hovered_wire: Option<u32>,
     pub hovered_socket: Option<Socket>,
+    pub decor: Decor,
     pub overlay: bool,
     pub animate: bool,
     pub frame_log: bool,
@@ -108,8 +110,14 @@ impl Element for CanvasElement {
             for f in graph.frames.iter().filter(|f| f.bounds.intersects(&vis)) {
                 paint::frame(window, cx, f, &vp, bounds);
             }
+            decor::frame_selected(window, &graph, &self.decor, &vp, bounds);
             counts.wires = state.wires.len();
-            counts.paths = paint_wires(window, &graph, &state.wires, self.hovered_wire, &vp, bounds, lod);
+            let shown: Vec<u32> = state.wires.iter().copied().filter(|w| Some(*w) != self.decor.hidden_wire).collect();
+            counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, lod);
+            decor::wires(window, &graph, &self.decor, &vp, bounds, lod == Lod::Silhouette);
+            if lod != Lod::Silhouette {
+                decor::reroutes_selected(window, &graph, &self.decor, &vp, bounds);
+            }
             for &ix in &state.nodes {
                 // Full LOD has a card for every visible node; compact LOD only for live nodes
                 // (pointer, focus, slider drag, open option list); the rest are painted.
@@ -122,10 +130,14 @@ impl Element for CanvasElement {
                     }
                     (_, None) => paint::compact(window, cx, &graph, ix, &vp, bounds),
                 }
+                decor::node(window, &graph, ix, &self.decor, &vp, bounds);
                 if lod != Lod::Silhouette {
-                    paint::sockets(window, &graph, ix, &vp, bounds, self.hovered_socket);
+                    let emphasis = self.decor.snap.or(self.hovered_socket);
+                    paint::sockets(window, &graph, ix, &vp, bounds, emphasis, &self.decor.dim);
                 }
             }
+            decor::temp_wire(window, &self.decor, &vp, bounds, lod == Lod::Silhouette);
+            decor::marquee(window, &self.decor, &vp, bounds);
             counts.nodes = state.nodes.len();
             let mut stats = self.shared.stats.borrow_mut();
             stats.counts = counts;
@@ -194,9 +206,9 @@ impl CanvasElement {
             }
         });
         let view = self.view.clone();
-        window.on_mouse_event(move |e: &MouseUpEvent, phase, _, cx| {
+        window.on_mouse_event(move |e: &MouseUpEvent, phase, window, cx| {
             if phase == DispatchPhase::Bubble {
-                view.update(cx, |v, cx| v.on_up(e, cx));
+                view.update(cx, |v, cx| v.on_up(e, bounds, window, cx));
             }
         });
     }

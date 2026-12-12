@@ -126,7 +126,7 @@ impl WireBatch {
     }
 }
 
-fn trace(b: &mut PathBuilder, pts: &[Point<f32>], vp: &Viewport, canvas: Bounds<Pixels>, straight: bool) {
+pub fn trace(b: &mut PathBuilder, pts: &[Point<f32>], vp: &Viewport, canvas: Bounds<Pixels>, straight: bool) {
     let s = |p: Point<f32>| vp.to_screen(p, canvas);
     b.move_to(s(pts[0]));
     for pair in pts.windows(2) {

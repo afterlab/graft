@@ -1,0 +1,332 @@
+//! Editing commands (keyboard shortcuts and context menus): clipboard, duplicate, delete, select
+//! all, bypass and mute, group and ungroup with subgraph tabs, frames around the selection,
+//! reroutes on links. Each command is one transaction with a history label.
+
+use gpui_kit::*;
+use leaxer_graph::{EditOp, Fragment, Frame as DocFrame, Item, NodeMode, Scope, SelectOp, Transaction};
+use leaxer_tokens::{self as tk, Size, Space};
+use leaxer_types::{FrameId, NodeId, RerouteId, SubgraphId, TokenName};
+use std::collections::BTreeMap;
+
+use super::commit::in_ref;
+use super::geometry;
+use super::hit::Hit;
+use super::palette::PendingLink;
+use super::project::is_fixed;
+use super::view::CanvasView;
+use super::viewport::Viewport;
+use super::wires;
+
+fn plural(n: usize, one: &str) -> String {
+    if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") }
+}
+
+impl CanvasView {
+    /// Selected nodes of the current scope, in document id order.
+    fn selected_nodes(&self) -> Vec<NodeId> {
+        let scope = self.editor.scope();
+        self.editor
+            .selection()
+            .items
+            .iter()
+            .filter_map(|i| match i {
+                Item::Node(s, id) if s == scope && !is_fixed(id.as_str()) => Some(id.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Where pasted and added nodes go: the pointer when it is over the canvas, else its centre.
+    pub(super) fn drop_point(&self) -> Point<Pixels> {
+        match self.shared.bounds.get() {
+            Some(b) if b.contains(&self.pointer) => self.pointer,
+            Some(b) => b.center(),
+            None => self.pointer,
+        }
+    }
+
+    fn graph_point(&self, at: Point<Pixels>) -> Point<f32> {
+        self.shared.bounds.get().map_or(self.viewport.center, |b| self.viewport.to_graph(at, b))
+    }
+
+    pub(super) fn copy(&mut self, cx: &mut Context<Self>) -> bool {
+        let ids = self.selected_nodes();
+        if ids.is_empty() {
+            self.notice("Select nodes to copy");
+            return false;
+        }
+        let json = self.editor.session().copy(self.editor.scope(), &ids).to_json();
+        cx.write_to_clipboard(ClipboardItem::new_string(json.clone()));
+        self.clipboard = Some(json);
+        self.log(format_args!("copied {}", plural(ids.len(), "node")));
+        true
+    }
+
+    pub(super) fn cut(&mut self, cx: &mut Context<Self>) {
+        let n = self.selected_nodes().len();
+        if self.copy(cx) {
+            self.delete(false, &format!("Cut {}", plural(n, "node")), cx);
+        }
+    }
+
+    pub(super) fn paste(&mut self, cx: &mut Context<Self>) {
+        let system = cx.read_from_clipboard().and_then(|c| c.text()).and_then(|t| Fragment::from_json(&t).ok());
+        let Some(fragment) = system.or_else(|| self.clipboard.as_deref().and_then(|t| Fragment::from_json(t).ok())) else {
+            self.notice("The clipboard holds no Leaxer nodes");
+            return;
+        };
+        let at = self.graph_point(self.drop_point());
+        let n = fragment.nodes.len();
+        self.paste_fragment(fragment, [at.x, at.y], format!("Paste {}", plural(n, "node")), cx);
+    }
+
+    pub(super) fn duplicate(&mut self, cx: &mut Context<Self>) {
+        let ids = self.selected_nodes();
+        if ids.is_empty() {
+            self.notice("Select nodes to duplicate");
+            return;
+        }
+        let fragment = self.editor.session().copy(self.editor.scope(), &ids);
+        let graph = self.shared.graph.borrow();
+        let origin = ids.iter().filter_map(|id| graph.find(id.as_str())).map(|i| graph.nodes[i as usize].pos).fold(None, |acc: Option<Point<f32>>, p| {
+            Some(acc.map_or(p, |a| point(a.x.min(p.x), a.y.min(p.y))))
+        });
+        drop(graph);
+        let step = 2.0 * tk::size(Size::NodeGrid);
+        let at = origin.map_or([0.0, 0.0], |o| [o.x + step, o.y + step]);
+        self.paste_fragment(fragment, at, format!("Duplicate {}", plural(ids.len(), "node")), cx);
+    }
+
+    fn paste_fragment(&mut self, fragment: Fragment, at: [f32; 2], label: String, cx: &mut Context<Self>) {
+        let scope = self.editor.scope().clone();
+        let op = EditOp::Paste { scope: scope.clone(), fragment, at: Some(at) };
+        if let Some(applied) = self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx) {
+            let added: Vec<Item> = applied.changes.nodes_added.into_iter().filter(|(s, _)| *s == scope).map(|(s, id)| Item::Node(s, id)).collect();
+            self.select(SelectOp::Set(added), cx);
+        }
+    }
+
+    /// Deletes the selection: nodes (`reconnect`: links spliced through where types allow),
+    /// reroutes, frames and selected links. `label` "Delete" is replaced by a count.
+    pub(super) fn delete(&mut self, reconnect: bool, label: &str, cx: &mut Context<Self>) {
+        let scope = self.editor.scope().clone();
+        let (mut nodes, mut reroutes, mut frames, mut links) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for item in &self.editor.selection().items {
+            match item {
+                Item::Node(s, id) if *s == scope && !is_fixed(id.as_str()) => nodes.push(id.clone()),
+                Item::Reroute(s, id) if *s == scope => reroutes.push(id.clone()),
+                Item::Frame(s, id) if *s == scope => frames.push(id.clone()),
+                Item::Link(s, to) if *s == scope => links.push(to.clone()),
+                _ => {}
+            }
+        }
+        links.retain(|l| !nodes.contains(&l.node));
+        let mut ops = Vec::new();
+        let mut parts = Vec::new();
+        if !nodes.is_empty() {
+            parts.push(plural(nodes.len(), "node"));
+            ops.push(EditOp::RemoveNodes { scope: scope.clone(), ids: nodes, reconnect });
+        }
+        if !reroutes.is_empty() {
+            parts.push(plural(reroutes.len(), "reroute"));
+            ops.push(EditOp::RemoveReroutes { scope: scope.clone(), ids: reroutes });
+        }
+        if !frames.is_empty() {
+            parts.push(plural(frames.len(), "frame"));
+            ops.push(EditOp::RemoveFrames { scope: scope.clone(), ids: frames });
+        }
+        if !links.is_empty() {
+            parts.push(plural(links.len(), "link"));
+            ops.extend(links.into_iter().map(|to| EditOp::Disconnect { scope: scope.clone(), to }));
+        }
+        if ops.is_empty() {
+            return;
+        }
+        let label = if label.starts_with("Delete") { format!("{label} {}", parts.join(", ")) } else { label.to_owned() };
+        self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
+    }
+
+    pub(super) fn select_all(&mut self, cx: &mut Context<Self>) {
+        self.select(SelectOp::All(self.editor.scope().clone()), cx);
+    }
+
+    /// Escape: cancels a gesture, else closes a popup, else clears the selection.
+    pub(super) fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cancel_gesture(cx) {
+            return;
+        }
+        if self.context.is_some() {
+            self.close_context(window, cx);
+        } else if self.palette.is_some() {
+            self.close_palette(window, cx);
+        } else if self.menu.is_some() {
+            self.close_menu(window, cx);
+        } else if !self.editor.selection().items.is_empty() {
+            self.select(SelectOp::Clear, cx);
+        }
+    }
+
+    pub(super) fn toggle_mode(&mut self, mode: NodeMode, cx: &mut Context<Self>) {
+        let ids = self.selected_nodes();
+        if ids.is_empty() {
+            return;
+        }
+        let doc = self.editor.doc();
+        let scope = self.editor.scope().clone();
+        let all = ids.iter().all(|id| doc.node(&scope, id).is_some_and(|n| n.mode == mode));
+        let (mode, verb) = match (all, mode) {
+            (true, _) => (NodeMode::Active, "Activate"),
+            (false, NodeMode::Bypass) => (mode, "Bypass"),
+            (false, _) => (mode, "Mute"),
+        };
+        let label = format!("{verb} {}", plural(ids.len(), "node"));
+        self.transact(Transaction { ops: vec![EditOp::SetNodeMode { scope, ids, mode }], label: Some(label), coalesce: None }, cx);
+    }
+
+    pub(super) fn group(&mut self, cx: &mut Context<Self>) {
+        let ids = self.selected_nodes();
+        if ids.is_empty() {
+            self.notice("Select nodes to group");
+            return;
+        }
+        let scope = self.editor.scope().clone();
+        let doc = self.editor.doc();
+        let (call, subgraph): (NodeId, SubgraphId) = (doc.fresh_node_id(&scope), doc.fresh_subgraph_id());
+        let label = format!("Group {}", plural(ids.len(), "node"));
+        let op = EditOp::CollapseToSubgraph { scope: scope.clone(), ids, subgraph: Some(subgraph), call: Some(call.clone()), title: "Group".into() };
+        if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
+            self.select(SelectOp::Set(vec![Item::Node(scope, call)]), cx);
+        }
+    }
+
+    pub(super) fn ungroup(&mut self, cx: &mut Context<Self>) {
+        let scope = self.editor.scope().clone();
+        let doc = self.editor.doc();
+        let calls: Vec<NodeId> = self
+            .selected_nodes()
+            .into_iter()
+            .filter(|id| doc.node(&scope, id).is_some_and(|n| matches!(n.ty, leaxer_types::NodeTypeRef::Subgraph(_))))
+            .collect();
+        if calls.is_empty() {
+            self.notice("Select a group to ungroup");
+            return;
+        }
+        let label = format!("Ungroup {}", plural(calls.len(), "group"));
+        let ops = calls.into_iter().map(|id| EditOp::ExpandSubgraphCall { scope: scope.clone(), id, ids: BTreeMap::new() }).collect();
+        if let Some(applied) = self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx) {
+            let added: Vec<Item> = applied.changes.nodes_added.into_iter().filter(|(s, _)| *s == scope).map(|(s, id)| Item::Node(s, id)).collect();
+            self.select(SelectOp::Set(added), cx);
+        }
+    }
+
+    /// A frame around the selected nodes, with room for its title band.
+    pub(super) fn frame_selection(&mut self, cx: &mut Context<Self>) {
+        let ids = self.selected_nodes();
+        let graph = self.shared.graph.borrow();
+        let bounds = ids.iter().filter_map(|id| graph.find(id.as_str())).map(|i| geometry::node_bounds(&graph.nodes[i as usize])).reduce(|a, b| a.union(&b));
+        let label_n = (graph.frames.len() % 8 + 1) as u8;
+        drop(graph);
+        let Some(b) = bounds else {
+            self.notice("Select nodes to frame");
+            return;
+        };
+        let pad = tk::space(Space::L);
+        let top = geometry::title_band() + pad;
+        let rect = [b.origin.x - pad, b.origin.y - top, b.size.width + 2.0 * pad, b.size.height + top + pad];
+        let scope = self.editor.scope().clone();
+        let id: FrameId = self.editor.doc().fresh_frame_id(&scope);
+        let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")) };
+        let label = format!("Frame {}", plural(ids.len(), "node"));
+        let op = EditOp::AddFrame { scope: scope.clone(), id: Some(id.clone()), frame };
+        if self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx).is_some() {
+            self.select(SelectOp::Set(vec![Item::Frame(scope, id)]), cx);
+        }
+    }
+
+    /// A reroute on wire `w` at graph point `p`, placed in the route between the dots around it.
+    pub(super) fn add_reroute(&mut self, w: u32, p: Point<f32>, cx: &mut Context<Self>) {
+        let graph = self.shared.graph.borrow();
+        let Some(wire) = graph.wires.get(w as usize) else { return };
+        let to = in_ref(&graph, wire.to.0, wire.to.1);
+        let pts = wires::points(&graph, wire);
+        let segment = (0..pts.len() - 1).min_by(|&a, &b| wires::distance(&pts[a..a + 2], p).total_cmp(&wires::distance(&pts[b..b + 2], p))).unwrap_or(0);
+        let mut via: Vec<RerouteId> = wire.route.iter().map(|r| RerouteId::new(graph.reroutes[*r as usize].id.as_ref())).collect();
+        drop(graph);
+        let scope = self.editor.scope().clone();
+        let id = self.editor.doc().fresh_reroute_id(&scope);
+        via.insert(segment.min(via.len()), id.clone());
+        let ops = vec![EditOp::AddReroute { scope: scope.clone(), id: Some(id.clone()), pos: [p.x, p.y] }, EditOp::SetRoute { scope: scope.clone(), to: to.clone(), via }];
+        let label = format!("Add reroute on link to {to}");
+        if self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx).is_some() {
+            self.select(SelectOp::Set(vec![Item::Reroute(scope, id)]), cx);
+        }
+    }
+
+    pub(super) fn delete_link(&mut self, w: u32, cx: &mut Context<Self>) {
+        let graph = self.shared.graph.borrow();
+        let Some(wire) = graph.wires.get(w as usize) else { return };
+        let to = in_ref(&graph, wire.to.0, wire.to.1);
+        drop(graph);
+        let label = format!("Delete link to {to}");
+        self.transact(Transaction { ops: vec![EditOp::Disconnect { scope: self.editor.scope().clone(), to }], label: Some(label), coalesce: None }, cx);
+    }
+
+    /// The palette's pending insert for wire `w`.
+    pub(super) fn link_pending(&self, w: u32) -> Option<PendingLink> {
+        let graph = self.shared.graph.borrow();
+        let wire = graph.wires.get(w as usize)?;
+        let ty = graph.nodes[wire.from.0 as usize].outputs[wire.from.1 as usize].ty.clone();
+        Some(PendingLink::OnLink(in_ref(&graph, wire.to.0, wire.to.1), ty))
+    }
+
+    /// Double click: on a wire adds a reroute, on a group opens its tab.
+    pub(super) fn double_click(&mut self, hit: Hit, at: Point<Pixels>, canvas: Bounds<Pixels>, cx: &mut Context<Self>) -> bool {
+        match hit {
+            Hit::Wire(w) => {
+                let p = self.viewport.to_graph(at, canvas);
+                self.add_reroute(w, p, cx);
+                true
+            }
+            Hit::Node(ix) if self.shared.graph.borrow().nodes[ix as usize].call.is_some() => {
+                self.open_group(ix, cx);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Opens the subgraph a group node calls in its own tab.
+    pub(super) fn open_group(&mut self, ix: u32, cx: &mut Context<Self>) {
+        let Some(call) = self.shared.graph.borrow().nodes.get(ix as usize).and_then(|n| n.call.clone()) else { return };
+        self.show_scope(Scope::Subgraph(SubgraphId::new(call.as_ref())), cx);
+    }
+
+    /// Switches the canvas to a scope's tab, keeping each tab's own view.
+    pub(super) fn show_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        if *self.editor.scope() == scope {
+            return;
+        }
+        self.cancel_gesture(cx);
+        self.views.insert(self.editor.scope().clone(), self.viewport);
+        self.editor.open_scope(scope.clone());
+        match self.views.get(&scope) {
+            Some(v) => self.viewport = *v,
+            None => {
+                self.viewport = Viewport { zoom: self.viewport.zoom, ..Viewport::default() };
+                self.pending_fit = true;
+            }
+        }
+        let title = self.editor.scope_title(&scope);
+        self.log(format_args!("tab {title}"));
+        self.refresh(cx);
+    }
+
+    pub(super) fn close_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
+        let was_current = *self.editor.scope() == scope;
+        if was_current {
+            self.show_scope(Scope::Root, cx);
+        }
+        self.editor.close_scope(&scope);
+        cx.notify();
+    }
+}
