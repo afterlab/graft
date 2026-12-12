@@ -170,7 +170,7 @@ impl Render for StartScreen {
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(icon(Icon::Graph, tk::Size::IconLarge, tk::ColorRole::Accent))
+                    .child(icon(Icon::Brand, tk::Size::IconLarge, tk::ColorRole::Accent))
                     .child(div().type_role(tk::TypeRole::Title).child("Start"))
                     .child(div().flex_1())
                     .child(text_button("start-new", "New graph", false, true).on_click(cx.listener(|this, _, _, cx| this.open_blank(cx))))

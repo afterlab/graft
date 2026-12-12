@@ -66,6 +66,7 @@ icons! {
     Edit => "pencil-simple",
     Plug => "plugs-connected",
     Lock => "lock-simple",
+    Brand => "leaxer-icon",
 }
 
 impl Icon {

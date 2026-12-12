@@ -90,6 +90,6 @@ fn empty_state() -> impl IntoElement {
         .justify_center()
         .gap(theme::px_space(Space::S))
         .text_color(theme::color(ColorRole::Faint))
-        .child(icon(Icon::Graph, tk::Size::IconLarge, ColorRole::Faint))
+        .child(icon(Icon::Brand, tk::Size::IconLarge, ColorRole::Faint))
         .child(div().type_role(TypeRole::Ui).child("No graph open. Press Space to add a node."))
 }

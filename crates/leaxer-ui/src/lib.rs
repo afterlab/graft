@@ -87,6 +87,8 @@ pub fn run_with(launch: Launch) {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(tk::window::MIN_WIDTH), px(tk::window::MIN_HEIGHT))),
+            // The Wayland/X11 application id: the desktop entry (`assets/leaxer.desktop`) maps it to `assets/icon.png`.
+            app_id: Some("leaxer".into()),
             ..Default::default()
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
