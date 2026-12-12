@@ -14,7 +14,7 @@ from pathlib import Path
 
 import graft as lx
 from graft import In, Out
-from graft_diag.nodes import CATEGORY, LOADER, _fake_descriptor, _load_fake
+from graft_diag.nodes import LOADER, _fake_descriptor, _load_fake
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 LEDGER_DIR = "effects"
@@ -27,7 +27,8 @@ def _ledger_folder(ctx: lx.Context) -> Path:
 
 
 @lx.node(
-    id="EffectWrite", title="Effect write", category=CATEGORY, cache="none",
+    id="EffectWrite", title="Effect write",
+    category="diagnostics/probes", cache="none",
     effect={"kind": "diag.write", "requires_approval": True},
     description="A side-effect node that writes a small text file named after its idempotency key (under the sink's "
                 "output folder, or the worker's temp folder). It refuses to run when the host did not approve the "
@@ -63,8 +64,8 @@ def effect_write(ctx: lx.Context, *, text):
 
 
 @lx.node(
-    id="FakeMemoryModelLoad", title="Fake memory model load", category=CATEGORY,
-    description="Register a fake model of a given size and carry the chosen memory mode in its descriptor. "
+    id="FakeMemoryModelLoad", title="Fake memory model load",
+    category="diagnostics/models", description="Register a fake model of a given size and carry the chosen memory mode in its descriptor. "
                 "FakeMemoryModelUse reads it, so a fix that sets `memory_mode` here changes whether the use succeeds.",
     inputs=[
         In("name", "String", default="fake-big-model"),
@@ -90,8 +91,8 @@ def _effective_mode(mode: str, oom_retry: bool) -> str:
 
 
 @lx.node(
-    id="FakeMemoryModelUse", title="Fake memory model use", category=CATEGORY,
-    description="Pretend to run a model on a card of card_mb MiB. In the loader's memory mode the model needs a share "
+    id="FakeMemoryModelUse", title="Fake memory model use",
+    category="diagnostics/models", description="Pretend to run a model on a card of card_mb MiB. In the loader's memory mode the model needs a share "
                 "of its size on the card; when that does not fit it raises an out-of-memory error, as a real node would.",
     inputs=[In("model", "Model<diag>"), In("card_mb", "Int", default=1024, min=1, max=1000000)],
     outputs=[Out("report", "String")], device="cpu", models=["model"],
