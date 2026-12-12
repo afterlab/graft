@@ -448,3 +448,36 @@ Deviations and open items:
 - Deferred, proposed to the coordinator (request in the app inbox; NOT yet agreed, so this is a proposal, not a recorded agreement): (1) tabs as engine documents: each tab is an `Editor` session in the canvas and the engine gets the graph at Run, Export and bundle open; the inbox decision wants one engine document per tab, which needs A5's engine wiring (EngineApi close_document and set_active_document from core are available); (2) adopting core's `NodeLayout.locked` and `set_node_color` (locks still live in `meta.locked_nodes`, colour uses layout colour through set_node_props) - `editor/locks.rs` is the one file that switches; (3) check marks on the menu bar items (View > Snap to Grid, Show Grid, Minimap, History): the library's popup menu rows are static action items; the context menus show checks.
 - The first press at compact LOD arms a node instead of operating the control.
 - `rst-*`, `cas-*`, `pal*` and `hover13-*` shots use the demo graph and an untracked category manifest; unreferenced early shots (`key-*`, `rst-probe-0`, `pal-2-flip-1`) were left in place because file deletion was refused in this run.
+
+
+## A4 review-gap pass 2: menu bar on the shared menu kit, hover evidence, core lock and colour fields
+
+A third A4 agent closed the gaps the second review listed.
+
+Built:
+
+- Owner items 14a and 14b, menu bar dropdowns: the component library's popup menu is gone from the menu row. `menu.rs` is the shared menu kit (levels, layout and edge flip, safe-triangle hover, submenu delay, keyboard navigation, the row with its reserved icon column, check or swatch, right-aligned shortcut and chevron). The canvas context menu (`canvas/context_menu.rs`) and the new `menubar.rs` are two hosts of it, so the File, Edit, View, Graph, Window and Help dropdowns look and behave like the context menus: every row reserves the left icon column, shortcuts come from the keymap (`actions::action_shortcut`), submenus (View > Wire Style) cascade beside the parent, open after the hover delay, stay open along the safe triangle and flip left near the window edge; Up/Down/Enter/Escape work, Right opens a submenu, Left closes one, and Left/Right on the root level step between menus; hovering another menu name while one is open switches to it. Closing hands focus back to the canvas so the items' actions (canvas and shell) reach their handlers. Escape needed an `on_action(CloseOverlay)` because the shell binds it.
+- Owner items 12 and 14b, check marks: `CanvasView::menu_checked(action)` says whether a menu item is a toggle and its state; View > Snap to Grid, Show Grid, Minimap, History and the three Wire Style rows show their state in the check column and a click toggles them (the Snap button in the zoom controls follows).
+- Fix found on the way: GPUI repeats the last pointer position after a layout change, which reopened a submenu right after Left closed it (the context menu had the same flaw). `Stack::hover` ignores a move to the same position.
+- Locks and colour (the deferral that was not agreed, adopted here): `editor/locks.rs` now reads `NodeLayout.locked` and writes `EditOp::SetNodeLocked`; Colour writes `EditOp::SetNodeColor`. Core migrates a document an interim build saved with `meta.locked_nodes` when its session opens it. The canvas's own refusals (delete, group, ungroup, drag) stay as before and core now refuses the same edits too.
+- Evidence reproducibility: the demo graph, the clean-node graph and the category manifest the evidence runs use are committed as `crates/leaxer-ui/examples/fixtures/a4-demo.leaxer.json`, `a4-clean.leaxer.json` and `a4-categories.manifest.json` (run `dev_app --no-engine --graph <graph> --manifest a4-widgets.manifest.json --manifest a4-categories.manifest.json --probe`).
+
+Evidence ($LEAXER_EVIDENCE_DIR/A4/, nested headless sway, 2000×1200 unless named, all looked at):
+
+- `menu-file.png`, `menu-edit.png`, `menu-view.png`, `menu-graph.png`, `menu-window.png`: the dropdowns with the icon column (labels start at the same x as the check marks' right edge on every row, with and without checks), shortcuts right-aligned. `menu-view.png` shows checks on Show Grid and Minimap.
+- `menu-view-cascade.png`: Wire Style hovered, the submenu opened beside View after the delay with the check on Spline. `menu-view-cascade-left-closed.png` (Left: the submenu closes, the row stays lit), `menu-view-cascade-right-opened.png` (Right: it opens with its first row lit), `menu-esc-1-level-closed.png`, `menu-esc-2-menu-closed.png` (Escape closes a level, then the menu).
+- `menu-view-snap-checked.png` (after clicking Snap to Grid: check on it), `menu-view-history-checked.png` (History clicked too), `menu-view-wire-angled-checked.png` (the check moved to Angled after clicking it in the submenu).
+- `menu-nav-right-help.png`, `menu-nav-left-graph.png`, `menu-closed-by-click.png`: Right from Window opens Help, Left twice goes Window > Graph, a click outside closes.
+- `menu-flip-narrow-view.png` (560 px window: the Wire Style submenu flips to the left of View), `menu-narrow-file.png`, `menu-view-s1.5.png`, `menu-view-cascade-s1.5.png` (scale 1.5, 1700×1000 logical).
+- Item 13: `hover13-clean-z{0.35,0.45,0.55,0.6}-s{1.0,1.5}-{rest,hover,crop}.png` on a node without an error (the border keeps its normal colour): the hover shot differs from the rest shot only in the node's border highlight (the crop is rest | hover | difference ×10 at 300 %), counts in `hover13-clean-pixel-diff.txt` (tens to a few hundred pixels, all on the border outline, none inside the node). `hover13-socket-z0.45-s{1.0,1.5}-{rest,hover,crop}.png`: the pointer on the steps socket enlarges it and highlights the border. The earlier `hover13-old/new-*` set stays as the before/after of the layout shift.
+- Locks and colour on core's fields: `lockcol-1-locked.png` … `lockcol-5-undone-both.png`; the log has `edit "Lock Range check"`, the refusal notice on Delete (no edit), `edit "Colour Range check Orange"`, then two undos.
+
+Housekeeping: `key-*.png`, `rst-probe-0.png`, `pal-2-flip-1.png` and the scratch shots of this pass are deleted; the superseded menu shots are replaced by the names above.
+
+Deviations and open items:
+
+- Tabs as engine documents is NOT done. Each tab is an `Editor` session (a core `Session`) in the canvas and the engine gets the graph at Run, Export and bundle open. One engine document per tab means the editor would edit through the engine's document table (`edit`, undo, snapshot per `DocId`) with `set_active_document` on tab change and `close_document` on close, and it must still work with no engine attached (the demo). That is a re-plumbing of `editor/mod.rs` and the bridge, not a canvas change; the inbox decision on who owns it is still open, so it needs an explicit coordinator reassignment (request repeated in the app inbox).
+- The menu bar no longer uses the library's popup, so `gpui_kit::base::GlobalState::set_app_menus` is not set any more; `cx.set_menus` is kept for the platform menu.
+- `cargo build --workspace` passes; the two dead-code warnings in shell.rs and titlebar.rs predate this pass.
+
+Inbox: the three A4 deferral proposals: (2) core lock and colour fields and (3) check marks on menu bar items are DONE in A4; (1) engine-document tabs stays open and needs a coordinator ruling.
