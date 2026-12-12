@@ -196,7 +196,7 @@ impl CanvasView {
     pub(super) fn command_label(&self, cmd: Command, tree: &CatTree) -> String {
         match cmd {
             Command::Category(0) => "Add Node".to_owned(),
-            Command::Category(id) => tree.cats.get(id).map(|c| c.name.to_string()).unwrap_or_default(),
+            Command::Category(id) => tree.cats.get(id).map(|c| c.label.to_string()).unwrap_or_default(),
             Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| e.spec.title.clone()).unwrap_or_default(),
             other => other.label(),
         }

@@ -52,7 +52,7 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
         for (i, port) in node.outputs.iter().enumerate() {
             let at = pen.s(point(node.pos.x + node.width - geo::row_inset(), geo::output_y(node, i)));
             let role = tk::canvas::NODE_LABEL_TYPE;
-            text(window, cx, &port.name, role, pen.font(role), at, theme::color(ColorRole::Muted), true);
+            text(window, cx, &port.label, role, pen.font(role), at, theme::color(ColorRole::Muted), true);
         }
         for (i, row) in node.inputs.iter().enumerate() {
             if geo::input_visible(node, i) {
@@ -95,7 +95,7 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     let y = geo::input_y(node, i);
     let (label_role, value_role) = (tk::canvas::NODE_LABEL_TYPE, TypeRole::Value);
     let muted = theme::color(ColorRole::Muted);
-    text(window, cx, &row.port.name, label_role, pen.font(label_role), pen.at(node, geo::row_inset(), y), muted, false);
+    text(window, cx, &row.port.label, label_role, pen.font(label_role), pen.at(node, geo::row_inset(), y), muted, false);
     if row.changed && !row.linked {
         let d = tk::size(Size::NodeChangedDot);
         let x = node.pos.x + geo::changed_dot_left(node);

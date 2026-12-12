@@ -12,6 +12,7 @@ pub mod approvals;
 mod arrangement;
 pub mod assets;
 pub mod bridge;
+pub mod display;
 pub mod canvas;
 mod chrome;
 pub mod editor;

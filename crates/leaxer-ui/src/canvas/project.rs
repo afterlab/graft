@@ -37,9 +37,9 @@ fn role_of_expr(expr: &TypeExpr) -> (SocketRole, SocketShape) {
     }
 }
 
-fn port(name: &PortName, expr: &TypeExpr, ty: Option<Type>, optional: bool) -> Port {
+fn port(name: &PortName, label: Option<&str>, expr: &TypeExpr, ty: Option<Type>, optional: bool) -> Port {
     let (role, shape) = ty.as_ref().map_or_else(|| role_of_expr(expr), tk::socket_for);
-    Port { name: name.to_string().into(), role, shape, optional, ty }
+    Port { name: name.to_string().into(), label: crate::display::port(name.as_str(), label).into(), role, shape, optional, ty }
 }
 
 fn lookup(list: &[(PortName, Option<Type>)], name: &PortName) -> Option<Type> {
@@ -81,7 +81,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
                     let json = constant(node, &name).or(p.default.as_ref());
                     let widget = values::widget_for(p, ty.as_ref());
                     let value = widget.as_ref().map_or(Value::Int(0), |k| pin(k, values::value_of(k, json)));
-                    let mut row = InputRow::new(port(&name, &p.ty, ty, p.optional), widget, value);
+                    let mut row = InputRow::new(port(&name, p.label.as_deref(), &p.ty, ty, p.optional), widget, value);
                     row.advanced = p.advanced;
                     row.linked = linked.contains(&(id.clone(), name.clone()));
                     row.badge = model_badge(&row.widget, json);
@@ -91,16 +91,16 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
             }
             for o in &spec.outputs {
                 let ty = lookup(&resolved.outputs, &o.name).or_else(|| o.ty.concrete().cloned());
-                outputs.push(port(&o.name, &o.ty, ty, false));
+                outputs.push(port(&o.name, o.label.as_deref(), &o.ty, ty, false));
             }
         }
         None => {
             // A type that is not installed: its linked inputs and used outputs, untyped.
             let unknown = TypeExpr::Var(VarName::new("T"));
             for name in node.inputs.keys() {
-                inputs.push(InputRow::new(port(name, &unknown, None, false), None, Value::Int(0)));
+                inputs.push(InputRow::new(port(name, None, &unknown, None, false), None, Value::Int(0)));
             }
-            outputs.extend(used_outputs.iter().map(|n| port(n, &unknown, None, false)));
+            outputs.extend(used_outputs.iter().map(|n| port(n, None, &unknown, None, false)));
         }
     }
     let title = node.title.clone().or_else(|| spec.as_ref().map(|s| s.title.clone())).unwrap_or_else(|| node.ty.to_string());
@@ -117,7 +117,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         width: tk::size(Size::NodeCardWidth),
         outputs,
         inputs,
-        category: spec.as_ref().map(|s| s.category.clone()).unwrap_or_default().into(),
+        category: crate::display::category(&spec.as_ref().map(|s| s.category.clone()).unwrap_or_default()).into(),
         summary: spec.as_ref().map(|s| s.description.clone()).unwrap_or_default().into(),
         type_id: node.ty.to_string().into(),
         output: spec.as_ref().is_some_and(|s| s.output_node),
@@ -164,8 +164,8 @@ fn interface_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<CanvasNode> {
         rows::relayout(&mut node);
         node
     };
-    let ins = sg.inputs.iter().map(|i| port(&i.name, &i.ty, i.ty.concrete().cloned(), false)).collect();
-    let outs = sg.outputs.iter().map(|o| InputRow::new(port(&o.name, &o.ty, o.ty.concrete().cloned(), false), None, Value::Int(0))).collect();
+    let ins = sg.inputs.iter().map(|i| port(&i.name, i.label.as_deref(), &i.ty, i.ty.concrete().cloned(), false)).collect();
+    let outs = sg.outputs.iter().map(|o| InputRow::new(port(&o.name, None, &o.ty, o.ty.concrete().cloned(), false), None, Value::Int(0))).collect();
     vec![pseudo(INPUTS_ID, "Group inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Group outputs", Vec::new(), outs)]
 }
 
@@ -197,7 +197,7 @@ fn place(nodes: &mut [CanvasNode], layout: &ScopeLayout) {
         let b = geometry::node_bounds(&nodes[i]);
         laid = Some(laid.map_or(b, |acc| acc.union(&b)));
         y += geometry::node_height(&nodes[i]) + gap.1;
-        if y > top + tk::size(Size::NodeCardWidth) * 8.0 {
+        if y > top + tk::canvas::LAYOUT_COLUMN_SPAN {
             (x, y) = (x + nodes[i].width + gap.0, top);
         }
     }
@@ -287,7 +287,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
         })
         .collect();
     for w in &wires {
-        let from = format!("{} · {}", nodes[w.from.0 as usize].title, nodes[w.from.0 as usize].outputs[w.from.1 as usize].name);
+        let from = format!("{} · {}", nodes[w.from.0 as usize].title, nodes[w.from.0 as usize].outputs[w.from.1 as usize].label);
         nodes[w.to.0 as usize].inputs[w.to.1 as usize].source = Some(from.into());
     }
     CanvasGraph::new(nodes, wires, reroutes, frames)

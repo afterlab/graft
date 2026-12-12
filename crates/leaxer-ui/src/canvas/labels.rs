@@ -26,7 +26,16 @@ pub fn nodes(graph: &CanvasGraph, ids: &[NodeId]) -> String {
 
 /// "Title port" for a port of the node with `id`.
 pub fn port(graph: &CanvasGraph, id: &str, port: &str) -> String {
-    format!("{} {port}", node(graph, id))
+    format!("{} {}", node(graph, id), port_label(graph, id, port))
+}
+
+/// The label a port shows on its node (the id as words when the node is not in the view-model).
+fn port_label(graph: &CanvasGraph, id: &str, port: &str) -> String {
+    let found = graph.find(id).and_then(|ix| {
+        let n = &graph.nodes[ix as usize];
+        n.inputs.iter().map(|r| &r.port).chain(n.outputs.iter()).find(|p| p.name.as_ref() == port).map(|p| p.label.to_string())
+    });
+    found.unwrap_or_else(|| crate::display::port(port, None))
 }
 
 pub fn input(graph: &CanvasGraph, to: &InPortRef) -> String {
@@ -39,7 +48,7 @@ pub fn output(graph: &CanvasGraph, from: &OutPortRef) -> String {
 
 /// A widget value edit: "Edit Title · port".
 pub fn edit(graph: &CanvasGraph, to: &InPortRef) -> String {
-    format!("Edit {} · {}", node(graph, to.node.as_str()), to.port)
+    format!("Edit {} · {}", node(graph, to.node.as_str()), port_label(graph, to.node.as_str(), to.port.as_str()))
 }
 
 /// A frame by its title: `frame "Title"`.

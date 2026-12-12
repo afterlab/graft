@@ -342,17 +342,17 @@ impl CanvasView {
                             .gap(px_space(Space::Xs))
                             .pl(indent(depth))
                             .child(icon(caret, Size::IconSmall, ColorRole::Muted))
-                            .child(div().truncate().type_role(TypeRole::UiSmallStrong).child(p.tree.cats[id].name.clone())),
+                            .child(div().truncate().type_role(TypeRole::UiSmallStrong).child(p.tree.cats[id].label.clone())),
                     )
                     .child(div().flex_none().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Faint)).child(p.tree.count(id).to_string()))
                 }
                 Row::Entry { ix, depth } => {
                     let spec = &entries[ix].spec;
-                    let tail = if p.browsing { spec.description.clone() } else { spec.category.clone() };
+                    let tail = if p.browsing { spec.description.clone() } else { crate::display::category(&spec.category) };
                     // A node under a category lines up with the category's title, past its caret.
                     let pad = if p.browsing { indent(depth) + px_size(Size::IconSmall) + px_space(Space::Xs) } else { Pixels::ZERO };
                     line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).pl(pad).child(spec.title.clone()))
-                        .child(div().flex_none().max_w(px_size(Size::PanelMinWidth) * 0.4).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tail))
+                        .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tail))
                 }
             }
         });

@@ -52,7 +52,7 @@ impl CanvasView {
         let label = {
             let graph = self.shared.graph.borrow();
             let n = &graph.nodes[key.0 as usize];
-            format!("Reset {} · {}", n.title, n.inputs[key.1 as usize].port.name)
+            format!("Reset {} · {}", n.title, n.inputs[key.1 as usize].port.label)
         };
         self.log(format_args!("reset input {label}"));
         self.end_coalescing();

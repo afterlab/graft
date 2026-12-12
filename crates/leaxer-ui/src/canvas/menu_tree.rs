@@ -9,7 +9,10 @@ use crate::editor::Entry;
 /// One category: its sub-categories and the nodes directly in it (catalog entry indices).
 #[derive(Clone, Debug, Default)]
 pub struct Cat {
+    /// The path segment as written in the manifest.
     pub name: SharedString,
+    /// What menus and the palette show.
+    pub label: SharedString,
     pub children: Vec<usize>,
     pub entries: Vec<usize>,
 }
@@ -37,7 +40,7 @@ impl CatTree {
                 at = match found {
                     Some(c) => c,
                     None => {
-                        tree.cats.push(Cat { name: seg.into(), ..Cat::default() });
+                        tree.cats.push(Cat { label: crate::display::category_segment(&seg).into(), name: seg.into(), ..Cat::default() });
                         let id = tree.cats.len() - 1;
                         tree.cats[at].children.push(id);
                         id
@@ -48,7 +51,7 @@ impl CatTree {
         }
         for i in 0..tree.cats.len() {
             let mut kids = std::mem::take(&mut tree.cats[i].children);
-            kids.sort_by(|a, b| tree.cats[*a].name.to_lowercase().cmp(&tree.cats[*b].name.to_lowercase()));
+            kids.sort_by(|a, b| tree.cats[*a].label.to_lowercase().cmp(&tree.cats[*b].label.to_lowercase()));
             tree.cats[i].children = kids;
         }
         tree

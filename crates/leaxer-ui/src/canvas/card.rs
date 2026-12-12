@@ -185,7 +185,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     let input = &node.inputs[i];
     let key = (ix, i as u16);
     let height = geometry::input_span(node, i).map_or(0.0, |s| s.height);
-    let name = label(input.port.name.clone().into(), None);
+    let name = label(input.port.label.clone(), None);
     let marker = input.changed.then(|| changed_dot(node));
     let live = input.widget.as_ref().filter(|_| !input.linked);
     let control = live.map(|kind| {
@@ -214,7 +214,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
             .into_any_element();
     }
     let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
-    let name = label(input.port.name.clone().into(), Some(label_width));
+    let name = label(input.port.label.clone(), Some(label_width));
     let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).relative().children(marker).child(name);
     let first = if input.linked { first.child(linked_chip(input)) } else { first.children(control.map(|(_, e)| e)) };
     let preview = match (&input.widget, &input.value) {
@@ -262,7 +262,7 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
             .px(rem_space(Space::M))
             .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
             .text_color(theme::color(ColorRole::Muted))
-            .child(p.name.clone());
+            .child(p.label.clone());
         parts.push((geometry::title_band() + i as f32 * geometry::row_height(), name.into_any_element()));
     }
     for i in 0..node.inputs.len() {

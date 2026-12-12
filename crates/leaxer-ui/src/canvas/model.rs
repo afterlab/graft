@@ -10,7 +10,10 @@ use std::rc::Rc;
 /// One socket: its name, the palette role and shape of its type, and whether it is optional.
 #[derive(Clone, Debug)]
 pub struct PortSpec {
+    /// The port id (files, API, edits).
     pub name: SharedString,
+    /// What the card shows: the manifest label, else the id as words.
+    pub label: SharedString,
     pub role: SocketRole,
     pub shape: SocketShape,
     pub optional: bool,
