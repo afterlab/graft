@@ -88,7 +88,7 @@ graft/
     graft-ipc/                 C8 app IPC: local socket / named pipe server + IpcEngine client.
     graft-mcp/                 rmcp server generic over EngineApi; recipe tools.
     graft-tokens/              design tokens (single source of colours, sizes, type, motion, sockets).
-    graft-ui/                  GPUI app on gpui-kit: shell, dock, canvas, panels, app mode.
+    graft-ui/                  GPUI app on gpui-kit: shell, dock, canvas, panels.
     graft-app/                 the one binary `graft`: GUI by default, subcommands for CLI and MCP.
   python/
     graft-sdk/                 pure-Python SDK + worker runtime (package `graft`)
@@ -308,7 +308,7 @@ One JSON format for editor and engine; file extension `.graft.json` (plain `.jso
   major runs the declared migration chain (§6.5) on load.
 - **`mode`**: `active` (default) | `bypass` (each output is fed from the first input of an assignable type;
   error if none) | `muted` (node and everything only it feeds are pruned).
-- **`interface`** declares the root graph's inputs/outputs (app mode, recipes, MCP recipe tools, CLI
+- **`interface`** declares the root graph's inputs/outputs (recipes, MCP recipe tools, CLI
   `--input`). Inputs *bind* to one or more node inputs whose constants they override; the graph stays
   runnable on its own.
 - **`layout`** is per scope (`root` or a subgraph id) and is ignored by validation, compile and cache

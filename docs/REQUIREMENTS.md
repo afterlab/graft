@@ -30,7 +30,7 @@ audio (multi-ten-billion-parameter transformers plus large text encoders, heavy 
 (voice cloning, long-text chunking, dialogue, subtitles); image and video upscaling; lip sync; any future
 media type. Native workers (ONNX, ncnn)
 as alternative node implementations. A WSL2 worker for Linux-only model code on Windows. A
-ComfyUI-compatible worker for community nodes. Recipes shared as one file (graph, app-mode form, model
+ComfyUI-compatible worker for community nodes. Recipes shared as one file (graph, declared inputs and outputs, model
 hashes, download sources) with automatic model download. ComfyUI workflow import. Windows installer.
 
 ## 4. Architecture decisions
@@ -70,6 +70,15 @@ hashes, download sources) with automatic model download. ComfyUI workflow import
   multiline prompt, select, toggle, seed, color, image, mask painter, curve, file/model picker). New media
   types are a plugin type + container format + one of the app's viewers; any node may output
   `File<mime>`, previewed when a viewer exists and otherwise opened with the system default app.
+- Plugin developer experience: a developer guide with worked examples (an image node, a new model
+  architecture, LoRA hooks and quantised variants); `graft plugin new <name>` scaffolds a plugin that
+  runs as is; Reload Plugins (app action, `graft plugin reload`, an MCP tool) re-reads or regenerates
+  manifests, restarts the affected workers, updates open graphs without restarting the app and reports
+  manifest errors per plugin; plugins install from a git URL or a local path (`graft plugin add`, Window >
+  Plugins) with a list of name, version, source, environment, node count and errors, plus update and
+  remove, and pickle or unsafe-model capabilities still go through approvals; a porting checklist,
+  usable as an agent skill, takes an official model repository to a native plugin and verifies it end to
+  end over MCP.
 
 ## 5. Graph format and types
 
@@ -91,6 +100,13 @@ hashes, download sources) with automatic model download. ComfyUI workflow import
   idempotency key.
 - Noise is generated on the CPU with an explicit generator so a seed gives the same composition on
   different GPUs.
+- Portable workflows: a saved workflow moves between Linux and Windows unchanged. File inputs are stored
+  relative to the document with forward slashes and a content hash, outside files are copied next to it,
+  and validation reports missing or changed files with a Locate action. Export Workflow bundles the
+  workflow with all its input files into one archive; File > Open accepts the bundle; `graft graph
+  export` and `graft graph import` do the same from the CLI and MCP.
+- Several workflows are open at once: each is its own engine document with its own undo history,
+  selection and viewport. Node colour, lock and title live in the document.
 
 ## 6. Execution
 
@@ -98,6 +114,15 @@ hashes, download sources) with automatic model download. ComfyUI workflow import
   work is ordered to minimise model swaps; GPU chains are co-located in one worker.
 - Worker model manager: LRU with pinning, offload tiers GPU → CPU → mmap, `models.use()` pins for a call;
   killing a worker is the fallback unload for uncooperative code.
+- VRAM control, on top of the automatic manager: a Free VRAM node (passes any value through; offload to
+  CPU, unload completely, or trim to a target amount of free memory; empties the CUDA cache; never
+  cached; reports freed and remaining VRAM), an Unload Model node (drops exactly the connected model
+  handles after their last consumer), and a `residency` option on every loader (auto, keep loaded,
+  unload after use; keep loaded pins the model across runs). The engine streams model state (VRAM and
+  RAM used and total, resident models with tier, size and pin state) and offers free VRAM, unload all
+  and unload one model. The app shows live VRAM and RAM in the status bar, Run menu actions Free VRAM
+  and Unload All Models, and a hover card of resident models with an unload button each. The scheduler
+  still swaps automatically; these are overrides.
 - Per-step progress, live preview images during sampling (cheap latent → RGB approximation), reliable
   cancel, a job queue.
 
@@ -134,6 +159,18 @@ Python unless marked Rust:
   offload, sequential offload, encoders on CPU). Graphs may mix families (e.g. a FLUX base pass and an
   SDXL detail pass); the scheduler handles the model swaps.
 
+- ControlNet and IP-Adapter: control nodes (ControlNet incl. union models, IP-Adapter with CLIP vision,
+  preprocessors) that apply to the sampler through one extension hook, with regions, so control can be
+  scoped to part of the frame, stacked, and used in hires and tiled passes.
+- Media nodes: load, preview and compare nodes for images, video, audio and text. Loader and preview
+  nodes show their media inline on the node; compare nodes offer side by side, wipe, difference and
+  onion-skin modes.
+- Node categories are nested paths (for example `loaders/flux`, `image/upscale`, `control/controlnet`),
+  the same across plugins. Categories stay lowercase ids in manifests; a manifest may give an optional
+  display label per category, and otherwise the UI title-cases ids using a table of known terms
+  (ControlNet, IP-Adapter, LoRA, VAE, FLUX, SDXL, CLIP). Ports take an optional display label for
+  acronyms (VAE, CLIP, CFG, LoRA).
+
 Built on PyTorch with diffusers/transformers components (not monolithic pipelines), k-diffusion-style
 samplers, spandrel and safetensors. Image quality and speed comparable to ComfyUI (SDPA attention, models
 kept resident between runs).
@@ -144,14 +181,66 @@ kept resident between runs).
   sizes, elevation, type roles, state recipes, motion durations and a socket palette per data type
   (no raw hex, pixel or duration values elsewhere). Dark theme. Fonts: Inter (interface), Geist Mono
   (monospace).
+- Window layout, with no sidebars: a menu row, a row of workflow tabs, a full-width canvas, one bottom
+  dock and a status bar. There are no left or right dock areas and no inspector or model-browser panel.
+  - Menu row (title bar): the brand icon and the product name, then File, Edit, View, Window, Help (and
+    Graph, Run menus where they help) left-aligned, and one run button at the far right whose state,
+    tooltip and dropdown carry the run options (queue count, cancel while running). Nothing else sits in
+    this row: no centred title, no panel toggles. At about 900 px the menus may collapse into one menu
+    button.
+  - Workflow tabs: a second row of folder tabs (the active tab joins the canvas below), one per open workflow, each showing the title, an
+    unsaved-changes dot and a close button; a "+" tab starts a new workflow; middle-click closes, tabs
+    reorder by dragging, an overflow menu serves crowded rows; Ctrl+Tab, Ctrl+W and Ctrl+T. Each tab is
+    its own engine document with its own undo history and viewport. Opening a file or dropping a PNG
+    opens a tab. Subgraph navigation is a breadcrumb at the top left of the canvas, not tabs.
+  - Bottom dock: tabs Queue, Outputs (viewer and gallery with compare) and Log; collapsible, resizable and
+    remembered between sessions; its toggle lives on the dock header.
+  - Status bar: engine state, the running node and step (clicking the name pans to the node), GPU VRAM and
+    RAM, and the queue count.
+- Features that an inspector would hold live elsewhere: node inputs are edited inline on the node; errors
+  show on the node with a one-click fix and "show in log"; run info (timings, cache hits, freed VRAM)
+  shows in a node hover card and in Queue; the graph interface and Publish Recipe are a dialog in the
+  Graph menu. Graft is node-only: a graph is never replaced by a generated form. The document's `interface` section and recipes
+  stay, because MCP recipe tools and `graft run` overrides use them.
+- Models: a model picker popover on loader nodes (badges, why-tooltip, hashing progress, search) and a
+  Models dialog from the Window menu, where a model can be dragged onto the canvas to create a loader.
+  Missing inputs and models show a Locate action on the node.
+- Menus use a cascading grammar: submenus nest to any depth, items show their shortcuts, and an icon
+  column aligns labels. File: New, Open, Open Recent, Save, Save As, Import workflow from PNG, Export
+  Workflow, Quit. Edit: Undo, Redo, Cut, Copy, Paste, Duplicate, Delete, Select All, Find Node. View:
+  zoom in, out and to fit, Grid, Snap to Grid, Wire Style, Minimap. Window: Models, Plugins, Reset
+  Layout. Run: Run, Free VRAM, Unload All Models. Graph: interface and recipe dialog. The add-node menu
+  and palette show the nested category tree with display labels.
 - Node canvas: pan/zoom with real gpui-kit widgets inside nodes (zoom by scaling layout/rem; simplified
-  level-of-detail drawing when zoomed out), Bézier wires coloured by socket type, hover/selection states,
-  marquee selection, multi-select drag, wire dragging that snaps only to type-compatible ports, Esc
-  cancels gestures, one explicit gesture state machine (drag widget vs drag node vs pan vs marquee),
-  undo/redo, copy/paste, delete, an add-node search palette, reroute points, frames/groups, viewport
-  culling for 1000+ nodes, live preview thumbnails in nodes, per-node progress and error states.
-- Docked panels (gpui-kit dock): graph, output viewer/gallery with compare, inspector, queue, model
-  browser, log console. App mode: a form generated from a graph's declared inputs and outputs.
+  level-of-detail drawing when zoomed out, with continuous fainter wires port to port at far zoom), a
+  dotted grid that scales with zoom and fades out, snap to grid (node, frame and reroute moves, paste and
+  duplicate placement; View > Snap to Grid, remembered), wires coloured by socket type in three
+  styles (spline, angled with rounded corners, straight; chosen in View > Wire Style and remembered),
+  hover/selection states, node drop shadows, marquee selection, multi-select drag, wire dragging that
+  snaps only to type-compatible ports, Esc cancels gestures, one explicit gesture state machine (drag
+  widget vs drag node vs pan vs marquee), undo/redo, copy/paste, delete, an add-node search palette,
+  reroute points, frames/groups, viewport culling for 1000+ nodes, live preview thumbnails and media in
+  nodes, per-node progress and error states, and no layout shift when a node is hovered at compact zoom.
+- Node header: title on the left, category (display label) right-aligned and muted. Port labels show
+  display labels (VAE, CLIP, CFG, LoRA, IP-Adapter).
+- Node colours and context menu: a node may carry a colour from the label-colour tokens (header tinted,
+  body slightly), stored in the document. The context menu offers Rename, Lock (pins position; a locked
+  node cannot be moved or deleted until unlocked, shown with a lock glyph), Mute, Bypass, Dissolve
+  (delete the node and reconnect consumers to the producer of its first assignable input), Delete,
+  Duplicate, Colour, Collapse, Copy and Paste; each is one undoable transaction. Reset to Defaults
+  restores every constant input of the selected nodes to its manifest default in one undoable transaction
+  (links, title, colour and lock untouched); each widget also has its own Reset, and changed values carry
+  a subtle marker.
+- Activity indicator: the node executing now has an accent outline or glow, a progress bar with steps
+  (for example 12/28) and a preview where it has one; finished, cached, queued and errored nodes each look
+  distinct; the status bar and Queue name the running node ("Sampler, step 12/28"), and an edge indicator
+  points to it when it is off-screen.
+- Minimap and zoom controls: a minimap overlay shows every node as a block in its colour, frames and the
+  viewport; click or drag pans, scrolling zooms; it can be toggled in View and by shortcut and stays cheap
+  at 1,200+ nodes. A floating zoom control (zoom out, percentage that resets to 100%, zoom in, Fit for
+  all or the selection) mirrors the View menu. Neither covers the active-node edge indicator.
+- Seed inputs offer a mode control (fixed, random, increment); Outputs selects the newest output of a
+  finished run unless the user picked another.
 - Polished at common sizes: window widths around 2000 px and 900 px, at 1.0 and 1.5 scale factors.
 
 ## 9. MCP and CLI
@@ -160,7 +249,9 @@ kept resident between runs).
   edits appear live in the editor, otherwise runs the core headless. Tools: search_nodes, describe_node,
   get_graph, edit_graph (the same typed edit operations as the UI), validate_graph, run, job_status
   (progress notifications), get_outputs (inline thumbnails, paths for large media), list_models. Each
-  published recipe (a graph with declared inputs) is exposed as its own typed tool. Risky actions
+  published recipe (a graph with declared inputs) is exposed as its own typed tool. Plugin management
+  (`reload_plugins`) and workflow bundles (`export_workflow`, `close_document`, `set_active_document`) are
+  tools too. Risky actions
   (downloads, installs, side-effect nodes) require approval in the app.
 - `graft run <graph.json>` runs a graph headless with the same core.
 

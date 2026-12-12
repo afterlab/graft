@@ -148,8 +148,8 @@ Documents store constants as plain JSON, interpreted against the port type durin
 | `File<image/png>` + `mask_painter` widget | the painted mask PNG saved next to the document |
 | `List<T>` | JSON array of T's form |
 
-Types with a row here are **constant-capable**. Only these may be graph interface inputs (app mode,
-recipes, MCP recipe tools, `graft run --input`); `Image`, `Mask`, `Latent`, `Conditioning`, model
+Types with a row here are **constant-capable**. Only these may be graph interface inputs (recipes,
+MCP recipe tools, `graft run --input`); `Image`, `Mask`, `Latent`, `Conditioning`, model
 handles, `Opaque` and `Audio`/`Video` have no constant form, so validation reports `interface.type` and an
 image input is declared as `File<image/*>` bound to a `LoadImage.file` port.
 

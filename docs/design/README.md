@@ -1,7 +1,9 @@
 # Design proposals (working notes)
 
 Three independent proposals written before the build plan, split into parts to keep files short.
-They are background only: [PLAN.md](../PLAN.md) and [contracts/](../contracts/README.md) are binding and
+They are background only. Where they describe docked side panels, an inspector, a model-browser
+panel or a generated-form view of a graph they are superseded by the layout in
+[REQUIREMENTS.md §8](../REQUIREMENTS.md) (one bottom dock, no sidebars, node-only). [PLAN.md](../PLAN.md) and [contracts/](../contracts/README.md) are binding and
 record which ideas were adopted and how conflicts were resolved.
 
 | Proposal | Focus | Parts |

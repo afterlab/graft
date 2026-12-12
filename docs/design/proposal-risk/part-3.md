@@ -114,7 +114,7 @@ checkout, `.graft-dev/config.toml`.
 | B4 | Widgets and inspector | all widget kinds of §8.5 (mask painter's editor lives in B6), inspector panel, merge-key coalescing. Evidence: screenshot of a node per widget kind at 1.0 and 1.5; undo of a slider drag is one step | B3 | L | Sonnet |
 | B5 | Live run state (R14) | per-node progress/cached/error states, preview thumbnails with `drop_image` lifecycle, queue panel with residency. Evidence: 200-step run with previews: responsiveness note, atlas memory flat, screenshots mid-run | B3, A7 | M | Sonnet |
 | B6 | Output viewer | viewer, gallery over manifests, compare (side-by-side, swipe, difference), restore from PNG drop, mask painter mode. Evidence: screenshots of each mode | B5 | L | Sonnet |
-| B7 | Model browser, log, app mode | model browser with badges and detection reasons, drag-to-create loaders, log console, app mode form from `interface`. Evidence: screenshots; a run started from app mode | B5, A4 | M | Sonnet |
+| B7 | Model browser, log, dialogs | model browser with badges and detection reasons, drag-to-create loaders, log console, interface and recipe dialog. Evidence: screenshots; a loader created by dragging a model | B5, A4 | M | Sonnet |
 | B8 | Polish | layout rules at ~900 px, spacing/typography/state audit against tokens, lint clean. Evidence: full screenshot matrix (panels × widths × scales) | B4, B6, B7 | M | Sonnet |
 
 ### 12.4 Lane C — Python SDK, SDXL family, image, detection
