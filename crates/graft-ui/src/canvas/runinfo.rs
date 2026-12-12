@@ -33,6 +33,8 @@ pub struct NodeRun {
     pub cache_hits: u32,
     pub last_ms: Option<u64>,
     pub total_ms: u64,
+    /// Run info beyond the state that the engine reported for the node (Free VRAM: what it freed and what is left).
+    pub info: Option<serde_json::Value>,
 }
 
 /// A preview the engine sent for a node (an RGB frame, at most 512 px on a side).
@@ -121,6 +123,12 @@ impl RunLog {
                 entry.records.push(r.clone());
             }
         }
+    }
+
+    /// The engine's run info for node `path` (from the finished job's snapshot).
+    pub fn set_info(&mut self, path: &str, info: serde_json::Value) {
+        self.nodes.entry(path.to_owned()).or_default().info = Some(info);
+        self.generation += 1;
     }
 
     pub fn failures(&self) -> &HashMap<String, Failure> {

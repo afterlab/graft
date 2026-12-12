@@ -7,8 +7,8 @@
 
 use async_channel::Receiver;
 use gpui_kit::*;
-use graft_core::{EngineEvent, LocalEngine};
-use graft_engine::RunEvent;
+use graft_core::{EngineApi, EngineEvent, LocalEngine};
+use graft_engine::{MemoryState, RunEvent};
 use std::{collections::VecDeque, sync::Arc};
 
 use crate::runs::RunBoard;
@@ -48,9 +48,15 @@ pub struct EngineBridge {
     jobs_finished: u32,
     /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
     board: RunBoard,
+    /// The VRAM and RAM picture and the resident models (status bar, resident-model card).
+    memory: Option<MemoryState>,
     connected: bool,
     _task: Task<()>,
+    _memory_poll: Task<()>,
 }
+
+/// How often the memory picture is asked for besides the engine's change events (RAM moves without them).
+const MEMORY_POLL: std::time::Duration = std::time::Duration::from_secs(2);
 
 impl EventEmitter<BridgeEvent> for EngineBridge {}
 
@@ -75,6 +81,23 @@ impl EngineBridge {
             }),
             None => Task::ready(()),
         };
+        let memory_poll = match &engine {
+            Some(engine) => {
+                let engine = engine.clone();
+                cx.spawn(async move |this, cx| {
+                    loop {
+                        let asked = engine.clone();
+                        if let Ok(Ok(state)) = crate::rt::spawn(async move { asked.model_state().await }).recv().await
+                            && this.update(cx, |bridge, cx| bridge.set_memory(state, cx)).is_err()
+                        {
+                            break;
+                        }
+                        cx.background_executor().timer(MEMORY_POLL).await;
+                    }
+                })
+            }
+            None => Task::ready(()),
+        };
         let mut bridge = Self {
             engine,
             log: VecDeque::new(),
@@ -83,8 +106,10 @@ impl EngineBridge {
             jobs_active: 0,
             jobs_finished: 0,
             board: RunBoard::default(),
+            memory: None,
             connected,
             _task: task,
+            _memory_poll: memory_poll,
         };
         let status = if connected { "attached to the engine event stream" } else { "no engine attached" };
         bridge.push_log(Severity::Info, "ui", status);
@@ -103,6 +128,18 @@ impl EngineBridge {
     pub fn name_jobs(&mut self, jobs: &[graft_engine::JobId], title: &str, cx: &mut Context<Self>) {
         self.board.set_title(jobs, title);
         cx.notify();
+    }
+
+    /// The latest memory picture (none until the engine answered once).
+    pub fn memory(&self) -> Option<&MemoryState> {
+        self.memory.as_ref()
+    }
+
+    pub(crate) fn set_memory(&mut self, state: MemoryState, cx: &mut Context<Self>) {
+        if self.memory.as_ref() != Some(&state) {
+            self.memory = Some(state);
+            cx.notify();
+        }
     }
 
     pub fn is_connected(&self) -> bool {
@@ -167,8 +204,8 @@ impl EngineBridge {
             EngineEvent::ApprovalResolved { id, .. } => {
                 self.push_log(Severity::Info, "approval", format!("resolved {id}"));
             }
-            // The status bar reads the memory picture from the forwarded event.
-            EngineEvent::SelectionChanged { .. } | EngineEvent::Memory { .. } => {}
+            EngineEvent::Memory { state } => self.memory = Some(state.clone()),
+            EngineEvent::SelectionChanged { .. } => {}
         }
         cx.emit(BridgeEvent(Arc::new(event)));
         cx.notify();

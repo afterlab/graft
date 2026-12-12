@@ -179,6 +179,7 @@ impl CanvasView {
             .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Faint)).child(node.type_id.clone()))
             .children((!node.summary.is_empty()).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
             .child(run_section(run.as_ref()))
+            .children(run.as_ref().and_then(|r| r.info.as_ref()).and_then(info_section))
             .children(node.issues.iter().map(issue_line))
             .child(
                 div()
@@ -238,6 +239,44 @@ fn run_section(run: Option<&NodeRun>) -> Div {
         section = section.child(row("Cache hits", run.cache_hits.to_string(), ColorRole::Foreground));
     }
     section
+}
+
+/// What a memory node reported: Free VRAM's freed and remaining VRAM, Unload Model's unloaded models.
+fn info_section(info: &serde_json::Value) -> Option<Div> {
+    let gib = |v: Option<u64>| v.map(|b| format!("{:.1} GiB", b as f64 / (1u64 << 30) as f64));
+    let bytes = |key: &str| info.get(key).and_then(serde_json::Value::as_u64);
+    let section = div().flex().flex_col().gap(px_space(Space::Xxs)).pt(px_space(Space::Xs));
+    match info.get("kind")?.as_str()? {
+        "free_vram" => {
+            let mode = match info.get("mode").and_then(serde_json::Value::as_str) {
+                Some("unload") => "unload completely",
+                Some("trim") => "trim to a target",
+                _ => "offload to RAM",
+            };
+            let moved: Vec<&str> = info.get("moved").and_then(serde_json::Value::as_array).map(|a| a.iter().filter_map(serde_json::Value::as_str).collect()).unwrap_or_default();
+            let free = match (gib(bytes("vram_free_bytes")), gib(bytes("vram_total_bytes"))) {
+                (Some(f), Some(t)) => format!("{f} of {t}"),
+                (Some(f), None) => f,
+                _ => "unknown".to_owned(),
+            };
+            Some(
+                section
+                    .child(row("Free VRAM", mode.to_owned(), ColorRole::Foreground))
+                    .child(row("Freed", gib(bytes("freed_bytes")).unwrap_or_default(), ColorRole::Ok))
+                    .child(row("VRAM free after", free, ColorRole::Foreground))
+                    .child(row("Moved", if moved.is_empty() { "nothing".to_owned() } else { moved.join(", ") }, ColorRole::Muted)),
+            )
+        }
+        "unload_model" => {
+            let done: Vec<&str> = info.get("unloaded").and_then(serde_json::Value::as_array).map(|a| a.iter().filter_map(serde_json::Value::as_str).collect()).unwrap_or_default();
+            Some(
+                section
+                    .child(row("Unloaded", if done.is_empty() { "nothing".to_owned() } else { done.join(", ") }, ColorRole::Foreground))
+                    .child(row("VRAM free after", gib(bytes("vram_free_bytes")).unwrap_or_default(), ColorRole::Foreground)),
+            )
+        }
+        _ => None,
+    }
 }
 
 /// One issue in full: a run failure with "Failed:" (and where its fix is), a missing input calmly.
