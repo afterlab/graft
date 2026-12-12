@@ -65,6 +65,11 @@ actions!(
         BypassNodes,
         MuteNodes,
         ToggleHistory,
+        // Node menu (canvas context).
+        RenameNode,
+        LockNodes,
+        CollapseNodes,
+        DissolveNodes,
         // Canvas navigation.
         OpenPalette,
         ZoomIn,
@@ -72,6 +77,11 @@ actions!(
         ZoomReset,
         FitView,
         ToggleFrameOverlay,
+        // View › Wire style and View › Minimap.
+        WireStyleSpline,
+        WireStyleAngled,
+        WireStyleStraight,
+        ToggleMinimap,
     ]
 );
 
@@ -125,12 +135,17 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),
     shortcut!("secondary-m", Some(ctx::CANVAS), "Mute", MuteNodes),
     shortcut!("secondary-h", Some(ctx::CANVAS), "History", ToggleHistory),
+    shortcut!("f2", Some(ctx::CANVAS_KEYS), "Rename", RenameNode),
+    shortcut!("secondary-l", Some(ctx::CANVAS), "Lock", LockNodes),
+    shortcut!("alt-c", Some(ctx::CANVAS), "Collapse", CollapseNodes),
+    shortcut!("shift-delete", Some(ctx::CANVAS_KEYS), "Dissolve", DissolveNodes),
     shortcut!("shift-a", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("space", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("secondary-=", Some(ctx::CANVAS), "Zoom in", ZoomIn),
     shortcut!("secondary--", Some(ctx::CANVAS), "Zoom out", ZoomOut),
     shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100 %", ZoomReset),
     shortcut!("f", Some(ctx::CANVAS_KEYS), "Fit view", FitView),
+    shortcut!("secondary-alt-m", Some(ctx::CANVAS), "Minimap", ToggleMinimap),
     shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
 ];
 

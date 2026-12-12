@@ -128,6 +128,12 @@ pub struct CanvasNode {
     pub call: Option<SharedString>,
     /// Bypassed or muted nodes are drawn dimmed.
     pub dimmed: bool,
+    /// Collapsed: only the title band shows; every socket sits on it.
+    pub collapsed: bool,
+    /// Node colour: a label colour 1..=8 tinting the title band and body.
+    pub label: Option<u8>,
+    /// Locked (pinned): the node refuses moves and deletes and shows a lock glyph.
+    pub locked: bool,
     /// Top-left corner in graph units.
     pub pos: Point<f32>,
     pub width: f32,

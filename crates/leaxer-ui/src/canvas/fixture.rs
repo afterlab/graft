@@ -229,7 +229,7 @@ pub fn build() -> CanvasGraph {
                 _ => (format!("n_{:04}", nodes.len()), template(rng.below(TEMPLATES), &mut rng), width),
             };
             *cell = nodes.len() as u32;
-            nodes.push(CanvasNode { id: id.into(), title: title.into(), call: None, dimmed: false, pos: slot(col, row), width, outputs, inputs });
+            nodes.push(CanvasNode { id: id.into(), title: title.into(), call: None, dimmed: false, collapsed: false, label: None, locked: false, pos: slot(col, row), width, outputs, inputs });
         }
     }
     // The showcase and bounds-check nodes keep every widget: no wire feeds them.

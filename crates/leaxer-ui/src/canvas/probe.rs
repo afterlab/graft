@@ -8,7 +8,7 @@ use super::controls::{Key, WidgetCache, WidgetSet};
 use super::fixture::{BOUNDS_ID, SHOWCASE_ID};
 use super::geometry;
 use super::model::{CanvasGraph, CanvasNode, Side, WidgetKind};
-use super::wires;
+use super::wires::{self, Shape};
 use super::viewport::{Lod, Viewport};
 
 /// A row as `node.input` for the probe log.
@@ -25,7 +25,7 @@ pub fn focus(graph: &CanvasGraph, now: Option<Key>, before: Option<Key>, cache: 
     println!("probe focus={}{before} entities={} evicted={}", name(now), cache.len(), cache.evicted());
 }
 
-pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: WidgetSet) {
+pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: WidgetSet, shape: Shape) {
     println!(
         "probe canvas x={} y={} w={} h={} zoom={:.2} lod={} widgets={}",
         r(canvas.origin.x),
@@ -48,7 +48,7 @@ pub fn print(graph: &CanvasGraph, vp: &Viewport, canvas: Bounds<Pixels>, set: Wi
     // A wire whose midpoint is on screen and clear of every node (for the hover check).
     let vis = vp.visible(canvas);
     let clear = graph.wires.iter().enumerate().find_map(|(i, w)| {
-        let m = wires::midpoint(&wires::points(graph, w));
+        let m = wires::midpoint(&wires::points(graph, w), shape);
         let free = vis.contains(&m) && !graph.nodes.iter().any(|n| geometry::node_bounds(n).dilate(geometry::row_height()).contains(&m));
         free.then_some((i, m))
     });
@@ -63,7 +63,7 @@ const NODES_LISTED: usize = 60;
 
 /// `--probe` for gesture scripts: every visible node's title band and sockets, and every visible
 /// link's midpoint, in window logical px.
-pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds<Pixels>) {
+pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds<Pixels>, shape: Shape) {
     if visible.len() > NODES_LISTED {
         println!("probe nodes visible={} (not listed)", visible.len());
         return;
@@ -72,7 +72,19 @@ pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds
         let n = &graph.nodes[ix as usize];
         let b = vp.rect_to_screen(geometry::node_bounds(n), canvas);
         let title_y = b.origin.y + px(geometry::title_band() * vp.zoom / 2.0);
-        println!("probe node={} title_x={} title_y={} x={} y={} w={} h={}", n.id, r(b.center().x), r(title_y), r(b.origin.x), r(b.origin.y), r(b.size.width), r(b.size.height));
+        let colour = n.label.map_or_else(|| "none".to_owned(), |l| format!("label{l}"));
+        println!(
+            "probe node={} title_x={} title_y={} x={} y={} w={} h={} collapsed={} locked={} colour={colour}",
+            n.id,
+            r(b.center().x),
+            r(title_y),
+            r(b.origin.x),
+            r(b.origin.y),
+            r(b.size.width),
+            r(b.size.height),
+            n.collapsed,
+            n.locked
+        );
         let outs = n.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, &p.name));
         let ins = n.inputs.iter().enumerate().map(|(i, row)| (Side::Input, i, &row.port.name));
         for (side, i, name) in outs.chain(ins) {
@@ -83,7 +95,7 @@ pub fn nodes(graph: &CanvasGraph, visible: &[u32], vp: &Viewport, canvas: Bounds
     }
     let vis = vp.visible(canvas);
     for w in &graph.wires {
-        let m = wires::midpoint(&wires::points(graph, w));
+        let m = wires::midpoint(&wires::points(graph, w), shape);
         if vis.contains(&m) {
             let s = vp.to_screen(m, canvas);
             let dst = &graph.nodes[w.to.0 as usize];

@@ -65,6 +65,7 @@ icons! {
     Close => "x",
     Edit => "pencil-simple",
     Plug => "plugs-connected",
+    Lock => "lock-simple",
 }
 
 impl Icon {

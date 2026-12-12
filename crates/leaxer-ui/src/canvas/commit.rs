@@ -174,7 +174,7 @@ impl CanvasView {
         applied
     }
 
-    fn log_edit(&self, label: &str) {
+    pub(super) fn log_edit(&self, label: &str) {
         let h = self.editor.session().history();
         self.log(format_args!("edit \"{label}\" rev={} history={} redo={}", self.editor.revision(), h.undo.len(), h.redo.len()));
     }
@@ -239,12 +239,14 @@ impl CanvasView {
     pub(super) fn reindex(&mut self) {
         let graph = self.shared.graph.borrow();
         let nodes = GridIndex::build(graph.nodes.iter().map(geometry::node_bounds));
-        let bounds: Vec<Bounds<f32>> = graph.wires.iter().map(|w| wires::bounds(&wires::points(&graph, w))).collect();
+        let style = self.settings.wire_style;
+        let bounds: Vec<Bounds<f32>> = graph.wires.iter().map(|w| wires::bounds(&wires::points(&graph, w), style)).collect();
         let wire_index = GridIndex::build(bounds.iter().copied());
         drop(graph);
         self.shared.nodes = Rc::new(nodes);
         self.shared.wires = Rc::new(wire_index);
         self.shared.wire_bounds = Rc::new(bounds);
+        self.shared.generation.set(self.shared.generation.get() + 1);
     }
 
     // ----- widget values -----

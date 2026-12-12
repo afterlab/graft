@@ -20,7 +20,7 @@ use super::wires;
 
 impl CanvasView {
     /// Selected nodes of the current scope, in document id order.
-    fn selected_nodes(&self) -> Vec<NodeId> {
+    pub(super) fn selected_nodes(&self) -> Vec<NodeId> {
         let scope = self.editor.scope();
         self.editor
             .selection()
@@ -34,7 +34,7 @@ impl CanvasView {
     }
 
     /// One selected node by its title, several by count, for history labels.
-    fn named(&self, ids: &[NodeId]) -> String {
+    pub(super) fn named(&self, ids: &[NodeId]) -> String {
         labels::nodes(&self.shared.graph.borrow(), ids)
     }
 
@@ -123,6 +123,12 @@ impl CanvasView {
             }
         }
         links.retain(|l| !nodes.contains(&l.node));
+        let locks = self.editor.locked_nodes(&scope);
+        let locked: Vec<NodeId> = nodes.iter().filter(|id| locks.contains(*id)).cloned().collect();
+        if !locked.is_empty() {
+            nodes.retain(|id| !locked.contains(id));
+            self.refuse_locked(&locked);
+        }
         let mut ops = Vec::new();
         let mut parts = Vec::new();
         if !nodes.is_empty() {
@@ -144,8 +150,15 @@ impl CanvasView {
         if ops.is_empty() {
             return;
         }
-        let label = if label.starts_with("Delete") { format!("{label} {}", parts.join(", ")) } else { label.to_owned() };
+        let label = if label.starts_with("Delete") || label == "Dissolve" { format!("{label} {}", parts.join(", ")) } else { label.to_owned() };
         self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
+    }
+
+    /// Locked nodes stay where they are and are not deleted: say so.
+    pub(super) fn refuse_locked(&mut self, locked: &[NodeId]) {
+        let verb = if locked.len() == 1 { "is" } else { "are" };
+        let msg = format!("{} {verb} locked (unlock with Ctrl+L)", self.named(locked));
+        self.notice(msg);
     }
 
     pub(super) fn select_all(&mut self, cx: &mut Context<Self>) {
@@ -252,7 +265,9 @@ impl CanvasView {
         let to = in_ref(&graph, wire.to.0, wire.to.1);
         let label = format!("Add reroute on link to {}", labels::input(&graph, &to));
         let pts = wires::points(&graph, wire);
-        let segment = (0..pts.len() - 1).min_by(|&a, &b| wires::distance(&pts[a..a + 2], p).total_cmp(&wires::distance(&pts[b..b + 2], p))).unwrap_or(0);
+        let shape = self.wire_shape();
+        let near = |i: usize| wires::distance(&pts[i..i + 2], p, shape);
+        let segment = (0..pts.len() - 1).min_by(|&a, &b| near(a).total_cmp(&near(b))).unwrap_or(0);
         let mut via: Vec<RerouteId> = wire.route.iter().map(|r| RerouteId::new(graph.reroutes[*r as usize].id.as_ref())).collect();
         drop(graph);
         let scope = self.editor.scope().clone();

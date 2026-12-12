@@ -63,7 +63,7 @@ fn constant<'a>(node: &'a Node, name: &PortName) -> Option<&'a serde_json::Value
 }
 
 /// One document node as a canvas node (position filled in later).
-fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: &Node, used_outputs: &[PortName]) -> CanvasNode {
+fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: &Node, used_outputs: &[PortName], locked: bool) -> CanvasNode {
     let spec = editor.instance_spec(doc, node);
     let generic = spec.as_ref().is_none_or(|s| {
         s.ports_from.is_some() || s.inputs.iter().any(|p| p.ty.concrete().is_none()) || s.outputs.iter().any(|p| p.ty.concrete().is_none())
@@ -106,6 +106,9 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         title: title.into(),
         call,
         dimmed: node.mode != NodeMode::Active,
+        collapsed: false,
+        label: None,
+        locked,
         pos: point(0.0, 0.0),
         width: tk::size(Size::NodeCardWidth),
         outputs,
@@ -122,6 +125,9 @@ fn interface_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<CanvasNode> {
         title: title.to_owned().into(),
         call: None,
         dimmed: false,
+        collapsed: false,
+        label: None,
+        locked: false,
         pos: point(0.0, 0.0),
         width: tk::size(Size::NodeCardWidth),
         outputs,
@@ -132,8 +138,8 @@ fn interface_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<CanvasNode> {
     vec![pseudo(INPUTS_ID, "Group inputs", ins, Vec::new()), pseudo(OUTPUTS_ID, "Group outputs", Vec::new(), outs)]
 }
 
-/// Positions: the layout's, then a column right of the laid-out nodes for the rest; interface
-/// pseudo-nodes sit left and right of the scope's content.
+/// Positions, widths, collapse and colour: the layout's, then a column right of the laid-out nodes
+/// for the rest; interface pseudo-nodes sit left and right of the scope's content.
 fn place(nodes: &mut [CanvasNode], layout: &ScopeLayout) {
     let gap = (tk::size(Size::NodeColumnGap), tk::size(Size::NodeRowGap));
     let mut laid: Option<Bounds<f32>> = None;
@@ -143,6 +149,8 @@ fn place(nodes: &mut [CanvasNode], layout: &ScopeLayout) {
             Some(l) if !is_fixed(&n.id) => {
                 n.pos = point(l.pos[0], l.pos[1]);
                 n.width = l.width.unwrap_or(n.width);
+                n.collapsed = l.collapsed;
+                n.label = l.color.as_ref().and_then(label_index);
                 let b = geometry::node_bounds(n);
                 laid = Some(laid.map_or(b, |acc| acc.union(&b)));
             }
@@ -171,8 +179,9 @@ fn place(nodes: &mut [CanvasNode], layout: &ScopeLayout) {
     }
 }
 
-fn label_of(color: &TokenName) -> u8 {
-    color.as_str().trim_start_matches("label").parse().ok().filter(|n| (1..=8).contains(n)).unwrap_or(1)
+/// The label colour 1..=8 a colour token names (`label3` → 3); other tokens name none.
+pub fn label_index(color: &TokenName) -> Option<u8> {
+    color.as_str().strip_prefix("label")?.parse().ok().filter(|n| (1..=8).contains(n))
 }
 
 /// The current scope of the editor's document as the canvas view-model.
@@ -190,8 +199,11 @@ pub fn project(editor: &Editor) -> CanvasGraph {
             list.push(from.port.clone());
         }
     }
-    let mut nodes: Vec<CanvasNode> =
-        doc_nodes.iter().map(|(id, n)| node_view(editor, &doc, &scope, id, n, used.get(id).map_or(&[][..], Vec::as_slice))).collect();
+    let locked = editor.locked_nodes(&scope);
+    let mut nodes: Vec<CanvasNode> = doc_nodes
+        .iter()
+        .map(|(id, n)| node_view(editor, &doc, &scope, id, n, used.get(id).map_or(&[][..], Vec::as_slice), locked.contains(id)))
+        .collect();
     nodes.extend(interface_nodes(&doc, &scope));
     place(&mut nodes, layout);
     let index: HashMap<String, u32> = nodes.iter().enumerate().map(|(i, n)| (n.id.to_string(), i as u32)).collect();
@@ -232,7 +244,7 @@ pub fn project(editor: &Editor) -> CanvasGraph {
             id: id.to_string().into(),
             bounds: Bounds { origin: point(f.rect[0], f.rect[1]), size: size(f.rect[2], f.rect[3]) },
             title: f.title.clone().into(),
-            label: label_of(&f.color),
+            label: label_index(&f.color).unwrap_or(1),
         })
         .collect();
     CanvasGraph::new(nodes, wires, reroutes, frames)

@@ -20,7 +20,7 @@ fn origin_tag(o: &Origin) -> &'static str {
 }
 
 /// A floating panel over the canvas; it takes the pointer, so presses on it start no gesture.
-fn panel() -> Div {
+pub(super) fn panel() -> Div {
     div()
         .occlude()
         .p(px_space(Space::Xxs))
