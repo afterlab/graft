@@ -119,15 +119,21 @@ impl<'a> Typer<'a> {
     fn type_instance(&self, scope: &Scope, id: &NodeId, skip: Option<&PortName>) -> Option<NodeTyping> {
         let node = self.doc.node(scope, id)?;
         let spec = self.instance_spec(node)?;
-        let mut links = BTreeMap::new();
+        let (mut links, mut consts) = (BTreeMap::new(), BTreeMap::new());
         for (port, input) in &node.inputs {
-            if let (Input::Link { from }, false) = (input, skip == Some(port))
-                && let Some(t) = self.output_type(scope, from)
-            {
-                links.insert(port.clone(), t);
+            match (input, skip == Some(port)) {
+                (Input::Link { from }, false) => {
+                    if let Some(t) = self.output_type(scope, from) {
+                        links.insert(port.clone(), t);
+                    }
+                }
+                (Input::Const { value }, _) if !value.is_null() => {
+                    consts.insert(port.clone(), value.clone());
+                }
+                _ => {}
             }
         }
-        Some(type_node(&spec, &links, &self.bound_archs(&spec, node)))
+        Some(type_node_consts(&spec, &links, &consts, &self.bound_archs(&spec, node)))
     }
 
     /// The type an output port carries, `None` while it depends on an unbound variable.

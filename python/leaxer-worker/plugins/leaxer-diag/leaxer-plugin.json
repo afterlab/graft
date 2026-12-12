@@ -95,6 +95,7 @@
           "name": "seconds",
           "ty": "Float",
           "constraints": {
+            "min": 0.0,
             "max": 3600.0
           },
           "default": 1.0
@@ -232,6 +233,7 @@
           "ty": "Int",
           "description": "Report this many progress steps first.",
           "constraints": {
+            "min": 0,
             "max": 100000
           },
           "default": 0
@@ -273,6 +275,7 @@
           "name": "seconds",
           "ty": "Float",
           "constraints": {
+            "min": 0.0,
             "max": 86400.0
           },
           "default": 3600.0
@@ -323,6 +326,7 @@
           "name": "delay_ms",
           "ty": "Float",
           "constraints": {
+            "min": 0.0,
             "max": 10000.0
           },
           "default": 20.0
@@ -418,6 +422,7 @@
           "name": "start_index",
           "ty": "Int",
           "constraints": {
+            "min": 0,
             "max": 1000
           },
           "default": 0
@@ -478,6 +483,7 @@
           "name": "load_ms",
           "ty": "Int",
           "constraints": {
+            "min": 0,
             "max": 600000
           },
           "default": 400
@@ -623,6 +629,7 @@
           "name": "seed",
           "ty": "Int",
           "constraints": {
+            "min": 0,
             "max": 2147483648
           },
           "default": 1
@@ -749,9 +756,177 @@
       "deprecated": null,
       "migrations": [],
       "comfy": null
+    },
+    {
+      "id": "EffectWrite",
+      "version": "1.0",
+      "title": "Effect write",
+      "category": "diagnostic",
+      "description": "A side-effect node that writes a small text file named after its idempotency key (under the sink's output folder, or the worker's temp folder). It refuses to run when the host did not approve the effect, and a second run with the same key does nothing and reports performed = false.",
+      "inputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {},
+          "default": "hello"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "idempotency_key",
+          "ty": "String"
+        },
+        {
+          "name": "approved",
+          "ty": "Bool"
+        },
+        {
+          "name": "performed",
+          "ty": "Bool"
+        },
+        {
+          "name": "file",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.faults:effect_write",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": {
+        "kind": "diag.write",
+        "requires_approval": true
+      },
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "FakeMemoryModelLoad",
+      "version": "1.0",
+      "title": "Fake memory model load",
+      "category": "diagnostic",
+      "description": "Register a fake model of a given size and carry the chosen memory mode in its descriptor. FakeMemoryModelUse reads it, so a fix that sets `memory_mode` here changes whether the use succeeds.",
+      "inputs": [
+        {
+          "name": "name",
+          "ty": "String",
+          "constraints": {},
+          "default": "fake-big-model"
+        },
+        {
+          "name": "size_mb",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 1000000
+          },
+          "default": 1536
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "gpu"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<diag>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.faults:fake_memory_model_load",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
+    },
+    {
+      "id": "FakeMemoryModelUse",
+      "version": "1.0",
+      "title": "Fake memory model use",
+      "category": "diagnostic",
+      "description": "Pretend to run a model on a card of card_mb MiB. In the loader's memory mode the model needs a share of its size on the card; when that does not fit it raises an out-of-memory error, as a real node would.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<diag>",
+          "constraints": {}
+        },
+        {
+          "name": "card_mb",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 1000000
+          },
+          "default": 1024
+        }
+      ],
+      "outputs": [
+        {
+          "name": "report",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_diag.faults:fake_memory_model_use",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "4d362446090545fb6f6344a97ff9397821334523db818c567ec9aad949fbdd57",
-  "code_hash": "c1438b51ca6bfcb2aab0d34018f430c1a5eb1f23cde9919de5e92836abd12feb"
+  "manifest_hash": "c4d50349b54500e73a0203e3a0d9889ed34f720c1a1bdfa267330d4890e3c05b",
+  "code_hash": "c8aa182a063124ce3f6d63cc357d6d1d16ad8db57c2fa6ff9f87b46d14a4a7af"
 }
