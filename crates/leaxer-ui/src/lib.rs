@@ -13,6 +13,7 @@ pub mod assets;
 pub mod bridge;
 pub mod canvas;
 mod chrome;
+pub mod editor;
 pub mod icons;
 pub mod layout_store;
 pub mod panels;
