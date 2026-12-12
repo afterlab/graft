@@ -249,6 +249,73 @@
     }
    ],
    "implementations": []
+  },
+  {
+   "id": "Sampler",
+   "version": "1.0",
+   "title": "Sampler",
+   "category": "sampling",
+   "description": "Demo node: Sampler.",
+   "inputs": [
+    {
+     "name": "latent_image",
+     "ty": "Int",
+     "widget": null
+    },
+    {
+     "name": "seed",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "default": 0
+    },
+    {
+     "name": "steps",
+     "ty": "Int",
+     "widget": {
+      "number": {}
+     },
+     "default": 20
+    },
+    {
+     "name": "cfg",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 7,
+     "constraints": {
+      "min": 0,
+      "max": 30,
+      "step": 0.5
+     }
+    },
+    {
+     "name": "denoise",
+     "ty": "Float",
+     "widget": {
+      "slider": {
+       "log": false
+      }
+     },
+     "default": 1,
+     "constraints": {
+      "min": 0,
+      "max": 1,
+      "step": 0.05
+     }
+    }
+   ],
+   "outputs": [
+    {
+     "name": "latent",
+     "ty": "Int"
+    }
+   ],
+   "implementations": []
   }
  ]
 }

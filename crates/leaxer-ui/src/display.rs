@@ -86,3 +86,30 @@ pub fn category_segment(segment: &str) -> String {
 pub fn category(path: &str) -> String {
     path.split(['>', '/']).map(str::trim).filter(|s| !s.is_empty()).map(category_segment).collect::<Vec<_>>().join(" / ")
 }
+
+/// A diagnostic message with the port ids it names written as display labels (`source needs a value or a
+/// link` reads "Source needs a value or a link"). Only whole words that are a port of the node change.
+pub fn message(text: &str, ports: &[(String, Option<String>)]) -> String {
+    let mut shown: Vec<(&str, String)> = ports.iter().map(|(id, label)| (id.as_str(), port(id, label.as_deref()))).filter(|(id, s)| id != s).collect();
+    shown.sort_by_key(|(id, _)| std::cmp::Reverse(id.len()));
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    'scan: while let Some(c) = rest.chars().next() {
+        let before = out.chars().next_back();
+        if word(c) && !before.is_some_and(word) {
+            for (id, label) in &shown {
+                if let Some(tail) = rest.strip_prefix(id) {
+                    if !tail.chars().next().is_some_and(word) {
+                        out.push_str(label);
+                        rest = tail;
+                        continue 'scan;
+                    }
+                }
+            }
+        }
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    out
+}

@@ -22,6 +22,10 @@
   "u1": {
    "type": "leaxer.a8@1.0/UpscaleAi",
    "inputs": {}
+  },
+  "s1": {
+   "type": "leaxer.a8@1.0/Sampler",
+   "inputs": {}
   }
  },
  "layout": {
@@ -42,6 +46,12 @@
     "u1": {
      "pos": [
       720,
+      0
+     ]
+    },
+    "s1": {
+     "pos": [
+      1080,
       0
      ]
     }
