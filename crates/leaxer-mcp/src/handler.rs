@@ -16,7 +16,7 @@ const INSTRUCTIONS_HEADLESS: &str = "Leaxer node-graph engine, headless (the edi
 
 impl LeaxerMcp {
     fn call_ctx<'a>(&'a self, ctx: &'a RequestContext<RoleServer>) -> Call<'a> {
-        Call { engine: &self.engine, ctx, attached: self.attached }
+        Call { engine: &self.engine, ctx, attached: self.is_attached() }
     }
 
     async fn all_tools(&self) -> Vec<rmcp::model::Tool> {
@@ -57,7 +57,7 @@ impl ServerHandler for LeaxerMcp {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().build())
             .with_server_info(Implementation::new("leaxer", env!("CARGO_PKG_VERSION")))
-            .with_instructions(if self.attached { INSTRUCTIONS_ATTACHED } else { INSTRUCTIONS_HEADLESS })
+            .with_instructions(if self.is_attached() { INSTRUCTIONS_ATTACHED } else { INSTRUCTIONS_HEADLESS })
     }
 
     async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _ctx: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {

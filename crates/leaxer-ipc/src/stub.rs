@@ -83,6 +83,7 @@ impl StubEngine {
                 kind: "approval_denied".into(),
                 message: reason.unwrap_or_else(|| "not approved".into()),
                 detail: None,
+                fix: None,
             }),
         }
     }

@@ -1,135 +1,75 @@
 //! `leaxer`: the GUI by default; `run`, `validate`, `mcp` and tool subcommands share one core.
+//!
+//! Exit codes: 0 success, 1 run failed, 2 validation errors, 3 cancelled, 4 usage error.
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
-use clap::{Parser, Subcommand};
-use std::path::PathBuf;
+mod cli;
+mod console;
+mod diag;
+mod engine;
+mod env_cmd;
+mod exit;
+mod graph_io;
+mod gui;
+mod mcp_cmd;
+mod run_cmd;
+mod switch;
+mod tools;
 
-#[derive(Parser)]
-#[command(name = "leaxer", version, about = "Local generative media node graphs")]
-struct Cli {
-    #[command(subcommand)]
-    command: Option<Command>,
-}
+use clap::Parser;
+use cli::{Cli, Command};
+use exit::{CliError, CliResult};
+use std::process::ExitCode;
 
-#[derive(Subcommand)]
-enum Command {
-    /// Run a graph headless (or in the running app with --attach).
-    Run {
-        graph: PathBuf,
-        /// Interface input override: name=value.
-        #[arg(long = "input")]
-        inputs: Vec<String>,
-        /// Constant override: node:port=<json>.
-        #[arg(long = "set")]
-        sets: Vec<String>,
-        #[arg(long, value_delimiter = ',')]
-        targets: Vec<String>,
-        #[arg(long, default_value_t = 1)]
-        count: u32,
-        #[arg(long)]
-        out: Option<PathBuf>,
-        #[arg(long, default_value = "use")]
-        cache: String,
-        /// JSON-lines events on stdout.
-        #[arg(long)]
-        json: bool,
-        #[arg(long, conflicts_with = "headless")]
-        attach: bool,
-        #[arg(long)]
-        headless: bool,
-        /// Grant consent for this run: <kind>[=<subject>], kind = download | install_plugin |
-        /// sync_environment | side_effect | load_unsafe_model (subject: sha256 or file name).
-        #[arg(long = "approve", value_parser = parse_grant)]
-        approve: Vec<leaxer_core::ApprovalGrant>,
-    },
-    /// Validate a graph and print diagnostics.
-    Validate {
-        graph: PathBuf,
-        #[arg(long)]
-        json: bool,
-    },
-    /// MCP server on stdio; attaches to the running app, else runs the core headless.
-    Mcp {
-        #[arg(long, conflicts_with = "headless")]
-        attach_only: bool,
-        #[arg(long)]
-        headless: bool,
-    },
-    /// Node catalog.
-    Nodes {
-        #[command(subcommand)]
-        cmd: NodesCmd,
-    },
-    /// Model registry.
-    Models {
-        #[command(subcommand)]
-        cmd: ModelsCmd,
-    },
-    /// Python environments.
-    Env {
-        #[command(subcommand)]
-        cmd: EnvCmd,
-    },
-    /// Graph file tools.
-    Graph {
-        #[command(subcommand)]
-        cmd: GraphCmd,
-    },
-}
-
-#[derive(Subcommand)]
-enum NodesCmd {
-    List {
-        #[arg(long)]
-        json: bool,
-    },
-    Describe { ty: String },
-}
-
-#[derive(Subcommand)]
-enum ModelsCmd {
-    Scan,
-    List {
-        #[arg(long)]
-        kind: Option<String>,
-        #[arg(long)]
-        json: bool,
-    },
-    Hash { file: PathBuf },
-}
-
-#[derive(Subcommand)]
-enum EnvCmd {
-    Status,
-    Sync { plugin: Option<String> },
-}
-
-#[derive(Subcommand)]
-enum GraphCmd {
-    Migrate {
-        input: PathBuf,
-        #[arg(short)]
-        o: Option<PathBuf>,
-    },
-    FromPng {
-        png: PathBuf,
-        #[arg(short)]
-        o: PathBuf,
-    },
-}
-
-fn parse_grant(s: &str) -> Result<leaxer_core::ApprovalGrant, String> {
-    s.parse()
-}
-
-/// Exit codes: 0 success, 1 run failed, 2 validation errors, 3 cancelled, 4 usage error.
-fn main() -> anyhow::Result<()> {
-    let cli = Cli::parse();
-    match cli.command {
-        None => {
-            // mcp lane (M3): build LocalEngine + IpcServer here and pass Some(engine).
-            leaxer_ui::run(None);
-            Ok(())
+fn main() -> ExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) => {
+            console::attach();
+            let code = if e.use_stderr() { exit::USAGE } else { exit::OK };
+            let _ = e.print();
+            return ExitCode::from(code);
         }
-        Some(_) => anyhow::bail!("this subcommand is not implemented yet (mcp lane)"),
+    };
+    let Some(command) = cli.command else {
+        return finish(gui::start());
+    };
+    console::attach();
+    init_logging();
+    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+        Ok(rt) => rt,
+        Err(e) => return finish(Err(CliError::failed(format!("cannot start the async runtime: {e}")))),
+    };
+    let result = runtime.block_on(dispatch(command));
+    // Background tasks (event pumps, the MCP watcher) must not delay the exit.
+    runtime.shutdown_background();
+    finish(result)
+}
+
+fn init_logging() {
+    let filter = tracing_subscriber::EnvFilter::try_from_env("LEAXER_LOG").unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
+    // stdout belongs to the command's output (JSON lines, MCP): logs go to stderr.
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
+}
+
+async fn dispatch(command: Command) -> CliResult {
+    match command {
+        Command::Run(args) => run_cmd::run(args).await,
+        Command::Validate { graph, json } => tools::validate(graph, json).await,
+        Command::Mcp { attach_only, headless } => mcp_cmd::run(attach_only, headless).await,
+        Command::Nodes { cmd } => tools::nodes(cmd).await,
+        Command::Models { cmd } => tools::models(cmd).await,
+        Command::Env { cmd } => tools::env(cmd).await,
+        Command::Graph { cmd } => tools::graph(cmd).await,
+    }
+}
+
+fn finish(result: CliResult) -> ExitCode {
+    match result {
+        Ok(code) => ExitCode::from(code),
+        Err(e) => {
+            eprintln!("leaxer: {}", e.message);
+            ExitCode::from(e.code)
+        }
     }
 }

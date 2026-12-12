@@ -70,13 +70,23 @@ pub struct LeaxerMcp {
     pub engine: Arc<dyn EngineApi>,
     /// True when the engine is the running app (approvals are decided there); false when headless
     /// (anything not already remembered is denied, with an explanation).
-    pub attached: bool,
+    attached: Arc<std::sync::atomic::AtomicBool>,
     shared: Arc<Shared>,
 }
 
 impl LeaxerMcp {
     pub fn new(engine: Arc<dyn EngineApi>, attached: bool) -> Self {
-        Self { engine, attached, shared: Arc::default() }
+        Self { engine, attached: Arc::new(attached.into()), shared: Arc::default() }
+    }
+
+    /// The attached state, shared with the caller: a headless session that moves to the app after a
+    /// handover sets it, so instructions and approval wording follow.
+    pub fn attached_flag(&self) -> Arc<std::sync::atomic::AtomicBool> {
+        self.attached.clone()
+    }
+
+    pub fn is_attached(&self) -> bool {
+        self.attached.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Serve over stdin/stdout until the client disconnects.
