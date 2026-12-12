@@ -51,5 +51,9 @@ def load_kl_vae(descriptor: dict[str, Any]) -> nn.Module:
     """A KL autoencoder from a checkpoint or a standalone file (SD family or FLUX AE, picked by layout)."""
     state = select_prefix(open_state_dict(descriptor["path"], prefixes=None if descriptor.get("standalone") else [ckpt.VAE_PREFIX]),
                           VAE_PREFIXES)
-    vae, _ = load_vae(state, device="cpu", dtype=torch_dtype(descriptor["dtype"]))
+    vae, layout = load_vae(state, device="cpu", dtype=torch_dtype(descriptor["dtype"]))
+    if not layout.encoder:
+        # The encoder side is still on the meta device, which the model manager cannot move: a decoder-only
+        # file keeps only what it can run (the node refuses to encode with it, `can_encode` is false).
+        vae.encoder = vae.quant_conv = None
     return vae

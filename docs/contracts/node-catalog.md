@@ -26,11 +26,11 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers |
-| core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` |
+| core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `leaxer_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
+| core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float` | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon, LoHa, LoKr, FLUX kohya/XLabs/diffusers; chain to stack |
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<leaxer.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
-| core/ClipSetLastLayer | `clip: Clip<A>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only |
+| core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
 | core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>`, `t5: ModelFile<text_encoder>`, `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
 
@@ -51,7 +51,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/EmptyLatent | `arch: String (sdxl\|flux1)`, `preset: String` (SDXL/FLUX buckets, e.g. 1024×1024, 832×1216, 1216×832, 896×1152, 1344×768, custom), `width, height, batch: Int` | `latent: Latent<A>` | `A := from_input(arch)` |
 | core/LatentUpscale | `latent: Latent<A>`, `method: nearest\|bilinear\|bicubic\|area`, `mode: by_factor\|to_size`, `factor, width, height` | `latent: Latent<A>` | hires-fix building block |
 | core/VAEEncode | `vae: Vae<A>` (`requires: [encoder]`), `image: Image`, `tiled: Bool`, `tile_size: Int` | `latent: Latent<A>` | a truly decoder-only VAE is a compile-time error (`vae.no_encoder`) |
-| core/VAEDecode | `vae: Vae<A>`, `latent: Latent<A>`, `tiled: Bool`, `tile_size, overlap: Int` | `image: Image` | tiling via diffusers `AutoencoderKL.enable_tiling` parameters |
+| core/VAEDecode | `vae: Vae<A>`, `latent: Latent<A>`, `tiled: Bool`, `tile_size, overlap: Int` | `image: Image` | tiling sets diffusers `AutoencoderKL`'s tile size, latent tile size and overlap factor (square tiles of `tile_size` px overlapping by `overlap` px; encode uses `tile_size`, overlap ¼) for the call and restores them |
 | core/SetLatentNoiseMask | `latent: Latent<A>`, `mask: Mask` | `latent: Latent<A>` | inpaint |
 | core/LatentBatch | `items: Latent<A>…` | `latent: Latent<A>` | batch concat (resizes to the first) |
 

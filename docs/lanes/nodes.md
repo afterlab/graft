@@ -627,3 +627,67 @@ allows 2 * FLOW_ALPHA_FLOOR on flow; the scale bug showed as an error of order 1
 build-manifest now gives the committed manifest_hash 763a58e175eb, and this pass commits the new code hash.
 
 **Deviations**: none. **Open items**: none for N3.
+
+
+## N4 — SDXL loaders, conditioning, latents (2026-12-12)
+
+**Built** (`python/plugins/leaxer-core/src/leaxer_core/`):
+
+- `sdxl/`: `descriptors` (keys, sampling block, sizes, `derive` for descriptor-only changes), `loaders` (registered model
+  loaders `leaxer_core.sdxl_unet`, `sdxl_clip` with both CLIP towers as one `SdxlTextEncoders` entry, `kl_vae`; each reads only its
+  own prefixes), `nodes`: LoadCheckpoint (prediction detected from the markers or set; the file is read once, on the first miss, and the
+  three entries come out of that read; a second call with resident entries reads nothing), LoadVAE (SD family and the FLUX AE by layout,
+  `can_encode` and `latent_channels` in the descriptor, `caps_from`), ClipSetLastLayer (same key, new `last_layer`).
+- `conditioning/`: `sdxl_text.py` (moved from `tools/parity/text.py`, now takes the device), `nodes`: TextEncodeSDXL (both encoders on the
+  manager's device, size / crop / target time ids, comfy and a1111 weighting, BREAK), ConditioningCombine, ConditioningConcat.
+- `latent/nodes.py`: EmptyLatent (SDXL and FLUX presets, custom with the 8 / 16 pixel rule), LatentUpscale (four methods, by factor or to
+  size, mask resized), VAEEncode (tiled option, `vae.no_encoder` refusal, crop to the VAE's multiple), VAEDecode (tiled option),
+  SetLatentNoiseMask (mask at latent size), LatentBatch (resize to the first, masks kept).
+- `loading/vae.py`: `encode`, `decode` with `tile` / `overlap`, and the `tiling` context manager. Tiling sets the attributes the pinned
+  diffusers (0.43) has instead of method arguments (`enable_tiling()` takes none) and restores them afterwards.
+- Manifest regenerated (29 nodes with the merged lane/nodes-image nodes). `cargo xtask check-manifest` passes. Declared for the compiler (K4):
+  `caps_from` on LoadCheckpoint.vae and LoadVAE.vae, `requires: [encoder]` on VAEEncode.vae, `resources.models` on every node with a
+  model port, `chain` on the GPU nodes, ComfyUI mappings for the loaders, CLIPTextEncode, EmptyLatentImage, VAEEncode/Decode and
+  SetLatentNoiseMask. `tools/nodes_gate.py` is the gate; `NodeHost.run` accepts a list of `(value, type)` pairs for variadic ports.
+- lane/nodes-image merged (SaveImage was needed to look at decodes); `pyproject.toml` modules list keeps all entries, manifest regenerated.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/N4/`):
+
+- `hires-chain-eps.transcript.txt`, `hires-chain-vpred.transcript.txt`, `hires-{eps,vpred-ztsnr}-{base,final}_00001.png`: the hires-fix chain through
+  `python -m leaxer_worker.run_node --chain` (a real worker process): LoadCheckpoint -> two TextEncodeSDXL -> EmptyLatent 768 -> Sampler 24
+  steps -> VAEDecode -> SaveImage, then LatentUpscale x1.5 bicubic -> Sampler denoise 0.5 -> tiled VAEDecode -> SaveImage (768 base, 1152
+  final), on the eps checkpoint and the v-pred + zero-terminal-SNR one (log line: prediction v + zero-terminal SNR (detected)). Looked at:
+  clean images, the final one keeps the base composition and adds detail.
+- `weighting-break.png`, `nodes_gate.log`: one seed and latent: plain, (x:1.0) (latent hash identical to plain), (x:1.5) comfy and a1111,
+  [x], ((x)), BREAK (231 tokens = 3 chunks). Weighted prompts change the composition (RMS vs plain 0.81-0.90, BREAK 1.11; comfy vs a1111 0.70).
+- `clipskip-eps.png`, `clipskip-vpred-ztsnr.png`: ClipSetLastLayer -2 / -1 / -3, same seed, same weights key. -2 and -3 render normally (a
+  different image), **-1 renders colour noise (eps) and a pale texture (v-pred)**: the raw last layer (no final norm, as ComfyUI's SDXL
+  clip skip does) is not what the checkpoints were trained on (cross-attn std 2.79 vs 0.78). A variant that applies the final layer norm at -1
+  was tried and rendered a pale texture too, so -1 stays the raw last layer (parity); the node description says so.
+- `vae-roundtrip-decoders.png`, `vae-flux-ae.png`: VAEEncode then VAEDecode untiled and tiled (PSNR 35.4 / 35.0 dB against the generated
+  image; tiled vs untiled decode of one latent 40.0 dB), a decoder-only VAE that still has its encoder (encodes), a synthesised encoder-less one
+  (decodes identically, VAEEncode refuses with `vae.no_encoder`), the FLUX AE (arch flux1, 16 channels, round trip 37.9 dB).
+- `combine-concat.png`: A, B, Combine(A, B) (2 entries, averaged at sampling), Concat(A, B) (77 + 77 -> 154 tokens).
+- `inpaint-mask.png`: SetLatentNoiseMask on the right half; the left half is unchanged in latent space (max |change| 0).
+- `check-manifest.txt`: `cargo xtask check-manifest` on the generated manifest.
+
+**Deviations and findings**
+
+- ClipSetLastLayer is declared `Clip<A: sdxl>` (the catalog said `Clip<A>`): FLUX clips have no clip skip.
+- Diffusers 0.43 `AutoencoderKL.enable_tiling()` has no parameters, so tiling sets `tile_sample_min_size`, `tile_latent_min_size` and
+  `tile_overlap_factor` (catalog row updated). Encoding returns the distribution mean.
+- A decoder-only VAE with no encoder keys has its encoder side on the meta device; the model manager's `module.to(device)` fails on it, so the
+  `kl_vae` loader sets `encoder` and `quant_conv` to None when the layout has no encoder (`loading.load_vae` itself is unchanged).
+- Worker executor: `reset_peak_memory_stats` raises "Invalid device argument" when the very first task of a fresh process runs before any CUDA
+  use (a node on the CPU as the first task). `NodeHost` initialises CUDA first; request in the workers inbox.
+- `compile_demo --plugins` was not run: lane/core's compile example is not in this branch (N3 ran it from an export). The compiler-facing
+  fields are in the manifest as listed above.
+
+**Inbox**: K3 (FLUX AE encoder capability): DONE, LoadVAE derives `can_encode` from the layout (FLUX AE: encoder.* suffices; SD family: encoder.*
+and quant_conv.*), the gate prints `can_encode True` for the FLUX AE. K4 manifest fields: DONE for LoadCheckpoint, LoadVAE, VAEEncode, VAEDecode,
+TextEncodeSDXL, ClipSetLastLayer; `TextEncodeFlux.max_length` and the FaceDetailer document stay with N6 / N8. W4 loader convention: followed
+(registered loaders, `loader`/`key`/`arch`/`name`/`bytes` in every descriptor). From N7: the Vae handle keeps its manager module as a diffusers
+`AutoencoderKL` with `can_encode` and `latent_channels` in the descriptor and the model-space latents `(z - shift) * scale`; the shared helpers are
+`loading.vae.encode` / `decode` (answer in the nodes-image inbox).
+
+**Open items**: none for N4. Left for later packages: FLUX loaders and TextEncodeFlux (N6), LoRA (N5).
