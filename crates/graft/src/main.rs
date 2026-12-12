@@ -13,6 +13,7 @@ mod graph_io;
 mod gui;
 mod mcp_cmd;
 mod plugin_cmd;
+mod plugin_git_cmd;
 mod run_cmd;
 mod scaffold;
 mod switch;

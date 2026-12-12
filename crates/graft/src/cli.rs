@@ -144,6 +144,9 @@ pub enum GraphCmd {
         graph: PathBuf,
         /// The .zip file to write, or the folder to create.
         out: PathBuf,
+        /// Also put the source of every git plugin it uses into the bundle (opens offline).
+        #[arg(long)]
+        vendor_plugins: bool,
     },
     /// Open a bundle (a .zip is unpacked first) and print the path of its workflow document.
     Import {
@@ -167,20 +170,58 @@ pub enum PluginCmd {
         #[arg(long)]
         no_build: bool,
     },
-    /// Install a plugin from a git URL, a local git repository or a plugin folder.
+    /// Install a plugin from git (github.com/owner/repo[//dir][@version], owner/repo, any host/path, a
+    /// URL, a local repository) or from a plugin folder. Shows repository, version and commit and asks.
     Add {
         source: String,
         /// For a plugin folder: link to it instead of copying, so edits show at the next reload.
         #[arg(long)]
         link: bool,
+        /// latest (default), v1 / v1.2 (newest matching tag), a tag, a branch or a commit.
+        #[arg(long)]
+        version: Option<String>,
+        /// Pin it (update leaves it alone).
+        #[arg(long)]
+        pin: bool,
+        /// Do not ask (the command line is the consent).
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// The tags and branches of a plugin's git repository.
+    Versions {
+        source: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Pin an installed git plugin at a version (a tag, branch or commit); update leaves it there.
+    Pin {
+        name: String,
+        version: String,
+        #[arg(long, short)]
+        yes: bool,
+    },
+    /// Install every plugin a workflow records that is missing or different, exactly as recorded.
+    Sync {
+        /// A graph file, a Graft PNG or a bundle folder's workflow.graft.json.
+        workflow: PathBuf,
+        #[arg(long, short)]
+        yes: bool,
     },
     /// The installed plugins: name, version, source, environment, node count, errors.
     List {
         #[arg(long)]
         json: bool,
     },
-    /// Pull (git) or copy again (path) an installed plugin from where it came from.
-    Update { name: String },
+    /// Move a git plugin to the newest version its request allows (newest tag, or its branch's newest
+    /// commit); copy a folder plugin again. Shows the new version and commit and asks.
+    Update {
+        name: String,
+        /// Move it to this version instead (and unpin it).
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long, short)]
+        yes: bool,
+    },
     /// Remove a plugin installed with `plugin add`.
     Remove { name: String },
     /// Re-read the plugins: rebuild manifests whose code changed, update the running engine, restart changed workers.
