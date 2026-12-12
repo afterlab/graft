@@ -621,3 +621,31 @@ regenerate the leaxer.core manifest.
   scoring, cross-environment export/import.
 - K7 items as listed in the K6 section.
 
+
+## K6 gap pass 2 — ErrorSummary break notice and ledger log (2026-12-12)
+
+**Gaps and where they are closed**
+
+- `ErrorSummary.fix` (55c5c44) breaks lane/mcp: `crates/leaxer-ipc/src/stub.rs` (lines 81-86 on lane/mcp) builds
+  `ErrorSummary { node, kind, message, detail }` as a struct literal, so merging lane/core into lane/mcp or X1 fails
+  with E0063 "missing field `fix`". Request appended to the mcp inbox: add `fix: None` at stub.rs:85 (or build it
+  through a constructor). Not edited here: the file is the mcp lane's.
+- Effects ledger log: `exec/node.rs` logged "effects ledger: recorded <key>" even after `record` failed; it now logs
+  "recorded" only on `Ok` and "could not record" only on `Err`.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/K6/`, `CUDA_VISIBLE_DEVICES` empty, leaxer.core manifest regenerated locally
+for the run and restored afterwards, as in the first gap pass)
+
+- `retry-gap2-ok.txt` — `runtime_demo retry`: run 1 logs "effects ledger: recorded 06425794…" once for
+  `n_retry[2]/n_fx`; run 2 "already ran … not repeated".
+- `retry-gap2-ledger-fail.txt` — the same with the ledger file replaced by an undeletable directory: run 1 and run 2
+  log only "effects ledger: could not record 06425794…: Is a directory (os error 21)", no "recorded" line.
+
+**Deviations**
+
+- `ErrorSummary` gained a pub field, a source break for struct literals in other lanes (lane/mcp stub.rs). The mcp
+  lane was asked to add `fix: None`; until it lands, a merge of lane/core into lane/mcp or X1 needs that one-line fix.
+
+**Inbox**: sent to mcp: add `fix: None` to the `ErrorSummary` literal in stub.rs.
+
+**Open items**: as in the K6 gap pass above.
