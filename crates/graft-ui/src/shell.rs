@@ -359,9 +359,10 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)))
             // The About box closes on Escape wherever the keyboard is (the canvas binds Escape itself).
             .when(self.about_open, |root| {
-                root.capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                root.capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" {
                         this.about_open = false;
+                        this.focus_canvas(window, cx);
                         cx.stop_propagation();
                         cx.notify();
                     }
@@ -383,6 +384,7 @@ impl Render for Shell {
                     this.show_models(false, window, cx);
                 } else if this.about_open {
                     this.about_open = false;
+                    this.focus_canvas(window, cx);
                     cx.notify();
                 } else {
                     // Nothing of the shell's is open: Escape belongs to what has focus (a canvas
@@ -408,8 +410,10 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &actions::ShowLog, w, cx| this.show_panel(PanelKind::Log, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowStart, w, cx| this.show_start_first(w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ShowAbout, _, cx| {
+            .on_action(cx.listener(|this, _: &actions::ShowAbout, window, cx| {
                 this.about_open = true;
+                // The box takes the keyboard (the menu bar or a canvas would keep Escape for themselves).
+                window.focus(&this.focus, cx);
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &actions::ShowApprovals, _, cx| this.approvals.update(cx, |a, cx| a.open_settings(cx))))
