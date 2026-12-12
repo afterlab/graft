@@ -78,7 +78,11 @@ impl Shell {
         let plus = div().px(theme::px_space(tk::Space::Xs)).child(
             icon_button("wf-new", Icon::Plus, false, true)
                 .tooltip(|window, cx| Tooltip::new("New workflow (Ctrl+T)").build(window, cx))
-                .on_click(cx.listener(|this, _, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx)))),
+                // The new workflow takes the keyboard, so Space opens the palette as its empty state says.
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.graph_do(cx, |c, cx| c.new_workflow(cx));
+                    this.focus_canvas(window, cx);
+                })),
         );
         let tab = |i: usize, t: &WorkflowInfo| {
             let (title, ghost) = (t.title.clone(), t.title.clone());
@@ -88,16 +92,20 @@ impl Shell {
                 .flex_none()
                 .rounded(theme::px_radius(tk::Radius::Small))
                 .hover(|s| s.bg(theme::hsla(tk::surface(4, tk::State::Hover))))
-                .on_click(cx.listener(move |this, _, _, cx| {
+                .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     this.graph_do(cx, |c, cx| c.close_workflow(i, cx));
+                    this.focus_canvas(window, cx);
                 }))
                 .child(icon(Icon::Close, tk::Size::IconSmall, tk::ColorRole::Muted));
             Tab::new()
                 .label(t.title.clone())
                 .when_some(dot, |tab, dot| tab.prefix(dot))
                 .suffix(close)
-                .on_click(cx.listener(move |this, _, _, cx| this.graph_do(cx, |c, cx| c.activate_workflow(i, cx))))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.graph_do(cx, |c, cx| c.activate_workflow(i, cx));
+                    this.focus_canvas(window, cx);
+                }))
                 .on_mouse_up(MouseButton::Middle, cx.listener(move |this, _, _, cx| this.graph_do(cx, |c, cx| c.close_workflow(i, cx))))
                 .on_drag(TabDrag { from: i, title }, move |_, _, _, cx| cx.new(|_| TabGhost(ghost.clone())))
                 .drag_over::<TabDrag>(|s, _, _, _| s.border_l_2().border_color(theme::color(tk::ColorRole::Accent)))
