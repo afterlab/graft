@@ -29,7 +29,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers |
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` |
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float` | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon, LoHa, LoKr, FLUX kohya/XLabs/diffusers; chain to stack |
-| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<leaxer.core.upscale_model>` | spandrel |
+| core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<leaxer.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
 | core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>`, `t5: ModelFile<text_encoder>`, `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
@@ -67,8 +67,8 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/LoadImage | `file: File<image/*>` (image widget), `mask_file: File<image/png>` (mask painter, optional) | `image: Image`, `mask: Mask` | mask from alpha or painted mask |
-| core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg` | `files: List<File<image/*>>` | output node; manifest + graph embedded in PNG |
+| core/LoadImage | `file: File<image/*>` (image widget), `mask_file: File<image/png>` (mask painter, optional) | `image: Image`, `mask: Mask` | mask from the painted file (its alpha when it has transparency, else its luminance; painted/white = selected, resized to the image), else from the image's alpha (transparent = selected), else empty; animations load as a batch (up to 256 frames of one size); EXIF orientation applied |
+| core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
 | core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
 | core/ImageScale | `image: Image`, `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image` | |
 | core/UpscaleWithModel | `upscale_model: Opaque<leaxer.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
@@ -77,7 +77,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/ApplyLUT | `image: Image`, `lut: ModelFile<lut>` (`.cube`), `strength: Float` | `image: Image` | |
 | core/ColorAdjust | `image: Image`, `exposure, brightness, contrast, saturation, gamma, hue, temperature, tint: Float`, `curve: String` (Curve widget) | `image: Image` | basic color adjust |
 | core/ImageBatch | `items: Image…` | `image: Image` | |
-| core/BatchToList, ListToBatch | `Image` ↔ `List<Image>` (also Mask, Latent variants via `T`) | | explicit list/batch conversion |
+| core/BatchToList, ListToBatch | `batch: T` → `items: List<T>`; `items: List<T>` → `batch: T`; `T` is bounded to Image, Mask, Latent<sdxl>, Latent<flux1> | | explicit list/batch conversion; joining keeps list order, later images and masks are resized to the first, latents must agree in shape and architecture |
 
 **Masks and detailing**
 
@@ -91,7 +91,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<leaxer.core.crop>` | |
 | core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<leaxer.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK |
 | detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `leaxer.detect` (`subgraphs/face_detailer.leaxer.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops |
-| core/TiledUpscale | `image, model, positive, negative, vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style |
+| core/TiledUpscale | `image, model, positive, negative (opt.), vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style |
 
 ## 3. Sampling, conditioning and parity rules
 
@@ -333,3 +333,16 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   VAE-encoded, sampled at `denoise`, decoded and blended with a `mask_blur` feather; seam fix modes
   `none`, `band` (re-sample bands along seams), `half_tile` (offset grid), `half_tile_intersections`;
   progress counts tiles × steps; one node, one worker call (no per-tile graph overhead).
+  As built (N7): the grid splits each side into `ceil(side / tile)` near-equal spans (no sliver at the end); a tile
+  is re-rendered with `tile_padding` pixels of context (reflect-padded to a multiple of 8 for the VAE), encoded with
+  the VAE's distribution mean, sampled with seed + k for the k-th tile of the run, decoded and pasted with a
+  Gaussian-feathered mask (feather = `mask_blur`, capped at the padding; sides on the image border stay full).
+  Later crops read the running result, so neighbouring tiles agree. Seam passes: `band` = a `seam_fix_width` strip
+  along every tile seam (per tile row / column), `half_tile` = tile-sized rectangles centred on every vertical and
+  horizontal seam, `half_tile_intersections` = those plus a tile on every crossing; they run at `seam_fix_denoise`
+  with `seam_fix_padding` of context. An `upscale_model` runs first (512 px tiles, 32 overlap), then Lanczos to the
+  exact size. `vae` is resolved through the model manager and its module must be a diffusers `AutoencoderKL`.
+- Upscale-model inference: overlapping tiles blended with linear ramps across the overlap; half precision on the
+  accelerator when the architecture supports it; an out-of-memory error halves the tile (down to 64) and retries.
+  The opaque value is the plain state dict (it crosses processes as a tensor bundle; the network is built, and kept
+  by the model manager, on first use). Files are read weights-only (`weights_only=True`, safetensors).
