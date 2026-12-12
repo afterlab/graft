@@ -51,7 +51,8 @@ class _Capture(logging.Handler):
 
 
 class NodeHost:
-    def __init__(self, plugin_root: Path, *, device_index: int = 0, memory_mode: str = "auto", preview_side: int = 256):
+    def __init__(self, plugin_root: Path, *, device_index: int = 0, memory_mode: str = "auto", preview_side: int = 256,
+                 vram_budget_bytes: int | None = None):
         root = Path(plugin_root).resolve()
         manifest = json.loads((root / "leaxer-plugin.json").read_text(encoding="utf-8"))
         self.plugins = PluginSet()
@@ -62,7 +63,7 @@ class NodeHost:
         self.store.worker_id = WORKER_ID
         if torch.cuda.is_available():
             torch.zeros(1, device=f"cuda:{device_index}")  # the executor resets CUDA's peak statistics before a node runs, which needs a live context
-        self.models = ModelManager(torch, device_index)
+        self.models = ModelManager(torch, device_index, vram_budget_bytes=vram_budget_bytes)
         scratch = Path(tempfile.mkdtemp(prefix="leaxer-gate-"))
         settings = p.WorkerSettings(device_index=device_index, memory_mode=memory_mode, attention="sdpa", deterministic=False,
                                     preview_method="latent_rgb")
@@ -127,6 +128,13 @@ class NodeHost:
     def value(self, desc: p.ValueDesc) -> Any:
         r = desc.repr
         return self.store.get(r.id) if isinstance(r, p.ValueReprResident) else getattr(r, "value", r)
+
+    def set_vram_budget(self, nbytes: int | None) -> None:
+        """Emulate a smaller card: the manager plans for `nbytes` and, with a budget, torch refuses to allocate past it."""
+        self.models.backend._budget = nbytes  # TorchBackend's budget: capacity and free memory follow it
+        if torch.cuda.is_available():
+            total = torch.cuda.get_device_properties(0).total_memory
+            torch.cuda.set_per_process_memory_fraction(min(1.0, nbytes / total) if nbytes else 1.0)
 
     def release(self) -> None:
         self.store.clear()

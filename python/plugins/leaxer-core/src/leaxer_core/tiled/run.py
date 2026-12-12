@@ -11,6 +11,7 @@ import torch
 
 from leaxer_core.image.scale import resize_image
 from leaxer_core.image.upscale import upscale_image
+from leaxer_core.loras.engine import use_model
 from leaxer_core.sampling.run import Request, sample
 from leaxer_core.tiled.blend import paste_mask, reflect_to_multiple
 from leaxer_core.tiled.grid import Rect, build_passes
@@ -92,10 +93,9 @@ def tiled_upscale(ctx: lx.Context, *, image: torch.Tensor, model: lx.ModelHandle
     ctx.log.info("tiled upscale %dx%d -> %dx%d: %s", image.shape[2], image.shape[1], width, height,
                  ", ".join(f"{p.name} {len(p.rects)}" for p in passes))
     progress = TileProgress(ctx, b * per_frame * s.steps)
-    entry = ctx.models.materialize(model)
     results = []
     codec = TileCodec(progress, vae, tiled_decode=tiled_decode)
-    with codec.active(), ctx.models.use(entry):
+    with codec.active(), use_model(ctx, model):
         for i in range(b):
             out = base[i].clone()
             n = 0

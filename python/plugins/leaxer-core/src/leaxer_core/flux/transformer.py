@@ -69,8 +69,10 @@ def load_transformer(
     *,
     device: str | torch.device,
     compute_dtype: torch.dtype = torch.bfloat16,
+    storage: torch.dtype | None = None,
 ):
-    """Load a FLUX.1 transformer keeping the file's storage format. Returns `(model, info, report)`."""
+    """Load a FLUX.1 transformer keeping the file's storage format (`storage` re-types plain linear weights;
+    GGUF blocks stay quantised). Returns `(model, info, report)`."""
     from diffusers import FluxTransformer2DModel
     from diffusers.loaders.single_file_utils import convert_flux_transformer_checkpoint_to_diffusers
 
@@ -81,7 +83,7 @@ def load_transformer(
         raise UnsupportedTransformer(f"unconverted keys: {sorted(state)[:10]}")
     config = load_config(CONFIGS[info.variant])
     model = empty_module(lambda: FluxTransformer2DModel.from_config(config))
-    report: QuantReport = load_quantized(model, converted, device=device, compute_dtype=compute_dtype)
+    report: QuantReport = load_quantized(model, converted, device=device, compute_dtype=compute_dtype, storage=storage)
     return model.eval().requires_grad_(False), info, report
 
 
