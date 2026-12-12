@@ -627,3 +627,39 @@ Open items:
 - A frame grown by keep clear does not push nodes beside it that it now covers unless they sit wholly below it; a frame moved or resized while grown commits its grown size.
 
 Review gaps closed (same harness, display lock, release dev_app; this pass ran the text and media nodes on the CPU because another process held most of the GPU memory; all looked at): `pv-fix-text-wrap.png` and `pv-fix-text-wrap-zoom.png` (Preview text with the one-line prompt wrapped to six lines, all shown, nothing cut), `pv-fix-clear-media.png` (the Load audio waveform no longer covers Load text: Load text, and Load image under it, are pushed clear, and the frame holding both grew), `pv-fix-clear-compact.png` (the same column at compact detail), `pv-fix-before-drag.png` / `pv-fix-drag-pushed.png` (the pushed Load text dragged sideways out of the frame lands where it was dropped; the frame falls back to its saved size and Load image to its saved place).
+
+
+## Resizable nodes (owner item 20) and compare previews without the mode bar (item 21)
+
+Built:
+
+- Every node resizes. The handle is the bottom-right corner (`NodeResizeHandle` across, inside the card or just past it, ahead of the card's controls); a node that resizes in width only also has its right edge under the title band (sockets keep priority). The cursor shows the resize direction on hover (both ways on a media node's corner, left and right otherwise) and for the whole window during the drag. Collapsed nodes and the group interface pseudo-nodes have no handle.
+- Standard nodes resize in width only: their height follows their content (prompts rewrap at the new width). Media nodes resize in width and height: preview and output nodes (Preview Image/Mask/Latent/Video/Audio/Text/Any, Save Image), Compare Images, Compare Videos, loaders with a media slot (video, audio, text) and LoadImage's inline image preview (`rows::resizes_height`).
+- The media slot now fills the card width less `Space::S` on each side (was the fixed 256 host width). With a hand-set height the slot gets what the rows leave (`rows::media_fill`) and hands it to the host (`MediaHost::set_frame(width, height)`): stills, video frames, compare pictures, text cards and waveforms take what their own rows (loader row, captions, strip, transport, compare rows) leave and letterbox the picture in it (`fill` on `StillLayout` / `PlayerLayout` / `AudioLayout`). Wipe and side by side scale with the node; the wipe handle keeps working on the letterboxed box.
+- Minimums: `geometry::resize_min_width` (`NodeMinWidth`, the seed width, the title, output labels and the longest word of each input label in the label column, at most `NodeCardWidth`; `NodeMediaMinWidth` for media nodes so the video transport fits) and `rows::min_height` (rows, the slot's own rows and a `NodePreviewMin` picture area). Sizes are whole grid cells (as every node size already was), so snap to grid applies.
+- One resize is one `SetNodeLayout` ("Resize <node>" in the history, undo restores the previous size). Width goes to `layout.nodes.<id>.width` for every node, height to `.height` for media nodes only (core: `NodeLayout.height`, `EditError::InvalidSize` for a size that is not positive and finite; schemas regenerated; graph-format.md and core-api.md updated). Sizes survive save and reopen. Double-click on a handle resets the node to its default size ("Reset size of <node>": width and height cleared).
+- Keep clear treats a hand-set height as saved geometry: only growth past it pushes the nodes below.
+- Item 21: node compare views (Compare Images, Compare Videos) have no Wipe / Side / Diff / Onion buttons any more; the Mode input picks the mode. The picture shows the images with the A/B labels and the wipe handle; video compares keep the scrub bar and transport; difference and onion keep their gain and opacity rows. The dock viewer keeps its mode buttons (`CompareView::set_mode_bar`).
+- LOD and culling: the culling and level-of-detail paths are the same (slot rectangle, painted compact cards, silhouettes); a resized node is culled, painted and hit-tested at its size. `--probe` node lines print the size and the saved height.
+
+Evidence ($LEAXER_EVIDENCE_DIR/RS/, release dev_app, nested headless sway under the display lock, real engine under the GPU lock, SDXL 768x768 12 steps with Compare Images (wipe, side by side), Preview Image, Save Image, Load Video to Preview Video; all looked at):
+
+- `rs-01-overview-after-run.png`: default sizes after the run; the compare nodes already show no mode bar and fill the card width.
+- `rs-02-hover-corner-cursor.png`, `rs-02b-hover-corner-cursor-crop.png`: the resize cursor on the corner of Compare (wipe).
+- `rs-03-compare-wipe-resized-large.png`: Compare (wipe) resized to 848x1152, picture letterboxed, wipe handle in the middle, one history entry.
+- `rs-04-compare-side-by-side-resized-large.png`: the same node switched to side by side through its Mode dropdown; both pictures scale with the node.
+- `rs-05-preview-image-resized.png`: Preview Image resized wide (976x496), letterboxed left and right.
+- `rs-06-preview-video-resized.png`: Preview Video resized to 832x864, frame letterboxed, transport across the width.
+- `rs-07a-standard-node-before.png`, `rs-07b-standard-node-edge-hover-cursor.png`, `rs-07d-edge-hover-cursor-crop.png`, `rs-07c-standard-node-width-changed.png`: Empty latent widened from its right edge (272 to 592); the drag also moved down and the height stayed 208.
+- `rs-08-minimum-clamp.png`: drags far past the minimum: Empty latent 160x208, Preview Image 224x208 (96 picture), Preview Video 224x304 (transport fits).
+- `rs-09-double-click-reset-preview-video.png`: double-click on the handle, Preview Video back to 272 wide and its content height.
+- `rs-10-before-save.png`, `rs-11-saved.png`: final sizes, saved through File > Save (the file holds `width`/`height` for the media nodes and only `width` for Empty latent).
+- `rs-12-reopened-sizes-kept.png`, `rs-13-reopened-compare-kept.png`: the saved file reopened in a new process (new seeds, samplers ran on the GPU): every size kept.
+- `rs-14-zoomed-out-compact.png`, `rs-15-zoomed-out-silhouette.png`: the resized nodes at compact detail (media painted at their size) and as silhouettes.
+
+Deviations and open items:
+
+- Frame times were not measured; the resize changes no culling or painting path.
+- A resize may make a node overlap its neighbours (no push for hand-set sizes, by design: the user chose the size).
+- `cargo xtask check-tokens` reports three token multipliers from the earlier media-slot package (`compare/view.rs` mode row width test, `node/body.rs` empty slot heights); none was added here.
+- A document opened with `--graph` has no path in dev_app, so File > Save writes `<title>.leaxer.json` into the working directory (seen in this pass; not changed here).
