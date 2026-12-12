@@ -317,8 +317,13 @@ impl CanvasView {
     }
 
     /// Double click: on a wire adds a reroute, on a group opens its tab.
-    pub(super) fn double_click(&mut self, hit: Hit, at: Point<Pixels>, canvas: Bounds<Pixels>, cx: &mut Context<Self>) -> bool {
+    pub(super) fn double_click(&mut self, hit: Hit, at: Point<Pixels>, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> bool {
         match hit {
+            // A double-click on empty canvas opens the node palette at the pointer.
+            Hit::Canvas => {
+                self.open_palette(at, None, window, cx);
+                true
+            }
             Hit::Wire(w) => {
                 let p = self.viewport.to_graph(at, canvas);
                 self.add_reroute(w, p, cx);

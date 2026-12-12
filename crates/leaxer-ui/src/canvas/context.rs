@@ -1,25 +1,30 @@
 //! Context menus: a right press selects what it hit (when it was not selected) and opens the
-//! commands for it: nodes (rename, colour, collapse, lock, clipboard, bypass, mute, group, frame,
-//! dissolve, delete), links (insert a node, add a reroute, delete), reroutes and frames (delete) or
-//! the canvas (add node, paste, select all, wire style, minimap, fit). "Colour" and "Wire style"
-//! open their choices in place. Arrows move, Enter runs, Escape or a press outside closes.
+//! commands for it: nodes (rename, colour, collapse, lock, Reset to Defaults, clipboard, bypass,
+//! mute, group, frame, dissolve, delete), a widget (Reset on top), links (insert a node, add a
+//! reroute, delete), reroutes and frames (delete) or the canvas (Add Node with the category
+//! cascade, paste, select all, wire style, minimap, fit). Submenus open beside their parent
+//! (`context_menu`). Arrows move, Left and Right change level, Enter runs, Escape closes a level.
 
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use leaxer_graph::{NodeMode, SelectOp};
-use leaxer_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRole};
+use leaxer_tokens as tk;
 
+use super::context_menu::{ContextMenu, Mark};
+use super::controls::Key;
 use super::hit::Hit;
+use super::menu_tree::CatTree;
 use super::project::is_fixed;
 use super::view::CanvasView;
 use super::wires::WireStyle;
 use crate::actions::SHORTCUTS;
-use crate::icons::{Icon, icon};
-use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     Rename,
+    /// Reset every changed constant input of the selected nodes to its default.
+    ResetDefaults,
+    /// Reset one input to its default.
+    ResetInput(Key),
     ColourMenu,
     /// A label colour 1..=8, or none.
     Colour(Option<u8>),
@@ -40,7 +45,12 @@ pub enum Command {
     OpenGroup(u32),
     FrameSelection,
     SelectAll,
+    /// Opens the node search palette.
     AddNode,
+    /// The "Add Node" cascade: category `id` of the menu's tree (0 is the root).
+    Category(usize),
+    /// A node type of the catalog (an entry index) in the cascade.
+    Entry(usize),
     InsertNode(u32),
     AddReroute(u32, Point<f32>),
     DeleteLink(u32),
@@ -53,9 +63,11 @@ pub enum Command {
 }
 
 impl Command {
-    fn label(self) -> String {
+    pub(super) fn label(self) -> String {
         let s = match self {
             Command::Rename => "Rename…",
+            Command::ResetDefaults => "Reset to Defaults",
+            Command::ResetInput(_) => "Reset",
             Command::ColourMenu => "Colour",
             Command::Colour(None) => "No colour",
             Command::Colour(Some(n)) => return tk::canvas::LABEL_NAMES[(n.clamp(1, 8) - 1) as usize].to_owned(),
@@ -76,7 +88,8 @@ impl Command {
             Command::OpenGroup(_) => "Open group",
             Command::FrameSelection => "Frame selection",
             Command::SelectAll => "Select all",
-            Command::AddNode => "Add node…",
+            Command::AddNode => "Search nodes…",
+            Command::Category(_) | Command::Entry(_) => "",
             Command::InsertNode(_) => "Insert node…",
             Command::AddReroute(..) => "Add reroute",
             Command::DeleteLink(_) => "Delete link",
@@ -91,9 +104,9 @@ impl Command {
     }
 
     /// The keymap row the command runs, as the menu shows it ("Ctrl+C").
-    fn shortcut(self) -> Option<String> {
+    pub(super) fn shortcut(self) -> Option<String> {
         let label = match self {
-            Command::AddNode => "Add node".to_owned(),
+            Command::AddNode | Command::Category(0) => "Add node".to_owned(),
             Command::Rename => "Rename".to_owned(),
             Command::Collapse(_) => "Collapse".to_owned(),
             Command::Lock(_) => "Lock".to_owned(),
@@ -111,37 +124,10 @@ impl Command {
         Some(keys.split('-').map(part).collect::<Vec<_>>().join("+"))
     }
 
-    /// Opens a list of choices in place instead of running.
-    fn opens_choices(self) -> bool {
-        matches!(self, Command::ColourMenu | Command::WireStyleMenu)
+    /// Opens a submenu beside the menu instead of running.
+    pub(super) fn opens_submenu(self) -> bool {
+        matches!(self, Command::ColourMenu | Command::WireStyleMenu | Command::Category(_))
     }
-}
-
-pub struct ContextMenu {
-    pub at: Point<Pixels>,
-    pub items: Vec<Command>,
-    pub highlight: usize,
-    pub focus: FocusHandle,
-}
-
-impl ContextMenu {
-    /// Move the highlight by `d` rows, skipping separators.
-    fn step(&mut self, d: isize) {
-        let n = self.items.len() as isize;
-        for _ in 0..n {
-            self.highlight = (self.highlight as isize + d).rem_euclid(n) as usize;
-            if self.items[self.highlight] != Command::Separator {
-                return;
-            }
-        }
-    }
-}
-
-/// What a menu row shows left of its label: a check, a colour swatch, or nothing.
-enum Mark {
-    None,
-    Check(bool),
-    Swatch(Option<u8>),
 }
 
 impl CanvasView {
@@ -161,26 +147,52 @@ impl CanvasView {
             self.select(SelectOp::Set(vec![item]), cx);
         }
         use Command as C;
+        let canvas_menu = matches!(hit, Hit::Canvas | Hit::Socket(_));
         let items = match hit {
-            Hit::Node(ix) | Hit::Widget((ix, _)) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix),
+            Hit::Node(ix) | Hit::Widget((ix, _)) if !is_fixed(&self.shared.graph.borrow().nodes[ix as usize].id) => self.node_menu(ix, self.reset_target(hit, at, canvas)),
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
             Hit::Reroute(_) | Hit::FrameTitle(_) | Hit::FrameCorner(_) => vec![C::Delete],
-            _ => vec![C::AddNode, C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
+            _ => vec![C::Category(0), C::AddNode, C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
+        let tree = if canvas_menu || matches!(hit, Hit::Canvas) { self.add_tree() } else { CatTree { cats: vec![Default::default()] } };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        self.context = Some(ContextMenu { at, items, highlight: 0, focus });
+        let win = window.viewport_size();
+        let mut menu = ContextMenu { at, levels: Vec::new(), tree, focus, window: win, last: at, pending: None, seq: 0 };
+        let root = self.layout_level(items, at, None, false, win, &menu.tree);
+        menu.levels.push(root);
+        self.context = Some(menu);
         self.log_menu();
         cx.notify();
     }
 
-    fn node_menu(&self, ix: u32) -> Vec<Command> {
+    /// The node types the Add Node cascade lists, as a category tree.
+    fn add_tree(&self) -> CatTree {
+        let entries = self.editor.catalog().entries();
+        CatTree::build(entries, 0..entries.len())
+    }
+
+    /// The input a right press means to reset: the widget it is on, or the label it is on.
+    fn reset_target(&self, hit: Hit, at: Point<Pixels>, canvas: Bounds<Pixels>) -> Option<Key> {
+        let p = self.viewport.to_graph(at, canvas);
+        let key = match hit {
+            Hit::Widget(key) if self.shared.graph.borrow().nodes.get(key.0 as usize).is_some_and(|n| super::geometry::control_rect(n, key.1 as usize).contains(&p)) => Some(key),
+            _ => self.label_at(at, canvas),
+        };
+        key.filter(|k| self.input_changed(*k))
+    }
+
+    fn node_menu(&self, ix: u32, reset: Option<Key>) -> Vec<Command> {
         use Command as C;
         let ids = self.selected_nodes();
         let collapse = !self.all_selected(&ids, |n| n.collapsed);
         let lock = !self.all_selected(&ids, |n| n.locked);
         let call = self.shared.graph.borrow().nodes[ix as usize].call.is_some();
-        let mut items = vec![C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate];
+        let mut items = Vec::new();
+        if let Some(key) = reset {
+            items.extend([C::ResetInput(key), C::Separator]);
+        }
+        items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
         if call {
             items.extend([C::OpenGroup(ix), C::Ungroup]);
@@ -189,10 +201,35 @@ impl CanvasView {
         items
     }
 
-    fn log_menu(&self) {
+    pub(super) fn command_label(&self, cmd: Command, tree: &CatTree) -> String {
+        match cmd {
+            Command::Category(0) => "Add Node".to_owned(),
+            Command::Category(id) => tree.cats.get(id).map(|c| c.name.to_string()).unwrap_or_default(),
+            Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| e.spec.title.clone()).unwrap_or_default(),
+            other => other.label(),
+        }
+    }
+
+    /// The rows of the submenu a command opens.
+    pub(super) fn submenu_items(&self, cmd: Command) -> Vec<Command> {
+        match cmd {
+            Command::ColourMenu => std::iter::once(Command::Colour(None)).chain((1..=8).map(|n| Command::Colour(Some(n)))).collect(),
+            Command::Category(id) => {
+                let Some(menu) = self.context.as_ref() else { return Vec::new() };
+                let Some(cat) = menu.tree.cats.get(id) else { return Vec::new() };
+                cat.children.iter().map(|&c| Command::Category(c)).chain(cat.entries.iter().map(|&e| Command::Entry(e))).collect()
+            }
+            _ => WireStyle::ALL.into_iter().map(Command::WireStyle).collect(),
+        }
+    }
+
+    pub(super) fn log_menu(&self) {
         let Some(menu) = self.context.as_ref() else { return };
-        let labels: Vec<String> = menu.items.iter().filter(|c| **c != Command::Separator).map(|c| c.label()).collect();
-        self.log(format_args!("context menu [{}]", labels.join(", ")));
+        let Some(level) = menu.levels.last() else { return };
+        let labels: Vec<String> = level.items.iter().filter(|c| **c != Command::Separator).map(|c| self.command_label(*c, &menu.tree)).collect();
+        let at = menu.levels.len() - 1;
+        let beside = menu.levels.get(at.wrapping_sub(1)).map(|p| if level.origin.x >= p.origin.x { "right" } else { "left" });
+        self.log(format_args!("context menu level={at}{} [{}]", beside.map(|s| format!(" beside={s}")).unwrap_or_default(), labels.join(", ")));
     }
 
     pub(super) fn close_context(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -202,14 +239,30 @@ impl CanvasView {
         }
     }
 
-    fn context_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn context_key(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.context.as_mut() else { return };
+        let depth = menu.levels.len() - 1;
         match e.keystroke.key.as_str() {
-            "up" => menu.step(-1),
-            "down" => menu.step(1),
+            "up" => menu.levels[depth].step(-1),
+            "down" => menu.levels[depth].step(1),
+            "right" => {
+                if let Some(row) = menu.levels[depth].highlight.filter(|r| menu.levels[depth].items[*r].opens_submenu()) {
+                    self.open_submenu(depth, row, true, cx);
+                }
+            }
+            "left" if depth > 0 => {
+                menu.levels.truncate(depth);
+                menu.pending = None;
+                self.log_menu();
+            }
             "enter" | "space" => {
-                let cmd = menu.items[menu.highlight];
-                self.run_command(cmd, window, cx);
+                if let Some(row) = menu.levels[depth].highlight {
+                    self.run_row(depth, row, window, cx);
+                }
+            }
+            "escape" if depth > 0 => {
+                menu.levels.truncate(depth);
+                self.log_menu();
             }
             "escape" => self.close_context(window, cx),
             _ => return,
@@ -218,32 +271,28 @@ impl CanvasView {
         cx.notify();
     }
 
-    /// The choices a submenu command opens, in place of the menu's rows.
-    fn choices(cmd: Command) -> Vec<Command> {
-        match cmd {
-            Command::ColourMenu => std::iter::once(Command::Colour(None)).chain((1..=8).map(|n| Command::Colour(Some(n)))).collect(),
-            _ => WireStyle::ALL.into_iter().map(Command::WireStyle).collect(),
-        }
-    }
-
-    fn run_command(&mut self, cmd: Command, window: &mut Window, cx: &mut Context<Self>) {
+    /// A row was clicked or entered: a submenu row opens its submenu, any other runs its command.
+    pub(super) fn run_row(&mut self, depth: usize, row: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cmd) = self.context.as_ref().and_then(|m| m.levels.get(depth)).and_then(|l| l.items.get(row)).copied() else { return };
         if cmd == Command::Separator {
             return;
         }
-        if cmd.opens_choices() {
-            if let Some(menu) = self.context.as_mut() {
-                menu.items = Self::choices(cmd);
-                menu.highlight = 0;
-            }
-            self.log_menu();
-            cx.notify();
+        if cmd.opens_submenu() {
+            self.open_submenu(depth, row, true, cx);
             return;
         }
+        self.run_command(cmd, window, cx);
+    }
+
+    fn run_command(&mut self, cmd: Command, window: &mut Window, cx: &mut Context<Self>) {
         let at = self.context.as_ref().map(|m| m.at);
+        let label = self.context.as_ref().map_or_else(|| cmd.label(), |m| self.command_label(cmd, &m.tree));
         self.close_context(window, cx);
-        self.log(format_args!("command {}", cmd.label()));
+        self.log(format_args!("command {label}"));
         match cmd {
             Command::Rename => self.open_rename(window, cx),
+            Command::ResetDefaults => self.reset_to_defaults(cx),
+            Command::ResetInput(key) => self.reset_input(key, cx),
             Command::Colour(label) => self.set_colour(label, cx),
             Command::Collapse(_) => self.toggle_collapse(cx),
             Command::Lock(_) => self.toggle_lock(cx),
@@ -263,6 +312,7 @@ impl CanvasView {
             Command::FrameSelection => self.frame_selection(cx),
             Command::SelectAll => self.select_all(cx),
             Command::AddNode => self.open_palette(at.unwrap_or_else(|| self.drop_point()), None, window, cx),
+            Command::Entry(ix) => self.add_entry(ix, at.unwrap_or_else(|| self.drop_point()), cx),
             Command::InsertNode(w) => {
                 let link = self.link_pending(w);
                 self.open_palette(at.unwrap_or_else(|| self.drop_point()), link, window, cx);
@@ -273,11 +323,19 @@ impl CanvasView {
             Command::Minimap => self.toggle_minimap(cx),
             Command::Snap => self.toggle_snap(cx),
             Command::FitView => self.fit(cx),
-            Command::ColourMenu | Command::WireStyleMenu | Command::Separator => {}
+            Command::ColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Separator => {}
         }
     }
 
-    fn mark(&self, cmd: Command) -> Mark {
+    /// A node chosen in the cascade is added where the menu was opened.
+    fn add_entry(&mut self, ix: usize, at: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(canvas) = self.shared.bounds.get() else { return };
+        let Some(entry) = self.editor.catalog().entries().get(ix).cloned() else { return };
+        let graph_at = self.viewport.to_graph(at, canvas);
+        self.add_from_palette(&entry, graph_at, None, cx);
+    }
+
+    pub(super) fn mark(&self, cmd: Command) -> Mark {
         match cmd {
             Command::Colour(label) => Mark::Swatch(label),
             Command::WireStyle(w) => Mark::Check(w == self.settings.wire_style),
@@ -285,77 +343,5 @@ impl CanvasView {
             Command::Snap => Mark::Check(self.settings.snap_to_grid),
             _ => Mark::None,
         }
-    }
-
-    fn menu_row(&self, i: usize, cmd: Command, lit: bool, cx: &mut Context<Self>) -> AnyElement {
-        if cmd == Command::Separator {
-            let line = div().h(px_size(Size::Hairline)).bg(theme::color(ColorRole::Border));
-            return div().py(px_space(Space::Xxs)).child(line).into_any_element();
-        }
-        let side = px_size(Size::Icon);
-        let lead = match self.mark(cmd) {
-            Mark::None => None,
-            Mark::Check(on) => Some(div().size(side).flex_none().when(on, |d| d.child(icon(Icon::Check, Size::Icon, ColorRole::Foreground)))),
-            Mark::Swatch(label) => {
-                let swatch = div().size(px_size(Size::IconSmall)).rounded(px_radius(Radius::Full));
-                let swatch = match label {
-                    Some(n) => swatch.bg(theme::color(ColorRole::Label(n))),
-                    None => swatch.border_1().border_color(theme::color(ColorRole::Muted)),
-                };
-                Some(div().size(side).flex_none().flex().items_center().justify_center().child(swatch))
-            }
-        };
-        let trail = if cmd.opens_choices() {
-            Some(icon(Icon::CaretRight, Size::IconSmall, ColorRole::Muted).into_any_element())
-        } else {
-            cmd.shortcut().map(|s| div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(s).into_any_element())
-        };
-        div()
-            .id(ElementId::NamedInteger("context-item".into(), i as u64))
-            .h(px_size(Size::Control))
-            .px(px_space(Space::MenuItemX))
-            .flex()
-            .items_center()
-            .gap(px_space(Space::S))
-            .rounded(px_radius(Radius::Small))
-            .cursor_pointer()
-            .when(lit, |d| d.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-            .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-            .children(lead)
-            .child(div().flex_1().type_role(TypeRole::Ui).child(cmd.label()))
-            .children(trail)
-            .on_click(cx.listener(move |this, _, window, cx| this.run_command(cmd, window, cx)))
-            .into_any_element()
-    }
-
-    pub(super) fn context_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let menu = self.context.as_ref()?;
-        let rows: Vec<AnyElement> = menu.items.iter().enumerate().map(|(i, &cmd)| self.menu_row(i, cmd, i == menu.highlight, cx)).collect();
-        Some(
-            deferred(
-                anchored().position(menu.at).snap_to_window_with_margin(px_space(Space::S)).child(
-                    div()
-                        .id("canvas-context")
-                        .key_context("CanvasMenu")
-                        .track_focus(&menu.focus)
-                        .occlude()
-                        .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| this.context_key(e, window, cx)))
-                        .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close_context(window, cx)))
-                        .min_w(px_size(Size::MenuMinWidth))
-                        .p(px_space(Space::Xxs))
-                        .flex()
-                        .flex_col()
-                        .rounded(px_radius(Radius::Medium))
-                        .bg(theme::color(ColorRole::SurfaceRaised))
-                        .border_1()
-                        .border_color(theme::color(ColorRole::Border))
-                        .elevation(Elevation::Popup)
-                        .text_color(theme::color(ColorRole::Foreground))
-                        .children(rows),
-                ),
-            )
-            .with_priority(1)
-            .into_any_element(),
-        )
     }
 }
