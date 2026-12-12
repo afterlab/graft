@@ -353,6 +353,140 @@
       }
     },
     {
+      "id": "LoadLoRA",
+      "version": "1.0",
+      "title": "Load LoRA",
+      "category": "loaders",
+      "description": "Patch a model (and its text encoders) with a LoRA: kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, on SDXL and FLUX (kohya, XLabs and diffusers / ai-toolkit layouts). Separate model and clip strengths; chain several to stack them. Base weights stay loaded: fp16 / bf16 weights are merged with CPU backups, fp8 / GGUF / NF4 weights get a side path. Every key must map: anything that does not fails with a report.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "description": "Leave empty to patch the model only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "lora",
+          "ty": "ModelFile<lora>",
+          "widget": {
+            "model": {
+              "kind": "lora",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "strength_model",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "strength_clip",
+          "ty": "Float",
+          "constraints": {
+            "min": -4.0,
+            "max": 4.0,
+            "step": 0.05
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "apply",
+          "ty": "String",
+          "description": "auto merges into fp16 / bf16 weights and uses a side path on quantised ones; side_path never touches the base weights.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "side_path"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        },
+        {
+          "name": "clip",
+          "ty": "Clip<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "leaxer_core.loras.nodes:load_lora",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model",
+          "clip"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "LoraLoader",
+        "inputs": {
+          "lora_name": "lora"
+        },
+        "outputs": [
+          "model",
+          "clip"
+        ],
+        "widgets": [
+          "lora",
+          "strength_model",
+          "strength_clip"
+        ]
+      }
+    },
+    {
       "id": "TextEncodeSDXL",
       "version": "1.0",
       "title": "Text encode (SDXL)",
@@ -2980,6 +3114,6 @@
     }
   ],
   "subgraph_nodes": [],
-  "manifest_hash": "812f01bb163049d178c676eb5f3596a5c55734cecf195f83af77df1dd8e042b7",
-  "code_hash": "e10b37c7915c0a7f2913013df9b51ecc33352ed401de0722fc6b1464d77c602b"
+  "manifest_hash": "ef28c381fb9e23f2b1f10b019eb838b99d17b5f9825b6c81fa94145d976e3402",
+  "code_hash": "8e4bd167800c3242bb7a26dd2464f2f5cdea451af6effc5254249d6a44378e31"
 }
