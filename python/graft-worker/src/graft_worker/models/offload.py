@@ -78,13 +78,16 @@ def _groups(torch: Any, module: Any, per_group: int) -> list[list[Any]]:
 
 class DiffusersGroupOffload:
     """Diffusers' block-level group offloading (CUDA streams when the onload device is CUDA). Diffusers
-    cannot take the hooks off again, so `remove` says no and the manager reloads the entry instead."""
+    cannot take the hooks off again, so `remove` says no and the manager reloads the entry instead.
+    `low_cpu_mem_usage` pins a group's host copy when it is moved in instead of pinning a copy of the whole
+    model up front (which torch's host allocator kept after the model was gone)."""
 
     removable = False
 
     def __init__(self, module: Any, onload: Any, offload: Any, blocks_per_group: int) -> None:
         module.enable_group_offload(onload_device=onload, offload_device=offload, offload_type="block_level",
-                                    num_blocks_per_group=blocks_per_group, use_stream=getattr(onload, "type", "") == "cuda")
+                                    num_blocks_per_group=blocks_per_group, use_stream=getattr(onload, "type", "") == "cuda",
+                                    low_cpu_mem_usage=True)
 
     def remove(self) -> bool:
         return False

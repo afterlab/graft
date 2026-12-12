@@ -26,6 +26,13 @@ class Backend:
     def to_host(self, module: Any) -> None: ...
     def release_cache(self) -> None: ...
 
+    def release_host_cache(self) -> None:
+        """Hand cached pinned (page-locked) host blocks back to the system."""
+
+    def pinned_host_bytes(self) -> int:
+        """Host memory held pinned for accelerator transfers (group offloading's copies), cached blocks included."""
+        return 0
+
     def mem_info(self, used_by_models: int) -> p.MemInfo | None:
         cap = self.capacity()
         return None if cap is None else p.MemInfo(total=cap, free=self.free(used_by_models) or 0, reserved=None)
@@ -37,7 +44,9 @@ def _move(module: Any, device: Any) -> None:
 
 
 class TorchBackend(Backend):
-    """`budget` emulates a smaller card: free memory is the budget minus what torch has allocated."""
+    """`budget` emulates a smaller card: free memory is the budget minus what torch has allocated, and torch's
+    allocator is capped at the budget (`set_per_process_memory_fraction`), so an allocation past it fails
+    as it would on the smaller card."""
 
     def __init__(self, torch: Any, device_index: int, budget: int | None) -> None:
         self._t = torch
@@ -47,6 +56,9 @@ class TorchBackend(Backend):
         if self.accelerated:
             self.device = torch.device("cuda", device_index)
             self.name = f"cuda:{device_index}"
+            if budget:
+                total = torch.cuda.get_device_properties(device_index).total_memory
+                torch.cuda.set_per_process_memory_fraction(min(1.0, budget / total), device_index)
         else:
             self.device = torch.device("cpu") if torch is not None else "cpu"
 
@@ -73,6 +85,20 @@ class TorchBackend(Backend):
     def release_cache(self) -> None:
         if self.accelerated:
             self._t.cuda.empty_cache()
+
+    def release_host_cache(self) -> None:
+        host_empty = getattr(getattr(self._t, "_C", None), "_host_emptyCache", None) if self.accelerated else None
+        if host_empty is not None:
+            host_empty()
+
+    def pinned_host_bytes(self) -> int:
+        if not self.accelerated or not hasattr(self._t.cuda, "host_memory_stats"):
+            return 0
+        try:
+            stats = self._t.cuda.host_memory_stats()
+        except RuntimeError:  # no host allocations yet on some builds
+            return 0
+        return int(stats.get("reserved_bytes.current") or stats.get("allocated_bytes.current") or 0)
 
     def mem_info(self, used_by_models: int) -> p.MemInfo | None:
         if not self.accelerated:

@@ -246,6 +246,8 @@ class Worker:
             m.offload(cmd.key, cmd.tier)
         elif isinstance(cmd, p.ModelCmdTrimVram):
             m.trim(cmd.target_free)
+        elif isinstance(cmd, p.ModelCmdFreeVram):
+            m.free_vram(cmd.mode, cmd.target_free)
         else:  # prefetch loads weights: do it beside the running task, not in the executor's queue
             threading.Thread(target=self._prefetch, args=(msg,), name="graft-prefetch", daemon=True).start()
             return

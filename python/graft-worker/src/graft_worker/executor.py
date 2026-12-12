@@ -126,10 +126,15 @@ class Executor:
         t = self._torch
         guard = t.inference_mode() if t is not None else contextlib.nullcontext()
         if t is not None and ctx.device.type == "cuda":
+            # A CPU node can be the first task of a GPU worker: the peak reset needs a CUDA context first.
+            t.cuda.init()
             t.cuda.reset_peak_memory_stats(ctx.device)
         self._models.begin_task(ctx.memory_mode, escalate=ctx.oom_retry)
-        with guard:
-            return node.fn(ctx, **kwargs)
+        try:
+            with guard:
+                return node.fn(ctx, **kwargs)
+        finally:
+            self._models.end_task()
 
     def _encode(self, node: NodeEntry, msg: p.Execute, outputs: Any) -> dict[str, p.ValueDesc]:
         if not isinstance(outputs, dict):
@@ -149,7 +154,7 @@ class Executor:
     def _stats(self, msg: p.Execute, started: float) -> p.TaskStats:
         peak = None
         t = self._torch
-        if t is not None and t.cuda.is_available():
+        if t is not None and t.cuda.is_available() and t.cuda.is_initialized():
             peak = int(t.cuda.max_memory_allocated(self.device(msg.hints.device_index)))
         return p.TaskStats(ms=int((time.monotonic() - started) * 1000), peak_vram_bytes=peak,
                            memory_mode=msg.hints.memory_mode or self._settings.memory_mode)
