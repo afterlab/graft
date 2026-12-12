@@ -69,7 +69,7 @@ impl PluginsDialog {
             .flex()
             .items_center()
             .gap(theme::px_space(tk::Space::Xs))
-            .when(user && !linked, |d| {
+            .when(user && !linked && p.source.is_some(), |d| {
                 let name = name.clone();
                 d.child(text_button(("plugin-update", ix), "Update", false, idle).on_click(cx.listener(move |this, _, _, cx| this.update(name.clone(), cx))))
             })
@@ -110,7 +110,7 @@ impl PluginsDialog {
                     .gap(theme::px_space(tk::Space::S))
                     .child(div().type_role(tk::TypeRole::Title).text_color(theme::color(tk::ColorRole::Foreground)).child(if p.title.is_empty() { p.name.clone() } else { p.title.clone() }))
                     .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Faint)).child(p.name.clone()))
-                    .child(chip(format!("v{}", p.version), tk::ColorRole::Muted))
+                    .children((!p.version.is_empty()).then(|| chip(format!("v{}", p.version), tk::ColorRole::Muted)))
                     .child(origin_chip(p.origin))
                     .children((!p.active).then(|| chip("Not in use", tk::ColorRole::Error)))
                     .child(div().flex_1())
@@ -189,6 +189,13 @@ impl Render for PluginsDialog {
             .id("plugins-dialog")
             .key_context(ctx::SHELL)
             .track_focus(&self.focus)
+            .capture_key_down(cx.listener(|_, e: &KeyDownEvent, _, cx| {
+                // Escape closes the window even while the field has focus.
+                if e.keystroke.key == "escape" {
+                    cx.emit(PluginsEvent::Closed);
+                    cx.stop_propagation();
+                }
+            }))
             .w(theme::px_size(tk::Size::PluginsDialogWidth))
             .max_w_full()
             .max_h_full()
@@ -222,6 +229,7 @@ impl Render for PluginsDialog {
                     .text_color(theme::color(tk::ColorRole::Faint))
                     .child("A plugin's Python environment is built through the usual approval at its first run; pickle and unsafe-model capabilities ask again there."),
             );
-        div().absolute().inset_0().flex().items_center().justify_center().p(theme::px_space(tk::Space::L)).bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(SCRIM_OPACITY))).occlude().child(panel)
+        // Anchored near the top, so the window does not jump when a status line appears or the list changes.
+        div().absolute().inset_0().flex().items_start().justify_center().p(theme::px_space(tk::Space::L)).pt(theme::px_space(tk::Space::Xxl)).bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(SCRIM_OPACITY))).occlude().child(panel)
     }
 }

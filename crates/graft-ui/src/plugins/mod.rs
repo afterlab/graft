@@ -73,6 +73,12 @@ impl PluginsDialog {
         self.focus.clone()
     }
 
+    /// A line of the window's status area from outside (what Reload Plugins did).
+    pub fn say(&mut self, text: String, ink: tk::ColorRole, cx: &mut Context<Self>) {
+        self.status = Some((text, ink));
+        cx.notify();
+    }
+
     /// Asks the engine for the plugin list.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else { return };
@@ -89,14 +95,14 @@ impl PluginsDialog {
     }
 
     /// Says what an install, update or removal did, with what it left in need of attention.
-    fn done(&mut self, what: &str, result: Result<graft_core::PluginAction, graft_core::CoreError>, cx: &mut Context<Self>) {
+    fn done(&mut self, past: &str, verb: &str, result: Result<graft_core::PluginAction, graft_core::CoreError>, cx: &mut Context<Self>) {
         self.busy = None;
         self.status = Some(match result {
             Ok(action) => {
                 let problems = action.report.issues.iter().filter(|i| i.severity >= Level::Warning).count();
                 let head = match &action.plugin {
-                    Some(p) => format!("{what} {} {}: {} node type{}", p.name, p.version, p.nodes, if p.nodes == 1 { "" } else { "s" }),
-                    None => format!("{what} done"),
+                    Some(p) => format!("{past} {} {}: {} node type{}", p.name, p.version, p.nodes, if p.nodes == 1 { "" } else { "s" }),
+                    None => format!("{past} done"),
                 };
                 if problems > 0 {
                     (format!("{head}; {problems} problem{} below", if problems == 1 { "" } else { "s" }), tk::ColorRole::Warn)
@@ -104,7 +110,7 @@ impl PluginsDialog {
                     (head, tk::ColorRole::Ok)
                 }
             }
-            Err(e) => (format!("{what} failed: {e}"), tk::ColorRole::Error),
+            Err(e) => (format!("{verb} failed: {e}"), tk::ColorRole::Error),
         });
         self.refresh(cx);
         cx.notify();
@@ -121,7 +127,7 @@ impl PluginsDialog {
         self.busy = Some("add".into());
         self.status = Some((format!("Installing {source}…"), tk::ColorRole::Muted));
         let req = AddPlugin { source, link: self.link };
-        rt::call(cx, async move { engine.add_plugin(req).await }, |this, result, cx| this.done("Installed", result, cx));
+        rt::call(cx, async move { engine.add_plugin(req).await }, |this, result, cx| this.done("Installed", "Install", result, cx));
         cx.notify();
     }
 
@@ -129,7 +135,7 @@ impl PluginsDialog {
         let Some(engine) = self.engine.clone() else { return };
         self.busy = Some(format!("update {name}"));
         self.status = Some((format!("Updating {name}…"), tk::ColorRole::Muted));
-        rt::call(cx, async move { engine.update_plugin(name).await }, |this, result, cx| this.done("Updated", result, cx));
+        rt::call(cx, async move { engine.update_plugin(name).await }, |this, result, cx| this.done("Updated", "Update", result, cx));
         cx.notify();
     }
 
@@ -144,7 +150,7 @@ impl PluginsDialog {
         let Some(engine) = self.engine.clone() else { return };
         self.busy = Some(format!("remove {name}"));
         self.status = Some((format!("Removing {name}…"), tk::ColorRole::Muted));
-        rt::call(cx, async move { engine.remove_plugin(name).await }, |this, result, cx| this.done("Removed", result, cx));
+        rt::call(cx, async move { engine.remove_plugin(name).await }, |this, result, cx| this.done("Removed", "Remove", result, cx));
         cx.notify();
     }
 
@@ -250,6 +256,10 @@ impl Shell {
                 b.note(severity, "plugins", format!("{who}{}", issue.message), cx);
             }
         });
+        if let Some(dialog) = &self.plugins {
+            let ink = if problems > 0 { tk::ColorRole::Warn } else { tk::ColorRole::Ok };
+            dialog.update(cx, |d, cx| d.say(text.clone(), ink, cx));
+        }
         self.tell(text, cx);
     }
 }
