@@ -10,11 +10,18 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-leaxer-types.workspace = true
 leaxer-core.workspace = true
+leaxer-engine.workspace = true
 rmcp.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars.workspace = true
 thiserror.workspace = true
+image.workspace = true
+tracing.workspace = true
+base64 = "0.22"
+
+[dev-dependencies]
+leaxer-ipc.workspace = true
+tokio.workspace = true
