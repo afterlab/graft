@@ -23,7 +23,9 @@ enum Layer {
 }
 
 impl Layer {
-    fn element(self) -> Div {
+    /// The layer as an element; a fitted frame covers the whole `picture` box (width, height), also
+    /// inside a narrower clip.
+    fn element(self, picture: (f32, f32)) -> Div {
         let layer = div().absolute().left_0().top_0();
         match self {
             Layer::Sized(image, w, h) => layer
@@ -31,7 +33,8 @@ impl Layer {
                 .h(theme::rem_of(h))
                 .child(img(image).size_full().object_fit(ObjectFit::Fill)),
             Layer::Fitted(image) => layer
-                .size_full()
+                .w(theme::rem_of(picture.0))
+                .h(theme::rem_of(picture.1))
                 .child(img(image).size_full().object_fit(ObjectFit::Contain)),
         }
     }
@@ -139,7 +142,7 @@ impl CompareView {
         let at = self.wipe.clamp(0.0, 1.0);
         let mut frame = Self::picture_frame(box_w, box_h);
         if let Some(b) = self.layer(1, scale, cx) {
-            frame = frame.child(b.element());
+            frame = frame.child(b.element((box_w, box_h)));
         }
         if let Some(a) = self.layer(0, scale, cx) {
             frame = frame.child(
@@ -150,7 +153,7 @@ impl CompareView {
                     .h_full()
                     .w(theme::rem_of(box_w * at))
                     .overflow_hidden()
-                    .child(a.element()),
+                    .child(a.element((box_w, box_h))),
             );
         }
         let edge = tk::size(tk::Size::SelectionEdge);
@@ -192,7 +195,7 @@ impl CompareView {
     fn onion_box(&self, box_w: f32, box_h: f32, scale: f32, cx: &App) -> Div {
         let mut frame = Self::picture_frame(box_w, box_h);
         if let Some(a) = self.layer(0, scale, cx) {
-            frame = frame.child(a.element());
+            frame = frame.child(a.element((box_w, box_h)));
         }
         if let Some(b) = self.layer(1, scale, cx) {
             frame = frame.child(
@@ -200,7 +203,7 @@ impl CompareView {
                     .absolute()
                     .size_full()
                     .opacity(self.opacity)
-                    .child(b.element()),
+                    .child(b.element((box_w, box_h))),
             );
         }
         frame
@@ -218,7 +221,7 @@ impl CompareView {
             (Some(diff), [Some(a), Some(b)]) => {
                 // The overlap of the two pictures, from their top-left corner.
                 let (w, h) = (a.0.min(b.0) as f32 * scale, a.1.min(b.1) as f32 * scale);
-                frame = frame.child(Layer::Sized(diff.image.clone(), w, h).element());
+                frame = frame.child(Layer::Sized(diff.image.clone(), w, h).element((box_w, box_h)));
             }
             _ if pair.ready() => {
                 frame = frame.child(Self::centered(
@@ -267,7 +270,7 @@ impl CompareView {
                 let side = |n: usize| {
                     let mut frame = Self::picture_frame(box_w, box_h);
                     if let Some(layer) = self.layer(n, scale, cx) {
-                        frame = frame.child(layer.element());
+                        frame = frame.child(layer.element((box_w, box_h)));
                     }
                     frame.child(Self::side_labels(n == 0, n == 1))
                 };

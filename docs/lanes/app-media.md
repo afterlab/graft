@@ -294,3 +294,84 @@ call `StillViewer::set_visible` and `set_lod` from the canvas culling state and 
 - Pointer evidence covers fold clicks and list selection; scrolling inside the text and JSON views by wheel was not exercised
   (the compositor seat has a virtual pointer with a wheel, but no run used it here).
 - Dev profile only; no release build was run. Frame pacing was not measured (still views redraw only on change).
+
+## AM4 — compare elements (2026-12-12)
+
+**Built** (`crates/leaxer-ui/src/media/compare/`, `media/event.rs`; no new dependencies)
+
+- `CompareView` entity (contract §4.5, §10): `set_images(a, b, mode)` (lists paired by batch index, the shorter repeats its last
+  item), `set_videos(a, b, mode)`, `set_mode` (from a `SetInput` on `mode`, no event), `select(pair)`, `set_layout(PlayerLayout)`
+  (`node_body()` / `dock()`), `set_visible`, `set_lod`, `preferred_height(width)` (tokens, metadata and the row list only; the same
+  `Row` list sizes and draws the view). Hidden, culled or non-Full views hold no textures, their players pause, and the box keeps its size.
+  `MediaEvent { ModeChanged(CompareMode), FileChosen(PathBuf), Error(String) }` is in `media/event.rs` (AM5 uses the other two); the
+  view emits `ModeChanged` when the user picks a mode in the switcher.
+- `CompareMode { Wipe, SideBySide, Difference, Onion }` with `input_value()` / `from_input()` (the node's `mode` strings) and
+  `CompareMedia { Image, Video }`; video offers Wipe and Side only.
+- Image compare: both files decode on a media worker at one shared scale (the larger side of the pair fits 2048 px, so they stay
+  aligned); B is never resized: pictures sit top-left in the union of both sizes, and a "Sizes differ" row says so. Wipe = draggable divider
+  (press anywhere on the picture sets it, drag follows the pointer anywhere in the window, no motion); Side by side = two boxes at the
+  same scale; Difference = per-channel absolute difference times gain 1x / 4x / 16x over the overlap, computed on a worker, with mean,
+  max, changed-pixel share and per-channel means; Onion = A under B at an opacity bar (0..100 %). A batch adds a Pair i / n row.
+- Video compare: two `VideoPlayer`s on one transport. A owns the clock and the sound; B reads A's time through a `SharedTime`
+  (`PlaybackClock::publish_to` / `follow`, new in `media/clock.rs`), so frames are picked by time and `fps_b` needs no handling beyond
+  that. Play, pause, scrub (pointer held anywhere), -1 / +1 step, loop and the position bar drive both; on pause, step and scrub B shows
+  the frame for A's instant; a loop wrap of A restarts B; the end of a non-looping A stops B. The view ticks and observes the players
+  (they are not its children). Wipe and side by side as for images (the fitted frame covers the whole box inside the wipe clip).
+- Reuse: `still/image.rs` gained `decode_to` / `shared_fraction` / `scaled` (the old `decode` calls it) and the module is `pub(crate)`;
+  the video player gained `publish_clock`, `follow_clock`, `picture_image`, `picture_status`, `aspect` and a `pub(crate) tick`.
+- `examples/media_lab.rs`: `--compare A,B` (sides joined with `+` for batches), `--compare-video A,B`, `--mode wipe|side|diff|onion`,
+  `--wipe F`; each makes a node card and a dock panel; the log line gains mode, divider, opacity, gain, held textures, pair,
+  preferred height and, for video, shared time and both frame numbers.
+- Merged `lane/app` (it carries the `RunEvent::NodeOutputs` arm in `bridge.rs` that AM1 and AM3 were waiting for, so
+  `cargo build --workspace` passes again); conflicts were `lib.rs` (kept all four `pub mod` lines) and `Cargo.lock`.
+  `cargo xtask check-tokens` is clean. New files formatted with `rustfmt`; the largest is `view.rs` (579 lines).
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/AM4/`; nested headless sway under the display lock, started and killed by its own PID, nothing on a
+visible output; pointer input through the virtual-pointer client; logs are `media_lab --log` lines, one per second). Inputs: two real
+SDXL renders (832x832, one prompt, different seeds), a soft copy of the first (blur and brightness step, to get small differences), the
+second resized to 640x704, and two clips made from the AM1 clip with ffmpeg in the scratch area: A 1280x720 at 24 fps and B 960x540 at
+12 fps with a hue shift, each with a large burned-in "A|B frame N t T s" label (N counts that clip's own frames).
+
+- `image-900x700-s{1.0,1.5}-wipe-{0,0.2,0.5,0.8}.png` + `.jsonl` — wipe with real pointer drags of the divider in the node card and the
+  dock panel (default 0.5, then 0.2, 0.5, 0.8; the log's `wipe` follows); the divider has a handle, A / B labels hide when the divider is near an edge.
+- `image-900x700-s{1.0,1.5}-onion-{25,50,75}.png` — onion skin by dragging the opacity bar (label "B 25%" etc).
+- `image-900x700-s{1.0,1.5}-diff-gain{1,4,16}.png` — difference of the two renders at each gain (mean 87.39, max 255, changed 99.9 %).
+- `soft-900x700-s1.0-{wipe,onion,diff-gain1,diff-gain4,diff-gain16,side}.png` — render vs soft copy: the difference is dark at 1x and
+  readable at 4x / 16x (mean 4.42, max 92, changed 71.8 %; R 4.32 G 4.58 B 4.37).
+- `image-900x700-s{1.0,1.5}-side.png` — side by side.
+- `mismatch-900x700-s1.0-{wipe,onion,diff-gain1,diff-gain4,diff-gain16,side}.png` — 832x832 vs 640x704: B top-left, empty area where only A
+  exists, the warning row "Sizes differ: A 832x832, B 640x704. Aligned at the top left, B is not resized."; the difference covers the overlap only.
+- `batch-900x700-s1.0-{1-pair1,2-pair2,3-pair3-repeat-last}.png` — a three-item list against a two-item list with the pair row; the
+  shorter side repeats its last item.
+- `video-900x700-s{1.0,1.5}-ts{1,2,3}-side-{0.15,0.5,0.85}.png` — real pointer clicks on the position bar of both players: A frame 26 and B
+  frame 13 both read t 1.083 s; A 90 / B 45 at 3.750 s; A 153 (6.375 s) / B 76 (6.333 s, B has 12 fps). Frame numbers come from the picture,
+  the log gives the same.
+- `video-900x700-s{1.0,1.5}-{4-step-plus3,5-step-minus1}.png` — after three +1 and one -1: A 156 / B 78 at 6.500 s, then A 155 (6.458 s) / B 77 (6.417 s).
+- `video-900x700-s{1.0,1.5}-{6-playing,7-paused}.png` — playing from the dock button and paused (a playing shot shows A t 0.958 / B t 1.000: B's 12 fps frame is
+  shown from half a B frame early, i.e. within one A frame); `-8-wipe-0.3` / `-9-wipe-0.7` — wipe on the clips: the burned-in label is split at the divider (A left, B right).
+- `loop-900x700-s1.0.jsonl`, `-sync.txt`, `-{a-3s,b-8.7s-after-wrap,c-17.7s}.png` — 17 s of playing across two loop wraps (7.5 s clips): in every
+  reading the frame time of A (frame / 24) and of B (frame / 12) differ by at most 0.042 s (one A frame); each wrap restarts B in step (first reading after a wrap: A 0.292 s, B 0.250 s).
+- `hide-900x700-s1.0-{1-shown,2-node-hidden,3-node-shown}.png` + `.jsonl` — Hide on the node view: textures 3 -> 0 (visible false), Show: 3 again; the dock view keeps 3.
+- Node and dock sizes: node width 224 design px (card width less padding), dock width 356; `preferred_height` in the logs (e.g. wipe 286 / 386 px,
+  difference 350 / 450, onion 312 / 412, side by side 156 / 206) matches the drawn boxes; scales 1.0 and 1.5 both shot (window 900x700 logical).
+
+**Deviations**
+
+- `viewer/pixel_diff.rs` is private to lane app-panels' viewer module, builds a `RenderImage` inside `compute` and resamples B to A. The contract wants no
+  resampling, so `compare/diff.rs` is a separate pure function (borrowed BGRA bytes, overlap region). Request sent to `app-panels.md` to fold the two.
+- Video compare plays the sound of A only (B follows silently). The contract's `audio_a` / `audio_b` are muxed by the producer into the two files; there is no per-side mute yet.
+- The difference is computed on the decoded textures (at most 2048 px on the larger side, both at the same scale), so for pictures larger than that it is an approximation of the full-resolution difference.
+- Mode labels are "Wipe / Side / Diff / Onion" in the node and in the dock (the long names "Side by side", "Difference", "Onion skin" are used only above 1.5 panel minimum widths).
+- The video position bar and the compare bar are a second copy of the AM1 scrub-bar element (`compare/bar.rs`); not yet folded into one shared widget.
+
+**Inbox handled**: the owner's loader-preview request and the control scoping note remain for AM5; no new requests for this lane. Sent to `app-panels.md`: the pixel_diff fold request.
+
+**Open items**: AM5 (`NodeMedia` / `MediaViewer` hosting `CompareView` for `view: compare` nodes and calling `set_mode` on the `mode` input; `select` for compare-node batches).
+
+**Honest gaps**
+
+- Not every PNG was viewed individually: all scale 1.0 image shots, the soft / mismatch / batch / hide shots, and the video shots were looked at (some in contact sheets); the 1.5 image shots (1, 4 and 16 gain, wipe 0.2 / 0.8, onion 25 / 75) and the 1.5 video shots were looked at as small contact sheets only.
+- Audio was not exercised in the compare (the clips have no audio track); A's sound path is the AM2 one, untested here with a compare.
+- A and B can differ by up to one A frame in what is on screen while playing (B's frame is chosen at half a B frame before its time).
+- Large (> 2048 px) pictures and very long clips were not tried; the same bounds as the still viewer and the player apply.
+- Dev profile only; frame pacing in the nested compositor is capped at about 35 ms, as noted for AM1.
