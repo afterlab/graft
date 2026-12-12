@@ -12,8 +12,8 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
         EnvCmd::Status => {
             let local = engine::local_only(config)?;
             for env in local.environments() {
-                let plugins: Vec<String> = env.plugins.iter().map(|p| format!("{:?}", p)).collect();
-                println!("{}\t{:?}\t{}\t{}", env.id.0, env.state, env.python_version, plugins.join(","));
+                let plugins: Vec<String> = env.plugins.iter().map(|p| format!("{} {}", p.name, p.version)).collect();
+                println!("{}\t{:?}\t{}\t{}", env.id.0, env.state, env.python_version, plugins.join(", "));
             }
             local.shutdown().await;
             Ok(exit::OK)

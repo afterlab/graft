@@ -19,6 +19,10 @@ use std::{
 /// A document the headless engine saved for the app to open.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HandoverDoc {
+    /// The id the document had in the headless engine: the name of its recovery file in the core's
+    /// own format (`<id>.recovery.json`), written by `ServeOptions::before_handover`.
+    #[serde(default)]
+    pub id: String,
     pub title: String,
     /// Where the document lives on disk, if it was saved before.
     pub path: Option<PathBuf>,
@@ -136,6 +140,9 @@ async fn wait_for_jobs(shared: &Shared) {
 }
 
 async fn save_documents(shared: &Shared) -> HandoverReport {
+    if let Some(hook) = &shared.opts.before_handover {
+        (hook.0)();
+    }
     let mut report = HandoverReport::default();
     let docs = shared.engine.list_documents().await.unwrap_or_default();
     let dir = endpoint::recovery_dir(&shared.data_dir);
@@ -144,7 +151,7 @@ async fn save_documents(shared: &Shared) -> HandoverReport {
         if info.dirty || info.path.is_none() {
             recovery = write_recovery(shared, &dir, &info.doc).await;
         }
-        report.documents.push(HandoverDoc { title: info.title, path: info.path, recovery });
+        report.documents.push(HandoverDoc { id: info.doc.0.clone(), title: info.title, path: info.path, recovery });
     }
     let saved = serde_json::to_vec_pretty(&report).unwrap_or_default();
     if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(manifest_path(&shared.data_dir), saved)).is_err() {

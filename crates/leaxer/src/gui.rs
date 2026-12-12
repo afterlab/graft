@@ -46,9 +46,22 @@ pub fn start() -> CliResult {
     Ok(exit::OK)
 }
 
-/// Opens the documents a headless engine saved: the recovery copy when it had unsaved changes, else the file.
+/// Opens the documents a headless engine handed over. One with unsaved changes comes back through the
+/// core's recovery file (its path and unsaved state kept); a clean one is read from its file.
 async fn open_handed_over(engine: &leaxer_core::LocalEngine, report: &handover::HandoverReport) {
+    let recoverable: Vec<String> = engine.list_recovery().into_iter().map(|r| r.id).collect();
     for doc in &report.documents {
+        if recoverable.contains(&doc.id) {
+            match engine.restore_recovery(&doc.id) {
+                Ok(_) => {
+                    if let Some(copy) = &doc.recovery {
+                        let _ = std::fs::remove_file(copy);
+                    }
+                    continue;
+                }
+                Err(e) => tracing::warn!("handover: recovery of {:?}: {e}", doc.title),
+            }
+        }
         let source = match (&doc.recovery, &doc.path) {
             (Some(copy), _) => std::fs::read_to_string(copy).ok().and_then(|t| GraphDoc::load(&t).ok()).map(|graph| DocSource::Json { graph }),
             (None, Some(path)) => Some(DocSource::Path { path: path.clone() }),

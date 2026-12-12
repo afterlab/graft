@@ -49,7 +49,7 @@ fn main() -> ExitCode {
 fn init_logging() {
     let filter = tracing_subscriber::EnvFilter::try_from_env("LEAXER_LOG").unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
     // stdout belongs to the command's output (JSON lines, MCP): logs go to stderr.
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).try_init();
+    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr())).try_init();
 }
 
 async fn dispatch(command: Command) -> CliResult {

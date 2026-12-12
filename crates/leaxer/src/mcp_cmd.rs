@@ -72,7 +72,8 @@ fn aliases(old: &[DocInfo], new: &[DocInfo]) -> HashMap<DocId, DocId> {
     let mut used = vec![false; new.len()];
     let mut map = HashMap::new();
     for o in old {
-        let found = new.iter().enumerate().position(|(i, n)| !used[i] && n.title == o.title && n.path == o.path);
+        let same = |i: usize, n: &DocInfo| !used[i] && n.title == o.title;
+        let found = new.iter().enumerate().position(|(i, n)| same(i, n) && n.path == o.path).or_else(|| new.iter().enumerate().position(|(i, n)| same(i, n)));
         if let Some(i) = found {
             used[i] = true;
             map.insert(o.doc.clone(), new[i].doc.clone());

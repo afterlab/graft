@@ -38,6 +38,20 @@ pub struct ServeOptions {
     pub handover_job_wait: Duration,
     /// What clients are told to wait before reconnecting after a handover.
     pub reconnect_after: Duration,
+    /// Runs once the jobs are done, before the documents are listed for the app: a `LocalEngine`
+    /// passes its recovery pass here, so unsaved documents reach the app in the core's own recovery
+    /// format (with their path and unsaved state).
+    pub before_handover: Option<Hook>,
+}
+
+/// A callback that can sit in `ServeOptions` (which is `Clone` and `Debug`).
+#[derive(Clone)]
+pub struct Hook(pub Arc<dyn Fn() + Send + Sync>);
+
+impl std::fmt::Debug for Hook {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Hook")
+    }
 }
 
 impl Default for ServeOptions {
@@ -47,6 +61,7 @@ impl Default for ServeOptions {
             label: "leaxer".into(),
             handover_job_wait: Duration::from_secs(900),
             reconnect_after: Duration::from_millis(1500),
+            before_handover: None,
         }
     }
 }

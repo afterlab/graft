@@ -25,4 +25,4 @@ pub use client::IpcEngine;
 pub use endpoint::{endpoint, token_path};
 pub use handover::{HandoverReport, Takeover};
 pub use messages::{ApiCall, ClientMsg, ServerMsg, IPC_PROTOCOL, IPC_VERSION};
-pub use server::{IpcServer, ServeOptions};
+pub use server::{Hook, IpcServer, ServeOptions};

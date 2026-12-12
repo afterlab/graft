@@ -62,3 +62,28 @@ are not written here: they go to the owning lane's inbox, `$LEAXER_INBOX/<owning
 **Open items.**
 - M3: construct `LeaxerMcp` with `IpcEngine` (attached) or `LocalEngine` (headless); after a handover, switch the engine behind the server (`LeaxerMcp.engine` is fixed at construction, so M3 should wrap an engine that re-targets, or restart the server on `handed_over()`).
 - Approval waiting attached relies on the app engine raising `ApprovalRequested` events; verified against the stub only.
+
+## M3 — CLI and app wiring (`crates/leaxer`)
+
+**Built.**
+- `crates/leaxer`: `cli` (clap), `engine` (attach-if-running else headless `LocalEngine` + `IpcServer`), `run_cmd` (progress lines, JSON lines, exit codes, Ctrl-C), `mcp_cmd` + `switch` (MCP session that follows a handover), `tools` (validate, nodes, models, graph), `env_cmd`, `gui` (handover, engine, socket, UI), `console` (Windows parent-console attach), `exit`, `diag`, `graph_io`.
+- `leaxer-ipc`: `HandoverDoc.id` and `ServeOptions::before_handover` (a headless engine runs its recovery pass, so the app restores unsaved documents with path and dirty state). `leaxer-mcp`: the attached state is a shared flag (`attached_flag`) so a session that moves to the app changes its wording.
+- Merged lane/core (K7). Inbox request from K6 (`fix: None` in the stub's ErrorSummary): DONE in the merge commit.
+
+**Evidence** (`$LEAXER_EVIDENCE_DIR/M3/`, all read):
+- `run-transcript.txt`: primitives graph (human and `--json`), diagnostic-worker graph (worker starts, previews of cached nodes, `--count 2 --out`, `--set`, `--cache refresh --json`), validation failure exit 2 (text, `--json`, `run` of the same graph), usage errors exit 4, missing file exit 1.
+- `png-and-approvals.txt` / `approvals.txt`: PNG restore (`graph from-png`, validate of the restored file, `run` on the PNG itself); a graph reading a pickle model file denied without a grant (exit 1, the explanation), still denied with a grant for another hash, approved with the file's sha256, and with a bare `--approve load_unsafe_model`; side-effect node skipped without and run with `--approve side_effect`. Note: no catalog node consumes a pickle file yet (the loaders do not declare the file as a model resource; detectors arrive with the detect nodes), so these runs used a scratch copy of the diagnostic plugin with one extra node that only reads a model file's size (never committed).
+- `cli-signals-and-tools.txt`: Ctrl-C once (cancelled, exit 3, the node ends "cancelled"), twice (immediate exit 3, no worker left), `nodes list/describe`, `models list/hash/scan`, `env status`, `graph migrate`, `graph from-png` of a non-PNG (exit 1).
+- `mcp-session-real.txt`: `leaxer mcp --headless` on the real engine over stdio: open a file, a stale base revision refused, an edit, search, models, a run with progress and `get_outputs` (image block), client cancellation of a waiting call (job ends cancelled), a pickle graph denied with the explanation (an MCP request cannot grant itself consent), an `approvals` argument refused as unknown.
+- `handover-transcript.txt`, `handover-gui.png`, `mcp-image-1.png`: a headless MCP session with an edited file and an unsaved new document; the GUI starts in a nested headless compositor under the display lock; the session reports "continuing on the app", the same document ids now answer from the app's engine with their unsaved edits, a run through the session executes there and returns an image block; then `run --attach`, `nodes list` and `validate` attach to the app, `env sync` and a second GUI instance are refused naming the holder. The screenshot is the placeholder shell (the UI lane's panels are not on this branch).
+
+**Deviations / notes.**
+- `run` always serves the socket in headless mode (so a starting app can take over a long run and a second command attaches); contract text updated.
+- The mcp wrapper maps document ids by title and path; two unsaved documents with the same title could swap.
+- Windows: `console.rs` and the pipe paths were not compiled or run (no Windows target here).
+- The plugin manifests of the core and diagnostic packs are reported stale by the registry (warning on every start); that belongs to the nodes lane.
+- A side-effect node without `--approve side_effect` is skipped silently with exit 0 (engine semantics).
+
+**Inbox.** One request (K6, `fix: None`), DONE.
+
+**Open items.** Approvals while attached are decided in the app UI (A7); an attached run needing consent waits for it. Real client (not the scripted raw JSON-RPC one) not run.

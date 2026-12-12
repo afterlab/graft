@@ -2,7 +2,7 @@
 
 use crate::exit::{CliError, CliResult};
 use leaxer_core::{Config, EngineApi, LocalEngine};
-use leaxer_ipc::{IpcEngine, IpcServer, ServeOptions};
+use leaxer_ipc::{Hook, IpcEngine, IpcServer, ServeOptions};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -50,7 +50,15 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
     }
     let local = LocalEngine::start(config.clone(), true)?;
     let server = if serve {
-        let opts = ServeOptions { headless: true, label: label.into(), ..ServeOptions::default() };
+        let for_recovery = local.clone();
+        let opts = ServeOptions {
+            headless: true,
+            label: label.into(),
+            before_handover: Some(Hook(Arc::new(move || {
+                for_recovery.write_recovery();
+            }))),
+            ..ServeOptions::default()
+        };
         match IpcServer::serve_with(local.clone(), config.data_dir.clone(), opts).await {
             Ok(s) => Some(Arc::new(s)),
             Err(e) => {
