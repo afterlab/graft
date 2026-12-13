@@ -241,7 +241,6 @@ impl StillViewer {
     /// Request what the current detail, selection and visibility need; release what they do not.
     fn ensure_loaded(&mut self) {
         let (lod, visible, selected) = (self.lod, self.visible, self.selected);
-        let strip = self.items.len() > 1;
         let mut retired = Vec::new();
         for (index, item) in self.items.iter_mut().enumerate() {
             let is_selected = index == selected;

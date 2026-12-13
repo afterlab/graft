@@ -31,6 +31,8 @@ pub(crate) enum Purpose {
     SaveWorkflow,
     /// File > Export Workflow: a bundle, `<name>.zip`.
     SaveBundle,
+    /// A loader node's file (Load image, Load video, ...): that kind's file types first.
+    OpenMedia(crate::media::MediaKind),
 }
 
 /// One entry of a dialog's file-type list.
@@ -51,6 +53,18 @@ fn workflows() -> Filter {
     Filter { label: format!("Graft workflow ({})", globs.join(", ")), globs }
 }
 
+/// The file types a loader of `kind` reads (`None`: any file).
+fn media_filter(kind: crate::media::MediaKind) -> Option<Filter> {
+    use crate::media::MediaKind::*;
+    Some(match kind {
+        Image | Mask => filter("Images (*.png, *.jpg, *.jpeg, *.webp)", &["*.png", "*.jpg", "*.jpeg", "*.webp"]),
+        Video => filter("Videos (*.mp4, *.webm, *.mkv, *.mov)", &["*.mp4", "*.m4v", "*.webm", "*.mkv", "*.mov"]),
+        Audio => filter("Audio (*.wav, *.flac, *.mp3, *.ogg)", &["*.wav", "*.flac", "*.mp3", "*.ogg", "*.opus"]),
+        Text | Json => filter("Text (*.txt, *.md, *.csv, *.json)", &["*.txt", "*.log", "*.md", "*.csv", "*.json"]),
+        _ => return None,
+    })
+}
+
 impl Purpose {
     /// The filters in the order the dialog lists them; the first one is selected.
     pub(crate) fn filters(self) -> Vec<Filter> {
@@ -62,6 +76,7 @@ impl Purpose {
             Self::OpenGraph | Self::SaveWorkflow => vec![workflows(), all],
             Self::OpenPng => vec![png(), all],
             Self::SaveBundle => vec![bundle(), all],
+            Self::OpenMedia(kind) => media_filter(kind).into_iter().chain([all]).collect(),
         }
     }
 
@@ -71,6 +86,10 @@ impl Purpose {
             Self::OpenPng => "Import Workflow from PNG",
             Self::SaveWorkflow => "Save Workflow As",
             Self::SaveBundle => "Export Workflow",
+            Self::OpenMedia(crate::media::MediaKind::Image) => "Choose an Image",
+            Self::OpenMedia(crate::media::MediaKind::Video) => "Choose a Video",
+            Self::OpenMedia(crate::media::MediaKind::Audio) => "Choose an Audio File",
+            Self::OpenMedia(_) => "Choose a File",
         }
     }
 
@@ -79,6 +98,7 @@ impl Purpose {
         match self {
             Self::SaveBundle => "zip",
             Self::OpenPng => "png",
+            Self::OpenMedia(_) => "",
             Self::OpenWorkflow | Self::OpenGraph | Self::SaveWorkflow => docfile::EXT,
         }
     }
