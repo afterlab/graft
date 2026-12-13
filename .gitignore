@@ -24,4 +24,7 @@
 *.webp
 !/assets/**/*.png
 !/docs/**/*.png
+!/docs/**/*.jpg
+# GPUI shaders compiled for a Windows cross-build (docs/building.md).
+/shaders/
 *.graft-manifest.json

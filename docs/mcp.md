@@ -1,0 +1,71 @@
+# MCP and agents
+
+`graft mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdio. An AI agent
+connected to it can search the node catalog, build and edit workflows, validate them, run them and look at the
+results, with the same engine and the same rules as a person in the app.
+
+## Connect a client
+
+Register the command `graft mcp` with your MCP client, with the absolute path of the binary. Most clients take
+a JSON entry like this:
+
+```json
+{
+  "mcpServers": {
+    "graft": {
+      "command": "/path/to/graft/target/release/graft",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+When the app is running, the server attaches to it: the agent works on the documents open in the app, its
+edits show live on the canvas (marked as agent edits, undoable like your own), and its runs go through the
+app's queue. Without the app it runs the engine headless in its own process, and if you start the app later it
+hands over to it. `--headless` never attaches; `--attach-only` fails when no app is running.
+
+## Tools
+
+| Area | Tools |
+|---|---|
+| Node catalog | `search_nodes` (by text, category, accepted or produced type), `describe_node` (ports, types, defaults, constraints) |
+| Documents | `list_documents`, `open_graph` (a file, a Graft PNG, or a new empty graph), `get_graph`, `edit_graph`, `set_selection`, `validate_graph`, `save_graph`, `close_document`, `set_active_document`, `export_workflow` |
+| Running | `run`, `job_status`, `cancel_job`, `get_outputs` (image outputs come back as downscaled PNG images the agent can look at, plus paths and run manifests) |
+| Models | `list_models`, `list_declared_models`, `download_models` |
+| Plugins | `list_plugins`, `reload_plugins`, `plugin_versions`, `plugin_capabilities`, `check_plugins`, `install_plugin`, `sync_plugins`, `plugin_gc` |
+
+`edit_graph` takes a list of edit operations (`add_node`, `connect`, `set_input`, `remove_nodes`, ...) as one
+undoable transaction and answers with the new revision, the ids it assigned and any diagnostics; a broken edit
+is refused whole, with the failing operation named. Errors come back as tool results the agent can read and
+fix, not protocol errors. The full list of tools, inputs and results is in
+[contracts/mcp-cli.md](contracts/mcp-cli.md#2-mcp-server-graft-mcp-rmcp-313-over-stdio).
+
+## Approvals
+
+Some actions need your consent: downloading models or Python packages, installing plugins, nodes with side
+effects, and loading pickle model files. An agent can never grant these itself.
+
+- Attached to the app, the app shows the request and the tool call waits for your answer.
+- Headless, a request is denied unless you approved the same thing earlier in the app with "remember"
+  (Window > Remembered Approvals). The denial says how to approve it.
+
+## Recipes
+
+A workflow with an interface (named inputs and outputs) and `meta.recipe.publish` set becomes a tool of its
+own, `recipe_<slug>`, whose input schema is the interface: a prompt becomes a string, a seed an integer or
+`"random"`, a model input an enum of matching models. Publish a workflow by saving it into the recipes folder,
+`~/.local/share/graft/recipes/`, or by keeping it open in the app; Graft sends `tools/list_changed` when the
+set changes. `examples/sdxl-vpred-basic.graft` is set up this way:
+
+```sh
+cp examples/sdxl-vpred-basic.graft ~/.local/share/graft/recipes/
+```
+
+Graph > Interface and Recipe (Ctrl+Alt+I) edits the interface and the recipe settings in the app.
+
+## Agents that write plugins
+
+[Porting a model](porting-a-model.md) is a checklist written so an agent can follow it step by step, and
+`docs/skills/port-a-model/` wraps it as an agent skill: copy or link that folder into your agent's skills
+folder.
