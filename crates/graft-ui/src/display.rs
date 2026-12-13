@@ -147,8 +147,7 @@ fn concrete_type(t: &graft_types::Type, choices: bool) -> String {
 /// A description with the snake_case port ids it names (`every_nth`, `has_audio`) written as their labels;
 /// plain words that happen to be port names ("audio", "image") stay as written.
 pub fn prose(text: &str, ports: &[(String, Option<String>)]) -> String {
-    let raw: Vec<(String, Option<String>)> = ports.iter().filter(|(id, _)| id.contains('_')).cloned().collect();
-    replace_words(text, &raw.iter().map(|(id, label)| (id.as_str(), port(id, label.as_deref()))).collect::<Vec<_>>())
+    replace_words(text, |w| w.contains('_').then(|| ports.iter().find(|(id, _)| id == w).map(|(id, label)| port(id, label.as_deref()))).flatten())
 }
 
 /// One segment of a category path.
@@ -189,34 +188,24 @@ fn repeats_end(parent: &str, label: &str) -> bool {
 /// A diagnostic message with the port ids it names written as display labels (`source needs a value or a
 /// link` reads "Source needs a value or a link") and the node ids as node titles (`n_ckpt` reads "Load
 /// Checkpoint"). Only whole words that are a port of the node or a node of the scope change.
-pub fn message(text: &str, ports: &[(String, Option<String>)], nodes: &[(String, String)]) -> String {
-    let mut shown: Vec<(&str, String)> = ports.iter().map(|(id, label)| (id.as_str(), port(id, label.as_deref()))).filter(|(id, s)| id != s).collect();
-    shown.extend(nodes.iter().map(|(id, title)| (id.as_str(), title.clone())));
-    replace_words(text, &shown)
+pub fn message(text: &str, ports: &[(String, Option<String>)], nodes: &dyn Fn(&str) -> Option<String>) -> String {
+    replace_words(text, |w| ports.iter().find(|(id, _)| id == w).map(|(id, label)| port(id, label.as_deref())).or_else(|| nodes(w)))
 }
 
-/// `text` with every whole word that is a key of `shown` replaced by its value (longest key first).
-fn replace_words(text: &str, shown: &[(&str, String)]) -> String {
-    let mut shown: Vec<(&str, &str)> = shown.iter().map(|(id, s)| (*id, s.as_str())).filter(|(id, s)| id != s).collect();
-    shown.sort_by_key(|(id, _)| std::cmp::Reverse(id.len()));
+/// `text` with every whole word (a run of letters, digits, `_` and `-`) that `shown` names replaced by
+/// what it returns: one lookup per word, however many ports and nodes there are.
+fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
     let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
-    'scan: while let Some(c) = rest.chars().next() {
-        let before = out.chars().next_back();
-        if word(c) && !before.is_some_and(word) {
-            for (id, label) in &shown {
-                if let Some(tail) = rest.strip_prefix(id) {
-                    if !tail.chars().next().is_some_and(word) {
-                        out.push_str(label);
-                        rest = tail;
-                        continue 'scan;
-                    }
-                }
-            }
+    while let Some(c) = rest.chars().next() {
+        let len = if word(c) { rest.find(|c: char| !word(c)).unwrap_or(rest.len()) } else { c.len_utf8() };
+        let (token, tail) = rest.split_at(len);
+        match shown(token).filter(|_| word(c)) {
+            Some(label) => out.push_str(&label),
+            None => out.push_str(token),
         }
-        out.push(c);
-        rest = &rest[c.len_utf8()..];
+        rest = tail;
     }
     out
 }

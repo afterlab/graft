@@ -44,9 +44,8 @@ impl CanvasView {
     pub fn interface_view(&self) -> InterfaceView {
         let doc = self.editor.doc();
         // "Text on Prompt": the port's label on the node's title, as the canvas shows them.
-        let titles = super::project::scope_titles(&self.editor, &doc, &Scope::Root);
         let on = |node: &str, port: &str| {
-            let title = titles.iter().find(|(id, _)| id == node).map_or(node, |(_, t)| t.as_str());
+            let title = super::project::node_title(&self.editor, &doc, &Scope::Root, node).unwrap_or_else(|| node.to_owned());
             let spec = doc.node(&Scope::Root, &graft_types::NodeId::new(node)).and_then(|n| self.editor.instance_spec(&doc, n));
             let label = spec.and_then(|s| super::project::port_ids(&s).into_iter().find(|(id, _)| id == port)).map_or_else(|| crate::display::port(port, None), |(id, l)| crate::display::port(&id, l.as_deref()));
             format!("{label} on {title}")

@@ -198,7 +198,6 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         let spec = node.and_then(|n| editor.instance_spec(&doc, n));
         spec.map(|s| port_ids(&s)).unwrap_or_default()
     };
-    let titles = scope_titles(editor, &doc, scope);
     for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
         let Diagnostic { severity, code, message, node, port, fix, download, .. } = d;
         let Some(node) = node else { continue };
@@ -214,7 +213,7 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
             Some(prop) => (Some(format!("Choose a subgraph for {}", crate::display::port(prop, None))), Some(PortName::new(prop))),
             None => (plain, port),
         };
-        let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports, &titles));
+        let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports, &|w| node_title(editor, &doc, scope, w)));
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
         by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())), install: code == "node.unknown" });
     }
@@ -229,10 +228,11 @@ pub fn port_ids(spec: &NodeSpec) -> Vec<(String, Option<String>)> {
     spec.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(spec.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()
 }
 
-/// The nodes of a scope by id with the title the canvas shows, so messages name nodes by title.
-pub fn scope_titles(editor: &Editor, doc: &GraphDoc, scope: &Scope) -> Vec<(String, String)> {
-    let Some(nodes) = doc.scope_nodes(scope) else { return Vec::new() };
-    nodes.iter().map(|(id, n)| (id.to_string(), n.title.clone().or_else(|| editor.instance_spec(doc, n).map(|s| crate::display::title(&s.title))).unwrap_or_else(|| id.to_string()))).collect()
+/// The title the canvas shows for node `id` of a scope, so messages name nodes by title (looked up per
+/// word of a message, never for every node).
+pub fn node_title(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &str) -> Option<String> {
+    let n = doc.scope_nodes(scope)?.get(&NodeId::new(id))?;
+    Some(n.title.clone().or_else(|| editor.instance_spec(doc, n).map(|s| crate::display::title(&s.title))).unwrap_or_else(|| id.to_owned()))
 }
 
 /// The prop a "needs a subgraph in its `then` prop" diagnostic names.
