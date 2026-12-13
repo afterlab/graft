@@ -6,7 +6,7 @@ use graft_compile::{compile, CompileOptions, InputDir, JsonSeedState, ModelResol
 use graft_engine::*;
 use graft_graph::{GraphDoc, LoadReport, ModelTypes, Session, SpecSource};
 use graft_registry::{ModelRegistry, NodeRegistry};
-use graft_std::{BankSource, NodeError, RValue, RustCtx, RustNode, StdFolder};
+use graft_std::{Args, BankSource, NodeError, RValue, RustCtx, RustNode, StdFolder};
 use graft_types::*;
 use graft_protocol::WorkerDirs;
 use graft_workers::{EnvManager, UvLocator, WorkerPool, WorkersConfig};
@@ -72,20 +72,6 @@ fn demo_manifest() -> PluginManifest {
     .expect("demo manifest")
 }
 
-struct DemoNode {
-    spec: NodeSpec,
-    run: fn(&RustCtx<'_>, &BTreeMap<PortName, RValue>) -> Result<BTreeMap<PortName, RValue>, NodeError>,
-}
-
-impl RustNode for DemoNode {
-    fn spec(&self) -> &NodeSpec {
-        &self.spec
-    }
-    fn run(&self, ctx: &RustCtx<'_>, inputs: BTreeMap<PortName, RValue>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-        (self.run)(ctx, &inputs)
-    }
-}
-
 fn text_of(v: Option<&RValue>) -> String {
     match v {
         Some(RValue::Const(ConstValue::String(s))) => s.clone(),
@@ -105,37 +91,37 @@ pub fn diag_effect_dir() -> PathBuf {
     demo_dir().join("worker").join("temp").join("effects")
 }
 
-fn notify(ctx: &RustCtx<'_>, inputs: &BTreeMap<PortName, RValue>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-    let text = text_of(inputs.get(&PortName::new("text")));
+fn notify(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
+    let text = text_of(inputs.0.get(&PortName::new("text")));
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(notify_log())?;
     writeln!(f, "{} {text}", ctx.node_path)?;
     say(format!("EFFECT  {} sent a notification: {text}", ctx.node_path));
     Ok([(PortName::new("receipt"), RValue::string(format!("sent {}", text.chars().take(16).collect::<String>())))].into())
 }
 
-fn memory(ctx: &RustCtx<'_>, inputs: &BTreeMap<PortName, RValue>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-    say(format!("RUST    {} memory_mode = {}", ctx.node_path, text_of(inputs.get(&PortName::new("memory_mode")))));
-    let steps = inputs.get(&PortName::new("steps")).cloned().unwrap_or(RValue::Const(ConstValue::Int(0)));
+fn memory(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
+    say(format!("RUST    {} memory_mode = {}", ctx.node_path, text_of(inputs.0.get(&PortName::new("memory_mode")))));
+    let steps = inputs.0.get(&PortName::new("steps")).cloned().unwrap_or(RValue::Const(ConstValue::Int(0)));
     Ok([(PortName::new("steps"), steps)].into())
 }
 
-fn show(ctx: &RustCtx<'_>, inputs: &BTreeMap<PortName, RValue>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-    say(format!("SHOW    {} = {}", ctx.node_path, text_of(inputs.get(&PortName::new("value")))));
+fn show(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
+    say(format!("SHOW    {} = {}", ctx.node_path, text_of(inputs.0.get(&PortName::new("value")))));
     Ok(BTreeMap::new())
 }
 
-static DEMO_NODES: LazyLock<Vec<(&'static str, DemoNode)>> = LazyLock::new(|| {
+static DEMO_NODES: LazyLock<Vec<(&'static str, RustNode)>> = LazyLock::new(|| {
     let m = demo_manifest();
     let spec = |id: &str| m.nodes.iter().find(|n| n.id == id).expect("demo node").clone();
     vec![
-        ("demo.notify", DemoNode { spec: spec("Notify"), run: notify }),
-        ("demo.memory", DemoNode { spec: spec("MemorySettings"), run: memory }),
-        ("demo.show", DemoNode { spec: spec("ShowText"), run: show }),
+        ("demo.notify", RustNode { spec: spec("Notify"), run: notify, want: None }),
+        ("demo.memory", RustNode { spec: spec("MemorySettings"), run: memory, want: None }),
+        ("demo.show", RustNode { spec: spec("ShowText"), run: show, want: None }),
     ]
 });
 
-fn demo_node(entry: &str) -> Option<&'static dyn RustNode> {
-    DEMO_NODES.iter().find(|(e, _)| *e == entry).map(|(_, n)| n as &dyn RustNode)
+fn demo_node(entry: &str) -> Option<&'static RustNode> {
+    DEMO_NODES.iter().find(|(e, _)| *e == entry).map(|(_, n)| n)
 }
 
 /// The registry's specs, with the diagnostic `TensorSource` declared `cache: disk` (the core pack's

@@ -5,7 +5,8 @@
 //! card: it only needs the bridge.
 
 use gpui_kit::*;
-use graft_registry::download::{size_label, DownloadProgress, DownloadState};
+use graft_registry::download::{DownloadProgress, DownloadState};
+use graft_types::fs_util::size_label;
 use graft_tokens as tk;
 
 use crate::bridge::EngineBridge;

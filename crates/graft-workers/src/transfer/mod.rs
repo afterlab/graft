@@ -43,12 +43,12 @@ impl TensorBundle {
     }
 
     /// SHA-256 of the tensors' bytes in order (padding excluded), hex: what both sides compare.
-    pub fn sha256(&self) -> String {
+    pub fn digest(&self) -> String {
         let mut h = Sha256::new();
         for t in &self.tensors {
             h.update(&t.data);
         }
-        h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+        graft_types::fs_util::hex(&h.finalize())
     }
 
     /// Write the bundle into `dst` (at least the layout's length) at the offsets of `views`.

@@ -21,5 +21,6 @@ pub use manifest::{flow_manifest, std_manifest};
 /// Entry ids of the memory nodes the engine runs itself (they talk to the worker pool).
 pub use manifest::memory::{FREE_VRAM, UNLOAD_MODEL};
 pub use nodes::node;
-pub use value::{HandleId, NodeError, RValue, RustCtx, RustNode};
+pub use args::Args;
+pub use value::{HandleId, NodeError, RValue, RunFn, RustCtx, RustNode, WantFn};
 pub use wildcard::{expand_wildcards, MAX_DEPTH};

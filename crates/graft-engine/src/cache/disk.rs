@@ -170,7 +170,7 @@ fn to_stored(dir: &Path, item: Item, files: &mut usize, size: &mut u64) -> io::R
                 *files += 1;
                 let file = format!("t{files}.safetensors");
                 *size += safetensors::write(&dir.join(&file), b)?;
-                Stored::Bundle { file, ty: h.ty.clone(), meta: h.meta.clone(), sha256: b.sha256() }
+                Stored::Bundle { file, ty: h.ty.clone(), meta: h.meta.clone(), sha256: b.digest() }
             }
             HostData::Plain(repr) => Stored::Desc { env: String::new(), desc: ValueDesc { ty: h.ty.clone(), repr: repr.clone(), meta: h.meta.clone() } },
         },
@@ -194,7 +194,7 @@ fn from_stored(dir: &Path, s: Stored, id: &str) -> io::Result<Value> {
         }
         Stored::Bundle { file, ty, meta, sha256 } => {
             let bundle = safetensors::read(&dir.join(&file))?;
-            if bundle.sha256() != sha256 {
+            if bundle.digest() != sha256 {
                 return Err(io::Error::other(format!("{file}: content hash changed")));
             }
             Val::Host(Arc::new(HostValue { ty, meta, data: HostData::Bundle(bundle) }))

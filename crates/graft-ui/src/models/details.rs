@@ -18,7 +18,7 @@ impl ModelsPanel {
         body = body.child(key_value("File", row.entry.name.clone()));
         body = body.child(key_value("Kind", row.kind.clone()));
         body = body.child(key_value("Format", format_name(row.entry.format)));
-        body = body.child(key_value("Size", crate::widgets::human_bytes(row.entry.size)));
+        body = body.child(key_value("Size", crate::widgets::size_label(row.entry.size)));
         if let Some(dtype) = &d.dtype {
             body = body.child(key_value("Precision", dtype.clone()));
         }

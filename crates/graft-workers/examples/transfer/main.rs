@@ -113,7 +113,7 @@ async fn roundtrip() -> anyhow::Result<()> {
         let took = rate(bytes, t);
         let bundle = value.bundle().expect("bundle");
         let t = Instant::now();
-        let host_sha = bundle.sha256();
+        let host_sha = bundle.digest();
         say(format!(
             "export #{} via {mode:?}: {took}; host sha256 {} vs worker {}: {}  (hash {:.0} ms; tensors {:?}; value meta {:?}; host segments: {})",
             round + 1,
@@ -142,7 +142,7 @@ async fn roundtrip() -> anyhow::Result<()> {
 
     say("--- automatic mode selection ---");
     let (auto, mode) = handle.export_auto(id).await?;
-    say(format!("export_auto chose {mode:?}; sha256 {}", verdict(&auto.bundle().expect("bundle").sha256(), &worker_sha)));
+    say(format!("export_auto chose {mode:?}; sha256 {}", verdict(&auto.bundle().expect("bundle").digest(), &worker_sha)));
     let (new_id, mode) = handle.import_auto(&auto).await?;
     say(format!("import_auto chose {mode:?}; resident#{new_id}"));
 
@@ -154,7 +154,7 @@ async fn roundtrip() -> anyhow::Result<()> {
         let (_, total) = bundle.layout().map_err(anyhow::Error::msg)?;
         let new_id = handle.import(&value, mode).await?;
         let (sha, shape) = digest(&handle, 50 + i as u64, new_id).await?;
-        say(format!("{mode:?}: {odd_bytes} data bytes in a {total} byte bundle; export sha256 {} and import sha256 {} (shape {shape}) vs worker {}", verdict(&bundle.sha256(), &odd_sha), verdict(&sha, &odd_sha), short(&odd_sha)));
+        say(format!("{mode:?}: {odd_bytes} data bytes in a {total} byte bundle; export sha256 {} and import sha256 {} (shape {shape}) vs worker {}", verdict(&bundle.digest(), &odd_sha), verdict(&sha, &odd_sha), short(&odd_sha)));
     }
 
     say(format!("segments before shutdown: {:?}", leftovers()));

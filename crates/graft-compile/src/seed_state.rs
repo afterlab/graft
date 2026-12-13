@@ -1,6 +1,6 @@
 //! The persisted increment state (`<data>/seed-state.json`), shared by the app and the CLI.
 
-use crate::{NodePath, SeedState};
+use crate::NodePath;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -48,8 +48,10 @@ impl JsonSeedState {
     }
 }
 
-impl SeedState for JsonSeedState {
-    fn next(&self, graph: &str, path: &NodePath, start: u64) -> u64 {
+impl JsonSeedState {
+    /// The value an `increment` seed takes next: `start` the first time (or after `start` changed),
+    /// then one past the last committed value.
+    pub fn next(&self, graph: &str, path: &NodePath, start: u64) -> u64 {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         inner.1.insert((graph.to_owned(), path.clone()), start);
         match inner.0.get(graph).and_then(|g| g.get(path)) {
@@ -58,7 +60,8 @@ impl SeedState for JsonSeedState {
         }
     }
 
-    fn commit(&self, graph: &str, seeds: &BTreeMap<NodePath, u64>) {
+    /// Records the seeds a job ran with (the engine calls it when the job starts).
+    pub fn commit(&self, graph: &str, seeds: &BTreeMap<NodePath, u64>) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let (store, starts) = &mut *inner;
         let entries = store.entry(graph.to_owned()).or_default();

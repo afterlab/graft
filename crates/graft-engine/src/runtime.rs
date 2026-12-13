@@ -9,7 +9,7 @@ use crate::{
     ledger::{EffectsLedger, LedgerEntry},
     sched::{LogFn, RunOrder, Scheduler},
 };
-use graft_compile::{CacheKey, Plan, SeedState};
+use graft_compile::{CacheKey, JsonSeedState, Plan};
 use graft_graph::Transaction;
 use graft_protocol::{CancelReason, TaskId};
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
@@ -78,7 +78,7 @@ pub enum CacheMode {
     Off,
 }
 
-type RustNodes = Arc<dyn Fn(&str) -> Option<&'static dyn RustNode> + Send + Sync>;
+type RustNodes = Arc<dyn Fn(&str) -> Option<&'static RustNode> + Send + Sync>;
 
 pub(crate) struct Queued {
     pub spec: JobSpec,
@@ -107,7 +107,7 @@ pub(crate) struct Inner {
     pub jobs: Mutex<BTreeMap<JobId, Arc<JobState>>>,
     pub queue: Mutex<Vec<Queued>>,
     pub queue_wake: Notify,
-    pub seeds: Mutex<Option<Arc<dyn SeedState>>>,
+    pub seeds: Mutex<Option<Arc<JsonSeedState>>>,
     scheds: Mutex<HashMap<EnvId, Arc<Scheduler>>>,
     live: Mutex<HashMap<EnvId, WorkerHandle>>,
     rust_nodes: Mutex<Option<RustNodes>>,
@@ -160,7 +160,7 @@ impl Inner {
         self.task_seq.fetch_add(1, Ordering::Relaxed) + 1
     }
 
-    pub(crate) fn rust_node(&self, entry: &str) -> Option<&'static dyn RustNode> {
+    pub(crate) fn rust_node(&self, entry: &str) -> Option<&'static RustNode> {
         let ext = crate::lock(&self.rust_nodes).clone();
         ext.and_then(|f| f(entry)).or_else(|| graft_std::node(entry))
     }
@@ -304,12 +304,12 @@ impl Runtime {
     }
 
     /// Increment seeds are committed to this store when a job starts.
-    pub fn set_seed_state(&self, seeds: Arc<dyn SeedState>) {
+    pub fn set_seed_state(&self, seeds: Arc<JsonSeedState>) {
         *crate::lock(&self.inner.seeds) = Some(seeds);
     }
 
     /// Extra Rust node implementations, looked up before `graft.std` (built-in plugins of the app).
-    pub fn set_rust_nodes(&self, f: impl Fn(&str) -> Option<&'static dyn RustNode> + Send + Sync + 'static) {
+    pub fn set_rust_nodes(&self, f: impl Fn(&str) -> Option<&'static RustNode> + Send + Sync + 'static) {
         *crate::lock(&self.inner.rust_nodes) = Some(Arc::new(f));
     }
 

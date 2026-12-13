@@ -91,10 +91,9 @@ pub async fn models(cmd: ModelsCmd) -> CliResult {
                 print_json(&models);
             }
             for m in models.iter().filter(|_| !json) {
-                let text = |v: &dyn erased::Text| v.text();
                 let what = if m.is_folder() { format!("folder, {} files", m.folder.as_ref().map_or(0, |f| f.files)) } else { "file".into() };
                 let state = m.detected.unsupported.as_ref().map(|u| format!("\tunsupported: {u}")).unwrap_or_default();
-                println!("{}\t{}\t{}\t{}\t{what}{state}", m.name, text(&m.detected.kind), m.detected.arch.as_ref().map(|a| text(a)).unwrap_or_default(), graft_types::fs_util::size_label(m.size));
+                println!("{}\t{}\t{}\t{}\t{what}{state}", m.name, text(&m.detected.kind), m.detected.arch.as_ref().map(text).unwrap_or_default(), graft_types::fs_util::size_label(m.size));
             }
             Ok(exit::OK)
         }
@@ -102,18 +101,11 @@ pub async fn models(cmd: ModelsCmd) -> CliResult {
 }
 
 /// Display text of the registry's string newtypes without naming each type.
-mod erased {
-    pub trait Text {
-        fn text(&self) -> String;
-    }
-    impl<T: serde::Serialize> Text for T {
-        fn text(&self) -> String {
-            match serde_json::to_value(self) {
-                Ok(serde_json::Value::String(s)) => s,
-                Ok(other) => other.to_string(),
-                Err(_) => String::new(),
-            }
-        }
+fn text(v: &impl serde::Serialize) -> String {
+    match serde_json::to_value(v) {
+        Ok(serde_json::Value::String(s)) => s,
+        Ok(other) => other.to_string(),
+        Err(_) => String::new(),
     }
 }
 

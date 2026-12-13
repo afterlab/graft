@@ -4,7 +4,8 @@
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::{PluginCapability, PluginInfo, PluginIssue, PluginOrigin};
-use graft_registry::{download::size_label, Severity as Level};
+use graft_registry::Severity as Level;
+use graft_types::fs_util::size_label;
 use graft_tokens as tk;
 
 use super::window::{PluginsWindow, Review};

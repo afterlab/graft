@@ -18,23 +18,9 @@ pub fn update(file: &Path, change: impl FnOnce(&mut DocumentMut)) -> Result<(), 
         Err(e) => return Err(format!("{}: {e}", file.display())),
     };
     change(&mut doc);
-    write_atomic(file, doc.to_string().as_bytes()).map_err(|e| format!("{}: {e}", file.display()))
+    graft_types::fs_util::write_atomic(file, doc.to_string().as_bytes()).map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// A sibling temporary file renamed over `path`: a crash or a full disk never leaves half a config,
-/// which would stop every `graft` command.
-fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir)?;
-    }
-    let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!(".tmp-{}", std::process::id()));
-    let tmp = PathBuf::from(tmp);
-    std::fs::write(&tmp, bytes)?;
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
-}
 
 /// Sets `[table] key`, creating the table when missing (a value of that name that is not a table is
 /// replaced).

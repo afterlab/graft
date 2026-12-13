@@ -2,7 +2,7 @@
 //! behind the two confirmation boxes the Plugins window shows.
 
 use graft_core::{graph::Origin, CapabilityRequest, EngineApi};
-use graft_registry::download::size_label;
+use graft_types::fs_util::size_label;
 use graft_tokens as tk;
 use gpui_kit::*;
 

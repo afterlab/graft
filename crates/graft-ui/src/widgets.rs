@@ -10,7 +10,8 @@ use crate::theme::{self, StyledExt};
 const CHIP_OUTLINE_OPACITY: f32 = 0.5;
 const SCRIM_OPACITY: f32 = 0.55;
 
-pub use crate::viewer::ui::{human_bytes, icon_text_button, message, text_button};
+pub use crate::viewer::ui::{icon_text_button, message, text_button};
+pub use graft_types::fs_util::size_label;
 
 /// A small outlined label ("SDXL", "v-pred", "LoCon"); `ink` colours text and outline.
 pub fn chip(label: impl Into<SharedString>, ink: tk::ColorRole) -> Div {

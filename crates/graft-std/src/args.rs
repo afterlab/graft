@@ -4,7 +4,8 @@ use crate::value::{NodeError, Outputs, RValue};
 use graft_types::*;
 use std::collections::BTreeMap;
 
-pub(crate) struct Args<'a>(pub &'a BTreeMap<PortName, RValue>);
+/// A node's inputs by port name.
+pub struct Args<'a>(pub &'a BTreeMap<PortName, RValue>);
 
 fn bad(msg: String) -> NodeError {
     NodeError::Invalid(msg)

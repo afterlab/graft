@@ -9,35 +9,9 @@ mod text;
 
 use crate::args::Args;
 use crate::manifest::std_manifest;
-use crate::value::{NodeError, Outputs, RValue, RustCtx, RustNode};
+use crate::value::{NodeError, Outputs, RValue, RunFn, RustCtx, RustNode, WantFn};
 use graft_types::*;
 use std::{collections::BTreeMap, sync::LazyLock};
-
-type RunFn = fn(&RustCtx<'_>, &Args<'_>) -> Result<Outputs, NodeError>;
-type WantFn = fn(&Args<'_>) -> Vec<PortName>;
-
-struct Prim {
-    spec: NodeSpec,
-    run: RunFn,
-    want: Option<WantFn>,
-}
-
-impl RustNode for Prim {
-    fn spec(&self) -> &NodeSpec {
-        &self.spec
-    }
-
-    fn run(&self, ctx: &RustCtx<'_>, inputs: BTreeMap<PortName, RValue>) -> Result<Outputs, NodeError> {
-        if (ctx.cancelled)() {
-            return Err(NodeError::Cancelled);
-        }
-        (self.run)(ctx, &Args(&inputs))
-    }
-
-    fn want(&self, eager: &BTreeMap<PortName, RValue>) -> Vec<PortName> {
-        self.want.map_or_else(Vec::new, |w| w(&Args(eager)))
-    }
-}
 
 /// Every implemented entry of `graft.std`.
 const IMPLS: &[(&str, RunFn, Option<WantFn>)] = &[
@@ -60,7 +34,7 @@ const IMPLS: &[(&str, RunFn, Option<WantFn>)] = &[
     ("std.preview_any", preview::preview_any, None),
 ];
 
-static TABLE: LazyLock<BTreeMap<&'static str, Prim>> = LazyLock::new(|| {
+static TABLE: LazyLock<BTreeMap<&'static str, RustNode>> = LazyLock::new(|| {
     let manifest = std_manifest();
     IMPLS
         .iter()
@@ -70,13 +44,13 @@ static TABLE: LazyLock<BTreeMap<&'static str, Prim>> = LazyLock::new(|| {
                 .iter()
                 .find(|n| n.implementations.iter().any(|i| i.worker == WorkerKind::Rust && i.entry == entry))
                 .unwrap_or_else(|| panic!("the std manifest has no node for entry {entry}"));
-            (entry, Prim { spec: spec.clone(), run, want })
+            (entry, RustNode { spec: spec.clone(), run, want })
         })
         .collect()
 });
 
 /// Look up the implementation for a Rust entry id from a manifest `ImplSpec`. `flow.*` entries are
 /// executed by the engine's regions and have none here.
-pub fn node(entry: &str) -> Option<&'static dyn RustNode> {
-    TABLE.get(entry).map(|p| p as &dyn RustNode)
+pub fn node(entry: &str) -> Option<&'static RustNode> {
+    TABLE.get(entry)
 }

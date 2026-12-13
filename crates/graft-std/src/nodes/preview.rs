@@ -23,9 +23,7 @@ fn write_preview(ctx: &RustCtx<'_>, kind: &str, ext: &str, bytes: &[u8]) -> Resu
     let sha = format!("{:x}", Sha256::digest(bytes));
     let path = dir.join(format!("{kind}-{}.{ext}", &sha[..16]));
     if !path.is_file() {
-        let tmp = path.with_extension("partial");
-        std::fs::write(&tmp, bytes)?;
-        std::fs::rename(&tmp, &path)?;
+        graft_types::fs_util::write_atomic(&path, bytes)?;
     }
     Ok(RValue::Const(ConstValue::File(FileRef { path: path.to_string_lossy().into_owned(), sha256: Some(Sha256Id::new(sha)) })))
 }

@@ -1,5 +1,6 @@
 //! Values and the node interface shared by the folder and the engine.
 
+use crate::args::Args;
 use crate::BankSource;
 use graft_types::*;
 use std::collections::BTreeMap;
@@ -71,13 +72,31 @@ pub enum NodeError {
 
 pub type Outputs = BTreeMap<PortName, RValue>;
 
-pub trait RustNode: Send + Sync {
-    fn spec(&self) -> &NodeSpec;
-    /// Lazy inputs are absent from `inputs` until requested through `want`.
-    fn run(&self, ctx: &RustCtx<'_>, inputs: BTreeMap<PortName, RValue>) -> Result<Outputs, NodeError>;
-    /// For lazy-input nodes: which lazy inputs to evaluate given the eager ones.
-    fn want(&self, eager: &BTreeMap<PortName, RValue>) -> Vec<PortName> {
-        let _ = eager;
-        Vec::new()
+/// A node's Rust implementation: the inputs (lazy ones only once `want` asked for them) to the outputs.
+pub type RunFn = fn(&RustCtx<'_>, &Args<'_>) -> Result<Outputs, NodeError>;
+/// For lazy-input nodes: which lazy inputs to evaluate given the eager ones.
+pub type WantFn = fn(&Args<'_>) -> Vec<PortName>;
+
+/// A node implemented in Rust (`worker: "rust"` in its manifest).
+pub struct RustNode {
+    pub spec: NodeSpec,
+    pub run: RunFn,
+    pub want: Option<WantFn>,
+}
+
+impl RustNode {
+    pub fn spec(&self) -> &NodeSpec {
+        &self.spec
+    }
+
+    pub fn run(&self, ctx: &RustCtx<'_>, inputs: BTreeMap<PortName, RValue>) -> Result<Outputs, NodeError> {
+        if (ctx.cancelled)() {
+            return Err(NodeError::Cancelled);
+        }
+        (self.run)(ctx, &Args(&inputs))
+    }
+
+    pub fn want(&self, eager: &BTreeMap<PortName, RValue>) -> Vec<PortName> {
+        self.want.map_or_else(Vec::new, |w| w(&Args(eager)))
     }
 }

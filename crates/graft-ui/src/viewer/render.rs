@@ -7,7 +7,8 @@ use graft_tokens as tk;
 
 use super::keys::*;
 use super::panel::{OutputsPanel, ViewMode};
-use super::ui::{human_bytes, icon_text_button, tag, text_button};
+use super::ui::{icon_text_button, tag, text_button};
+use graft_types::fs_util::size_label;
 use crate::actions::ctx;
 use crate::bridge::Severity;
 use crate::chrome::bar;
@@ -56,7 +57,7 @@ impl OutputsPanel {
         let item = self.selected(self.a)?;
         let id = item.id;
         // The full path first (where the file is); the job id is for the curious, in the tooltip.
-        let facts: Vec<String> = [Some(item.path.display().to_string()), Some(item.dims_label()).filter(|d| !d.is_empty()), Some(human_bytes(item.bytes))].into_iter().flatten().collect();
+        let facts: Vec<String> = [Some(item.path.display().to_string()), Some(item.dims_label()).filter(|d| !d.is_empty()), Some(size_label(item.bytes))].into_iter().flatten().collect();
         let job: Option<SharedString> = item.job.clone().map(|j| format!("Job {j}").into());
         let mut actions = div().flex().flex_wrap().items_center().gap(theme::px_space(tk::Space::Xxs));
         if let Some(manifest) = item.manifest() {

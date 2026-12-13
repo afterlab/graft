@@ -4,7 +4,7 @@
 
 use gpui_kit::*;
 use graft_core::DeclaredModelInfo;
-use graft_registry::download::size_label;
+use graft_types::fs_util::size_label;
 use graft_tokens as tk;
 
 use super::panel::{Mode, ModelsEvent, ModelsPanel};

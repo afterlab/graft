@@ -6,7 +6,7 @@
 use crate::{exec::{JobCtx, Outs}, jobs::*, manifest::*, png_meta, value::{Val, Value}};
 use graft_compile::PlanNode;
 use graft_protocol::ValueRepr;
-use graft_types::{ConstValue, Type, TypeExpr};
+use graft_types::{fs_util::sha256_file, ConstValue, Type, TypeExpr};
 use serde_json::Value as Json;
 use std::path::{Path, PathBuf};
 
@@ -156,10 +156,6 @@ fn embed(job: &JobCtx, rec: &OutputRecord, manifest: &str) {
     }
 }
 
-fn sha256_file(path: &Path) -> std::io::Result<String> {
-    graft_types::fs_util::sha256_file(path, None)
-}
-
 /// At the end of a job: output hashes and timings into the manifest, that manifest into fresh PNGs, then
 /// sidecars for fresh outputs. A PNG cannot carry its own hash, so the embedded copy lists the fresh PNG
 /// outputs with an empty `sha256`; the sidecars and the job's manifest have every hash, taken after
@@ -171,7 +167,7 @@ pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
     let embeds = |rec: &OutputRecord, fresh: bool| fresh && rec.mime == "image/png";
     let first = m.outputs.len();
     for (rec, fresh) in &outs {
-        let sha256 = if embeds(rec, *fresh) { String::new() } else { sha256_file(&rec.path).unwrap_or_default() };
+        let sha256 = if embeds(rec, *fresh) { String::new() } else { sha256_file(&rec.path, None).unwrap_or_default() };
         let file = rec.path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
         m.outputs.push(OutputEntry { node: rec.node.clone(), port: rec.port.clone(), index: rec.index, file, sha256 });
     }
@@ -181,7 +177,7 @@ pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
             if embeds(rec, *fresh) {
                 embed(job, rec, &manifest);
                 rec.bytes = std::fs::metadata(&rec.path).map_or(rec.bytes, |md| md.len());
-                m.outputs[first + i].sha256 = sha256_file(&rec.path).unwrap_or_default();
+                m.outputs[first + i].sha256 = sha256_file(&rec.path, None).unwrap_or_default();
             }
         }
     }

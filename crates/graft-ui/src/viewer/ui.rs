@@ -71,7 +71,3 @@ pub fn message(glyph: Icon, text: impl Into<SharedString>, role: tk::ColorRole) 
         .child(div().text_center().child(text.into()))
 }
 
-/// A byte count in decimal units (KB, MB, GB), the one convention for sizes: downloads, model files, memory.
-pub fn human_bytes(bytes: u64) -> String {
-    graft_registry::download::size_label(bytes)
-}

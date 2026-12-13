@@ -87,13 +87,9 @@ impl LayoutStore {
         }
     }
 
-    /// Atomic write (temp file, then rename) so a crash never leaves a half-written layout.
+    /// Atomic, so a crash never leaves a half-written layout.
     pub fn save(&self, saved: &SavedLayouts) -> std::io::Result<()> {
-        let dir = self.path.parent().unwrap_or_else(|| Path::new("."));
-        std::fs::create_dir_all(dir)?;
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(saved).map_err(std::io::Error::other)?)?;
-        std::fs::rename(&tmp, &self.path)
+        graft_types::fs_util::write_atomic(&self.path, &serde_json::to_vec_pretty(saved).map_err(std::io::Error::other)?)
     }
 
     pub fn reset(&self) {
@@ -118,17 +114,7 @@ pub fn unknown_panel(state: &DockAreaState) -> Option<String> {
     unknown_in(&state.center).or_else(|| docks.into_iter().flatten().find_map(|d| unknown_in(d.panel())))
 }
 
-/// The data directory: an explicit one (the engine's config), else `GRAFT_DATA_DIR`, else the
-/// platform default.
+/// The data directory: an explicit one (the engine's), else the one the configuration names.
 pub fn resolve_data_dir(explicit: Option<&Path>) -> PathBuf {
-    if let Some(dir) = explicit {
-        return dir.to_path_buf();
-    }
-    if let Some(dir) = std::env::var_os("GRAFT_DATA_DIR") {
-        return PathBuf::from(dir);
-    }
-    directories::ProjectDirs::from("", "", "graft")
-        // The same folder as the engine's default (local AppData on Windows).
-        .map(|d| (if cfg!(windows) { d.data_local_dir() } else { d.data_dir() }).to_path_buf())
-        .unwrap_or_else(|| PathBuf::from(".graft-dev"))
+    explicit.map(Path::to_path_buf).unwrap_or_else(|| graft_core::Config::load(Path::new(".")).unwrap_or_else(|_| graft_core::Config::defaults()).data_dir)
 }

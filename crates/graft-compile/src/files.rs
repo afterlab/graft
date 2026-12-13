@@ -4,19 +4,13 @@
 use graft_types::{FileRef, Sha256};
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::SystemTime,
 };
 
-/// Content hashes of the input files a document names.
-pub trait InputFiles: Send + Sync {
-    /// The SHA-256 of the file a reference names, or why it cannot be read.
-    fn sha256(&self, file: &FileRef) -> Result<Sha256, String>;
-}
-
-/// Files under one input folder (relative paths) or at absolute paths, hashed when first seen and
-/// again whenever their size or modification time changes.
+/// Content hashes of the input files a document names: files under one input folder (relative
+/// paths) or at absolute paths, hashed when first seen and again whenever their size or modification time changes.
 pub struct InputDir {
     root: PathBuf,
     seen: Seen,
@@ -39,10 +33,9 @@ impl InputDir {
     pub fn path_of(&self, file: &FileRef) -> PathBuf {
         file.resolve_in(&self.root)
     }
-}
 
-impl InputFiles for InputDir {
-    fn sha256(&self, file: &FileRef) -> Result<Sha256, String> {
+    /// The SHA-256 of the file a reference names, or why it cannot be read.
+    pub fn hash_of(&self, file: &FileRef) -> Result<Sha256, String> {
         let path = self.path_of(file);
         let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
         if !meta.is_file() {
@@ -56,13 +49,8 @@ impl InputFiles for InputDir {
         {
             return Ok(sha.clone());
         }
-        let sha = hash(&path).map_err(|e| e.to_string())?;
+        let sha = graft_types::fs_util::sha256_file(&path, None).map(Sha256::new).map_err(|e| e.to_string())?;
         seen.insert(path, (stamp.0, stamp.1, sha.clone()));
         Ok(sha)
     }
-}
-
-/// The SHA-256 of a file, lower-case hex.
-pub fn hash(path: &Path) -> std::io::Result<Sha256> {
-    graft_types::fs_util::sha256_file(path, None).map(Sha256::new)
 }

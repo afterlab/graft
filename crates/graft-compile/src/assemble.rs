@@ -440,11 +440,11 @@ impl<'b, 'a> Level<'b, 'a> {
     }
 }
 
-/// Input files carry the content hash read now (`InputFiles`), so the key changes when the file does.
+/// Input files carry the content hash read now (`InputDir::hash_of`), so the key changes when the file does.
 fn with_file_hashes(cx: &Ctx<'_>, v: ConstValue) -> ConstValue {
     match v {
         ConstValue::File(mut f) => {
-            if let Ok(sha) = cx.opts.files.sha256(&f) {
+            if let Ok(sha) = cx.opts.files.hash_of(&f) {
                 f.sha256 = Some(sha);
             }
             ConstValue::File(f)

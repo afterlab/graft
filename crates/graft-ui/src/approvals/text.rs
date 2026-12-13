@@ -33,7 +33,7 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             lines.push(("Download", url_or_repo.clone()));
             if let Some(b) = bytes {
                 // Decimal units, as the request's summary and the downloads card write them.
-                lines.push(("Size", graft_registry::download::size_label(*b)));
+                lines.push(("Size", graft_types::fs_util::size_label(*b)));
             }
             if let Some(l) = license {
                 lines.push(("Licence", l.clone()));

@@ -54,11 +54,6 @@ impl RecentStore {
     }
 
     fn write(&self, list: &[Recent]) -> std::io::Result<()> {
-        if let Some(dir) = self.path.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let tmp = self.path.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(list)?)?;
-        fs::rename(&tmp, &self.path)
+        graft_types::fs_util::write_atomic(&self.path, &serde_json::to_vec_pretty(list)?)
     }
 }

@@ -6,7 +6,6 @@
 
 use super::LocalEngine;
 use crate::{util::{io_err, other}, DocId, Result};
-use graft_compile::InputFiles;
 use graft_graph::{file_sites, rewrite_ops, Applied, Diagnostic, FileSite, GraphDoc, Origin, Scope, Severity, Transaction};
 use graft_types::{FileRef, InPortRef, Sha256};
 use serde::{Deserialize, Serialize};
@@ -64,7 +63,7 @@ impl LocalEngine {
 
     pub(crate) fn sha_of(&self, path: &Path) -> Result<Sha256> {
         let probe = FileRef { path: path.to_string_lossy().into_owned(), sha256: None };
-        self.file_hashes.sha256(&probe).map_err(|e| other(format!("{}: {e}", path.display())))
+        self.file_hashes.hash_of(&probe).map_err(|e| other(format!("{}: {e}", path.display())))
     }
 
     /// The portable reference to `src` for a document in `doc_dir`: relative when the file is inside

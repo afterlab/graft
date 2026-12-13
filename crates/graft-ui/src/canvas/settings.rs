@@ -44,11 +44,6 @@ pub fn load(path: Option<&Path>) -> CanvasSettings {
     })
 }
 
-/// Atomic write (temp file, then rename).
 pub fn save(path: &Path, settings: &CanvasSettings) -> std::io::Result<()> {
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    std::fs::create_dir_all(dir)?;
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(settings).map_err(std::io::Error::other)?)?;
-    std::fs::rename(&tmp, path)
+    graft_types::fs_util::write_atomic(path, &serde_json::to_vec_pretty(settings).map_err(std::io::Error::other)?)
 }

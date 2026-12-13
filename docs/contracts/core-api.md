@@ -145,7 +145,7 @@ out-of-memory failure: set the FLUX loader's `memory_mode` to `model_offload`).
    propagated from model files (`OutPortSpec.caps_from`).
 5. **Lift implicit maps**: a node with `ImplicitMap` coercions becomes a one-node `Map` region; adjacent
    mapped nodes over the same list fuse so a chain runs per element.
-6. **Seeds**: `fixed` → value; `increment` → `SeedState::next(graph, path, start)` (+ `run_index`);
+6. **Seeds**: `fixed` → value; `increment` → `JsonSeedState::next(graph, path, start)` (+ `run_index`);
    `random` → OS RNG in [0, 2^53). Results go into `plan.seeds` and are written into `plan.resolved` as
    fixed. Persisted in `<data>/seed-state.json`; the CLI shares the store. The same step
    resolves `"auto"` constants of ports with `arch_defaults` from the arch the node's outputs reach
@@ -163,7 +163,7 @@ Details (`crates/graft-compile`, one module per step; flow bodies run the same s
 
 - **Options.** `CompileOptions` carries the targets, interface overrides (`inputs`), `node:port`
   overrides on root nodes (`set`, CLI `--set`), the seed state and `run_index`, a `ModelResolver`, the
-  input files (`files: &dyn InputFiles`; `InputDir::new(<document input folder>)` reads relative paths
+  input files (`files: &InputDir`; `InputDir::new(<document input folder>)` reads relative paths
   from that folder and absolute paths as they are, re-hashing a file when its size or modification time
   changes), a `Folder`, the implementation hash of every plugin and the environment of every Python plugin
   (`environments`, from the supervisor's plan). Older majors are migrated first (`migration.applied`).

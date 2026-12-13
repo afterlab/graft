@@ -205,7 +205,7 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
             Err(ConstProblem::Choice(m)) => at(diags, "input.choice", format!("{port}: {m}"), port),
         }
         for f in file_refs(ty.as_ref(), value) {
-            if let Err(why) = cx.opts.files.sha256(&f) {
+            if let Err(why) = cx.opts.files.hash_of(&f) {
                 at(diags, "file.missing", format!("{port}: input file {} cannot be read ({why})", f.path), port);
             }
         }

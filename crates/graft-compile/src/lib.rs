@@ -26,7 +26,7 @@ mod resolved;
 mod seed_state;
 mod seeds;
 
-pub use files::{hash as sha256_file, InputDir, InputFiles};
+pub use files::InputDir;
 pub use hash::element_key;
 pub use key::*;
 pub use plan::*;
@@ -40,16 +40,6 @@ use std::{
     collections::{BTreeMap, HashMap},
     sync::Arc,
 };
-
-/// Persisted increment state per (graph id, node path). The CLI shares the app's store
-/// ([`JsonSeedState`] over `<data>/seed-state.json`).
-pub trait SeedState: Send + Sync {
-    /// The value an `increment` seed takes next: `start` the first time (or after `start` changed),
-    /// then one past the last committed value.
-    fn next(&self, graph: &str, path: &NodePath, start: u64) -> u64;
-    /// Records the seeds a job ran with (the engine calls it when the job starts).
-    fn commit(&self, graph: &str, seeds: &BTreeMap<NodePath, u64>);
-}
 
 /// Resolves a model reference to its hash, size and detected architecture.
 pub trait ModelResolver: Send + Sync {
@@ -91,12 +81,12 @@ pub struct CompileOptions<'a> {
     pub inputs: BTreeMap<PortName, serde_json::Value>,
     /// Constant overrides on root nodes (`RunRequest.set`, CLI `--set node:port=value`).
     pub set: Vec<(InPortRef, serde_json::Value)>,
-    pub seeds: &'a dyn SeedState,
+    pub seeds: &'a JsonSeedState,
     /// For "run N times": increments advance per run.
     pub run_index: u32,
     pub models: &'a dyn ModelResolver,
     /// Content hashes of input files: every `File` constant is hashed, and the hash enters its key.
-    pub files: &'a dyn InputFiles,
+    pub files: &'a InputDir,
     pub folder: &'a dyn Folder,
     /// Implementation hash per plugin (plugin version + code hash + environment lock hash).
     pub impl_hashes: &'a BTreeMap<PluginName, String>,

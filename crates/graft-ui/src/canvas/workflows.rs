@@ -495,8 +495,7 @@ impl CanvasView {
         }
         let (title, text, target) = (doc.meta.title.clone(), doc.to_json_pretty(), path.clone());
         let write = cx.background_executor().spawn(async move {
-            let tmp = target.with_extension("graft.tmp");
-            std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &target))
+            graft_types::fs_util::write_atomic(&target, text.as_bytes())
         });
         cx.spawn(async move |this, cx| {
             let written = write.await;

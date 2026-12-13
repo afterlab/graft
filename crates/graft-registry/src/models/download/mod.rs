@@ -13,7 +13,7 @@ mod fetch;
 pub use disk::free_bytes;
 pub use fetch::{agent, fetch, Sink};
 // graft-ui still names it here; D2b moves those to graft_types.
-pub use graft_types::fs_util::size_label;
+use graft_types::fs_util::size_label;
 
 use super::DeclaredEntry;
 use serde::{Deserialize, Serialize};

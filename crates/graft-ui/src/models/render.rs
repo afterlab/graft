@@ -13,7 +13,7 @@ use super::view::Row;
 use crate::actions::ctx;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
-use crate::widgets::{chip, human_bytes, icon_text_button, message, progress_bar, text_button};
+use crate::widgets::{chip, icon_text_button, message, progress_bar, size_label, text_button};
 
 impl ModelsPanel {
     fn render_header(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -103,7 +103,7 @@ impl ModelsPanel {
             .items_center()
             .gap(theme::px_space(tk::Space::S))
             .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(ink)).child(row.leaf.clone()))
-            .child(div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(human_bytes(row.entry.size)))
+            .child(div().flex_none().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(size_label(row.entry.size)))
             .child(div().w(theme::px_size(tk::Size::ModelsHashColumn)).flex_none().flex().justify_end().child(hash));
         let bottom = div()
             .w_full()
