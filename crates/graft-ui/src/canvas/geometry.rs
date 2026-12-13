@@ -162,9 +162,14 @@ pub fn label_rect(node: &CanvasNode, input: usize) -> Bounds<f32> {
     Bounds::from_corners(point(left, top), point(right, top + rows::first_line(row).min(span.height)))
 }
 
-/// Left edge (from the node's left) of the changed-from-default dot: in the gap between the label
-/// and the control, the same column on every row.
-pub fn changed_dot_left(node: &CanvasNode) -> f32 {
+/// Left edge (from the node's left) of the changed-from-default dot of input `input`: in the gap
+/// between the label and the control, the same column on every row; right after the caption of a
+/// full-width control (a prompt or a curve), whose control column is empty.
+pub fn changed_dot_left(node: &CanvasNode, input: usize) -> f32 {
+    let row = &node.inputs[input];
+    if rows::captioned(row) {
+        return row_inset() + text_width(&row.port.label, tk::canvas::NODE_LABEL_TYPE) + tk::space(Space::Xs);
+    }
     widget_span(node).0 - node.pos.x - tk::space(Space::S) / 2.0 - tk::size(Size::NodeChangedDot) / 2.0
 }
 

@@ -105,7 +105,7 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     text(window, cx, &row.port.label, label_role, pen.font(label_role), pen.at(node, geo::row_inset(), y), muted, false);
     if row.changed && !row.linked {
         let d = tk::size(Size::NodeChangedDot);
-        let x = node.pos.x + geo::changed_dot_left(node);
+        let x = node.pos.x + geo::changed_dot_left(node, i);
         let dot = Bounds::from_corners(pen.s(point(x, y - d / 2.0)), pen.s(point(x + d, y + d / 2.0)));
         window.paint_quad(rounded(dot, scaled(tk::radius(Radius::Full), z), theme::color(ColorRole::Accent), None));
     }
