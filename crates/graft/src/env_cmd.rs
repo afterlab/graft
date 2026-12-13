@@ -17,22 +17,32 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
     match cmd {
         EnvCmd::Status => {
             let local = engine::local_only(config)?;
-            for env in local.environments() {
+            let envs = local.environments();
+            if envs.is_empty() {
+                eprintln!("{}", no_environments(&local.config));
+            }
+            for env in envs {
                 let plugins: Vec<String> = env.plugins.iter().map(|p| format!("{} {}", p.name, p.version)).collect();
-                println!("{}\t{:?}\t{}\t{}", env.id.0, env.state, env.python_version, plugins.join(", "));
+                println!("{}\t{:?}\t{}\t{}\t{}", env.id.0, env.state, env.python_version, env.python.display(), plugins.join(", "));
             }
             local.shutdown().await;
             Ok(exit::OK)
         }
         EnvCmd::Plan => {
             let local = engine::local_only(config)?;
-            let plan = local.runtime().workers.envs.setup_plan(true).await;
+            let plan = local.runtime().workers.envs.setup_plan(true, None).await;
             print_plan(&plan);
             local.shutdown().await;
             Ok(exit::OK)
         }
         EnvCmd::Sync { plugin, verbose } => sync(config, plugin, verbose).await,
     }
+}
+
+/// No plugin needs Python: says where plugins were looked for.
+fn no_environments(config: &graft_core::Config) -> String {
+    let roots: Vec<String> = config.plugin_roots().iter().map(|r| r.display().to_string()).collect();
+    format!("no Python environments: no plugin in {} needs one", if roots.is_empty() { "any plugin folder".into() } else { roots.join(", ") })
 }
 
 pub fn human(bytes: u64) -> String {
@@ -146,11 +156,22 @@ async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool)
     let session = engine::open(Mode::Headless, true, "graft env sync", config).await?;
     let local = session.local.clone().expect("headless start has a local engine");
     let envs = local.runtime().workers.envs.clone();
+    if envs.status().is_empty() {
+        let message = no_environments(&local.config);
+        session.close().await;
+        return Err(CliError::failed(message));
+    }
     let targets = match &plugin {
-        Some(p) => Some(vec![envs.env_of(p).ok_or_else(|| CliError::failed(format!("no environment plans plugin {p:?}")))?]),
+        Some(p) => match envs.env_of(p) {
+            Some(env) => Some(vec![env]),
+            None => {
+                session.close().await;
+                return Err(CliError::failed(format!("no environment plans plugin {p:?}")));
+            }
+        },
         None => None,
     };
-    let plan = envs.setup_plan(true).await;
+    let plan = envs.setup_plan(true, targets.as_deref()).await;
     print_plan(&plan);
     let mut progress = envs.subscribe_progress();
     let printer = tokio::spawn(async move {

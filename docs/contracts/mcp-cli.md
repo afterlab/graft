@@ -132,7 +132,7 @@ graft models declared [--json]                       what plugins declare: size,
 graft models download <plugin> [<model>] [--yes] [--json]   prompt (size, source, licence), then resumable, hash-checked download
 graft models cancel <plugin> <model>                 stop a download in the running app (it resumes next time)
 graft models token set | clear | status              the Hugging Face token for gated models (OS keychain only; set reads stdin)
-graft env status | plan | sync [<plugin>] [-v]
+graft env status | plan | sync [<plugin>] [-v]      status: id, state, Python version, interpreter, plugins; sync <plugin>: plans and builds that one only
 graft graph migrate <in> [-o out] | graph from-png <png> -o <out>
 graft graph export <graph|png> <out.zip|folder> [--vendor-plugins]   portable bundle: the graph, every input file it names (and the git plugins' sources)
 graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path

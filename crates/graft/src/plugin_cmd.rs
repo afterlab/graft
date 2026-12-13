@@ -77,15 +77,33 @@ pub(crate) fn print_action(verb: &str, action: &PluginAction) {
         Some(p) => {
             let source = p.source.as_ref().map(|s| format!(" from {:?} {}{}", s.kind, s.location, s.commit.as_deref().map(|c| format!(" @ {}", &c[..c.len().min(10)])).unwrap_or_default())).unwrap_or_default();
             println!("{} {} {}{source}: {} node type(s)", if verb == "update" { "updated" } else { "installed" }, p.name, p.version, p.nodes);
-            match &p.environment {
-                Some(e) if e.state != "ready" => println!("environment {} is {}: `graft env sync {}` builds it (or the first run asks)", e.id, e.state, p.name),
-                Some(e) => println!("environment {} is ready", e.id),
-                None => {}
+            if let Some(e) = &p.environment {
+                println!("{}", env_line(e, &p.name));
             }
         }
         None => println!("removed"),
     }
     print_report(&action.report);
+}
+
+/// An environment's state and, when it is not ready, the command that builds it.
+fn env_line(e: &graft_core::PluginEnvInfo, plugin: &str) -> String {
+    if e.state == "ready" {
+        return format!("environment {} is ready", e.id);
+    }
+    format!("environment {} is {}: `graft env sync {plugin}` builds it (or the first run asks)", e.id, e.state)
+}
+
+/// The environment line of every environment the named plugins use (once each), after an install
+/// that does not build environments (plugin sync, bundle import).
+pub(crate) async fn print_env_lines(api: &std::sync::Arc<dyn graft_core::EngineApi>, names: &[String]) {
+    let Ok(plugins) = api.list_plugins().await else { return };
+    let mut seen = std::collections::BTreeSet::new();
+    for p in plugins.iter().filter(|p| p.active && names.contains(&p.name)) {
+        if let Some(e) = p.environment.as_ref().filter(|e| seen.insert(e.id.clone())) {
+            eprintln!("{}", env_line(e, &p.name));
+        }
+    }
 }
 
 fn print_report(r: &ReloadReport) {

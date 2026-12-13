@@ -187,6 +187,12 @@ async fn import(bundle: PathBuf, into: Option<PathBuf>) -> CliResult {
     let result = async {
         let doc = session.api.import_workflow(bundle, into).await?;
         let info = session.api.list_documents().await?.into_iter().find(|d| d.doc == doc);
+        // The bundle's plugins are installed, their environments not built: say which need it.
+        if let Ok(check) = session.api.check_plugins(graft_core::GraphSource::Doc { doc: doc.clone() }).await {
+            crate::plugin_cmd::print_env_lines(&session.api, &check.satisfied).await;
+            let path = info.as_ref().and_then(|i| i.path.as_ref()).map(|p| p.display().to_string());
+            eprint!("{}", check.hint(path.as_deref()));
+        }
         // In the app the imported workflow stays open as a tab; otherwise it was opened only to unpack it.
         if !session.app {
             let _ = session.api.close_document(doc).await;

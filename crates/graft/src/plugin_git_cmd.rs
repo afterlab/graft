@@ -4,7 +4,7 @@
 use crate::{
     exit::{self, CliError, CliResult},
     graph_io,
-    plugin_cmd::{open, print_action, source_text},
+    plugin_cmd::{open, print_action, print_env_lines, source_text},
 };
 use graft_core::{
     gitsrc::GitSource, graph::Origin, AddPlugin, GraphSource, InstallSource, NeedState, PluginCheck, PluginSync, ResolvePlugin, ResolvedPlugin,
@@ -225,6 +225,7 @@ pub async fn sync(workflow: PathBuf, yes: bool) -> CliResult {
         let check = session.api.check_plugins(GraphSource::Graph { graph: graph.clone() }).await?;
         if check.needs.is_empty() {
             println!("every plugin {} uses is installed as recorded ({})", workflow.display(), check.satisfied.join(", "));
+            print_env_lines(&session.api, &check.satisfied).await;
             return Ok(None);
         }
         print_needs(&check);
@@ -235,6 +236,11 @@ pub async fn sync(workflow: PathBuf, yes: bool) -> CliResult {
             return Ok(Some(None));
         }
         let report = session.api.sync_plugins(PluginSync { graph: GraphSource::Graph { graph }, approved: true, origin: Origin::Cli }).await?;
+        let names: Vec<String> = report.installed.iter().map(|p| p.name.clone()).chain(report.remaining.satisfied.iter().cloned()).collect();
+        for p in &report.installed {
+            println!("installed {} {}: {}", p.name, p.version, source_text(p));
+        }
+        print_env_lines(&session.api, &names).await;
         Ok(Some(Some(report)))
     }
     .await;
@@ -243,9 +249,6 @@ pub async fn sync(workflow: PathBuf, yes: bool) -> CliResult {
         Ok(None) => Ok(exit::OK),
         Ok(Some(None)) => Ok(exit::FAILED),
         Ok(Some(Some(report))) => {
-            for p in &report.installed {
-                println!("installed {} {}: {}", p.name, p.version, source_text(p));
-            }
             for (name, why) in &report.failed {
                 eprintln!("could not install {name}: {why}");
             }

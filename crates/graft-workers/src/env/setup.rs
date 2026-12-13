@@ -183,10 +183,16 @@ impl EnvManager {
         }
     }
 
-    /// What a setup of every environment that is not ready would download, with sizes and the disk
-    /// check. `probe` measures wheels the locks list without a size (one HEAD request each).
-    pub async fn setup_plan(&self, probe: bool) -> SetupPlan {
-        let envs: Vec<EnvInfo> = self.status().into_iter().filter(|e| e.kind == graft_types::WorkerKind::Python && !matches!(e.state, EnvState::Ready | EnvState::Disabled)).collect();
+    /// What a setup of every environment that is not ready (or of `only` those) would download, with
+    /// sizes and the disk check. `probe` measures wheels the locks list without a size (one HEAD
+    /// request each).
+    pub async fn setup_plan(&self, probe: bool, only: Option<&[EnvId]>) -> SetupPlan {
+        let envs: Vec<EnvInfo> = self
+            .status()
+            .into_iter()
+            .filter(|e| e.kind == graft_types::WorkerKind::Python && !matches!(e.state, EnvState::Ready | EnvState::Disabled))
+            .filter(|e| only.is_none_or(|ids| ids.contains(&e.id)))
+            .collect();
         let mut steps = Vec::new();
         let mut notes = Vec::new();
         let uv_needed = self.find_uv().is_none() && !envs.is_empty();
@@ -332,7 +338,7 @@ impl EnvManager {
             }
         }
         let _release = Release(&self.setup_active);
-        let plan = self.setup_plan(false).await;
+        let plan = self.setup_plan(false, only).await;
         if !plan.disk_ok() {
             let free = plan.disk_free.unwrap_or(0);
             let detail = format!("needs about {} GB free on {}, {} GB free", gb(plan.disk_needed), plan.disk_path.display(), gb(free));
