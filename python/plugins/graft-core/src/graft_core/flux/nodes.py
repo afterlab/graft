@@ -98,8 +98,8 @@ def _has_key(path, *names: str, suffix: bool = False) -> bool:
     description="Load CLIP-L and T5-XXL (fp16, fp8 or GGUF, kept in the file's format) as the FLUX text encoders. "
                 "t5_dtype re-stores plain weights; device auto runs the encoders on the CPU when they do not fit the card's free memory.",
     inputs=[
-        In("clip_l", "ModelFile<text_encoder>", label="CLIP-L", widget=lx.w.model("text_encoder")),
-        In("t5", "ModelFile<text_encoder>", label="T5", widget=lx.w.model("text_encoder")),
+        In("clip_l", "ModelFile<text_encoder>", label="CLIP-L", widget=lx.w.model("text_encoder", "clip_l")),
+        In("t5", "ModelFile<text_encoder>", label="T5", widget=lx.w.model("text_encoder", "t5xxl")),
         In("t5_dtype", "String", label="T5 Dtype", default="auto", choices=["auto", "fp16", "fp8_e4m3fn"], advanced=True,
            description="Storage of the T5 linear weights (auto: as the file; GGUF stays quantised). Compute is bf16."),
         In("device", "String", default="auto", choices=["auto", "gpu", "cpu"], advanced=True,

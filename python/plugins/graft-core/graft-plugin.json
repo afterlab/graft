@@ -1932,7 +1932,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "clip_l"
             }
           },
           "constraints": {}
@@ -1944,7 +1944,7 @@
           "widget": {
             "model": {
               "kind": "text_encoder",
-              "arch": null
+              "arch": "t5xxl"
             }
           },
           "constraints": {}
@@ -4374,6 +4374,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "2c167cbfcb23d6c8b5c0d0ecddeb9ba16f11155dd7bcbb0ed67911fd2524fc95",
-  "code_hash": "e6f67357a0f8dfd7e6114d4aa3d6c6b37ef93c205c3fcf0a22948e61c1a8cc9d"
+  "manifest_hash": "0371519eb16acf7b8f08fcc6d6a047f564a2a2f1643e013be7f3b670e5340174",
+  "code_hash": "2372972acb2531ff2afebf028a94f06d80ba742c0bbda9faac27ee4aba1914fc"
 }
