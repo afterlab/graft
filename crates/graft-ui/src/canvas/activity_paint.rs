@@ -64,7 +64,7 @@ pub fn mark(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp
             progress(window, cx, node, v, r, rad, vp);
         }
         ActivityPhase::Queued => {
-            window.paint_quad(quad(r, Corners::all(rad), theme::hsla(tk::color(ColorRole::Canvas).with_alpha(act::QUEUED_WASH)), Edges::default(), transparent_black(), BorderStyle::Solid));
+            wash(window, r, rad);
             outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase));
         }
         ActivityPhase::Cached | ActivityPhase::Done => {
@@ -73,8 +73,20 @@ pub fn mark(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp
         // A failure stays compact: a thin settled outline, the title accent and the tag (the message
         // is in the hover card).
         ActivityPhase::Failed => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA)),
-        ActivityPhase::Skipped => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase).opacity(act::SETTLED_EDGE_ALPHA)),
+        // Stopped by the user: a full-strength Warn outline, not a failure's.
+        ActivityPhase::Cancelled => outline(window, r, rad, edge(act::STATE_EDGE), ink(v.phase)),
+        // Never ran: washed like a queued node, with a dashed outline.
+        ActivityPhase::Skipped => {
+            wash(window, r, rad);
+            let e = edge(act::STATE_EDGE);
+            window.paint_quad(quad(r.dilate(e / 2.0), Corners::all(rad + e / 2.0), transparent_black(), Edges::all(e), ink(v.phase), BorderStyle::Dashed));
+        }
     }
+}
+
+/// The canvas colour over a node that has not run (queued, skipped).
+fn wash(window: &mut Window, r: Bounds<Pixels>, rad: Pixels) {
+    window.paint_quad(quad(r, Corners::all(rad), theme::hsla(tk::color(ColorRole::Canvas).with_alpha(act::QUEUED_WASH)), Edges::default(), transparent_black(), BorderStyle::Solid));
 }
 
 /// The bar along the bottom of the title band and the step count at its right end.

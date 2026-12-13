@@ -11,10 +11,20 @@ use crate::chrome::status_text;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, px_radius, px_size, px_space};
 
+/// What a running node is doing: "decode 3/10" or "step 3/10" with a step count, else its activity,
+/// else "running" (a node that just started reports no activity yet).
+pub fn running_words(step: u32, total: u32, activity: &str) -> String {
+    match (total > 1, activity.is_empty()) {
+        (true, true) => format!("step {step}/{total}"),
+        (true, false) => format!("{activity} {step}/{total}"),
+        (false, true) => "running".to_owned(),
+        (false, false) => activity.to_owned(),
+    }
+}
+
 /// "Sampler · step 12/28" (or its activity when it has no step count), the ETA, and the bar.
 pub fn running_text(r: &Running, title: &str) -> String {
-    let what = if r.total > 1 { format!("step {}/{}", r.step, r.total) } else if r.activity.is_empty() { "running".to_owned() } else { r.activity.clone() };
-    format!("{title} · {what}")
+    format!("{title} · {}", running_words(r.step, r.total, &r.activity))
 }
 
 /// The clickable segment: pulse dot, text, bar, ETA, and "+N queued" when more jobs wait.

@@ -291,12 +291,12 @@ fn run_section(run: Option<&NodeRun>) -> Div {
     let (state, ink) = match &run.state {
         Some(NodeRunState::Queued) => ("queued".to_owned(), ColorRole::Muted),
         Some(NodeRunState::Cached) => ("cached".to_owned(), ColorRole::Ok),
-        Some(NodeRunState::Running { step, total, activity }) => (format!("{activity} {step}/{total}"), ColorRole::Accent),
+        Some(NodeRunState::Running { step, total, activity }) => (crate::runs::running_words(*step, *total, activity), ColorRole::Accent),
         Some(NodeRunState::Done { ms }) => (format!("done in {}", duration_text(*ms)), ColorRole::Ok),
         // The message itself is the issue line below ("Failed: ..."), wrapped to the card.
         Some(NodeRunState::Failed { .. }) => ("failed".to_owned(), ColorRole::Error),
         Some(NodeRunState::Skipped) => ("skipped".to_owned(), ColorRole::Faint),
-        Some(NodeRunState::Cancelled) => ("cancelled".to_owned(), ColorRole::Faint),
+        Some(NodeRunState::Cancelled) => ("cancelled".to_owned(), ColorRole::Warn),
         None => ("not run yet".to_owned(), ColorRole::Faint),
     };
     let mut section = section.child(row("Run", state, ink));

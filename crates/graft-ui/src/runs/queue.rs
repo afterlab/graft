@@ -51,7 +51,8 @@ fn phase_of(state: &NodeRunState) -> ActivityPhase {
         NodeRunState::Running { .. } => ActivityPhase::Running,
         NodeRunState::Done { .. } => ActivityPhase::Done,
         NodeRunState::Failed { .. } => ActivityPhase::Failed,
-        NodeRunState::Skipped | NodeRunState::Cancelled => ActivityPhase::Skipped,
+        NodeRunState::Cancelled => ActivityPhase::Cancelled,
+        NodeRunState::Skipped => ActivityPhase::Skipped,
     }
 }
 
@@ -61,7 +62,7 @@ fn job_phase(status: JobStatus) -> ActivityPhase {
         JobStatus::Running => ActivityPhase::Running,
         JobStatus::Succeeded => ActivityPhase::Done,
         JobStatus::Failed => ActivityPhase::Failed,
-        JobStatus::Cancelled => ActivityPhase::Skipped,
+        JobStatus::Cancelled => ActivityPhase::Cancelled,
     }
 }
 
@@ -80,8 +81,7 @@ fn state_text(state: &NodeRunState) -> String {
     match state {
         NodeRunState::Queued => "queued".into(),
         NodeRunState::Cached => "cached".into(),
-        NodeRunState::Running { step, total, activity } if *total > 1 => format!("{activity} {step}/{total}"),
-        NodeRunState::Running { .. } => "running".into(),
+        NodeRunState::Running { step, total, activity } => crate::runs::running_words(*step, *total, activity),
         NodeRunState::Done { ms } => duration_text(*ms),
         NodeRunState::Failed { message } => message.clone(),
         NodeRunState::Skipped => "not run".into(),

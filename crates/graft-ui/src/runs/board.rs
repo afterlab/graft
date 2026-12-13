@@ -48,7 +48,7 @@ impl JobRun {
     }
 
     pub fn done_count(&self) -> usize {
-        self.nodes.iter().filter(|n| matches!(n.state, NodeRunState::Done { .. } | NodeRunState::Cached | NodeRunState::Skipped)).count()
+        self.nodes.iter().filter(|n| matches!(n.state, NodeRunState::Done { .. } | NodeRunState::Cached | NodeRunState::Skipped | NodeRunState::Cancelled)).count()
     }
 
     fn entry(&mut self, node: &str) -> &mut NodeEntry {

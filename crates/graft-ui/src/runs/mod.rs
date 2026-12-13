@@ -8,4 +8,4 @@ mod status;
 
 pub use board::{JobRun, NodeEntry, RunBoard, Running};
 pub use queue::QueuePanel;
-pub use status::running_segment;
+pub use status::{running_segment, running_words};

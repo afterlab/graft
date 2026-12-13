@@ -156,8 +156,9 @@ impl RunLog {
     /// group is called from several places (running over failed over queued over the rest).
     pub fn visual_any(&self, paths: &[String], calls: bool) -> Option<Visual> {
         let rank = |p: ActivityPhase| match p {
-            ActivityPhase::Running => 5,
-            ActivityPhase::Failed => 4,
+            ActivityPhase::Running => 6,
+            ActivityPhase::Failed => 5,
+            ActivityPhase::Cancelled => 4,
             ActivityPhase::Queued => 3,
             ActivityPhase::Done => 2,
             ActivityPhase::Cached => 1,
@@ -185,13 +186,13 @@ impl RunLog {
             NodeRunState::Cached => (ActivityPhase::Cached, None, "cached".into()),
             NodeRunState::Running { step, total, activity } => {
                 let frac = (total > 0).then(|| (step as f32 / total as f32).clamp(0.0, 1.0));
-                let tag = if total > 1 { format!("{step}/{total}") } else if activity.is_empty() { "running".to_owned() } else { activity };
+                let tag = if total > 1 { format!("{step}/{total}") } else { crate::runs::running_words(step, total, &activity) };
                 (ActivityPhase::Running, frac, tag.into())
             }
             NodeRunState::Done { ms } => (ActivityPhase::Done, None, duration_text(ms).into()),
             NodeRunState::Failed { .. } => (ActivityPhase::Failed, None, "failed".into()),
             NodeRunState::Skipped => (ActivityPhase::Skipped, None, "not run".into()),
-            NodeRunState::Cancelled => (ActivityPhase::Skipped, None, "cancelled".into()),
+            NodeRunState::Cancelled => (ActivityPhase::Cancelled, None, "cancelled".into()),
         };
         Some(Visual { phase, frac, tag, preview })
     }
@@ -203,12 +204,13 @@ impl RunLog {
         for run in self.nodes.iter().filter(|(p, _)| p.starts_with(&prefix)).map(|(_, r)| r) {
             let Some(state) = &run.state else { continue };
             let rank = match state {
-                NodeRunState::Running { .. } => 5,
-                NodeRunState::Failed { .. } => 4,
+                NodeRunState::Running { .. } => 6,
+                NodeRunState::Failed { .. } => 5,
+                NodeRunState::Cancelled => 4,
                 NodeRunState::Queued => 3,
                 NodeRunState::Done { .. } => 2,
                 NodeRunState::Cached => 1,
-                NodeRunState::Skipped | NodeRunState::Cancelled => 0,
+                NodeRunState::Skipped => 0,
             };
             if best.as_ref().is_none_or(|(r, _)| rank > *r) {
                 best = Some((rank, state.clone()));
@@ -263,15 +265,8 @@ impl RunLog {
                     self.add_files(job, node, &records);
                 }
                 self.active = None;
-                if *status == graft_engine::JobStatus::Cancelled {
-                    // The node that was running when the user cancelled reports "cancelled": that is not a failure.
-                    let stopped: Vec<String> = self.failures.iter().filter(|(_, f)| f.message.to_lowercase().contains("cancel")).map(|(n, _)| n.clone()).collect();
-                    for node in stopped {
-                        self.failures.remove(&node);
-                        self.nodes.entry(node).or_default().state = Some(NodeRunState::Skipped);
-                    }
-                }
-                if let Some(error) = error {
+                // A cancel is not a failure: the node it stopped reports Cancelled, the rest Skipped.
+                if let Some(error) = error.as_ref().filter(|_| *status != graft_engine::JobStatus::Cancelled) {
                     if let Some(node) = &error.node {
                         let fix = error.fix.as_ref().map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Apply fix".into())), Rc::new(tx.clone())));
                         let message: SharedString = error.message.clone().into();
