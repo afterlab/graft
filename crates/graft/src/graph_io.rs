@@ -33,8 +33,9 @@ pub fn load_graph(path: &Path) -> CliResult<GraphDoc> {
     Ok(anchor_files(doc, path))
 }
 
-/// Relative input files of a graph read from a file are relative to that file's folder (a bundle's
-/// `inputs/…`), not to where the command runs: they are made absolute when the file is there.
+/// Relative input files of a graph read from a file (node values and interface defaults) are relative
+/// to that file's folder (a bundle's `inputs/…`), not to where the command runs: they are made absolute
+/// when the file is there.
 fn anchor_files(doc: GraphDoc, path: &Path) -> GraphDoc {
     let Some(dir) = std::path::absolute(path).ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return doc };
     let Ok(mut value) = serde_json::to_value(&doc) else { return doc };
@@ -48,7 +49,7 @@ fn anchor_files(doc: GraphDoc, path: &Path) -> GraphDoc {
                     }
                 }
                 for (k, child) in map.iter_mut() {
-                    walk(child, dir, in_value || k == "value");
+                    walk(child, dir, in_value || k == "value" || k == "default");
                 }
             }
             serde_json::Value::Array(items) => items.iter_mut().for_each(|c| walk(c, dir, in_value)),
