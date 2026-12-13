@@ -161,8 +161,8 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
 - **Choosing a mode.** The host offers shm → chunked → file, limited to `hello.transfer`, and falls through to the
   next mode when one fails (`WorkerHandle::export_auto` / `import_auto`); `export` / `import` take an explicit mode.
 - **Leftovers.** When a worker exits (crash included) the host unlinks its own segments and, on Linux, removes every
-  `/dev/shm` entry that starts with the worker's prefix; the pool also removes segments of dead hosts (`lx<pid>-…`
-  with no such process) once at start. A worker removes its own pool and bundle files on a clean shutdown.
+  `/dev/shm` entry that starts with the worker's prefix; the pool also removes segments of dead hosts (`gr<pid>-…`,
+  and `lx<pid>-…` from earlier builds, with no such process) once at start. Host segment prefixes are `gr<pid>`. A worker removes its own pool and bundle files on a clean shutdown.
 - Fallbacks: `chunked` or `file` when `shm` is not in `hello.transfer` (WSL2).
 
 ## 5. Progress, previews, cancel, liveness
