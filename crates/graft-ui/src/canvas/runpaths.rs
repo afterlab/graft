@@ -48,6 +48,13 @@ pub fn pending_paths(doc: &GraphDoc, catalog: &Catalog) -> Vec<String> {
     out
 }
 
+/// Whether a Run of the whole document has anything to do: an output node (`pending_paths`) or an
+/// active node with an effect, which the engine runs too.
+pub fn runs_anything(doc: &GraphDoc, catalog: &Catalog) -> bool {
+    let effect = |n: &graft_graph::Node| n.mode == NodeMode::Active && catalog.resolve(&n.ty).is_some_and(|s| s.effect.is_some());
+    doc.nodes.values().any(effect) || doc.subgraphs.values().any(|sg| sg.nodes.values().any(effect)) || !pending_paths(doc, catalog).is_empty()
+}
+
 fn walk(doc: &GraphDoc, catalog: &Catalog, scope: &Scope, prefix: &str, depth: usize, out: &mut Vec<String>) {
     let Some(nodes) = doc.scope_nodes(scope).filter(|_| depth < MAX_DEPTH) else { return };
     let is_output = |node: &graft_graph::Node| catalog.resolve(&node.ty).is_some_and(|s| s.output_node);

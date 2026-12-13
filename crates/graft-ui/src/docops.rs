@@ -188,6 +188,11 @@ impl Shell {
             self.tell("No engine is attached.", cx);
             return;
         };
+        // Nothing feeds an output node: the engine would queue a job that runs no node and says nothing.
+        if !self.panels.graph().read(cx).runs_anything() {
+            self.tell("Nothing to run: add a Save or Preview node", cx);
+            return;
+        }
         // The workflow on screen claims the jobs this Run starts (their events show on its tab).
         let ticket = self.panels.graph().update(cx, |canvas, _| canvas.begin_run());
         self.blocked = None;

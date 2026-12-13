@@ -71,6 +71,11 @@ impl CanvasView {
         RunTicket { source: self.graph_source(&doc), title }
     }
 
+    /// Whether a Run of the workflow on screen would run any node (`runpaths::runs_anything`).
+    pub fn runs_anything(&self) -> bool {
+        super::runpaths::runs_anything(&self.editor.doc(), self.editor.catalog())
+    }
+
     /// The workflow on screen as the engine reads it: its open document, else the graph itself.
     fn graph_source(&self, doc: &graft_graph::GraphDoc) -> GraphSource {
         match self.editor.doc_id() {
@@ -142,7 +147,7 @@ impl CanvasView {
             self.owners.owner.remove(job);
             self.fetch_run_info(job.clone(), uid, cx);
         }
-        // A failure joins (or leaves) the node's issue band, which changes the node's rows.
+        // A failure joins (or leaves) the node's issues (its title accent and hover card).
         if on_screen && failed {
             self.refresh(cx);
         }
