@@ -147,15 +147,24 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     }
     let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
     // A linked row shows only socket and label: the label takes the width the control would have.
-    let name = if input.linked || picked_in_slot {
+    // A loader's file row names the file the slot picked, read-only.
+    let picked = picked_in_slot.then(|| picked_file(&input.value)).flatten().filter(|_| !input.linked);
+    let name = if input.linked || (picked_in_slot && picked.is_none()) {
         label(input.port.label.clone(), None).flex_1()
     } else {
         label(input.port.label.clone(), Some(label_width))
     };
     let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).relative().children(input.changed.then(|| changed_dot(node, ix, i))).child(name);
-    let first = first.children(control.map(|(_, e)| e));
+    let first = first.children(control.map(|(_, e)| e)).children(picked);
     let frame = frame.child(first);
     if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }
+}
+
+/// The name of a loader's chosen file, in the label style (the media slot below picks it).
+fn picked_file(value: &Value) -> Option<Div> {
+    let Value::Text(path) = value else { return None };
+    let name = std::path::Path::new(path.as_ref() as &str).file_name()?.to_string_lossy().into_owned();
+    Some(label(name.into(), None).flex_1())
 }
 
 /// A painted node's media slot, laid out alone at the slot's rectangle (the compact level of detail).
