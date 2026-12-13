@@ -50,7 +50,7 @@ impl ArchId {
     }
     /// Of two architectures on one ancestor chain, the more specific; `None` when they are on
     /// different chains (`sdxl` and `flux1`, or `flux1.dev` and `flux1.schnell`).
-    pub fn more_specific<'a>(&'a self, other: &'a ArchId) -> Option<&'a ArchId> {
+    pub(crate) fn more_specific<'a>(&'a self, other: &'a ArchId) -> Option<&'a ArchId> {
         if self.is_within(other) {
             Some(self)
         } else if other.is_within(self) {
@@ -158,10 +158,6 @@ impl Type {
             _ => return None,
         })
     }
-    /// True for `List<…>`.
-    pub fn is_list(&self) -> bool {
-        matches!(self, Self::List(_))
-    }
     /// The kind of a model reference type (`ModelFile<kind>` or `ModelDir<kind>`) and whether it names
     /// a folder.
     pub fn model_kind(&self) -> Option<(&ModelKind, bool)> {
@@ -191,7 +187,7 @@ impl TypeExpr {
         }
     }
     /// True for `List<…>` expressions, concrete or not.
-    pub fn is_list(&self) -> bool {
+    pub(crate) fn is_list(&self) -> bool {
         matches!(self, Self::List(_) | Self::Concrete(Type::List(_)))
     }
 }

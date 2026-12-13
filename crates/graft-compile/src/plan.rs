@@ -16,8 +16,8 @@ impl fmt::Display for NodePath {
     }
 }
 
-pub type PlanNodeIdx = usize;
-pub type RegionIdx = usize;
+pub(crate) type PlanNodeIdx = usize;
+pub(crate) type RegionIdx = usize;
 
 #[derive(Clone, Debug)]
 pub struct Plan {

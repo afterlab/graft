@@ -51,7 +51,7 @@ fn manifest_path(data_dir: &Path) -> PathBuf {
 }
 
 /// The report the last handover wrote, if its documents were not opened yet.
-pub fn read_report(data_dir: &Path) -> Option<HandoverReport> {
+pub(crate) fn read_report(data_dir: &Path) -> Option<HandoverReport> {
     serde_json::from_slice(&std::fs::read(manifest_path(data_dir)).ok()?).ok()
 }
 

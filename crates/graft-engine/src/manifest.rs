@@ -72,7 +72,7 @@ pub struct CacheStats {
     pub misses: u32,
 }
 
-pub const MANIFEST_FORMAT: &str = "graft.manifest";
+pub(crate) const MANIFEST_FORMAT: &str = "graft.manifest";
 pub const MANIFEST_VERSION: u32 = 1;
 
 /// Read `graft.graph` from a PNG (drop-to-restore, `graft graph from-png`).
@@ -81,7 +81,7 @@ pub fn graph_from_png(path: &std::path::Path) -> std::io::Result<Option<String>>
 }
 
 /// `<file>.graft-manifest.json` next to an output.
-pub fn sidecar_path(file: &std::path::Path) -> std::path::PathBuf {
+pub(crate) fn sidecar_path(file: &std::path::Path) -> std::path::PathBuf {
     let mut name = file.as_os_str().to_owned();
     name.push(".graft-manifest.json");
     std::path::PathBuf::from(name)

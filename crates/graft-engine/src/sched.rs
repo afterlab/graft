@@ -120,7 +120,7 @@ impl Scheduler {
     }
 
     /// The worker currently serving this environment (for residency, prefetch and trim).
-    pub fn set_handle(&self, h: Option<WorkerHandle>) {
+    pub(crate) fn set_handle(&self, h: Option<WorkerHandle>) {
         *crate::lock(&self.handle) = h;
     }
 

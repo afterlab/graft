@@ -36,7 +36,7 @@ impl<'a> Work<'a> {
         Self { doc, specs, models, trusted, index: 0, id_map: BTreeMap::new() }
     }
 
-    pub fn typer(&self) -> Typer<'_> {
+    pub(crate) fn typer(&self) -> Typer<'_> {
         Typer::new(&self.doc, self.specs, self.models)
     }
 
@@ -44,7 +44,7 @@ impl<'a> Work<'a> {
         EditError::InvalidOp { index: self.index, reason: reason.into() }
     }
 
-    pub fn scope_ok(&self, scope: &Scope) -> Result<(), EditError> {
+    pub(crate) fn scope_ok(&self, scope: &Scope) -> Result<(), EditError> {
         if self.doc.has_scope(scope) { Ok(()) } else { Err(EditError::UnknownScope { scope: scope.clone() }) }
     }
 
@@ -60,7 +60,7 @@ impl<'a> Work<'a> {
 
     /// Refuses an edit that would move or delete a locked node. Replays (undo, redo) are trusted: they
     /// restore states that were valid when recorded.
-    pub fn unlocked(&self, scope: &Scope, ids: &[NodeId]) -> Result<(), EditError> {
+    pub(crate) fn unlocked(&self, scope: &Scope, ids: &[NodeId]) -> Result<(), EditError> {
         if self.trusted {
             return Ok(());
         }

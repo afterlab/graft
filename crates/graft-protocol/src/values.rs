@@ -8,7 +8,7 @@ pub type ValueId = u64;
 
 /// Schema marker for msgpack `bin` payloads (`serde_bytes`). The JSON schema says
 /// `{"type": "string", "format": "binary"}`; the Python generator maps it to `bytes`.
-pub struct BinaryData;
+pub(crate) struct BinaryData;
 
 impl schemars::JsonSchema for BinaryData {
     fn schema_name() -> std::borrow::Cow<'static, str> {

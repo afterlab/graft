@@ -24,7 +24,7 @@ fn targets(v: Option<Value>) -> Result<RunTargets, Reply> {
 }
 
 /// Builds the request an agent may make: origin MCP and never any approval grants.
-pub fn mcp_request(c: &Call<'_>, source: GraphSource, inputs: std::collections::BTreeMap<String, Value>, targets: RunTargets, count: u32) -> RunRequest {
+pub(crate) fn mcp_request(c: &Call<'_>, source: GraphSource, inputs: std::collections::BTreeMap<String, Value>, targets: RunTargets, count: u32) -> RunRequest {
     RunRequest {
         source,
         inputs: inputs.into_iter().map(|(k, v)| (PortName::new(k), v)).collect(),
@@ -39,7 +39,7 @@ pub fn mcp_request(c: &Call<'_>, source: GraphSource, inputs: std::collections::
 }
 
 /// Queues the request; with `wait` waits for the jobs and returns the final report.
-pub async fn queue_and_report(c: &Call<'_>, req: RunRequest, wait: bool) -> ToolResult {
+pub(crate) async fn queue_and_report(c: &Call<'_>, req: RunRequest, wait: bool) -> ToolResult {
     let events = c.engine.subscribe();
     let jobs = c.engine.run(req).await?;
     if !wait {
@@ -72,7 +72,7 @@ pub async fn job_status(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(single(&outcome.snapshots[0], &outcome.approvals, outcome.timed_out))
 }
 
-pub async fn cancel_job(c: &Call<'_>, a: Args) -> ToolResult {
+pub(crate) async fn cancel_job(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::CancelJob = parse("cancel_job", a)?;
     c.engine.cancel(JobId(a.job_id)).await?;
     Ok(Reply::json(&json!({})))

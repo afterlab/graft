@@ -145,7 +145,7 @@ impl Inner {
         Ok(h)
     }
 
-    pub fn live_handle(&self, env: &EnvId) -> Option<WorkerHandle> {
+    pub(crate) fn live_handle(&self, env: &EnvId) -> Option<WorkerHandle> {
         crate::lock(&self.live).get(env).cloned()
     }
 
@@ -156,11 +156,11 @@ impl Inner {
         }
     }
 
-    pub fn next_task(&self) -> TaskId {
+    pub(crate) fn next_task(&self) -> TaskId {
         self.task_seq.fetch_add(1, Ordering::Relaxed) + 1
     }
 
-    pub fn rust_node(&self, entry: &str) -> Option<&'static dyn RustNode> {
+    pub(crate) fn rust_node(&self, entry: &str) -> Option<&'static dyn RustNode> {
         let ext = crate::lock(&self.rust_nodes).clone();
         ext.and_then(|f| f(entry)).or_else(|| graft_std::node(entry))
     }

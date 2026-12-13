@@ -36,7 +36,7 @@ fn is_ident(s: &str, min: usize, max: usize) -> bool {
 }
 
 /// Ids of nodes, reroutes, frames and subgraphs share one rule: `[a-z][a-z0-9_]{1,31}`.
-pub const MAX_ID_LEN: usize = 32;
+pub(crate) const MAX_ID_LEN: usize = 32;
 
 impl NodeId {
     /// The reserved source node of a subgraph's inputs: `$in:<name>`.

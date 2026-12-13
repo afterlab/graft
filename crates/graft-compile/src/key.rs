@@ -23,7 +23,7 @@ impl fmt::Display for CacheKey {
     }
 }
 
-pub const CACHE_KEY_TAG: &[u8] = b"graft.ck.1";
+pub(crate) const CACHE_KEY_TAG: &[u8] = b"graft.ck.1";
 
 /// [`canonical`] of a typed constant (its JSON form, `docs/contracts/types.md` §5).
 pub fn canonical_const(value: &graft_types::ConstValue) -> Vec<u8> {

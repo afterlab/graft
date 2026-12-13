@@ -31,7 +31,7 @@ impl EngineEvent {
     /// Progress a later event replaces (step counts, previews, log lines, memory pictures, download
     /// bytes): the only events a subscriber that fell far behind may miss. Job, node-state,
     /// document and approval events are always delivered.
-    pub fn is_progress(&self) -> bool {
+    pub(crate) fn is_progress(&self) -> bool {
         match self {
             Self::Run { run } => matches!(run, RunEvent::NodeProgress { .. } | RunEvent::NodePreview { .. } | RunEvent::Log { .. }),
             Self::Memory { .. } => true,

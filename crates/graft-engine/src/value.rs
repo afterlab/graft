@@ -66,12 +66,12 @@ impl Value {
         Self { v: Val::Const(c), id }
     }
 
-    pub fn from_items(items: Vec<Value>, id: Ident) -> Self {
+    pub(crate) fn from_items(items: Vec<Value>, id: Ident) -> Self {
         Self { v: Val::List(items), id }
     }
 
     /// A worker result: scalar inline values become constants, lists are split into items.
-    pub fn from_worker(env: &EnvId, desc: ValueDesc, id: Ident) -> Self {
+    pub(crate) fn from_worker(env: &EnvId, desc: ValueDesc, id: Ident) -> Self {
         match desc.repr {
             ValueRepr::Inline { ref value } if is_scalar(&desc.ty) => Self { v: Val::Const(scalar(&desc.ty, value)), id },
             ValueRepr::List { items } => {
@@ -102,7 +102,7 @@ impl Value {
         }
     }
 
-    pub fn as_const(&self) -> Option<&ConstValue> {
+    pub(crate) fn as_const(&self) -> Option<&ConstValue> {
         match &self.v {
             Val::Const(c) => Some(c),
             _ => None,
@@ -112,7 +112,7 @@ impl Value {
     /// Worker values that a stale worker id makes unreadable: resident values without a descriptor.
     /// False when the value names a file that is gone (a cached output of a workflow whose folder was
     /// moved still points at the old input path): such a cache entry must not be reused.
-    pub fn files_present(&self) -> bool {
+    pub(crate) fn files_present(&self) -> bool {
         match &self.v {
             Val::Worker { desc, .. } => repr_files_present(&desc.repr),
             Val::List(items) => items.iter().all(Value::files_present),
@@ -120,7 +120,7 @@ impl Value {
         }
     }
 
-    pub fn residents(&self, out: &mut Vec<(EnvId, String, u64, bool)>) {
+    pub(crate) fn residents(&self, out: &mut Vec<(EnvId, String, u64, bool)>) {
         match &self.v {
             Val::Worker { env, desc } => {
                 if let ValueRepr::Resident { id, worker, descriptor } = &desc.repr {

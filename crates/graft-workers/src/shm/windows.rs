@@ -68,7 +68,7 @@ impl Map {
         unsafe { std::slice::from_raw_parts(self.view, self.len) }
     }
 
-    pub fn as_mut_slice(&mut self) -> &mut [u8] {
+    pub(crate) fn as_mut_slice(&mut self) -> &mut [u8] {
         // SAFETY: as above, with exclusive access through `&mut self`.
         unsafe { std::slice::from_raw_parts_mut(self.view, self.len) }
     }
@@ -90,10 +90,10 @@ pub fn unlink(_name: &str) -> io::Result<()> {
 }
 
 /// Mappings cannot be listed, and a dead process's handles are closed by the OS.
-pub fn sweep(_matches: impl Fn(&str) -> bool) -> usize {
+pub(crate) fn sweep(_matches: impl Fn(&str) -> bool) -> usize {
     0
 }
 
-pub fn sweep_dead_hosts() -> usize {
+pub(crate) fn sweep_dead_hosts() -> usize {
     0
 }

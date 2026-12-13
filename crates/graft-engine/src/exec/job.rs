@@ -159,7 +159,7 @@ impl JobCtx {
     }
 
     /// Releases the values `unkept` collected (the root instance's, and what region instances passed out).
-    pub async fn release_unkept(&self) {
+    pub(crate) async fn release_unkept(&self) {
         let all = std::mem::take(&mut *crate::lock(&self.unkept));
         self.release(all, "the job ended").await;
     }
@@ -188,7 +188,7 @@ impl JobCtx {
     }
 
     /// Records the environment of a worker this job used (manifest `workers`).
-    pub fn note_worker(&self, env: &EnvId, h: &WorkerHandle) {
+    pub(crate) fn note_worker(&self, env: &EnvId, h: &WorkerHandle) {
         if crate::lock(&self.manifest).workers.iter().any(|r| r.env == env.0) {
             return;
         }
@@ -216,7 +216,7 @@ impl JobCtx {
         self.emit(RunEvent::Log { level: level.into(), source: source.into(), message: message.into() });
     }
 
-    pub fn set_node(&self, path: &str, state: NodeRunState) {
+    pub(crate) fn set_node(&self, path: &str, state: NodeRunState) {
         {
             let mut s = crate::lock(&self.state.snap);
             match &state {
@@ -251,13 +251,13 @@ impl JobCtx {
 
     /// Milliseconds since the node reported running (its own run time, without waiting for inputs or
     /// for the worker).
-    pub fn running_ms(&self, path: &str) -> Option<u64> {
+    pub(crate) fn running_ms(&self, path: &str) -> Option<u64> {
         crate::lock(&self.state.started).get(path).map(|t| t.elapsed().as_millis() as u64)
     }
 
     /// Run info of a node beyond its state (Free VRAM: freed and remaining VRAM), for the node's hover
     /// card and `job_status`.
-    pub fn node_info(&self, path: &str, info: serde_json::Value) {
+    pub(crate) fn node_info(&self, path: &str, info: serde_json::Value) {
         crate::lock(&self.state.snap).info.insert(path.to_owned(), info);
     }
 

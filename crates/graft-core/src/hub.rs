@@ -5,7 +5,7 @@
 use crate::{util::lock, EngineEvent, EventStream};
 use std::sync::Mutex;
 
-pub const BACKLOG: usize = 8192;
+pub(crate) const BACKLOG: usize = 8192;
 
 struct Subscriber {
     tx: async_channel::Sender<EngineEvent>,
@@ -14,7 +14,7 @@ struct Subscriber {
 }
 
 #[derive(Default)]
-pub struct EventHub {
+pub(crate) struct EventHub {
     subscribers: Mutex<Vec<Subscriber>>,
 }
 
@@ -41,7 +41,4 @@ impl EventHub {
         });
     }
 
-    pub fn subscribers(&self) -> usize {
-        lock(&self.subscribers).len()
-    }
 }

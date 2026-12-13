@@ -19,7 +19,7 @@ use tokio::sync::mpsc;
 
 impl WorkerLaunch {
     /// The launch for an environment; kinds other than `python` are declared but refused here.
-    pub fn for_env(info: &EnvInfo) -> Result<Self, WorkerError> {
+    pub(crate) fn for_env(info: &EnvInfo) -> Result<Self, WorkerError> {
         match info.kind {
             WorkerKind::Python => Ok(WorkerLaunch::Python { python: info.python.clone(), env_dir: info.dir.clone() }),
             other => Err(WorkerError::Unsupported(other)),
@@ -28,12 +28,7 @@ impl WorkerLaunch {
 
     /// `<env>/bin/python -I -X utf8 -m graft_worker` with Graft's worker environment.
     pub fn command(&self, config: &WorkersConfig) -> Result<Command, WorkerError> {
-        let (python, env_dir) = match self {
-            WorkerLaunch::Python { python, env_dir } => (python, env_dir),
-            WorkerLaunch::Native { .. } => return Err(WorkerError::Unsupported(WorkerKind::Native)),
-            WorkerLaunch::Wsl2 { .. } => return Err(WorkerError::Unsupported(WorkerKind::Wsl2)),
-            WorkerLaunch::ComfyCompat { .. } => return Err(WorkerError::Unsupported(WorkerKind::ComfyCompat)),
-        };
+        let WorkerLaunch::Python { python, env_dir } = self;
         if !python.is_file() {
             return Err(WorkerError::Spawn(format!("{} does not exist; build the environment first", python.display())));
         }

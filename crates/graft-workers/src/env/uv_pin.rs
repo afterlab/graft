@@ -18,11 +18,11 @@ use std::{
 };
 
 /// The pinned uv release.
-pub const UV_VERSION: &str = "0.13.12";
+pub(crate) const UV_VERSION: &str = "0.13.12";
 
 /// Where releases are downloaded from; `GRAFT_UV_DOWNLOAD_URL` points it at a mirror with the same
 /// layout (`<base>/<version>/<archive>`). The checksums still apply.
-pub const UV_RELEASES: &str = "https://github.com/astral-sh/uv/releases/download";
+pub(crate) const UV_RELEASES: &str = "https://github.com/astral-sh/uv/releases/download";
 
 /// One release archive of the pinned version.
 #[derive(Clone, Copy, Debug)]
@@ -42,7 +42,7 @@ impl UvArchive {
 }
 
 /// uv 0.13.12, every archive Graft can run on.
-pub const UV_ARCHIVES: &[UvArchive] = &[
+pub(crate) const UV_ARCHIVES: &[UvArchive] = &[
     UvArchive {
         target: "x86_64-unknown-linux-gnu",
         file: "uv-x86_64-unknown-linux-gnu.tar.gz",
@@ -83,7 +83,7 @@ pub const UV_ARCHIVES: &[UvArchive] = &[
 
 /// The archive for the platform this build runs on (any C library on Linux: uv's gnu build is the
 /// one Graft supports there).
-pub fn this_platform() -> Option<&'static UvArchive> {
+pub(crate) fn this_platform() -> Option<&'static UvArchive> {
     let arch = std::env::consts::ARCH;
     let os = match std::env::consts::OS {
         "linux" => "unknown-linux-gnu",

@@ -61,9 +61,6 @@ impl HashJob {
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
-    pub fn is_finished(&self) -> bool {
-        self.handle.is_finished()
-    }
     pub fn join(self) -> HashReport {
         self.handle.join().unwrap_or_default()
     }

@@ -15,7 +15,7 @@ mod rng;
 mod value;
 mod wildcard;
 
-pub use banks::{parse_bank, BankSource, MAX_BANK_BYTES};
+pub use banks::{parse_bank, BankSource};
 pub use fold::StdFolder;
 pub use manifest::{flow_manifest, std_manifest};
 /// Entry ids of the memory nodes the engine runs itself (they talk to the worker pool).
@@ -23,6 +23,3 @@ pub use manifest::memory::{FREE_VRAM, UNLOAD_MODEL};
 pub use nodes::node;
 pub use value::{HandleId, NodeError, RValue, RustCtx, RustNode};
 pub use wildcard::{expand_wildcards, MAX_DEPTH};
-
-pub const STD_PLUGIN: &str = "graft.std";
-pub const FLOW_PLUGIN: &str = "graft.flow";

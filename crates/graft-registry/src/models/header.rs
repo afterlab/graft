@@ -54,12 +54,8 @@ impl Header {
         self.tensors.get(name)
     }
     /// True when any tensor name starts with `prefix`.
-    pub fn has_prefix(&self, prefix: &str) -> bool {
+    pub(crate) fn has_prefix(&self, prefix: &str) -> bool {
         self.from_prefix(prefix).next().is_some_and(|(k, _)| k.starts_with(prefix))
-    }
-    /// Names starting with `prefix`.
-    pub fn with_prefix<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = (&'a String, &'a TensorMeta)> + 'a {
-        self.from_prefix(prefix).take_while(move |(k, _)| k.starts_with(prefix))
     }
     fn from_prefix<'a>(&'a self, prefix: &str) -> impl Iterator<Item = (&'a String, &'a TensorMeta)> + 'a {
         self.tensors.range::<str, _>((Bound::Included(prefix), Bound::Unbounded))
@@ -68,7 +64,7 @@ impl Header {
     /// A GGUF file's `general.file_type` refines a K-quant (`Q4_K` becomes `Q4_K_S`) only when it
     /// agrees with the tensors; the tensors win otherwise, since the metadata is whatever the
     /// converter wrote.
-    pub fn dominant_dtype(&self) -> Option<String> {
+    pub(crate) fn dominant_dtype(&self) -> Option<String> {
         let dominant = self.dominant_tensor_dtype()?;
         let named = self.gguf.as_ref().and_then(|g| g.file_type).and_then(gguf_file_type_name);
         Some(match named {
@@ -88,7 +84,7 @@ impl Header {
 }
 
 /// Read only the header of a safetensors file.
-pub fn read_safetensors_header(path: &Path) -> Result<Header, HeaderError> {
+pub(crate) fn read_safetensors_header(path: &Path) -> Result<Header, HeaderError> {
     let mut f = File::open(path)?;
     let file_len = f.metadata()?.len();
     let mut len_bytes = [0u8; 8];
@@ -146,7 +142,7 @@ fn normalise_safetensors_dtype(raw: &str) -> String {
 }
 
 /// Read only the header of a GGUF file (versions 2 and 3).
-pub fn read_gguf_header(path: &Path) -> Result<Header, HeaderError> {
+pub(crate) fn read_gguf_header(path: &Path) -> Result<Header, HeaderError> {
     let file_len = std::fs::metadata(path)?.len();
     let mut r = Gguf { r: BufReader::with_capacity(1 << 16, File::open(path)?), file_len };
     let mut magic = [0u8; 4];

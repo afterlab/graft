@@ -65,7 +65,7 @@ pub fn color(role: ColorRole) -> Rgba {
 const LABELS: [u32; 8] = [0xd97c7c, 0xd9a66c, 0xc9c76b, 0x83bd84, 0x68baba, 0x799ed2, 0xaa8acc, 0xce89b4];
 
 /// Darkest first. Hover = one step up, pressed = one step down.
-pub const SURFACE_LADDER: [ColorRole; 4] =
+pub(crate) const SURFACE_LADDER: [ColorRole; 4] =
     [ColorRole::Background, ColorRole::Surface, ColorRole::SurfaceRaised, ColorRole::Field];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -106,14 +106,9 @@ pub fn pressed_of(resting: Rgba) -> Rgba {
     resting.mix(color(ColorRole::CanvasBlack), 0.15)
 }
 
-pub fn disabled_ink(resting: Rgba) -> Rgba {
-    resting.with_alpha(resting.a * DISABLED_OPACITY)
-}
-
-pub const DISABLED_OPACITY: f32 = 0.40;
-pub const SELECTION_WASH_OPACITY: f32 = 0.24;
+pub(crate) const DISABLED_OPACITY: f32 = 0.40;
+pub(crate) const SELECTION_WASH_OPACITY: f32 = 0.24;
 pub const MARQUEE_FILL_OPACITY: f32 = 0.15;
-pub const GHOST_OPACITY: f32 = 0.60;
 pub const DIM_OPACITY: f32 = 0.60;
 /// The scrim behind a dialog.
 pub const SCRIM_OPACITY: f32 = 0.45;

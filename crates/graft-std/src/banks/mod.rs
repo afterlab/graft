@@ -5,4 +5,4 @@ mod parse;
 mod source;
 
 pub use parse::parse_bank;
-pub use source::{BankSource, MAX_BANK_BYTES};
+pub use source::BankSource;

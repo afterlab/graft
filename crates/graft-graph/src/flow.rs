@@ -118,7 +118,7 @@ pub fn flow_ports(spec: &NodeSpec, props: &BTreeMap<String, Value>, subgraphs: &
 }
 
 /// `List<…>` of a type expression.
-pub fn list_of(ty: &TypeExpr) -> TypeExpr {
+pub(crate) fn list_of(ty: &TypeExpr) -> TypeExpr {
     match ty {
         TypeExpr::Concrete(t) => TypeExpr::Concrete(Type::List(Box::new(t.clone()))),
         e => TypeExpr::List(Box::new(e.clone())),

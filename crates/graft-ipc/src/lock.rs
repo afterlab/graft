@@ -39,12 +39,12 @@ pub fn try_acquire(data_dir: &Path, info: &LockInfo) -> io::Result<Acquired> {
 }
 
 /// The recorded holder (may be stale if the lock is actually free).
-pub fn holder(data_dir: &Path) -> Option<LockInfo> {
+pub(crate) fn holder(data_dir: &Path) -> Option<LockInfo> {
     serde_json::from_slice(&std::fs::read(endpoint::info_path(data_dir)).ok()?).ok()
 }
 
 /// Whether any engine currently holds the lock.
-pub fn is_held(data_dir: &Path) -> io::Result<bool> {
+pub(crate) fn is_held(data_dir: &Path) -> io::Result<bool> {
     let Ok(file) = std::fs::OpenOptions::new().write(true).open(endpoint::lock_path(data_dir)) else {
         return Ok(false);
     };
@@ -56,7 +56,7 @@ pub fn is_held(data_dir: &Path) -> io::Result<bool> {
 }
 
 impl Acquired {
-    pub fn describe_holder(info: &Option<LockInfo>) -> String {
+    pub(crate) fn describe_holder(info: &Option<LockInfo>) -> String {
         match info {
             Some(i) => format!("{} engine (pid {}, started by {})", if i.headless { "a headless" } else { "an app" }, i.pid, i.client),
             None => "another engine".into(),

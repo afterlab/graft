@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub const LOCK_FILE: &str = "plugins.lock";
+pub(crate) const LOCK_FILE: &str = "plugins.lock";
 const FORMAT: &str = "graft.plugins-lock";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -37,7 +37,7 @@ pub struct LockEntry {
 }
 
 impl LockEntry {
-    pub fn git_source(&self) -> Result<GitSource, String> {
+    pub(crate) fn git_source(&self) -> Result<GitSource, String> {
         GitSource::parse_with_url(&self.source, self.url.as_deref())
     }
 
@@ -94,7 +94,7 @@ pub fn plugin_root(data_dir: &Path, entry: &LockEntry) -> Option<PathBuf> {
 }
 
 /// Every active entry's plugin folder that exists.
-pub fn active_roots(data_dir: &Path) -> Vec<PathBuf> {
+pub(crate) fn active_roots(data_dir: &Path) -> Vec<PathBuf> {
     let lock = read(data_dir);
     let mut roots = Vec::new();
     for (name, entry) in &lock.plugins {
@@ -108,6 +108,6 @@ pub fn active_roots(data_dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The lock entry whose plugin folder is `root`.
-pub fn entry_for_root(data_dir: &Path, root: &Path) -> Option<(String, LockEntry)> {
+pub(crate) fn entry_for_root(data_dir: &Path, root: &Path) -> Option<(String, LockEntry)> {
     read(data_dir).plugins.into_iter().find(|(_, e)| plugin_root(data_dir, e).is_some_and(|r| r == root))
 }

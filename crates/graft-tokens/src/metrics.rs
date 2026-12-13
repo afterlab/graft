@@ -383,8 +383,6 @@ pub enum Easing {
     EaseInOut,
 }
 
-pub const POP_RISE: f32 = 4.0;
-
 /// `None` for direct manipulation or when reduced motion is requested (`GRAFT_REDUCED_MOTION`).
 pub fn motion(m: Motion, reduced: bool) -> Option<(Duration, Easing)> {
     if reduced {
@@ -414,8 +412,8 @@ pub mod zoom {
 /// Window-width breakpoints (logical px).
 pub mod breakpoints {
     /// At or above: the wide layout (the menu row shows every menu).
-    pub const WIDE: f32 = 1600.0;
-    pub const MEDIUM: f32 = 1100.0;
+    pub(crate) const WIDE: f32 = 1600.0;
+    pub(crate) const MEDIUM: f32 = 1100.0;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum Breakpoint {
@@ -448,7 +446,6 @@ pub mod dock {
     pub const DIRTY_DOT: f32 = 6.0;
     /// The interface and recipe dialog.
     pub const DIALOG_WIDTH: f32 = 560.0;
-    pub const TAB_LIST_WIDTH: f32 = 260.0;
 }
 
 /// Main window geometry (logical px).
@@ -469,7 +466,6 @@ pub mod timing {
     /// How long the resident-model card stays after the pointer left both it and the status-bar segment
     /// (moving between them crosses a frame where neither is hovered).
     pub const MEMORY_GRACE: Duration = Duration::from_millis(250);
-    pub const RECOVERY_DEBOUNCE: Duration = Duration::from_millis(3000);
     /// Dock layout changes are written to disk after this quiet period.
     pub const LAYOUT_SAVE_DEBOUNCE: Duration = Duration::from_millis(600);
     /// Spacing of the synthetic events the dev launcher feeds the engine bridge.

@@ -66,7 +66,7 @@ impl<'a> Typer<'a> {
         found
     }
 
-    pub fn node_spec(&self, scope: &Scope, id: &NodeId) -> Result<(&'a Node, Arc<NodeSpec>), EditError> {
+    pub(crate) fn node_spec(&self, scope: &Scope, id: &NodeId) -> Result<(&'a Node, Arc<NodeSpec>), EditError> {
         let node = self.doc.node(scope, id).ok_or_else(|| EditError::UnknownNode { scope: scope.clone(), id: id.clone() })?;
         let spec = self.instance_spec(node).ok_or_else(|| EditError::UnknownNodeType { ty: node.ty.clone() })?;
         Ok((node, spec))
@@ -165,7 +165,7 @@ impl<'a> Typer<'a> {
     }
 
     /// The type an output port carries, `None` while it depends on an unbound variable.
-    pub fn output_type(&self, scope: &Scope, from: &OutPortRef) -> Option<Type> {
+    pub(crate) fn output_type(&self, scope: &Scope, from: &OutPortRef) -> Option<Type> {
         if from.node.is_subgraph_inputs() {
             let Scope::Subgraph(sg) = scope else { return None };
             let port = self.doc.subgraphs.get(sg)?.inputs.iter().find(|p| p.name == from.port)?;

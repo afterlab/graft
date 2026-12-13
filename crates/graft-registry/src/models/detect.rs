@@ -11,7 +11,7 @@ use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
 /// (hashes are kept).
-pub const DETECT_VERSION: u32 = 6;
+pub(crate) const DETECT_VERSION: u32 = 6;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
 const MODEL_PREFIXES: &[&str] = &["", "model.diffusion_model.", "diffusion_model.", "transformer."];
@@ -28,7 +28,7 @@ pub fn detect(format: FileFormat, header: Option<&Header>, hint: &FolderHint) ->
 }
 
 /// [`detect`] with the rules plugins add; they are tried for files no built-in rule supports.
-pub fn detect_with(format: FileFormat, header: Option<&Header>, hint: &FolderHint, plugin_rules: &[PluginModelRule]) -> Detected {
+pub(crate) fn detect_with(format: FileFormat, header: Option<&Header>, hint: &FolderHint, plugin_rules: &[PluginModelRule]) -> Detected {
     let Some(h) = header else { return detect_unparsed(format, hint) };
     let builtin = detect_control(h)
         .or_else(|| sdxl_checkpoint(h))
@@ -51,7 +51,7 @@ pub fn detect_with(format: FileFormat, header: Option<&Header>, hint: &FolderHin
 }
 
 /// A file whose header is damaged or cut short (an interrupted download).
-pub fn detect_unreadable(err: &HeaderError, hint: &FolderHint) -> Detected {
+pub(crate) fn detect_unreadable(err: &HeaderError, hint: &FolderHint) -> Detected {
     let kind = hint.kind.clone().unwrap_or_else(|| "unknown".into());
     Detected::new(kind, "header unreadable").unsupported(err.to_string())
 }

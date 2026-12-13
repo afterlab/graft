@@ -148,7 +148,7 @@ impl LocalEngine {
         self.plugin_infos().into_iter().find(|p| p.name == name && p.active).or_else(|| self.plugin_infos().into_iter().find(|p| p.name == name))
     }
 
-    pub async fn add_plugin_from(&self, req: AddPlugin) -> Result<PluginAction> {
+    pub(crate) async fn add_plugin_from(&self, req: AddPlugin) -> Result<PluginAction> {
         // Git sources (paths, URLs, local repositories) go to the commit-addressed store; plain
         // folders are copied and links point at the developer's folder, as before.
         // `/repo//plugins/x` names a folder of a local repository: a git source, not a folder copy.
@@ -196,7 +196,7 @@ impl LocalEngine {
         Ok(PluginAction { plugin: self.info_of(&name), report, note: None })
     }
 
-    pub async fn update_plugin_named(&self, name: String) -> Result<PluginAction> {
+    pub(crate) async fn update_plugin_named(&self, name: String) -> Result<PluginAction> {
         let root = self.installed_root(&name)?;
         if let Some((_, entry)) = self.store_entry_of(&root) {
             return self.update_git_plugin(&name, entry).await;
@@ -210,7 +210,7 @@ impl LocalEngine {
         Ok(PluginAction { plugin: self.info_of(&name), report, note: None })
     }
 
-    pub async fn remove_plugin_named(&self, name: String) -> Result<PluginAction> {
+    pub(crate) async fn remove_plugin_named(&self, name: String) -> Result<PluginAction> {
         let root = self.installed_root(&name)?;
         if self.store_entry_of(&root).is_some() {
             return self.remove_git_plugin(&name).await;

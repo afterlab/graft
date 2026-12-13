@@ -85,7 +85,7 @@ fn tensor_matches(h: &Header, prefix: &str, t: &graft_types::TensorRuleSpec) -> 
 }
 
 /// A stable fingerprint of a rule set: the index re-detects its files when the rules change.
-pub fn rules_fingerprint(rules: &[PluginModelRule]) -> String {
+pub(crate) fn rules_fingerprint(rules: &[PluginModelRule]) -> String {
     let parts: Vec<String> = rules.iter().map(|r| format!("{}={}", r.plugin, serde_json::to_string(&r.spec).unwrap_or_default())).collect();
     blake3::hash(parts.join("\n").as_bytes()).to_hex().to_string()
 }

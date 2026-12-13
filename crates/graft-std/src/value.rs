@@ -26,7 +26,7 @@ impl RValue {
     }
 
     /// The constant behind this value, if it holds no handle.
-    pub fn to_const(&self) -> Option<ConstValue> {
+    pub(crate) fn to_const(&self) -> Option<ConstValue> {
         match self {
             Self::Const(c) => Some(c.clone()),
             Self::Handle { .. } => None,

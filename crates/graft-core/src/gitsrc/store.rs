@@ -19,7 +19,7 @@ pub fn entry_dir(data_dir: &Path, src: &GitSource, commit: &str) -> PathBuf {
 }
 
 /// True for a work tree with `.git` or a bare repository.
-pub fn is_git_repo(dir: &Path) -> bool {
+pub(crate) fn is_git_repo(dir: &Path) -> bool {
     dir.join(".git").exists() || (dir.join("HEAD").is_file() && dir.join("objects").is_dir() && dir.join("refs").is_dir())
 }
 
@@ -48,7 +48,7 @@ fn collect(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
 
 /// `sha256:<hex>` over every file (sorted `/`-separated path, its length, its bytes; a symlink
 /// counts as its target text), so the same tree hashes the same on every system.
-pub fn content_hash(dir: &Path) -> io::Result<String> {
+pub(crate) fn content_hash(dir: &Path) -> io::Result<String> {
     let mut files = Vec::new();
     collect(dir, Path::new(""), &mut files)?;
     let key = |p: &Path| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
@@ -116,7 +116,7 @@ fn fetch_commit(tmp: &Path, url: &str, commit: &str) -> Result<(PathBuf, String)
 }
 
 /// Resolves an abbreviated commit to the full one by fetching the history (nothing is kept).
-pub fn full_commit(data_dir: &Path, url: &str, abbrev: &str) -> Result<String, String> {
+pub(crate) fn full_commit(data_dir: &Path, url: &str, abbrev: &str) -> Result<String, String> {
     let tmp = tmp_dir(data_dir).map_err(|e| e.to_string())?;
     let result = fetch_commit(&tmp, url, abbrev).map(|(_, full)| full);
     let _ = fs::remove_dir_all(&tmp);
@@ -194,7 +194,7 @@ pub fn adopt(data_dir: &Path, src: &GitSource, commit: &str, from: &Path, want_h
     placed.map(|()| dest)
 }
 
-pub fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;

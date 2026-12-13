@@ -24,7 +24,7 @@ use std::{
     time::Duration,
 };
 
-pub const PREFIX: &str = "recipe_";
+pub(crate) const PREFIX: &str = "recipe_";
 
 #[derive(Clone, Debug)]
 pub struct RecipeTool {

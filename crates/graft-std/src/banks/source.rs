@@ -15,7 +15,7 @@ use std::{
 };
 
 /// Largest bank file that is read.
-pub const MAX_BANK_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_BANK_BYTES: u64 = 8 * 1024 * 1024;
 
 type Entries = Arc<Vec<String>>;
 
@@ -96,7 +96,7 @@ impl BankSource {
     }
 
     /// Entries of an input file (`RandomChoice.bank_file`): relative to the input folder, absolute as given.
-    pub fn file_entries(&self, f: &FileRef) -> Result<Entries, NodeError> {
+    pub(crate) fn file_entries(&self, f: &FileRef) -> Result<Entries, NodeError> {
         let path = Path::new(&f.path);
         let found = if path.is_absolute() {
             self.read_path(path, None, &f.path)?

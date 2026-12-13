@@ -18,7 +18,7 @@ const SKIP_DIRS: &[&str] = &["__pycache__", "node_modules", "target", ".venv", "
 /// Hash of every file under `root` (relative path and content, sorted), skipping hidden entries,
 /// byte-code and the lockfile (hashed separately as the environment lock). Symlinked directories
 /// are not followed, so a plugin cannot pull files from outside its tree into the hash.
-pub fn source_tree_hash(root: &Path) -> Result<String, RegistryError> {
+pub(crate) fn source_tree_hash(root: &Path) -> Result<String, RegistryError> {
     let mut files = Vec::new();
     collect(root, Path::new(""), &mut files)?;
     files.sort();
@@ -86,6 +86,6 @@ pub fn impl_hash(manifest: &PluginManifest, source: &str, lock: Option<&str>) ->
 
 /// Built-in Rust plugins have no source tree: the host binary is the implementation, so the hash
 /// follows the plugin version and its declared node contract.
-pub fn builtin_impl_hash(manifest: &PluginManifest) -> String {
+pub(crate) fn builtin_impl_hash(manifest: &PluginManifest) -> String {
     impl_hash(manifest, &format!("builtin:{}", manifest.manifest_hash), None)
 }

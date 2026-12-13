@@ -112,7 +112,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 /// Reads the plugin folder `root` (its manifest, `pyproject.toml` and Python files) and lists what it can do.
-pub fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCapabilities, String> {
+pub(crate) fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCapabilities, String> {
     let manifest = read_manifest(root).map_err(|e| format!("cannot read the manifest: {e}"))?;
     let mut capabilities = Vec::new();
 

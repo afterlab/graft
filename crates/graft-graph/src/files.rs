@@ -59,7 +59,7 @@ fn file_ref(v: &Value) -> Option<FileRef> {
 
 /// The constants after pointing each site at its new file: one `(scope, input, value)` per input,
 /// with every list element of that input replaced at once.
-pub fn rewritten_inputs(doc: &GraphDoc, changes: &[(FileSite, FileRef)]) -> Vec<(Scope, InPortRef, Value)> {
+pub(crate) fn rewritten_inputs(doc: &GraphDoc, changes: &[(FileSite, FileRef)]) -> Vec<(Scope, InPortRef, Value)> {
     let mut by_input: BTreeMap<(Scope, InPortRef), Value> = BTreeMap::new();
     for (site, new) in changes {
         let key = (site.scope.clone(), site.to.clone());

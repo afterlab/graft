@@ -489,8 +489,8 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   (the headless engine sends them too, for the MCP approval list). `request_approval_with` takes the run's
   consent explicitly; the trait method finds it through `details.job`.
 - **Recovery.** Documents with unsaved changes are written to `<data>/recovery/<doc>.recovery.json` every
-  `interval_secs` and at shutdown, and removed on save or close; `list_recovery`, `restore_recovery`,
-  `discard_recovery` offer them after a crash.
+  `interval_secs` and at shutdown, and removed on save or close; `list_recovery` and `restore_recovery`
+  offer them after a crash.
 - **Recipes.** `<recipes_dir>` (default `<data>/recipes`) is watched; `list_recipes` returns the graphs with
   `meta.recipe.publish`; a change sends `recipes_changed`.
 - **Failures.** `ErrorSummary.fix` carries the one-click transaction; `apply_failure_fix(job, doc, origin)`

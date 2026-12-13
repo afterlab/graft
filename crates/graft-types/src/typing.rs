@@ -93,7 +93,7 @@ pub fn type_node(spec: &NodeSpec, links: &BTreeMap<PortName, Type>, bound: &BTre
 
 /// The type a scalar JSON constant has on a port declared as a bare whole-type variable: `3` `Int`,
 /// `2.5` `Float`, text `String`, `true` `Bool`. `None` for null, lists and objects (they never bind).
-pub fn scalar_const_type(v: &serde_json::Value) -> Option<Type> {
+pub(crate) fn scalar_const_type(v: &serde_json::Value) -> Option<Type> {
     match v {
         serde_json::Value::Bool(_) => Some(Type::Bool),
         serde_json::Value::Number(n) if n.is_i64() || n.is_u64() => Some(Type::Int),

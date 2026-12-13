@@ -106,7 +106,7 @@ pub(crate) struct Deferred {
 
 impl Flat {
     /// The value an input really reads, following bypass and folding aliases.
-    pub fn chase(&self, fin: &FIn) -> FIn {
+    pub(crate) fn chase(&self, fin: &FIn) -> FIn {
         let mut cur = fin.clone();
         // Aliases always point upstream, so the chain is at most as long as the graph.
         for _ in 0..=self.nodes.len() {
@@ -147,7 +147,7 @@ impl Flat {
 
     /// Alive nodes in topological order (sources first, ties by index); `Err` lists the nodes on or
     /// behind a cycle.
-    pub fn topo(&self) -> Result<Vec<Idx>, Vec<Idx>> {
+    pub(crate) fn topo(&self) -> Result<Vec<Idx>, Vec<Idx>> {
         let n = self.nodes.len();
         let mut indegree = vec![0usize; n];
         let mut next: Vec<Vec<Idx>> = vec![Vec::new(); n];

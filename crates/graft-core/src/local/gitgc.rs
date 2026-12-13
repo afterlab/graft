@@ -85,7 +85,7 @@ impl LocalEngine {
     /// Lists the unused store versions; with `apply` deletes them. Nothing asks: they are a cache that
     /// nothing uses (a workflow that records one fetches it again). The app and the command line show
     /// the list first.
-    pub async fn plugin_gc_run(&self, apply: bool, origin: Origin) -> Result<PluginGcReport> {
+    pub(crate) async fn plugin_gc_run(&self, apply: bool, origin: Origin) -> Result<PluginGcReport> {
         let keep = self.kept_entries().await;
         let root = store::store_root(&self.config.data_dir);
         let mut found = Vec::new();

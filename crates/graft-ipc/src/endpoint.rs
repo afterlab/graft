@@ -10,7 +10,7 @@ use std::{
 const MAX_SOCKET_PATH: usize = 100;
 
 /// `<data>/run`: the endpoint (when it lives under the data dir), the token and the info file.
-pub fn run_dir(data_dir: &Path) -> PathBuf {
+pub(crate) fn run_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("run")
 }
 
@@ -25,7 +25,7 @@ pub fn lock_path(data_dir: &Path) -> PathBuf {
 }
 
 /// Who holds the lock, for error messages (the lock file itself cannot be read on Windows while held).
-pub fn info_path(data_dir: &Path) -> PathBuf {
+pub(crate) fn info_path(data_dir: &Path) -> PathBuf {
     run_dir(data_dir).join("engine.info")
 }
 
@@ -76,7 +76,7 @@ fn user_identity() -> String {
 }
 
 /// Creates the directories the endpoint, token and info file live in, readable by this user only.
-pub fn prepare_dirs(data_dir: &Path) -> io::Result<()> {
+pub(crate) fn prepare_dirs(data_dir: &Path) -> io::Result<()> {
     private_dir(&run_dir(data_dir))?;
     if let Some(parent) = socket_path(&endpoint(data_dir)).and_then(|p| p.parent().map(Path::to_path_buf))
         && !parent.starts_with(data_dir)
@@ -87,7 +87,7 @@ pub fn prepare_dirs(data_dir: &Path) -> io::Result<()> {
 }
 
 /// The filesystem path of a Unix endpoint; `None` for a Windows pipe name.
-pub fn socket_path(endpoint: &str) -> Option<PathBuf> {
+pub(crate) fn socket_path(endpoint: &str) -> Option<PathBuf> {
     (!cfg!(windows)).then(|| PathBuf::from(endpoint))
 }
 

@@ -27,7 +27,7 @@ pub(crate) struct Typed {
 }
 
 impl Typed {
-    pub fn src_type(&self, flat: &Flat, v: &FIn) -> Option<Type> {
+    pub(crate) fn src_type(&self, flat: &Flat, v: &FIn) -> Option<Type> {
         match v {
             FIn::Link(j, p) => self.outs[*j].get(p).cloned(),
             FIn::Param(n) => flat.params.get(n).cloned(),
@@ -35,7 +35,7 @@ impl Typed {
         }
     }
     /// Capabilities of the value an input reads: a link's, or what the caller knows of a parameter.
-    pub fn caps_in<'s>(&'s self, flat: &'s Flat, v: &FIn) -> Option<&'s BTreeSet<String>> {
+    pub(crate) fn caps_in<'s>(&'s self, flat: &'s Flat, v: &FIn) -> Option<&'s BTreeSet<String>> {
         match v {
             FIn::Link(j, p) => self.caps[*j].get(p),
             FIn::Param(n) => flat.param_facts.get(n)?.caps.as_ref(),
@@ -43,7 +43,7 @@ impl Typed {
         }
     }
     /// Model files behind the value an input reads (links and parameters).
-    pub fn models_in<'s>(&'s self, flat: &'s Flat, v: &FIn) -> Option<&'s BTreeSet<Sha256>> {
+    pub(crate) fn models_in<'s>(&'s self, flat: &'s Flat, v: &FIn) -> Option<&'s BTreeSet<Sha256>> {
         match v {
             FIn::Link(j, p) => self.models[*j].get(p),
             FIn::Param(n) => flat.param_facts.get(n).map(|f| &f.models),
@@ -64,7 +64,7 @@ impl Typed {
         Some(Facts { caps, models, sizes, from })
     }
     /// The bound type of an input port (variadic instances by their base port).
-    pub fn input_type(&self, i: Idx, port: &PortName) -> Option<&Type> {
+    pub(crate) fn input_type(&self, i: Idx, port: &PortName) -> Option<&Type> {
         let t = self.typing[i].as_ref()?;
         t.inputs.iter().find(|(n, _)| n.as_str() == port.base()).and_then(|(_, t)| t.as_ref())
     }

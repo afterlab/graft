@@ -9,22 +9,22 @@ use std::{
 };
 
 /// Listing a remote's refs.
-pub const LIST_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const LIST_TIMEOUT: Duration = Duration::from_secs(60);
 /// Fetching one commit (or, for an abbreviated commit, the whole history).
-pub const FETCH_TIMEOUT: Duration = Duration::from_secs(600);
+pub(crate) const FETCH_TIMEOUT: Duration = Duration::from_secs(600);
 /// Local operations (init, read-tree, checkout-index).
-pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(120);
+pub(crate) const LOCAL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// `GRAFT_GIT_TIMEOUT` (seconds) overrides the network timeouts.
 fn network_timeout(default: Duration) -> Duration {
     std::env::var("GRAFT_GIT_TIMEOUT").ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|s| *s > 0).map_or(default, Duration::from_secs)
 }
 
-pub fn list_timeout() -> Duration {
+pub(crate) fn list_timeout() -> Duration {
     network_timeout(LIST_TIMEOUT)
 }
 
-pub fn fetch_timeout() -> Duration {
+pub(crate) fn fetch_timeout() -> Duration {
     network_timeout(FETCH_TIMEOUT)
 }
 

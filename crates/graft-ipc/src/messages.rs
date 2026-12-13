@@ -4,23 +4,23 @@ use graft_core::*;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const IPC_PROTOCOL: &str = "graft-ipc";
-pub const IPC_VERSION: (u16, u16) = (1, 0);
+pub(crate) const IPC_PROTOCOL: &str = "graft-ipc";
+pub(crate) const IPC_VERSION: (u16, u16) = (1, 0);
 
 /// Largest frame either side accepts after the handshake.
-pub const MAX_FRAME: u32 = 64 * 1024 * 1024;
+pub(crate) const MAX_FRAME: u32 = 64 * 1024 * 1024;
 /// The unauthenticated first frame is tiny; anything larger is refused before it is read.
-pub const MAX_HELLO_FRAME: u32 = 4 * 1024;
+pub(crate) const MAX_HELLO_FRAME: u32 = 4 * 1024;
 
 /// The client label `graft mcp` sends in `hello`: the connections the app counts as agents.
 pub const AGENT_CLIENT: &str = "graft-mcp";
 
 /// What a refused agent is told.
-pub const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on \"Allow agents to attach to this window\" in Preferences > Agents (MCP)";
+pub(crate) const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on \"Allow agents to attach to this window\" in Preferences > Agents (MCP)";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum ClientMsg {
+pub(crate) enum ClientMsg {
     Hello { protocol: String, version: (u16, u16), token: String, client: String },
     Request { id: u64, call: Box<ApiCall> },
     Subscribe,
@@ -32,7 +32,7 @@ pub enum ClientMsg {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum ServerMsg {
+pub(crate) enum ServerMsg {
     Welcome { version: (u16, u16), headless: bool },
     Response { id: u64, result: Result<serde_json::Value, CoreError> },
     Event { event: EngineEvent },
@@ -46,7 +46,7 @@ pub enum ServerMsg {
 /// One variant per `EngineApi` method.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case")]
-pub enum ApiCall {
+pub(crate) enum ApiCall {
     SearchNodes { q: NodeQuery },
     DescribeNode { ty: types::NodeTypeRef },
     ListDocuments,
@@ -138,7 +138,7 @@ fn value<T: Serialize>(v: T) -> Result<serde_json::Value> {
 }
 
 /// Runs one call on an engine; the server's whole dispatch.
-pub async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_json::Value> {
+pub(crate) async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_json::Value> {
     match call {
         ApiCall::SearchNodes { q } => value(engine.search_nodes(q).await?),
         ApiCall::DescribeNode { ty } => value(engine.describe_node(ty).await?),

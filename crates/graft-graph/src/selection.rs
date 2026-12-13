@@ -16,7 +16,7 @@ pub enum Item {
 
 impl Item {
     /// True while the thing the item names is still in the document.
-    pub fn exists_in(&self, doc: &GraphDoc) -> bool {
+    pub(crate) fn exists_in(&self, doc: &GraphDoc) -> bool {
         match self {
             Self::Node(s, id) => doc.node(s, id).is_some(),
             Self::Reroute(s, id) => doc.scope_layout(s).is_some_and(|l| l.reroutes.contains_key(id)),

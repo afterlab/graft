@@ -57,7 +57,7 @@ fn describe(o: &OutputRecord) -> Map<String, Value> {
 
 /// The outputs of a job as a JSON block (listing every output with its path) followed by one image
 /// block per previewable PNG output; each listing entry names its block in `image_block`.
-pub async fn outputs_reply(c: &Call<'_>, job: JobId, thumbnails: bool, max_side: u32) -> ToolResult {
+pub(crate) async fn outputs_reply(c: &Call<'_>, job: JobId, thumbnails: bool, max_side: u32) -> ToolResult {
     let records = c.engine.outputs(job.clone()).await?;
     let max_side = max_side.clamp(16, 2048);
     let mut listing = Vec::with_capacity(records.len());

@@ -14,7 +14,7 @@ pub struct DescribeNode {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct OpenGraph {
+pub(crate) struct OpenGraph {
     pub path: Option<PathBuf>,
     pub new_title: Option<String>,
     pub png: Option<PathBuf>,
@@ -62,7 +62,7 @@ pub struct Save {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct DocOnly {
+pub(crate) struct DocOnly {
     pub doc: Option<String>,
 }
 
@@ -115,13 +115,13 @@ pub struct JobStatus {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct CancelJob {
+pub(crate) struct CancelJob {
     pub job_id: String,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct GetOutputs {
+pub(crate) struct GetOutputs {
     pub job_id: String,
     pub thumbnails: Option<bool>,
     pub max_side: Option<u32>,
@@ -130,7 +130,7 @@ pub struct GetOutputs {
 /// Tools that take no arguments.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct NoArgs {}
+pub(crate) struct NoArgs {}
 
 /// Decodes the arguments object of a call into `T`.
 pub fn parse<T: serde::de::DeserializeOwned>(tool: &str, args: Option<serde_json::Map<String, Value>>) -> Result<T, crate::reply::Reply> {

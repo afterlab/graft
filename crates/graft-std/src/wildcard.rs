@@ -19,7 +19,7 @@ const MAX_DRAWS: u64 = 4096;
 const MAX_OUTPUT: usize = 1 << 20;
 const ESCAPABLE: &[u8] = b"{}|_\\";
 
-pub type BankFn<'a> = dyn Fn(&str) -> Result<Option<Arc<Vec<String>>>, NodeError> + 'a;
+pub(crate) type BankFn<'a> = dyn Fn(&str) -> Result<Option<Arc<Vec<String>>>, NodeError> + 'a;
 
 fn invalid(msg: impl Into<String>) -> NodeError {
     NodeError::Invalid(msg.into())

@@ -11,7 +11,8 @@ pub mod models;
 pub mod nodes;
 pub mod watch;
 
-pub use error::{HeaderError, RegistryError};
+pub use error::RegistryError;
+pub(crate) use error::HeaderError;
 pub use models::*;
 pub use nodes::*;
 pub use watch::FolderWatcher;

@@ -13,7 +13,7 @@ pub struct Reply {
 }
 
 /// `Err` carries a tool-level error reply (`is_error`), so `?` works inside tool bodies.
-pub type ToolResult = Result<Reply, Reply>;
+pub(crate) type ToolResult = Result<Reply, Reply>;
 
 impl Reply {
     pub fn text(s: impl Into<String>) -> Self {
@@ -37,12 +37,12 @@ impl Reply {
         self
     }
 
-    pub fn flag_error(mut self, is_error: bool) -> Self {
+    pub(crate) fn flag_error(mut self, is_error: bool) -> Self {
         self.is_error = is_error;
         self
     }
 
-    pub fn into_response(self) -> CallToolResponse {
+    pub(crate) fn into_response(self) -> CallToolResponse {
         CallToolResponse::Complete(if self.is_error { CallToolResult::error(self.content) } else { CallToolResult::success(self.content) })
     }
 }
@@ -59,6 +59,6 @@ impl From<CoreError> for Reply {
 }
 
 /// Bad tool arguments: tell the agent what was wrong, in one sentence.
-pub fn bad_args(tool: &str, e: impl std::fmt::Display) -> Reply {
+pub(crate) fn bad_args(tool: &str, e: impl std::fmt::Display) -> Reply {
     Reply::error(format!("invalid arguments for {tool}: {e}"))
 }

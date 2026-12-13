@@ -124,7 +124,7 @@ impl Instance {
 
     /// Remembers the resident values of outputs no cache keeps: the root's are released when the job
     /// ends, a region instance's when it ends (`finish`).
-    pub fn unkept(&self, outs: &Outs) {
+    pub(crate) fn unkept(&self, outs: &Outs) {
         let res = residents(outs.values());
         match self.region {
             None => crate::lock(&self.job.unkept).extend(res),
@@ -212,7 +212,7 @@ impl Instance {
 
     /// Starts every node this node reads eagerly, so independent producers run concurrently (and
     /// their worker tasks meet in the run queue) instead of one after another.
-    pub fn prime(self: &Arc<Self>, n: &PlanNode) {
+    pub(crate) fn prime(self: &Arc<Self>, n: &PlanNode) {
         for pi in n.inputs.values() {
             if let PlanInput::Link { node, .. } = pi {
                 drop(self.node(*node));
@@ -221,7 +221,7 @@ impl Instance {
     }
 
     /// An input with its link coercion applied.
-    pub async fn coerced(self: &Arc<Self>, n: &PlanNode, port: &PortName, pi: &PlanInput) -> Result<Value, Fail> {
+    pub(crate) async fn coerced(self: &Arc<Self>, n: &PlanNode, port: &PortName, pi: &PlanInput) -> Result<Value, Fail> {
         let v = self.input(pi).await?;
         Ok(match n.coercions.get(port) {
             Some(c) if *c != Coercion::None => coerce(v, *c),
@@ -244,7 +244,7 @@ impl Instance {
     }
 
     /// Runs the instance in its two phases and returns its outputs by name.
-    pub async fn run_body(self: &Arc<Self>) -> Result<BTreeMap<PortName, Value>, Fail> {
+    pub(crate) async fn run_body(self: &Arc<Self>) -> Result<BTreeMap<PortName, Value>, Fail> {
         let b = self.body.clone();
         let all: Vec<usize> = b.outputs.iter().map(|o| o.node).chain(b.targets.iter().copied()).collect();
         let (second, first): (Vec<usize>, Vec<usize>) = all.into_iter().partition(|i| b.effectful[*i]);

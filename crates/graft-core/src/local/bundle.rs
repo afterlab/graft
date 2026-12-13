@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 impl LocalEngine {
     /// "Export workflow": the document plus every input file it names, into `target` (a `.zip` or a
     /// new folder). Refused with `file.missing` diagnostics when an input cannot be found.
-    pub fn export_bundle(&self, doc: &DocId, target: &Path) -> Result<BundleReport> {
+    pub(crate) fn export_bundle(&self, doc: &DocId, target: &Path) -> Result<BundleReport> {
         self.export_bundle_with(doc, target, &crate::ExportOptions::default())
     }
 
@@ -22,7 +22,7 @@ impl LocalEngine {
     /// Either way the document records the plugins it uses (source, version, commit): what it
     /// recorded already stays, whatever is installed now; a plugin it does not record yet is recorded
     /// as installed.
-    pub fn export_bundle_with(&self, doc: &DocId, target: &Path, opts: &crate::ExportOptions) -> Result<BundleReport> {
+    pub(crate) fn export_bundle_with(&self, doc: &DocId, target: &Path, opts: &crate::ExportOptions) -> Result<BundleReport> {
         let (_, mut graph) = self.graph_of(doc)?;
         graph.requires = self.requires_kept(&graph);
         let dir = self.doc_dir(doc);
@@ -64,7 +64,7 @@ impl LocalEngine {
     /// Opens a bundle: a folder opens its `workflow.graft` in place; a zip is unpacked first
     /// (into `dest`, or a new folder named after it next to it). Inputs whose content no longer
     /// matches their hash are logged and reported by `validate` (`file.hash_changed`).
-    pub fn import_bundle(&self, path: &Path, dest: Option<PathBuf>) -> Result<DocId> {
+    pub(crate) fn import_bundle(&self, path: &Path, dest: Option<PathBuf>) -> Result<DocId> {
         let doc_path = if path.is_dir() {
             // A folder of the first releases holds an older document name.
             graft_types::docfile::bundle_doc_in(path)

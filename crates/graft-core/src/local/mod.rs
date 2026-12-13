@@ -23,8 +23,7 @@ mod prefs;
 mod run;
 mod setup;
 
-pub use portable::{file_name, store_path, FileTarget, INPUTS_DIR};
-pub use recovery::RecoveryInfo;
+pub use portable::{file_name, FileTarget};
 
 use crate::{
     credentials::CredentialStore, hub::EventHub, remembered::RememberedStore, util::lock, ApprovalRequest, CoreError, DocId, EngineEvent, EventStream, JobId,
@@ -174,11 +173,6 @@ impl LocalEngine {
     /// The node registry as it is now (a plugin reload replaces it; ask again after `PluginsChanged`).
     pub fn registry(&self) -> Arc<NodeRegistry> {
         self.nodes.get()
-    }
-
-    /// The replaceable registry itself, for holders that must always see the current one.
-    pub fn shared_registry(&self) -> Arc<SharedRegistry> {
-        self.nodes.clone()
     }
 
     pub fn models(&self) -> Arc<ModelRegistry> {

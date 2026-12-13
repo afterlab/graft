@@ -13,7 +13,7 @@ pub struct RunConsent {
 
 /// Rules 3 and 4 of the policy: a grant counts only when both the run and the request are from the
 /// user's own CLI invocation; everything else is denied with an explanation.
-pub fn headless_decision(req: &ApprovalRequest, consent: Option<&RunConsent>) -> ApprovalDecision {
+pub(crate) fn headless_decision(req: &ApprovalRequest, consent: Option<&RunConsent>) -> ApprovalDecision {
     let mut why = match (&req.kind, &req.origin) {
         // An agent's requests follow one row of the user's settings.
         (_, Origin::Mcp { .. }) => format!("{}: not approved. Agent requests follow \"Agent actions\" in Preferences > Approvals (Allow approves them; Ask asks in the Graft app)", req.summary),

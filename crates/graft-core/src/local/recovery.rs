@@ -27,7 +27,7 @@ struct RecoveryFile {
 /// One recoverable document, as listed after a start.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecoveryInfo {
-    /// Pass to `restore_recovery` / `discard_recovery`.
+    /// Pass to `restore_recovery`.
     pub id: String,
     pub title: String,
     pub path: Option<PathBuf>,
@@ -108,10 +108,6 @@ impl LocalEngine {
         let doc = self.insert_doc(session, file.path, true);
         let _ = fs::remove_file(path);
         Ok(doc)
-    }
-
-    pub fn discard_recovery(&self, id: &str) -> Result<()> {
-        fs::remove_file(self.recovery_file_of(id)?).map_err(|e| io_err(id, e))
     }
 
     fn recovery_file_of(&self, id: &str) -> Result<PathBuf> {

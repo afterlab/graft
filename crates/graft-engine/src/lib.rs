@@ -17,7 +17,6 @@ mod session;
 mod value;
 
 pub use jobs::*;
-pub use ledger::LedgerEntry;
 pub use manifest::*;
 pub use memory::{FreeReport, MemUse, MemoryState, ResidentModel};
 pub use runtime::*;

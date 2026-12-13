@@ -4,13 +4,13 @@
 
 use graft_protocol::TensorView;
 
-pub const ALIGN: u64 = 64;
+pub(crate) const ALIGN: u64 = 64;
 /// Chunk frames carry at most this much data (the frame limit is 64 MiB).
-pub const CHUNK_SIZE: usize = 16 << 20;
+pub(crate) const CHUNK_SIZE: usize = 16 << 20;
 /// A bundle larger than this is refused instead of exhausting memory.
-pub const MAX_BUNDLE_BYTES: u64 = 32 << 30;
+pub(crate) const MAX_BUNDLE_BYTES: u64 = 32 << 30;
 
-pub fn dtype_size(dtype: &str) -> Option<u64> {
+pub(crate) fn dtype_size(dtype: &str) -> Option<u64> {
     Some(match dtype {
         "F64" | "I64" | "U64" => 8,
         "F32" | "I32" | "U32" => 4,

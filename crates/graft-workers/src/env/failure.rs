@@ -49,7 +49,7 @@ impl fmt::Display for SetupFailure {
 impl std::error::Error for SetupFailure {}
 
 /// The proxy downloads go through, from the variables uv and Graft both honour.
-pub fn proxy_in_use() -> Option<(String, String)> {
+pub(crate) fn proxy_in_use() -> Option<(String, String)> {
     ["ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|v| !v.trim().is_empty()).map(|v| (name.to_string(), v)))
@@ -77,7 +77,7 @@ const OFFLINE: [&str; 14] = [
 
 /// The error part of a uv output tail: from its first `error` line on (the lines before it are
 /// ordinary progress, whose package names must not be read as the cause).
-pub fn error_part(tail: &str) -> &str {
+pub(crate) fn error_part(tail: &str) -> &str {
     let mut offset = 0;
     for line in tail.split_inclusive('\n') {
         let l = line.trim_start().to_ascii_lowercase();

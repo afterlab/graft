@@ -19,15 +19,17 @@ mod registry;
 mod walk;
 pub mod download;
 
-pub use detect::{detect, detect_with, DETECT_VERSION};
-pub use declared::{declared_digest, folder_digest, DeclaredEntry, DeclaredStatus};
-pub use detect_plugin::{rules_fingerprint, PluginModelRule};
-pub use hash::{hash_file, hash_folder, HashJob, HashProgress, HashReport};
-pub use walk::{folder_files, FolderFile};
-pub use header::{read_gguf_header, read_safetensors_header, GgufInfo, Header, TensorMeta};
-pub use hint::{folder_hint, FolderHint};
-pub use open_slots::{fill_open_slots, is_pattern};
-pub use registry::{ModelRegistry, ModelWatcher};
+pub use detect::detect;
+pub use declared::DeclaredEntry;
+pub(crate) use declared::folder_digest;
+pub(crate) use detect_plugin::{rules_fingerprint, PluginModelRule};
+pub use hash::{hash_file, hash_folder};
+pub use walk::folder_files;
+pub(crate) use walk::FolderFile;
+pub use header::Header;
+pub(crate) use header::TensorMeta;
+pub use open_slots::fill_open_slots;
+pub use registry::ModelRegistry;
 
 use graft_types::*;
 use serde::{Deserialize, Serialize};
@@ -112,7 +114,7 @@ pub enum FileFormat {
 
 impl FileFormat {
     /// The format a file extension stands for; `None` for files that are not models.
-    pub fn from_extension(ext: &str) -> Option<Self> {
+    pub(crate) fn from_extension(ext: &str) -> Option<Self> {
         Some(match ext.to_ascii_lowercase().as_str() {
             "safetensors" => Self::Safetensors,
             "gguf" => Self::Gguf,

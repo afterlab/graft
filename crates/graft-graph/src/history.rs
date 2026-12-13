@@ -3,7 +3,7 @@
 use crate::{CoalesceKey, EditOp, Origin, Selection, Transaction};
 
 /// Default bound of each stack.
-pub const HISTORY_LIMIT: usize = 500;
+pub(crate) const HISTORY_LIMIT: usize = 500;
 
 #[derive(Clone, Debug)]
 pub struct HistoryEntry {
@@ -43,14 +43,14 @@ impl History {
         }
     }
 
-    pub fn push_redo(&mut self, entry: HistoryEntry) {
+    pub(crate) fn push_redo(&mut self, entry: HistoryEntry) {
         self.redo.push(entry);
         if self.redo.len() > HISTORY_LIMIT {
             self.redo.remove(0);
         }
     }
 
-    pub fn push_undo(&mut self, entry: HistoryEntry) {
+    pub(crate) fn push_undo(&mut self, entry: HistoryEntry) {
         self.undo.push(entry);
         if self.undo.len() > HISTORY_LIMIT {
             self.undo.remove(0);

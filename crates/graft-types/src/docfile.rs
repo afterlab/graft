@@ -13,7 +13,7 @@ pub const OLD_SUFFIX: &str = ".graft.json";
 /// The name of the workflow inside a bundle.
 pub const BUNDLE_DOC: &str = "workflow.graft";
 /// The name it had in bundles of the first releases (still read).
-pub const OLD_BUNDLE_DOCS: [&str; 1] = ["workflow.graft.json"];
+pub(crate) const OLD_BUNDLE_DOCS: [&str; 1] = ["workflow.graft.json"];
 
 fn name_of(path: &Path) -> String {
     path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()

@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256 as Hasher};
 use std::sync::Arc;
 
 /// SHA-256 over `"<sha256>  <relative path>\n"` lines sorted by path: the content hash of a folder.
-pub fn folder_digest<'a>(files: impl IntoIterator<Item = (&'a str, &'a Sha256)>) -> Sha256 {
+pub(crate) fn folder_digest<'a>(files: impl IntoIterator<Item = (&'a str, &'a Sha256)>) -> Sha256 {
     let mut lines: Vec<(&str, &Sha256)> = files.into_iter().collect();
     lines.sort_by(|a, b| a.0.cmp(b.0));
     let mut h = Hasher::new();
@@ -21,7 +21,7 @@ pub fn folder_digest<'a>(files: impl IntoIterator<Item = (&'a str, &'a Sha256)>)
 }
 
 /// The hash a declared model has once installed: the folder digest, or the one file's sha256.
-pub fn declared_digest(m: &DeclaredModel) -> Sha256 {
+pub(crate) fn declared_digest(m: &DeclaredModel) -> Sha256 {
     match (m.folder, m.files.first()) {
         (false, Some(f)) => f.sha256.clone(),
         _ => folder_digest(m.files.iter().map(|f| (f.path.as_str(), &f.sha256))),
@@ -63,15 +63,6 @@ impl DeclaredEntry {
     }
 }
 
-/// Whether a declared model is on disk.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
-#[serde(tag = "state", rename_all = "snake_case")]
-pub enum DeclaredStatus {
-    /// Installed (or the same content is present under another name).
-    Installed { name: String },
-    Missing,
-}
-
 pub(super) fn fingerprint(declared: &[DeclaredEntry]) -> String {
     let parts: Vec<String> = declared.iter().map(|d| format!("{}/{}={}:{}:{:?}", d.plugin, d.model.id, d.digest, d.model.kind, d.model.arch)).collect();
     blake3::hash(parts.join("\n").as_bytes()).to_hex().to_string()
@@ -95,11 +86,6 @@ impl ModelRegistry {
         self.inner.state.read().expect("registry state").declared.to_vec()
     }
 
-    /// One declared model, by plugin name and model id.
-    pub fn declared_one(&self, plugin: &str, model: &str) -> Option<DeclaredEntry> {
-        self.declared().into_iter().find(|d| d.plugin.as_str() == plugin && d.model.id == model)
-    }
-
     /// The installed copy of a declared model: by content hash, else by its install name. An entry
     /// whose path is gone (the index is older than the last scan) does not count.
     pub fn installed(&self, d: &DeclaredEntry) -> Option<ModelEntry> {
@@ -117,13 +103,6 @@ impl ModelRegistry {
             Some(e) if e.sha256.is_none() => self.store_hash(&e, sha) && self.persist().is_ok(),
             Some(e) => e.sha256 == Some(sha),
             None => false,
-        }
-    }
-
-    pub fn declared_status(&self, d: &DeclaredEntry) -> DeclaredStatus {
-        match self.installed(d) {
-            Some(e) => DeclaredStatus::Installed { name: e.name },
-            None => DeclaredStatus::Missing,
         }
     }
 

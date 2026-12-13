@@ -8,7 +8,8 @@ mod code_hash;
 mod shared;
 
 pub use discover::{plugin_dirs, read_manifest, read_manifest_checked, MANIFEST_FILE};
-pub use impl_hash::{builtin_impl_hash, impl_hash, lock_hash, source_tree_hash};
+pub use impl_hash::{impl_hash, lock_hash};
+pub(crate) use impl_hash::{builtin_impl_hash, source_tree_hash};
 pub use code_hash::{pyproject_newer, python_code_hash};
 pub use load::{is_plugin_name, LoadOptions};
 pub use shared::SharedRegistry;
@@ -16,7 +17,7 @@ pub use shared::SharedRegistry;
 use graft_types::*;
 use std::{
     collections::BTreeMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::Arc,
 };
 
@@ -191,10 +192,6 @@ impl NodeRegistry {
         self.archs.get(id).map(|e| &e.spec)
     }
 
-    /// The plugin root of a node's plugin (`None` for built-ins), e.g. to find its worker.
-    pub fn root_of(&self, plugin: &PluginName) -> Option<&Path> {
-        self.plugins.get(plugin).and_then(|p| p.root.as_deref())
-    }
 }
 
 impl graft_graph::SpecSource for NodeRegistry {

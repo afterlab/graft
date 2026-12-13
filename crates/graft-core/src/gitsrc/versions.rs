@@ -54,22 +54,22 @@ impl Resolution {
     }
 }
 
-pub fn is_hex(s: &str) -> bool {
+pub(crate) fn is_hex(s: &str) -> bool {
     !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// A full commit id (SHA-1 or SHA-256 repositories).
-pub fn is_full_commit(s: &str) -> bool {
+pub(crate) fn is_full_commit(s: &str) -> bool {
     (s.len() == 40 || s.len() == 64) && is_hex(s)
 }
 
 /// `v1.2.3` (or `1.2.3`) as semver.
-pub fn tag_semver(tag: &str) -> Option<semver::Version> {
+pub(crate) fn tag_semver(tag: &str) -> Option<semver::Version> {
     semver::Version::parse(tag.strip_prefix('v').unwrap_or(tag)).ok()
 }
 
 /// Parses `git ls-remote --symref <url>` output.
-pub fn parse_ls_remote(text: &str) -> RemoteVersions {
+pub(crate) fn parse_ls_remote(text: &str) -> RemoteVersions {
     let mut out = RemoteVersions::default();
     let mut tags: Vec<RemoteRef> = Vec::new();
     for line in text.lines() {

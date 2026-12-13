@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, io};
 const MAX_FREE: usize = 4;
 const MAX_FREE_BYTES: u64 = 2 << 30;
 
-pub struct SegmentPool {
+pub(crate) struct SegmentPool {
     prefix: String,
     seq: u64,
     free: BTreeMap<u64, Vec<Segment>>,
@@ -38,7 +38,7 @@ impl SegmentPool {
     }
 
     /// The reader is done with `seg`: keep it for reuse, or unlink it when the pool is full.
-    pub fn give_back(&mut self, seg: Segment) {
+    pub(crate) fn give_back(&mut self, seg: Segment) {
         let held: u64 = self.free.values().flatten().map(Segment::capacity).sum();
         let count: usize = self.free.values().map(Vec::len).sum();
         if count >= MAX_FREE || held + seg.capacity() > MAX_FREE_BYTES {

@@ -24,7 +24,7 @@ use rmcp::{ServiceExt, transport::stdio};
 use std::sync::{Arc, Mutex};
 
 /// Static tool names, in listing order.
-pub const STATIC_TOOLS: &[&str] = &[
+pub(crate) const STATIC_TOOLS: &[&str] = &[
     "search_nodes",
     "describe_node",
     "list_documents",
@@ -78,7 +78,7 @@ impl Drop for Shared {
 }
 
 /// Told the MCP client's name and version once it initialized (`graft mcp` passes them to the app).
-pub type ClientHook = Arc<dyn Fn(&str, &str) + Send + Sync>;
+pub(crate) type ClientHook = Arc<dyn Fn(&str, &str) + Send + Sync>;
 
 /// Hand-written `rmcp::ServerHandler` (`list_tools`/`call_tool`) because recipe tools are dynamic.
 pub struct GraftMcp {
@@ -107,7 +107,7 @@ impl GraftMcp {
         self.attached.clone()
     }
 
-    pub fn is_attached(&self) -> bool {
+    pub(crate) fn is_attached(&self) -> bool {
         self.attached.load(std::sync::atomic::Ordering::Relaxed)
     }
 

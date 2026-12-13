@@ -8,7 +8,7 @@ use graft_registry::plugin_dirs;
 use std::path::{Path, PathBuf};
 
 /// Where plugins installed by the user live (`graft plugin add`, the app's Plugins window).
-pub fn user_plugin_root(data_dir: &Path) -> PathBuf {
+pub(crate) fn user_plugin_root(data_dir: &Path) -> PathBuf {
     data_dir.join("plugins")
 }
 
@@ -19,7 +19,7 @@ fn is_pack_root(dir: &Path) -> bool {
 
 /// The folder of the built-in plugin packs: `plugins` in the Python root (see
 /// [`graft_workers::python_root_candidates`] for the search order), or nothing.
-pub fn builtin_pack_roots() -> Vec<PathBuf> {
+pub(crate) fn builtin_pack_roots() -> Vec<PathBuf> {
     graft_workers::find_python_root().map(|root| root.join("plugins")).filter(|p| is_pack_root(p)).into_iter().collect()
 }
 
@@ -55,7 +55,7 @@ impl Config {
     }
 
     /// The folder `graft plugin add` installs into (`<data>/plugins`).
-    pub fn user_plugin_dir(&self) -> PathBuf {
+    pub(crate) fn user_plugin_dir(&self) -> PathBuf {
         user_plugin_root(&self.data_dir)
     }
 }

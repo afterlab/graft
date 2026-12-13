@@ -23,7 +23,7 @@ impl Plan {
 }
 
 impl Body {
-    pub fn render_into(&self, out: &mut String, pad: &str) {
+    pub(crate) fn render_into(&self, out: &mut String, pad: &str) {
         for (i, n) in self.nodes.iter().enumerate() {
             node(out, pad, i, n, &self.regions);
         }

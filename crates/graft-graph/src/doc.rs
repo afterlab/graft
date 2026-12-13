@@ -4,8 +4,8 @@ use graft_types::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fmt, str::FromStr};
 
-pub const FORMAT_TAG: &str = "graft.graph";
-pub const FORMAT_VERSION: u32 = 1;
+pub(crate) const FORMAT_TAG: &str = "graft.graph";
+pub(crate) const FORMAT_VERSION: u32 = 1;
 
 pub type NodeMap = imbl::OrdMap<NodeId, Node>;
 
@@ -202,7 +202,7 @@ impl Scope {
         *self == Self::Root
     }
     /// The key of this scope in `layout`: `"root"` or the subgraph id.
-    pub fn layout_key(&self) -> String {
+    pub(crate) fn layout_key(&self) -> String {
         self.to_string()
     }
 }
@@ -327,7 +327,7 @@ pub struct NodeLayout {
 
 /// A node colour is a design-token name (`label3`: lower-case letters, digits and underscores,
 /// starting with a letter) or an opaque `#RRGGBB` colour.
-pub fn is_node_color(s: &str) -> bool {
+pub(crate) fn is_node_color(s: &str) -> bool {
     match s.strip_prefix('#') {
         Some(hex) => hex.len() == 6 && hex.bytes().all(|b| b.is_ascii_hexdigit()),
         None => {
@@ -370,17 +370,17 @@ pub enum DocError {
 const BASE32: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
 
 /// Characters after the prefix of a generated id (`n_` + 6 = 30 random bits).
-pub const GENERATED_ID_CHARS: usize = 6;
+pub(crate) const GENERATED_ID_CHARS: usize = 6;
 
 /// 32 random bits from the random tail of a UUIDv7 (the OS RNG behind `uuid`).
-pub fn random_u32() -> u32 {
+pub(crate) fn random_u32() -> u32 {
     let b = uuid::Uuid::now_v7().into_bytes();
     u32::from_le_bytes([b[12], b[13], b[14], b[15]])
 }
 
 /// `prefix` + 6 base32 characters drawn from `entropy`, retried until `taken` says the id is
 /// free. Pass a deterministic `entropy` for reproducible ids (demos, fixtures).
-pub fn fresh_id(prefix: &str, mut entropy: impl FnMut() -> u32, taken: impl Fn(&str) -> bool) -> String {
+pub(crate) fn fresh_id(prefix: &str, mut entropy: impl FnMut() -> u32, taken: impl Fn(&str) -> bool) -> String {
     loop {
         let bits = entropy();
         let mut id = String::with_capacity(prefix.len() + GENERATED_ID_CHARS);
@@ -451,7 +451,7 @@ impl GraphDoc {
             Scope::Subgraph(id) => self.subgraphs.get(id).map(|s| &s.nodes),
         }
     }
-    pub fn scope_nodes_mut(&mut self, scope: &Scope) -> Option<&mut NodeMap> {
+    pub(crate) fn scope_nodes_mut(&mut self, scope: &Scope) -> Option<&mut NodeMap> {
         match scope {
             Scope::Root => Some(&mut self.nodes),
             Scope::Subgraph(id) => self.subgraphs.get_mut(id).map(|s| &mut s.nodes),

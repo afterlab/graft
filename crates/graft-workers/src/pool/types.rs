@@ -175,11 +175,8 @@ pub enum WorkerError {
     Transfer(String),
 }
 
-/// Launch description. Only `Python` is implemented; the others parse and are refused at launch.
+/// Launch description: a Python worker (`for_env` refuses the other declared worker kinds).
 #[derive(Clone, Debug)]
-pub enum WorkerLaunch {
+pub(crate) enum WorkerLaunch {
     Python { python: std::path::PathBuf, env_dir: std::path::PathBuf },
-    Native { exe: std::path::PathBuf, args: Vec<String> },
-    Wsl2 { distro: String, python: String, env_dir: String },
-    ComfyCompat { python: std::path::PathBuf, comfy_root: std::path::PathBuf },
 }

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// The folder next to a document that holds the inputs copied into it.
-pub const INPUTS_DIR: &str = "inputs";
+pub(crate) const INPUTS_DIR: &str = "inputs";
 
 /// One `File` constant of a node input, the target of a Locate.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -27,7 +27,7 @@ pub struct FileTarget {
 
 /// `inputs/<first 16 hex digits of the hash>/<file name>`: two inputs with one name never collide,
 /// and one file is stored once however often it is used.
-pub fn store_path(sha: &Sha256, name: &str) -> String {
+pub(crate) fn store_path(sha: &Sha256, name: &str) -> String {
     let prefix: String = sha.as_str().chars().take(16).collect();
     format!("{INPUTS_DIR}/{prefix}/{name}")
 }
@@ -171,7 +171,7 @@ impl LocalEngine {
 
     /// "Locate": points a `File` input at a file the user picked. A saved document stores it next to
     /// itself at once; an unsaved one keeps the absolute path until it is saved.
-    pub fn locate_input(&self, doc: &DocId, target: &FileTarget, picked: &Path, origin: Origin) -> Result<Applied> {
+    pub(crate) fn locate_input(&self, doc: &DocId, target: &FileTarget, picked: &Path, origin: Origin) -> Result<Applied> {
         let (revision, graph) = self.graph_of(doc)?;
         let site = file_sites(&graph, &*self.specs(), &*self.model_types())
             .into_iter()

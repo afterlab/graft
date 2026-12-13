@@ -3,7 +3,7 @@
 
 use super::{gitplug::{install_source, GitInstall}, LocalEngine};
 use crate::{
-    gitsrc::{lock, store, GitSource},
+    gitsrc::{store, GitSource},
     plugin_git::*,
     util::other,
     GraphSource, Result,
@@ -16,10 +16,10 @@ use std::{
 };
 
 /// Folder inside a bundle that holds vendored plugin sources.
-pub const VENDOR_DIR: &str = "plugins";
+pub(crate) const VENDOR_DIR: &str = "plugins";
 
 /// Plugin names the document's nodes use (every scope).
-pub fn used_plugins(doc: &GraphDoc) -> BTreeSet<String> {
+pub(crate) fn used_plugins(doc: &GraphDoc) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     let scopes = std::iter::once(&doc.nodes).chain(doc.subgraphs.values().map(|s| &s.nodes));
     for nodes in scopes {
@@ -43,7 +43,7 @@ impl LocalEngine {
 
     /// What `requires.plugins` should say for `doc`: one pin per plugin its nodes use, from what is
     /// installed now. A plugin that is not installed keeps the entry the document had.
-    pub fn requires_for(&self, doc: &GraphDoc) -> Requires {
+    pub(crate) fn requires_for(&self, doc: &GraphDoc) -> Requires {
         let reg = self.nodes.get();
         let mut out = Requires::default();
         for name in used_plugins(doc) {
@@ -75,7 +75,7 @@ impl LocalEngine {
     /// What an export records: the pins `doc` records with a commit stay as they are (the recipient
     /// gets the version the author saved, not whatever is installed here); the others come from
     /// [`Self::requires_for`].
-    pub fn requires_kept(&self, doc: &GraphDoc) -> Requires {
+    pub(crate) fn requires_kept(&self, doc: &GraphDoc) -> Requires {
         let mut out = self.requires_for(doc);
         for (name, req) in out.plugins.iter_mut() {
             if let Some(recorded) = doc.requires.plugins.get(name).filter(|r| r.pin().is_some_and(|p| p.commit.is_some())) {
@@ -150,7 +150,7 @@ impl LocalEngine {
     }
 
     /// Installs every plugin a workflow needs, exactly as recorded (one question for all of them).
-    pub async fn sync_plugins_req(&self, req: PluginSync) -> Result<SyncReport> {
+    pub(crate) async fn sync_plugins_req(&self, req: PluginSync) -> Result<SyncReport> {
         let graph = self.graph_for(&req.graph).await?;
         let check = self.check_requires(&graph.requires);
         let mut report = SyncReport::default();
@@ -213,10 +213,6 @@ impl LocalEngine {
         }
     }
 
-    /// The lock entry names in use, for listing.
-    pub fn plugins_lock(&self) -> lock::PluginsLock {
-        lock::read(&self.config.data_dir)
-    }
 }
 
 fn walk(root: &Path, dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) -> std::io::Result<()> {

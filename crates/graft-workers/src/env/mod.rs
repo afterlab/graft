@@ -171,11 +171,6 @@ impl EnvManager {
         Self { uv, python_root: default_python_root(), cache_dir, data_dir, approved: Mutex::default(), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default(), progress: Fanout::default(), setup_active: AtomicUsize::new(0), uv_fetch: tokio::sync::Mutex::new(()) }
     }
 
-    pub fn with_python_root(mut self, root: PathBuf) -> Self {
-        self.python_root = root;
-        self
-    }
-
     /// Lets the next build of `env` download (Python, wheels): the user approved that build. Builds
     /// run offline otherwise, unless a setup is running.
     pub fn allow_downloads(&self, env: &EnvId) {
@@ -239,7 +234,7 @@ impl EnvManager {
 
     /// Mark an environment disabled (three crashes in 60 s; the pool calls this), or re-enable it:
     /// it is then `Ready`, `Outdated` or `Missing` again, whichever the environment on disk is.
-    pub fn set_disabled(&self, env: &EnvId, disabled: bool) {
+    pub(crate) fn set_disabled(&self, env: &EnvId, disabled: bool) {
         let mut envs = crate::lock(&self.envs);
         let changed = {
             let mut set = crate::lock(&self.disabled);

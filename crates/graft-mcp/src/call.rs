@@ -36,7 +36,7 @@ impl Call<'_> {
         }))
     }
 
-    pub fn wants_progress(&self) -> bool {
+    pub(crate) fn wants_progress(&self) -> bool {
         self.ctx.meta.get_progress_token().is_some()
     }
 

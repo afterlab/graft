@@ -10,7 +10,7 @@ mod posix;
 #[cfg(windows)]
 mod windows;
 
-pub use pool::SegmentPool;
+pub(crate) use pool::SegmentPool;
 
 #[cfg(unix)]
 use posix as platform;
@@ -71,7 +71,7 @@ impl Segment {
         &self.map.as_slice()[..self.len as usize]
     }
 
-    pub fn bytes_mut(&mut self) -> &mut [u8] {
+    pub(crate) fn bytes_mut(&mut self) -> &mut [u8] {
         let len = self.len as usize;
         &mut self.map.as_mut_slice()[..len]
     }
@@ -83,19 +83,19 @@ impl Segment {
 }
 
 /// Segment names are plain: letters, digits, `_`, `-`, `.`; no path characters.
-pub fn check_name(name: &str) -> io::Result<()> {
+pub(crate) fn check_name(name: &str) -> io::Result<()> {
     let ok = !name.is_empty() && name.len() <= 200 && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'));
     if ok { Ok(()) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, format!("invalid shared-memory segment name {name:?}"))) }
 }
 
 /// A name part from an arbitrary id (environment and worker ids): unsafe characters become `_`.
-pub fn sanitize(part: &str) -> String {
+pub(crate) fn sanitize(part: &str) -> String {
     part.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect()
 }
 
 /// Pool size class: quarter steps between powers of two (waste at most 25 %), at least 1 MiB.
 /// Python's `transfer/layout.py` computes the same classes.
-pub fn size_class(n: u64) -> u64 {
+pub(crate) fn size_class(n: u64) -> u64 {
     const MIN: u64 = 1 << 20;
     if n <= MIN {
         return MIN;
@@ -107,7 +107,7 @@ pub fn size_class(n: u64) -> u64 {
 
 /// Remove every segment whose name starts with `prefix` (a dead worker's leftovers). Linux lists
 /// `/dev/shm`; elsewhere segments die with their last handle or cannot be listed.
-pub fn sweep_prefix(prefix: &str) -> usize {
+pub(crate) fn sweep_prefix(prefix: &str) -> usize {
     platform::sweep(|name| name.starts_with(prefix))
 }
 
@@ -115,6 +115,6 @@ pub fn sweep_prefix(prefix: &str) -> usize {
 pub const HOST_PREFIX: &str = "gr";
 
 /// Remove segments of hosts that no longer run (names `gr<pid>-…` or `lx<pid>-…` with a dead pid). Run once at start.
-pub fn sweep_stale_hosts() -> usize {
+pub(crate) fn sweep_stale_hosts() -> usize {
     platform::sweep_dead_hosts()
 }

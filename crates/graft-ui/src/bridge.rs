@@ -55,8 +55,6 @@ pub struct EngineBridge {
     engine: Option<Arc<LocalEngine>>,
     log: VecDeque<LogLine>,
     events_seen: u64,
-    jobs_active: u32,
-    jobs_finished: u32,
     /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
     board: RunBoard,
     /// The VRAM and RAM picture and the resident models (status bar, resident-model card).
@@ -114,8 +112,6 @@ impl EngineBridge {
             engine,
             log: VecDeque::new(),
             events_seen: 0,
-            jobs_active: 0,
-            jobs_finished: 0,
             board: RunBoard::default(),
             memory: None,
             connected,
@@ -327,14 +323,7 @@ impl EngineBridge {
     fn ingest_run(&mut self, run: &RunEvent) {
         self.board.apply(run);
         match run {
-            RunEvent::JobStarted { .. } => self.jobs_active += 1,
-            RunEvent::JobFinished { error, .. } => {
-                self.jobs_active = self.jobs_active.saturating_sub(1);
-                self.jobs_finished += 1;
-                if let Some(e) = error {
-                    self.push_log(Severity::Error, "run", format!("The run failed: {}", e.message));
-                }
-            }
+            RunEvent::JobFinished { error: Some(e), .. } => self.push_log(Severity::Error, "run", format!("The run failed: {}", e.message)),
             RunEvent::Log { level, source, message } => {
                 let severity = match level.as_str() {
                     "error" => Severity::Error,
@@ -351,6 +340,8 @@ impl EngineBridge {
                 self.push_log(Severity::Debug, "run", format!("node {node} produced {} file{}", outputs.len(), if outputs.len() == 1 { "" } else { "s" }));
             }
             RunEvent::JobQueued { .. }
+            | RunEvent::JobStarted { .. }
+            | RunEvent::JobFinished { error: None, .. }
             | RunEvent::NodeState { .. }
             | RunEvent::NodeProgress { .. }
             | RunEvent::NodePreview { .. } => {}

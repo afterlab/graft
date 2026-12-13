@@ -21,7 +21,7 @@ impl RecipeBook {
         Self { dir, cache: Mutex::new(None) }
     }
 
-    pub fn invalidate(&self) {
+    pub(crate) fn invalidate(&self) {
         *lock(&self.cache) = None;
     }
 

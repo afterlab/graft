@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use super::{FileFormat, ModelEntry};
 
 /// Whether a reference's name is a pattern (it holds a `*`) rather than a file name.
-pub fn is_pattern(name: &str) -> bool {
+pub(crate) fn is_pattern(name: &str) -> bool {
     name.contains('*')
 }
 

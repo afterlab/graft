@@ -91,7 +91,7 @@ fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Pl
 
 impl LocalEngine {
     /// The tags and branches of a plugin's repository.
-    pub async fn plugin_versions_of(&self, source: String) -> Result<PluginVersions> {
+    pub(crate) async fn plugin_versions_of(&self, source: String) -> Result<PluginVersions> {
         let (src, _) = crate::gitsrc::from_user_input(&source).map_err(other)?;
         let url = src.url.clone();
         let versions = blocking(move || versions::list(&url)).await?;
@@ -99,7 +99,7 @@ impl LocalEngine {
     }
 
     /// What installing `source@version` would install, without installing anything.
-    pub async fn resolve_plugin_req(&self, req: ResolvePlugin) -> Result<ResolvedPlugin> {
+    pub(crate) async fn resolve_plugin_req(&self, req: ResolvePlugin) -> Result<ResolvedPlugin> {
         let (src, at) = crate::gitsrc::from_user_input(&req.source).map_err(other)?;
         let install = GitInstall { src, version: req.version.or(at), commit: None, expect_hash: None, replace: false, pin: false };
         let data = self.config.data_dir.clone();
@@ -116,7 +116,7 @@ impl LocalEngine {
     }
 
     /// What the plugin at `req.commit` can do. The commit is fetched into the store when needed (inert files).
-    pub async fn plugin_capabilities_of(&self, req: crate::CapabilityRequest) -> Result<crate::PluginCapabilities> {
+    pub(crate) async fn plugin_capabilities_of(&self, req: crate::CapabilityRequest) -> Result<crate::PluginCapabilities> {
         let (src, _) = crate::gitsrc::from_user_input(&req.source).map_err(other)?;
         let data = self.config.data_dir.clone();
         let commit = req.commit.clone();

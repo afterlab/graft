@@ -254,7 +254,7 @@ impl Config {
     }
 
     /// The configured model roots plus Graft's own model folder (ComfyUI layout: `<kind>/…`).
-    pub fn model_roots(&self) -> Vec<ModelRoot> {
+    pub(crate) fn model_roots(&self) -> Vec<ModelRoot> {
         let mut roots = self.models.roots.clone();
         let own = self.models_folder();
         if !roots.iter().any(|r| r.path == own) {
@@ -264,7 +264,7 @@ impl Config {
     }
 
     /// The recipes folder (`recipes_dir`, else `<data>/recipes`).
-    pub fn recipes_folder(&self) -> PathBuf {
+    pub(crate) fn recipes_folder(&self) -> PathBuf {
         self.recipes_dir.clone().unwrap_or_else(|| self.data_dir.join("recipes"))
     }
 
@@ -274,7 +274,7 @@ impl Config {
     }
 
     /// Where bank files are looked up: the configured `wildcard_dirs`, then Graft's own folder.
-    pub fn wildcard_folders(&self) -> Vec<PathBuf> {
+    pub(crate) fn wildcard_folders(&self) -> Vec<PathBuf> {
         let mut dirs = self.wildcard_dirs.clone();
         let own = self.wildcards_folder();
         if !dirs.contains(&own) {

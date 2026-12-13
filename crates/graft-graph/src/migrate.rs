@@ -7,7 +7,7 @@ use serde_json::Value;
 
 /// Why a node could not be moved to a newer version.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum MigrateError {
+pub(crate) enum MigrateError {
     #[error("{target} is an older major than the node's {current}")]
     Downgrade { current: NodeTypeRef, target: NodeTypeRef },
     #[error("migration retypes the node to {0:?}, which is not a node type")]
@@ -23,7 +23,7 @@ pub fn spec_ref(plugin: &PluginName, spec: &NodeSpec) -> NodeTypeRef {
 
 /// Rewrites one node to `target`: runs every migration step from the node's major up to the target's
 /// (ascending), then sets the node's type. A minor change only retypes. Returns the type it had.
-pub fn upgrade_node(
+pub(crate) fn upgrade_node(
     doc: &mut GraphDoc,
     scope: &Scope,
     id: &NodeId,
@@ -108,7 +108,7 @@ pub const LEGACY_LOCKS_KEY: &str = "locked_nodes";
 /// Moves locks an interim build stored in `meta.locked_nodes` into `NodeLayout.locked` (a node
 /// without a layout gets one at the origin). Unknown scopes and nodes are dropped. Returns whether the
 /// document changed.
-pub fn migrate_layout(doc: &mut GraphDoc) -> bool {
+pub(crate) fn migrate_layout(doc: &mut GraphDoc) -> bool {
     let Some(legacy) = doc.meta.extra.remove(LEGACY_LOCKS_KEY) else { return false };
     let Value::Object(scopes) = legacy else { return true };
     for (key, ids) in scopes {
@@ -150,6 +150,6 @@ fn rename_output(doc: &mut GraphDoc, scope: &Scope, id: &NodeId, from: &PortName
 }
 
 /// A `Value` as the key `map_value` looks up (strings as is, other JSON as its text).
-pub fn value_key(v: &Value) -> String {
+pub(crate) fn value_key(v: &Value) -> String {
     v.as_str().map_or_else(|| v.to_string(), str::to_owned)
 }

@@ -49,7 +49,7 @@ impl Diags {
         });
     }
     /// Whether a node (the user-document node an inlined node reports on) has an error already.
-    pub fn has_error_at(&self, origin: &Origin) -> bool {
+    pub(crate) fn has_error_at(&self, origin: &Origin) -> bool {
         self.0.iter().any(|d| d.severity == Severity::Error && d.scope == origin.scope && d.node.as_ref() == Some(&origin.node))
     }
     pub fn has_errors(&self) -> bool {

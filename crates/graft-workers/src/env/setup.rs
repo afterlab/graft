@@ -126,7 +126,7 @@ impl EnvManager {
     }
 
     /// A uv that is already here: `GRAFT_UV`, bundled, on PATH, or fetched before.
-    pub fn find_uv(&self) -> Option<PathBuf> {
+    pub(crate) fn find_uv(&self) -> Option<PathBuf> {
         self.uv.locate().ok().or_else(|| uv_pin::fetched(&self.bin_dir()))
     }
 

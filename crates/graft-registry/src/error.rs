@@ -17,7 +17,7 @@ pub enum RegistryError {
 /// Why a model file's header could not be read. The scanner turns these into an `unsupported`
 /// fingerprint instead of failing the scan, so one damaged download never hides the other files.
 #[derive(Debug, thiserror::Error)]
-pub enum HeaderError {
+pub(crate) enum HeaderError {
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error("not a valid file: {0}")]

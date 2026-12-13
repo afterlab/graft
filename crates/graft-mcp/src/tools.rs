@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
-pub fn schema_object(v: Value) -> Arc<JsonObject> {
+pub(crate) fn schema_object(v: Value) -> Arc<JsonObject> {
     match v {
         Value::Object(m) => Arc::new(m),
         _ => Arc::new(Map::new()),
@@ -68,7 +68,7 @@ fn set_selection_schema() -> Value {
 }
 
 /// The static tools, in the order of `STATIC_TOOLS`.
-pub fn static_tools() -> Vec<Tool> {
+pub(crate) fn static_tools() -> Vec<Tool> {
     let graph_arg = json!({"type": "object", "description": "A whole graph document (graft.graph JSON), instead of an open document."});
     vec![
         tool("search_nodes", "Find node types by title, id or category; filter by an accepted or produced port type. Returns the full type id (use it in add_node ops), title, category and port signature.",

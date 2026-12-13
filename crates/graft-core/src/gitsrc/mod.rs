@@ -36,7 +36,7 @@ fn is_loopback(host: &str) -> bool {
 
 /// The URL a git path implies: `https://<host>/<path>` (plain `http` for a loopback host, which is
 /// only ever this computer).
-pub fn default_url(host: &str, path: &str) -> String {
+pub(crate) fn default_url(host: &str, path: &str) -> String {
     let scheme = if is_loopback(host) { "http" } else { "https" };
     format!("{scheme}://{host}/{path}")
 }
@@ -149,7 +149,7 @@ impl GitSource {
     }
 
     /// The repository's identity: `host/path`, or the `file://` URL.
-    pub fn repo_id(&self) -> String {
+    pub(crate) fn repo_id(&self) -> String {
         if self.host == "file" { self.url.clone() } else { format!("{}/{}", self.host, self.path) }
     }
 
@@ -162,7 +162,7 @@ impl GitSource {
     }
 
     /// The URL to record next to the identity, when the identity alone does not give it.
-    pub fn recorded_url(&self) -> Option<String> {
+    pub(crate) fn recorded_url(&self) -> Option<String> {
         let implied = if self.host == "file" { self.url.clone() } else { default_url(&self.host, &self.path) };
         (self.url != implied).then(|| self.url.clone())
     }
@@ -180,7 +180,7 @@ impl GitSource {
     }
 
     /// `<host>/<path>@<commit>` under the store, with characters a file name cannot hold replaced.
-    pub fn store_rel(&self, commit: &str) -> PathBuf {
+    pub(crate) fn store_rel(&self, commit: &str) -> PathBuf {
         let mut rel = PathBuf::from(safe(&self.host));
         let path = self.path.trim_start_matches('/');
         let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
@@ -227,7 +227,7 @@ fn safe(s: &str) -> String {
 }
 
 /// A source written as a path on this computer: it starts with `/`, `.`, `~` or a drive letter. It is
-/// never read as a git path (`/home/x` must not become `https://github.com/home/x`).
+/// never read as a git path (`/srv/x` must not become `https://github.com/srv/x`).
 pub fn is_local_path(s: &str) -> bool {
     s.starts_with(['/', '.', '~', '\\']) || looks_like_windows_path(s)
 }
@@ -243,7 +243,7 @@ pub fn local_repo(s: &str) -> Option<(PathBuf, Option<String>)> {
 /// Turns a plugin source given on a command line or in the app into a parsed source: a local git
 /// repository (with an optional `//subdir`) becomes its `file://` URL; any other local path is an
 /// error ("no such folder"); anything else must parse as a git path or URL.
-pub fn from_user_input(s: &str) -> Result<(GitSource, Option<String>), String> {
+pub(crate) fn from_user_input(s: &str) -> Result<(GitSource, Option<String>), String> {
     let (src, version) = split_version(s.trim());
     if let Some((repo, subdir)) = local_repo(src) {
         let abs = std::path::absolute(&repo).map_err(|e| format!("{src}: {e}"))?;

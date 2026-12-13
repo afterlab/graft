@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Seeds stay exact in JSON.
-pub const SEED_LIMIT: u64 = 1 << 53;
+pub(crate) const SEED_LIMIT: u64 = 1 << 53;
 
 pub(crate) fn resolve(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat, t: &Typed) {
     let consumers = flat.consumers();

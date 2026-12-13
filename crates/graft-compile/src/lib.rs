@@ -32,7 +32,6 @@ pub use key::*;
 pub use plan::*;
 pub use print::short_key;
 pub use seed_state::JsonSeedState;
-pub use seeds::SEED_LIMIT;
 
 use graft_graph::{Diagnostics, GraphDoc, Scope, SpecSource};
 use graft_types::*;
@@ -83,15 +82,6 @@ pub trait Folder: Send + Sync {
     fn want(&self, node: &PlanNode, eager: &BTreeMap<PortName, ConstValue>) -> Option<Vec<PortName>> {
         let _ = (node, eager);
         None
-    }
-}
-
-/// Folds nothing (a compile without `graft-std`).
-pub struct NoFolding;
-
-impl Folder for NoFolding {
-    fn fold(&self, _: &PlanNode, _: &BTreeMap<PortName, ConstValue>) -> Result<Option<BTreeMap<PortName, ConstValue>>, String> {
-        Ok(None)
     }
 }
 

@@ -98,7 +98,7 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     Ok(Reply::json(&json!({"ok": !diagnostics.has_errors(), "diagnostics": diagnostics})))
 }
 
-pub async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
+pub(crate) async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::Save = parse("save_graph", a)?;
     let doc = c.doc(a.doc).await?;
     let path = c.engine.save_document(doc, a.path).await?;

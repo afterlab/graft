@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::{io, path::PathBuf, sync::Mutex};
 
 #[derive(Debug)]
-pub struct RememberedStore {
+pub(crate) struct RememberedStore {
     path: PathBuf,
     /// Serialises this process's read-modify-write cycles.
     write: Mutex<()>,
@@ -54,7 +54,7 @@ impl RememberedStore {
         }
     }
 
-    pub fn is_remembered(&self, kind: &ApprovalKind) -> bool {
+    pub(crate) fn is_remembered(&self, kind: &ApprovalKind) -> bool {
         let (tag, hash) = (kind.tag(), subject_hash(kind));
         self.list().iter().any(|r| r.kind == tag && r.subject_hash == hash)
     }

@@ -28,7 +28,7 @@ pub struct FolderFile {
 }
 
 #[derive(Clone, Debug)]
-pub struct Candidate {
+pub(crate) struct Candidate {
     pub root: usize,
     pub path: PathBuf,
     pub relative: PathBuf,
@@ -63,12 +63,12 @@ pub fn stamp(path: &Path) -> Option<(u64, u128)> {
     Some((meta.len(), mtime_ns(&meta)))
 }
 
-pub fn folder_stamp(files: &[FolderFile]) -> (u64, u128) {
+pub(crate) fn folder_stamp(files: &[FolderFile]) -> (u64, u128) {
     (files.iter().map(|f| f.size).sum(), files.iter().map(|f| f.mtime_ns).max().unwrap_or(0))
 }
 
 /// True when `dir` looks like the top of a model repo.
-pub fn is_model_folder(dir: &Path) -> bool {
+pub(crate) fn is_model_folder(dir: &Path) -> bool {
     dir.join("config.json").is_file() || dir.join("model_index.json").is_file()
 }
 
@@ -153,6 +153,6 @@ fn walk(dir: &Path, relative: &Path, root: usize, depth: usize, in_model: bool, 
 }
 
 /// A weights file by its extension (what makes a folder with a config a model folder).
-pub fn is_weights(rel: &str) -> bool {
+pub(crate) fn is_weights(rel: &str) -> bool {
     Path::new(rel).extension().and_then(|e| e.to_str()).and_then(FileFormat::from_extension).is_some_and(|f| !matches!(f, FileFormat::Cube))
 }

@@ -60,7 +60,7 @@ impl Map {
         &self.map
     }
 
-    pub fn as_mut_slice(&mut self) -> &mut [u8] {
+    pub(crate) fn as_mut_slice(&mut self) -> &mut [u8] {
         &mut self.map
     }
 }
@@ -89,7 +89,7 @@ const SHM_DIR: &str = "/dev/shm";
 const OLD_HOST_PREFIX: &str = "lx";
 
 /// Linux only: segments are files in `/dev/shm`.
-pub fn sweep(matches: impl Fn(&str) -> bool) -> usize {
+pub(crate) fn sweep(matches: impl Fn(&str) -> bool) -> usize {
     let Ok(dir) = std::fs::read_dir(SHM_DIR) else { return 0 };
     dir.flatten()
         .filter(|e| e.file_name().to_str().is_some_and(&matches))
@@ -98,7 +98,7 @@ pub fn sweep(matches: impl Fn(&str) -> bool) -> usize {
 }
 
 /// `gr<pid>-…` segments (and `lx<pid>-…` from earlier builds) whose host process is gone.
-pub fn sweep_dead_hosts() -> usize {
+pub(crate) fn sweep_dead_hosts() -> usize {
     let me = std::process::id();
     sweep(|name| {
         let Some(rest) = name.strip_prefix(super::HOST_PREFIX).or_else(|| name.strip_prefix(OLD_HOST_PREFIX)) else { return false };

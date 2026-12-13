@@ -15,7 +15,7 @@ fn bad(e: impl std::fmt::Display) -> WorkerError {
 
 impl WorkerHandle {
     /// What the worker said it can do in `hello`.
-    pub fn transfer_modes(&self) -> Vec<TransferMode> {
+    pub(crate) fn transfer_modes(&self) -> Vec<TransferMode> {
         self.hello().map(|h| h.transfer).unwrap_or_default()
     }
 

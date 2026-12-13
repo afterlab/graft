@@ -12,7 +12,7 @@ pub struct FolderHint {
 }
 
 /// The hint for a root-relative path.
-pub fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
+pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
     if layout == RootLayout::Flat {
         return FolderHint::default();
     }

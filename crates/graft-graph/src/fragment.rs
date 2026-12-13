@@ -5,7 +5,7 @@ use graft_types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const FRAGMENT_FORMAT: &str = "graft.fragment";
+pub(crate) const FRAGMENT_FORMAT: &str = "graft.fragment";
 
 /// Copy/paste payload. JSON on the clipboard; `Paste` remaps ids that collide.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -36,7 +36,7 @@ impl Fragment {
 impl GraphDoc {
     /// Copies nodes of a scope: links between them survive, links from outside are dropped, and the
     /// subgraphs they call (transitively) come along.
-    pub fn copy_fragment(&self, scope: &Scope, ids: &[NodeId]) -> Fragment {
+    pub(crate) fn copy_fragment(&self, scope: &Scope, ids: &[NodeId]) -> Fragment {
         let set: BTreeSet<&NodeId> = ids.iter().collect();
         let mut nodes = NodeMap::new();
         for id in ids {
