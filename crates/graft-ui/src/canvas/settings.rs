@@ -13,8 +13,9 @@ pub struct CanvasSettings {
     pub wire_style: WireStyle,
     #[serde(default = "shown")]
     pub minimap: bool,
-    /// Node, frame and reroute moves land on the dotted grid (Alt bypasses it while dragging).
-    #[serde(default)]
+    /// Node, frame and reroute moves land on the dotted grid (Alt bypasses it while dragging). On by
+    /// default. Frames land on the grid when created, fitted, grown or resized either way.
+    #[serde(default = "on")]
     pub snap_to_grid: bool,
     /// The dotted grid shows (View > Show Grid).
     #[serde(default = "shown")]
@@ -28,9 +29,13 @@ fn shown() -> bool {
     true
 }
 
+fn on() -> bool {
+    true
+}
+
 impl Default for CanvasSettings {
     fn default() -> Self {
-        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: false, show_grid: shown(), run_widget: Default::default() }
+        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: on(), show_grid: shown(), run_widget: Default::default() }
     }
 }
 

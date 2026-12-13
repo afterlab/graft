@@ -1,6 +1,7 @@
-//! Snap to grid: node, reroute and frame moves, frame resizes, new and fitted frames, pasted and added
-//! nodes and the keyboard nudge land on the dotted grid (`Size::NodeGrid`) while snapping is on. Alt
-//! held during a drag bypasses it. A multi-selection snaps its anchor (the first frame, else node, else
+//! Snap to grid: node, reroute and frame moves, pasted and added nodes and the keyboard nudge land on the
+//! dotted grid (`Size::NodeGrid`) while snapping is on (the default). Alt held during a drag bypasses it.
+//! Frames are structure: a new, fitted, grown or resized frame lands on the grid whether snapping is on
+//! or off. A multi-selection snaps its anchor (the first frame, else node, else
 //! reroute) and keeps every relative offset. Node sizes are multiples of the grid too (`round_up`), a
 //! frame's padding is one cell and a fitted frame rounds outward, so frames, card edges and the dots
 //! share one lattice. Graph > Align to Grid (`align.rs`) puts what is off it back on it.
@@ -50,12 +51,11 @@ impl CanvasView {
     }
 
     /// A frame's rectangle around content `b` (graph units): one grid cell of padding, the title band above,
-    /// and outward to the grid while snapping is on, so frames around similar content line up.
+    /// and outward to the grid, Snap on or off (frames are structure), so frames around similar content line up.
     pub(super) fn frame_around(&self, b: Bounds<f32>) -> [f32; 4] {
         let pad = cell();
         let top = super::geometry::title_band() + pad;
-        let rect = [b.origin.x - pad, b.origin.y - top, b.size.width + 2.0 * pad, b.size.height + top + pad];
-        if self.settings.snap_to_grid { outward(rect) } else { rect }
+        outward([b.origin.x - pad, b.origin.y - top, b.size.width + 2.0 * pad, b.size.height + top + pad])
     }
 
     /// A position for something placed (pasted, added): on the grid while snapping is on.

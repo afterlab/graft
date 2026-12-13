@@ -78,9 +78,9 @@ The first public version.
 - The canvas: a darker flat background with a dot grid that fades towards the edges of the view, node cards
   and frames with larger rounded corners and a 3 px border, quieter zoom controls (Snap, Fit and the zoom
   percentage with a menu) and a flatter Run widget.
-- Frames respect the grid: with Snap to Grid on, frames are placed, moved, resized, fitted and grown by whole
-  grid cells, and the grid, snap step and frame padding share one 25-unit cell; the shipped examples and
-  templates are aligned to it.
+- Frames respect the grid: new, resized, fitted and grown frames land on whole grid cells whether Snap to Grid
+  is on or off, and the grid, snap step and frame padding share one 25-unit cell; Snap to Grid (which moves
+  nodes and frames by whole cells while dragging) is on by default; every shipped graph is aligned to the grid.
 - VAE decode and encode stop between tiles and batch items when a run is cancelled.
 
 ### Fixed

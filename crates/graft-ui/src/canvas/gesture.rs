@@ -346,7 +346,8 @@ impl CanvasView {
             }
             Gesture::Resize(r) => {
                 r.delta = point(p.x - r.start.x, p.y - r.start.y);
-                if snapping {
+                // Frames are structure: a resized frame's corner lands on the grid whether Snap is on or off.
+                if snapping || matches!(r.target, ResizeTarget::Frame(_)) {
                     // The dragged corner (bottom right) lands on the grid.
                     r.delta = super::snap::snapped_delta(r.origin.bottom_right(), r.delta);
                 }
