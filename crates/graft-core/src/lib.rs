@@ -2,7 +2,9 @@
 //! work. [`EngineApi`] has two implementations: [`LocalEngine`] (in-process) and `IpcEngine` in
 //! `graft-ipc` (attached to a running app). Normative prose: `docs/contracts/core-api.md`.
 
+pub mod agents;
 pub mod api;
+pub mod approval_policy;
 pub mod approvals;
 pub mod bundle;
 pub mod config;
@@ -20,7 +22,9 @@ pub mod policy;
 pub mod remembered;
 mod util;
 
+pub use agents::{AgentPresence, AgentsSection, AttachedAgent};
 pub use api::*;
+pub use approval_policy::{ApprovalMode, ApprovalRow, ApprovalsSection};
 pub use approvals::*;
 pub use bundle::{BundleFile, BundleReport, BUNDLE_DOC};
 pub use config::*;

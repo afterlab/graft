@@ -23,6 +23,10 @@ impl LocalEngine {
             tracing::info!("approval {}: remembered ({})", req.kind.tag(), req.summary);
             return ApprovalDecision::Approved { remember: false };
         }
+        if lock(&self.policy).allows(req.kind.tag(), &req.origin) {
+            tracing::info!("approval {}: allowed in Preferences > Approvals ({})", req.kind.tag(), req.summary);
+            return ApprovalDecision::Approved { remember: false };
+        }
         if self.headless {
             let consent = consent.or_else(|| {
                 let job = req.details.get("job")?.as_str()?;
