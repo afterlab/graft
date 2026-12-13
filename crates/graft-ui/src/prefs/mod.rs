@@ -95,6 +95,8 @@ pub struct PrefsWindow {
     focus: FocusHandle,
     /// The user config file every page writes (none: this platform names no config folder).
     pub(super) user_file: Option<PathBuf>,
+    /// What replaces the settings written here at the next start (environment, development config).
+    pub(super) overrides: store::Overrides,
     /// What the last change on the page said.
     pub(super) status: Option<(String, tk::ColorRole)>,
     pub(super) outputs: Entity<InputState>,
@@ -108,6 +110,10 @@ pub struct PrefsWindow {
     pub(super) media_status: Option<(String, tk::ColorRole)>,
     /// Which Copy button was pressed last (its row shows "Copied").
     pub(super) copied: Option<&'static str>,
+    /// The client the Agents page shows the configuration of.
+    pub(super) agent_client: agents::Client,
+    /// The remembered approvals, read when the Approvals page opens (`None` until then).
+    pub(super) remembered: Option<Vec<graft_core::RememberedApproval>>,
     pub(super) busy: bool,
     /// Field texts to set at the next draw.
     pub(super) refill: Vec<(Field, String)>,
@@ -117,20 +123,21 @@ impl PrefsWindow {
     pub fn new(bridge: Entity<EngineBridge>, canvas: Entity<CanvasView>, page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let engine = bridge.read(cx).engine().cloned();
         let field = |window: &mut Window, cx: &mut Context<Self>, value: String, hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(value));
-        let outputs = field(window, cx, engine.as_ref().map(|e| e.config.outputs_dir.display().to_string()).unwrap_or_default(), "the folder runs save their files in");
-        let new_folder = field(window, cx, String::new(), "a folder of models (ComfyUI layout or flat), e.g. /data/models");
-        let token = cx.new(|cx| InputState::new(window, cx).placeholder("paste a Hugging Face token (read access is enough)").masked(true));
-        let download_dir = field(window, cx, engine.as_ref().map(|e| e.config.models_folder().display().to_string()).unwrap_or_default(), "where declared models are downloaded");
+        let outputs = field(window, cx, engine.as_ref().map(|e| e.config.outputs_dir.display().to_string()).unwrap_or_default(), "Outputs folder");
+        let new_folder = field(window, cx, String::new(), "A models folder");
+        let token = cx.new(|cx| InputState::new(window, cx).placeholder("Hugging Face token (read access)").masked(true));
+        let download_dir = field(window, cx, engine.as_ref().map(|e| e.config.models_folder().display().to_string()).unwrap_or_default(), "Download folder");
         let (ffmpeg_now, ffprobe_now) = engine.as_ref().map(|e| (e.config.media.ffmpeg.clone(), e.config.media.ffprobe.clone())).unwrap_or_default();
         let shown = |p: Option<PathBuf>| p.map(|p| p.display().to_string()).unwrap_or_default();
-        let ffmpeg = field(window, cx, shown(ffmpeg_now), "automatic (GRAFT_FFMPEG, then PATH)");
-        let ffprobe = field(window, cx, shown(ffprobe_now), "automatic (GRAFT_FFPROBE, then next to ffmpeg, then PATH)");
+        let ffmpeg = field(window, cx, shown(ffmpeg_now), "Automatic");
+        let ffprobe = field(window, cx, shown(ffprobe_now), "Automatic");
         let mut this = Self {
             bridge,
             canvas,
             page,
             focus: cx.focus_handle(),
             user_file: store::user_file(),
+            overrides: store::Overrides::read(),
             status: None,
             outputs,
             new_folder,
@@ -141,11 +148,16 @@ impl PrefsWindow {
             ffprobe,
             media_status: None,
             copied: None,
+            agent_client: agents::Client::default(),
+            remembered: None,
             busy: false,
             refill: Vec::new(),
         };
-        this.check_media();
+        this.check_media(cx);
         this.refresh_token(cx);
+        if page == Page::Approvals {
+            this.load_remembered(cx);
+        }
         this
     }
 
@@ -162,6 +174,9 @@ impl PrefsWindow {
             self.page = page;
             self.status = None;
             self.copied = None;
+            if page == Page::Approvals {
+                self.load_remembered(cx);
+            }
         }
         cx.notify();
     }
@@ -172,7 +187,7 @@ impl PrefsWindow {
     }
 
     /// Writes the user config file, or says why it could not.
-    pub(super) fn save_config(&mut self, cx: &mut Context<Self>, what: &str, change: impl FnOnce(&mut toml::Table)) -> bool {
+    pub(super) fn save_config(&mut self, cx: &mut Context<Self>, what: &str, change: impl FnOnce(&mut toml_edit::DocumentMut)) -> bool {
         let Some(file) = self.user_file.clone() else {
             self.say("This system names no config folder, so the change lasts until Graft quits.", tk::ColorRole::Warn, cx);
             return false;

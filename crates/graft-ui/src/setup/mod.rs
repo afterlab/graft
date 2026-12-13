@@ -4,7 +4,8 @@
 //! as one sentence with Retry, and everything technical (plan notes, paths, uv's output, the error
 //! detail) behind Details. It can be hidden while the setup runs: graphs of built-in nodes keep
 //! working meanwhile. A run that needs an environment asks through this screen; its approval is
-//! answered by Set up or Later. Opened by the app itself, it closes on its own after a success.
+//! answered by Set up; Later closes the screen and the run waits for the setup (the status bar offers
+//! "Set up Python"). Opened by the app itself, it closes on its own after a success.
 
 mod view;
 
@@ -129,15 +130,13 @@ impl SetupScreen {
             Stage::Running => Some((format!("Python setup {:.0}%", self.fraction() * 100.0), tk::ColorRole::Accent)),
             Stage::Failed(f) => Some((format!("Python setup failed: {}", f.title), tk::ColorRole::Error)),
             Stage::Done if self.ready_note_until.is_some_and(|t| Instant::now() < t) => Some(("Python ready".into(), tk::ColorRole::Ok)),
-            Stage::Ready | Stage::Planning if self.plan.as_ref().is_none_or(|p| !p.is_ready()) && !self.open && self.needs_setup_hint() => {
-                Some(("Python setup needed".into(), tk::ColorRole::Warn))
-            }
+            Stage::Ready | Stage::Planning if !self.open && self.needs_setup_hint() => Some(("Set up Python".into(), tk::ColorRole::Warn)),
             _ => None,
         }
     }
 
     fn needs_setup_hint(&self) -> bool {
-        self.plan.as_ref().is_some_and(|p| !p.is_ready())
+        self.plan.as_ref().is_some_and(|p| !p.is_ready()) || !self.requests.is_empty()
     }
 
     /// Open the screen at the user's request (status bar, the Run menu).
@@ -157,24 +156,33 @@ impl SetupScreen {
     fn open_screen(&mut self, cx: &mut Context<Self>) {
         self.open = true;
         self.ready_note_until = None;
-        // A finished setup keeps showing what it did; otherwise measure again (plugins may differ).
-        if matches!(self.stage, Stage::Ready | Stage::Planning) || (self.stage == Stage::Done && self.started.is_none()) {
+        // Measure again (plugins may have changed since); a setup in progress keeps its screen.
+        if self.stage != Stage::Running {
             self.refresh_plan(cx);
         }
         cx.notify();
     }
 
+    /// The stage follows the new plan every time (Done when nothing is left to set up, else Ready), unless
+    /// a setup is running: a plugin installed after an earlier setup needs its own.
     pub(crate) fn refresh_plan(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
-        if self.stage != Stage::Done {
-            self.stage = Stage::Planning;
+        if self.stage == Stage::Running {
+            return;
         }
+        self.stage = Stage::Planning;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let plan = engine.env_setup_plan().await;
             this.update(cx, |s, cx| {
-                if matches!(s.stage, Stage::Planning) {
-                    s.stage = if plan.is_ready() { Stage::Done } else { Stage::Ready };
+                if s.stage == Stage::Planning {
+                    // A run still waiting for an environment is offered Set up even when the plan looks ready.
+                    s.stage = if plan.is_ready() && s.requests.is_empty() { Stage::Done } else { Stage::Ready };
+                }
+                if s.stage == Stage::Ready {
+                    // What an earlier setup did is not this plan's progress.
+                    s.progress.clear();
+                    (s.started, s.finished, s.last_line) = (None, None, None);
                 }
                 s.refresh_env_lines(cx);
                 s.plan = Some(plan);
@@ -240,16 +248,10 @@ impl SetupScreen {
         .detach();
     }
 
-    /// Close the screen. Before a start this is "Later" (waiting runs are told so); while the setup
-    /// runs it keeps running in the background.
+    /// Close the screen. Before a start this is "Later": the runs that asked keep waiting and go once
+    /// the setup is started ("Set up Python" in the status bar); while the setup runs it keeps running
+    /// in the background.
     pub(crate) fn close(&mut self, cx: &mut Context<Self>) {
-        if self.stage != Stage::Running {
-            if let Some(engine) = self.bridge.read(cx).engine().cloned() {
-                for req in self.requests.drain(..) {
-                    engine.resolve_approval(&req.id, ApprovalDecision::Denied { reason: Some("Python setup was postponed in the app; set it up from the status bar.".into()) });
-                }
-            }
-        }
         self.open = false;
         cx.emit(SetupClosed);
         cx.notify();

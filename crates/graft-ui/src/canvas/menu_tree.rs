@@ -60,7 +60,23 @@ impl CatTree {
             kids.sort_by(|a, b| tree.cats[*a].label.to_lowercase().cmp(&tree.cats[*b].label.to_lowercase()));
             tree.cats[i].children = kids;
         }
+        tree.collapse(0);
         tree
+    }
+
+    /// A category with no nodes of its own and a single sub-category shows that sub-category's nodes
+    /// and sub-categories itself, so no level of the cascade or the palette tree holds just one row.
+    fn collapse(&mut self, id: usize) {
+        for kid in self.cats[id].children.clone() {
+            self.collapse(kid);
+        }
+        let c = &self.cats[id];
+        if id != 0 && c.entries.is_empty() && c.children.len() == 1 {
+            let only = c.children[0];
+            let (entries, children) = (std::mem::take(&mut self.cats[only].entries), std::mem::take(&mut self.cats[only].children));
+            self.cats[id].entries = entries;
+            self.cats[id].children = children;
+        }
     }
 
     /// How many nodes sit in category `id` and below.

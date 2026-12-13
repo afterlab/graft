@@ -11,7 +11,7 @@
 //! | `project`, `values` | the session's document as the view-model; widget values ⇄ JSON constants |
 //! | `hit`, `gesture`, `finish` | hit priority, the gesture state machine, what each gesture commits |
 //! | `commit`, `commands`, `labels` | the write path (transactions, selection, widget values), editing commands, history labels |
-//! | `palette`, `context`, `panes`, `decor` | add-node palette, context menus, tabs/history/notice, editing paint |
+//! | `palette`, `find`, `context`, `panes`, `decor` | add-node palette and its find mode (nodes of the graph), context menus, tabs/history/notice, editing paint |
 //! | `node_commands`, `frame_commands`, `rename` | node menu commands (colour, collapse, lock, dissolve), frame menu commands (fit, select contents, lock, convert, remove, delete with contents, colour) and the rename field |
 //! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
@@ -46,6 +46,7 @@ pub mod controls;
 mod decor;
 mod element;
 mod events;
+mod find;
 mod finish;
 mod header;
 mod frame_commands;
@@ -69,6 +70,7 @@ pub mod model;
 mod node_commands;
 mod overlay;
 mod paint;
+mod place;
 mod runpaths;
 mod palette;
 mod panes;

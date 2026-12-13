@@ -156,10 +156,10 @@ fn step_button(row: &RowCtx, glyph: Icon, dir: f64) -> impl IntoElement {
 /// The seed mode trigger: the glyph of the current mode; a click opens the list of the three modes.
 fn mode_button(row: &RowCtx) -> impl IntoElement {
     let (key, open) = (row.key, row.actions.open_menu.clone());
-    let glyph = match row.row.seed_mode {
-        SeedMode::Fixed => Icon::Lock,
-        SeedMode::Random => Icon::Shuffle,
-        SeedMode::Increment => Icon::SortUp,
+    let (glyph, mode_tip) = match row.row.seed_mode {
+        SeedMode::Fixed => (Icon::Lock, "Seed after each run: fixed (click to change)"),
+        SeedMode::Random => (Icon::Shuffle, "Seed after each run: random (click to change)"),
+        SeedMode::Increment => (Icon::SortUp, "Seed after each run: increment (click to change)"),
     };
     let lit = row.actions.menu_open.get() == Some(key);
     div()
@@ -173,6 +173,7 @@ fn mode_button(row: &RowCtx) -> impl IntoElement {
         .cursor_pointer()
         .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
         .child(icon_rem(glyph, Size::IconSmall, if lit { ColorRole::Accent } else { ColorRole::Muted }))
+        .tooltip(move |window, cx| gpui_kit::component::tooltip::Tooltip::new(mode_tip).build(window, cx))
         .on_click(move |_, window, cx| open(key, window, cx))
 }
 
@@ -188,6 +189,7 @@ fn randomize_button(row: &RowCtx) -> impl IntoElement {
         .justify_center()
         .cursor_pointer()
         .child(icon_rem(Icon::Bolt, Size::IconSmall, ColorRole::Muted))
+        .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("New random seed").build(window, cx))
         .on_click(move |_, window, cx| set(key, Value::Int(fresh_seed()), window, cx))
 }
 

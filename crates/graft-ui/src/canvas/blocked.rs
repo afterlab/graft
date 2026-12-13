@@ -49,20 +49,10 @@ impl CanvasView {
     /// a node, and the socket pulse when it names an input.
     pub fn run_blocked(&mut self, diagnostics: &Diagnostics, cx: &mut Context<Self>) -> Option<RunBlock> {
         let errors: Vec<&Diagnostic> = diagnostics.0.iter().filter(|d| d.severity == Severity::Error).collect();
-        let doc = self.editor.doc();
-        let line = |d: &Diagnostic| -> Option<(String, String)> {
-            let node = d.node.as_ref()?;
-            let prefix = runpaths::scope_prefixes(&doc, &d.scope).into_iter().next().unwrap_or_default();
-            let path = if prefix.is_empty() { node.to_string() } else { format!("{prefix}/{node}") };
-            let title = runpaths::title_of(&doc, self.editor.catalog(), &path).unwrap_or_else(|| node.to_string());
-            let missing = (d.code == project::MISSING_CODE).then(|| d.port.as_ref().and_then(|p| project::missing_message(&self.editor, &doc, &d.scope, node, p.as_str()))).flatten();
-            let ports = self.port_names(&d.scope, node);
-            let message = missing.unwrap_or_else(|| crate::display::message(&d.message, &ports));
-            Some((path, format!("{title}: {message}")))
-        };
-        let details: Vec<String> = errors.iter().map(|d| line(d).map_or_else(|| d.message.clone(), |(_, text)| text)).collect();
-        let first = errors.iter().find(|d| d.node.is_some())?;
-        let (path, text) = line(first)?;
+        let details: Vec<String> = errors.iter().map(|d| self.diagnostic_line(d).1).collect();
+        // The first error that names a node leads (a click pans to it); else the first error of the graph.
+        let first = *errors.iter().find(|d| d.node.is_some()).or(errors.first())?;
+        let (path, text) = self.diagnostic_line(first);
         let more = errors.len() - 1;
         let text = if more > 0 { format!("{text} (+{more} more)") } else { text };
         if let (Some(node), Some(port)) = (first.node.as_ref(), first.port.as_ref()) {
@@ -71,6 +61,22 @@ impl CanvasView {
         }
         let action = self.block_action(first, &path);
         Some(RunBlock { text: text.into(), path, details, action, stamp: (self.editor.uid(), self.editor.revision()) })
+    }
+
+    /// One diagnostic as the user reads it: "Sampler: Latent is not connected", with node titles and port
+    /// labels in place of ids (in the message too), and the engine path of its node (empty for the graph).
+    pub fn diagnostic_line(&self, d: &Diagnostic) -> (String, String) {
+        let doc = self.editor.doc();
+        let titles = |w: &str| project::node_title(&self.editor, &doc, &d.scope, w);
+        let Some(node) = d.node.as_ref() else { return (String::new(), crate::display::message(&d.message, &[], &titles)) };
+        let prefix = runpaths::scope_prefixes(&doc, &d.scope).into_iter().next().unwrap_or_default();
+        let path = if prefix.is_empty() { node.to_string() } else { format!("{prefix}/{node}") };
+        let title = runpaths::title_of(&doc, self.editor.catalog(), &path).unwrap_or_else(|| node.to_string());
+        let missing = (d.code == project::MISSING_CODE).then(|| d.port.as_ref().and_then(|p| project::missing_message(&self.editor, &doc, &d.scope, node, p.as_str()))).flatten();
+        let ports = self.port_names(&d.scope, node);
+        let message = missing.unwrap_or_else(|| crate::display::message(&d.message, &ports, &titles));
+        let text = if message.starts_with(&title) { message } else { format!("{title}: {message}") };
+        (path, text)
     }
 
     /// The refused Run still describes the workflow on screen: same tab, no edit since.
@@ -93,11 +99,10 @@ impl CanvasView {
     }
 
     /// Locate from the status line: the model picker for the input of the blocked node.
-    pub fn locate_blocked(&mut self, node: &str, port: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn locate_blocked(&mut self, node: &str, port: &str, cx: &mut Context<Self>) {
         let target = super::events::InputTarget { node: node.to_owned().into(), port: port.to_owned().into() };
         if let Some(key) = self.key_of(&target) {
-            let at = window.mouse_position();
-            self.request_model(key, at, cx);
+            self.request_model(key, cx);
         }
     }
 

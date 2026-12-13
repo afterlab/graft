@@ -11,14 +11,15 @@ pub use crate::widgets::{section_title, text_button};
 /// The window is wider than the Plugins window: a sidebar and long paths sit side by side.
 pub const WIDTH_SCALE: f32 = 2.0;
 
-/// The page heading and what the page is for.
+/// The page heading and, when there is one, a short line on what the page is for.
 pub fn heading(title: &'static str, blurb: impl Into<SharedString>) -> Div {
+    let blurb: SharedString = blurb.into();
     div()
         .flex()
         .flex_col()
         .gap(theme::px_space(tk::Space::Xxs))
         .child(div().type_role(tk::TypeRole::Title).child(title))
-        .child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(blurb.into()))
+        .when(!blurb.is_empty(), |d| d.child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(blurb)))
 }
 
 /// A titled group of rows.

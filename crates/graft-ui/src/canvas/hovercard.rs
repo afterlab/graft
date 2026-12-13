@@ -10,6 +10,7 @@ use graft_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRo
 
 use super::gesture::Gesture;
 use super::geometry;
+use super::labels::plural;
 use super::runinfo::{NodeRun, duration_text};
 use super::view::CanvasView;
 use crate::icons::{Icon, icon};
@@ -89,10 +90,7 @@ impl CanvasView {
             .flex_col()
             .gap(px_space(Space::Xxs))
             .child(div().type_role(TypeRole::Ui).child(message))
-            .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(format!(
-                "{} needs it to run. Connect it before running a workflow that uses {}; nodes that feed no output are skipped.",
-                n.title, n.title
-            )));
+            .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(format!("Needed to run {}.", n.title)));
         Some(popup("missing-card", self.pointer, canvas, body))
     }
 
@@ -187,9 +185,9 @@ impl CanvasView {
                     .child(div().type_role(TypeRole::Title).child(node.title.clone()))
                     .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(node.category.clone())),
             )
-            .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Faint)).child(node.type_id.clone()))
             // A node that reports run info shows that instead of its description, so the info stays on the card.
             .children((!node.summary.is_empty() && !run.as_ref().is_some_and(|r| r.info.is_some())).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
+            .children(node.inputs.iter().filter_map(folder_row))
             .child(run_section(run.as_ref()))
             .children(run.as_ref().and_then(|r| r.info.as_ref()).and_then(info_section))
             .children(node.issues.iter().enumerate().map(|(n, issue)| issue_block(ix, n, issue, cx)))
@@ -197,7 +195,7 @@ impl CanvasView {
                 div()
                     .type_role(TypeRole::UiSmall)
                     .text_color(theme::color(ColorRole::Faint))
-                    .child(format!("{inputs} inputs, {linked} linked, {} outputs", node.outputs.len())),
+                    .child(format!("{}, {linked} linked, {}", plural(inputs, "input"), plural(node.outputs.len(), "output"))),
             );
         Some(
             div()
@@ -234,14 +232,34 @@ impl CanvasView {
     }
 }
 
+/// A label and a value in words (the Ui face).
 fn row(name: &str, value: String, ink: ColorRole) -> Div {
     div()
         .flex()
         .justify_between()
         .gap(px_space(Space::S))
         .type_role(TypeRole::Ui)
-        .child(div().text_color(theme::color(ColorRole::Muted)).child(name.to_owned()))
+        .child(div().flex_none().text_color(theme::color(ColorRole::Muted)).child(name.to_owned()))
+        .child(div().min_w_0().text_color(theme::color(ink)).child(value))
+}
+
+/// A label and a number (the mono face is for numbers only).
+fn num_row(name: &str, value: String, ink: ColorRole) -> Div {
+    div()
+        .flex()
+        .justify_between()
+        .gap(px_space(Space::S))
+        .type_role(TypeRole::Ui)
+        .child(div().flex_none().text_color(theme::color(ColorRole::Muted)).child(name.to_owned()))
         .child(div().text_color(theme::color(ink)).type_role(TypeRole::Value).child(value))
+}
+
+/// The folder of the file or model an input names (the card shows only the file's name).
+fn folder_row(input: &super::model::InputRow) -> Option<Div> {
+    use super::model::{Value, WidgetKind};
+    let (Some(WidgetKind::File { .. } | WidgetKind::Model { .. }), Value::Text(path), false) = (&input.widget, &input.value, input.linked) else { return None };
+    let (folder, _) = path.rsplit_once(['/', '\\'])?;
+    Some(row(&input.port.label, format!("{folder}/"), ColorRole::Muted))
 }
 
 /// A label with a list of model names, one per line: file names without their folder, cut to the card.
@@ -260,7 +278,6 @@ fn list_row(name: &str, items: &[&str], ink: ColorRole) -> Div {
                 .flex_col()
                 .items_end()
                 .text_color(theme::color(ink))
-                .type_role(TypeRole::Value)
                 .children(if names.is_empty() { vec!["nothing".to_owned()] } else { names }.into_iter().map(|n| div().max_w_full().truncate().child(n))),
         )
 }
@@ -274,18 +291,19 @@ fn run_section(run: Option<&NodeRun>) -> Div {
     let (state, ink) = match &run.state {
         Some(NodeRunState::Queued) => ("queued".to_owned(), ColorRole::Muted),
         Some(NodeRunState::Cached) => ("cached".to_owned(), ColorRole::Ok),
-        Some(NodeRunState::Running { step, total, activity }) => (format!("{activity} {step}/{total}"), ColorRole::Accent),
+        Some(NodeRunState::Running { step, total, activity }) => (crate::runs::running_words(*step, *total, activity), ColorRole::Accent),
         Some(NodeRunState::Done { ms }) => (format!("done in {}", duration_text(*ms)), ColorRole::Ok),
         // The message itself is the issue line below ("Failed: ..."), wrapped to the card.
         Some(NodeRunState::Failed { .. }) => ("failed".to_owned(), ColorRole::Error),
         Some(NodeRunState::Skipped) => ("skipped".to_owned(), ColorRole::Faint),
-        Some(NodeRunState::Cancelled) => ("cancelled".to_owned(), ColorRole::Faint),
+        Some(NodeRunState::Cancelled) => ("cancelled".to_owned(), ColorRole::Warn),
         None => ("not run yet".to_owned(), ColorRole::Faint),
     };
     let mut section = section.child(row("Run", state, ink));
     if run.runs > 0 || run.cache_hits > 0 {
-        section = section.child(row("Executed", format!("{} times, {} total", run.runs, duration_text(run.total_ms)), ColorRole::Foreground));
-        section = section.child(row("Cache hits", run.cache_hits.to_string(), ColorRole::Foreground));
+        let times = if run.runs == 1 { "once".to_owned() } else { format!("{} times", run.runs) };
+        section = section.child(row("Executed", format!("{times}, {} total", duration_text(run.total_ms)), ColorRole::Foreground));
+        section = section.child(num_row("Cache hits", run.cache_hits.to_string(), ColorRole::Foreground));
     }
     section
 }
@@ -311,8 +329,8 @@ fn info_section(info: &serde_json::Value) -> Option<Div> {
             Some(
                 section
                     .child(row("Free VRAM", mode.to_owned(), ColorRole::Foreground))
-                    .child(row("Freed", gib(bytes("freed_bytes")).unwrap_or_default(), ColorRole::Ok))
-                    .child(row("VRAM free after", free, ColorRole::Foreground))
+                    .child(num_row("Freed", gib(bytes("freed_bytes")).unwrap_or_default(), ColorRole::Ok))
+                    .child(num_row("VRAM free after", free, ColorRole::Foreground))
                     .child(list_row("Moved", &moved, ColorRole::Muted)),
             )
         }
@@ -321,7 +339,7 @@ fn info_section(info: &serde_json::Value) -> Option<Div> {
             Some(
                 section
                     .child(list_row("Unloaded", &done, ColorRole::Foreground))
-                    .child(row("VRAM free after", gib(bytes("vram_free_bytes")).unwrap_or_default(), ColorRole::Foreground)),
+                    .child(num_row("VRAM free after", gib(bytes("vram_free_bytes")).unwrap_or_default(), ColorRole::Foreground)),
             )
         }
         _ => None,
@@ -369,7 +387,7 @@ fn issue_line(issue: &super::model::Issue) -> Div {
         IssueKind::Runtime => format!("Failed: {}", issue.message),
         _ => issue.message.to_string(),
     };
-    let fix = issue.fix.as_ref().filter(|_| issue.kind == IssueKind::Runtime).map(|(label, _)| {
+    let fix = issue.fix.as_ref().map(|(label, _)| {
         div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(format!("Fix in the node menu: {label}"))
     });
     div()

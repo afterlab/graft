@@ -49,53 +49,62 @@ impl Render for InterfaceDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let v = self.canvas.read(cx).interface_view();
         let mut inputs = div().flex().flex_col();
-        for (i, (name, detail)) in v.inputs.iter().enumerate() {
-            let n = name.clone();
+        for (i, (id, name, detail)) in v.inputs.iter().enumerate() {
+            let n = id.clone();
             inputs = inputs.child(row(name.clone(), detail.clone()).child(text_button(("if-rm-in", i), "Remove", false, true).on_click(cx.listener(move |this, _, _, cx| {
                 let n = n.clone();
                 this.canvas.update(cx, |c, cx| c.unexpose_input(&n, cx));
             }))));
         }
         if v.inputs.is_empty() {
-            inputs = inputs.child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("No inputs are exposed."));
+            inputs = inputs.child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("None"));
         }
         let mut outputs = div().flex().flex_col();
-        for (i, (name, detail)) in v.outputs.iter().enumerate() {
-            let n = name.clone();
+        for (i, (id, name, detail)) in v.outputs.iter().enumerate() {
+            let n = id.clone();
             outputs = outputs.child(row(name.clone(), detail.clone()).child(text_button(("if-rm-out", i), "Remove", false, true).on_click(cx.listener(move |this, _, _, cx| {
                 let n = n.clone();
                 this.canvas.update(cx, |c, cx| c.unexpose_output(&n, cx));
             }))));
         }
         if v.outputs.is_empty() {
-            outputs = outputs.child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("No outputs are exposed."));
+            outputs = outputs.child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("None"));
         }
         let selected = match &v.node {
-            None => div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("Select a node on the canvas to expose its inputs and outputs."),
+            None => div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("Select a node to expose its ports."),
             Some(node) => {
-                let mut d = div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xs)).child(div().w_full().type_role(tk::TypeRole::Ui).child(node.clone()));
-                for (i, p) in v.expose_in.iter().enumerate() {
-                    let port = p.clone();
-                    d = d.child(text_button(("if-ex-in", i), format!("Expose input {p}"), false, true).on_click(cx.listener(move |this, _, _, cx| {
+                // One line per side: "Expose input" then a button per port label.
+                let line = |label: &'static str| div().w_full().flex().flex_wrap().items_center().gap(theme::px_space(tk::Space::Xs)).child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(label));
+                let mut ins = line("Expose input");
+                for (i, (id, label)) in v.expose_in.iter().enumerate() {
+                    let port = id.clone();
+                    ins = ins.child(text_button(("if-ex-in", i), label.clone(), false, true).on_click(cx.listener(move |this, _, _, cx| {
                         let port = port.clone();
                         this.canvas.update(cx, |c, cx| c.expose_input(&port, cx));
                     })));
                 }
-                for (i, p) in v.expose_out.iter().enumerate() {
-                    let port = p.clone();
-                    d = d.child(text_button(("if-ex-out", i), format!("Expose output {p}"), false, true).on_click(cx.listener(move |this, _, _, cx| {
+                let mut outs = line("Expose output");
+                for (i, (id, label)) in v.expose_out.iter().enumerate() {
+                    let port = id.clone();
+                    outs = outs.child(text_button(("if-ex-out", i), label.clone(), false, true).on_click(cx.listener(move |this, _, _, cx| {
                         let port = port.clone();
                         this.canvas.update(cx, |c, cx| c.expose_output(&port, cx));
                     })));
                 }
-                d
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .child(div().type_role(tk::TypeRole::Ui).child(node.clone()))
+                    .children((!v.expose_in.is_empty()).then_some(ins))
+                    .children((!v.expose_out.is_empty()).then_some(outs))
             }
         };
         let published = v.recipe.as_ref().is_some_and(|r| r.1);
         let recipe_line = match &v.recipe {
-            Some((slug, true)) => format!("Published as recipe {slug} (MCP tool recipe_{slug})."),
-            Some((slug, false)) => format!("Recipe {slug} is not published."),
-            None => "Not a recipe.".to_owned(),
+            Some((slug, true)) => format!("Published as {slug}"),
+            Some((slug, false)) => format!("{slug}, not published"),
+            None => "Not published".to_owned(),
         };
         let recipe = div()
             .flex()

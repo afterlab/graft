@@ -75,6 +75,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
     let mut outputs = Vec::new();
     match &spec {
         Some(spec) => {
+            inputs.extend(body_rows(spec, node, doc));
             for p in &spec.inputs {
                 for name in instances(p, node) {
                     let ty = lookup(&resolved.inputs, &name).or_else(|| p.ty.concrete().cloned());
@@ -105,7 +106,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         }
     }
     let media = spec.as_ref().and_then(|s| media_spec(s, &inputs));
-    let title = node.title.clone().or_else(|| spec.as_ref().map(|s| s.title.clone())).unwrap_or_else(|| node.ty.to_string());
+    let title = node.title.clone().or_else(|| spec.as_ref().map(|s| crate::display::title(&s.title))).unwrap_or_else(|| node.ty.to_string());
     let call = match &node.ty {
         NodeTypeRef::Subgraph(sg) => Some(sg.to_string().into()),
         NodeTypeRef::Plugin { .. } => None,
@@ -114,18 +115,37 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         id: id.to_string().into(),
         title: title.into(),
         call,
-        dimmed: node.mode != NodeMode::Active,
+        dimmed: node.mode == NodeMode::Muted,
+        bypassed: node.mode == NodeMode::Bypass,
         locked,
         width: tk::size(Size::NodeCardWidth),
         outputs,
         inputs,
         category: spec.as_ref().map(|s| crate::display::category_of(s)).unwrap_or_default().into(),
-        summary: spec.as_ref().map(|s| s.description.clone()).unwrap_or_default().into(),
-        type_id: node.ty.to_string().into(),
+        summary: spec.as_ref().map(|s| crate::display::prose(&s.description, &port_ids(s))).unwrap_or_default().into(),
         output: spec.as_ref().is_some_and(|s| s.output_node),
         media,
         ..CanvasNode::default()
     }
+}
+
+/// A flow node's body props (If `then` and `else`, the `body` of Map, Loop and Retry) as selects of the
+/// document's subgraphs, first on the card; "None" leaves the prop unset.
+fn body_rows(spec: &NodeSpec, node: &Node, doc: &GraphDoc) -> Vec<InputRow> {
+    let Some(PortsFrom::Subgraph { props }) = &spec.ports_from else { return Vec::new() };
+    let ids: Rc<[SharedString]> = std::iter::once(SharedString::default()).chain(doc.subgraphs.keys().map(|id| id.to_string().into())).collect();
+    let titles: Rc<[SharedString]> = std::iter::once("None".into()).chain(doc.subgraphs.iter().map(|(id, sg)| if sg.title.is_empty() { id.to_string().into() } else { sg.title.clone().into() })).collect();
+    props
+        .iter()
+        .map(|prop| {
+            let chosen = node.props.get(prop).and_then(serde_json::Value::as_str).and_then(|s| ids.iter().position(|id| id.as_ref() == s)).unwrap_or(0);
+            let label = crate::display::port(prop, None);
+            let port = Port { name: prop.clone().into(), label: label.into(), role: SocketRole::Opaque, shape: SocketShape::Circle, optional: false, ty: None };
+            let mut row = InputRow::new(port, Some(WidgetKind::Select { options: titles.clone() }), Value::Choice(chosen));
+            row.body = Some(ids.clone());
+            row
+        })
+        .collect()
 }
 
 /// What the node's media slot shows: a compare view (`view: compare`), the files of an output node,
@@ -176,7 +196,7 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
     let ports_of = |id: &NodeId| -> Vec<(String, Option<String>)> {
         let node = doc.scope_nodes(scope).and_then(|nodes| nodes.get(id));
         let spec = node.and_then(|n| editor.instance_spec(&doc, n));
-        spec.map(|s| s.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(s.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()).unwrap_or_default()
+        spec.map(|s| port_ids(&s)).unwrap_or_default()
     };
     for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
         let Diagnostic { severity, code, message, node, port, fix, download, .. } = d;
@@ -188,7 +208,12 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
             _ => IssueKind::Validation,
         };
         let plain = (kind == IssueKind::Missing).then(|| port.as_ref().and_then(|p| missing_message(editor, &doc, scope, &node, p.as_str()))).flatten();
-        let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports));
+        // A flow node whose body is not chosen yet: its body select says what to do.
+        let (plain, port) = match unset_body(&message) {
+            Some(prop) => (Some(format!("Choose a subgraph for {}", crate::display::port(prop, None))), Some(PortName::new(prop))),
+            None => (plain, port),
+        };
+        let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports, &|w| node_title(editor, &doc, scope, w)));
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
         by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())), install: code == "node.unknown" });
     }
@@ -196,6 +221,23 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         list.sort_by_key(|i| !i.error);
     }
     by_node
+}
+
+/// Every port of a node type with its manifest label (the display helpers turn ids into labels with it).
+pub fn port_ids(spec: &NodeSpec) -> Vec<(String, Option<String>)> {
+    spec.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(spec.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()
+}
+
+/// The title the canvas shows for node `id` of a scope, so messages name nodes by title (looked up per
+/// word of a message, never for every node).
+pub fn node_title(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &str) -> Option<String> {
+    let n = doc.scope_nodes(scope)?.get(&NodeId::new(id))?;
+    Some(n.title.clone().or_else(|| editor.instance_spec(doc, n).map(|s| crate::display::title(&s.title))).unwrap_or_else(|| id.to_owned()))
+}
+
+/// The prop a "needs a subgraph in its `then` prop" diagnostic names.
+fn unset_body(message: &str) -> Option<&str> {
+    message.split_once("needs a subgraph in its `")?.1.strip_suffix("` prop")
 }
 
 /// The diagnostic code of a required input with no value or link.
@@ -276,8 +318,9 @@ pub fn label_index(color: &TokenName) -> Option<u8> {
     color.as_str().strip_prefix("label")?.parse().ok().filter(|n| (1..=8).contains(n))
 }
 
-/// The current scope of the editor's document as the canvas view-model.
-pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String, Vec<Issue>>) -> CanvasGraph {
+/// The current scope of the editor's document as the canvas view-model. Nodes are in paint order: the
+/// `raised` ones (added most recently, newest last) above the rest.
+pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String, Vec<Issue>>, raised: &[SharedString]) -> CanvasGraph {
     let doc = editor.doc();
     let scope = editor.scope().clone();
     let Some(doc_nodes) = doc.scope_nodes(&scope) else { return CanvasGraph::default() };
@@ -310,6 +353,7 @@ pub fn project(editor: &Editor, folds: &HashSet<String>, issues: &HashMap<String
         .collect();
     nodes.extend(interface_nodes(&doc, &scope));
     place(&mut nodes, layout);
+    nodes.sort_by_key(|n| raised.iter().position(|r| *r == n.id).map_or(0, |p| p + 1));
     let index: HashMap<String, u32> = nodes.iter().enumerate().map(|(i, n)| (n.id.to_string(), i as u32)).collect();
     let reroute_ids: Vec<&RerouteId> = layout.reroutes.keys().collect();
     let output_ix = |node: u32, port: &str| nodes[node as usize].outputs.iter().position(|p| p.name.as_ref() == port).map(|o| o as u16);

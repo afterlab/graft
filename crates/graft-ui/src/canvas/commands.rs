@@ -90,12 +90,15 @@ impl CanvasView {
         }
         let fragment = self.editor.with(|s| s.copy(self.editor.scope(), &ids));
         let graph = self.shared.graph.borrow();
-        let origin = ids.iter().filter_map(|id| graph.find(id.as_str())).map(|i| graph.nodes[i as usize].pos).fold(None, |acc: Option<Point<f32>>, p| {
-            Some(acc.map_or(p, |a| point(a.x.min(p.x), a.y.min(p.y))))
-        });
+        let area = ids.iter().filter_map(|id| graph.find(id.as_str())).map(|i| geometry::node_bounds(&graph.nodes[i as usize])).reduce(|a, b| a.union(&b));
         drop(graph);
+        // The copy goes beside the originals, in the nearest free spot (never on top of them; the view pans
+        // to it when the view has none).
         let step = 2.0 * tk::size(Size::NodeGrid);
-        let at = origin.map_or([0.0, 0.0], |o| [o.x + step, o.y + step]);
+        let at = area.map_or([0.0, 0.0], |a| {
+            let spot = self.free_spot(point(a.origin.x + step, a.origin.y + step), a.size);
+            [spot.x, spot.y]
+        });
         self.paste_fragment(fragment, at, format!("Duplicate {}", self.named(&ids)), cx);
     }
 
@@ -387,14 +390,5 @@ impl CanvasView {
         let title = self.editor.scope_title(&scope);
         self.log(format_args!("tab {title}"));
         self.refresh(cx);
-    }
-
-    pub(super) fn close_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
-        let was_current = *self.editor.scope() == scope;
-        if was_current {
-            self.show_scope(Scope::Root, cx);
-        }
-        self.editor.close_scope(&scope);
-        cx.notify();
     }
 }

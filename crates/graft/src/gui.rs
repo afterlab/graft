@@ -8,13 +8,14 @@ use crate::{
 };
 use graft_core::{DocSource, EngineApi};
 use graft_graph::GraphDoc;
-use graft_ipc::{handover, IpcServer, ServeOptions, Takeover};
+use graft_ipc::{handover, IpcEngine, IpcServer, ServeOptions, Takeover};
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// How long a headless engine may take to finish or cancel its jobs before the app starts anyway.
 const HANDOVER_WAIT: Duration = Duration::from_secs(1200);
 
-pub fn start(files: Vec<std::path::PathBuf>) -> CliResult {
+pub fn start(files: Vec<PathBuf>) -> CliResult {
     let config = engine::load_config()?;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -25,7 +26,9 @@ pub fn start(files: Vec<std::path::PathBuf>) -> CliResult {
         .block_on(handover::request(&config.data_dir, "graft app", HANDOVER_WAIT))
         .map_err(|e| CliError::failed(format!("cannot take over from the running engine: {e}")))?;
     let moved = match takeover {
-        Takeover::AppRunning => return Err(CliError::failed("Graft is already running for this data directory")),
+        Takeover::AppRunning if files.is_empty() => return Err(CliError::failed("Graft is already running for this data directory")),
+        // A file manager's double-click while the app is open: the running app opens the files in tabs.
+        Takeover::AppRunning => return rt.block_on(open_in_app(&config.data_dir, files)),
         Takeover::NoEngine => None,
         Takeover::HandedOver(report) => Some(report),
     };
@@ -41,12 +44,32 @@ pub fn start(files: Vec<std::path::PathBuf>) -> CliResult {
         .block_on(IpcServer::serve_with(local.clone(), config.data_dir.clone(), ServeOptions { agents: Some(local.agents()), ..ServeOptions::default() }))
         .map_err(|e| CliError::failed(format!("cannot serve the engine socket: {e}")))?;
     // The window runs on this thread (the platform requires it); the socket runs on `rt`.
-    graft_ui::run_with(graft_ui::Launch { engine: Some(local.clone()), open: files, ..Default::default() });
+    // With no file to open (and none handed over) the window opens on the start screen.
+    graft_ui::run_with(graft_ui::Launch { engine: Some(local.clone()), open: files, start_screen: true, ..Default::default() });
     rt.block_on(async {
         server.shutdown().await;
         local.shutdown().await;
     });
     Ok(exit::OK)
+}
+
+/// Asks the running app to open each file (a workflow, a bundle or a Graft PNG) as a tab of its own.
+async fn open_in_app(data_dir: &Path, files: Vec<PathBuf>) -> CliResult {
+    let app = IpcEngine::connect(data_dir, "graft open")
+        .await
+        .map_err(|e| CliError::failed(format!("cannot reach the running app: {e}")))?
+        .ok_or_else(|| CliError::failed("the running app did not answer"))?;
+    let mut failed = Vec::new();
+    for file in files {
+        // The app compares paths to find a file it has open already.
+        let path = std::fs::canonicalize(&file).unwrap_or(file);
+        let png = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+        let source = if png { DocSource::Png { path: path.clone() } } else { DocSource::Path { path: path.clone() } };
+        if let Err(e) = app.open_document(source).await {
+            failed.push(format!("{}: {e}", path.display()));
+        }
+    }
+    if failed.is_empty() { Ok(exit::OK) } else { Err(CliError::failed(failed.join("; "))) }
 }
 
 /// Opens the documents a headless engine handed over. One with unsaved changes comes back through the

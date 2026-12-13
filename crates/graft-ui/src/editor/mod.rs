@@ -124,23 +124,14 @@ impl Editor {
         &self.tabs
     }
 
-    /// Shows a scope, opening a tab for it when it has none.
+    /// Shows a scope. The open scopes are the path the breadcrumb shows: going back to one of them drops
+    /// the deeper ones, a new one goes at the end.
     pub fn open_scope(&mut self, scope: Scope) {
-        if !self.tabs.contains(&scope) {
-            self.tabs.push(scope.clone());
+        match self.tabs.iter().position(|s| *s == scope) {
+            Some(at) => self.tabs.truncate(at + 1),
+            None => self.tabs.push(scope.clone()),
         }
         self.scope = scope;
-    }
-
-    /// Closes a subgraph tab (the root tab stays); the root is shown when it was the current one.
-    pub fn close_scope(&mut self, scope: &Scope) {
-        if scope.is_root() {
-            return;
-        }
-        self.tabs.retain(|s| s != scope);
-        if self.scope == *scope {
-            self.scope = Scope::Root;
-        }
     }
 
     /// Drops tabs whose subgraph no longer exists (after an ungroup or an undo).

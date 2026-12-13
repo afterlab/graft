@@ -53,6 +53,11 @@ pub fn input_visible(node: &CanvasNode, input: usize) -> bool {
     !node.collapsed && input_span(node, input).is_some()
 }
 
+/// Whether input `input` has a socket: a shown row that is not a flow node's body select.
+pub fn has_socket(node: &CanvasNode, input: usize) -> bool {
+    input_visible(node, input) && node.inputs[input].body.is_none()
+}
+
 /// Vertical centre of an input's label line, where its socket sits (the fold row for an input
 /// folded away, so a stray anchor stays on the card).
 pub fn input_y(node: &CanvasNode, input: usize) -> f32 {
@@ -183,13 +188,20 @@ pub fn media_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
     Some(Bounds { origin: point(left, top), size: size(width, node.media_height) })
 }
 
-/// The fold row and the error band as bounds (graph units).
-pub fn fold_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
-    node.slots.fold.map(|s| span_bounds(node, s))
+/// The run preview of a node without a media slot (the Sampler's latent preview), where a slot's content sits.
+pub fn preview_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
+    let r = media_rect(node).filter(|_| node.media.is_none() && node.preview > 0.0)?;
+    Some(Bounds { origin: r.origin, size: size(r.size.width, node.preview) })
 }
 
-pub fn issue_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
-    node.slots.issues.map(|s| span_bounds(node, s))
+/// The height a `width` x `height` px preview takes in the node's slot: the slot's width, its aspect kept.
+pub fn preview_height(node: &CanvasNode, width: u32, height: u32) -> f32 {
+    media_width(node) * height as f32 / width.max(1) as f32
+}
+
+/// The fold row as bounds (graph units).
+pub fn fold_rect(node: &CanvasNode) -> Option<Bounds<f32>> {
+    node.slots.fold.map(|s| span_bounds(node, s))
 }
 
 fn span_bounds(node: &CanvasNode, s: Span) -> Bounds<f32> {

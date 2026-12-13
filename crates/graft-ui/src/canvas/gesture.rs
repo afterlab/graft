@@ -354,10 +354,11 @@ impl CanvasView {
                     ResizeTarget::Frame(f) => self.shared.graph.borrow_mut().frames[f as usize].bounds = resized(r),
                     ResizeTarget::Node { ix, height } => {
                         let mut graph = self.shared.graph.borrow_mut();
+                        let (max_w, max_h) = room(&graph, ix, r.origin);
                         let node = &mut graph.nodes[ix as usize];
-                        node.width = node_size(node, r, false).0;
+                        node.width = node_size(node, r, false).0.min(max_w);
                         if height {
-                            node.height = Some(node_size(node, r, true).1);
+                            node.height = Some(node_size(node, r, true).1.min(max_h));
                         }
                         super::rows::relayout(node);
                         drop(graph);
@@ -443,6 +444,26 @@ pub fn node_size(node: &super::model::CanvasNode, r: &ResizeDrag, height: bool) 
     let w = super::snap::snap(r.origin.size.width + r.delta.x).max(geometry::resize_min_width(node));
     let h = if height { super::snap::snap(r.origin.size.height + r.delta.y).max(super::rows::min_height(node)) } else { r.origin.size.height };
     (w, h)
+}
+
+/// How wide and tall a resize may make node `ix`: its edges stop a grid cell short of the nodes that
+/// were clear to its right and below when the drag started, never smaller than the start size.
+fn room(graph: &super::model::CanvasGraph, ix: u32, origin: Bounds<f32>) -> (f32, f32) {
+    let gap = super::snap::cell();
+    let (top, bottom, left, right) = (origin.origin.y, origin.bottom(), origin.origin.x, origin.right());
+    let (mut w, mut h) = (f32::INFINITY, f32::INFINITY);
+    for (_, m) in graph.nodes.iter().enumerate().filter(|(i, _)| *i as u32 != ix) {
+        let b = geometry::node_bounds(m);
+        if b.origin.x >= right && b.origin.y < bottom && b.bottom() > top {
+            w = w.min(b.origin.x - gap - left);
+        }
+        if b.origin.y >= bottom && b.origin.x < right && b.right() > left {
+            h = h.min(b.origin.y - gap - top);
+        }
+    }
+    // Whole grid cells, as committed sizes are (rounding up would cross the gap).
+    let fit = |v: f32| (v / gap).floor() * gap;
+    (fit(w).max(origin.size.width), fit(h).max(origin.size.height))
 }
 
 /// A resized frame keeps at least a title band and a node's minimum width.

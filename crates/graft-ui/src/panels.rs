@@ -163,7 +163,7 @@ impl PanelSet {
         let (note_bridge, note_graph) = (bridge.clone(), graph.clone());
         cx.subscribe(&models, move |_, event: &ModelsEvent, cx| match event {
             ModelsEvent::AddLoader(request) => Self::add_loader(&note_bridge, &note_graph, request, None, "the Add loader button", cx),
-            ModelsEvent::Download { plugin, model } => note_bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
+            ModelsEvent::Download { plugin, model } => note_bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx)),
             ModelsEvent::Picked(_) | ModelsEvent::Closed => {}
         })
         .detach();

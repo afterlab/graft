@@ -5,6 +5,7 @@
 
 use gpui_kit::*;
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -34,6 +35,9 @@ pub struct Shared {
     pub stats: Rc<RefCell<FrameStats>>,
     /// The canvas bounds of the last prepaint (window coordinates).
     pub bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// How far the view's centre must move (graph units) to keep the content where it was on screen after
+    /// the canvas changed size (the dock collapsed or opened); the view takes it at its next render.
+    pub resize_shift: Rc<Cell<Point<f32>>>,
     /// Wires drawn last frame (hover hit-testing looks only at these).
     pub drawn_wires: Rc<RefCell<Vec<u32>>>,
     /// Bumped whenever the view-model's geometry changes (projection, drag step): the minimap
@@ -106,6 +110,14 @@ impl Element for CanvasElement {
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> Prepaint {
         let started = self.started;
+        if let Some(old) = self.shared.bounds.get().filter(|old| *old != bounds) {
+            // The content keeps its place on screen: the view's centre follows the canvas's top-left corner.
+            let z = self.viewport.zoom;
+            let shift = point(f32::from(bounds.size.width - old.size.width) / (2.0 * z), f32::from(bounds.size.height - old.size.height) / (2.0 * z));
+            let total = self.shared.resize_shift.get();
+            self.shared.resize_shift.set(point(total.x + shift.x, total.y + shift.y));
+            self.viewport.center = point(self.viewport.center.x + shift.x, self.viewport.center.y + shift.y);
+        }
         if self.shared.bounds.get() != Some(bounds) {
             // The view chose its cards for other bounds: draw this frame, rebuild for the next.
             self.shared.bounds.set(Some(bounds));
@@ -115,10 +127,14 @@ impl Element for CanvasElement {
         let vp = self.viewport;
         let vis = vp.visible(bounds);
         let graph = self.shared.graph.borrow();
-        let nodes: Vec<u32> =
+        let mut nodes: Vec<u32> =
             self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis)).collect();
+        // Paint order: newest last (the projection's order), the selection above everything.
+        nodes.sort_by_key(|i| self.decor.selection.nodes.contains(i));
         let wire_bounds = &self.shared.wire_bounds;
-        let wires: Vec<u32> = self.shared.wires.query(vis).into_iter().filter(|i| wire_bounds[*i as usize].intersects(&vis)).collect();
+        // The wire picked up from its input is not drawn (nor hit-tested) while it is dragged.
+        let hidden = self.decor.hidden_wire;
+        let wires: Vec<u32> = self.shared.wires.query(vis).into_iter().filter(|i| Some(*i) != hidden && wire_bounds[*i as usize].intersects(&vis)).collect();
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (ix, card) in &mut self.cards {
                 let r = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[*ix as usize]), bounds);
@@ -156,9 +172,12 @@ impl Element for CanvasElement {
             }
             decor::frame_selected(window, &graph, &self.decor, &vp, bounds);
             counts.wires = state.wires.len();
-            let shown: Vec<u32> = state.wires.iter().copied().filter(|w| Some(*w) != self.decor.hidden_wire).collect();
+            let shown = &state.wires;
+            // Each painted node finds its card (and media card) in one lookup, not a scan of every card.
+            let cards: HashMap<u32, usize> = self.cards.iter().enumerate().map(|(i, (ix, _))| (*ix, i)).collect();
+            let media_cards: HashMap<u32, usize> = self.media_cards.iter().enumerate().map(|(i, (ix, _))| (*ix, i)).collect();
             if !far {
-                counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
+                counts.paths = paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
                 decor::reroutes_selected(window, &graph, &self.decor, &vp, bounds);
             }
@@ -174,7 +193,7 @@ impl Element for CanvasElement {
                 }
                 // Full LOD has a card for every visible node; compact LOD only for live nodes
                 // (pointer, focus, slider drag, open option list); the rest are painted.
-                let card = self.cards.iter_mut().find(|(c, _)| *c == ix);
+                let card = cards.get(&ix).map(|&i| &mut self.cards[i]);
                 match (lod, card) {
                     (Lod::Silhouette, _) => paint::silhouette(window, &graph.nodes[ix as usize], &vp, bounds),
                     (_, Some((_, card))) => {
@@ -183,7 +202,7 @@ impl Element for CanvasElement {
                     }
                     (_, None) => {
                         compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), self.renaming.0 != Some(ix), &vp, bounds);
-                        if let Some((_, media)) = self.media_cards.iter_mut().find(|(c, _)| *c == ix) {
+                        if let Some((_, media)) = media_cards.get(&ix).map(|&i| &mut self.media_cards[i]) {
                             let clip = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[ix as usize]), bounds);
                             window.with_content_mask(Some(ContentMask { bounds: clip }), |window| media.paint(window, cx));
                         }
@@ -195,6 +214,9 @@ impl Element for CanvasElement {
                 }
                 decor::node(window, &graph, ix, &self.decor, &vp, bounds);
                 if let Some(v) = self.activity.nodes.get(&ix) {
+                    if lod != Lod::Silhouette {
+                        activity_paint::preview(window, v, &graph.nodes[ix as usize], &vp, bounds);
+                    }
                     activity_paint::mark(window, cx, &graph.nodes[ix as usize], v, &vp, bounds);
                 }
                 if let Some(s) = self.agent.get(&ix) {
@@ -206,14 +228,13 @@ impl Element for CanvasElement {
                 }
             }
             if far {
-                counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
+                counts.paths = paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
             }
-            // Tags and previews go over every node, so a preview is never hidden by its neighbour.
+            // Phase tags go over every node, so a tag is never hidden by its neighbour.
             for &ix in &state.nodes {
                 if let Some(v) = self.activity.nodes.get(&ix) {
-                    let blocked = |r: Bounds<f32>| self.shared.nodes.query(r).into_iter().any(|j| j != ix && geometry::node_bounds(&graph.nodes[j as usize]).intersects(&r));
-                    activity_paint::tag_and_preview(window, cx, &graph.nodes[ix as usize], v, &vp, bounds, lod, &blocked);
+                    activity_paint::tag_above(window, cx, &graph.nodes[ix as usize], v, &vp, bounds);
                 }
             }
             decor::temp_wire(window, &self.decor, &vp, bounds, shape);

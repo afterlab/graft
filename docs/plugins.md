@@ -359,7 +359,7 @@ Face token from the OS keychain (`graft models token set`), sends it to huggingf
 it to a workflow or a log.
 
 Users get declared models from the picker ("Available to download"), from a node whose model is missing
-("Download" in its issue band), from Window > Models, or from the command line and MCP:
+("Download" in its hover card), from Window > Models, or from the command line and MCP:
 
 - `graft models declared`: what the installed plugins declare, with size, source, licence and whether it is installed.
 - `graft models download <plugin> <model>`: asks, then downloads with progress; Ctrl+C keeps what arrived and the

@@ -3,7 +3,8 @@
 //! on empty canvas (only node types that can take the wire are listed, and the added node is wired
 //! to it) or from a link's context menu (the picked node is inserted on the link). Arrows move,
 //! Enter adds, Escape closes. With an empty query the list is the browsable category tree of the
-//! installed nodes (Right and Left expand and collapse, Enter on a category toggles it).
+//! installed nodes (Right and Left expand and collapse, Enter on a category toggles it). In find mode
+//! (Edit > Find Node…, `find`) it lists the nodes of the graph on screen instead.
 
 use gpui_kit::component::input::{Enter, Escape, Input, InputState, MoveDown, MoveUp};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -35,6 +36,8 @@ pub struct Palette {
     pub at: Point<Pixels>,
     pub graph_at: Point<f32>,
     pub link: Option<PendingLink>,
+    /// The declared type of the dragged socket when its type is not bound yet (a loader with no file chosen).
+    src: Option<TypeExpr>,
     pub query: Entity<InputState>,
     seen_query: Option<String>,
     /// Catalog entries the link allows, then the ones matching the query, best first.
@@ -47,6 +50,10 @@ pub struct Palette {
     /// The visible rows: the tree while the query is empty, else the matches.
     rows: Vec<Row>,
     browsing: bool,
+    /// Find mode: the nodes of the graph on screen (rows index it).
+    find: Option<Vec<super::find::Found>>,
+    /// The list scrolls (wheel, scrollbar); the arrow keys keep the lit row in view.
+    scroll: ScrollHandle,
 }
 
 /// One palette row.
@@ -54,6 +61,8 @@ pub struct Palette {
 enum Row {
     Cat { id: usize, depth: usize },
     Entry { ix: usize, depth: usize },
+    /// A node of the graph (find mode).
+    Node { at: usize },
 }
 
 impl Palette {
@@ -168,12 +177,40 @@ fn kind_match<'a>(ports: impl Iterator<Item = (&'a PortName, &'a TypeExpr)> + Cl
     exact.or_else(|| ports.into_iter().find(|(_, ty)| same_kind(src, ty))).map(|(name, _)| name.clone())
 }
 
+/// The inputs a dragged wire may land on (not constants, not variadic).
+fn wired(spec: &NodeSpec) -> impl Iterator<Item = (&PortName, &TypeExpr)> + Clone {
+    spec.inputs.iter().filter(|p| !p.const_only && p.variadic.is_none()).map(|p| (&p.name, &p.ty))
+}
+
+fn outs(spec: &NodeSpec) -> impl Iterator<Item = (&PortName, &TypeExpr)> + Clone {
+    spec.outputs.iter().map(|o| (&o.name, &o.ty))
+}
+
 impl PendingLink {
-    fn allows(&self, spec: &NodeSpec) -> bool {
-        match self {
-            PendingLink::FromOutput(_, Some(t)) | PendingLink::OnLink(_, Some(t)) => accepts(spec, t).is_some(),
-            PendingLink::FromInput(_, Some(t)) => producing(spec, t).is_some(),
+    /// Whether the node can take the wire; `src` is the dragged socket's declared type when its type is not
+    /// bound yet (then a port of the same kind, `Model` for `Model<A>`, is enough).
+    fn allows(&self, spec: &NodeSpec, src: Option<&TypeExpr>) -> bool {
+        match (self, src) {
+            (PendingLink::FromOutput(_, Some(t)) | PendingLink::OnLink(_, Some(t)), _) => accepts(spec, t).is_some(),
+            (PendingLink::FromInput(_, Some(t)), _) => producing(spec, t).is_some(),
+            (PendingLink::FromOutput(_, None), Some(s)) => kind_match(wired(spec), s).is_some(),
+            (PendingLink::FromInput(_, None), Some(s)) => kind_match(outs(spec), s).is_some(),
             _ => true,
+        }
+    }
+
+    /// The node's first wired input takes the wire (its first output makes it): ranked first.
+    fn first_fits(&self, spec: &NodeSpec, src: Option<&TypeExpr>) -> bool {
+        let first_in = || wired(spec).next().map(|(_, ty)| ty);
+        let real = |ty: &TypeExpr| !matches!(ty, TypeExpr::Var(_));
+        match (self, src) {
+            (PendingLink::FromOutput(_, Some(t)) | PendingLink::OnLink(_, Some(t)), _) => {
+                first_in().is_some_and(|ty| real(ty) && connectable(t, ty, &Bindings::for_spec(spec)).rank() == 0)
+            }
+            (PendingLink::FromInput(_, Some(t)), _) => spec.outputs.first().is_some_and(|o| real(&o.ty) && produces(&o.ty, t)),
+            (PendingLink::FromOutput(_, None), Some(s)) => first_in().is_some_and(|ty| real(ty) && same_kind(s, ty)),
+            (PendingLink::FromInput(_, None), Some(s)) => spec.outputs.first().is_some_and(|o| real(&o.ty) && same_kind(s, &o.ty)),
+            _ => false,
         }
     }
 
@@ -188,18 +225,29 @@ impl PendingLink {
 
 impl CanvasView {
     pub(super) fn open_palette(&mut self, at: Point<Pixels>, link: Option<PendingLink>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_list(at, link, None, window, cx);
+    }
+
+    /// The palette over the catalog, or over `find` (the graph's nodes) in find mode.
+    pub(super) fn open_list(&mut self, at: Point<Pixels>, link: Option<PendingLink>, find: Option<Vec<super::find::Found>>, window: &mut Window, cx: &mut Context<Self>) {
         self.context = None;
         self.close_menu(window, cx);
         let Some(canvas) = self.shared.bounds.get() else { return };
         let entries = self.editor.catalog().entries();
-        let allowed: Vec<usize> = (0..entries.len()).filter(|&i| link.as_ref().is_none_or(|l| l.allows(&entries[i].spec))).collect();
+        let src = match &link {
+            Some(PendingLink::FromOutput(from, None)) => self.declared_port(&from.node, from.port.as_str(), true),
+            Some(PendingLink::FromInput(to, None)) => self.declared_port(&to.node, to.port.base(), false),
+            _ => None,
+        };
+        let allowed: Vec<usize> = (0..entries.len()).filter(|&i| link.as_ref().is_none_or(|l| l.allows(&entries[i].spec, src.as_ref()))).collect();
         let filter = link.as_ref().map_or_else(|| "none".to_owned(), PendingLink::describe);
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder("Search nodes"));
+        let hint = if find.is_some() { "Find a node in this graph" } else { "Search nodes" };
+        let query = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         query.update(cx, |s, cx| s.focus(window, cx));
         self.log(format_args!("palette open at {},{} entries={} filter={filter}", f32::from(at.x).round(), f32::from(at.y).round(), allowed.len()));
         let graph_at = self.viewport.to_graph(at, canvas);
         let tree = CatTree::build(&entries, allowed.iter().copied());
-        let mut palette = Palette { at, graph_at, link, query, seen_query: None, matches: allowed.clone(), allowed, highlight: 0, tree, expanded: HashSet::new(), rows: Vec::new(), browsing: true };
+        let mut palette = Palette { at, graph_at, link, src, query, seen_query: None, matches: allowed.clone(), allowed, highlight: 0, tree, expanded: HashSet::new(), rows: Vec::new(), browsing: true, find, scroll: ScrollHandle::new() };
         palette.rebuild(true);
         self.palette = Some(palette);
         cx.notify();
@@ -219,7 +267,20 @@ impl CanvasView {
         if p.seen_query.as_deref() == Some(q.as_str()) {
             return;
         }
+        if let Some(found) = &p.find {
+            p.matches = super::find::rank(found, &q);
+            p.rows = p.matches.iter().map(|&at| Row::Node { at }).collect();
+            p.browsing = false;
+            p.highlight = 0;
+            let top: Vec<&str> = p.matches.iter().take(5).map(|&i| found[i].title.as_str()).collect();
+            let line = format!("find query \"{q}\" -> {}", top.join(", "));
+            p.seen_query = Some(q);
+            self.log(format_args!("{line}"));
+            cx.notify();
+            return;
+        }
         let entries = self.editor.catalog().entries();
+        let (link, src) = (p.link.clone(), p.src.clone());
         let mut scored: Vec<(i32, usize)> = p
             .allowed
             .iter()
@@ -228,7 +289,9 @@ impl CanvasView {
                 let aliases = s.keywords.iter().map(String::as_str).chain(s.comfy.iter().map(|c| c.class_type.as_str()));
                 let by_alias = aliases.filter_map(|a| fuzzy(&q, a)).max().map(|v| v - 5);
                 let best = [fuzzy(&q, &s.title).map(|v| v + 5), fuzzy(&q, &s.id), fuzzy(&q, &s.category).map(|v| v - 20), by_alias].into_iter().flatten().max();
-                best.map(|v| (v, i))
+                // A node whose first input takes the dragged wire (first output makes it) ranks first.
+                let first = link.as_ref().is_some_and(|l| l.first_fits(s, src.as_ref()));
+                best.map(|v| (v + if first { 40 } else { 0 }, i))
             })
             .collect();
         if !q.trim().is_empty() {
@@ -237,6 +300,7 @@ impl CanvasView {
         p.matches = scored.into_iter().map(|(_, i)| i).collect();
         p.rebuild(q.trim().is_empty());
         p.highlight = 0;
+        p.scroll.scroll_to_item(0);
         let first = p.seen_query.is_none();
         p.seen_query = Some(q.clone());
         if !first {
@@ -250,6 +314,7 @@ impl CanvasView {
     fn palette_move(&mut self, d: isize, cx: &mut Context<Self>) {
         if let Some(p) = self.palette.as_mut().filter(|p| !p.rows.is_empty()) {
             p.highlight = (p.highlight as isize + d).rem_euclid(p.rows.len() as isize) as usize;
+            p.scroll.scroll_to_item(p.highlight);
             cx.notify();
         }
     }
@@ -271,6 +336,7 @@ impl CanvasView {
                 return true;
             }
             Row::Cat { depth, .. } | Row::Entry { depth, .. } => depth,
+            Row::Node { .. } => 0,
         };
         if open || depth == 0 {
             return false;
@@ -299,6 +365,11 @@ impl CanvasView {
                 window.focus(&self.focus, cx);
                 let entry = self.editor.catalog().entries()[ix].clone();
                 self.add_from_palette(&entry, p.graph_at, p.link, cx);
+            }
+            Some(Row::Node { at }) => {
+                let Some(id) = self.palette.take().and_then(|p| p.find).and_then(|f| f.get(at).map(|n| n.id.clone())) else { return };
+                window.focus(&self.focus, cx);
+                self.show_node(&id, cx);
             }
             None => {}
         }
@@ -329,7 +400,12 @@ impl CanvasView {
             id: Some(id.clone()),
             ty: entry.ty.clone(),
             inputs: presets,
-            pos: Some(self.placed([x, at.y])),
+            // The nearest free spot in view, never under another node, the dock or the canvas edge (the
+            // view pans to one when the view has none).
+            pos: Some({
+                let spot = self.free_spot(point(x, at.y), super::place::estimate(&entry.spec));
+                self.placed([spot.x, spot.y])
+            }),
             title: None,
             props: BTreeMap::new(),
         };
@@ -394,19 +470,25 @@ impl CanvasView {
     pub(super) fn palette_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = self.palette.as_ref()?;
         let entries = self.editor.catalog().entries();
+        // Titled with the dragged socket's label ("Nodes that take Model"), never a type id.
+        let label = |node: &NodeId, port: &str, output: bool| {
+            let graph = self.shared.graph.borrow();
+            let n = &graph.nodes[graph.find(node.as_str())? as usize];
+            if output { n.outputs.iter().find(|o| o.name.as_ref() == port).map(|o| o.label.to_string()) } else { n.inputs.iter().find(|r| r.port.name.as_ref() == port).map(|r| r.port.label.to_string()) }
+        };
         let header = match &p.link {
+            None if p.find.is_some() => "Find Node".to_owned(),
             None => "Add Node".to_owned(),
             Some(PendingLink::OnLink(..)) => "Insert on link".to_owned(),
-            Some(PendingLink::FromOutput(_, Some(t))) => format!("Nodes that take {t}"),
-            Some(PendingLink::FromInput(_, Some(t))) => format!("Nodes that make {t}"),
-            Some(_) => "Add Node".to_owned(),
+            Some(PendingLink::FromOutput(from, _)) => label(&from.node, from.port.as_str(), true).map_or_else(|| "Add Node".to_owned(), |l| format!("Nodes that take {l}")),
+            Some(PendingLink::FromInput(to, _)) => label(&to.node, to.port.as_str(), false).map_or_else(|| "Add Node".to_owned(), |l| format!("Nodes that make {l}")),
         };
-        let first = p.highlight.saturating_sub(tk::canvas::PALETTE_ROWS - 1);
-        let rows = p.rows.iter().enumerate().skip(first).take(tk::canvas::PALETTE_ROWS).map(|(row, r)| {
+        let rows = p.rows.iter().enumerate().map(|(row, r)| {
             let lit = row == p.highlight;
             let line = div()
                 .id(ElementId::NamedInteger("palette-row".into(), row as u64))
                 .h(px_size(Size::ListRow))
+                .flex_none()
                 .px(px_space(Space::S))
                 .flex()
                 .items_center()
@@ -435,11 +517,17 @@ impl CanvasView {
                 }
                 Row::Entry { ix, depth } => {
                     let spec = &entries[ix].spec;
-                    let tail = if p.browsing { spec.description.clone() } else { crate::display::category_of(spec) };
+                    let tail = if p.browsing { crate::display::prose(&spec.description, &super::project::port_ids(spec)) } else { crate::display::category_of(spec) };
                     // A node under a category lines up with the category's title, past its caret.
                     let pad = if p.browsing { indent(depth) + px_size(Size::IconSmall) + px_space(Space::Xs) } else { Pixels::ZERO };
-                    line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).pl(pad).child(spec.title.clone()))
+                    line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).pl(pad).child(crate::display::title(&spec.title)))
                         .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tail))
+                }
+                Row::Node { at } => {
+                    let n = &p.find.as_ref().expect("node rows only in find mode")[at];
+                    let kind = if n.kind == n.title { String::new() } else { n.kind.clone() };
+                    line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).child(n.title.clone()))
+                        .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(kind))
                 }
             }
         });
@@ -495,7 +583,17 @@ impl CanvasView {
                         .text_color(theme::color(ColorRole::Foreground))
                         .child(div().px(px_space(Space::Xs)).type_role(TypeRole::UiSmallStrong).text_color(theme::color(ColorRole::Muted)).child(header))
                         .child(Input::new(&p.query))
-                        .children(rows)
+                        .child(
+                            div()
+                                .id("palette-rows")
+                                .flex()
+                                .flex_col()
+                                .gap(px_space(Space::Xxs))
+                                .max_h(px_size(Size::ListRow) * tk::canvas::PALETTE_ROWS as f32 + px_space(Space::Xxs) * (tk::canvas::PALETTE_ROWS - 1) as f32)
+                                .overflow_y_scroll()
+                                .track_scroll(&p.scroll)
+                                .children(rows),
+                        )
                         .children(empty),
                 ),
             )

@@ -1,8 +1,8 @@
 //! Workflow tabs: one open document per tab, each with its own editor (session, undo history and
 //! selection), viewport, subgraph views and folds. The active workflow's state lives in the
 //! canvas fields; the others are parked here and swapped in when their tab is chosen. New, Open,
-//! Save and Save As, close (a workflow with unsaved changes asks for a second close), reorder and
-//! next/previous.
+//! Save and Save As (the file is written off the UI thread), close (a workflow with unsaved changes asks
+//! the shell for Save / Discard / Cancel first), reorder and next/previous.
 
 use gpui_kit::*;
 use graft_graph::{GraphDoc, Scope};
@@ -43,14 +43,19 @@ pub(super) struct Parked {
 pub(super) struct Workflows {
     parked: Vec<Option<Parked>>,
     active: usize,
-    /// A close the user asked for on a workflow with unsaved changes; asking again closes it.
-    close_armed: Option<usize>,
+    /// The folder a workflow was last opened from or saved to (file dialogs start there).
+    last_dir: Option<PathBuf>,
 }
 
 impl Workflows {
     pub(super) fn single() -> Self {
-        Self { parked: vec![None], active: 0, close_armed: None }
+        Self { parked: vec![None], ..Self::default() }
     }
+}
+
+/// A title nobody chose: empty, "Untitled" or "Untitled 2", "Untitled 3"...
+fn is_untitled(title: &str) -> bool {
+    title.is_empty() || title == "Untitled" || title.strip_prefix("Untitled ").is_some_and(|n| n.parse::<u32>().is_ok())
 }
 
 impl CanvasView {
@@ -117,7 +122,7 @@ impl CanvasView {
     }
 
     /// The tab position of the workflow with this number.
-    pub(super) fn tab_of(&self, uid: u64) -> Option<usize> {
+    pub(crate) fn tab_of(&self, uid: u64) -> Option<usize> {
         (0..self.flows.parked.len()).find(|&i| if i == self.flows.active { self.editor.uid() == uid } else { self.flows.parked[i].as_ref().is_some_and(|p| p.editor.uid() == uid) })
     }
 
@@ -134,7 +139,7 @@ pub(super) fn title_of(editor: &Editor) -> String {
         return stem;
     }
     let doc = editor.doc();
-    if doc.meta.title.is_empty() || doc.meta.title == "Untitled" { "Untitled".to_owned() } else { doc.meta.title.clone() }
+    if doc.meta.title.is_empty() { "Untitled".to_owned() } else { doc.meta.title.clone() }
 }
 
 impl CanvasView {
@@ -159,7 +164,6 @@ impl CanvasView {
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
-        self.flows.close_armed = None;
         cx.emit(CanvasEvent::WorkflowsChanged);
         cx.notify();
     }
@@ -210,7 +214,7 @@ impl CanvasView {
         (self.editor.doc(), self.workflow_title())
     }
 
-    /// Adds a workflow after the active one and shows it. A lone untouched blank workflow is replaced.
+    /// Adds a workflow at the end of the tab row and shows it. A lone untouched blank workflow is replaced.
     pub fn open_workflow(&mut self, doc: GraphDoc, path: Option<PathBuf>, cx: &mut Context<Self>) {
         if let Some(p) = &path
             && let Some(i) = self.position_of(p)
@@ -245,9 +249,14 @@ impl CanvasView {
         }
     }
 
-    /// Adds an editor after the active one and shows it. A lone untouched blank workflow is replaced.
+    /// The only tab is a blank workflow nobody touched (a new one replaces it).
+    fn blank_alone(&self) -> bool {
+        self.flows.parked.len() == 1 && !self.editor.is_dirty() && self.editor.path().is_none() && self.shared.graph.borrow().is_empty()
+    }
+
+    /// Adds an editor at the end of the tab row and shows it. A lone untouched blank workflow is replaced.
     fn show_editor(&mut self, editor: Editor, cx: &mut Context<Self>) {
-        let blank_alone = self.flows.parked.len() == 1 && !self.editor.is_dirty() && self.editor.path().is_none() && self.shared.graph.borrow().is_empty();
+        let blank_alone = self.blank_alone();
         let saved = editor.doc().scope_layout(editor.scope()).and_then(|l| l.viewport);
         let fresh = Parked {
             viewport: saved.map_or_else(Viewport::default, |v| Viewport { center: point(v.center[0], v.center[1]), zoom: v.zoom.clamp(0.1, 4.0) }),
@@ -257,7 +266,7 @@ impl CanvasView {
             runs: RunLog::default(),
             agent: AgentMarks::default(),
         };
-        self.pending_fit = saved.is_none();
+        self.pending_fit = true;
         if blank_alone {
             let old = std::mem::take(&mut self.runs);
             self.forget_runs(old);
@@ -270,13 +279,9 @@ impl CanvasView {
             self.after_swap(cx);
             return;
         }
-        let at = self.flows.active + 1;
-        self.flows.parked.insert(at, Some(fresh));
-        if self.flows.active >= at {
-            self.flows.active += 1;
-        }
-        self.activate_workflow(at, cx);
-        self.pending_fit = saved.is_none();
+        self.flows.parked.push(Some(fresh));
+        self.activate_workflow(self.flows.parked.len() - 1, cx);
+        self.pending_fit = true;
     }
 
     fn position_of(&self, path: &Path) -> Option<usize> {
@@ -287,20 +292,43 @@ impl CanvasView {
         })
     }
 
-    /// A blank workflow in a new tab.
+    /// A blank workflow in a new tab, named "Untitled", "Untitled 2", "Untitled 3"... (the first name no tab
+    /// has). A lone untouched blank workflow stays as it is.
     pub fn new_workflow(&mut self, cx: &mut Context<Self>) {
-        self.open_workflow(GraphDoc::new("Untitled"), None, cx);
+        if self.blank_alone() {
+            return;
+        }
+        let taken: HashSet<String> = self.workflows().into_iter().map(|w| w.title).collect();
+        let title = std::iter::once("Untitled".to_owned()).chain((2..).map(|n| format!("Untitled {n}"))).find(|t| !taken.contains(t)).unwrap_or_default();
+        self.open_workflow(GraphDoc::new(&title), None, cx);
     }
 
-    /// Closes workflow `i`; with unsaved changes the first request only warns. The last workflow
-    /// closed leaves a blank one.
-    pub fn close_workflow(&mut self, i: usize, cx: &mut Context<Self>) {
+    /// The workflow in tab `i`.
+    fn uid_at(&self, i: usize) -> Option<u64> {
+        if i == self.flows.active { Some(self.editor.uid()) } else { self.flows.parked.get(i)?.as_ref().map(|p| p.editor.uid()) }
+    }
+
+    /// The workflows with unsaved changes (number and title), in tab order.
+    pub fn dirty_workflows(&self) -> Vec<(u64, String)> {
         let infos = self.workflows();
-        let Some(info) = infos.get(i) else { return };
-        if info.dirty && self.flows.close_armed != Some(i) {
-            self.flows.close_armed = Some(i);
-            self.notice(format!("{} has unsaved changes. Close it again to discard them, or save with Ctrl+S.", info.title));
-            cx.notify();
+        (0..infos.len()).filter(|&i| infos[i].dirty).filter_map(|i| Some((self.uid_at(i)?, infos[i].title.clone()))).collect()
+    }
+
+    /// Closes workflow `i`. With unsaved changes the shell asks first (Save / Discard / Cancel) and
+    /// closes it through [`Self::close_workflow_forced`]. The last workflow closed leaves a blank one.
+    pub fn close_workflow(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(info) = self.workflows().into_iter().nth(i) else { return };
+        match self.uid_at(i) {
+            Some(uid) if info.dirty => cx.emit(CanvasEvent::ConfirmClose { uid }),
+            _ => self.close_workflow_forced(i, cx),
+        }
+    }
+
+    /// Closes workflow `i` whatever its unsaved state (the user chose Discard, or another client closed
+    /// its document).
+    pub fn close_workflow_forced(&mut self, i: usize, cx: &mut Context<Self>) {
+        let infos = self.workflows();
+        if i >= infos.len() {
             return;
         }
         if infos.len() == 1 {
@@ -327,12 +355,6 @@ impl CanvasView {
             self.flows.active -= 1;
         }
         self.changed(cx);
-    }
-
-    /// Closes workflow `i` whatever its unsaved state (another client closed its document).
-    pub(super) fn close_workflow_forced(&mut self, i: usize, cx: &mut Context<Self>) {
-        self.flows.close_armed = Some(i);
-        self.close_workflow(i, cx);
     }
 
     /// Preview images held by the workflows that are not on screen.
@@ -379,6 +401,7 @@ impl CanvasView {
         let loaded = read_bounded(&path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())));
         match loaded {
             Ok(doc) => {
+                self.flows.last_dir = path.parent().map(Path::to_path_buf);
                 cx.emit(CanvasEvent::PathUsed { path: path.clone(), title: doc.meta.title.clone() });
                 self.open_workflow(doc, Some(path), cx);
                 true
@@ -407,56 +430,107 @@ impl CanvasView {
         .detach();
     }
 
-    /// File > Save: write to the document's file, or ask for one.
+    /// File > Save: the workflow on screen.
     pub fn save_workflow(&mut self, cx: &mut Context<Self>) {
-        match self.editor.path() {
-            Some(path) => self.write_to(path, cx),
-            None => self.save_workflow_as(cx),
+        self.save_uid(self.editor.uid(), cx).detach();
+    }
+
+    /// File > Save As: the workflow on screen, to a file the user picks.
+    pub fn save_workflow_as(&mut self, cx: &mut Context<Self>) {
+        self.save_uid_as(self.editor.uid(), cx).detach();
+    }
+
+    /// The folder file dialogs start in: the active workflow's, else the one a workflow was last opened
+    /// from or saved to, else the home folder.
+    pub fn workflow_dir(&self) -> PathBuf {
+        self.editor
+            .path()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .or_else(|| self.flows.last_dir.clone())
+            .or_else(std::env::home_dir)
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+    }
+
+    /// The folder of the last workflow used before this start (the shell reads it from the recent list).
+    pub fn set_last_dir(&mut self, dir: Option<PathBuf>) {
+        self.flows.last_dir = dir;
+    }
+
+    /// Saves workflow `uid` to its file, or asks where first (its tab comes on screen, so it is clear
+    /// which workflow the dialog names). Resolves whether the file was written.
+    pub fn save_uid(&mut self, uid: u64, cx: &mut Context<Self>) -> Task<bool> {
+        match self.editor_of(uid).map(Editor::path) {
+            Some(Some(path)) => self.write_uid(uid, path, cx),
+            Some(None) => {
+                if let Some(i) = self.tab_of(uid) {
+                    self.activate_workflow(i, cx);
+                }
+                self.save_uid_as(uid, cx)
+            }
+            None => Task::ready(false),
         }
     }
 
-    /// The folder file dialogs start in: the active workflow's, or the working directory when it has no file.
-    pub fn workflow_dir(&self) -> PathBuf {
-        self.editor.path().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
-    }
-
-    pub fn save_workflow_as(&mut self, cx: &mut Context<Self>) {
-        let dir = self.workflow_dir();
-        let name = format!("{}{}", title_of(&self.editor), graft_types::docfile::SUFFIX);
-        let chosen = crate::file_dialog::save_file(crate::file_dialog::Purpose::SaveWorkflow, &dir, &name, cx);
+    fn save_uid_as(&mut self, uid: u64, cx: &mut Context<Self>) -> Task<bool> {
+        let Some(editor) = self.editor_of(uid) else { return Task::ready(false) };
+        let name = format!("{}{}", title_of(editor), graft_types::docfile::SUFFIX);
+        let chosen = crate::file_dialog::save_file(crate::file_dialog::Purpose::SaveWorkflow, &self.workflow_dir(), &name, cx);
         cx.spawn(async move |this, cx| {
-            if let Some(path) = chosen.await {
-                this.update(cx, |view, cx| view.write_to(path, cx)).ok();
+            let Some(path) = chosen.await else { return false };
+            match this.update(cx, |view, cx| view.write_uid(uid, path, cx)) {
+                Ok(write) => write.await,
+                Err(_) => false,
             }
         })
-        .detach();
     }
 
-    fn write_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    /// Writes workflow `uid` to `path` off the UI thread; the tab is marked saved once the file is there.
+    fn write_uid(&mut self, uid: u64, path: PathBuf, cx: &mut Context<Self>) -> Task<bool> {
         // A file named `.graft.json` is saved as `.graft`; the old file stays.
         let path = graft_types::docfile::save_path(&path);
-        // The plugins it uses are recorded as installed now (source, version, commit).
-        let text = match &self.engine {
-            Some(engine) => {
-                let mut doc = (*self.editor.doc()).clone();
-                engine.stamp_requires(&mut doc);
-                doc.to_json_pretty()
-            }
-            None => self.editor.doc().to_json_pretty(),
-        };
-        let tmp = path.with_extension("graft.tmp");
-        match std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &path)) {
-            Ok(()) => {
-                self.log(format_args!("saved {}", path.display()));
-                cx.emit(CanvasEvent::PathUsed { path: path.clone(), title: self.editor.doc().meta.title.clone() });
-                self.editor.mark_saved(path);
-                self.changed(cx);
-            }
-            Err(e) => {
-                self.notice(format!("Could not save {}: {e}", path.display()));
-                cx.notify();
-            }
+        let Some(editor) = self.editor_of(uid) else { return Task::ready(false) };
+        let (revision, mut doc) = (editor.revision(), (*editor.doc()).clone());
+        // An untitled workflow is named after its file, so the file and the recent list agree.
+        if is_untitled(&doc.meta.title)
+            && let Some(stem) = graft_types::docfile::stem(&path)
+        {
+            doc.meta.title = stem;
         }
+        // The plugins it uses are recorded as installed now (source, version, commit).
+        if let Some(engine) = &self.engine {
+            engine.stamp_requires(&mut doc);
+        }
+        let (title, text, target) = (doc.meta.title.clone(), doc.to_json_pretty(), path.clone());
+        let write = cx.background_executor().spawn(async move {
+            let tmp = target.with_extension("graft.tmp");
+            std::fs::write(&tmp, text).and_then(|()| std::fs::rename(&tmp, &target))
+        });
+        cx.spawn(async move |this, cx| {
+            let written = write.await;
+            match this.update(cx, |view, cx| view.written(uid, path, title, revision, written, cx)) {
+                Ok(next) => next.await,
+                Err(_) => false,
+            }
+        })
+    }
+
+    /// A write finished. An edit made while it ran is written too, so "saved" is true of what is on screen.
+    fn written(&mut self, uid: u64, path: PathBuf, title: String, revision: graft_graph::Revision, result: std::io::Result<()>, cx: &mut Context<Self>) -> Task<bool> {
+        if let Err(e) = result {
+            self.notice(format!("Could not save {}: {e}", path.display()));
+            cx.notify();
+            return Task::ready(false);
+        }
+        let Some(editor) = self.editor_of(uid) else { return Task::ready(true) };
+        if editor.revision() != revision {
+            return self.write_uid(uid, path, cx);
+        }
+        editor.with(|s| s.mark_saved(path.clone()));
+        self.flows.last_dir = path.parent().map(Path::to_path_buf);
+        self.log(format_args!("saved {}", path.display()));
+        cx.emit(CanvasEvent::PathUsed { path, title });
+        self.changed(cx);
+        Task::ready(true)
     }
 
     /// A message at the bottom of the canvas (the shell reports file problems here).

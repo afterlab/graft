@@ -15,11 +15,12 @@ use super::view::CanvasView;
 use crate::menu::{self, Entry, Hover, Level, Spec, Stack, margin, overlap};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
-/// The open context menu: its levels and the category tree behind "Add Node" (built when the
-/// canvas menu opens).
+/// The open context menu: its levels, the category tree behind "Add Node" (built when the
+/// canvas menu opens) and whether Paste has something to paste.
 pub struct ContextMenu {
     pub stack: Stack<Command>,
     pub tree: CatTree,
+    pub paste: bool,
 }
 
 impl Deref for ContextMenu {
@@ -50,7 +51,7 @@ impl CanvasView {
         if cmd == Command::Separator {
             return Spec::separator();
         }
-        Spec { label: self.command_label(cmd, tree), shortcut: cmd.shortcut(), mark: self.mark(cmd), submenu: cmd.opens_submenu(), separator: false }
+        Spec { label: self.command_label(cmd, tree), shortcut: cmd.shortcut(), mark: self.mark(cmd), submenu: cmd.opens_submenu(), separator: false, enabled: self.command_enabled(cmd) }
     }
 
     /// A level for `items`: the root at `at`, or beside `parent`'s row `row`.
@@ -128,8 +129,10 @@ impl CanvasView {
         let right = level.origin.x + level.size.width + overlap();
         let x = if right + w <= menu.window.width - margin() { right } else { (level.origin.x - w - overlap()).max(margin()) };
         let ports = |list: &mut dyn Iterator<Item = String>| list.collect::<Vec<_>>().join(", ");
-        let ins = ports(&mut spec.inputs.iter().map(|p| format!("{}: {}", crate::display::port(p.name.as_str(), p.label.as_deref()), p.ty)));
-        let outs = ports(&mut spec.outputs.iter().map(|p| format!("{}: {}", crate::display::port(p.name.as_str(), p.label.as_deref()), p.ty)));
+        // Each port by its label, with its type in plain words only when the label does not already say it.
+        let shown = |label: String, ty: String| if label == ty { label } else { format!("{label} ({ty})") };
+        let ins = ports(&mut spec.inputs.iter().filter(|p| !p.advanced).map(|p| shown(crate::display::port(p.name.as_str(), p.label.as_deref()), crate::display::type_name(&p.ty, !p.constraints.choices.is_empty()))));
+        let outs = ports(&mut spec.outputs.iter().map(|p| shown(crate::display::port(p.name.as_str(), p.label.as_deref()), crate::display::type_name(&p.ty, false))));
         let line = |label: &'static str, text: String| {
             div().flex().gap(px_space(Space::S)).type_role(TypeRole::UiSmall).child(div().w(px_size(Size::ContextLabelColumn)).flex_none().text_color(theme::color(ColorRole::Muted)).child(label)).child(div().flex_1().min_w_0().child(text))
         };
@@ -147,8 +150,8 @@ impl CanvasView {
             .border_color(theme::color(ColorRole::Border))
             .elevation(Elevation::Popup)
             .text_color(theme::color(ColorRole::Foreground))
-            .child(div().type_role(TypeRole::UiSmallStrong).child(spec.title.clone()))
-            .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(spec.description.clone()))
+            .child(div().type_role(TypeRole::UiSmallStrong).child(crate::display::title(&spec.title)))
+            .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(crate::display::prose(&spec.description, &super::project::port_ids(spec))))
             .when(!ins.is_empty(), |d| d.child(line("Inputs", ins)))
             .when(!outs.is_empty(), |d| d.child(line("Outputs", outs)));
         Some(deferred(anchored().position(point(x, level.origin.y)).snap_to_window_with_margin(margin()).child(body)).with_priority(9).into_any_element())

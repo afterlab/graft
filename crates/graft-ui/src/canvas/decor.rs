@@ -1,5 +1,5 @@
 //! Editing paint over the canvas: selection outlines (nodes, frames, reroutes, links), dimmed
-//! bypassed and muted nodes, the wire being dragged, the wire a held node would be inserted on and
+//! muted nodes, the wire being dragged, the wire a held node would be inserted on and
 //! the marquee rectangle. Everything is placed through the viewport from token geometry.
 
 use gpui_kit::*;

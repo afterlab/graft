@@ -68,11 +68,25 @@ impl CanvasView {
         self.owners.claims.push_back(self.editor.uid());
         // The queue names the run like its tab (file name, else graph title).
         let title = super::workflows::title_of(&self.editor);
-        let source = match self.editor.doc_id() {
+        RunTicket { source: self.graph_source(&doc), title }
+    }
+
+    /// Whether a Run of the workflow on screen would run any node (`runpaths::runs_anything`).
+    pub fn runs_anything(&self) -> bool {
+        super::runpaths::runs_anything(&self.editor.doc(), self.editor.catalog())
+    }
+
+    /// The workflow on screen as the engine reads it: its open document, else the graph itself.
+    fn graph_source(&self, doc: &graft_graph::GraphDoc) -> GraphSource {
+        match self.editor.doc_id() {
             Some(id) => GraphSource::Doc { doc: id.clone() },
-            None => GraphSource::Graph { graph: (*doc).clone() },
-        };
-        RunTicket { source, title }
+            None => GraphSource::Graph { graph: doc.clone() },
+        }
+    }
+
+    /// What Graph > Validate checks: the workflow on screen (no run is claimed).
+    pub fn validate_source(&self) -> GraphSource {
+        self.graph_source(&self.editor.doc())
     }
 
     /// The engine named the jobs of the Run `begin_run` claimed.
@@ -133,27 +147,39 @@ impl CanvasView {
             self.owners.owner.remove(job);
             self.fetch_run_info(job.clone(), uid, cx);
         }
-        // A failure joins (or leaves) the node's issue band, which changes the node's rows.
+        // A failure joins (or leaves) the node's issues (its title accent and hover card).
         if on_screen && failed {
             self.refresh(cx);
         }
         cx.notify();
     }
 
-    /// A job ended: the engine's run info for its nodes (what Free VRAM freed) goes to the node hover cards.
+    /// A job ended: the engine's run info for its nodes (what Free VRAM freed) goes to the node hover cards, and
+    /// the seeds it used (read from its run manifest, off the UI thread) to the random seed fields.
     fn fetch_run_info(&mut self, job: JobId, uid: u64, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else { return };
-        crate::rt::call(cx, async move { engine.job_status(job).await }, move |this, snapshot, cx| {
-            let Ok(snapshot) = snapshot else { return };
-            if snapshot.info.is_empty() {
+        let fetch = async move {
+            let snapshot = engine.job_status(job).await.ok()?;
+            let seeds = snapshot.outputs.first().and_then(|r| run_seeds(&r.manifest)).unwrap_or_default();
+            Some((snapshot.info, seeds))
+        };
+        crate::rt::call(cx, fetch, move |this, found, cx| {
+            let Some((info, seeds)) = found else { return };
+            if info.is_empty() && seeds.is_empty() {
                 return;
             }
             if let Some((log, _)) = this.state_of(uid) {
-                for (path, info) in snapshot.info {
+                for (path, info) in info {
                     log.set_info(&path, info);
                 }
-                cx.notify();
+                for (path, seed) in seeds {
+                    log.set_seed(&path, seed);
+                }
             }
+            if uid == this.editor.uid() {
+                this.refresh(cx);
+            }
+            cx.notify();
         });
     }
 
@@ -214,6 +240,13 @@ impl CanvasView {
         let scope = self.editor.scope();
         graph.nodes.iter().enumerate().filter_map(|(ix, n)| self.agent.strength(scope, &n.id).map(|s| (ix as u32, s))).collect()
     }
+}
+
+/// The seeds a job ran with, by node path, from one of its run manifests (`<file>.graft-manifest.json`).
+fn run_seeds(manifest: &std::path::Path) -> Option<std::collections::BTreeMap<String, u64>> {
+    let text = crate::editor::read_bounded(manifest, 16 << 20, "a run manifest").ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    Some(value.get("seeds")?.as_object()?.iter().filter_map(|(k, v)| Some((k.clone(), v.as_u64()?))).collect())
 }
 
 /// The part of each node's issues that shows on the card: for a cheap "did anything change" test.

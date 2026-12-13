@@ -5,6 +5,8 @@
 //! lock, convert to subgraph, remove the frame, delete it with its contents) or the canvas (Add Node with the category
 //! cascade, paste, select all, wire style, minimap, fit). Submenus open beside their parent
 //! (`context_menu`). Arrows move, Left and Right change level, Enter runs, Escape closes a level.
+//! Paste with nothing to paste, Select All and Zoom to Fit on an empty graph and Reset to Defaults
+//! with nothing changed are greyed, as the menu bar's rows are (`menu_enabled`).
 
 use gpui_kit::*;
 use graft_graph::{NodeMode, SelectOp};
@@ -47,8 +49,6 @@ pub enum Command {
     OpenGroup(u32),
     FrameSelection,
     SelectAll,
-    /// Opens the node search palette.
-    AddNode,
     /// The "Add Node" cascade: category `id` of the menu's tree (0 is the root).
     Category(usize),
     /// A node type of the catalog (an entry index) in the cascade.
@@ -101,7 +101,6 @@ impl Command {
             Command::OpenGroup(_) => "Open Subgraph",
             Command::FrameSelection => "Frame Selection",
             Command::SelectAll => "Select All",
-            Command::AddNode => "Search Nodes…",
             Command::Category(_) | Command::Entry(_) => "",
             Command::InsertNode(_) => "Insert Node…",
             Command::AddReroute(..) => "Add Reroute",
@@ -144,7 +143,7 @@ impl Command {
             return None;
         }
         let label = match self {
-            Command::AddNode | Command::Category(0) => "Add node".to_owned(),
+            Command::Category(0) => "Add node".to_owned(),
             Command::Rename => "Rename".to_owned(),
             Command::Collapse(_) => "Collapse".to_owned(),
             Command::Lock(_) => "Lock".to_owned(),
@@ -185,13 +184,14 @@ impl CanvasView {
             Hit::Wire(w) => vec![C::InsertNode(w), C::AddReroute(w, graph_at), C::DeleteLink(w)],
             Hit::FrameTitle(f) | Hit::FrameCorner(f) => self.frame_menu(f),
             Hit::Reroute(_) => vec![C::Delete],
-            _ => vec![C::Category(0), C::AddNode, C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
+            _ => vec![C::Category(0), C::Paste, C::SelectAll, C::Separator, C::WireStyleMenu, C::Minimap, C::Snap, C::FitView],
         };
         let tree = if canvas_menu || matches!(hit, Hit::Canvas) { self.add_tree() } else { CatTree { cats: vec![Default::default()] } };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let win = window.viewport_size();
-        let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree };
+        let paste = self.can_paste(cx);
+        let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree, paste };
         let root = self.layout_level(items, at, None, false, win, &menu.tree);
         menu.levels.push(root);
         self.context = Some(menu);
@@ -222,8 +222,9 @@ impl CanvasView {
         let lock = !self.all_selected(&ids, |n| n.locked);
         let call = self.shared.graph.borrow().nodes[ix as usize].call.is_some();
         let mut items = Vec::new();
-        // A run failure shows compactly; its one-click fix (a lower memory mode, ...) is offered here.
-        let fix = self.shared.graph.borrow().nodes[ix as usize].issues.iter().position(|i| i.kind == super::model::IssueKind::Runtime && i.fix.is_some());
+        // Issues show calmly (the hover card); the one-click fix of the first one that has one (a lower memory
+        // mode, the found copy of a moved file, ...) is offered here.
+        let fix = self.shared.graph.borrow().nodes[ix as usize].issues.iter().position(|i| i.fix.is_some());
         if let Some(n) = fix {
             items.extend([C::ApplyFix(ix, n), C::Separator]);
         }
@@ -262,7 +263,7 @@ impl CanvasView {
         match cmd {
             Command::Category(0) => "Add Node".to_owned(),
             Command::Category(id) => tree.cats.get(id).map(|c| c.label.to_string()).unwrap_or_default(),
-            Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| e.spec.title.clone()).unwrap_or_default(),
+            Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| crate::display::title(&e.spec.title)).unwrap_or_default(),
             Command::ApplyFix(ix, n) => {
                 let graph = self.shared.graph.borrow();
                 let label = graph.nodes.get(ix as usize).and_then(|node| node.issues.get(n)).and_then(|i| i.fix.as_ref()).map(|(l, _)| l.to_string());
@@ -323,7 +324,7 @@ impl CanvasView {
     /// A row was clicked or entered: a submenu row opens its submenu, any other runs its command.
     pub(super) fn run_row(&mut self, depth: usize, row: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(cmd) = self.context.as_ref().and_then(|m| m.levels.get(depth)).and_then(|l| l.items.get(row)).copied() else { return };
-        if cmd == Command::Separator {
+        if cmd == Command::Separator || !self.command_enabled(cmd) {
             return;
         }
         if cmd.opens_submenu() {
@@ -360,7 +361,6 @@ impl CanvasView {
             Command::OpenGroup(ix) => self.open_group(ix, cx),
             Command::FrameSelection => self.frame_selection(cx),
             Command::SelectAll => self.select_all(cx),
-            Command::AddNode => self.open_palette(at.unwrap_or_else(|| self.drop_point()), None, window, cx),
             Command::Entry(ix) => self.add_entry(ix, at.unwrap_or_else(|| self.drop_point()), cx),
             Command::InsertNode(w) => {
                 let link = self.link_pending(w);
@@ -392,7 +392,57 @@ impl CanvasView {
         self.add_from_palette(&entry, graph_at, None, cx);
     }
 
-    /// Whether the menu bar's item for `action` is a checked toggle: `None§ for a plain command.
+    /// Whether a context menu row would do anything now (Paste reads the clipboard when the menu opens).
+    pub(super) fn command_enabled(&self, cmd: Command) -> bool {
+        match cmd {
+            Command::Paste => self.context.as_ref().is_none_or(|m| m.paste),
+            Command::SelectAll | Command::FitView => !self.is_empty(),
+            Command::ResetDefaults => self.can_reset(),
+            _ => true,
+        }
+    }
+
+    /// Whether Paste has Graft nodes to paste (the system clipboard, else the last copy).
+    fn can_paste(&self, cx: &App) -> bool {
+        let system = cx.read_from_clipboard().and_then(|c| c.text()).is_some_and(|t| graft_graph::Fragment::from_json(&t).is_ok());
+        system || self.clipboard.as_deref().is_some_and(|t| graft_graph::Fragment::from_json(t).is_ok())
+    }
+
+    /// Whether a selected node has an input changed from its default.
+    fn can_reset(&self) -> bool {
+        let indices: Vec<u32> = {
+            let graph = self.shared.graph.borrow();
+            self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).collect()
+        };
+        indices.into_iter().any(|ix| !self.reset_ops(ix).is_empty())
+    }
+
+    /// Whether the menu bar's item for `action` would do anything now: Undo and Redo need history, the
+    /// clipboard commands a selection, Paste something to paste, Save unsaved changes.
+    pub fn menu_enabled(&self, action: &dyn Action, cx: &App) -> bool {
+        use crate::actions as a;
+        let is = |other: &dyn Action| action.partial_eq(other);
+        let nodes = || !self.selected_nodes().is_empty();
+        let needs_nodes: [&dyn Action; 11] =
+            [&a::Cut, &a::Copy, &a::Duplicate, &a::GroupNodes, &a::FrameSelection, &a::BypassNodes, &a::MuteNodes, &a::LockNodes, &a::CollapseNodes, &a::DissolveNodes, &a::RenameNode];
+        match () {
+            _ if is(&a::Undo) => self.editor.with(|s| !s.history().undo.is_empty()),
+            _ if is(&a::Redo) => self.editor.with(|s| !s.history().redo.is_empty()),
+            _ if is(&a::Paste) => self.can_paste(cx),
+            _ if is(&a::Delete) => self.editor.selection().items.iter().any(|i| !matches!(i, graft_graph::Item::Node(_, id) if super::project::is_fixed(id.as_str()))),
+            _ if needs_nodes.iter().any(|n| is(*n)) => nodes(),
+            _ if is(&a::UngroupNodes) => {
+                let graph = self.shared.graph.borrow();
+                self.selected_nodes().iter().filter_map(|id| graph.find(id.as_str())).any(|i| graph.nodes[i as usize].call.is_some())
+            }
+            _ if is(&a::ResetNodeDefaults) => self.can_reset(),
+            _ if is(&a::SelectAll) || is(&a::FitView) || is(&a::FindNode) => !self.is_empty(),
+            _ if is(&a::SaveDocument) => self.editor.is_dirty(),
+            _ => true,
+        }
+    }
+
+    /// Whether the menu bar's item for `action` is a checked toggle: `None` for a plain command.
     pub fn menu_checked(&self, action: &dyn Action) -> Option<bool> {
         use crate::actions as a;
         let is = |other: &dyn Action| action.partial_eq(other);

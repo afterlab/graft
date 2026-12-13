@@ -14,9 +14,9 @@ use crate::theme;
 impl PrefsWindow {
     pub(super) fn models_page(&mut self, cx: &mut Context<Self>) -> Div {
         let (status, ink) = match &self.token_state {
-            None => ("Checking the OS keychain…".to_owned(), tk::ColorRole::Muted),
-            Some(Ok(true)) => ("A Hugging Face token is stored in the OS keychain.".to_owned(), tk::ColorRole::Ok),
-            Some(Ok(false)) => ("No Hugging Face token is stored. Gated models (accept their terms on Hugging Face first) need one.".to_owned(), tk::ColorRole::Muted),
+            None => ("Checking the keychain…".to_owned(), tk::ColorRole::Muted),
+            Some(Ok(true)) => ("Stored in the OS keychain.".to_owned(), tk::ColorRole::Ok),
+            Some(Ok(false)) => ("No token. Gated models need one.".to_owned(), tk::ColorRole::Muted),
             Some(Err(e)) => (e.clone(), tk::ColorRole::Error),
         };
         let have = matches!(self.token_state, Some(Ok(true)));
@@ -33,8 +33,7 @@ impl PrefsWindow {
                     .child(div().flex_1().min_w_0().child(Input::new(&self.token)))
                     .child(text_button("prefs-token-set", "Save Token", true, !self.busy).on_click(cx.listener(|this, _, _, cx| this.set_token(cx))))
                     .child(text_button("prefs-token-clear", "Clear Token", false, have && !self.busy).on_click(cx.listener(|this, _, _, cx| this.clear_token(cx)))),
-            ))
-            .child(note("The token lives only in the OS keychain: never in workflows, config files or logs. It is used for gated downloads only.", tk::ColorRole::Faint));
+            ));
         let location = group("Download location")
             .child(row(
                 "Folder",
@@ -57,14 +56,14 @@ impl PrefsWindow {
                     }))),
             ))
             .child(note(
-                store::overridden(None, &["models", "download_dir"]).unwrap_or_else(|| "Models that plugins declare are downloaded here (Window > Models lists them with Download). Empty: Graft's own folder in the data folder. A new folder is used from the next start.".into()),
+                self.overrides.download_dir.clone().unwrap_or_else(|| "Empty: Graft's own folder. Used from the next start.".into()),
                 tk::ColorRole::Faint,
             ));
         div()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading("Models", "Gated downloads and where downloaded models go. The folders Graft searches are under General."))
+            .child(heading("Models", "Model folders are under General."))
             .child(token)
             .child(location)
     }

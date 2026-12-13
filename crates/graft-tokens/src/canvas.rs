@@ -57,6 +57,9 @@ pub const FAR_WIRE_OPACITY: f32 = 0.55;
 /// the body by this one.
 pub const NODE_TINT_TITLE: f32 = 0.42;
 pub const NODE_TINT_BODY: f32 = 0.07;
+/// A bypassed node's title band mixes this label colour (Purple) in by this share; a muted node is dimmed instead.
+pub const BYPASS_LABEL: u8 = 7;
+pub const BYPASS_TINT: f32 = 0.55;
 /// Menu names of the node colours `label1`..`label8`.
 pub const LABEL_NAMES: [&str; 8] = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink"];
 
@@ -121,10 +124,6 @@ pub const PROSE_ADVANCE: f32 = 0.54;
 /// The same estimate for menu rows, which sizes a menu to its widest row: medium-weight labels and
 /// shortcut text with capitals and "+" run wider than prose, and a cut label is worse than spare room.
 pub const MENU_ADVANCE: f32 = 0.6;
-/// Lines of an error or warning message shown on a node (the hover card shows all of it).
-pub const ISSUE_LINES: usize = 2;
-/// Fill of an error or warning band on a node, as a share of its colour over the card body.
-pub const ISSUE_FILL: f32 = 0.16;
 /// Rows of a node the curve plot is divided into on each axis (grid lines).
 pub const CURVE_GRID: usize = 4;
 /// Samples of a drawn curve.

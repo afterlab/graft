@@ -39,7 +39,7 @@ impl ModelsPanel {
             let left = d.plan.download_bytes;
             let size = if left < d.plan.total_bytes { format!("{} of {} left", size_label(left), size_label(d.plan.total_bytes)) } else { size_label(d.plan.total_bytes) };
             let license = d.model.license.as_ref().map(|l| l.name.clone());
-            let label = if d.downloading { "Downloading" } else { "Download…" };
+            let label = if d.downloading { "Downloading" } else { "Download" };
             list = list.child(
                 div()
                     .flex()

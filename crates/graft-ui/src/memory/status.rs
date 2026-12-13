@@ -15,11 +15,11 @@ use crate::widgets::progress_bar;
 fn meter(name: &'static str, reading: Option<MemUse>, compact: bool) -> Div {
     let row = div().flex().items_center().gap(theme::px_space(tk::Space::Xs)).child(chrome::status_text(name));
     let Some(m) = reading else {
-        return row.child(chrome::status_text("—").text_color(theme::color(tk::ColorRole::Faint)));
+        return row.child(chrome::status_value("—").text_color(theme::color(tk::ColorRole::Faint)));
     };
     let bar = div().w(theme::px_size(tk::Size::MemoryBarWidth)).child(progress_bar(m.used as f32 / m.total.max(1) as f32, pressure(m.used, m.total)));
     let text = if compact { format!("{:.1}/{:.0}", m.used as f64 / 1e9, m.total as f64 / 1e9) } else { format!("{} / {}", gib(m.used), gib(m.total)) };
-    row.children((!compact).then_some(bar)).child(chrome::status_text(text).text_color(theme::color(tk::ColorRole::Foreground)))
+    row.children((!compact).then_some(bar)).child(chrome::status_value(text).text_color(theme::color(tk::ColorRole::Foreground)))
 }
 
 impl Shell {

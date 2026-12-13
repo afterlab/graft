@@ -22,6 +22,9 @@ pub fn text(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole,
 }
 
 fn shape(window: &mut Window, s: &SharedString, role: TypeRole, size: Pixels, ink: Hsla) -> ShapedLine {
+    // A painted line is one line: a multi-line value (a text field's presets) shows its lines joined.
+    let s: SharedString = if s.contains(['\n', '\r']) { s.replace(['\r', '\n'], " ").into() } else { s.clone() };
+    let s = &s;
     let f = tk::font(role);
     let font = Font { weight: FontWeight(f32::from(f.weight)), ..gpui_kit::font(f.family) };
     let run = TextRun { len: s.len(), font, color: ink, background_color: None, underline: None, strikethrough: None };
@@ -37,24 +40,79 @@ pub fn text_fit(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeR
     }
     let mut line = shape(window, s, role, size, ink);
     if let Some(max) = max.filter(|m| line.width > *m) {
-        let chars: Vec<char> = s.chars().collect();
-        let mut keep = ((chars.len() as f32) * (f32::from(max) / f32::from(line.width).max(1.0))) as usize;
-        loop {
-            let cut: String = chars[..keep.min(chars.len())].iter().collect::<String>().trim_end().to_owned() + "\u{2026}";
-            line = shape(window, &cut.into(), role, size, ink);
-            if line.width <= max || keep == 0 {
-                break;
+        // The longest prefix (with an ellipsis) that fits, found by halving: a few shapes, not one per character.
+        let ends: Vec<usize> = s.char_indices().map(|(i, _)| i).collect();
+        let cut = |n: usize| -> SharedString { (s[..ends.get(n).copied().unwrap_or(s.len())].trim_end().to_owned() + "\u{2026}").into() };
+        let (mut lo, mut hi) = (0usize, ends.len());
+        let mut best = None;
+        while lo < hi {
+            let mid = (lo + hi).div_ceil(2);
+            let shaped = shape(window, &cut(mid), role, size, ink);
+            if shaped.width <= max {
+                best = Some(shaped);
+                lo = mid;
+            } else {
+                hi = mid - 1;
             }
-            keep -= 1;
         }
-        if line.width > max {
-            return false;
+        match best.or_else(|| Some(shape(window, &cut(0), role, size, ink)).filter(|l| l.width <= max)) {
+            Some(l) => line = l,
+            None => return false,
         }
     }
     let f = tk::font(role);
     let line_height = size * (f.line_height / f.size);
     let x = if right { origin.x - line.width } else { origin.x };
     line.paint(point(x, origin.y - line_height / 2.0), line_height, TextAlign::Left, None, window, cx).is_ok()
+}
+
+/// [`text_fit`] for file names: a name too wide loses its start ("…pred-v2.safetensors"), as the live card shows it.
+pub fn text_fit_start(window: &mut Window, cx: &mut App, s: &SharedString, role: TypeRole, size: Pixels, origin: Point<Pixels>, ink: Hsla, max: Pixels) -> bool {
+    if size < px(tk::canvas::MIN_TEXT_PX) || s.is_empty() {
+        return false;
+    }
+    let mut line = shape(window, s, role, size, ink);
+    if line.width > max {
+        // The longest tail (after an ellipsis) that fits, found by halving.
+        let starts: Vec<usize> = s.char_indices().map(|(i, _)| i).collect();
+        let cut = |n: usize| -> SharedString { format!("\u{2026}{}", s[starts.get(starts.len() - n.min(starts.len())).copied().unwrap_or(s.len())..].trim_start()).into() };
+        let (mut lo, mut hi) = (0usize, starts.len());
+        let mut best = None;
+        while lo < hi {
+            let mid = (lo + hi).div_ceil(2);
+            let shaped = shape(window, &cut(mid), role, size, ink);
+            if shaped.width <= max {
+                best = Some(shaped);
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        match best.or_else(|| Some(shape(window, &cut(0), role, size, ink)).filter(|l| l.width <= max)) {
+            Some(l) => line = l,
+            None => return false,
+        }
+    }
+    let f = tk::font(role);
+    let line_height = size * (f.line_height / f.size);
+    line.paint(point(origin.x, origin.y - line_height / 2.0), line_height, TextAlign::Left, None, window, cx).is_ok()
+}
+
+/// A small chip whose right edge is at `right` (vertical centre `right.y`): the model architecture or
+/// "missing" note, painted like the live card's. Returns its width.
+pub fn chip(window: &mut Window, cx: &mut App, label: &SharedString, size: Pixels, right: Point<Pixels>, zoom: f32) -> Pixels {
+    let role = TypeRole::UiSmall;
+    let muted = theme::color(ColorRole::Muted);
+    let line = shape(window, label, role, size, muted);
+    let pad = scaled(tk::space(Space::Xs), zoom);
+    let h = size * (tk::font(role).line_height / tk::font(role).size);
+    let w = line.width + pad * 2.0;
+    let r = Bounds::new(point(right.x - w, right.y - h / 2.0), gpui_kit::size(w, h));
+    window.paint_quad(rounded(r, scaled(tk::radius(Radius::Small), zoom), theme::color(ColorRole::SurfaceRaised), None));
+    if size >= px(tk::canvas::MIN_TEXT_PX) {
+        line.paint(point(r.origin.x + pad, r.origin.y), h, TextAlign::Left, None, window, cx).ok();
+    }
+    w
 }
 
 pub(super) fn rounded(bounds: Bounds<Pixels>, radius: Pixels, bg: Hsla, border: Option<Hsla>) -> PaintQuad {
@@ -128,38 +186,36 @@ pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, title: bool, vp: &Vie
     }
 }
 
-/// A node's title band and body fills: the surface roles, tinted by its colour when it has one.
-pub fn fills(label: Option<u8>) -> (Hsla, Hsla) {
-    let (title, body) = (tk::color(tk::canvas::NODE_TITLE_ROLE), tk::color(tk::canvas::NODE_BODY_ROLE));
-    match label {
-        Some(n) => {
-            let c = tk::color(ColorRole::Label(n));
-            (theme::hsla(title.mix(c, tk::canvas::NODE_TINT_TITLE)), theme::hsla(body.mix(c, tk::canvas::NODE_TINT_BODY)))
-        }
-        None => (theme::hsla(title), theme::hsla(body)),
+/// A node's title band and body fills: the surface roles, tinted by its colour when it has one. A
+/// bypassed node's title band takes the bypass label colour instead, so it reads apart from a muted one.
+pub fn fills(node: &CanvasNode) -> (Hsla, Hsla) {
+    let (mut title, mut body) = (tk::color(tk::canvas::NODE_TITLE_ROLE), tk::color(tk::canvas::NODE_BODY_ROLE));
+    if let Some(n) = node.label {
+        let c = tk::color(ColorRole::Label(n));
+        (title, body) = (title.mix(c, tk::canvas::NODE_TINT_TITLE), body.mix(c, tk::canvas::NODE_TINT_BODY));
     }
+    if node.bypassed {
+        title = tk::color(tk::canvas::NODE_TITLE_ROLE).mix(tk::color(ColorRole::Label(tk::canvas::BYPASS_LABEL)), tk::canvas::BYPASS_TINT);
+    }
+    (theme::hsla(title), theme::hsla(body))
 }
 
 /// The card body and title band (every painted level of detail starts with this). A collapsed
 /// node is all title band.
-/// The border of a card: its error or warning colour while it has a banded issue (missing inputs
-/// and run failures leave it calm), else the state colour.
-pub fn border_role(node: &CanvasNode, hovered: bool) -> ColorRole {
-    if node.issues.iter().any(|i| i.banded() && i.error) {
-        ColorRole::Error
-    } else if node.issues.iter().any(|i| i.banded()) {
-        ColorRole::Warn
-    } else if hovered {
+/// The border of a card: the state colour. Issues never colour it while editing (the hover card
+/// explains them; a refused Run names the node in the status line).
+pub fn border_role(hovered: bool) -> ColorRole {
+    if hovered {
         ColorRole::BorderHover
     } else {
         ColorRole::Border
     }
 }
 
-pub(super) fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: Option<ColorRole>, label: Option<u8>) {
+pub(super) fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: Option<ColorRole>, node: &CanvasNode) {
     let radius = scaled(tk::radius(Radius::Medium), zoom);
     let border = border.map(theme::color);
-    let (title, body) = fills(label);
+    let (title, body) = fills(node);
     window.paint_quad(rounded(r, radius, body, border));
     let band_h = scaled(title_band(), zoom);
     let low = if band_h >= r.size.height { radius } else { Pixels::ZERO };
@@ -169,7 +225,7 @@ pub(super) fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: Op
 }
 
 pub fn silhouette(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
-    card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, None, node.label);
+    card(window, vp.rect_to_screen(geo::node_bounds(node), canvas), vp.zoom, None, node);
 }
 
 /// A node's drop shadow (an elevation token, stronger when selected), scaled with the zoom.
@@ -230,7 +286,7 @@ pub fn fail_accent(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas
 pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport, canvas: Bounds<Pixels>, hovered: Option<Socket>, dim: &std::collections::HashSet<Socket>, pulse: Option<(Socket, f32)>) {
     let node = &graph.nodes[ix as usize];
     let outputs = node.outputs.iter().enumerate().map(|(i, p)| (Side::Output, i, p, graph.output_used(ix, i as u16)));
-    let inputs = node.inputs.iter().enumerate().filter(|(i, _)| geo::input_visible(node, *i)).map(|(i, r)| (Side::Input, i, &r.port, graph.input_link(ix, i as u16).is_some()));
+    let inputs = node.inputs.iter().enumerate().filter(|(i, _)| geo::has_socket(node, *i)).map(|(i, r)| (Side::Input, i, &r.port, graph.input_link(ix, i as u16).is_some()));
     for (side, i, port, connected) in outputs.chain(inputs) {
         let here = Socket { node: ix, side, index: i as u16 };
         let token = if hovered == Some(here) { Size::NodeSocketDotHover } else { Size::NodeSocketDot };

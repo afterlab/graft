@@ -1,6 +1,7 @@
 //! Node activity tokens: how a node looks while a workflow runs and after it ran. The node
 //! executing right now gets an accent outline and a pulsing glow, an in-node progress bar and a step
-//! tag; queued, cached, finished and failed nodes each have their own colour, outline and tag.
+//! tag; queued, cached, finished, failed, cancelled and skipped nodes each have their own colour,
+//! outline and tag.
 //! Values are design px (graph units at zoom 1) unless a comment says screen px.
 
 use crate::{ColorRole, TypeRole};
@@ -15,6 +16,9 @@ pub enum ActivityPhase {
     Cached,
     Done,
     Failed,
+    /// Stopped by a cancel while it ran.
+    Cancelled,
+    /// Never ran: its job failed or was cancelled first.
     Skipped,
 }
 
@@ -26,6 +30,7 @@ pub fn phase_role(phase: ActivityPhase) -> ColorRole {
         ActivityPhase::Cached => ColorRole::Label(5),
         ActivityPhase::Done => ColorRole::Ok,
         ActivityPhase::Failed => ColorRole::Error,
+        ActivityPhase::Cancelled => ColorRole::Warn,
         ActivityPhase::Skipped => ColorRole::Faint,
     }
 }
@@ -48,7 +53,8 @@ pub const REDRAW_INTERVAL: Duration = Duration::from_millis(33);
 pub const FAIL_ACCENT: f32 = 3.0;
 /// How long the socket of a required input pulses when a Run is refused for it.
 pub const MISSING_PULSE: Duration = Duration::from_millis(1800);
-/// A queued node is washed with the canvas colour by this share.
+/// A queued node is washed with the canvas colour by this share; a skipped one (it never ran) too, with a
+/// dashed outline.
 pub const QUEUED_WASH: f32 = 0.38;
 /// A finished or cached node's outline opacity (the running and failed ones are full strength).
 pub const SETTLED_EDGE_ALPHA: f32 = 0.55;
@@ -68,10 +74,8 @@ pub const TAG_BACKDROP: f32 = 0.94;
 /// Below this zoom a tag is a bare coloured dot (its text would be unreadable).
 pub const TAG_TEXT_MIN_ZOOM: f32 = 0.45;
 
-/// A preview image sits beside its node, in the first free place of below, right, left, above
-/// (see `activity_paint::preview_rect`): gap, longest side (design px), border opacity.
-pub const PREVIEW_GAP: f32 = 8.0;
-pub const PREVIEW_MAX: f32 = 200.0;
+/// A run preview sits in its node, under the rows at the card's width (`geometry::preview_rect`); below
+/// this zoom it is not drawn.
 pub const PREVIEW_MIN_ZOOM: f32 = 0.3;
 
 /// Nodes an agent (an MCP client or the CLI) just edited: their colour, how long the highlight

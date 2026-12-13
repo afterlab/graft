@@ -85,7 +85,9 @@ impl Store {
     /// The tab became the one on screen (the MCP default target follows).
     pub fn activate(&self) {
         if let Store::Engine { engine, doc, .. } = self {
-            engine.set_active_document(doc).ok();
+            if let Err(e) = engine.set_active_document(doc) {
+                tracing::warn!("could not make document {doc:?} the active one: {e}");
+            }
         }
     }
 }
@@ -93,7 +95,11 @@ impl Store {
 impl Drop for Store {
     fn drop(&mut self) {
         if let Store::Engine { engine, doc, .. } = self {
-            engine.close_document(doc).ok();
+            match engine.close_document(doc) {
+                // Another client closed it first (its tab is closing because of that).
+                Ok(()) | Err(graft_core::CoreError::UnknownDocument { .. }) => {}
+                Err(e) => tracing::warn!("could not close document {doc:?}: {e}"),
+            }
         }
     }
 }

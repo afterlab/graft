@@ -1,5 +1,5 @@
-//! Preferences > General: the data folder (shown, opened), the outputs folder, and the model folders
-//! (add, remove, reorder; the registry rescans at once).
+//! Preferences > General: the data and wildcards folders (shown, opened), the outputs folder, and the
+//! model folders (add, remove, reorder; the registry rescans at once).
 
 use gpui_kit::component::input::Input;
 use gpui_kit::*;
@@ -11,25 +11,24 @@ use super::ui::{group, heading, note, row, text_button, value};
 use super::{store, PrefsWindow};
 use crate::theme;
 
+/// A folder Graft chooses itself: its path and Open Folder.
+fn shown_folder(label: &'static str, id: &'static str, path: Option<PathBuf>) -> Div {
+    let shown = path.as_ref().map_or_else(|| "no engine".into(), |d| d.display().to_string());
+    let open = text_button(id, "Open Folder", false, path.is_some()).on_click(move |_, _, cx| {
+        if let Some(d) = &path {
+            cx.open_with_system(d);
+        }
+    });
+    row(label, div().flex_1().min_w_0().flex().items_center().gap(theme::px_space(tk::Space::S)).child(value(shown)).child(open))
+}
+
 impl PrefsWindow {
     pub(super) fn general_page(&mut self, cx: &mut Context<Self>) -> Div {
         let engine = self.engine(cx);
-        let data = engine.as_ref().map(|e| e.config.data_dir.clone());
-        let data_row = row("Data folder", div().flex_1().min_w_0().flex().items_center().gap(theme::px_space(tk::Space::S)).child(value(data.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| "no engine".into()))).child({
-            let data = data.clone();
-            text_button("prefs-open-data", "Open Folder", false, data.is_some()).on_click(move |_, _, cx| {
-                if let Some(d) = &data {
-                    cx.open_with_system(d);
-                }
-            })
-        }));
-        let data_note = note(
-            match store::overridden(Some("GRAFT_DATA_DIR"), &["data_dir"]) {
-                Some(why) => format!("Environments, caches, plugins, logs and the model index live here. {why}"),
-                None => "Environments, caches, plugins, logs and the model index live here.".into(),
-            },
-            tk::ColorRole::Faint,
-        );
+        let data_row = shown_folder("Data folder", "prefs-open-data", engine.as_ref().map(|e| e.config.data_dir.clone()));
+        // Wildcard banks are looked up in the configured folders, then here (created at start).
+        let wildcards_row = shown_folder("Wildcards folder", "prefs-open-wildcards", engine.as_ref().map(|e| e.config.wildcards_folder()));
+        let data_note = self.overrides.data_dir.clone().map(|why| note(why, tk::ColorRole::Warn));
         let outputs_dir = engine.as_ref().map(|e| e.config.outputs_dir.clone());
         let outputs = row(
             "Outputs folder",
@@ -48,15 +47,12 @@ impl PrefsWindow {
                     }
                 })),
         );
-        let outputs_note = note(
-            store::overridden(Some("GRAFT_OUTPUT_DIR"), &["outputs_dir"]).unwrap_or_else(|| "Runs save their images, videos and manifests here. A new folder is used from the next start.".into()),
-            tk::ColorRole::Faint,
-        );
+        let outputs_note = note(self.overrides.outputs_dir.clone().unwrap_or_else(|| "A new folder is used from the next start.".into()), tk::ColorRole::Faint);
         let folders = engine.as_ref().map(|e| e.model_folders()).unwrap_or_default();
         let count = folders.len();
         let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs));
         if folders.is_empty() {
-            list = list.child(note("No model folders yet: add the folders your checkpoints, LoRAs and VAEs are in (a ComfyUI models folder works as it is).", tk::ColorRole::Muted));
+            list = list.child(note("No model folders yet. A ComfyUI models folder works as it is.", tk::ColorRole::Muted));
         }
         for (i, root) in folders.iter().enumerate() {
             let missing = !root.path.is_dir();
@@ -81,16 +77,16 @@ impl PrefsWindow {
             .child(div().flex_1().min_w_0().child(Input::new(&self.new_folder)))
             .child(text_button("prefs-folder-browse", "Browse…", false, true).on_click(cx.listener(|this, _, _, cx| this.browse_folder(cx))))
             .child(text_button("prefs-folder-add", "Add Folder", true, true).on_click(cx.listener(|this, _, _, cx| this.add_typed_folder(cx))));
-        let models_note = store::overridden(Some("GRAFT_MODEL_DIRS"), &["models", "roots"]);
+        let models_note = self.overrides.model_dirs.clone();
         div()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading("General", "Where Graft keeps its data, writes its outputs and finds your models."))
-            .child(group("Folders").child(data_row).child(data_note).child(outputs).child(outputs_note))
+            .child(heading("General", ""))
+            .child(group("Folders").child(data_row).children(data_note).child(wildcards_row).child(outputs).child(outputs_note))
             .child(
                 group("Model folders")
-                    .child(note(format!("Graft looks for models in these folders, in this order, and rescans when the list changes. {files} model files are listed now. Downloads go to Graft's own folder ({own}), which is always searched last."), tk::ColorRole::Faint))
+                    .child(note(format!("Searched in order, then {own}. {files} files found."), tk::ColorRole::Faint))
                     .child(list)
                     .child(add)
                     .children(models_note.map(|n| note(n, tk::ColorRole::Warn))),
@@ -109,9 +105,7 @@ impl PrefsWindow {
         }
         self.save_config(cx, "outputs folder (used from the next start)", |doc| {
             match &path {
-                Some(p) => {
-                    doc.insert("outputs_dir".into(), toml::Value::String(p.to_string_lossy().into_owned()));
-                }
+                Some(p) => doc["outputs_dir"] = toml_edit::value(p.to_string_lossy().into_owned()),
                 None => {
                     doc.remove("outputs_dir");
                 }
@@ -185,9 +179,8 @@ impl PrefsWindow {
     fn apply_folders(&mut self, folders: Vec<ModelRoot>, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return self.say("No engine: nothing to rescan.", tk::ColorRole::Warn, cx) };
         engine.set_model_folders(folders.clone());
-        let roots: Vec<toml::Value> = folders.iter().filter_map(|r| toml::Value::try_from(r).ok()).collect();
-        self.save_config(cx, "model folders (rescanning)", |doc| {
-            store::table(doc, "models").insert("roots".into(), toml::Value::Array(roots));
-        });
+        let roots = toml::Value::Array(folders.iter().filter_map(|r| toml::Value::try_from(r).ok()).collect());
+        let Some(roots) = store::item(&roots) else { return self.say("Could not write the model folder list.", tk::ColorRole::Error, cx) };
+        self.save_config(cx, "model folders (rescanning)", |doc| store::set(doc, "models", "roots", roots));
     }
 }

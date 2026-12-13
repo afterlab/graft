@@ -25,6 +25,9 @@ use super::values;
 use super::view::CanvasView;
 use super::wires;
 
+/// How many recently added nodes keep their place on top.
+const RAISED_MAX: usize = 256;
+
 /// The session selection in view-model indices (current scope only), for drawing and gestures.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SelView {
@@ -217,7 +220,17 @@ impl CanvasView {
         if self.issue_cache.0 != key {
             self.issue_cache = (key, project::issues_by_node(&self.editor, self.editor.scope()));
         }
-        let graph = project::project(&self.editor, &self.folds, &self.issues_with_failures());
+        // Nodes that were not there before (added, pasted, duplicated, restored) go on top.
+        if same_scope {
+            let doc = self.editor.doc();
+            let added: Vec<SharedString> = doc.scope_nodes(self.editor.scope()).into_iter().flat_map(|n| n.keys()).map(|id| SharedString::from(id.to_string())).filter(|id| !old.iter().any(|(o, _)| o == id)).collect();
+            self.raised.retain(|id| !added.contains(id));
+            self.raised.extend(added);
+            let excess = self.raised.len().saturating_sub(RAISED_MAX);
+            self.raised.drain(..excess);
+        }
+        let mut graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
+        self.show_run_seeds(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
             let Some(ni) = graph.find(id) else { continue };
@@ -309,8 +322,13 @@ impl CanvasView {
         }
     }
 
-    /// One `SetInput` for a row; `coalesce`: part of the current typing visit.
+    /// One `SetInput` for a row (a body select sets its prop instead); `coalesce`: part of the current typing visit.
     pub(super) fn commit_value(&mut self, key: Key, value: Value, coalesce: bool, cx: &mut Context<Self>) {
+        let body = self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.body.clone());
+        if let Some(ids) = body {
+            let Value::Choice(i) = value else { return };
+            return self.set_body(key, ids.get(i).cloned().unwrap_or_default(), cx);
+        }
         let graph = self.shared.graph.borrow();
         let Some(kind) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.widget.clone()) else { return };
         let to = in_ref(&graph, key.0, key.1);
@@ -338,6 +356,35 @@ impl CanvasView {
         if self.transact(tx, cx).is_none() {
             self.refused = Some((key, value));
         }
+    }
+
+    /// A body select picked subgraph `id` (empty: none): one `SetNodeProps`. A Map also maps over the new
+    /// body's first input unless its `over` still names inputs of that body.
+    fn set_body(&mut self, key: Key, id: SharedString, cx: &mut Context<Self>) {
+        let (to, label) = {
+            let graph = self.shared.graph.borrow();
+            let to = in_ref(&graph, key.0, key.1);
+            let label = labels::edit(&graph, &to);
+            (to, label)
+        };
+        let doc = self.editor.doc();
+        let scope = self.editor.scope().clone();
+        let text = |s: &str| if s.is_empty() { serde_json::Value::Null } else { serde_json::json!(s) };
+        let mut props = std::collections::BTreeMap::from([(to.port.to_string(), text(&id))]);
+        let node = doc.node(&scope, &to.node);
+        let spec = node.and_then(|n| self.editor.catalog().resolve(&n.ty));
+        if spec.as_deref().and_then(graft_graph::flow::FlowKind::of) == Some(graft_graph::flow::FlowKind::Map) {
+            let body = doc.subgraphs.get(&graft_types::SubgraphId::new(id.as_ref()));
+            let takes = |p: &PortName| body.is_some_and(|b| b.inputs.iter().any(|i| &i.name == p));
+            let mut over: Vec<PortName> = node.map(|n| graft_graph::flow::map_over(&n.props)).unwrap_or_default().into_iter().filter(takes).collect();
+            if over.is_empty() {
+                over.extend(body.and_then(|b| b.inputs.first()).map(|i| i.name.clone()));
+            }
+            let over: Vec<String> = over.iter().map(ToString::to_string).collect();
+            props.insert("over".into(), if over.is_empty() { serde_json::Value::Null } else { serde_json::json!(over) });
+        }
+        self.log(format_args!("body {}.{} = {id}", to.node, to.port));
+        self.transact(Transaction { ops: vec![EditOp::SetNodeProps { scope, id: to.node, props }], label: Some(label), coalesce: None }, cx);
     }
 
     /// Ends a typing visit: the next value change is a new history entry.

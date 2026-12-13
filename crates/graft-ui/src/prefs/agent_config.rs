@@ -1,5 +1,5 @@
-//! The MCP configurations Preferences > Agents offers to copy: the exact command (this executable and
-//! `mcp`), the Claude Code command and `.mcp.json` entry, Codex's TOML and a generic stdio entry.
+//! The MCP configurations Preferences > Agents offers to copy: the Claude Code command, Codex's TOML and a
+//! generic stdio entry, each running this executable with `mcp`.
 //! When this app runs with `GRAFT_DATA_DIR` set, the agent's `graft mcp` gets the same value (without it,
 //! it would look for another data folder and never find this window).
 
@@ -14,7 +14,7 @@ pub struct AgentSetup {
 impl AgentSetup {
     pub fn detect(data_dir: Option<&Path>) -> Self {
         let exe = graft_exe();
-        let explicit = graft_types::legacy::env_var_os("GRAFT_DATA_DIR").is_some_and(|v| !v.is_empty());
+        let explicit = std::env::var_os("GRAFT_DATA_DIR").is_some_and(|v| !v.is_empty());
         let env = match data_dir.filter(|_| explicit) {
             Some(d) => vec![("GRAFT_DATA_DIR".to_owned(), d.to_string_lossy().into_owned())],
             None => Vec::new(),
@@ -24,18 +24,6 @@ impl AgentSetup {
 
     fn exe_text(&self) -> String {
         self.exe.to_string_lossy().into_owned()
-    }
-
-    /// What a terminal runs: `[VAR=value …] <exe> mcp` (Windows: `set VAR=value &&` would differ, so the
-    /// variables are listed apart there).
-    pub fn command(&self) -> String {
-        let mut parts: Vec<String> = Vec::new();
-        if !cfg!(windows) {
-            parts.extend(self.env.iter().map(|(k, v)| format!("{k}={}", quote(v))));
-        }
-        parts.push(quote(&self.exe_text()));
-        parts.push("mcp".into());
-        parts.join(" ")
     }
 
     /// `claude mcp add graft [--env K=V …] -- <exe> mcp`.
@@ -48,20 +36,12 @@ impl AgentSetup {
         s
     }
 
-    fn server(&self, typed: bool) -> serde_json::Value {
+    fn server(&self) -> serde_json::Value {
         let mut v = serde_json::json!({ "command": self.exe_text(), "args": ["mcp"] });
-        if typed {
-            v["type"] = "stdio".into();
-        }
         if !self.env.is_empty() {
             v["env"] = self.env.iter().map(|(k, val)| (k.clone(), serde_json::Value::String(val.clone()))).collect::<serde_json::Map<_, _>>().into();
         }
         v
-    }
-
-    /// The `.mcp.json` form (project scope) Claude Code reads.
-    pub fn claude_json(&self) -> String {
-        pretty(&serde_json::json!({ "mcpServers": { "graft": self.server(true) } }))
     }
 
     /// Codex: `~/.codex/config.toml`.
@@ -76,7 +56,7 @@ impl AgentSetup {
 
     /// The `mcpServers` entry most stdio clients read.
     pub fn generic_json(&self) -> String {
-        pretty(&serde_json::json!({ "mcpServers": { "graft": self.server(false) } }))
+        pretty(&serde_json::json!({ "mcpServers": { "graft": self.server() } }))
     }
 }
 

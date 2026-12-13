@@ -114,11 +114,30 @@ fn color(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
-/// A path field with a browse button (the dialog; dropping a file on the card does the same).
+/// A path field with a browse button (the dialog; dropping a file on the card does the same). Out of
+/// focus it shows the file's name, cut from the start; a click on it edits the whole path.
 fn file(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     let Some(WidgetState::Input(state)) = row.state.clone() else { return field(false).into_any_element() };
     let is_focused = focused(&WidgetState::Input(state.clone()), window, cx);
     let (key, act) = (row.key, row.actions.act.clone());
+    let edit = act.clone();
+    let path = text_of(row.value);
+    let text = if is_focused {
+        rem_input(&state, TypeRole::Value).into_any_element()
+    } else {
+        let name = if path.is_empty() { div().text_color(theme::color(ColorRole::Faint)).child("Choose a file") } else { file_name(leaf(&path)) };
+        div()
+            .id(id("file-name", key))
+            .h(rem_size(Size::NodeControl))
+            .flex()
+            .items_center()
+            .px(rem_space(Space::Xs))
+            .cursor_text()
+            .type_role_rem(TypeRole::Value)
+            .child(name)
+            .on_click(move |_, window, cx| edit(RowAct::EditPrompt(key), window, cx))
+            .into_any_element()
+    };
     let browse = div()
         .id(id("browse", key))
         .w(rem_size(Size::NodeStepButton))
@@ -131,15 +150,35 @@ fn file(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
         .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
         .child(icon_rem(Icon::FolderOpen, Size::IconSmall, ColorRole::Muted))
         .on_click(move |_, window, cx| act(RowAct::PickFile(key), window, cx));
-    field(is_focused)
-        .child(div().flex_1().min_w_0().child(rem_input(&state, TypeRole::Value)))
-        .child(browse)
-        .into_any_element()
+    field(is_focused).child(div().flex_1().min_w_0().child(text)).child(browse).into_any_element()
 }
 
-/// The last path component of a file value.
-fn leaf(path: &str) -> &str {
+/// The last path component of a file value (its folder shows in the hover card).
+pub fn leaf(path: &str) -> &str {
     path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// A model's name: its file name without the folder or the extension ("my-sdxl-model").
+pub fn model_name(path: &str) -> &str {
+    let name = leaf(path);
+    name.rsplit_once('.').filter(|(stem, ext)| !stem.is_empty() && ext.len() <= 12).map_or(name, |(stem, _)| stem)
+}
+
+/// A file name on one line that loses its start when it does not fit ("…pred-v2.safetensors").
+fn file_name(name: &str) -> Div {
+    div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis_start().child(name.to_owned())
+}
+
+/// The small chip beside a model's name: its architecture, or "missing" when the file is not installed.
+fn chip(text: SharedString) -> Div {
+    div()
+        .flex_none()
+        .px(rem_space(Space::Xs))
+        .rounded(rem_radius(Radius::Small))
+        .bg(theme::color(ColorRole::SurfaceRaised))
+        .text_color(theme::color(ColorRole::Muted))
+        .type_role_rem(TypeRole::UiSmall)
+        .child(text)
 }
 
 /// The button that opens the mask painter on this node's image.
@@ -159,28 +198,19 @@ fn mask(row: &RowCtx) -> AnyElement {
         .into_any_element()
 }
 
-/// The model trigger: the chosen file's name, its architecture as a small badge, a caret.
+/// The model trigger: the chosen model's name (no folder or extension; cut at the end), its architecture as a
+/// small chip ("missing" instead when the file is not installed: the compact level paints the same), a caret.
 fn model_trigger(row: &RowCtx) -> AnyElement {
     let name = text_of(row.value);
     let (key, act) = (row.key, row.actions.act.clone());
-    let label = if row.row.unavailable {
-        // A model that is not installed: the name stays, muted, with a calm note (the hover card has Download and Locate).
-        div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Faint)).child(name)
-    } else if name.is_empty() {
+    let label = if name.is_empty() {
         div().flex_1().min_w_0().truncate().text_color(theme::color(ColorRole::Faint)).child("Choose a model")
     } else {
-        div().flex_1().min_w_0().truncate().child(name)
+        // A model that is not installed keeps its name, muted (the hover card has Download and Locate).
+        let ink = if row.row.unavailable { ColorRole::Faint } else { ColorRole::Foreground };
+        div().flex_1().min_w_0().truncate().text_color(theme::color(ink)).child(model_name(&name).to_owned())
     };
-    let badge = row.row.badge.clone().filter(|_| !row.row.unavailable).map(|b| {
-        div()
-            .flex_none()
-            .px(rem_space(Space::Xs))
-            .rounded(rem_radius(Radius::Small))
-            .bg(theme::color(ColorRole::SurfaceRaised))
-            .text_color(theme::color(ColorRole::Muted))
-            .type_role_rem(TypeRole::UiSmall)
-            .child(b)
-    });
+    let note = if row.row.unavailable { Some("missing".into()) } else { row.row.badge.clone() };
     field(false)
         .id(id("model", key))
         .px(rem_space(Space::Xs))
@@ -189,12 +219,9 @@ fn model_trigger(row: &RowCtx) -> AnyElement {
         .hover(|s| s.border_color(theme::color(ColorRole::BorderHover)))
         .type_role_rem(TypeRole::Value)
         .child(label)
-        .children(row.row.unavailable.then(|| {
-            div().flex_none().px(rem_space(Space::Xs)).rounded(rem_radius(Radius::Small)).bg(theme::color(ColorRole::SurfaceRaised)).text_color(theme::color(ColorRole::Muted)).type_role_rem(TypeRole::UiSmall).child("missing")
-        }))
-        .children(badge)
+        .children(note.map(chip))
         .child(icon_rem(Icon::CaretDown, Size::IconSmall, ColorRole::Muted))
-        .on_click(move |e, window, cx| act(RowAct::PickModel(key, e.position()), window, cx))
+        .on_click(move |_, window, cx| act(RowAct::PickModel(key), window, cx))
         .into_any_element()
 }
 

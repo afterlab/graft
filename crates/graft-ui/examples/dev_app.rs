@@ -24,6 +24,9 @@
 //! - `--run`: queue the open graph once the window is up (an evidence run; Ctrl+Enter does the same).
 //! - `--plugins-window`: open Window > Plugins at launch; `--plugins-source SRC` types a git source into
 //!   its "Add from git" field and lists its versions (the evidence compositor has no clipboard).
+//! - `--preferences PAGE`: open Preferences at a page (general, python, models, plugins, approvals, agents or mcp,
+//!   media, canvas, keys) at launch.
+//! - `--start`: open the start screen at launch (as the app does when no file is given).
 //! - `--history`: show the history list from the start (also Ctrl+H on the canvas).
 //! - `--zoom Z`, `--center NODE_ID|X,Y`: initial view (default: the document's saved view, else fit
 //!   the whole graph).
@@ -277,6 +280,8 @@ fn main() {
         open: all_values("--open").into_iter().map(PathBuf::from).collect(),
         export_to: arg_value("--export-bundle").map(PathBuf::from),
         plugins_window: has_flag("--plugins-window").then(|| arg_value("--plugins-source")),
+        preferences: parsed_arg("--preferences", "a Preferences page, such as agents", graft_ui::prefs::Page::parse),
+        start_screen: has_flag("--start"),
         ..Default::default()
     });
 }

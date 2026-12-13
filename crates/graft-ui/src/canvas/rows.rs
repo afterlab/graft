@@ -1,6 +1,6 @@
 //! Where each part of a node card sits, from tokens and the node's content: the title band,
 //! output rows, input rows (some taller than one row: a prompt, a curve, an image preview), the
-//! "Advanced" fold row and the error band. `Slots` is computed once per node (`relayout`) and
+//! "Advanced" fold row and the media slot. `Slots` is computed once per node (`relayout`) and
 //! read by geometry, painting, hit-testing and the card, so they always agree.
 
 use graft_tokens::{self as tk, Size, Space};
@@ -25,8 +25,6 @@ pub struct Slots {
     pub hidden: usize,
     /// The media slot under the rows (a preview, a compare view, a loader's file).
     pub media: Option<Span>,
-    /// The error band under the rows.
-    pub issues: Option<Span>,
     /// Where the media slot starts (under the rows and the fold), with or without a slot.
     pub media_top: f32,
     /// The content's height before rounding to the grid (no hand-set height).
@@ -101,11 +99,6 @@ pub fn media_pad() -> f32 {
     tk::space(Space::Xs)
 }
 
-/// The error band's height: the message lines and the action buttons.
-pub fn issue_height() -> f32 {
-    2.0 * tk::space(Space::S) + tk::canvas::ISSUE_LINES as f32 * line() + tk::space(Space::Xs) + tk::size(Size::NodeControl)
-}
-
 /// Computes the node's slots and stores them.
 pub fn relayout(node: &mut CanvasNode) {
     node.slots = compute(node);
@@ -126,8 +119,7 @@ fn min_fill(node: &CanvasNode) -> f32 {
 /// less than the slot's rows and `NodePreviewMin`); `None` without a hand-set height or a slot.
 pub fn media_fill(node: &CanvasNode) -> Option<f32> {
     let h = node.height.filter(|_| node.media.is_some() && !node.collapsed)?;
-    let issues = if node.band().is_none() { 0.0 } else { issue_height() };
-    let room = h - node.slots.media_top - 2.0 * media_pad() - issues - tk::space(Space::S);
+    let room = h - node.slots.media_top - 2.0 * media_pad() - tk::space(Space::S);
     Some(room.max(min_fill(node)))
 }
 
@@ -184,14 +176,12 @@ fn layout(node: &CanvasNode, media: Option<f32>) -> Slots {
     }
     slots.media_top = y;
     let media_height = media.unwrap_or(node.media_height);
-    if node.media.is_some() && media_height > 0.0 {
-        let height = media_height + 2.0 * media_pad();
+    // A run preview takes the slot of a node that has none (`geometry::preview_rect`).
+    let shown = if node.media.is_some() { media_height } else { node.preview };
+    if shown > 0.0 {
+        let height = shown + 2.0 * media_pad();
         slots.media = Some(Span { top: y, height });
         y += height;
-    }
-    if node.band().is_some() {
-        slots.issues = Some(Span { top: y, height: issue_height() });
-        y += issue_height();
     }
     slots.content = y + tk::space(Space::S);
     slots.height = super::snap::round_up(slots.content);

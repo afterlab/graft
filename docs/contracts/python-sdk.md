@@ -254,7 +254,8 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   against the sizes in the environment's own lock. The app's setup screen (shown at first start when an
   environment is missing, and when a run needs one; Window > Python Setup, Ctrl+Shift+P) and `graft env plan` /
   `graft env sync` (text progress; `-v` adds uv's lines) drive these. The run approval `sync_environment` in
-  the app is answered by that screen (Download and set up / Later), not by the generic approval dialog.
+  the app is answered by that screen (Set up; Later leaves the run waiting until the setup is started), not by
+  the generic approval dialog.
 - **Locations**: `GRAFT_UV` → `uv` next to the executable → PATH → `<data>/bin`; `GRAFT_PYTHON_ROOT` overrides where
   `graft-sdk` / `graft-worker` and the built-in packs (`plugins`) come from (the lookup without it: core-api.md §Start); `GRAFT_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
   an existing uv cache instead of downloading wheels again).

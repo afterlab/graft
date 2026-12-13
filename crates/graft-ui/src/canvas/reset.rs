@@ -38,7 +38,7 @@ impl CanvasView {
     }
 
     /// The reset ops of node `ix`: one per changed, unlinked input.
-    fn reset_ops(&self, ix: u32) -> Vec<EditOp> {
+    pub(super) fn reset_ops(&self, ix: u32) -> Vec<EditOp> {
         let count = self.shared.graph.borrow().nodes.get(ix as usize).filter(|n| !is_fixed(&n.id)).map_or(0, |n| n.inputs.len());
         (0..count).flat_map(|i| self.reset_ops_for((ix, i as u16))).collect()
     }

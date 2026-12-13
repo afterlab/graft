@@ -21,6 +21,7 @@ impl CanvasView {
     /// The node actions of the canvas keymap and the View items (bound on the canvas root).
     pub(super) fn node_actions(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         root.on_action(cx.listener(|this, _: &actions::RenameNode, window, cx| this.open_rename(window, cx)))
+            .on_action(cx.listener(|this, _: &actions::FindNode, window, cx| this.open_find(window, cx)))
             .on_action(cx.listener(|this, _: &actions::LockNodes, _, cx| this.toggle_lock(cx)))
             .on_action(cx.listener(|this, _: &actions::CollapseNodes, _, cx| this.toggle_collapse(cx)))
             .on_action(cx.listener(|this, _: &actions::ResetNodeDefaults, _, cx| this.reset_to_defaults(cx)))

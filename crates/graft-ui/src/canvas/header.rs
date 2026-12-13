@@ -1,7 +1,7 @@
 //! The node header's split between the title and the category. The title keeps the room it needs up to
-//! `1 - CATEGORY_SHARE` of the header; the category takes everything the title leaves free. A path that
-//! still does not fit drops whole leading segments ("Conditioning / Text Encode" shows "Text Encode"),
-//! so a word is never cut; only a last segment too long on its own ends in an ellipsis. The card, the
+//! `1 - CATEGORY_SHARE` of the header; the category takes everything the title leaves free. The header
+//! always shows the category's last segment ("Conditioning / Text Encode" shows "Text Encode"; the hover
+//! card has the whole path), ending in an ellipsis only when even that does not fit. The card, the
 //! painted compact header, the rename field and the step count over the category share this one fit.
 
 use std::cell::RefCell;
@@ -85,14 +85,9 @@ fn compute(node: &CanvasNode, mut measure: impl FnMut(&str, TypeRole) -> f32) ->
     let room = (room - tk::space(Space::S)).max(0.0);
     let title = measure(&node.title, tk::canvas::NODE_TITLE_TYPE) * SLACK;
     let cat_room = room - title.min(room * (1.0 - tk::canvas::CATEGORY_SHARE));
-    let segments: Vec<&str> = node.category.split(SEPARATOR).collect();
-    let chosen = (0..segments.len()).find_map(|i| {
-        let text = segments[i..].join(SEPARATOR);
-        let w = measure(&text, tk::canvas::NODE_CATEGORY_TYPE) * SLACK;
-        (w <= cat_room).then_some((text, w))
-    });
-    let (text, width) = chosen.unwrap_or_else(|| (segments.last().copied().unwrap_or_default().to_owned(), cat_room));
-    HeaderFit { category: text.into(), category_width: width, title_width: (room - width).max(0.0) }
+    let text = node.category.rsplit(SEPARATOR).next().unwrap_or_default();
+    let width = (measure(text, tk::canvas::NODE_CATEGORY_TYPE) * SLACK).min(cat_room.max(0.0));
+    HeaderFit { category: text.to_owned().into(), category_width: width, title_width: (room - width).max(0.0) }
 }
 
 /// A text's width in graph units: shaped at the role's own size (zoom 1.0).

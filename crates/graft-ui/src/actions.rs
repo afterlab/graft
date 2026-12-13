@@ -43,10 +43,9 @@ actions!(
         CloseWorkflow,
         NextWorkflow,
         PreviousWorkflow,
-        // Graph menu: the interface and recipe dialog.
+        // Graph menu: the interface and recipe dialog, and Validate (the checks Run makes, without running).
         EditInterface,
-        // File menu: settings.
-        ShowSettings,
+        ValidateGraph,
         // Layout.
         ToggleBottomDock,
         ResetLayout,
@@ -56,11 +55,11 @@ actions!(
         ShowModels,
         ShowPlugins,
         ShowLog,
-        // Start screen, approvals.
+        // Start screen, setup, Help.
         ShowStart,
-        ShowApprovals,
         ShowSetup,
         ShowAbout,
+        OpenDocumentation,
         // Floating overlays (Models dialog, loader picker).
         CloseOverlay,
         PickLoaderModel,
@@ -93,8 +92,9 @@ actions!(
         ResetNodeDefaults,
         CollapseNodes,
         DissolveNodes,
-        // Canvas navigation.
+        // Canvas navigation: Add Node… (the catalog) and Find Node… (the nodes of the graph on screen).
         OpenPalette,
+        FindNode,
         ZoomIn,
         ZoomOut,
         ZoomReset,
@@ -115,6 +115,22 @@ actions!(
     ]
 );
 
+/// Open Preferences at a page: Edit > Preferences… (Ctrl+,), Window > Approvals…, Help > Keyboard
+/// Shortcuts… and Connect an AI Agent (MCP)…, the status bar's Approvals and Agent items, the start screen's
+/// agent line and the Models empty states. With Preferences open it shows that page.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct ShowPreferences {
+    pub page: crate::prefs::Page,
+}
+
+/// File > Open Recent > a workflow: opens it like File > Open (the tab it already has, if any).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenRecent {
+    pub path: std::path::PathBuf,
+}
+
 /// One shortcut: keystroke, context, a human label for menus and the palette, and its action.
 pub struct Shortcut {
     pub keys: &'static str,
@@ -124,7 +140,7 @@ pub struct Shortcut {
 }
 
 macro_rules! shortcut {
-    ($keys:literal, $ctx:expr, $label:literal, $action:ident) => {
+    ($keys:literal, $ctx:expr, $label:literal, $action:expr) => {
         Shortcut { keys: $keys, context: $ctx, label: $label, action: || Box::new($action) }
     };
 }
@@ -132,18 +148,19 @@ macro_rules! shortcut {
 /// The default keymap, one row per binding.
 pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-q", None, "Quit", Quit),
-    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
+    // Menus show an action's first row: File > New shows Ctrl+N; Ctrl+T works too.
     shortcut!("secondary-n", Some(ctx::SHELL), "New graph", NewDocument),
+    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-j", Some(ctx::SHELL), "Toggle bottom dock", ToggleBottomDock),
-    shortcut!("secondary-shift-0", Some(ctx::SHELL), "Reset layout", ResetLayout),
+    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom panel", ToggleBottomDock),
+    // The Window menu's order: Graph, Queue, Outputs, Log, then Models.
     shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
+    shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
-    shortcut!("secondary-4", Some(ctx::SHELL), "Show queue", ShowQueue),
+    shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
-    shortcut!("secondary-6", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-w", Some(ctx::SHELL), "Close workflow", CloseWorkflow),
     shortcut!("ctrl-tab", Some(ctx::SHELL), "Next workflow", NextWorkflow),
     shortcut!("ctrl-shift-tab", Some(ctx::SHELL), "Previous workflow", PreviousWorkflow),
@@ -151,9 +168,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-shift-e", Some(ctx::SHELL), "Export workflow", ExportWorkflow),
     shortcut!("secondary-alt-i", Some(ctx::CANVAS), "Interface and recipe", EditInterface),
     shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
-    shortcut!("secondary-shift-a", Some(ctx::SHELL), "Remembered approvals", ShowApprovals),
+    shortcut!("secondary-,", Some(ctx::SHELL), "Preferences", ShowPreferences { page: crate::prefs::Page::General }),
+    shortcut!("secondary-shift-a", Some(ctx::SHELL), "Approvals", ShowPreferences { page: crate::prefs::Page::Approvals }),
     shortcut!("secondary-shift-p", Some(ctx::SHELL), "Python setup", ShowSetup),
-    shortcut!("escape", Some(ctx::SHELL), "Close the Models dialog or picker", CloseOverlay),
+    shortcut!("escape", Some(ctx::SHELL), "Close Preferences, a dialog or the picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
@@ -183,9 +201,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("shift-delete", Some(ctx::CANVAS_KEYS), "Dissolve", DissolveNodes),
     shortcut!("shift-a", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("space", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
+    shortcut!("secondary-f", Some(ctx::CANVAS), "Find node", FindNode),
     shortcut!("secondary-=", Some(ctx::CANVAS), "Zoom in", ZoomIn),
     shortcut!("secondary--", Some(ctx::CANVAS), "Zoom out", ZoomOut),
-    shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100 %", ZoomReset),
+    shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100%", ZoomReset),
     shortcut!("f", Some(ctx::CANVAS_KEYS), "Fit view", FitView),
     shortcut!("secondary-alt-m", Some(ctx::CANVAS), "Minimap", ToggleMinimap),
     shortcut!("secondary-alt-g", Some(ctx::CANVAS), "Snap to grid", ToggleSnap),
@@ -202,11 +221,10 @@ pub fn keys_text(keys: &str) -> String {
     let part = |p: &str| match p {
         "secondary" if cfg!(target_os = "macos") => "Cmd".to_owned(),
         "secondary" => "Ctrl".to_owned(),
-        // Named keys as short names or symbols, so a menu never repeats an item's label ("Delete").
+        // Named keys as short names, so a menu never repeats an item's label ("Delete").
         "delete" => "Del".to_owned(),
-        "backspace" => "⌫".to_owned(),
+        "backspace" => "Backspace".to_owned(),
         "escape" => "Esc".to_owned(),
-        "enter" => "↵".to_owned(),
         other => {
             let mut c = other.chars();
             c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()

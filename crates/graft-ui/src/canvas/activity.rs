@@ -8,14 +8,12 @@
 //! through the prefixes of the groups that contain it.
 
 use gpui_kit::*;
-use graft_graph::{Item, SelectOp};
 use graft_types::NodeId;
 use graft_tokens::activity::ActivityPhase;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use super::geometry;
 use super::model::Issue;
 use super::runinfo::Visual;
 use super::runpaths;
@@ -81,6 +79,31 @@ impl CanvasView {
         activity
     }
 
+    /// A node without a media slot that has a run preview (the Sampler's live and final latent) shows it in its
+    /// card under the rows, at the card's width; the node grows by it and pushes the nodes under it clear.
+    pub(super) fn sync_previews(&mut self) {
+        let activity = self.activity();
+        let graph = self.shared.graph.clone();
+        let mut graph = graph.borrow_mut();
+        let mut changed = false;
+        for (ix, node) in graph.nodes.iter_mut().enumerate().filter(|(_, n)| n.media.is_none()) {
+            let want = activity.nodes.get(&(ix as u32)).and_then(|v| v.preview.as_ref()).map_or(0.0, |p| super::geometry::preview_height(node, p.width, p.height));
+            if (node.preview - want).abs() > 0.5 {
+                node.preview = want;
+                super::rows::relayout(node);
+                changed = true;
+            }
+        }
+        if !changed {
+            return;
+        }
+        if !matches!(self.gesture, super::gesture::Gesture::Move(_) | super::gesture::Gesture::Resize(_)) {
+            super::clearance::keep_clear(&mut graph);
+        }
+        drop(graph);
+        self.reindex();
+    }
+
     /// The failures of the latest run as issues, merged into the validation issues the cards show
     /// (compactly: a slim title accent, the message in the hover card, the one-click fix in the node menu).
     pub(super) fn issues_with_failures(&self) -> HashMap<String, Vec<Issue>> {
@@ -96,6 +119,17 @@ impl CanvasView {
             list.insert(0, Issue { error: true, message: failure.message.clone(), port: None, fix: failure.fix.clone(), kind: super::model::IssueKind::Runtime, locate: None, download: None, install: false });
         }
         issues
+    }
+
+    /// Random seed fields show the seed their node's last run used; the document keeps its own value.
+    pub(super) fn show_run_seeds(&self, graph: &mut super::model::CanvasGraph) {
+        use super::model::{SEED_MAX, SeedMode, Value, WidgetKind};
+        for node in &mut graph.nodes {
+            let Some(seed) = self.node_run(&node.id).and_then(|r| r.seed) else { continue };
+            for row in node.inputs.iter_mut().filter(|r| matches!(r.widget, Some(WidgetKind::Seed)) && r.seed_mode == SeedMode::Random && !r.linked) {
+                row.value = Value::Int(seed.min(SEED_MAX as u64) as i64);
+            }
+        }
     }
 
     /// The run records of the node `id` of the scope on screen (under every path it can have).
@@ -151,17 +185,7 @@ impl CanvasView {
             self.editor.open_scope(scope);
             self.refresh(cx);
         }
-        let ix = self.shared.graph.borrow().find(id.as_str());
-        let (Some(ix), Some(canvas)) = (ix, self.shared.bounds.get()) else { return };
-        let r = geometry::node_bounds(&self.shared.graph.borrow().nodes[ix as usize]);
-        self.viewport.center = r.center();
-        self.viewport.zoom = self.viewport.zoom.max(graft_tokens::activity::REVEAL_MIN_ZOOM);
-        // Zoom out again when the node would not fit the canvas.
-        let fits = |z: f32| r.size.width * z <= f32::from(canvas.size.width) && r.size.height * z <= f32::from(canvas.size.height);
-        while !fits(self.viewport.zoom) && self.viewport.zoom > graft_tokens::zoom::LOD_COMPACT {
-            self.viewport.zoom *= 0.9;
-        }
-        self.select(SelectOp::Set(vec![Item::Node(self.editor.scope().clone(), NodeId::new(id.as_str()))]), cx);
+        self.show_node(&NodeId::new(id.as_str()), cx);
     }
 
     /// Show the node `path` of job `job`: switches to the workflow the job runs when it is another tab.

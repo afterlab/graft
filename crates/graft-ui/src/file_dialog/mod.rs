@@ -1,7 +1,7 @@
 //! File dialogs that list the file types Graft reads and writes. File > Open offers Graft workflows
 //! (`.graft`, and the older names that still open), workflow bundles (`.zip`) and PNGs that carry a
-//! workflow; Save As offers workflows and defaults to `<name>.graft`; every dialog ends with "All
-//! files". On Linux the desktop portal's file chooser draws the dialog, on Windows the shell's file
+//! workflow, then "All files"; Save As offers only Graft workflows (`<name>.graft`); the other dialogs end
+//! with "All files". On Linux the desktop portal's file chooser draws the dialog, on Windows the shell's file
 //! dialog. When neither can be shown (no portal running, another platform), GPUI's own prompt is used,
 //! without filters.
 
@@ -59,7 +59,9 @@ impl Purpose {
         let all = filter("All files", &["*"]);
         match self {
             Self::OpenWorkflow => vec![workflows(), bundle(), png(), all],
-            Self::OpenGraph | Self::SaveWorkflow => vec![workflows(), all],
+            Self::OpenGraph => vec![workflows(), all],
+            // A workflow is always written as `.graft`, whatever older name it was opened by.
+            Self::SaveWorkflow => vec![filter(&format!("Graft workflow (*{})", docfile::SUFFIX), &[&format!("*{}", docfile::SUFFIX)])],
             Self::OpenPng => vec![png(), all],
             Self::SaveBundle => vec![bundle(), all],
         }

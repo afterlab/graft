@@ -21,6 +21,8 @@ pub enum StartEvent {
     Open { graph: Arc<GraphDoc>, title: String, source: Option<PathBuf> },
     /// A workflow bundle or a PNG with a workflow: the shell opens it as File > Open does.
     OpenFile { path: PathBuf },
+    /// "Connect an AI agent…": Preferences > Agents (the command and configurations to copy).
+    ConnectAgent,
     /// The screen was closed without a choice.
     Dismissed,
 }
@@ -87,7 +89,7 @@ impl StartScreen {
     }
 
     fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenWorkflow, false, &super::open_dir(std::env::current_dir().unwrap_or_default()), cx);
+        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenWorkflow, false, &self.last_dir(), cx);
         cx.spawn(async move |this, cx| {
             if let Some(path) = chosen.await.and_then(|paths| paths.into_iter().next()) {
                 let other = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("png"));
@@ -95,6 +97,16 @@ impl StartScreen {
             }
         })
         .detach();
+    }
+
+    /// The folder of the newest recent workflow, else the home folder (the Open dialog starts there).
+    fn last_dir(&self) -> PathBuf {
+        self.recent.first().and_then(|r| r.path.parent().map(std::path::Path::to_path_buf)).or_else(super::templates::examples_dir).or_else(std::env::home_dir).unwrap_or_default()
+    }
+
+    /// The recent workflows, newest first (File > Open Recent lists them too).
+    pub fn recent(&self) -> &[Recent] {
+        &self.recent
     }
 
     /// A graph file was opened or saved: put it first in the recent list.
@@ -110,7 +122,7 @@ impl StartScreen {
     }
 
     fn card(&self, ix: usize, t: &Template, cx: &mut Context<Self>) -> Stateful<Div> {
-        let tags = t.tags.iter().fold(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xxs)), |d, tag| d.child(chip(tag.clone(), tk::ColorRole::Muted)));
+        let tags = t.tags.iter().fold(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xxs)), |d, tag| d.child(chip(crate::display::words(tag), tk::ColorRole::Muted)));
         div()
             .id(("template", ix))
             .w(theme::px_size(tk::Size::StartCardWidth))
@@ -178,12 +190,24 @@ impl Render for StartScreen {
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(icon(Icon::Brand, tk::Size::IconLarge, tk::ColorRole::Accent))
+                    .child(icon(Icon::Brand, tk::Size::IconLarge, tk::ColorRole::Foreground))
                     .child(div().type_role(tk::TypeRole::Title).child("Start"))
                     .child(div().flex_1())
                     .child(text_button("start-new", "New graph", false, true).on_click(cx.listener(|this, _, _, cx| this.open_blank(cx))))
                     .child(text_button("start-open", "Open...", false, true).on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))))
                     .child(text_button("start-close", "Close", false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::Dismissed)))),
+            )
+            .child(
+                div()
+                    .id("start-agent")
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::ConnectAgent)))
+                    .child(icon(Icon::Plug, tk::Size::IconSmall, tk::ColorRole::Accent))
+                    .child(div().flex_none().text_color(theme::color(tk::ColorRole::Accent)).child("Connect an AI agent…"))
+                    .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(tk::ColorRole::Muted)).child("Claude Code, Codex or any MCP client can build, edit and run graphs in this window.")),
             )
             .children(notice)
             .child(section_title("Templates"))

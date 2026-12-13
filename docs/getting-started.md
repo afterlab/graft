@@ -44,7 +44,7 @@ graft
 
 The first launch offers **Python setup**. The dialog lists what will be downloaded (uv, Python, a PyTorch
 build matched to your NVIDIA driver, and the packages of the built-in nodes), the sizes and the free disk
-space. Choose **Download and set up** and keep working while it runs in the background; progress shows in the
+space. Choose **Set up** and keep working while it runs in the background; progress shows in the
 status bar.
 You can open it again from Window > Python Setup (Ctrl+Shift+P).
 

@@ -188,6 +188,11 @@ impl Shell {
             self.tell("No engine is attached.", cx);
             return;
         };
+        // Nothing feeds an output node: the engine would queue a job that runs no node and says nothing.
+        if !self.panels.graph().read(cx).runs_anything() {
+            self.tell("Nothing to run: add a Save or Preview node", cx);
+            return;
+        }
         // The workflow on screen claims the jobs this Run starts (their events show on its tab).
         let ticket = self.panels.graph().update(cx, |canvas, _| canvas.begin_run());
         self.blocked = None;
@@ -208,7 +213,10 @@ impl Shell {
             Ok(jobs) => {
                 this.panels.graph().update(cx, |canvas, _| canvas.run_accepted(&jobs));
                 this.bridge.update(cx, |b, cx| b.name_jobs(&jobs, &title, cx));
-                this.jobs = jobs;
+                // Queue Another Run adds to the jobs Cancel Run stops; finished ones are dropped.
+                let board = this.bridge.read(cx).board();
+                this.jobs.retain(|j| board.job(j).is_none_or(|r| r.live()));
+                this.jobs.extend(jobs);
             }
             Err(e) => {
                 this.panels.graph().update(cx, |canvas, _| canvas.run_refused());
@@ -234,10 +242,50 @@ impl Shell {
         });
     }
 
-    /// Stops the jobs the Run button started.
+    /// Graph > Validate: the checks Run makes (types, links, models, files), without running. Errors take the
+    /// status line a refused Run takes (a click pans to the node), every diagnostic goes to the Log.
+    pub(crate) fn validate_graph(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            self.tell("No engine is attached.", cx);
+            return;
+        };
+        let source = self.panels.graph().read(cx).validate_source();
+        rt::call(cx, async move { engine.validate(source).await }, |this, result, cx| {
+            let diagnostics = match result {
+                Ok(d) => d,
+                Err(CoreError::Invalid { diagnostics }) => diagnostics,
+                Err(e) => return this.tell(format!("Could not validate: {e}"), cx),
+            };
+            let block = this.panels.graph().update(cx, |canvas, cx| canvas.run_blocked(&diagnostics, cx));
+            let canvas = this.panels.graph().read(cx);
+            let warnings: Vec<String> = diagnostics.0.iter().filter(|d| d.severity == graft_graph::Severity::Warning).map(|d| canvas.diagnostic_line(d).1).collect();
+            this.bridge.update(cx, |b, cx| {
+                if let Some(block) = &block {
+                    b.note(Severity::Error, "validate", format!("Validate: {}", block.text), cx);
+                    for line in &block.details {
+                        b.note(Severity::Info, "validate", line.clone(), cx);
+                    }
+                }
+                for line in &warnings {
+                    b.note(Severity::Warn, "validate", line.clone(), cx);
+                }
+            });
+            this.blocked = block;
+            let warnings = warnings.len();
+            if this.blocked.is_none() {
+                let plural = if warnings == 1 { "" } else { "s" };
+                this.tell(if warnings == 0 { "Validate: no problems found.".to_owned() } else { format!("Validate: no errors, {warnings} warning{plural} (see the Log).") }, cx);
+            }
+            cx.notify();
+        });
+    }
+
+    /// Stops the jobs the Run button started that are still queued or running.
     pub(crate) fn cancel_run(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
-        for job in std::mem::take(&mut self.jobs) {
+        let board = self.bridge.read(cx).board();
+        let live: Vec<_> = std::mem::take(&mut self.jobs).into_iter().filter(|j| board.job(j).is_none_or(|r| r.live())).collect();
+        for job in live {
             let engine = engine.clone();
             rt::call(cx, async move { engine.cancel(job).await }, |this, result, cx| {
                 if let Err(e) = result {
