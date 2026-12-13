@@ -230,8 +230,8 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
 
 Graft builds Python environments with uv from the plugins' `pyproject.toml` and `uv.lock`; system Python is
 never used. Plugins with the same `environment.group` share an environment and one worker when their locked
-versions agree; a plugin whose lock disagrees gets an environment of its own. `graft env status` lists every
-environment with its id, state and the plugins in it.
+versions agree; a plugin whose lock disagrees gets an environment of its own (`graft env plan` names the package
+that differs). `graft env status` lists every environment with its id, state, interpreter and the plugins in it.
 
 - `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
   (tensors cannot be shared across processes on Windows). Mirror the core pack's PyTorch index (its
@@ -378,7 +378,7 @@ checkout, with a picture named `photo.png` in the current folder:
 ```sh
 graft plugin add --link --yes examples/plugins/hello-image
 graft env sync example.image
-graft run examples/plugins/hello-image/vignette.graft --set "n_load:file={\"path\": \"$PWD/photo.png\"}"
+graft run examples/plugins/hello-image/vignette.graft --set 'n_load:file={"path": "photo.png"}'
 ```
 
 The graph is LoadImage (core) -> Vignette -> SaveImage (core): plugin nodes and built-in nodes mix freely
