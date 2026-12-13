@@ -76,7 +76,7 @@ impl StartScreen {
         let loaded = read_bounded(&path, MAX_GRAPH_BYTES, "a graph").and_then(|text| GraphDoc::load(&text).map_err(|e| format!("{}: {e}", path.display())));
         match loaded {
             Ok(graph) => {
-                let title = if graph.meta.title.is_empty() { path.file_stem().map_or_else(|| "Graph".to_owned(), |s| s.to_string_lossy().into_owned()) } else { graph.meta.title.clone() };
+                let title = if graph.meta.title.is_empty() { graft_types::docfile::stem(&path).unwrap_or_else(|| "Graph".to_owned()) } else { graph.meta.title.clone() };
                 self.recent = self.store.push(&path, &title);
                 cx.emit(StartEvent::Open { graph: Arc::new(graph), title, source: Some(path) });
             }
@@ -98,7 +98,7 @@ impl StartScreen {
 
     /// A graph file was opened or saved: put it first in the recent list.
     pub fn remember(&mut self, path: &std::path::Path, title: &str, cx: &mut Context<Self>) {
-        let title = if title.is_empty() { path.file_stem().map_or_else(|| "Graph".to_owned(), |s| s.to_string_lossy().into_owned()) } else { title.to_owned() };
+        let title = if title.is_empty() { graft_types::docfile::stem(&path).unwrap_or_else(|| "Graph".to_owned()) } else { title.to_owned() };
         self.recent = self.store.push(path, &title);
         cx.notify();
     }

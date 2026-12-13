@@ -130,10 +130,8 @@ impl CanvasView {
 
 /// A tab's title: the file name without extension, else the graph title, else "Untitled".
 pub(super) fn title_of(editor: &Editor) -> String {
-    if let Some(path) = editor.path()
-        && let Some(stem) = path.file_stem()
-    {
-        return stem.to_string_lossy().into_owned();
+    if let Some(stem) = editor.path().and_then(|p| graft_types::docfile::stem(p)) {
+        return stem;
     }
     let doc = editor.doc();
     if doc.meta.title.is_empty() || doc.meta.title == "Untitled" { "Untitled".to_owned() } else { doc.meta.title.clone() }
@@ -221,7 +219,7 @@ impl CanvasView {
             return;
         }
         if !doc.requires.plugins.is_empty() {
-            let title = path.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| if doc.meta.title.is_empty() { "This workflow".into() } else { doc.meta.title.clone() });
+            let title = path.as_ref().and_then(|p| graft_types::docfile::stem(p)).unwrap_or_else(|| if doc.meta.title.is_empty() { "This workflow".into() } else { doc.meta.title.clone() });
             cx.emit(CanvasEvent::WorkflowOpened { graph: Arc::new(doc.clone()), title });
         }
         let editor = self.make_editor(doc, path);

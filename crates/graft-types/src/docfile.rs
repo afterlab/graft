@@ -25,6 +25,22 @@ pub fn is_workflow_file(path: &Path) -> bool {
     name.ends_with(SUFFIX) || name.ends_with(OLD_SUFFIX) || name.ends_with(crate::legacy::OLD_DOC_SUFFIX)
 }
 
+/// A file's name for titles: a workflow loses its whole extension (`.graft`, or an old `.graft.json` /
+/// `.leaxer.json`), any other file its last one.
+pub fn stem(path: impl AsRef<Path>) -> Option<String> {
+    let path = path.as_ref();
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    let lower = name.to_lowercase();
+    for ext in [OLD_SUFFIX, crate::legacy::OLD_DOC_SUFFIX, SUFFIX] {
+        if lower.ends_with(ext) && name.len() > ext.len()
+            && let Some(head) = name.get(..name.len() - ext.len())
+        {
+            return Some(head.to_owned());
+        }
+    }
+    path.file_stem().map(|s| s.to_string_lossy().into_owned())
+}
+
 /// Where a workflow is written when asked to save to `path`: an old `.graft.json` or `.leaxer.json` name
 /// becomes `.graft`; every other path stays as it is.
 pub fn save_path(path: &Path) -> PathBuf {

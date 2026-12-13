@@ -139,7 +139,7 @@ impl LocalEngine {
         // The queue names a job like the workflow's tab: the graph's title, else its document's file name.
         let doc_title = match &req.source {
             GraphSource::Doc { doc } if graph.meta.title.is_empty() || graph.meta.title == "Untitled" => {
-                crate::util::lock(&self.docs).docs.get(doc).and_then(|e| e.session.path().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()))
+                crate::util::lock(&self.docs).docs.get(doc).and_then(|e| e.session.path().and_then(|p| graft_types::docfile::stem(p)))
             }
             _ => None,
         };

@@ -36,7 +36,7 @@ impl DocEntry {
         if !doc.meta.title.is_empty() && doc.meta.title != "Untitled" {
             return doc.meta.title.clone();
         }
-        self.session.path().or(self.suggested_path.as_ref()).and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Untitled".into())
+        self.session.path().or(self.suggested_path.as_ref()).and_then(|p| graft_types::docfile::stem(p)).unwrap_or_else(|| "Untitled".into())
     }
 
     pub fn info(&self, id: &DocId, active: bool) -> DocInfo {
