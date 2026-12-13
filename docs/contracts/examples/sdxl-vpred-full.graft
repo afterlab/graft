@@ -550,81 +550,81 @@
           "pos": [-900, 0]
         },
         "n_vae": {
-          "pos": [-900, 360]
+          "pos": [-900, 350]
         },
         "n_lora_a": {
           "pos": [-600, 0]
         },
         "n_lora_b": {
-          "pos": [-320, 0]
+          "pos": [-325, 0]
         },
         "n_clipskip": {
-          "pos": [-320, 260]
+          "pos": [-325, 250]
         },
         "n_seed": {
-          "pos": [-900, 560]
+          "pos": [-900, 550]
         },
         "n_wild": {
-          "pos": [-600, 560],
-          "width": 320
+          "pos": [-600, 550],
+          "width": 325
         },
         "n_prompt": {
-          "pos": [-240, 560]
+          "pos": [-250, 550]
         },
         "n_pos": {
           "pos": [0, 200],
-          "width": 320
+          "width": 325
         },
         "n_neg": {
-          "pos": [0, 520],
-          "width": 320
+          "pos": [0, 525],
+          "width": 325
         },
         "n_latent": {
-          "pos": [0, 820]
+          "pos": [0, 825]
         },
         "n_base": {
-          "pos": [380, 0]
+          "pos": [375, 0]
         },
         "n_hires_up": {
           "pos": [700, 0]
         },
         "n_hires": {
-          "pos": [960, 0]
+          "pos": [950, 0]
         },
         "n_decode": {
-          "pos": [1280, 0]
+          "pos": [1275, 0]
         },
         "n_face": {
-          "pos": [1560, 0]
+          "pos": [1550, 0]
         },
         "n_upmodel": {
-          "pos": [1560, 620]
+          "pos": [1550, 625]
         },
         "n_tiled": {
-          "pos": [1880, 0]
+          "pos": [1875, 0]
         },
         "n_lut": {
           "pos": [2200, 0]
         },
         "n_save": {
-          "pos": [2480, 0],
-          "width": 320
+          "pos": [2475, 0],
+          "width": 325
         }
       },
       "reroutes": {
-        "r_model": [320, -60]
+        "r_model": [325, -50]
       },
       "routes": {
         "n_hires:model": ["r_model"]
       },
       "frames": {
         "f_hires": {
-          "rect": [680, -80, 560, 720],
+          "rect": [675, -100, 575, 750],
           "title": "Hires fix",
           "color": "label4"
         },
         "f_detail": {
-          "rect": [1540, -80, 960, 920],
+          "rect": [1525, -100, 975, 950],
           "title": "Detail and upscale",
           "color": "label6"
         }

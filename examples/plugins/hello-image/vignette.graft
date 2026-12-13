@@ -64,24 +64,24 @@
       "nodes": {
         "n_load": {
           "pos": [
-            -420,
+            -425,
             0
           ],
-          "width": 260
+          "width": 275
         },
         "n_vig": {
           "pos": [
             -100,
             0
           ],
-          "width": 260
+          "width": 275
         },
         "n_save": {
           "pos": [
-            220,
+            225,
             0
           ],
-          "width": 260
+          "width": 275
         }
       }
     }
