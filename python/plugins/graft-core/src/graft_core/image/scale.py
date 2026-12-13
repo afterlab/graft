@@ -9,7 +9,7 @@ import torch.nn.functional as F
 from PIL import Image
 from graft import In, Out
 
-from graft_core.image.tensors import check_side, compute_device, rgb_of
+from graft_core.image.tensors import broadcast_batch, check_side, compute_device, mask_of, rgb_of
 
 METHODS = ["lanczos", "bicubic", "bilinear", "area", "nearest"]
 _TORCH_MODE = {"bicubic": "bicubic", "bilinear": "bilinear", "area": "area", "nearest": "nearest"}
@@ -85,12 +85,14 @@ def scale_to(image: torch.Tensor, w: int, h: int, method: str, crop: str) -> tor
     version="1.0",
     title="Scale image",
     category="image/transform",
-    keywords=["ImageScale", "ImageScaleBy", "resize image", "scale image by"],
+    keywords=["ImageScale", "ImageScaleBy", "resize image", "scale image by", "Scale", "resize", "zoom"],
     description="Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run "
                 "on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the "
-                "box and trims the overflow.",
+                "box and trims the overflow. The optional mask is scaled with the image; with no mask the mask output "
+                "is all ones.",
     inputs=[
         In("image", "Image"),
+        In("mask", "Mask", optional=True, description="Scaled with the image and returned as the mask output."),
         In("mode", "String", default="by_factor", choices=["to_size", "by_factor"]),
         In("width", "Int", default=1024, min=0, max=16384, step=8),
         In("height", "Int", default=1024, min=0, max=16384, step=8),
@@ -98,11 +100,11 @@ def scale_to(image: torch.Tensor, w: int, h: int, method: str, crop: str) -> tor
         In("method", "String", default="lanczos", choices=METHODS),
         In("crop", "String", default="none", choices=["none", "center"]),
     ],
-    outputs=[Out("image", "Image")],
+    outputs=[Out("image", "Image"), Out("mask", "Mask")],
     device="any",
     comfy=lx.comfy("ImageScale", inputs={"upscale_method": "method"}, outputs=["image"], widgets=["method", "width", "height", "crop"]),
 )
-def image_scale(ctx: lx.Context, *, image, mode, width, height, factor, method, crop) -> dict:
+def image_scale(ctx: lx.Context, *, image, mask=None, mode, width, height, factor, method, crop) -> dict:
     if crop not in ("none", "center"):
         raise lx.UserError(f"crop must be none or center, got {crop!r}")
     src = rgb_of(image)
@@ -110,4 +112,12 @@ def image_scale(ctx: lx.Context, *, image, mode, width, height, factor, method, 
     if crop == "center" and mode == "by_factor":
         crop = "none"
     device = compute_device(ctx) if method != "lanczos" else torch.device("cpu")
-    return {"image": lx.ImageValue(scale_to(src.to(device), w, h, method, crop).cpu())}
+    out = scale_to(src.to(device), w, h, method, crop).cpu()
+    if mask is None:
+        return {"image": lx.ImageValue(out), "mask": lx.MaskValue(torch.ones(out.shape[:3]))}
+    m, _ = broadcast_batch(mask_of(mask), src[..., 0], "the mask and the image")
+    if tuple(m.shape[1:]) != tuple(src.shape[1:3]):
+        raise lx.UserError(f"the mask is {m.shape[2]}x{m.shape[1]}, the image {src.shape[2]}x{src.shape[1]}; they must be the same size")
+    m = scale_to(m.unsqueeze(-1).to(device), w, h, method, crop)[..., 0].cpu()
+    out, m = broadcast_batch(out, m, "the mask and the image")
+    return {"image": lx.ImageValue(out.contiguous()), "mask": lx.MaskValue(m.contiguous())}

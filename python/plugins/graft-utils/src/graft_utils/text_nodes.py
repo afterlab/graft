@@ -1,4 +1,5 @@
-"""Text nodes: Concatenate String, Dynamic String, Load Text, Random Line From File, Round Robin and Tag Selector.
+"""Text nodes: Dynamic String, Random Line From File, Round Robin and Tag Selector (joining text is graft.std's String
+concat, loading a text file graft.media's Load text).
 
 Logic ported from the MIT-licensed isekai-comfy-node pack (see NOTICE). Random choices are driven by a `Seed` input, so
 a run is cached and reproducible; Round Robin takes its position from the seed too (see its description).
@@ -36,24 +37,6 @@ def valid_lines(text: str) -> list[str]:
 
 
 @lx.node(
-    id="ConcatenateString", version="1.0", title="Concatenate string",
-    category="text/combine",
-    keywords=["StringConcatenate", "join text", "append text"], description="Join the connected strings with a delimiter. Empty strings are skipped; no input gives an empty string.",
-    inputs=[
-        In("delimiter", "String", default=" ", description="Placed between the joined texts."),
-        In("texts", "String", variadic=(1, 10), multiline=True),
-    ],
-    outputs=[Out("text", "String", label="concatenated string")],
-    device="cpu",
-)
-def concatenate_string(ctx: lx.Context, *, delimiter, texts) -> dict:
-    parts = [t for t in (texts or []) if t]
-    result = delimiter.join(parts)
-    ctx.log.info(f"joined {len(parts)} text(s): {result[:100]}{'...' if len(result) > 100 else ''}")
-    return {"text": result}
-
-
-@lx.node(
     id="DynamicString", version="1.0", title="Dynamic string",
     category="text/select",
     keywords=["dynamic prompt", "random text", "prompt variants"], description="Pick one line of a multi-line list. The seed decides which: the same seed gives the same line, so the run is "
@@ -74,20 +57,6 @@ def dynamic_string(ctx: lx.Context, *, text_list, seed) -> dict:
     choice = random.Random(int(seed)).choice(lines)
     ctx.log.info(f"selected: {choice!r}")
     return {"text": choice}
-
-
-@lx.node(
-    id="LoadTextFile", version="1.0", title="Load text",
-    category="text/load",
-    keywords=["load text", "read file", "prompt file"], description="Read a text file (txt, md, csv, json) and output its contents as one string. UTF-8 first, Latin-1 as a fallback.",
-    inputs=[In("file", "File<text/*>", widget=lx.w.text_file(*TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS)],
-    outputs=[Out("text", "String", label="text content")],
-    device="cpu",
-)
-def load_text_file(ctx: lx.Context, *, file) -> dict:
-    text = read_text_file(file)
-    ctx.log.info(f"loaded {len(text)} characters from {Path(file.path).name}")
-    return {"text": text}
 
 
 @lx.node(

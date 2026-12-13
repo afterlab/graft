@@ -29,6 +29,7 @@ BLENDS: dict[str, Callable[[torch.Tensor, torch.Tensor], torch.Tensor]] = {
     "overlay": _overlay,
     "soft_light": _soft_light,
     "add": lambda b, s: (b + s).clamp(0.0, 1.0),
+    "subtract": lambda b, s: (b - s).clamp(0.0, 1.0),
     "difference": lambda b, s: (b - s).abs(),
     "lighten": torch.maximum,
     "darken": torch.minimum,
@@ -65,11 +66,12 @@ def composite(dst: torch.Tensor, src: torch.Tensor, x: int, y: int, *, blend: st
 @lx.node(
     id="ImageComposite",
     version="1.0",
-    title="Composite images",
+    title="Paste image",
     category="image/blend",
-    keywords=["ImageCompositeMasked", "paste", "overlay", "composite masked"],
-    description="Place a source image on a destination at (x, y) with a blend mode, an opacity and an optional mask "
-                "(the mask has the source's size; other sizes are resampled). The source may reach past the edges.",
+    keywords=["ImageCompositeMasked", "composite images", "composite", "overlay", "composite masked"],
+    description="Paste a source image onto a destination at (x, y) with a blend mode, an opacity and an optional mask "
+                "(the mask has the source's size; other sizes are resampled). The source may reach past the edges. "
+                "To mix two whole images, use Blend images.",
     inputs=[
         In("destination", "Image"),
         In("source", "Image"),

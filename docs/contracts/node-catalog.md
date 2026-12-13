@@ -70,12 +70,12 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/LoadImage | `file: File<image/*>` (image widget), `mask_file: File<image/png>` (mask painter, optional) | `image: Image`, `mask: Mask` | mask from the painted file (its alpha when it has transparency, else its luminance; painted/white = selected, resized to the image), else from the image's alpha (transparent = selected), else empty; animations load as a batch (up to 256 frames of one size); EXIF orientation applied |
 | core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
 | core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
-| core/ImageScale | `image: Image`, `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image` | |
+| core/ImageScale | `image: Image`, `mask: Mask` (opt.), `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image`, `mask: Mask` | the mask is scaled and cropped like the image (all ones without one) |
 | core/UpscaleWithModel | `upscale_model: Opaque<graft.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
-| core/ImageCrop | `image: Image`, `x, y, width, height: Int` | `image: Image` | |
-| core/ImageComposite | `destination: Image`, `source: Image`, `x, y: Int`, `mask: Mask` (opt.), `blend: normal\|multiply\|screen\|overlay\|soft_light\|add\|difference\|lighten\|darken`, `opacity: Float` | `image: Image` | composite/blend |
+| core/ImageCrop | `image: Image`, `mask: Mask` (opt.), `x, y, width, height: Int`, `from_center: Bool` | `image: Image`, `mask: Mask` | lossless slice; the box is trimmed to the image (none of it inside is an error); the mask is cut like the image (all ones without one) |
+| core/ImageComposite | `destination: Image`, `source: Image`, `x, y: Int`, `mask: Mask` (opt.), `blend: normal\|multiply\|screen\|overlay\|soft_light\|add\|subtract\|difference\|lighten\|darken`, `opacity: Float` | `image: Image` | "Paste image"; utils Blend uses the same blend modes |
 | core/ApplyLUT | `image: Image`, `lut: ModelFile<lut>` (`.cube`), `strength: Float` | `image: Image` | |
-| core/ColorAdjust | `image: Image`, `exposure, brightness, contrast, saturation, gamma, hue, temperature, tint: Float`, `curve: String` (Curve widget) | `image: Image` | basic color adjust |
+| core/ColorAdjust | `image: Image`, `exposure, brightness, contrast, saturation, gamma, hue, temperature, tint, sharpness: Float`, `curve: String` (Curve widget) | `image: Image` | basic color adjust |
 | core/ImageBatch | `items: Image…` | `image: Image` | |
 | core/BatchToList, ListToBatch | `batch: T` → `items: List<T>`; `items: List<T>` → `batch: T`; `T` is bounded to Image, Mask, Latent<sdxl>, Latent<flux1> | | explicit list/batch conversion; joining keeps list order, later images and masks are resized to the first, latents must agree in shape and architecture |
 
@@ -383,8 +383,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   when supported.
 - `ApplyLUT`: `.cube` parser (`LUT_3D_SIZE`, `DOMAIN_MIN/MAX`, 1D LUTs), trilinear lookup via `grid_sample`
   on a 3-D texture, strength blend.
-- `ColorAdjust`: exposure, brightness, contrast, saturation, gamma, hue, temperature/tint, and an
-  optional RGB/master curve (Curve widget value = control points, evaluated as a monotone cubic).
+- `ColorAdjust`: exposure, brightness, contrast, saturation, gamma, hue, temperature/tint, sharpness (a mix
+  with a 3x3 smoothed copy), and an optional RGB/master curve (Curve widget value = control points, evaluated as a monotone cubic).
 - Detection (detect plugin): ultralytics `YOLO(path)`, boxes/scores/labels and segmentation masks;
   SAM: `segment_anything` `sam_model_registry[variant](checkpoint)` + `SamPredictor` box prompts.
 - Crop-to-mask: bbox of the mask (+padding, square-ish expansion, clamped), resized so the long side is

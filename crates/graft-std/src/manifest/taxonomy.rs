@@ -28,7 +28,7 @@ const KEYWORDS: &[(&str, &[&str])] = &[
     ("Bool", &["PrimitiveBoolean", "boolean", "true false", "toggle"]),
     ("Seed", &["random seed", "noise seed", "seed generator"]),
     ("StringTemplate", &["format string", "template", "prompt template", "f-string"]),
-    ("StringConcat", &["join", "concat", "StringConcatenate"]),
+    ("StringConcat", &["join", "concat", "StringConcatenate", "ConcatenateString", "concatenate string"]),
     ("Wildcard", &["dynamic prompts", "wildcards", "random prompt", "bank"]),
     ("RandomChoice", &["random pick", "choose", "random line"]),
     ("Switch", &["select input", "if else", "ImpactSwitch"]),

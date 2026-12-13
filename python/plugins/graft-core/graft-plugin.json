@@ -308,7 +308,7 @@
       "version": "1.0",
       "title": "Adjust colors",
       "category": "image/adjust",
-      "description": "Basic colour correction. Exposure is in stops, hue in degrees; temperature (warm +) and tint (magenta +) scale red/blue and green; contrast pivots on mid grey; saturation works on Rec. 709 luma. The optional curve is a master tone curve (control points, evaluated as a monotone cubic).",
+      "description": "Basic colour correction. Exposure is in stops, hue in degrees; temperature (warm +) and tint (magenta +) scale red/blue and green; contrast pivots on mid grey; saturation works on Rec. 709 luma; sharpness mixes with a 3x3 smoothed copy (0 soft, 1 unchanged, 2 sharper). The optional curve is a master tone curve (control points, evaluated as a monotone cubic).",
       "inputs": [
         {
           "name": "image",
@@ -436,6 +436,21 @@
           "default": 0.0
         },
         {
+          "name": "sharpness",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
           "name": "curve",
           "ty": "String",
           "description": "Curve control points as JSON; empty = no curve.",
@@ -474,11 +489,15 @@
       "comfy": null,
       "keywords": [
         "brightness",
+        "color adjust",
+        "color correct",
         "contrast",
         "exposure",
         "gamma",
         "hue",
-        "saturation"
+        "saturation",
+        "sharpness",
+        "SimpleColorAdjust"
       ],
       "category_labels": {
         "image": "Image",
@@ -973,9 +992,9 @@
     {
       "id": "ImageComposite",
       "version": "1.0",
-      "title": "Composite images",
+      "title": "Paste image",
       "category": "image/blend",
-      "description": "Place a source image on a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). The source may reach past the edges.",
+      "description": "Paste a source image onto a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). The source may reach past the edges. To mix two whole images, use Blend images.",
       "inputs": [
         {
           "name": "destination",
@@ -1022,6 +1041,7 @@
               "overlay",
               "soft_light",
               "add",
+              "subtract",
               "difference",
               "lighten",
               "darken"
@@ -1086,10 +1106,11 @@
         ]
       },
       "keywords": [
+        "composite",
+        "composite images",
         "composite masked",
         "ImageCompositeMasked",
-        "overlay",
-        "paste"
+        "overlay"
       ],
       "category_labels": {
         "image": "Image",
@@ -1101,11 +1122,18 @@
       "version": "1.0",
       "title": "Crop image",
       "category": "image/transform",
-      "description": "Cut a rectangle out of an image. The rectangle must start inside the image; a width or height that runs past the edge is trimmed to it.",
+      "description": "Cut a rectangle out of an image, losslessly. A box that runs past the edge is trimmed to the image; from center treats x and y as the centre of the box. A box with no pixels inside the image is an error. The optional mask is cut with the image; with no mask the mask output is all ones.",
       "inputs": [
         {
           "name": "image",
           "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Cut with the image and returned as the mask output.",
+          "optional": true,
           "constraints": {}
         },
         {
@@ -1145,12 +1173,23 @@
             "step": 8
           },
           "default": 512
+        },
+        {
+          "name": "from_center",
+          "ty": "Bool",
+          "label": "from center",
+          "constraints": {},
+          "default": false
         }
       ],
       "outputs": [
         {
           "name": "image",
           "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
         }
       ],
       "type_params": [],
@@ -1184,8 +1223,11 @@
         ]
       },
       "keywords": [
+        "Crop",
+        "crop",
         "crop image",
-        "ImageCrop"
+        "ImageCrop",
+        "trim"
       ],
       "category_labels": {
         "image": "Image",
@@ -1197,11 +1239,18 @@
       "version": "1.0",
       "title": "Scale image",
       "category": "image/transform",
-      "description": "Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the box and trims the overflow.",
+      "description": "Resize an image to a size or by a factor. Lanczos is exact (Pillow, in float); the other methods run on the device. A zero width or height in to_size keeps the aspect ratio; crop = center fills the box and trims the overflow. The optional mask is scaled with the image; with no mask the mask output is all ones.",
       "inputs": [
         {
           "name": "image",
           "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "description": "Scaled with the image and returned as the mask output.",
+          "optional": true,
           "constraints": {}
         },
         {
@@ -1284,6 +1333,10 @@
         {
           "name": "image",
           "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
         }
       ],
       "type_params": [],
@@ -1321,8 +1374,11 @@
       "keywords": [
         "ImageScale",
         "ImageScaleBy",
+        "resize",
         "resize image",
-        "scale image by"
+        "Scale",
+        "scale image by",
+        "zoom"
       ],
       "category_labels": {
         "image": "Image",
@@ -4318,6 +4374,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "c7e7bd3c51c82550f0fab2a8d5ff7be22a0bf10a9e7d60d96399fa303879a3ff",
-  "code_hash": "9ddeccfe62de3c089833bbac8373bb5b15a187395b39cff95b8cf42cf77b19dd"
+  "manifest_hash": "2c167cbfcb23d6c8b5c0d0ecddeb9ba16f11155dd7bcbb0ed67911fd2524fc95",
+  "code_hash": "e6f67357a0f8dfd7e6114d4aa3d6c6b37ef93c205c3fcf0a22948e61c1a8cc9d"
 }
