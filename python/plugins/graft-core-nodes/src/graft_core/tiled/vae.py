@@ -51,7 +51,7 @@ class TileCodec:
         if self.tiled_decode and not was:
             vae.enable_tiling()
         try:
-            return vae_decode(vae, latent)
+            return vae_decode(vae, latent, check=self.ctx.check_cancelled)
         finally:
             if self.tiled_decode and not was:
                 vae.disable_tiling()

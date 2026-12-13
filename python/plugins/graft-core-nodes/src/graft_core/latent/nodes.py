@@ -156,7 +156,7 @@ def vae_encode(ctx: g.Context, *, vae: g.ModelHandle, image: g.ImageValue, tiled
     nchw = pixels[:, :ch, :cw, :3].permute(0, 3, 1, 2).contiguous()
     entry = ctx.models.materialize(vae)
     with ctx.models.use(entry):
-        samples = kl.encode(entry.module, nchw, tile=tile_size if tiled else None, overlap=tile_size // 4)
+        samples = kl.encode(entry.module, nchw, tile=tile_size if tiled else None, overlap=tile_size // 4, check=ctx.check_cancelled)
     _check_vae(vae, samples.shape[1])
     return {"latent": g.LatentValue(samples=samples, arch=vae.arch)}
 
@@ -198,7 +198,7 @@ def vae_decode(ctx: g.Context, *, vae: g.ModelHandle, latent: g.LatentValue, til
         side = max(1, tile_size // DOWNSCALE)
         workspace = decode_workspace((1, shape[1], min(side, shape[2]), min(side, shape[3])), DOWNSCALE, entry.module)
     with ctx.models.use(entry, workspace=workspace):
-        nchw = kl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap)
+        nchw = kl.decode(entry.module, latent.samples, tile=tile_size if tiled else None, overlap=overlap, check=ctx.check_cancelled)
     return {"image": g.ImageValue(tensor=nchw.permute(0, 2, 3, 1).contiguous())}
 
 

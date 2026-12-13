@@ -81,6 +81,7 @@ The first public version.
 - Frames respect the grid: with Snap to Grid on, frames are placed, moved, resized, fitted and grown by whole
   grid cells, and the grid, snap step and frame padding share one 25-unit cell; the shipped examples and
   templates are aligned to it.
+- VAE decode and encode stop between tiles and batch items when a run is cancelled.
 
 ### Fixed
 

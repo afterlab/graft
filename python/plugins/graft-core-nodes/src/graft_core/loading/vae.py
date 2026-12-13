@@ -17,7 +17,7 @@ rely on. Decoding needs only `decoder.*` (and `post_quant_conv` where the archit
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 
@@ -155,23 +155,37 @@ def tiling(vae, tile: int | None, overlap: int = 0) -> Iterator[None]:
         vae.use_tiling, vae.tile_sample_min_size, vae.tile_latent_min_size, vae.tile_overlap_factor = saved
 
 
+@contextmanager
+def checked(module, check: Callable[[], None] | None) -> Iterator[None]:
+    """Calls `check` (a node's `ctx.check_cancelled`) before every forward of `module`: once per batch item and,
+    with tiling on, once per tile, so a cancel stops a decode or encode between tiles, not after the image."""
+    if check is None:
+        yield
+        return
+    handle = module.register_forward_pre_hook(lambda _module, _args: check())
+    try:
+        yield
+    finally:
+        handle.remove()
+
+
 def _device_dtype(vae) -> tuple[torch.device, torch.dtype]:
     param = next(vae.decoder.parameters())
     return param.device, param.dtype
 
 
 @torch.inference_mode()
-def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0) -> torch.Tensor:
+def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable[[], None] | None = None) -> torch.Tensor:
     """Model-space latents `(z - shift) * scale` -> images in [0, 1], `[B, 3, H, W]` float32 on CPU.
 
     Items are decoded one at a time (memory is the same for any batch size); `tile` / `overlap` (pixels)
-    switch on diffusers' tiled decoding.
+    switch on diffusers' tiled decoding; `check` runs before each item and tile (`checked`).
     """
     scale = vae.config.scaling_factor
     shift = getattr(vae.config, "shift_factor", None) or 0.0
     device, dtype = _device_dtype(vae)
     images = []
-    with tiling(vae, tile, overlap):
+    with tiling(vae, tile, overlap), checked(vae.decoder, check):
         for item in samples.split(1):
             z = item.to(device=device, dtype=dtype) / scale + shift
             images.append(vae.decode(z).sample.float().cpu())
@@ -179,15 +193,15 @@ def decode(vae, samples: torch.Tensor, *, tile: int | None = None, overlap: int 
 
 
 @torch.inference_mode()
-def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int = 0) -> torch.Tensor:
+def encode(vae, images: torch.Tensor, *, tile: int | None = None, overlap: int = 0, check: Callable[[], None] | None = None) -> torch.Tensor:
     """Images `[B, 3, H, W]` in [0, 1] (sides multiples of the VAE's downscale) -> model-space latents
     `(z - shift) * scale`, float32 on CPU. The latent is the mean of the encoder's distribution, so encoding
-    is deterministic."""
+    is deterministic. `check` runs before each item and tile (`checked`)."""
     scale = vae.config.scaling_factor
     shift = getattr(vae.config, "shift_factor", None) or 0.0
     device, dtype = _device_dtype(vae)
     latents = []
-    with tiling(vae, tile, overlap):
+    with tiling(vae, tile, overlap), checked(vae.encoder, check):
         for item in images.split(1):
             x = (item.to(device=device, dtype=dtype) * 2.0 - 1.0)
             latents.append(((vae.encode(x).latent_dist.mean.float() - shift) * scale).cpu())

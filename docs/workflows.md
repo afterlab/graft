@@ -44,7 +44,7 @@ seed, in Outputs.
 
 While runs go, the play button becomes Stop (a red square). Stop, Run > Cancel Run (Ctrl+.), Cancel in the
 Queue, and Esc on the canvas (when nothing else there takes Esc) all do the same: they stop the running job
-mid-node (between sampler steps or upscale tiles, within about a second), drop the rest of the batch and end
+mid-node (between sampler steps, upscale tiles or VAE decode tiles, within about a second), drop the rest of the batch and end
 Run Until Cancelled. A node that does not stop within 5 seconds has its worker stopped and restarted. Queue
 Another Run (and Queue N More Runs) is in the widget's menu.
 
