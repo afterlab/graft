@@ -86,7 +86,7 @@ fn manifest(v: &Variant, graph: &Value, file: &str, job: &str, total_ms: u64) ->
 
 /// A procedural picture: a seeded plasma, so different seeds look different.
 fn procedural(seed: u64, (w, h): (u32, u32)) -> Vec<u8> {
-    let phase = (seed % 97) as f32 / 97.0 * 6.28;
+    let phase = (seed % 97) as f32 / 97.0 * std::f32::consts::TAU;
     let mut out = Vec::with_capacity((w * h * 3) as usize);
     for y in 0..h {
         for x in 0..w {
