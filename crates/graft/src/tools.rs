@@ -169,7 +169,8 @@ async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult
     session.close().await;
     match result {
         Ok(report) => {
-            println!("{}: {} input file(s), {} bytes", report.path.display(), report.files.len(), report.bytes);
+            let inputs = report.files.iter().filter(|f| f.path != graft_core::bundle::BUNDLE_DOC).count();
+            println!("{}: the workflow and {inputs} input file(s), {} bytes", report.path.display(), report.bytes);
             for f in &report.files {
                 println!("  {}\t{}\t{} bytes", f.path, &f.sha256.as_str()[..12.min(f.sha256.as_str().len())], f.bytes);
             }

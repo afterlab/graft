@@ -18,11 +18,13 @@ impl LocalEngine {
     }
 
     /// [`Self::export_bundle`]; `vendor_plugins` also puts the source of every git plugin the
-    /// workflow pins into the bundle (`plugins/<host>/<path>@<commit>/`). Either way the document
-    /// records the plugins it uses (source, version, commit).
+    /// workflow pins into the bundle (`plugins/<host>/<path>@<commit>/`), at the commit it records.
+    /// Either way the document records the plugins it uses (source, version, commit): what it
+    /// recorded already stays, whatever is installed now; a plugin it does not record yet is recorded
+    /// as installed.
     pub fn export_bundle_with(&self, doc: &DocId, target: &Path, opts: &crate::ExportOptions) -> Result<BundleReport> {
         let (_, mut graph) = self.graph_of(doc)?;
-        self.stamp_requires(&mut graph);
+        graph.requires = self.requires_kept(&graph);
         let dir = self.doc_dir(doc);
         let missing: Vec<_> = self.file_diagnostics(&graph, dir.as_deref()).into_iter().filter(|d| d.code == "file.missing").collect();
         if !missing.is_empty() {
