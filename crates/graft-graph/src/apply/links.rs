@@ -14,7 +14,7 @@ pub(super) fn check_link(w: &Work, scope: &Scope, from: &OutPortRef, to: &InPort
         let (_, spec) = typer.node_spec(scope, &to.node)?;
         let expected = spec.input_port(&to.port).map(|p| p.ty.clone());
         if let (Some(found), Some(expected)) = (typer.output_type(scope, from), expected) {
-            return Err(EditError::TypeMismatch { from: from.clone(), to: to.clone(), found, expected, reason });
+            return Err(EditError::TypeMismatch { from: from.clone(), to: to.clone(), found: Box::new(found), expected: Box::new(expected), reason: Box::new(reason) });
         }
     }
     Ok(())

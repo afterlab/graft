@@ -4,9 +4,6 @@
 //! Transactions are atomic, validated, invertible and labelled with their [`Origin`].
 //! Normative prose: `docs/contracts/graph-format.md` and `docs/contracts/core-api.md`.
 
-// `EditError` is the contract's error type and carries typed context; edits are not a hot path.
-#![allow(clippy::result_large_err)]
-
 mod apply;
 mod changes;
 pub mod constant;

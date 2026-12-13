@@ -8,9 +8,6 @@
 //! - [`IpcEngine`]: `EngineApi` over the endpoint; reconnects after a handover.
 //! - [`handover`]: what a starting GUI calls to take over from a headless engine.
 
-// `CoreError` is the contract's error type (core lane); wire enums are built once per message.
-#![allow(clippy::result_large_err, clippy::large_enum_variant)]
-
 pub mod client;
 pub mod endpoint;
 pub mod handover;

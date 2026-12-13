@@ -22,7 +22,7 @@ pub const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on 
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
     Hello { protocol: String, version: (u16, u16), token: String, client: String },
-    Request { id: u64, call: ApiCall },
+    Request { id: u64, call: Box<ApiCall> },
     Subscribe,
     /// Sent by a starting GUI to a headless engine holding the lock.
     Handover,
