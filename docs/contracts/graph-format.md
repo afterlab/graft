@@ -1,8 +1,6 @@
 # Contract: graph document format
 
-Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated). Traces to
-R§5 (one format, versioned node types, named ports, constant-or-link inputs, separate layout,
-subgraphs as functions, structured control flow).
+Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated).
 
 One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft` (the content is JSON; plain `.json`, `.graft.json` from the first releases still open,
 and saving one writes `<name>.graft` next to it). Complete examples:

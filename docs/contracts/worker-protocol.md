@@ -1,9 +1,7 @@
 # Contract: worker protocol
 
 Code: `crates/graft-protocol` (single definition); generated `protocol/worker.schema.json` and
-`python/graft-worker/src/graft_worker/_protocol.py`. Traces to R§4 (supervised child processes,
-framed msgpack over stdio, no ports, no PyO3, protocol defined once, worker kinds, Windows shared
-memory), R§6 (progress, previews, cancel, model manager commands).
+`python/graft-worker/src/graft_worker/_protocol.py`.
 
 ## 1. Transport and framing
 
@@ -253,7 +251,7 @@ a smaller card.
 
 ## 8. Worker kinds and launch
 
-| Kind | Launch | Prototype |
+| Kind | Launch | Status |
 |---|---|---|
 | `python` | `<env>/bin/python -I -X utf8 -m graft_worker` (Windows: `<env>\Scripts\python.exe`) | implemented |
 | `native` | an executable speaking the same protocol | declared; refused at launch with `unsupported` |
@@ -278,8 +276,7 @@ on the CPU seeded from the seed.
 ## 10. Schema generation
 
 Rust types derive `schemars::JsonSchema`; `cargo xtask schema` writes `protocol/worker.schema.json`
-(plus the plugin manifest, graph and edit-transaction schemas). `cargo xtask python-protocol` (workers
-lane) generates `_protocol.py` (dataclasses + encode/decode helpers) from the schema. Both outputs are
+(plus the plugin manifest, graph and edit-transaction schemas). `cargo xtask python-protocol` generates `_protocol.py` (dataclasses + encode/decode helpers) from the schema. Both outputs are
 committed; the Rust types are the one place the protocol is defined.
 
 `cargo xtask python-protocol check` fails when `_protocol.py` differs from what the Rust types would

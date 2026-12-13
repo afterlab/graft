@@ -1,8 +1,7 @@
 # Contract: design-token module
 
 Code: `crates/graft-tokens` (values), `crates/graft-ui/src/theme.rs` (the one adapter to GPUI and the
-gpui-kit theme bridge). Traces to R§8 (single source for colours, surface ladder, radii, spacing,
-sizes, elevation, type roles, state recipes, motion, socket palette; dark theme; Inter + Geist Mono).
+gpui-kit theme bridge).
 
 ## 1. Shape
 

@@ -1,8 +1,8 @@
-# Contract: node catalog (every R§7 node)
+# Contract: node catalog
 
-Owner: nodes lane. Generated manifests (`python/plugins/*/graft-plugin.json`) are the final word on
-ports, defaults and constraints; this catalog fixes the node set, port names and types every lane builds against (example graphs, UI fixtures, MCP docs).
-No LLM or remote-API nodes are part of the prototype.
+Generated manifests (`python/plugins/*/graft-plugin.json`) are the final word on
+ports, defaults and constraints; this catalog fixes the node set, port names and types everything builds against (example graphs, UI fixtures, MCP docs).
+Graft has no LLM or remote-API nodes.
 
 ## 1. Plugins
 
@@ -19,14 +19,14 @@ Type ids are `graft.std@1.0/…` (Rust primitives), `graft.flow@1.0/…` (Rust c
 `graft.core@1.0/…` (Python core pack), `graft.detect@1.0/…` (Python detect plugin). `A` is an arch
 variable. Defaults and constraints not shown here are fixed by the generated manifests.
 
-**Rust primitives and control flow** (`graft.std`, `graft.flow`): owned by the core lane, listed in
+**Rust primitives and control flow** (`graft.std`, `graft.flow`): listed in
 [std-nodes.md](std-nodes.md).
 
 **Loaders (Python, core)**
 
 | node | inputs | outputs | notes |
 |---|---|---|---|
-| core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL in the prototype); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `graft_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
+| core/LoadCheckpoint | `ckpt: ModelFile<checkpoint>`, `prediction: auto\|eps\|v\|v_ztsnr`, `dtype: auto\|fp16\|bf16` | `model: Model<A>`, `clip: Clip<A>`, `vae: Vae<A>` (`caps_from: ckpt`) | `A := arch(ckpt)` (SDXL today); `auto` uses the `v_pred/ztsnr` markers; the file is read once and its UNet, both text encoders and VAE are three manager entries (loaders `graft_core.sdxl_unet`, `sdxl_clip`, `kl_vae`) |
 | core/LoadVAE | `vae: ModelFile<vae>`, `dtype: auto` | `vae: Vae<A>` (`caps_from: vae`) | SD-family 4-ch incl. both kinds of "decoder-only" files, and the FLUX AE (16-ch); `A := arch(vae)` (4 channels `sdxl`, 16 channels `flux1`); the descriptor carries `can_encode` and `latent_channels`, an encoder-less file keeps no encoder module |
 | core/LoadLoRA | `model: Model<A>`, `clip: Clip<A>` (optional), `lora: ModelFile<lora>`, `strength_model: Float`, `strength_clip: Float`, `apply: String` (advanced: `auto` \| `side_path`) | `model: Model<A>`, `clip: Clip<A>` | kohya, LoCon (+Tucker), LoHa, LoKr, full diff, DoRA; SDXL and FLUX kohya/XLabs/diffusers; chain to stack; strength 0 returns the input handle; any unmatched key fails with the mapping report |
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
@@ -250,7 +250,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   with its least-squares 4×3 map kept as `factors` for readers without `layers`. A per-pixel map of the four SDXL
   channels renders saturated reds brown; the 3×3 neighbourhood and one non-linearity reach them.
 
-- Sampler extensions and `percent_to_sigma` (X2, contract control-media.md §8): `graft_core/sampling/extensions.py` holds
+- Sampler extensions and `percent_to_sigma` (contract control-media.md §8): `graft_core/sampling/extensions.py` holds
   `Region`, `SampleInfo`, the `Extension` protocol and `register`; `ModelSampling.percent_to_sigma(p)` is +inf for p <= 0, 0 for
   p >= 1, otherwise the sigma at model time `1 - p` (discrete: continuous table index `(1 - p)(n - 1)`; flow: the shifted sigma at
   `t = 1 - p`).
@@ -383,19 +383,18 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
 - Crop-to-mask: bbox of the mask (+padding, square-ish expansion, clamped), resized so the long side is
   `target_side` (multiple of 8/16 per arch), returns the crop, its mask and a `graft.core.crop` opaque
   (source rect, scale, original size). Stitch: inverse resize, feathered mask, composite onto the base.
-  As built (N8): the crop is the mask's bounding box over the batch plus `padding`, widened to a square about its
+  As built: the crop is the mask's bounding box over the batch plus `padding`, widened to a square about its
   centre and shifted inside the image; it is resized (Lanczos down, bicubic up) to `target_side` on the long side with
   each side rounded to `multiple_of`. Stitch resizes the processed crop back to the region, feathers the (resized)
   mask with a Gaussian and blends per pixel. The `graft.core.crop` fields are `x, y, width, height` (source rectangle),
   `out_width, out_height` (the crop's size after the resize) and `image_width, image_height`; the sampler's `region`
-  input reads `Region(x, y, width, height, image_width, image_height)` from them (X2).
-- Detector and SAM loading (N8, `graft_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
+  input reads `Region(x, y, width, height, image_width, image_height)` from them.
+- Detector and SAM loading (`graft_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
   Ultralytics detector files pickle whole networks, which that mode refuses, so they load through a restricted
   unpickler: only the torch.nn layer classes, an explicit list of ultralytics blocks, heads and task models, the tensor
   rebuild helpers and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; everything else is
   refused with an error naming the global. A refused file loads in full only when the host reports a
-  `load_unsafe_model` approval for it: the node reads `ctx.approved_models` (sha256 or file name), absent today
-  (requests are in the workers and core inboxes), so refused files stay refused. Inference is ours (letterbox,
+  `load_unsafe_model` approval for it: the node reads `ctx.approved_models` (sha256 or file name). Inference is ours (letterbox,
   forward, NMS, mask protos) on the loaded network, no `YOLO(path)`; boxes and masks match ultralytics' own predictor
   within a pixel on its sample image.
 - FaceDetailer (`subgraphs/face_detailer.graft` of `graft.detect`): an ordinary graph whose interface holds
@@ -407,7 +406,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   VAE-encoded, sampled at `denoise`, decoded and blended with a `mask_blur` feather; seam fix modes
   `none`, `band` (re-sample bands along seams), `half_tile` (offset grid), `half_tile_intersections`;
   progress counts tiles × steps; one node, one worker call (no per-tile graph overhead).
-  As built (N7): the grid splits each side into `ceil(side / tile)` near-equal spans (no sliver at the end); a tile
+  As built: the grid splits each side into `ceil(side / tile)` near-equal spans (no sliver at the end); a tile
   is re-rendered with `tile_padding` pixels of context (reflect-padded to a multiple of 8 for the VAE), encoded with
   the VAE's distribution mean, sampled with seed + k for the k-th tile of the run, decoded and pasted with a
   Gaussian-feathered mask (feather = `mask_blur`, capped at the padding; sides on the image border stay full).

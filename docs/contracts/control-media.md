@@ -1,11 +1,7 @@
 # Contract: control and media (ControlNet, IP-Adapter, media nodes, previews, compare)
 
-Owner: lane control (this document). Code: `python/plugins/graft-control` (lane control),
-`python/plugins/graft-media` (lane media), `crates/graft-ui/src/media/` (lane app-media). Seams in
-other lanes' code are listed in §9 with the exact request each lane received. Traces to R§3 (new media
-types), R§4 (static manifests, closed widget set, `File<mime>` viewers, no plugin UI code, weights-only
-loading), R§5 (types), R§6 (previews), R§7 (SDXL and FLUX.1 node library), R§8 (inline previews, compare).
-Requirements of this group (2026-12-12, one release): ControlNet and IP-Adapter for SDXL and FLUX.1,
+Code: `python/plugins/graft-control`, `python/plugins/graft-media`, `crates/graft-ui/src/media/`.
+Scope: ControlNet and IP-Adapter for SDXL and FLUX.1,
 preview nodes for every media kind, image and video compare nodes, and the video/audio basics they need.
 
 ## 1. Plugins and placement
@@ -14,7 +10,7 @@ preview nodes for every media kind, image and video compare nodes, and the video
 |---|---|---|---|
 | `graft.control` | Python worker, environment group `torch` | preprocessors, ApplyControlNet, ApplyIPAdapter, the sampling extensions that run them | `graft.core ^0.1` |
 | `graft.media` | Python worker, group `torch` | video/audio/text load and save, media previews, compare nodes, ffmpeg layer | `graft.core ^0.1` (preview matrices, image helpers) |
-| `graft.std` (core lane) | Rust, in-process | `PreviewText`, `PreviewAny` (§4.4) | — |
+| `graft.std` | Rust, in-process | `PreviewText`, `PreviewAny` (§4.4) | — |
 | app (`graft-ui::media`) | UI process | viewers by mime (video player, audio waveform + playback, text/JSON/value), compare elements, node-body media slot API | — |
 
 Both Python plugins share the core pack's environment group so `Image`, `Latent` and `Conditioning`
@@ -29,7 +25,7 @@ nodes; no core node depends on them.
 - The declared `Audio` and `Video` value types (types.md §1) stay product scope (in-memory waveforms for
   TTS and audio processing; streamed long video from video models). Reasons: no node in this group
   processes samples, so a file is zero-copy and hash-addressable; every image node already works on
-  frames; R§4 already defines new media as "type + container + viewer" with `File<mime>` previewed by an
+  frames; the plugin model already defines new media as "type + container + viewer" with `File<mime>` previewed by an
   app viewer; the loader outputs requested for this group are files. No type, socket or ValueMeta change
   is needed; a later `Audio` value type adds conversion nodes, it does not change these ports.
 - `File<…>` values carry their concrete mime and media metadata in `FileValue.meta` (§5.1), so a port
@@ -41,7 +37,7 @@ nodes; no core node depends on them.
 - Constant forms: `File<video/*>`, `File<audio/*>` and `File<text/*>` constants are
   `{"path", "sha256"?}` as for every `File` (types.md §5), so loader file inputs can be interface inputs.
 
-## 3. Model kinds and detection (registry rules requested from lane core)
+## 3. Model kinds and detection
 
 Header-only, like types.md §6; every entry names its rule. Folder hints (ComfyUI layout): `controlnet`
 and `controlnet/*` → `controlnet`, `ipadapter` → `ipadapter`, `clip_vision` → `clip_vision`,
@@ -104,11 +100,11 @@ GPU per `device: auto|gpu|cpu` (advanced). A pre-made map needs no node: wire an
 | `dtype` | `String = auto` (`auto`, `fp16`, `bf16`, `fp32`, `fp8_e4m3fn`; advanced) | auto = fp16 for SDXL, bf16 for FLUX; fp8 = linear weights stored in fp8, cast per call to the compute dtype (fp16 SDXL, bf16 FLUX; `loading.quant.CastLinear`) |
 | out `positive`, `negative` | `Conditioning<A>` | the inputs with one more control appended to every entry |
 
-As built (CT3): the node runs on the CPU and loads nothing (it reads the file header into the descriptor); it
+As built: the node runs on the CPU and loads nothing (it reads the file header into the descriptor); it
 declares `models: [control_net]`; with `negative` unwired its `negative` output is empty (null). It refuses to run
 when the core sampler has no extension hook, since the control would be ignored.
 
-As built (CT4, FLUX.1): `control_net` may be an XLabs-layout or a diffusers-layout FLUX ControlNet (`describe_controlnet`
+As built (FLUX.1): `control_net` may be an XLabs-layout or a diffusers-layout FLUX ControlNet (`describe_controlnet`
 dispatches on the header). XLabs files are rebuilt as diffusers' `FluxControlNetModel` with a pixel `input_hint_block`
 and 2x2 hint patches, through a key map checked against the module (a file tensor that maps nowhere, a module tensor
 left unfilled or a shape mismatch is a load error listing them); config from the shapes. Diffusers-layout files read the
@@ -145,7 +141,7 @@ cropped per tile) and in `FaceDetailer` (hint cropped to each detection) through
 Image encoding and projection run in this node (cached with it); the per-layer key/value projections run
 in the sampler extension. Chaining stacks adapters (several references with different weights/types).
 
-As built (CT5, SDXL): one adapter file gives two model-manager entries with their own loaders: the image projection
+As built (SDXL): one adapter file gives two model-manager entries with their own loaders: the image projection
 (`graft_control.ip_adapter_proj`: base `ImageProj`, image embeds -> 4 tokens; plus / plus-face `Resampler`, penultimate
 hidden states -> 16 tokens; sizes from the shapes, the release key layout loaded as it is) runs in this node with the vision
 encoder (`graft_control.clip_vision`: Hugging Face `CLIPVisionModelWithProjection`, or a full CLIP file whose text tower is
@@ -162,7 +158,7 @@ a batch. An encoder whose width does not fit the adapter (e.g. ViT-L for an SDXL
 `clip_vision`. The node runs on the GPU (`device: gpu`), declares `models: [ipadapter, clip_vision]`, and refuses to run
 without the sampler hook.
 
-As built (CT6, FLUX.1): `flux_xlabs` files (XLabs v2 layout, verified from the release's shapes) give the same two entries: the
+As built (FLUX.1): `flux_xlabs` files (XLabs v2 layout, verified from the release's shapes) give the same two entries: the
 projection is the base `ImageProj` read from `ip_adapter_proj_model.*` (ViT-L/14 `image_embeds` 768 -> 16 tokens x 4096, the T5
 width), the layers are `double_blocks.<n>.processor.ip_adapter_double_stream_{k,v}_proj` (4096 -> 3072 with biases, one per double
 block, bf16, the transformer's compute dtype). The release has no single-stream projections; a file with
@@ -190,8 +186,8 @@ directory (`ctx.sink()`) with the usual sidecar manifest.
 | media/LoadText | `file: File<text/*>` (optional, widget `text_file`, extensions txt md json csv), `text: String` (optional, multiline: pasted text), `skip_empty: Bool = true`, `comment_prefix: String = "#"`, `encoding: auto\|utf-8\|utf-16\|latin-1` (advanced) | `text: String`, `lines: List<String>` | file text, then pasted text after a newline; at least one must be set (`input.required` names both); `lines` drops empty lines and comment lines per the options |
 | media/PreviewMask | `mask: Mask`, `image: Image` (optional), `mode: mask\|overlay`, `color: String = "#FF3B30AA"` (color widget) | `files: List<File<image/png>>` | mask = 8-bit grayscale (white = 1); overlay = the image with the mask tinted on top |
 | media/PreviewLatent | `latent: Latent<A>` | `files: List<File<image/png>>` | fast approximate decode: the core pack's per-arch preview map (`preview_matrices.json`: linear, or the convolution map for SDXL), bilinear ×8 to pixel size; no VAE |
-| std/PreviewText (core lane) | `text: String` | `file: File<text/plain>` | Rust, in-process: graphs of primitives never start Python |
-| std/PreviewAny (core lane) | `value: T` (any type) | `file: File<application/vnd.graft.value+json>` | Rust, in-process; summary from the constant or the value's `ValueMeta` (§5.3); a worker value is never pulled to the host for it |
+| std/PreviewText | `text: String` | `file: File<text/plain>` | Rust, in-process: graphs of primitives never start Python |
+| std/PreviewAny | `value: T` (any type) | `file: File<application/vnd.graft.value+json>` | Rust, in-process; summary from the constant or the value's `ValueMeta` (§5.3); a worker value is never pulled to the host for it |
 
 ### 4.5 Compare (`graft.media`, category `media/compare`)
 
@@ -203,7 +199,7 @@ directory (`ctx.sink()`) with the usual sidecar manifest.
 `mode` is the initial mode; switching modes in a viewer is a `SetInput` on `mode` (one undo entry). Wipe
 position, onion opacity, zoom and the playback position are view state, not document state.
 
-### 4.6 Control node catalog as built (CT7)
+### 4.6 Control node catalog as built
 
 From the generated `graft.control` manifest (manifest_hash 13237fce9b98); where it differs from the tables above, the
 manifest is right. Add Node shows two sections:
@@ -264,7 +260,7 @@ and `duration_ms` into `OutputRecord` and the whole object into `OutputRecord.me
 `value` is present for constant-capable types up to 64 KiB (longer: `truncated: true`, first items);
 `meta` is the `ValueMeta` JSON for worker values (shapes, arch, model name/hash/patch count/prediction,
 conditioning entries/tokens, VAE encoder capability, opaque summary). Model descriptors are summarised
-by `ValueMeta::Model`; file paths inside descriptors are never written (R§5 privacy of manifests).
+by `ValueMeta::Model`; file paths inside descriptors are never written (manifests stay private).
 
 ### 5.4 Control and IP-Adapter data on conditioning entries
 
@@ -284,7 +280,7 @@ JSON key plus flat tensor keys. Entries keep their own lists through `Conditioni
 {"sha256", "path"}, "dtype", "config": {…}}`, key = blake3(loader, file hash, dtype). Descriptors carry
 host-resolved paths only inside worker values and caches, never in documents or manifests.
 
-## 6. Widget kinds and node views (spec additions requested from lanes core and workers)
+## 6. Widget kinds and node views
 
 Added to the closed widget set (plugin-manifest.md §4), drawn by `graft-ui::media`:
 
@@ -315,9 +311,9 @@ output files inline, one viewer per mime (lists: a strip with the selected item 
 - Licensing: builds with libx264 are GPL; Graft never links ffmpeg, it runs a user-installed or
   separately downloaded binary (open question for packaging, PLAN §8 style).
 
-## 8. Sampling extension seam (lane nodes) and how control uses it
+## 8. Sampling extension seam and how control uses it
 
-The nodes lane adds `graft_core/sampling/extensions.py` and threads it through `sample()`:
+The core pack adds `graft_core/sampling/extensions.py` and threads it through `sample()`:
 
 ```python
 @dataclass(frozen=True)
@@ -349,7 +345,7 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   `mid_block_additional_residual` summed across extensions, `cross_attention_kwargs` merged; FLUX
   `controlnet_block_samples` / `controlnet_single_block_samples` expanded by each extension to the full
   block count (zeros where untouched), summed, passed with `controlnet_blocks_repeat=False`,
-  (as built, CT4: XLabs residuals repeat in turn, block i gets residual `i % n`; diffusers-layout residual j covers blocks
+  (as built: XLabs residuals repeat in turn, block i gets residual `i % n`; diffusers-layout residual j covers blocks
   from `j * ceil(19 / n)`, block i gets `i // ceil(19 / n)`, as the reference applies each layout; dev guidance from the entry),
   `joint_attention_kwargs` merged. Rows without the extension's data get zeros.
 - `Sampler` and `SamplerAdvanced` gain an optional `region: Opaque<graft.core.crop>` input (minor 1.1);
@@ -360,7 +356,7 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   IP-Adapter extension: decoupled cross attention `out = attn(q, k, v) + w_block · attn(q, k_ip, v_ip) ⊙
   mask` on every cross-attention layer (SDXL) or the image stream of double/single blocks (FLUX), weight
   per block from `weight_type`, window by sigma; processors swapped in `install`, restored in `restore`.
-  (as built, CT5, SDXL: every `attn2` processor is wrapped, the layer's own processor runs unchanged and the image attention
+  (as built, SDXL: every `attn2` processor is wrapped, the layer's own processor runs unchanged and the image attention
   is added through `to_out` without its bias; adapter layers map to the UNet's cross-attention processors in registration
   order (down, up, mid, as the reference releases number them; checked against diffusers' converter on the whole UNet). Block
   identities come from the processor names: the 11 SDXL spatial transformers numbered in forward order (down, mid, up);
@@ -369,16 +365,16 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   an adapter slot (same file, same position in the entry's list) run in one attention; rows without it get nothing. The mask
   is cut to `region` and resized (stretch, bilinear with antialiasing) to each layer's token grid. `kwargs` returns `{}`, so it
   merges with ControlNet residuals; a run whose adapters all have weight 0 builds no extension.)
-  (as built, CT6, FLUX.1: the processor of every double block (`transformer_blocks.<i>.attn`) is wrapped; the block's own processor
+  (as built, FLUX.1: the processor of every double block (`transformer_blocks.<i>.attn`) is wrapped; the block's own processor
   runs unchanged, then `w_block * attn(norm_q(to_q(x)), k_ip, v_ip) * mask` on the image stream (query after its RMS norm, before
   RoPE; no output projection) is returned as the block's third attention output, which diffusers' `FluxTransformerBlock` adds to
   the image stream after the feed-forward. This is the XLabs formula and diffusers 0.43's `FluxIPAdapterAttnProcessor` (bit-identical
-  in the CT6 differential); that class is not used as it is because it keeps the adapter weights inside the transformer, recomputes
+  in a differential check); that class is not used as it is because it keeps the adapter weights inside the transformer, recomputes
   the joint attention and has no per-row batching, per-block weights or masks. Adapter layer i = double block i; single blocks are
   untouched. Per-block weights are applied in float32 as the references do. The mask is cut to `region` and resized to the packed
   token grid (`h/2 x w/2`, row-major as `pack`) and bounds where the image attention is injected. Works with fp8 and GGUF bases
   (the block's own `to_q` / `norm_q` are called), every memory mode, and a FLUX ControlNet in the same run.)
-  (as built, CT6b, FLUX.1 masks: injection masking alone does not confine a reference on FLUX, because the joint attention of later
+  (as built, FLUX.1 masks: injection masking alone does not confine a reference on FLUX, because the joint attention of later
   blocks lets the unmasked tokens read the changed masked ones. Calls with masked adapter slots are therefore composited on the
   packed tokens (`ipadapter/flux_regional.py`, forward hooks on the transformer installed and removed with the processors): one
   pass per masked slot on the sampler's latent (unmasked slots plus that slot), one adapter-free context pass whose input is the
@@ -394,7 +390,7 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   applies the same block-level group offloading); annotators and the vision encoder run before sampling
   and are offloadable LRU entries; preprocessors at `device: cpu` never touch the GPU.
 
-- (as built, integration X2: `sample()` takes the model entry before the use, builds the extensions with `SampleInfo.network` set to
+- (as built: `sample()` takes the model entry before the use, builds the extensions with `SampleInfo.network` set to
   it, joins every `entries()` to `use_model(..., joined=...)` (one `ctx.models.use` with the network, the LoRA patch set synced inside),
   refreshes `info.network` once the use is entered, installs in order and restores in `finally` in reverse; `Guided` calls every
   extension's `kwargs(x_in, t, sigma, rows)` before every network call and hands the merged dict to the adapter, which spreads it into
@@ -404,23 +400,7 @@ def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]]
   same call as before (plain renders bit-identical). `percent_to_sigma` is `ModelSampling.percent_to_sigma`; `graft_control.window`
   uses it.)
 
-## 9. Seams in other lanes (requests sent 2026-12-12; fallback until each lands)
-
-| Lane | File / API | Request | Needed by | Fallback |
-|---|---|---|---|---|
-| nodes | `sampling/extensions.py`, `sampling/run.py`, `sampling/models.py`, `sampling/guidance.py`, `model_sampling.py` | §8 hook: register, SampleInfo, Extension, `region`, sigma to adapters, kwargs merge, `percent_to_sigma` | CT3–CT7 | DONE (integration X2): the real hook; the gate and worker stand-ins (`tools/seam_shim.py`, `tools/engine_shim.py`) are removed |
-| nodes | `sampling/nodes.py` | `region: Opaque<graft.core.crop>` optional input on Sampler / SamplerAdvanced (1.1) | CT3, CT5 | DONE (X2) |
-| nodes-image | `tiled/run.py`, `subgraphs/face_detailer.graft` | pass tile rects as `region`; wire `CropToMask.crop` → `Sampler.region` | CT3 | DONE (X2; FaceDetailer 1.1) |
-| core | `graft-registry` detection + hints | §3 rules, kinds, `.onnx`, annotator pickles weights-only | CT2–CT7 engine runs | gates resolve files by path through the node harness |
-| core | `graft-types/src/spec.rs`, plugin-manifest.md, schema | `WidgetHint::{Video, Audio, TextFile}`, `NodeSpec.view` | MD1, MD2, AM5 | manifests omit the widget/view; the app falls back to the `file` widget and per-mime viewers |
-| core | `graft-engine/src/outputs.rs`, `jobs.rs` | concrete mime + width/height/duration from `ValueRepr::File.meta`; `OutputRecord.meta`; `RunEvent::NodeOutputs {job, node, outputs}` when an output node finishes (also on cache hits) | MD3, AM5 | records carry the declared mime; the app probes files; inline previews update at `JobFinished` |
-| core | `graft-std` | `PreviewText`, `PreviewAny` (§4.4, §5.3) | requirement 3 | none (core-owned nodes) |
-| core | config (K7) | `[media] ffmpeg`, `ffprobe` keys | MD1, AM1 | env / PATH discovery |
-| workers | `graft-sdk` decl/manifest, `graft_worker/values.py` | `w.video()`, `w.audio()`, `w.text_file()`, `node(view=…)`; `FileValue.mime/meta` → `ValueRepr::File.meta` (+ `ValueMeta::Video/Audio`) and back; `GRAFT_FFMPEG` from config into worker env | MD1–MD3 | plugins emit plain `file` widgets; meta lost at the boundary |
-| app | canvas card (`canvas/`), A4 widgets, tokens | node-body media slot (§10), the three widgets, `socket_for(File<video/*>)` = Video hue square, `File<audio/*>` = Audio hue square; ffmpeg path in settings | AM5 | `media_lab` example hosts the same entities in a node-sized card |
-| app-panels | `viewer/` (Outputs tab) | route non-PNG records to `media::MediaViewer`; onion skin + video A/B in compare; compare-node pairs open in compare | AM5 | Outputs shows the system-app card for non-PNG files |
-
-## 10. UI media module (`crates/graft-ui/src/media/`, lane app-media)
+## 9. UI media module (`crates/graft-ui/src/media/`)
 
 ```rust
 pub enum MediaKind { Image, Mask, LatentPreview, Video, Audio, Text, Json, Value, Unknown }
@@ -453,7 +433,7 @@ path. No network access at load (no hub calls; configs vendored or read from the
 ffmpeg runs without a shell (§7). Dropped and picked media files are untrusted: probes are bounded
 (duration, frame count, dimensions ≤ 16384), and the app's decoders run off the UI thread.
 
-## 12. Example graphs and engine runs (CT7)
+## 12. Example graphs and engine runs
 
 Three example graphs ship with the plugin (`python/plugins/graft-control/examples/`, placeholder model names, `PreviewImage`
 nodes on the control maps). Each one opens with `cargo xtask check-graph` and validates in `graft validate`; the model pickers
@@ -465,18 +445,15 @@ resolve through the registry rules of §3 and run through `graft run` headless w
 | `sdxl-ip-adapter-control` | canny ControlNet for the layout of one photo, IP-Adapter plus (ViT-H) for the look of another image, one sampler; needs an epsilon-prediction checkpoint to look clean (see below) |
 | `flux-union-ip-adapter-offload` | FLUX.1 dev fp8 with a diffusers-layout union ControlNet (canny map, VAE-encoded hint) and the XLabs IP-Adapter (ViT-L/14), transformer under `sequential_offload` |
 
-As built (CT7):
+As built:
 
 - **Environment sharing needs matching locks.** The host puts `graft.control` into the core environment only while the locks agree
   on every shared package. `graft-control/uv.lock` had drifted (two packages newer than the core pack's pins), so the planner gave
   control its own environment and its own worker, where the core sampler can never see the control extensions. The lock is now
   resolved with the core pack's versions (`uv lock -P <package>==<core version>`); `graft env status` shows one environment for
   `graft.core`, `graft.detect` and `graft.control`. Whoever bumps a pin in core or detect must re-lock control the same way.
-- **Hook.** The CT7 runs used a worker-side stand-in for §8 (started by a `sitecustomize` outside the repository). Since
-  integration X2 the core sampler has the hook and the `region` input; the stand-ins are removed, the examples run in a stock install,
-  and the three examples give the same pixels on the real hook as the CT7 runs did on the stand-in (same seeds and inputs).
 - **Emulated cards.** The worker setting `vram_budget_mb` only steers model placement; activations could still use the whole card.
-  For the 8 / 12 / 16 GB runs `CT7_VRAM_CAP_MB` also caps the PyTorch allocator at the same size (`set_per_process_memory_fraction`),
+  For the 8 / 12 / 16 GB runs the PyTorch allocator was also capped at the same size (`set_per_process_memory_fraction`),
   so an attempt that would not fit such a card fails with an out-of-memory error as it would there (the CUDA context is not counted).
 - **Engine runs.** Each example runs headless through `graft run --cache off` with the model pickers set (`--set`) to names
   relative to the model roots; the registry resolves them and its rules give the kinds, subtypes and archs of §3. Memory mode

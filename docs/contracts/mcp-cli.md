@@ -1,8 +1,6 @@
 # Contract: app IPC, MCP tools, CLI
 
-Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary). Traces to R§9 (MCP over stdio
-with rmcp, attach to the running app, tool list, recipe tools, approvals, `graft run`) and R§4 (no
-server, no HTTP, no ports; named pipes on Windows).
+Code: `crates/graft-ipc`, `crates/graft-mcp`, `crates/graft` (binary).
 
 ## 1. App IPC (attach)
 
@@ -20,7 +18,7 @@ server, no HTTP, no ports; named pipes on Windows).
   variant per `EngineApi` method), `subscribe`, `handover`. Server: `welcome {version, headless}`,
   `response {id, result}`, `event {EngineEvent}`, `handover {reconnect_after_ms}`. `IpcEngine` implements
   `EngineApi` on top, so `graft mcp` and `graft run --attach` share code with the in-process path.
-- **Implementation notes (M1).** The first frame (`hello`) is limited to 4 KiB and must arrive within
+- **Implementation notes.** The first frame (`hello`) is limited to 4 KiB and must arrive within
   5 s; a wrong token, protocol or major version closes the connection without a reply (the client reports
   `PermissionDenied`). Later frames are limited to 64 MiB. Requests run concurrently, so a waiting `run`
   never blocks a `cancel`; `subscribe` starts the event stream (`IpcEngine::subscribe` sends it
@@ -111,8 +109,8 @@ not protocol errors.
 
   So a graph with a pickle detector runs headless once its file was approved with "remember" in the app,
   or from the CLI with `--approve load_unsafe_model=<sha256>`.
-- Agents never get live remote-API calls through Graft in the prototype (no such nodes exist).
-- **Implementation notes (M2).**
+- Agents get no live remote-API calls through Graft (no such nodes exist).
+- **Implementation notes.**
   - Arguments: unknown fields are refused (`invalid arguments for <tool>: unknown field …`), so a tool can never be handed approval grants; `edit_graph` names the failing op (`ops[2]: …`). Every error meant for the agent is a tool result with `is_error` (the display sentence first, then the structured `CoreError` as JSON); only an unknown tool name is a protocol error.
   - `set_selection`: `op` is the op name with `items` beside it, or the whole `SelectOp` object. `run.targets` is a list of node ids, `"interface"` or `"all_outputs"`; `count` is capped at 64. Requests always carry origin `mcp{client}` (the client's name from `initialize`) and no grants.
   - `run` with `wait`, `job_status` with `wait` and recipe calls return `{job_ids, status, jobs: [JobSnapshot…], approvals?}` (`job_status`: the snapshot, plus `approvals` and `timed_out`); `is_error` is set for a failed or cancelled job and the engine's error message (including a denial's explanation) is verbatim. `approvals` lists each request raised for this session with its state (`requested`, `approved`, `denied` + reason). Attached, the progress message reads "waiting for approval in the Graft app: …".
@@ -160,7 +158,7 @@ and the output paths at the end. Default is attach-if-running, else headless; `-
 running app's queue (outputs appear in its gallery). Exit codes: 0 success, 1 run failed, 2 validation
 errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 usage error.
 
-**Implementation notes (M3).**
+**Implementation notes.**
 - `run` / `validate` read the file (or the graph embedded in a PNG, with a fresh graph id) and submit it as `GraphSource::Graph`, so attaching never opens documents in the running app. `--input name=value` / `--set node:port=value`: the value is JSON when it parses, else text. `--targets` takes node ids or `interface`; `--out` sets the outputs folder of a headless run and copies the files of an attached one. `--approve side_effect` also sets `approve_effects` (a side-effect node runs only when the command line asks for it); without it the node is skipped.
 - Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews left out; logs and worker states only with `--logs`, which prints them on stderr without `--json`) including approval events. Logs go to stderr (`GRAFT_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
 - Default mode attaches when an engine serves the data directory (app or another headless process), else starts a headless `LocalEngine`. `run`, `mcp` and `env sync` also serve the socket and hold the engine lock (so a second command attaches and an app can take over); `validate`, `nodes`, `models` and `graph migrate` do not. `models scan` / `env` work on an in-process engine; with an app running, `models scan` says the app keeps the index current and `env sync` refuses (the lock is taken).
@@ -170,5 +168,4 @@ errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 u
 
 Windows console: one GUI-subsystem `graft.exe` that attaches to the parent console for subcommands
 (`AttachConsole(ATTACH_PARENT_PROCESS)`) so double-clicking never flashes a console; a separate
-console-subsystem `graft-cli.exe` is the installer's option if prompt-return behaviour is a problem
-(open question in PLAN.md).
+console-subsystem `graft-cli.exe` is the installer's option if prompt-return behaviour is a problem.
