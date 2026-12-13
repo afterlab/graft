@@ -35,12 +35,14 @@ jobs:
           - name: Windows
             os: windows-latest
             channel: win
+            runtime: win-x64
             exe: graft.exe
             icon: assets/icon.ico
           - name: Linux
             # The oldest supported Ubuntu: the AppImage runs on distributions with this glibc or newer.
             os: ubuntu-22.04
             channel: linux
+            runtime: linux-x64
             exe: graft
             icon: assets/icon.png
     runs-on: ${{ matrix.os }}
@@ -48,7 +50,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Version
         id: version
@@ -93,7 +95,7 @@ jobs:
       - name: Release notes
         run: packaging/notes.sh "${{ steps.version.outputs.version }}" > dist/notes.md
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
 
@@ -142,13 +144,13 @@ jobs:
           fi
           vpk pack --packId "$PACK_ID" --packTitle Graft --packAuthors "Graft contributors" \
             --packVersion "${{ steps.version.outputs.version }}" --channel "${{ matrix.channel }}" \
-            --packDir dist/graft --mainExe "${{ matrix.exe }}" --icon "${{ matrix.icon }}" \
+            --runtime "${{ matrix.runtime }}" --packDir dist/graft --mainExe "${{ matrix.exe }}" --icon "${{ matrix.icon }}" \
             --releaseNotes dist/notes.md -o Releases "${extra[@]}" ${{ steps.sign.outputs.args }}
           # The earlier release's full package was only the delta base: it is not part of this release.
           find Releases -name '*-full.nupkg' ! -name "*-${{ steps.version.outputs.version }}-*" -delete
           ls -la Releases
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: graft-${{ matrix.channel }}
           path: Releases/
@@ -163,9 +165,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: Releases
           merge-multiple: true
