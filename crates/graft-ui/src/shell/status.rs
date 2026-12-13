@@ -1,7 +1,11 @@
 use super::*;
 
 impl Shell {
-    pub(super) fn render_status_bar(&self, _window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_status_bar(
+        &self,
+        _window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let bridge = self.bridge.read(cx);
         // Nothing while the engine is healthy: the bar only speaks up about a problem.
         let engine = match (bridge.engine().is_some(), bridge.is_connected()) {

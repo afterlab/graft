@@ -150,5 +150,4 @@ pub fn run(s: &mut Session, example: &GraphDoc) {
             cfg_of(&s, "n_base")
         }
     );
-
 }

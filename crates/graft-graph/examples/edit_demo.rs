@@ -5,18 +5,18 @@
 //! (agent `set_selection`, restored by undo); refusals with their messages; insert on link, variadic
 //! ports, group / ungroup, copy / paste; the diagnostics the document can raise; declarative migrations.
 
-#[path = "support/mod.rs"]
-mod support;
-#[path = "edit_demo/sessions.rs"]
-mod sessions;
-#[path = "edit_demo/selection_refusals.rs"]
-mod selection_refusals;
 #[path = "edit_demo/groups.rs"]
 mod groups;
-#[path = "edit_demo/migrations.rs"]
-mod migrations;
 #[path = "edit_demo/inverts.rs"]
 mod inverts;
+#[path = "edit_demo/migrations.rs"]
+mod migrations;
+#[path = "edit_demo/selection_refusals.rs"]
+mod selection_refusals;
+#[path = "edit_demo/sessions.rs"]
+mod sessions;
+#[path = "support/mod.rs"]
+mod support;
 
 use graft_graph::*;
 use graft_types::*;

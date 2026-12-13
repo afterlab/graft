@@ -335,7 +335,6 @@ impl Shell {
         cx.notify();
     }
 
-
     pub fn set_start(&mut self, open: bool, cx: &mut Context<Self>) {
         self.start_open = open;
         if open {
@@ -614,4 +613,3 @@ impl Render for Shell {
             .children(self.unsaved_dialog(cx))
     }
 }
-

@@ -23,7 +23,8 @@ pub fn run() {
     drop(bs);
 
     banner("10. declarative migrations on load");
-    let old = GraphDoc::from_json(include_str!("../fixtures/migration.graft")).expect("fixture doc");
+    let old =
+        GraphDoc::from_json(include_str!("../fixtures/migration.graft")).expect("fixture doc");
     println!("   before: {}", j(&old.nodes[&n("n_blur")]));
     let (ms, report) = support::session(old);
     println!("   after:  {}", j(&ms.snapshot().nodes[&n("n_blur")]));
@@ -37,5 +38,4 @@ pub fn run() {
         ms.is_dirty()
     );
     report.diagnostics.0.iter().for_each(show_diag);
-
 }

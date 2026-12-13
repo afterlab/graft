@@ -187,5 +187,4 @@ pub fn run(mut s: &mut Session) {
         *s.snapshot() == base
     );
     support::group_with_layout(&mut s);
-
 }

@@ -224,5 +224,4 @@ pub fn run(mut s: &mut Session) {
             .collect::<Vec<_>>()
             .join(", ")
     );
-
 }
