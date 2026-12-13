@@ -210,4 +210,8 @@ pub struct PluginAction {
     /// The plugin after the action (`None` after a removal).
     pub plugin: Option<PluginInfo>,
     pub report: ReloadReport,
+    /// Why nothing changed when the request was fine but there was nothing to do (an update of a
+    /// pinned plugin or of one installed at an exact version).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }

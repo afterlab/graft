@@ -241,21 +241,28 @@ impl LocalEngine {
         let planned = self.plan(install).await?;
         self.consent(&req.origin, req.commit.is_some(), std::slice::from_ref(&planned)).await?;
         let (names, report) = self.place(vec![planned]).await?;
-        Ok(PluginAction { plugin: names.first().and_then(|n| self.plugin_infos().into_iter().find(|p| &p.name == n)), report })
+        Ok(PluginAction { plugin: names.first().and_then(|n| self.plugin_infos().into_iter().find(|p| &p.name == n)), report, note: None })
     }
 
     /// `update_plugin` for a store plugin: the newest version its recorded request allows.
     pub(crate) async fn update_git_plugin(&self, name: &str, entry: lock::LockEntry) -> Result<PluginAction> {
-        let target = crate::plugin_git::update_target(entry.pinned, entry.branch.as_deref(), &entry.version).map_err(|reason| CoreError::Denied { reason })?;
+        let target = match crate::plugin_git::update_target(entry.pinned, entry.branch.as_deref(), &entry.version) {
+            Ok(t) => t,
+            // Pinned or installed at an exact version: nothing to do, as `graft plugin update` says.
+            Err(why) => {
+                let note = format!("{name}: not updated: {}", why.replace("<name>", name));
+                return Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report: ReloadReport::default(), note: Some(note) });
+            }
+        };
         let src = entry.git_source().map_err(other)?;
         let planned = self.plan(GitInstall { src, version: Some(target), commit: None, expect_hash: None, replace: true, pin: false }).await?;
         if planned.resolution.commit == entry.commit {
             let report = self.reload(ReloadOptions { regenerate: false, ..ReloadOptions::default() }).await?;
-            return Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report });
+            return Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report, note: None });
         }
         self.consent(&Origin::System, false, std::slice::from_ref(&planned)).await?;
         let (_, report) = self.place(vec![planned]).await?;
-        Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report })
+        Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report, note: None })
     }
 
     /// `remove_plugin` for a store plugin: it leaves `plugins.lock`; the store keeps the files
@@ -268,7 +275,7 @@ impl LocalEngine {
             lock::write(&self.config.data_dir, &lock_file)?;
         }
         let report = self.reload(ReloadOptions { regenerate: false, ..ReloadOptions::default() }).await?;
-        Ok(PluginAction { plugin: None, report })
+        Ok(PluginAction { plugin: None, report, note: None })
     }
 
     /// The lock entry of a plugin folder inside the store.

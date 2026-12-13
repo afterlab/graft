@@ -86,6 +86,10 @@ async fn act(verb: &str, what: AddOrName) -> CliResult {
 }
 
 pub(crate) fn print_action(verb: &str, action: &PluginAction) {
+    if let Some(note) = &action.note {
+        println!("{note}");
+        return;
+    }
     match &action.plugin {
         Some(p) => {
             let source = p.source.as_ref().map(|s| format!(" from {:?} {}{}", s.kind, s.location, s.commit.as_deref().map(|c| format!(" @ {}", &c[..c.len().min(10)])).unwrap_or_default())).unwrap_or_default();

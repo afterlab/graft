@@ -193,7 +193,7 @@ impl LocalEngine {
             }
         }
         let report = self.reload(ReloadOptions::default()).await?;
-        Ok(PluginAction { plugin: self.info_of(&name), report })
+        Ok(PluginAction { plugin: self.info_of(&name), report, note: None })
     }
 
     pub async fn update_plugin_named(&self, name: String) -> Result<PluginAction> {
@@ -207,7 +207,7 @@ impl LocalEngine {
             tokio::task::spawn_blocking(move || refresh(&root, &source, &user_dir)).await.map_err(|e| other(e.to_string()))??;
         }
         let report = self.reload(ReloadOptions::default()).await?;
-        Ok(PluginAction { plugin: self.info_of(&name), report })
+        Ok(PluginAction { plugin: self.info_of(&name), report, note: None })
     }
 
     pub async fn remove_plugin_named(&self, name: String) -> Result<PluginAction> {
@@ -230,7 +230,7 @@ impl LocalEngine {
         {
             let _ = std::fs::remove_dir_all(self.config.data_dir.join("e").join(&env.0));
         }
-        Ok(PluginAction { plugin: None, report })
+        Ok(PluginAction { plugin: None, report, note: None })
     }
 }
 
