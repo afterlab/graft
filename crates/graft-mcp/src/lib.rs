@@ -80,6 +80,9 @@ impl Drop for Shared {
     }
 }
 
+/// Told the MCP client's name and version once it initialized (`graft mcp` passes them to the app).
+pub type ClientHook = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
 /// Hand-written `rmcp::ServerHandler` (`list_tools`/`call_tool`) because recipe tools are dynamic.
 pub struct GraftMcp {
     pub engine: Arc<dyn EngineApi>,
@@ -87,11 +90,18 @@ pub struct GraftMcp {
     /// (anything not already remembered is denied, with an explanation).
     attached: Arc<std::sync::atomic::AtomicBool>,
     shared: Arc<Shared>,
+    on_client: Option<ClientHook>,
 }
 
 impl GraftMcp {
     pub fn new(engine: Arc<dyn EngineApi>, attached: bool) -> Self {
-        Self { engine, attached: Arc::new(attached.into()), shared: Arc::default() }
+        Self { engine, attached: Arc::new(attached.into()), shared: Arc::default(), on_client: None }
+    }
+
+    /// Calls `hook` with the client's name and version after its `initialize`.
+    pub fn with_client_hook(mut self, hook: ClientHook) -> Self {
+        self.on_client = Some(hook);
+        self
     }
 
     /// The attached state, shared with the caller: a headless session that moves to the app after a

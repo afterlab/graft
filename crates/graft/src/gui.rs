@@ -8,7 +8,7 @@ use crate::{
 };
 use graft_core::{DocSource, EngineApi};
 use graft_graph::GraphDoc;
-use graft_ipc::{handover, IpcServer, Takeover};
+use graft_ipc::{handover, IpcServer, ServeOptions, Takeover};
 use std::time::Duration;
 
 /// How long a headless engine may take to finish or cancel its jobs before the app starts anyway.
@@ -37,7 +37,8 @@ pub fn start(files: Vec<std::path::PathBuf>) -> CliResult {
         let _ = std::fs::remove_file(graft_ipc::endpoint::recovery_dir(&config.data_dir).join("handover.json"));
     }
     let server = rt
-        .block_on(IpcServer::serve(local.clone(), config.data_dir.clone()))
+        // The app counts the agents that attach and refuses them while Preferences > Agents says so.
+        .block_on(IpcServer::serve_with(local.clone(), config.data_dir.clone(), ServeOptions { agents: Some(local.agents()), ..ServeOptions::default() }))
         .map_err(|e| CliError::failed(format!("cannot serve the engine socket: {e}")))?;
     // The window runs on this thread (the platform requires it); the socket runs on `rt`.
     graft_ui::run_with(graft_ui::Launch { engine: Some(local.clone()), open: files, ..Default::default() });

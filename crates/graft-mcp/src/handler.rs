@@ -87,6 +87,9 @@ impl ServerHandler for GraftMcp {
     }
 
     async fn on_initialized(&self, ctx: NotificationContext<RoleServer>) {
+        if let (Some(hook), Some(info)) = (&self.on_client, ctx.peer.peer_info()) {
+            hook(&info.client_info.name, &info.client_info.version);
+        }
         let engine = self.engine.clone();
         // Recipe tools only exist for the client's first tools/list; remember what it will see.
         let shared = self.shared.clone();
