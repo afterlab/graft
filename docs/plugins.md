@@ -22,7 +22,7 @@ graft plugin reload
 ```
 
 `plugin new` writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), an example graph, a README and
-the manifest, and builds the plugin's environment. `plugin add --link` installs the folder where it is, for
+the manifest, and builds the plugin's environment, its manifest and its `uv.lock`. `plugin add --link` installs the folder where it is, for
 development (without `--link` it copies the folder; for git repositories see [Sharing](#sharing-a-plugin-git-go-style));
 `--yes` answers the confirmation prompt. Edit `src/acme_hello/nodes.py`, then `plugin reload` rebuilds the
 manifest when the code or `pyproject.toml` (the `[tool.graft]` table, model rules, declared models) changed and

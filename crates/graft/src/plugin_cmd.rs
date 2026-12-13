@@ -256,9 +256,21 @@ async fn build(name: &str, folder: &Path) -> CliResult {
         }
     });
     let report = local.reload(ReloadOptions { plugins: vec![name.to_owned()], regenerate: true }).await;
+    // The manifest names uv.lock: write it with the environment's Python (the plugin pins nothing yet).
+    let locked = match envs.env_of(name) {
+        Some(env) => {
+            let python = envs.info(&env).map_or_else(|| "3.13".to_owned(), |i| i.python_version);
+            envs.lock_plugin(&env, folder, &python).await.map_err(|e| e.to_string())
+        }
+        None => Err("the plugin has no environment".into()),
+    };
     progress.abort();
     local.shutdown().await;
     let report = report?;
+    match locked {
+        Ok(()) => println!("wrote {}", folder.join("uv.lock").display()),
+        Err(e) => eprintln!("graft: uv.lock not written ({e}); run `uv lock` in {}", folder.display()),
+    }
     if !report.regenerated.iter().any(|n| n == name) {
         let why = report.issues.iter().filter(|i| i.plugin.as_deref() == Some(name)).map(|i| i.message.clone()).collect::<Vec<_>>().join("; ");
         return Err(CliError::failed(if why.is_empty() { "the manifest was not rebuilt".into() } else { why }));

@@ -403,6 +403,12 @@ impl EnvManager {
         }
     }
 
+    /// `uv lock` in a plugin's own folder (a new scaffold), with Graft's uv and managed Python.
+    pub async fn lock_plugin(&self, env: &EnvId, dir: &Path, python_version: &str) -> Result<(), EnvError> {
+        let uv = Uv { exe: self.uv_exe(env).await?, vars: self.uv_vars(env, python_version) };
+        uv.run(&["lock"], dir, &|_| {}).await.map_err(|f| EnvError::Uv(f.tail))
+    }
+
     fn uv_vars(&self, env: &EnvId, python_version: &str) -> Vec<(String, String)> {
         let path = |p: &Path| p.to_string_lossy().into_owned();
         let mut vars = vec![
