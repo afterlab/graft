@@ -68,11 +68,20 @@ impl CanvasView {
         self.owners.claims.push_back(self.editor.uid());
         // The queue names the run like its tab (file name, else graph title).
         let title = super::workflows::title_of(&self.editor);
-        let source = match self.editor.doc_id() {
+        RunTicket { source: self.graph_source(&doc), title }
+    }
+
+    /// The workflow on screen as the engine reads it: its open document, else the graph itself.
+    fn graph_source(&self, doc: &graft_graph::GraphDoc) -> GraphSource {
+        match self.editor.doc_id() {
             Some(id) => GraphSource::Doc { doc: id.clone() },
-            None => GraphSource::Graph { graph: (*doc).clone() },
-        };
-        RunTicket { source, title }
+            None => GraphSource::Graph { graph: doc.clone() },
+        }
+    }
+
+    /// What Graph > Validate checks: the workflow on screen (no run is claimed).
+    pub fn validate_source(&self) -> GraphSource {
+        self.graph_source(&self.editor.doc())
     }
 
     /// The engine named the jobs of the Run `begin_run` claimed.

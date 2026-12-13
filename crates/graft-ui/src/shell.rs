@@ -435,6 +435,7 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ImportWorkflowPng, _, cx| this.import_png_dialog(cx)))
             .on_action(cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)))
             .on_action(cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ValidateGraph, _, cx| this.validate_graph(cx)))
             .on_action(cx.listener(|this, _: &actions::ShowPlugins, w, cx| this.show_plugins(w, cx)))
             .on_action(cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| this.export_workflow_with(true, cx)))
             .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))

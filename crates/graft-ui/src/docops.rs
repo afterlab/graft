@@ -234,6 +234,43 @@ impl Shell {
         });
     }
 
+    /// Graph > Validate: the checks Run makes (types, links, models, files), without running. Errors take the
+    /// status line a refused Run takes (a click pans to the node), every diagnostic goes to the Log.
+    pub(crate) fn validate_graph(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            self.tell("No engine is attached.", cx);
+            return;
+        };
+        let source = self.panels.graph().read(cx).validate_source();
+        rt::call(cx, async move { engine.validate(source).await }, |this, result, cx| {
+            let diagnostics = match result {
+                Ok(d) => d,
+                Err(CoreError::Invalid { diagnostics }) => diagnostics,
+                Err(e) => return this.tell(format!("Could not validate: {e}"), cx),
+            };
+            let warnings: Vec<String> = diagnostics.0.iter().filter(|d| d.severity == graft_graph::Severity::Warning).map(|d| d.message.clone()).collect();
+            let block = this.panels.graph().update(cx, |canvas, cx| canvas.run_blocked(&diagnostics, cx));
+            this.bridge.update(cx, |b, cx| {
+                if let Some(block) = &block {
+                    b.note(Severity::Error, "validate", format!("Validate: {}", block.text), cx);
+                    for line in &block.details {
+                        b.note(Severity::Info, "validate", line.clone(), cx);
+                    }
+                }
+                for line in &warnings {
+                    b.note(Severity::Warn, "validate", line.clone(), cx);
+                }
+            });
+            this.blocked = block;
+            let warnings = warnings.len();
+            if this.blocked.is_none() {
+                let plural = if warnings == 1 { "" } else { "s" };
+                this.tell(if warnings == 0 { "Validate: no problems found.".to_owned() } else { format!("Validate: no errors, {warnings} warning{plural} (see the Log).") }, cx);
+            }
+            cx.notify();
+        });
+    }
+
     /// Stops the jobs the Run button started.
     pub(crate) fn cancel_run(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };

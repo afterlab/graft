@@ -93,6 +93,7 @@ pub(crate) fn menus() -> Vec<Menu> {
                 item("Reset to Defaults", ResetNodeDefaults),
                 item("Dissolve", DissolveNodes),
                 sep(),
+                item("Validate", ValidateGraph),
                 item("Interface and Recipe…", EditInterface),
             ],
         ),

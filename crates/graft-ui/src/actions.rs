@@ -43,8 +43,9 @@ actions!(
         CloseWorkflow,
         NextWorkflow,
         PreviousWorkflow,
-        // Graph menu: the interface and recipe dialog.
+        // Graph menu: the interface and recipe dialog, and Validate (the checks Run makes, without running).
         EditInterface,
+        ValidateGraph,
         // Layout.
         ToggleBottomDock,
         ResetLayout,
