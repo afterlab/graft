@@ -116,7 +116,7 @@ pub enum RunEvent {
     NodeState { job: JobId, node: String, state: NodeRunState },
     NodeProgress { job: JobId, node: String, step: u32, total: u32, activity: String, message: Option<String> },
     /// RGB8, ≤ 512 px side.
-    NodePreview { job: JobId, node: String, step: u32, width: u32, height: u32, #[serde(with = "serde_bytes_compat")] #[schemars(with = "Vec<u8>")] rgb: Vec<u8> },
+    NodePreview { job: JobId, node: String, step: u32, width: u32, height: u32, rgb: Vec<u8> },
     JobFinished { job: JobId, status: JobStatus, outputs: Vec<OutputRecord>, error: Option<ErrorSummary> },
     /// An output node finished (cache hits included) with these files, before the job ends.
     NodeOutputs { job: JobId, node: String, outputs: Vec<OutputRecord> },
@@ -124,12 +124,3 @@ pub enum RunEvent {
     Log { level: String, source: String, message: String },
 }
 
-/// Plain `Vec<u8>` serde, kept in one module so the wire encoding can change in one place.
-mod serde_bytes_compat {
-    pub fn serialize<S: serde::Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
-        serde::Serialize::serialize(v, s)
-    }
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
-        serde::Deserialize::deserialize(d)
-    }
-}
