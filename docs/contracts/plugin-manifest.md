@@ -89,7 +89,7 @@ same path everywhere):
 | `utils` Utilities | `primitives`, `math`, `logic`, `lists`, `flow`, `memory` |
 | `diagnostics` (development builds) | `models`, `faults`, `probes` |
 
-No category holds more than about 15 nodes directly. Every model loader declares `residency` (`lx.residency_input()`).
+No category holds more than about 15 nodes directly. Every model loader declares `residency` (`g.residency_input()`).
 
 ## 4. Widget kinds (closed set; plugins never ship UI code)
 

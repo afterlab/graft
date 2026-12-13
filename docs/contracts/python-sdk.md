@@ -6,36 +6,36 @@ Code: `python/graft-sdk` (package `graft`, no runtime dependencies) and `python/
 ## 1. Declaring nodes
 
 ```python
-import graft as lx
+import graft as g
 from graft import In, Out
 
-@lx.node(
+@g.node(
     id="Sampler", version="1.0", title="Sampler", category="sampling",
-    type_params={"A": lx.arch()},
+    type_params={"A": g.arch()},
     inputs=[
         In("model", "Model<A>"), In("positive", "Conditioning<A>"),
         In("negative", "Conditioning<A>", optional=True), In("latent", "Latent<A>"),
-        In("seed", "Seed", default=lx.seed("random"), widget=lx.w.seed()),
-        In("steps", "Int", default=28, min=1, max=200, widget=lx.w.slider()),
+        In("seed", "Seed", default=g.seed("random"), widget=g.w.seed()),
+        In("steps", "Int", default=28, min=1, max=200, widget=g.w.slider()),
         In("sampler", "String", default="euler", choices=["euler", "dpmpp_2m"]),
     ],
     outputs=[Out("latent", "Latent<A>")],
     device="gpu", models=["model"], chain=True, cache="disk",
 )
-def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, sampler) -> dict:
+def sampler(ctx: g.Context, *, model, positive, negative, latent, seed, steps, sampler) -> dict:
     ...
     return {"latent": result}
 ```
 
 - The decorator only records a declaration (`graft.decl`); importing a plugin has no other side effects.
   The entry is `<module>:<function>`.
-- Helpers: `lx.arch(bound=None, from_input=…, from_model_file=…)`, `lx.tvar()`, `lx.seed(mode, value)`,
-  `lx.w.<widget>(…)` (the closed widget set, including `lx.w.video()`, `lx.w.audio()`, `lx.w.text_file(*extensions)`),
-  `lx.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
-  `In(..., variadic=(min, max))`, `node(..., view=lx.views.compare(a, b, media="image"|"video", mode_input=None))`
+- Helpers: `g.arch(bound=None, from_input=…, from_model_file=…)`, `g.tvar()`, `g.seed(mode, value)`,
+  `g.w.<widget>(…)` (the closed widget set, including `g.w.video()`, `g.w.audio()`, `g.w.text_file(*extensions)`),
+  `g.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
+  `In(..., variadic=(min, max))`, `node(..., view=g.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
-- Residency (`graft.memory`): every model loader declares `lx.residency_input()` (advanced input `residency`: `auto |
-  keep_loaded | unload_after_use`), stores the choice in its descriptors with `lx.with_residency(descriptor,
+- Residency (`graft.memory`): every model loader declares `g.residency_input()` (advanced input `residency`: `auto |
+  keep_loaded | unload_after_use`), stores the choice in its descriptors with `g.with_residency(descriptor,
   residency)` and passes it to `ctx.models.get(…, residency=residency)`. `auto`: the manager decides.
   `keep_loaded`: stays loaded across runs (never dropped from the worker or to `mmap`, skipped by Free VRAM and the
   scheduler's trim, off the accelerator only when a call cannot fit otherwise; its worker skips the idle shutdown);
@@ -51,19 +51,19 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   `python -m graft resolve-models <plugin>` prints a declared Hugging Face repo's files matching its patterns, with
   sizes and sha256 and the revision pinned to its commit, as TOML to paste. The developer guide is [docs/plugins.md](../plugins.md).
 - Inputs arrive as keyword arguments: scalars as `int/float/str/bool`; `Seed` as `int` (resolved);
-  `ModelFile` as `lx.ModelFileRef(path, sha256, name, kind, arch)` and `ModelDir` as
-  `lx.ModelDirRef(path, sha256, name, kind, arch)` (the folder; `ref.file("tokenizer.json")`,
+  `ModelFile` as `g.ModelFileRef(path, sha256, name, kind, arch)` and `ModelDir` as
+  `g.ModelDirRef(path, sha256, name, kind, arch)` (the folder; `ref.file("tokenizer.json")`,
   `ref.config()`, `ref.shards()`; paths host-translated and long-path safe on Windows); tensors as the value classes below; lists as `list`; variadic ports as a list in
   index order. Return a dict keyed by output port name (only `want`ed outputs are required).
-- `@lx.opaque("graft.detect.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
+- `@g.opaque("graft.detect.detections")` registers a class with `to_bundle() -> (dict[str, Tensor], dict)`
   and `from_bundle(tensors, meta)` — the only way an opaque value crosses a process (no pickle). The
   kind is dotted lowercase and namespaced by the plugin; registering it twice for different classes is an
   error. The registry (`graft.opaque_registry`: `to_bundle(value)`, `from_bundle(kind, tensors, meta)`,
   `kind_of`, `lookup`, `opaque_classes`) validates every bundle: named tensors (anything with `shape` and
   `dtype`) plus plain JSON metadata, nothing else. The worker uses it to export and import opaque values.
-- Errors: raise `lx.UserError` (bad input), `lx.Dependency` (missing optional dependency),
-  `lx.ModelLoadError` (unreadable or mismatching model file), `lx.Unsupported` (valid request this
-  implementation cannot serve); never catch `lx.Cancelled`. The mapping to protocol error kinds is in
+- Errors: raise `g.UserError` (bad input), `g.Dependency` (missing optional dependency),
+  `g.ModelLoadError` (unreadable or mismatching model file), `g.Unsupported` (valid request this
+  implementation cannot serve); never catch `g.Cancelled`. The mapping to protocol error kinds is in
   [worker-protocol.md](worker-protocol.md).
 
 ## 2. Value classes (`graft.values`)
@@ -93,7 +93,7 @@ for a side-effect node, else `None`: do the effect only when approved, and at mo
 |---|---|
 | `progress(step, total, activity="sample", message=None)` | throttled to ≥ 30 ms |
 | `preview(value, arch=None)` | throttled to `min_interval_ms`; latent → RGB via the arch's matrix |
-| `check_cancelled()` / `cancelled` | raises `lx.Cancelled`; call per step, per tile, between load shards |
+| `check_cancelled()` / `cancelled` | raises `g.Cancelled`; call per step, per tile, between load shards |
 | `step_callback(total, arch=...)` | returns `cb(step, x0=None)`, called after finishing step `step` (0-based): reports progress `step + 1` of `total`, a throttled preview of `x0` when given, then checks for cancel |
 | `generator(seed)` / `noise(seed, shape, start_index=0)` | CPU generator; one generator per batch, `start_index` replays item `i` alone ([worker-protocol.md §9](worker-protocol.md)) |
 | `temp_path(suffix)`, `sink()`, `emit_file(path, mime, meta=None)` | output nodes get `sink()` = manifest JSON, graph JSON, output dir, filename prefix |
@@ -149,7 +149,7 @@ Implemented by `graft_worker.models.ModelManager`.
   accelerator memory and every entry's tier, size and pin state (it reaches the host in `ErrorInfo.detail`); then
   every unpinned entry leaves the accelerator and the cache is emptied so the retry starts clean. A model that
   cannot fit at all raises `ModelOutOfMemory` (a `MemoryError`, so `out_of_memory`).
-- **Descriptors and loaders.** `@lx.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`
+- **Descriptors and loaders.** `@g.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`
   (`graft.loaders`). A model descriptor carries `loader`, `key`, `arch` and optionally `name` and `bytes`;
   `materialize(handle)` rebuilds an entry that is not resident through it. After a worker restart the host's old
   `resident` handle (it names the dead worker and carries the descriptor) is turned into a `ModelHandle` the same way,

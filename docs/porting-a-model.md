@@ -72,8 +72,8 @@ the uv cache).
 - [ ] A new family gets an arch in `[tool.graft] archs` (`{ id, title, latent = { channels, downscale } }`;
       dotted children for variants: `myfam.v2`). Reuse an existing id when the model really is that family.
 - [ ] Model-carrying ports are typed `Model<A>`, `Clip<A>`, `Vae<A>`, `Latent<A>`, `Conditioning<A>`, so a
-      wrong-family link is refused while editing. Bind `A` from the file (`lx.arch(from_model_file=...)`) in
-      loaders and bound it (`lx.arch(bound="myfam")`) in nodes that only serve that family.
+      wrong-family link is refused while editing. Bind `A` from the file (`g.arch(from_model_file=...)`) in
+      loaders and bound it (`g.arch(bound="myfam")`) in nodes that only serve that family.
 - [ ] Latent previews: ship `preview_matrices.json` (`{"<arch>": {"factors": [[r, g, b] per channel], "bias"}}`; an optional
       `layers` convolution map, worker-protocol.md §2, when a per-pixel map cannot reach the decode's colours).
 
@@ -100,18 +100,18 @@ Check: `graft models list --kind <kind>` shows the files (`--folders`: the folde
 
 ## 5. Loader
 
-- [ ] A loader node with a `ModelFile<kind>` input (`widget=lx.w.model(kind)`), `lx.residency_input()` and a
+- [ ] A loader node with a `ModelFile<kind>` input (`widget=g.w.model(kind)`), `g.residency_input()` and a
       `Model<A>` output. Inspect the header only (safetensors `safe_open`, GGUF reader); refuse wrong files
-      with `lx.ModelLoadError` and valid-but-unsupported ones with `lx.Unsupported`.
+      with `g.ModelLoadError` and valid-but-unsupported ones with `g.Unsupported`.
 - [ ] A descriptor (plain JSON): `loader`, `key` (from `ref.sha256` plus anything that changes the weights,
       such as dtype), `arch`, `name`, `bytes`, `path`, and what the loader needs; then
-      `lx.with_residency(descriptor, residency)`.
-- [ ] `@lx.model_loader("<package>.<what>")` registers `descriptor -> module`: memory-mapped reads, build on
+      `g.with_residency(descriptor, residency)`.
+- [ ] `@g.model_loader("<package>.<what>")` registers `descriptor -> module`: memory-mapped reads, build on
       the meta device and assign weights when the module is large, CPU only (the manager places it).
 - [ ] The node registers the entry lazily: `ctx.models.get(key, load=lambda: build(descriptor),
-      bytes_hint=..., label=..., arch=..., residency=residency)` and returns `lx.ModelHandle(descriptor, key, arch)`.
+      bytes_hint=..., label=..., arch=..., residency=residency)` and returns `g.ModelHandle(descriptor, key, arch)`.
 
-- [ ] For a folder model the input is `ModelDir<kind>`: the node gets `lx.ModelDirRef` (`ref.path` is the
+- [ ] For a folder model the input is `ModelDir<kind>`: the node gets `g.ModelDirRef` (`ref.path` is the
       folder; `ref.config()`, `ref.file("tokenizer.json")`, `ref.shards()`), keyed by `ref.sha256` (the
       content hash over the folder's files). Load from the folder only: workers run with `HF_HUB_OFFLINE=1`,
       so `from_pretrained(ref.path)` works and a hub id never does.

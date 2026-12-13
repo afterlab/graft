@@ -72,43 +72,43 @@ acme.hello/
 ## Declaring nodes
 
 ```python
-import graft as lx
+import graft as g
 from graft import In, Out
 
-@lx.node(
+@g.node(
     id="Vignette", version="1.0", title="Vignette", category="examples/image",
     description="Darken (or tint) the corners of an image.",
     inputs=[
         In("image", "Image"),
-        In("strength", "Float", default=0.6, min=0.0, max=1.0, step=0.05, widget=lx.w.slider()),
-        In("color", "String", default="#000000", widget=lx.w.color()),
+        In("strength", "Float", default=0.6, min=0.0, max=1.0, step=0.05, widget=g.w.slider()),
+        In("color", "String", default="#000000", widget=g.w.color()),
     ],
     outputs=[Out("image", "Image")],
     device="any",
 )
-def vignette(ctx: lx.Context, *, image: lx.ImageValue, strength: float, color: str) -> dict:
+def vignette(ctx: g.Context, *, image: g.ImageValue, strength: float, color: str) -> dict:
     ...
-    return {"image": lx.ImageValue(result)}
+    return {"image": g.ImageValue(result)}
 ```
 
 The decorator only records a declaration; importing a plugin has no other effect. The function receives the
 context and every input as a keyword argument and returns a dict keyed by output name.
 
-`@lx.node(...)` arguments:
+`@g.node(...)` arguments:
 
 | Argument | Meaning |
 |---|---|
 | `id`, `version` | node id and `major.minor` version. Minor bumps may only add optional ports or widen types; a new major declares `migrations` |
 | `title`, `category`, `description` | shown in the palette, the inspector and MCP; nested categories with `/` (`mypack/sampling`) |
 | `inputs`, `outputs` | `In(...)` and `Out(...)` lists |
-| `type_params` | `{"A": lx.arch(...)}` or `{"T": lx.tvar(...)}`: see [Types](#types) |
+| `type_params` | `{"A": g.arch(...)}` or `{"T": g.tvar(...)}`: see [Types](#types) |
 | `device` | `gpu`, `cpu` or `any` |
 | `models` | the input ports that carry models (the scheduler groups nodes by the models they use) |
 | `chain` | `True` for GPU chain members the scheduler keeps in one worker |
 | `cache` | `memory` (default), `disk` (expensive results reused across sessions), `none`, `passthrough` |
 | `output_node`, `effect` | output nodes are default run targets; side-effect nodes declare `{kind, requires_approval}` and read `ctx.effect` |
-| `view` | `lx.views.compare(a, b, media="image")`: show two outputs against each other |
-| `deprecated`, `migrations`, `comfy` | deprecation note; declarative migrations between majors; ComfyUI import alias (`lx.comfy(...)`) |
+| `view` | `g.views.compare(a, b, media="image")`: show two outputs against each other |
+| `deprecated`, `migrations`, `comfy` | deprecation note; declarative migrations between majors; ComfyUI import alias (`g.comfy(...)`) |
 | `vram_hint_mb`, `category_labels` | rough VRAM need; per-node category labels |
 
 `In(name, type, ...)`: `default`, `optional`, `label` (give acronyms their spelling: `label="VAE"`), `description`,
@@ -126,26 +126,26 @@ model output (a VAE that cannot encode refuses an encode node at compile time).
 |---|---|
 | `Int`, `Float`, `String`, `Bool` | `int`, `float`, `str`, `bool` |
 | `Seed` | `int`, resolved by the engine (fixed, random or increment) and recorded in the output manifest |
-| `Image` | `lx.ImageValue(tensor)`, `[B, H, W, C]` float32 0..1, any device |
-| `Mask` | `lx.MaskValue(tensor)`, `[B, H, W]` float32 0..1 |
-| `Latent<A>` | `lx.LatentValue(samples, arch, noise_mask=None, batch_index=None)`, `[B, C, h, w]` in model space |
-| `Conditioning<A>` | `lx.ConditioningValue(arch, entries=[lx.CondEntry(cross_attn, pooled, extras)])` |
-| `Model<A>`, `Clip<A>`, `Vae<A>` | `lx.ModelHandle(descriptor, key, arch)`: a description the model manager can (re)build, never a live module |
-| `ModelFile<kind>` | `lx.ModelFileRef(path, sha256, name, kind, arch)`; call `ctx.resolve_model(ref)` for the path |
-| `ModelDir<kind>` | `lx.ModelDirRef(path, sha256, name, kind, arch)`: a model folder (a Hugging Face or diffusers-style repo); `ref.file("tokenizer.json")`, `ref.config()`, `ref.shards()` |
-| `File<mime>` | `lx.FileValue(path, mime, meta)` (`File<image/*>`, `File<video/*>`, ...) |
+| `Image` | `g.ImageValue(tensor)`, `[B, H, W, C]` float32 0..1, any device |
+| `Mask` | `g.MaskValue(tensor)`, `[B, H, W]` float32 0..1 |
+| `Latent<A>` | `g.LatentValue(samples, arch, noise_mask=None, batch_index=None)`, `[B, C, h, w]` in model space |
+| `Conditioning<A>` | `g.ConditioningValue(arch, entries=[g.CondEntry(cross_attn, pooled, extras)])` |
+| `Model<A>`, `Clip<A>`, `Vae<A>` | `g.ModelHandle(descriptor, key, arch)`: a description the model manager can (re)build, never a live module |
+| `ModelFile<kind>` | `g.ModelFileRef(path, sha256, name, kind, arch)`; call `ctx.resolve_model(ref)` for the path |
+| `ModelDir<kind>` | `g.ModelDirRef(path, sha256, name, kind, arch)`: a model folder (a Hugging Face or diffusers-style repo); `ref.file("tokenizer.json")`, `ref.config()`, `ref.shards()` |
+| `File<mime>` | `g.FileValue(path, mime, meta)` (`File<image/*>`, `File<video/*>`, ...) |
 | `List<T>` | `list`; a list reaching an input that wants one item maps the node over it |
-| `Opaque<"pkg.kind">` | any class registered with `@lx.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
+| `Opaque<"pkg.kind">` | any class registered with `@g.opaque("pkg.kind")` and `to_bundle()` / `from_bundle()` (tensors plus JSON, never pickle) |
 
-Architectures make wrong links impossible: `Model<A>` with `type_params={"A": lx.arch()}` is generic (one Sampler
-serves every family), `lx.arch(bound="sdxl")` limits a node to a family and its children, and
-`lx.arch(from_model_file="ckpt")` takes `A` from the architecture the registry detected for a file input.
-`lx.tvar("Int", "Float")` is a whole-type parameter. Architecture ids are dotted by family (`flux1.dev` is within
+Architectures make wrong links impossible: `Model<A>` with `type_params={"A": g.arch()}` is generic (one Sampler
+serves every family), `g.arch(bound="sdxl")` limits a node to a family and its children, and
+`g.arch(from_model_file="ckpt")` takes `A` from the architecture the registry detected for a file input.
+`g.tvar("Int", "Float")` is a whole-type parameter. Architecture ids are dotted by family (`flux1.dev` is within
 `flux1`); a plugin declares new ones in `archs`.
 
 ## Widgets
 
-Plugins choose from a closed set (`lx.w.*`); without one, the type decides (number for Int / Float, text for
+Plugins choose from a closed set (`g.w.*`); without one, the type decides (number for Int / Float, text for
 String, toggle for Bool, seed for Seed, model picker for ModelFile, select when there are choices, and the
 `File` widget by mime).
 
@@ -161,7 +161,7 @@ String, toggle for Bool, seed for Seed, model picker for ModelFile, select when 
 
 ## The context
 
-Every node gets `ctx` (`lx.Context`):
+Every node gets `ctx` (`g.Context`):
 
 | Member | Use |
 |---|---|
@@ -169,7 +169,7 @@ Every node gets `ctx` (`lx.Context`):
 | `ctx.progress(step, total, activity="sample", message=None)` | progress for any loop (throttled) |
 | `ctx.preview(value, arch=None)` | a live preview of a latent, an image or a `[B, C, h, w]` tensor (throttled) |
 | `ctx.step_callback(total, arch=...)` | for samplers: `cb(step, x0)` after each step = progress + preview of `x0` + cancel check |
-| `ctx.check_cancelled()`, `ctx.cancelled` | raises `lx.Cancelled`; call per step, tile, item or weight shard |
+| `ctx.check_cancelled()`, `ctx.cancelled` | raises `g.Cancelled`; call per step, tile, item or weight shard |
 | `ctx.noise(seed, shape)`, `ctx.generator(seed)` | CPU-generated noise, so a seed gives the same result on any GPU |
 | `ctx.models` | the model manager (below) |
 | `ctx.device`, `ctx.memory_mode`, `ctx.oom_retry` | the worker's device, memory mode, and whether this is the retry after running out of memory |
@@ -183,11 +183,11 @@ Raise the SDK's exceptions; the app shows them on the node with the message firs
 
 | Exception | When |
 |---|---|
-| `lx.UserError` | the inputs are wrong (a bad colour string, an empty prompt): the user can fix it on the node |
-| `lx.Dependency` | an optional package or tool is missing |
-| `lx.ModelLoadError` | a model file is unreadable or does not match the loader |
-| `lx.Unsupported` | a valid request this implementation cannot serve (an architecture variant, a storage format) |
-| `lx.Cancelled` | raised by the context; never catch it |
+| `g.UserError` | the inputs are wrong (a bad colour string, an empty prompt): the user can fix it on the node |
+| `g.Dependency` | an optional package or tool is missing |
+| `g.ModelLoadError` | a model file is unreadable or does not match the loader |
+| `g.Unsupported` | a valid request this implementation cannot serve (an architecture variant, a storage format) |
+| `g.Cancelled` | raised by the context; never catch it |
 
 Out-of-memory errors are caught by the worker, which frees the accelerator and lets the engine retry once more
 conservatively (`ctx.oom_retry`); any other exception becomes a failed node with its traceback in the log.
@@ -198,16 +198,16 @@ Models live in the worker's model manager, not in node code. A loader node regis
 handle; compute nodes borrow the module for the duration of a call.
 
 ```python
-@lx.model_loader("acme_depth.net")            # descriptor -> module; used to rebuild after eviction or restart
+@g.model_loader("acme_depth.net")            # descriptor -> module; used to rebuild after eviction or restart
 def build(descriptor):
     return load_weights(descriptor["path"])  # memory-mapped reads, on the CPU
 
 # loader node
-descriptor = lx.with_residency({"loader": "acme_depth.net", "key": f"acme_depth.net:{ref.sha256}",
+descriptor = g.with_residency({"loader": "acme_depth.net", "key": f"acme_depth.net:{ref.sha256}",
                                 "arch": "acme_depth", "name": ref.name, "bytes": nbytes, "path": str(path)}, residency)
 ctx.models.get(descriptor["key"], load=lambda: build(descriptor), bytes_hint=nbytes, label=ref.name,
                arch="acme_depth", residency=residency)
-return {"model": lx.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch="acme_depth")}
+return {"model": g.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch="acme_depth")}
 
 # compute node
 entry = ctx.models.materialize(handle)       # rebuilt through the loader if it is not resident
@@ -223,7 +223,7 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
   accelerator, places them per the memory mode (`gpu`, `model_offload`, `sequential_offload`, or `auto` which
   picks from the free memory) and unpins on exit. `ctx.models.fits(workspace, *entries)` says whether a call fits;
   switch to a tiled path when it does not.
-- Every loader declares `lx.residency_input()` (auto, keep loaded, unload after use) and passes it on.
+- Every loader declares `g.residency_input()` (auto, keep loaded, unload after use) and passes it on.
 - Never move modules yourself or keep a reference to one after the `use` block.
 
 ## Environments
@@ -272,7 +272,7 @@ commit the manifest with the code. Migrations between majors are declarative (`r
 
 The model registry reads only file headers (safetensors, GGUF) to tell what a file is: kind, architecture,
 dtype. A plugin that loads a new architecture adds rules so its files get a kind and an arch, which is what
-`ModelFile<kind>` pickers and `lx.arch(from_model_file=...)` use:
+`ModelFile<kind>` pickers and `g.arch(from_model_file=...)` use:
 
 ```toml
 [[tool.graft.model_rules]]
@@ -315,13 +315,13 @@ node receives the folder path (host-translated, long-path safe on Windows). Grap
 registry name plus the content hash, never a path, so a workflow opens on another machine:
 
 ```python
-@lx.node(
+@g.node(
     id="SentenceSimilarity", version="1.0", title="Sentence similarity", category="acme/text",
     inputs=[In("encoder", "ModelDir<sentence_encoder>"), In("a", "String"), In("b", "String")],
     outputs=[Out("similarity", "Float")],
     device="cpu",
 )
-def sentence_similarity(ctx, *, encoder: lx.ModelDirRef, a, b):
+def sentence_similarity(ctx, *, encoder: g.ModelDirRef, a, b):
     cfg = encoder.config()                                   # config.json, parsed
     tok = Tokenizer.from_file(str(encoder.file("tokenizer.json")))
     weights = {}
@@ -412,9 +412,9 @@ graft run examples/plugins/toy-diffusion/toy-basic.graft
 2. **Registry rule.** The `[[tool.graft.model_rules]]` above gives the files `kind = "toy_denoiser"` and
    `arch = "toydiff"`; a second rule marks the LoRA files `kind = "lora"` for `toydiff`.
 3. **Loader** (`LoadToyModel`). A `ModelFile<toy_denoiser>` input with `type_params={"A":
-   lx.arch(from_model_file="file")}`, the residency input, and a `Model<A>` output. It reads the header only
+   g.arch(from_model_file="file")}`, the residency input, and a `Model<A>` output. It reads the header only
    (`files.inspect`: format, storage dtype, hidden size; a wrong file is a `ModelLoadError`), builds the
-   descriptor, registers `@lx.model_loader("example_toy.denoiser")` and the manager entry, and returns the handle.
+   descriptor, registers `@g.model_loader("example_toy.denoiser")` and the manager entry, and returns the handle.
 4. **Model manager** (`ToySample`). `ctx.models.materialize(model)`, then `with ctx.models.use(entry):` around the
    sampling loop; the device is read from the module's tensors inside the block.
 5. **Progress, preview and cancel.** `step = ctx.step_callback(steps, arch=model.arch)` and `step(i, x0)` after

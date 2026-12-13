@@ -322,7 +322,7 @@ class Region:                      # where the sampled latent sits in a larger f
 
 @dataclass
 class SampleInfo:
-    ctx: lx.Context; model: lx.ModelHandle; kind: str; arch: str     # kind: "discrete" | "flow"
+    ctx: g.Context; model: g.ModelHandle; kind: str; arch: str     # kind: "discrete" | "flow"
     ms: ModelSampling                                               # incl. percent_to_sigma(p)
     sigmas: torch.Tensor; latent_shape: tuple[int, int, int, int]
     device: torch.device; dtype: torch.dtype; network: torch.nn.Module
@@ -333,9 +333,9 @@ class Extension(Protocol):
     def install(self) -> None: ...                     # e.g. attention processors; restore() always runs
     def restore(self) -> None: ...
     def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor,
-               rows: list[lx.CondEntry]) -> dict[str, Any]: ...   # batch-aligned, per network call
+               rows: list[g.CondEntry]) -> dict[str, Any]: ...   # batch-aligned, per network call
 
-def register(extras_key: str, factory: Callable[[SampleInfo, list[lx.CondEntry]], Extension | None]) -> None
+def register(extras_key: str, factory: Callable[[SampleInfo, list[g.CondEntry]], Extension | None]) -> None
 ```
 
 - `sample(..., region=None)` builds one extension per registered key present in any entry, keeps their
