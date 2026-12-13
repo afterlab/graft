@@ -139,7 +139,10 @@ fn demo_run_feed() -> async_channel::Receiver<EngineEvent> {
             |ticks: u32| std::thread::sleep(graft_tokens::timing::DEV_FEED_INTERVAL / 2 * ticks);
         wait(20);
         eprintln!("demo run: feed started");
-        send(RunEvent::JobQueued { job: job.clone(), batch: None });
+        send(RunEvent::JobQueued {
+            job: job.clone(),
+            batch: None,
+        });
         send(RunEvent::JobStarted { job: job.clone() });
         for n in ["src", "srcsave", "pp", "save", "slp"] {
             send(state(n, NodeRunState::Queued));

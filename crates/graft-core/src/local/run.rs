@@ -264,7 +264,11 @@ impl LocalEngine {
         // A request of several runs is one batch: every client (the app's Queue, MCP's event stream) can group it.
         for k in 0..req.count {
             let job = JobId::fresh();
-            let batch = (req.count > 1).then(|| graft_engine::JobBatch { first: ids.first().cloned().unwrap_or_else(|| job.clone()), index: k + 1, total: req.count });
+            let batch = (req.count > 1).then(|| graft_engine::JobBatch {
+                first: ids.first().cloned().unwrap_or_else(|| job.clone()),
+                index: k + 1,
+                total: req.count,
+            });
             crate::util::lock(&self.consents).insert(job.clone(), consent.clone());
             let (weak, job_input) = (me.clone(), input.clone());
             let compile_for_job = Box::new(move || match weak.upgrade() {

@@ -281,7 +281,11 @@ impl RunBoard {
                 // A batch another client queued (the command line's or an agent's count) groups like the app's;
                 // the app's own tag, when it has one, replaces this when it arrives.
                 if let (None, Some(b)) = (j.batch, batch) {
-                    j.batch = Some(BatchTag { id: engine_batch_id(&b.first), index: b.index, total: Some(b.total) });
+                    j.batch = Some(BatchTag {
+                        id: engine_batch_id(&b.first),
+                        index: b.index,
+                        total: Some(b.total),
+                    });
                 }
             }
             RunEvent::JobStarted { job } => {

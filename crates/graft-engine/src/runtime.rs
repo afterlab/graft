@@ -403,9 +403,10 @@ impl Runtime {
             state,
             seq,
         });
-        self.inner
-            .events
-            .send(RunEvent::JobQueued { job: id.clone(), batch: job_batch });
+        self.inner.events.send(RunEvent::JobQueued {
+            job: id.clone(),
+            batch: job_batch,
+        });
         self.inner.queue_wake.notify_one();
         id
     }

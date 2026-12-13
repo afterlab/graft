@@ -467,7 +467,10 @@ impl EngineApi for StubEngine {
                 job
             };
             self.emit(EngineEvent::Run {
-                run: RunEvent::JobQueued { job: job.clone(), batch: None },
+                run: RunEvent::JobQueued {
+                    job: job.clone(),
+                    batch: None,
+                },
             });
             let me = self
                 .me

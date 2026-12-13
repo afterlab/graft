@@ -30,7 +30,8 @@ pub fn grid_fade(zoom: f32) -> f32 {
 /// The vignette's strength (0 to 1) at a point `u`, `v` of the viewport, each in half-extents from its
 /// centre (-1 to 1 at the edges).
 pub fn grid_vignette(u: f32, v: f32) -> f32 {
-    let t = ((u.hypot(v) - GRID_VIGNETTE_INNER) / (GRID_VIGNETTE_OUTER - GRID_VIGNETTE_INNER)).clamp(0.0, 1.0);
+    let t = ((u.hypot(v) - GRID_VIGNETTE_INNER) / (GRID_VIGNETTE_OUTER - GRID_VIGNETTE_INNER))
+        .clamp(0.0, 1.0);
     1.0 - t * t * (3.0 - 2.0 * t)
 }
 
