@@ -46,8 +46,8 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
     keywords=["UltralyticsDetectorProvider", "BboxDetectorSEGS", "bbox detector", "yolo", "object detection", "face detect", "detector"],
     description="Find objects with an ultralytics detector (box or segmentation model). Returns every instance above the "
                 "score threshold as detections and the union of their masks (filled boxes for a box detector). "
-                "`labels` keeps only the listed classes (comma separated names). The file is read as plain weights or "
-                "through a restricted loader; anything else needs the load_unsafe_model approval.",
+                "`labels` keeps only the listed classes (comma separated names). Pickle (.pt) detector files load "
+                "directly, with no approval.",
     inputs=[
         In("image", "Image"),
         In("model", "ModelFile<detector>", widget=lx.w.model("detector")),

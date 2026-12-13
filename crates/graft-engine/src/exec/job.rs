@@ -124,8 +124,6 @@ pub(crate) struct JobCtx {
     pub approve_effects: bool,
     pub banks: BankSource,
     pub input_dir: Option<PathBuf>,
-    /// `ExecHints.approved_models` of every worker task of the job.
-    pub approved_models: Vec<String>,
     pub graph_json: String,
     pub manifest: Mutex<RunManifest>,
     pub outputs: Mutex<Vec<(OutputRecord, bool)>>,

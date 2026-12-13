@@ -26,8 +26,6 @@ class TaskContext:
         self.memory_mode = memory_mode
         self.oom_retry = task.hints.oom_retry  # the host's one retry after an out-of-memory failure
         self.effect = lx.EffectInfo(approved=task.effect.approved, idempotency_key=task.effect.idempotency_key) if task.effect else None
-        # The pickle files the user approved for this run (ExecHints.approved_models): sha256 digests and file names.
-        self.approved_models = frozenset(task.hints.approved_models or ())
         self.models = models
         self.log = logging.getLogger("graft.node")
         self._task = task

@@ -153,14 +153,6 @@
     "ExecHints": {
       "type": "object",
       "properties": {
-        "approved_models": {
-          "description": "Model files the user approved for this job (`load_unsafe_model`): sha256 hex digests and file\nnames. A node that would load a pickle file outside its restricted loader checks this list\n(`ctx.approved_models`); empty means nothing beyond the safe loaders is approved.",
-          "type": "array",
-          "default": [],
-          "items": {
-            "type": "string"
-          }
-        },
         "device_index": {
           "type": [
             "integer",
@@ -220,7 +212,6 @@
         "hints": {
           "$ref": "#/$defs/ExecHints",
           "default": {
-            "approved_models": [],
             "device_index": null,
             "dtype": null,
             "memory_mode": null,

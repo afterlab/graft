@@ -94,7 +94,7 @@ pub fn static_tools() -> Vec<Tool> {
             object(json!({"doc": {"type": "string", "description": DOC}, "graph": graph_arg}), &[]), true),
         tool("save_graph", "Save a document to its path, or to a new path. Workflows are saved as .graft; a path ending in .graft.json or .leaxer.json is saved as .graft next to it. Returns the path written.",
             object(json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string"}}), &[]), false),
-        tool("run", "Queue a run of a document (or an inline graph). Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (downloads, installs, pickle model files, side-effect nodes) need approval: see the server instructions.",
+        tool("run", "Queue a run of a document (or an inline graph). Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (downloads, installs, side-effect nodes) need approval: see the server instructions; model files load without one, pickle formats included.",
             object(json!({
                 "doc": {"type": "string", "description": DOC},
                 "graph": graph_arg,

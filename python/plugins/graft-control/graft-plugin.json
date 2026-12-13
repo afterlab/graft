@@ -722,7 +722,7 @@
       "version": "1.0",
       "title": "Line art",
       "category": "control/preprocessors",
-      "description": "Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. Weights are read as plain tensors; a file that needs code to load is refused.",
+      "description": "Line art map for ControlNets from a line-art generator (realistic or coarse weights). White lines on black unless invert is off. Pickle and safetensors weights both load, with no approval.",
       "inputs": [
         {
           "name": "image",
@@ -977,7 +977,7 @@
       "version": "1.0",
       "title": "Soft edges (HED)",
       "category": "control/preprocessors",
-      "description": "HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. Weights are read as plain tensors; a file that needs code to load is refused.",
+      "description": "HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the reference preprocessor. Pickle and safetensors weights both load, with no approval.",
       "inputs": [
         {
           "name": "image",
@@ -1190,6 +1190,6 @@
     "control": "Control",
     "control/preprocessors": "Preprocessors"
   },
-  "manifest_hash": "0a9636224a3614a742f475a9b34a4391276113c201f9dbe2d6fdb504839acd74",
-  "code_hash": "41e24db4716d65f6998520936bc71277732e4f97f2051caa0e5846ca2c333a0f"
+  "manifest_hash": "399b9649ecc5ddadd43dd2d0c95f04d77d4bd0b93a7366e54d2aff66c8bea272",
+  "code_hash": "c2b4c8d52e03d307727173bdd145ad325e8761e3e690f65f47524b9eb4075b5f"
 }

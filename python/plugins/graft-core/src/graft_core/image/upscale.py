@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -15,20 +16,32 @@ from graft_core.image.tensors import check_side, compute_device, rgb_of
 KIND = "graft.core.upscale_model"
 _WRAPPERS = ("params_ema", "params", "state_dict", "model", "net_g", "g_ema")
 MIN_TILE = 64
+_LOG = logging.getLogger("graft.node")
+
+
+def load_pickle(path: Path) -> Any:
+    """A torch file: weights-only when it allows that, else the full unpickler (one Info line, no approval)."""
+    try:
+        return torch.load(path, map_location="cpu", weights_only=True)
+    except Exception:  # noqa: BLE001 - torch raises several types when a file holds more than plain weights
+        pass
+    _LOG.info("%s holds more than plain weights: loading it as a full pickle", path.name)
+    return torch.load(path, map_location="cpu", weights_only=False)
 
 
 def read_state_dict(path: Path) -> dict[str, torch.Tensor]:
-    """Weights only: safetensors, or a torch file read with `weights_only=True` (a pickle that needs more is refused)."""
+    """The state dict of a safetensors or torch (pickle) file."""
     try:
         if path.suffix.lower() == ".safetensors":
             from safetensors.torch import load_file
 
             raw: Any = load_file(str(path))
         else:
-            raw = torch.load(path, map_location="cpu", weights_only=True)
-    except Exception as exc:  # noqa: BLE001 - torch raises several types for a refused pickle
-        raise lx.ModelLoadError(f"{path.name} cannot be read as plain weights ({type(exc).__name__}): "
-                                "files that need arbitrary code to load are refused") from exc
+            raw = load_pickle(path)
+    except Exception as exc:  # noqa: BLE001
+        raise lx.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
+    if isinstance(raw, torch.nn.Module):
+        raw = raw.state_dict()
     for key in _WRAPPERS:
         if isinstance(raw, dict) and isinstance(raw.get(key), dict):
             raw = raw[key]
@@ -113,7 +126,7 @@ class UpscaleModel:
     category="loaders/upscale-model",
     keywords=["UpscaleModelLoader", "esrgan", "real-esrgan", "swinir", "upscaler loader"],
     description="Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). "
-                "Only plain weights are read; files that need arbitrary code to load are refused.",
+                "Safetensors and pickle (.pth, .pt) files both load, with no approval.",
     inputs=[In("file", "ModelFile<upscale>", widget=lx.w.model("upscale")), lx.residency_input()],
     outputs=[Out("upscale_model", "Opaque<graft.core.upscale_model>")],
     device="cpu",

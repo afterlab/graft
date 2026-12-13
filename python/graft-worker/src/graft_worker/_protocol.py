@@ -303,10 +303,6 @@ class ErrorInfo:
 
 @dataclass(kw_only=True, slots=True)
 class ExecHints:
-    # Model files the user approved for this job (`load_unsafe_model`): sha256 hex digests and file
-    # names. A node that would load a pickle file outside its restricted loader checks this list
-    # (`ctx.approved_models`); empty means nothing beyond the safe loaders is approved.
-    approved_models: list[str] = field(default_factory=lambda: _list(_str)(_json.loads("[]")))
     device_index: int | None = None
     dtype: str | None = None
     memory_mode: str | None = None
@@ -317,7 +313,6 @@ class ExecHints:
     def from_wire(cls, d: Any) -> ExecHints:
         d = _map_of(d)
         return cls(
-            approved_models=_field_or(d, "approved_models", _list(_str), "ExecHints", lambda: _list(_str)(_json.loads("[]"))),
             device_index=_field_or(d, "device_index", _opt(_int), "ExecHints", None),
             dtype=_field_or(d, "dtype", _opt(_str), "ExecHints", None),
             memory_mode=_field_or(d, "memory_mode", _opt(_str), "ExecHints", None),
@@ -326,7 +321,6 @@ class ExecHints:
 
     def to_wire(self) -> dict[str, Any]:
         return {
-            "approved_models": self.approved_models,
             "device_index": self.device_index,
             "dtype": self.dtype,
             "memory_mode": self.memory_mode,
@@ -341,7 +335,7 @@ class Execute:
     effect: EffectCtx | None = None
     # Implementation entry from the manifest: `graft_core.sampling.nodes:sampler`.
     entry: str
-    hints: ExecHints = field(default_factory=lambda: ExecHints.from_wire(_json.loads("{\"approved_models\":[],\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}")))
+    hints: ExecHints = field(default_factory=lambda: ExecHints.from_wire(_json.loads("{\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}")))
     inputs: dict[str, ValueDesc]
     job: str
     node_path: str
@@ -361,7 +355,7 @@ class Execute:
             cache_key=_field_or(d, "cache_key", _opt(_str), "Execute", None),
             effect=_field_or(d, "effect", _opt(EffectCtx.from_wire), "Execute", None),
             entry=_field(d, "entry", _str, "Execute"),
-            hints=_field_or(d, "hints", ExecHints.from_wire, "Execute", lambda: ExecHints.from_wire(_json.loads("{\"approved_models\":[],\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}"))),
+            hints=_field_or(d, "hints", ExecHints.from_wire, "Execute", lambda: ExecHints.from_wire(_json.loads("{\"device_index\":null,\"dtype\":null,\"memory_mode\":null,\"oom_retry\":false}"))),
             inputs=_field(d, "inputs", _map(ValueDesc.from_wire), "Execute"),
             job=_field(d, "job", _str, "Execute"),
             node_path=_field(d, "node_path", _str, "Execute"),

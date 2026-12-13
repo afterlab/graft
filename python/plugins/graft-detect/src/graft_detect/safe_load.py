@@ -1,10 +1,10 @@
-"""Reading detector and SAM checkpoints without running code from the file.
+"""Reading detector and SAM checkpoints.
 
 A torch checkpoint is a pickle. Plain state dicts load with `weights_only=True`. Ultralytics detector files pickle
-whole network objects, which that mode refuses; here they load through a restricted unpickler that only builds the
-network classes a YOLO file needs (an explicit list of ultralytics blocks plus the torch.nn layers) and nothing
-that calls arbitrary code. A file that needs more is refused unless the host reports an approval for exactly that
-file (`load_unsafe_model`), in which case the ordinary full unpickler is used and the log says so.
+whole network objects, which that mode refuses; they load through a restricted unpickler that only builds the
+network classes a YOLO file needs (an explicit list of ultralytics blocks plus the torch.nn layers). A file that
+needs more loads with the ordinary full unpickler, like any other model file: no approval is asked, and one Info
+line in the log says so.
 """
 
 from __future__ import annotations
@@ -77,14 +77,8 @@ _PICKLE.__dict__.update(Unpickler=_Restricted, load=_restricted_load, Unpickling
                         dump=pickle.dump, dumps=pickle.dumps, loads=pickle.loads)
 
 
-def approved(ctx: lx.Context, ref: lx.ModelFileRef) -> bool:
-    """Whether the host reported a `load_unsafe_model` approval for this file (by sha256 or file name)."""
-    grants = getattr(ctx, "approved_models", None) or ()
-    return bool(ref.sha256 and ref.sha256 in grants) or ref.name in grants
-
-
 def load_checkpoint(ctx: lx.Context, ref: lx.ModelFileRef, path: Path) -> Any:
-    """Weights only when the file allows it, else the restricted unpickler, else (approved files only) the full one."""
+    """Weights only when the file allows it, else the restricted unpickler, else the full one."""
     name = ref.name or path.name
     try:
         return torch.load(path, map_location="cpu", weights_only=True)
@@ -93,13 +87,11 @@ def load_checkpoint(ctx: lx.Context, ref: lx.ModelFileRef, path: Path) -> Any:
     try:
         return torch.load(path, map_location="cpu", weights_only=False, pickle_module=_PICKLE)
     except UnsafeCheckpoint as exc:
-        refusal = exc.what
+        ctx.log.info("%s uses %s, more than the plain network classes: loading it as a full pickle", name, exc.what)
     except Exception as exc:  # noqa: BLE001
         raise lx.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
-    if approved(ctx, ref):
-        ctx.log.warning("%s needs more than plain weights (%s); loading it in full because load_unsafe_model was approved for it", name, refusal)
+    try:
         return torch.load(path, map_location="cpu", weights_only=False)
-    raise lx.ModelLoadError(f"{name} needs {refusal} to load, which is more than plain weights. Loading it runs code from the file, "
-                            "so it needs the load_unsafe_model approval (approve it in the app and tick remember, or "
-                            "run with --approve load_unsafe_model=<sha256>)")
+    except Exception as exc:  # noqa: BLE001
+        raise lx.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
 

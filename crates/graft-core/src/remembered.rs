@@ -18,11 +18,11 @@ pub struct RememberedStore {
 }
 
 #[derive(Default, Serialize, Deserialize)]
-struct FileBody {
+struct FileBody<T> {
     #[serde(default)]
     version: u32,
     #[serde(default)]
-    approvals: Vec<RememberedApproval>,
+    approvals: Vec<T>,
 }
 
 /// blake3 (hex) of the approval's subject.
@@ -36,11 +36,12 @@ impl RememberedStore {
     }
 
     /// Every remembered approval. A missing file is an empty list; an unreadable one is logged and
-    /// treated as empty (nothing is approved by accident).
+    /// treated as empty (nothing is approved by accident). Entries of a kind this build no longer has
+    /// (the retired `load_unsafe_model`) are skipped and dropped at the next write.
     pub fn list(&self) -> Vec<RememberedApproval> {
         match std::fs::read_to_string(&self.path) {
-            Ok(text) => serde_json::from_str::<FileBody>(&text)
-                .map(|b| b.approvals)
+            Ok(text) => serde_json::from_str::<FileBody<serde_json::Value>>(&text)
+                .map(|b| b.approvals.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
                 .unwrap_or_else(|e| {
                     tracing::warn!("{}: {e}; no approval is remembered", self.path.display());
                     Vec::new()
