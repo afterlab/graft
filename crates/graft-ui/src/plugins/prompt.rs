@@ -106,8 +106,8 @@ impl Render for PluginPrompt {
                 card = card.child(key_value("Installed now", format!("{} ({})", need.installed_version.clone().unwrap_or_default(), short(need.installed_commit.as_deref()))));
             }
             let note = match (&need.install, need.in_store) {
-                (None, _) => Some(("Graft cannot install this one from the workflow: install that plugin yourself.", tk::ColorRole::Warn)),
-                (Some(_), true) => Some(("Already in the plugin store: no download.", tk::ColorRole::Muted)),
+                (None, _) => Some((need.why_manual(), tk::ColorRole::Warn)),
+                (Some(_), true) => Some(("Already in the plugin store: no download.".to_owned(), tk::ColorRole::Muted)),
                 (Some(_), false) => None,
             };
             if let Some((text, ink)) = note {
