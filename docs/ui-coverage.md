@@ -8,7 +8,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 
 | Command | Where in the app |
 |---|---|
-| `graft [WORKFLOW]...` | Opens the files in the app (what a file manager passes for a `.graft` file); File > Open… (Ctrl+O). |
+| `graft [WORKFLOW]...` | Opens the files in the app (what a file manager passes for a `.graft` file), each in a tab of the app already running if there is one; File > Open… (Ctrl+O), File > Open Recent. |
 | `graft run` | The Run button, Run > Run (Ctrl+Enter); Run > Cancel Run stops it. `--attach` is the app itself. |
 | `graft validate` | Graph > Validate: the status line names the first error (a click pans to the node), the Log lists every diagnostic. |
 | `graft mcp` | Preferences > Agents (MCP): the command, Claude Code, Codex and generic configurations with Copy, who is attached, and the switch that lets agents attach. The status bar shows "Agent: <client>" while one is. |
@@ -46,7 +46,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `search_nodes` | The Add Node palette's search. |
 | `describe_node` | The hover card of a node type in the palette, and of a placed node. |
 | `list_documents` | The workflow tabs (and the overflow list at the end of the tab row). |
-| `open_graph` | File > Open… (Ctrl+O), File > Open Recent…, the start screen. |
+| `open_graph` | File > Open… (Ctrl+O), File > Open Recent, the start screen. |
 | `get_graph` | The canvas itself. |
 | `edit_graph` | Editing on the canvas: add, connect, set values, move, group, delete (an agent's edits appear live and share the undo history). |
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
