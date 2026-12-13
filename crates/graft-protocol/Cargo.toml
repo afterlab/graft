@@ -3,6 +3,7 @@ name = "graft-protocol"
 description = "Worker protocol messages, framing codec and schema emitter (contract C5)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

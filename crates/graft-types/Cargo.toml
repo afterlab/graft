@@ -3,6 +3,7 @@ name = "graft-types"
 description = "Type system, values, node specs and plugin manifest structs (contracts C1, C4)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
