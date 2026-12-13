@@ -121,7 +121,7 @@ not protocol errors.
 - Agents get no live remote-API calls through Graft (no such nodes exist).
 - **Implementation notes.**
   - Arguments: unknown fields are refused (`invalid arguments for <tool>: unknown field …`), so a tool can never be handed approval grants; `edit_graph` names the failing op (`ops[2]: …`). Every error meant for the agent is a tool result with `is_error` (the display sentence first, then the structured `CoreError` as JSON); only an unknown tool name is a protocol error.
-  - `set_selection`: `op` is the op name with `items` beside it, or the whole `SelectOp` object. `run.targets` is a list of node ids, `"interface"` or `"all_outputs"`; `count` is capped at 64. Requests always carry origin `mcp{client}` (the client's name from `initialize`) and no grants.
+  - `set_selection`: `op` is the op name with `items` beside it, or the whole `SelectOp` object. `run.targets` is a list of node ids, `"interface"` or `"all_outputs"`; `count` is 1 to 100 (outside that the run is refused); a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays. Requests always carry origin `mcp{client}` (the client's name from `initialize`) and no grants.
   - `run` with `wait`, `job_status` with `wait`, and a recipe call whose job did not succeed, return `{job_ids, status, jobs: [JobSnapshot…], approvals?}` (`job_status`: the snapshot, plus `approvals` and `timed_out`); `is_error` is set for a failed or cancelled job and the engine's error message (including a denial's explanation) is verbatim. `approvals` lists each request raised for this session with its state (`requested`, `approved`, `denied` + reason). Attached, the progress message reads "waiting for approval in the Graft app: …".
   - Progress: `progress` counts nodes (a running node adds its step fraction; values only grow), `total` is the node count of the jobs, `message` is `node: activity step/total`. Cancelling the request cancels the waited jobs.
   - `get_outputs`: one JSON block (every output with path, `kind` (`saved`, or `preview`: a file in the session folder, `<data>/tmp/session-<pid>/<job>/`, removed when the engine exits), manifest, mime, size, dimensions, `text` for a text result up to 64 KiB; `image_block` names its image block) plus PNG image blocks for `image/png` outputs, downscaled to `max_side` (16–2048, default 512), at most 8 blocks, sources over 64 MiB by path only. Other image types and all media are listed by path.
@@ -132,7 +132,7 @@ not protocol errors.
 ```
 graft [<workflow>…]                          start the GUI (a name that is neither a command nor a file: exit 4)
 graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--targets n1,n2]
-                       [--count N] [--out DIR] [--cache use|refresh|off] [--json] [--logs] [--attach | --headless]
+                       [--count N (1-100)] [--out DIR] [--cache use|refresh|off] [--json] [--logs] [--attach | --headless]
                        [--approve sync_environment[=<env>]]…
 graft validate <graph> [--json]
 graft mcp [--attach-only | --headless]

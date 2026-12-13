@@ -71,7 +71,8 @@ pub struct RunRequest {
     pub set: Vec<(String, serde_json::Value)>,
     #[serde(default)]
     pub targets: RunTargets,
-    /// Queue N runs; increment seeds advance per run.
+    /// Queue N runs (1 to [`MAX_RUN_COUNT`]): each run draws its own random seeds, increment seeds
+    /// advance by one per run, fixed seeds stay.
     #[serde(default = "one")]
     pub count: u32,
     #[serde(default)]
@@ -88,6 +89,8 @@ pub struct RunRequest {
 fn one() -> u32 {
     1
 }
+
+pub use graft_graph::MAX_RUN_COUNT;
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RecipeInfo {

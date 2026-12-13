@@ -165,7 +165,7 @@ pub(crate) fn static_tools() -> Vec<Tool> {
                     "graph": graph_arg,
                     "inputs": {"type": "object", "description": "Interface input overrides by name."},
                     "targets": {"description": "Node ids to compute, or \"interface\" for the interface outputs. Default: every output node.", "anyOf": [{"type": "array", "items": {"type": "string"}}, {"type": "string", "enum": ["interface", "all_outputs"]}]},
-                    "count": {"type": "integer", "minimum": 1, "maximum": 64, "default": 1, "description": "Queue N runs; increment seeds advance per run."},
+                    "count": {"type": "integer", "minimum": 1, "maximum": graft_core::MAX_RUN_COUNT, "default": 1, "description": "Queue N runs: random seeds change every run, increment seeds advance by one, fixed seeds stay."},
                     "wait": {"type": "boolean", "default": false},
                 }),
                 &[],

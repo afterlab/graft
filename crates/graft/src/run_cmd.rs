@@ -20,7 +20,7 @@ pub async fn run(args: RunArgs) -> CliResult {
         inputs: graph_io::inputs(&args.inputs)?,
         set: graph_io::sets(&args.sets)?,
         targets: targets(&args.targets),
-        count: args.count.max(1),
+        count: args.count,
         priority: 0,
         approvals: args.grants(),
         cache: graph_io::cache_mode(&args.cache)?,

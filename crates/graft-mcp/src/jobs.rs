@@ -44,7 +44,7 @@ pub(crate) fn mcp_request(
             .collect(),
         set: vec![],
         targets,
-        count: count.clamp(1, 64),
+        count,
         priority: 0,
         approvals: vec![],
         cache: CacheMode::default(),

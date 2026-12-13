@@ -205,6 +205,15 @@ impl LocalEngine {
     }
 
     pub(crate) async fn run_jobs(&self, req: RunRequest) -> Result<Vec<JobId>> {
+        if !(1..=crate::MAX_RUN_COUNT).contains(&req.count) {
+            return Err(CoreError::Other {
+                message: format!(
+                    "count {} is outside 1 to {}",
+                    req.count,
+                    crate::MAX_RUN_COUNT
+                ),
+            });
+        }
         let (graph, dir) = self.source_graph(&req.source)?;
         // The queue names a job like the workflow's tab: the graph's title, else its document's file name.
         let doc_title = match &req.source {
@@ -252,7 +261,7 @@ impl LocalEngine {
         // Every run compiles with `run_index` 0: the engine commits a job's increment seeds the moment it
         // has compiled it, so the next job of the batch already starts one past them. (A batch compiled
         // all at once would pass the index instead.)
-        for _ in 0..req.count.max(1) {
+        for _ in 0..req.count {
             let job = JobId::fresh();
             crate::util::lock(&self.consents).insert(job.clone(), consent.clone());
             let (weak, job_input) = (me.clone(), input.clone());
