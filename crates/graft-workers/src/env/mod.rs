@@ -84,7 +84,7 @@ pub enum EnvState {
     /// Built, but the plugins' manifests or locks changed since: the generated project no longer
     /// matches what `graft-env.json` records. `ensure` (or `WorkerPool::sync_env`) rebuilds it.
     Outdated,
-    /// Three crashes in 60 s; the user re-enables it from the UI. Kept whatever happens to the
+    /// Three crashes in 60 s; the user's next run re-enables it. Kept whatever happens to the
     /// environment meanwhile (a re-plan finding it outdated or missing, a rebuild, a failed
     /// rebuild): only `EnvManager::set_disabled(env, false)` lifts it.
     Disabled,

@@ -203,12 +203,17 @@ impl LocalEngine {
         }
         let mut downloads = false;
         for env in &facts.envs {
-            let Some(info) = self.runtime.workers.envs.info(&EnvId(env.clone())) else { continue };
+            let id = EnvId(env.clone());
+            let Some(mut info) = self.runtime.workers.envs.info(&id) else { continue };
+            // The crash-loop guard stops automatic restarts; the user's next run starts the worker again.
+            if info.state == EnvState::Disabled {
+                tracing::info!("environment {env} was stopped after repeated crashes; this run starts it again");
+                self.runtime.workers.enable(&id);
+                let Some(now) = self.runtime.workers.envs.info(&id) else { continue };
+                info = now;
+            }
             match info.state {
-                EnvState::Ready | EnvState::Syncing => {}
-                EnvState::Disabled => {
-                    return Err(CoreError::Denied { reason: format!("environment {env} was disabled after repeated crashes; re-enable it in the app first") });
-                }
+                EnvState::Ready | EnvState::Syncing | EnvState::Disabled => {}
                 _ => {
                     let summary = format!("Environment {env} must be built or updated (Python packages are downloaded)");
                     self.ask(req, consent, ApprovalKind::SyncEnvironment { env: env.clone() }, summary).await?;

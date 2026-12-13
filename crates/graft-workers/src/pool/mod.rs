@@ -168,7 +168,7 @@ impl WorkerPool {
         }
     }
 
-    /// Re-enable an environment disabled after repeated crashes.
+    /// Re-enable an environment disabled after repeated crashes (the user's next run does this).
     pub fn enable(&self, env: &EnvId) {
         let slot = self.slot(env);
         *lock(&slot.stats) = CrashStats::default();

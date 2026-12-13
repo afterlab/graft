@@ -196,11 +196,6 @@ impl LocalEngine {
         self.runtime.workers.envs.status()
     }
 
-    /// Lifts the disabled state of an environment after repeated crashes (the app's "re-enable").
-    pub fn enable_environment(&self, env: &str) {
-        self.runtime.workers.enable(&graft_workers::EnvId(env.to_owned()));
-    }
-
     /// Waits until a job has finished.
     pub async fn wait_job(&self, job: &JobId) -> crate::Result<graft_engine::JobSnapshot> {
         self.runtime.wait(job).await.ok_or_else(|| CoreError::UnknownJob { job: job.clone() })

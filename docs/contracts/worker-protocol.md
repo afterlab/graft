@@ -186,7 +186,7 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
   `worker_crashed` (exit code or signal + last stderr lines); the job fails cleanly with that message.
 - Resident values of the dead worker are invalidated; descriptor-backed ones stay valid.
 - Restart is lazy (next task for that environment) with backoff 1 s → 2 s → 5 s; three crashes within
-  60 s disable the environment until the user re-enables it.
+  60 s disable the environment until the user's next run, which starts it again.
 - Idle shutdown: no task for `idle_timeout` (default 10 min) → `shutdown {grace_ms: 5000}` → kill if still
   alive. `model_cmd unload_all` is the cooperative alternative; killing the worker is the fallback
   unload for uncooperative code.

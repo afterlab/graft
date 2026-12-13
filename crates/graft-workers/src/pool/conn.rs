@@ -612,7 +612,7 @@ impl Conn {
             self.note(&format!("removed {swept} shared-memory segment(s) the worker left behind"));
         }
         if is_crash && lock(&self.stats).record() {
-            self.note(&format!("{} crashes within {} s: environment disabled until re-enabled", CrashStats::LIMIT, CrashStats::WINDOW.as_secs()));
+            self.note(&format!("{} crashes within {} s: environment stopped until the next run", CrashStats::LIMIT, CrashStats::WINDOW.as_secs()));
             self.shared.envs.set_disabled(&self.env, true);
             self.shared.lifecycle.send((self.env.clone(), WorkerLifecycle::Disabled));
         }
