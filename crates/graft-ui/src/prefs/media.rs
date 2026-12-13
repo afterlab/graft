@@ -1,6 +1,5 @@
 //! Preferences > Media programs: the ffmpeg and ffprobe the media viewers and nodes use (config
-//! `[media]`). Saved to the user config file and handed to the media layer and to the engine (for
-//! the next worker) at once; an empty field
+//! `[media]`). Saved to the user config file and handed to the media layer at once; an empty field
 //! means "look at GRAFT_FFMPEG / GRAFT_FFPROBE, then PATH".
 
 use gpui_kit::component::input::Input;
@@ -39,6 +38,7 @@ impl PrefsWindow {
             store::set_path(doc, "media", "ffmpeg", ffmpeg.as_deref());
             store::set_path(doc, "media", "ffprobe", ffprobe.as_deref());
         });
+        // The next worker the engine starts gets them too (GRAFT_FFMPEG / GRAFT_FFPROBE).
         if let Some(engine) = self.engine(cx) {
             engine.set_media(&graft_core::MediaSection { ffmpeg: config.ffmpeg.clone(), ffprobe: config.ffprobe.clone() });
         }
