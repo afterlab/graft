@@ -232,7 +232,11 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
         unkept: Mutex::default(),
         kept: Mutex::default(),
     });
-    let Plan { nodes, regions, outputs: outs, .. } = plan;
+    let Plan { nodes, regions, outputs: outs, folded, .. } = plan;
+    // Constant nodes the compiler already evaluated (primitives, pure helpers): their values exist.
+    for path in folded {
+        job.set_node(&path.0, NodeRunState::Done { ms: 0 });
+    }
     let root = Instance::root(job.clone(), BodyData::new(Body { nodes, regions, outputs: outs }));
     let result = root.run_body().await;
     let background: Vec<_> = std::mem::take(&mut *crate::lock(&job.background));
@@ -254,12 +258,25 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
         _ => JobStatus::Succeeded,
     };
     *crate::lock(&state.manifest) = Some(crate::lock(&job.manifest).clone());
-    if status == JobStatus::Succeeded {
-        // A node still waiting when the run succeeded was not needed: what it feeds came from the cache.
-        let waiting: Vec<String> = crate::lock(&state.snap).nodes.iter().filter(|(_, s)| matches!(s, NodeRunState::Queued)).map(|(p, _)| p.clone()).collect();
-        for path in waiting {
-            job.set_node(&path, NodeRunState::Cached);
-        }
+    // No node of a finished job stays queued or running. A node still waiting when the run succeeded was
+    // not needed (what it feeds came from the cache); otherwise it never ran.
+    let open: Vec<(String, bool)> = crate::lock(&state.snap)
+        .nodes
+        .iter()
+        .filter_map(|(p, s)| match s {
+            NodeRunState::Queued => Some((p.clone(), false)),
+            NodeRunState::Running { .. } => Some((p.clone(), true)),
+            _ => None,
+        })
+        .collect();
+    for (path, running) in open {
+        let end = match (status, running) {
+            (JobStatus::Succeeded, false) => NodeRunState::Cached,
+            (JobStatus::Succeeded, true) => continue,
+            (_, false) => NodeRunState::Skipped,
+            (_, true) => NodeRunState::Cancelled,
+        };
+        job.set_node(&path, end);
     }
     {
         let mut s = crate::lock(&state.snap);

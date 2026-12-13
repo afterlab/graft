@@ -26,6 +26,8 @@ pub(crate) struct Built {
     pub cacheable: Vec<bool>,
     /// A side-effect node runs in this body (or in a region nested in it).
     pub effects: bool,
+    /// Folded nodes the body reads (`Plan::folded`; used at the root).
+    pub folded: Vec<crate::NodePath>,
 }
 
 impl Built {

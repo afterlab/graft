@@ -101,7 +101,7 @@ async fn on_event(call: &Call<'_>, jobs: &[JobId], p: &mut Progress, approvals: 
                 false
             }
             RunEvent::NodeState { job, node, state } if jobs.contains(&job) => {
-                if matches!(state, NodeRunState::Done { .. } | NodeRunState::Cached | NodeRunState::Skipped | NodeRunState::Failed { .. }) {
+                if !matches!(state, NodeRunState::Queued | NodeRunState::Running { .. }) {
                     p.fractions.insert((job, node), 1.0);
                 }
                 false

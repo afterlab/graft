@@ -14,8 +14,11 @@ use std::collections::{BTreeMap, BTreeSet};
 /// A node the folder could not run: reported by [`report`] only if something still reads it.
 pub(crate) type Failure = (Idx, String);
 
-pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) -> Vec<Failure> {
-    let mut failures = Vec::new();
+/// A folded node and the nodes that read it, in fold (topological) order.
+pub(crate) type Folded = (Idx, Vec<Idx>);
+
+pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) -> (Vec<Failure>, Vec<Folded>) {
+    let (mut failures, mut folded) = (Vec::new(), Vec::new());
     let targets: BTreeSet<Idx> = tgts.iter().filter_map(|g| if let Tgt::Node(i) = g { Some(*i) } else { None }).collect();
     let consumers = flat.consumers();
     for &i in &t.order {
@@ -55,8 +58,20 @@ pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) -> Vec
             flat.alias.insert((i, port), FIn::Const(json));
         }
         flat.nodes[i].alive = false;
+        folded.push((i, consumers[i].iter().map(|(c, _, _)| *c).collect()));
     }
-    failures
+    (failures, folded)
+}
+
+/// The paths of the folded nodes something alive still reads, directly or through other folded nodes.
+pub(crate) fn needed(flat: &Flat, folded: &[Folded]) -> Vec<crate::NodePath> {
+    let mut need: BTreeSet<Idx> = BTreeSet::new();
+    for (i, readers) in folded.iter().rev() {
+        if readers.iter().any(|r| flat.nodes[*r].alive || need.contains(r)) {
+            need.insert(*i);
+        }
+    }
+    need.into_iter().map(|i| flat.nodes[i].path.clone()).collect()
 }
 
 /// Reports the failures of nodes that survived pruning: a `Switch` that does not select a node's

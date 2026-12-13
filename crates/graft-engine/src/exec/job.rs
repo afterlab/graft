@@ -288,7 +288,7 @@ impl JobCtx {
             Fail::Skipped => self.set_node(path, NodeRunState::Skipped),
             Fail::Cancelled => {
                 if crate::lock(&self.state.started).contains_key(path) {
-                    self.set_node(path, NodeRunState::Failed { message: "cancelled".into() });
+                    self.set_node(path, NodeRunState::Cancelled);
                 }
             }
         }

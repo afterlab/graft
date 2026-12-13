@@ -243,6 +243,7 @@ impl Printer {
                     NodeRunState::Done { ms } => eprintln!("{t}{node}: done in {ms} ms"),
                     NodeRunState::Failed { message } => eprintln!("{t}{node}: failed: {message}"),
                     NodeRunState::Skipped => eprintln!("{t}{node}: skipped"),
+                    NodeRunState::Cancelled => eprintln!("{t}{node}: cancelled"),
                     NodeRunState::Queued => {}
                 }
             }

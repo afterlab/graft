@@ -33,6 +33,10 @@ pub enum NodeRunState {
     Running { step: u32, total: u32, activity: String },
     Done { ms: u64 },
     Failed { message: String },
+    /// Stopped by a cancel while it ran.
+    Cancelled,
+    /// Never ran: an upstream node failed, the job was cancelled first, or the run did not approve
+    /// its side effect.
     Skipped,
 }
 
