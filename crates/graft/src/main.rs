@@ -11,6 +11,7 @@ mod env_cmd;
 mod exit;
 mod graph_io;
 mod gui;
+mod install;
 mod logfile;
 mod mcp_cmd;
 mod models_cmd;
@@ -27,6 +28,8 @@ use exit::{CliError, CliResult};
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
+    // Installer and updater hooks first: such a run ends here.
+    install::startup();
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(e) => {
