@@ -5,6 +5,7 @@
 use gpui_kit::*;
 
 use crate::actions::*;
+use crate::prefs::Page;
 
 fn item(name: &'static str, action: impl Action) -> MenuItem {
     MenuItem::action(name, action)
@@ -35,8 +36,6 @@ pub(crate) fn menus() -> Vec<Menu> {
                 item("Export Workflow…", ExportWorkflow),
                 item("Export Workflow with Plugin Sources…", ExportWorkflowWithPlugins),
                 sep(),
-                item("Settings…", ShowSettings),
-                sep(),
                 item("Close Workflow", CloseWorkflow),
                 item("Quit", Quit),
             ],
@@ -55,6 +54,8 @@ pub(crate) fn menus() -> Vec<Menu> {
                 sep(),
                 item("Select All", SelectAll),
                 item("Find Node…", OpenPalette),
+                sep(),
+                item("Preferences…", ShowPreferences { page: Page::General }),
             ],
         ),
         menu(
@@ -116,12 +117,22 @@ pub(crate) fn menus() -> Vec<Menu> {
                 item("Models…", ShowModels),
                 item("Plugins…", ShowPlugins),
                 item("Reload Plugins", ReloadPlugins),
-                item("Remembered Approvals…", ShowApprovals),
+                item("Approvals…", ShowPreferences { page: Page::Approvals }),
                 item("Python Setup…", ShowSetup),
                 sep(),
                 item("Reset Layout", ResetLayout),
             ],
         ),
-        menu("Help", vec![item("Welcome", ShowStart), item("About Graft", ShowAbout)]),
+        menu(
+            "Help",
+            vec![
+                item("Keyboard Shortcuts…", ShowPreferences { page: Page::Keys }),
+                item("Documentation", OpenDocumentation),
+                item("Connect an AI Agent (MCP)…", ShowPreferences { page: Page::Agents }),
+                sep(),
+                item("Welcome", ShowStart),
+                item("About Graft", ShowAbout),
+            ],
+        ),
     ]
 }

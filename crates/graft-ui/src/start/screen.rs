@@ -21,6 +21,8 @@ pub enum StartEvent {
     Open { graph: Arc<GraphDoc>, title: String, source: Option<PathBuf> },
     /// A workflow bundle or a PNG with a workflow: the shell opens it as File > Open does.
     OpenFile { path: PathBuf },
+    /// "Connect an AI agent…": Preferences > Agents (the command and configurations to copy).
+    ConnectAgent,
     /// The screen was closed without a choice.
     Dismissed,
 }
@@ -110,7 +112,7 @@ impl StartScreen {
     }
 
     fn card(&self, ix: usize, t: &Template, cx: &mut Context<Self>) -> Stateful<Div> {
-        let tags = t.tags.iter().fold(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xxs)), |d, tag| d.child(chip(tag.clone(), tk::ColorRole::Muted)));
+        let tags = t.tags.iter().fold(div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xxs)), |d, tag| d.child(chip(crate::display::words(tag), tk::ColorRole::Muted)));
         div()
             .id(("template", ix))
             .w(theme::px_size(tk::Size::StartCardWidth))
@@ -184,6 +186,18 @@ impl Render for StartScreen {
                     .child(text_button("start-new", "New graph", false, true).on_click(cx.listener(|this, _, _, cx| this.open_blank(cx))))
                     .child(text_button("start-open", "Open...", false, true).on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))))
                     .child(text_button("start-close", "Close", false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::Dismissed)))),
+            )
+            .child(
+                div()
+                    .id("start-agent")
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(StartEvent::ConnectAgent)))
+                    .child(icon(Icon::Plug, tk::Size::IconSmall, tk::ColorRole::Accent))
+                    .child(div().flex_none().text_color(theme::color(tk::ColorRole::Accent)).child("Connect an AI agent…"))
+                    .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(tk::ColorRole::Muted)).child("Claude Code, Codex or any MCP client can build, edit and run graphs in this window.")),
             )
             .children(notice)
             .child(section_title("Templates"))

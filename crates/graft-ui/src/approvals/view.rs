@@ -1,4 +1,4 @@
-//! The approval modal and the remembered-approvals list.
+//! The approval modal. Remembered approvals are listed (and forgotten) in Preferences > Approvals.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -8,7 +8,7 @@ use super::center::{ApprovalCenter, Choice};
 use super::text::describe;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
-use crate::widgets::{key_value, modal, section_title, text_button};
+use crate::widgets::{key_value, modal, text_button};
 
 impl ApprovalCenter {
     fn choice_button(&self, id: &'static str, label: &str, choice: Choice, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -97,53 +97,6 @@ impl ApprovalCenter {
                 })),
         )
     }
-
-    fn render_settings(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs));
-        if self.remembered.is_empty() {
-            list = list.child(div().text_color(theme::color(tk::ColorRole::Muted)).child("Nothing is remembered. Approvals you tick \"Remember\" for appear here."));
-        }
-        for (ix, item) in self.remembered.iter().enumerate() {
-            let (kind, hash) = (item.kind, item.subject_hash.clone());
-            list = list.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(div().overflow_hidden().text_ellipsis().whitespace_nowrap().child(item.summary.clone()))
-                            .child(
-                                div()
-                                    .type_role(tk::TypeRole::UiSmall)
-                                    .text_color(theme::color(tk::ColorRole::Faint))
-                                    .child(format!("{} - {}", item.kind, item.decided_at)),
-                            ),
-                    )
-                    .child(
-                        text_button(("approval-forget", ix), "Forget", false, true)
-                            .on_click(cx.listener(move |this, _, _, cx| this.forget(kind, &hash, cx))),
-                    ),
-            );
-        }
-        let body = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::S))
-            .child(section_title("Remembered approvals"))
-            .child(list)
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .child(text_button("approval-settings-close", "Close", false, true).on_click(cx.listener(|this, _, _, cx| this.close_settings(cx)))),
-            );
-        modal("approval-settings", 1.6, body)
-    }
 }
 
 impl Render for ApprovalCenter {
@@ -157,7 +110,6 @@ impl Render for ApprovalCenter {
         self.was_open = open;
         match request {
             Some(dialog) => div().absolute().inset_0().child(dialog).into_any_element(),
-            None if self.settings => div().absolute().inset_0().child(self.render_settings(cx)).into_any_element(),
             None => div().into_any_element(),
         }
     }

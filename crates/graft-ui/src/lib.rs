@@ -32,7 +32,7 @@ mod interface;
 mod menu;
 mod menubar;
 mod menus;
-mod settings;
+pub mod prefs;
 pub mod setup;
 mod shell;
 mod titlebar;
@@ -72,6 +72,8 @@ pub struct Launch {
     pub export_to: Option<PathBuf>,
     /// Open Window > Plugins at launch, optionally with this git source typed in and its versions listed.
     pub plugins_window: Option<Option<String>>,
+    /// Open Preferences at this page at launch (a dev preset for the screenshots).
+    pub preferences: Option<prefs::Page>,
 }
 
 /// Open the main window on `engine` and run the event loop. Blocks until the app quits.
@@ -84,7 +86,9 @@ pub fn run(engine: Option<Arc<LocalEngine>>) {
 }
 
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker, run_on_start, open, export_to, plugins_window } = launch;
+    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker, run_on_start, open, export_to, plugins_window, preferences } = launch;
+    // The start screen greets a launch with nothing to show: no file named and no document handed over.
+    let start_screen = start_screen && open.is_empty() && engine.as_ref().is_none_or(|e| e.document_ids().is_empty());
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
         if let Err(e) = assets::register_fonts(cx) {
             tracing::error!("could not register the vendored fonts: {e}");
@@ -122,6 +126,9 @@ pub fn run_with(launch: Launch) {
                 let mut shell = Shell::new(bridge, store, canvas, window, cx);
                 if start_screen {
                     shell.show_start_first(window, cx);
+                }
+                if let Some(page) = preferences {
+                    shell.show_prefs(page, window, cx);
                 }
                 if models_dialog {
                     shell.show_models(true, window, cx);

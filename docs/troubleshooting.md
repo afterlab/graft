@@ -58,7 +58,7 @@ rebuild its manifest (see [Plugins](plugins.md#the-manifest)), then `graft plugi
 fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config, use GGUF
 or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](models.md#memory)).
 
-**Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in File > Settings (or
+**Video or audio nodes say ffmpeg is missing.** Install ffmpeg, or set its path in Edit > Preferences… > Media programs (or
 `[media] ffmpeg = "/path/to/ffmpeg"` in the config, or `GRAFT_FFMPEG`).
 
 **The window does not open on Linux.** GPUI needs a working Vulkan driver and a Wayland or X11 session. Run

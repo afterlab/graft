@@ -44,15 +44,15 @@ pub struct Shell {
     pub(crate) blocked: Option<crate::canvas::RunBlock>,
     /// The interface and recipe dialog, while open.
     pub(crate) interface: Option<Entity<crate::interface::InterfaceDialog>>,
-    /// The settings dialog, while open.
-    pub(crate) settings: Option<Entity<crate::settings::SettingsDialog>>,
+    /// Preferences, while open.
+    pub(crate) prefs: Option<Entity<crate::prefs::PrefsWindow>>,
     /// Window > Plugins, while open.
     pub(crate) plugins_window: Option<Entity<crate::plugins::PluginsWindow>>,
     /// The missing-plugins prompt of a workflow just opened.
     pub(crate) plugin_prompt: Option<Entity<crate::plugins::PluginPrompt>>,
     approvals: Entity<ApprovalCenter>,
     /// The first-run Python setup screen (also opened by runs that need Python).
-    setup: Entity<SetupScreen>,
+    pub(crate) setup: Entity<SetupScreen>,
     start: Entity<StartScreen>,
     start_open: bool,
     /// The About box, while open.
@@ -83,12 +83,13 @@ impl Shell {
         let recent = RecentStore::in_dir(store.path().parent().unwrap_or_else(|| std::path::Path::new(".")));
         let start = cx.new(|cx| StartScreen::new(bridge.clone(), recent, cx));
         let subscriptions = vec![
-            cx.subscribe(&start, |this, _, event: &StartEvent, cx| match event {
+            cx.subscribe_in(&start, window, |this, _, event: &StartEvent, window, cx| match event {
                 StartEvent::Open { graph, source, .. } => this.open_graph(graph.clone(), source.clone(), cx),
                 StartEvent::OpenFile { path } => {
                     this.set_start(false, cx);
                     this.open_any(path.clone(), cx);
                 }
+                StartEvent::ConnectAgent => this.show_prefs(crate::prefs::Page::Agents, window, cx),
                 StartEvent::Dismissed => this.set_start(false, cx),
             }),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
@@ -119,7 +120,7 @@ impl Shell {
             jobs: Vec::new(),
             blocked: None,
             interface: None,
-            settings: None,
+            prefs: None,
             plugins_window: None,
             plugin_prompt: None,
             approvals,
@@ -134,6 +135,7 @@ impl Shell {
             _subscriptions: subscriptions,
         };
         shell.install(shell.breakpoint, window, cx);
+        shell.watch_agents(cx);
         // The canvas holds focus from the start, so the menus' editing actions reach it.
         shell.focus_canvas(window, cx);
         shell
@@ -373,13 +375,13 @@ impl Render for Shell {
                 }))
             })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
-                // The memory card first, then the loader picker, the settings, the Plugins window, the interface dialog, else the Models dialog.
+                // The memory card first, then the loader picker, Preferences, the Plugins window, the interface dialog, else the Models dialog.
                 if this.memory_close(cx) {
                     // closed the card
                 } else if this.picker.is_some() {
                     this.close_picker(window, cx);
-                } else if this.settings.is_some() {
-                    this.close_settings(window, cx);
+                } else if this.prefs.is_some() {
+                    this.close_prefs(window, cx);
                 } else if this.plugins_window.is_some() {
                     this.close_plugins(window, cx);
                 } else if this.interface.is_some() {
@@ -420,7 +422,8 @@ impl Render for Shell {
                 window.focus(&this.focus, cx);
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, _: &actions::ShowApprovals, _, cx| this.approvals.update(cx, |a, cx| a.open_settings(cx))))
+            .on_action(cx.listener(|this, a: &actions::ShowPreferences, w, cx| this.show_prefs(a.page, w, cx)))
+            .on_action(cx.listener(|_, _: &actions::OpenDocumentation, _, cx| cx.open_url(crate::about::DOCUMENTATION)))
             .on_action(cx.listener(|this, _: &actions::ShowSetup, _, cx| this.setup.update(cx, |s, cx| s.show(cx))))
             .on_action(cx.listener(|this, _: &actions::NewDocument, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx))))
             .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
@@ -432,7 +435,6 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ImportWorkflowPng, _, cx| this.import_png_dialog(cx)))
             .on_action(cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)))
             .on_action(cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ShowSettings, w, cx| this.show_settings(w, cx)))
             .on_action(cx.listener(|this, _: &actions::ShowPlugins, w, cx| this.show_plugins(w, cx)))
             .on_action(cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| this.export_workflow_with(true, cx)))
             .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
@@ -458,7 +460,7 @@ impl Render for Shell {
                 })
             }))
             .children(self.interface.clone())
-            .children(self.settings.clone())
+            .children(self.prefs.clone())
             .children(self.plugins_window.clone())
             .children(self.plugin_prompt.clone())
             .children(self.about_open.then(|| {
@@ -508,6 +510,7 @@ impl Shell {
                     .child(chrome::status_text("Models")),
             )
             .children(self.setup_badge(cx))
+            .children(self.agent_badge(cx))
             .child(self.approvals_badge(cx))
     }
 
@@ -606,8 +609,8 @@ impl Shell {
         }
     }
 
-    /// "Approvals" in the status bar: a warning count while requests wait, otherwise the entry to the
-    /// remembered approvals.
+    /// "Approvals" in the status bar: a warning count while requests wait; a click opens Preferences >
+    /// Approvals (Ask or Allow per kind, the remembered approvals).
     fn approvals_badge(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let waiting = self.approvals.read(cx).waiting();
         let label = if waiting > 0 { format!("{waiting} approval{} waiting", if waiting == 1 { "" } else { "s" }) } else { "Approvals".to_owned() };
@@ -615,7 +618,7 @@ impl Shell {
         div()
             .id("approvals-badge")
             .cursor_pointer()
-            .on_click(cx.listener(|this, _, _, cx| this.approvals.update(cx, |a, cx| a.open_settings(cx))))
+            .on_click(cx.listener(|this, _, w, cx| this.show_prefs(crate::prefs::Page::Approvals, w, cx)))
             .child(chrome::status_text(label).text_color(theme::color(ink)))
     }
 }

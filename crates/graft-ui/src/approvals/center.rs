@@ -1,7 +1,7 @@
 //! The approval queue and its answers.
 
 use gpui_kit::*;
-use graft_core::{ApprovalDecision, ApprovalKind, ApprovalKindTag, ApprovalRequest, EngineEvent, RememberedApproval};
+use graft_core::{ApprovalDecision, ApprovalKind, ApprovalRequest, EngineEvent};
 use graft_tokens as tk;
 
 use crate::bridge::{BridgeEvent, EngineBridge};
@@ -19,9 +19,6 @@ pub struct ApprovalCenter {
     pub(super) queue: Vec<ApprovalRequest>,
     pub(super) choice: Choice,
     pub(super) remember: bool,
-    /// The settings list is open.
-    pub(super) settings: bool,
-    pub(super) remembered: Vec<RememberedApproval>,
     pub(super) focus: FocusHandle,
     pub(super) was_open: bool,
     /// What the user answered, newest last (also the record a dev feed without an engine keeps).
@@ -41,8 +38,6 @@ impl ApprovalCenter {
             queue: Vec::new(),
             choice: Choice::Deny,
             remember: false,
-            settings: false,
-            remembered: Vec::new(),
             focus: cx.focus_handle(),
             was_open: false,
             answers: Vec::new(),
@@ -57,13 +52,6 @@ impl ApprovalCenter {
         if let Some(engine) = self.bridge.read(cx).engine().cloned() {
             // Environment setups are the setup screen's to ask (sizes, progress, retry).
             self.queue = engine.pending_approvals().into_iter().filter(|r| !is_setup(r)).collect();
-        }
-    }
-
-    /// The remembered list reads the approvals file: only when that list is shown.
-    fn load_remembered(&mut self, cx: &mut Context<Self>) {
-        if let Some(engine) = self.bridge.read(cx).engine().cloned() {
-            self.remembered = engine.remembered_approvals();
         }
     }
 
@@ -127,42 +115,6 @@ impl ApprovalCenter {
         self.choice = Choice::Deny;
         self.remember = false;
         self.sync(cx);
-        cx.notify();
-    }
-
-    /// Escape: deny the oldest waiting request, else close the remembered list. `false` when
-    /// there was nothing to close.
-    pub fn dismiss(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.queue.is_empty() {
-            self.answer(false, cx);
-            true
-        } else if self.settings {
-            self.close_settings(cx);
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn open_settings(&mut self, cx: &mut Context<Self>) {
-        self.sync(cx);
-        self.load_remembered(cx);
-        self.settings = true;
-        cx.notify();
-    }
-
-    pub(super) fn close_settings(&mut self, cx: &mut Context<Self>) {
-        self.settings = false;
-        cx.notify();
-    }
-
-    pub(super) fn forget(&mut self, kind: ApprovalKindTag, hash: &str, cx: &mut Context<Self>) {
-        if let Some(engine) = self.bridge.read(cx).engine().cloned() {
-            if let Err(e) = engine.forget_approval(kind, hash) {
-                tracing::warn!("could not forget an approval: {e}");
-            }
-        }
-        self.load_remembered(cx);
         cx.notify();
     }
 }

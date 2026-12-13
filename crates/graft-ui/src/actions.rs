@@ -45,8 +45,6 @@ actions!(
         PreviousWorkflow,
         // Graph menu: the interface and recipe dialog.
         EditInterface,
-        // File menu: settings.
-        ShowSettings,
         // Layout.
         ToggleBottomDock,
         ResetLayout,
@@ -56,11 +54,11 @@ actions!(
         ShowModels,
         ShowPlugins,
         ShowLog,
-        // Start screen, approvals.
+        // Start screen, setup, Help.
         ShowStart,
-        ShowApprovals,
         ShowSetup,
         ShowAbout,
+        OpenDocumentation,
         // Floating overlays (Models dialog, loader picker).
         CloseOverlay,
         PickLoaderModel,
@@ -115,6 +113,15 @@ actions!(
     ]
 );
 
+/// Open Preferences at a page: Edit > Preferences… (Ctrl+,), Window > Approvals…, Help > Keyboard
+/// Shortcuts… and Connect an AI Agent (MCP)…, the status bar's Approvals and Agent items, the start screen's
+/// agent line and the Models empty states. With Preferences open it shows that page.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct ShowPreferences {
+    pub page: crate::prefs::Page,
+}
+
 /// One shortcut: keystroke, context, a human label for menus and the palette, and its action.
 pub struct Shortcut {
     pub keys: &'static str,
@@ -124,7 +131,7 @@ pub struct Shortcut {
 }
 
 macro_rules! shortcut {
-    ($keys:literal, $ctx:expr, $label:literal, $action:ident) => {
+    ($keys:literal, $ctx:expr, $label:literal, $action:expr) => {
         Shortcut { keys: $keys, context: $ctx, label: $label, action: || Box::new($action) }
     };
 }
@@ -151,9 +158,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-shift-e", Some(ctx::SHELL), "Export workflow", ExportWorkflow),
     shortcut!("secondary-alt-i", Some(ctx::CANVAS), "Interface and recipe", EditInterface),
     shortcut!("secondary-shift-n", Some(ctx::SHELL), "Start screen", ShowStart),
-    shortcut!("secondary-shift-a", Some(ctx::SHELL), "Remembered approvals", ShowApprovals),
+    shortcut!("secondary-,", Some(ctx::SHELL), "Preferences", ShowPreferences { page: crate::prefs::Page::General }),
+    shortcut!("secondary-shift-a", Some(ctx::SHELL), "Approvals", ShowPreferences { page: crate::prefs::Page::Approvals }),
     shortcut!("secondary-shift-p", Some(ctx::SHELL), "Python setup", ShowSetup),
-    shortcut!("escape", Some(ctx::SHELL), "Close the Models dialog or picker", CloseOverlay),
+    shortcut!("escape", Some(ctx::SHELL), "Close Preferences, a dialog or the picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),

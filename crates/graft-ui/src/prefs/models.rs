@@ -57,7 +57,7 @@ impl PrefsWindow {
                     }))),
             ))
             .child(note(
-                store::overridden(None, &["models", "download_dir"]).unwrap_or_else(|| "Models that plugins declare are downloaded here (Window > Models lists them with Download). Empty: Graft's own folder in the data folder. A new folder is used from the next start.".into()),
+                self.overrides.download_dir.clone().unwrap_or_else(|| "Models that plugins declare are downloaded here (Window > Models lists them with Download). Empty: Graft's own folder in the data folder. A new folder is used from the next start.".into()),
                 tk::ColorRole::Faint,
             ));
         div()

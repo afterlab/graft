@@ -14,7 +14,7 @@ pub struct AgentSetup {
 impl AgentSetup {
     pub fn detect(data_dir: Option<&Path>) -> Self {
         let exe = graft_exe();
-        let explicit = graft_types::legacy::env_var_os("GRAFT_DATA_DIR").is_some_and(|v| !v.is_empty());
+        let explicit = std::env::var_os("GRAFT_DATA_DIR").is_some_and(|v| !v.is_empty());
         let env = match data_dir.filter(|_| explicit) {
             Some(d) => vec![("GRAFT_DATA_DIR".to_owned(), d.to_string_lossy().into_owned())],
             None => Vec::new(),

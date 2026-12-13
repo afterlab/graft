@@ -50,10 +50,12 @@ impl PrefsWindow {
             );
         }
         rows = rows.child(note("Ask shows a question every time (unless a remembered approval below answers it). Allow approves at once. A request from an agent follows the Agent actions row, whatever its kind. Pickle model files never ask.", tk::ColorRole::Faint));
-        let remembered = engine.as_ref().map(|e| e.remembered_approvals()).unwrap_or_default();
+        let remembered = self.remembered.clone().unwrap_or_default();
         let mut list = group("Remembered approvals");
-        if remembered.is_empty() {
-            list = list.child(note("Nothing is remembered. Tick \"Remember\" when you approve a request and it appears here.", tk::ColorRole::Muted));
+        if self.remembered.is_none() {
+            list = list.child(note("Reading the remembered approvals…", tk::ColorRole::Muted));
+        } else if remembered.is_empty() {
+            list = list.child(note("Nothing is remembered yet. Approvals you mark Remember appear here.", tk::ColorRole::Muted));
         }
         for (ix, item) in remembered.iter().enumerate() {
             let (kind, hash) = (item.kind, item.subject_hash.clone());
@@ -94,15 +96,29 @@ impl PrefsWindow {
         };
         let label = row_text(row).0;
         self.save_config(cx, &format!("{label}: {}", if mode == ApprovalMode::Ask { "Ask" } else { "Allow" }), |doc| {
-            super::store::table(doc, "approvals").insert(row.key().into(), toml::Value::String(text.into()));
+            super::store::set(doc, "approvals", row.key(), toml_edit::value(text));
+        });
+    }
+
+    /// The remembered approvals live in a file: it is read off the UI thread when the page opens and after
+    /// a Forget, never while drawing.
+    pub(super) fn load_remembered(&mut self, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine(cx) else { return };
+        crate::rt::call(cx, async move { engine.remembered_approvals() }, |this, list, cx| {
+            this.remembered = Some(list);
+            cx.notify();
         });
     }
 
     fn forget(&mut self, kind: ApprovalKindTag, hash: &str, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return };
-        match engine.forget_approval(kind, hash) {
-            Ok(_) => self.say("Forgotten: the next request of that kind asks again.", tk::ColorRole::Ok, cx),
-            Err(e) => self.say(e.to_string(), tk::ColorRole::Error, cx),
-        }
+        let hash = hash.to_owned();
+        crate::rt::call(cx, async move { engine.forget_approval(kind, &hash) }, |this, done, cx| {
+            match done {
+                Ok(_) => this.say("Forgotten: the next request of that kind asks again.", tk::ColorRole::Ok, cx),
+                Err(e) => this.say(e.to_string(), tk::ColorRole::Error, cx),
+            }
+            this.load_remembered(cx);
+        });
     }
 }

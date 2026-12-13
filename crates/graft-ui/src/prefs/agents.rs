@@ -68,7 +68,7 @@ impl PrefsWindow {
             .gap(theme::px_space(tk::Space::L))
             .child(heading(
                 "Agents (MCP)",
-                "AI agents such as Claude Code and Codex can search nodes, build and edit your graphs and run them through Graft's MCP server; their edits appear live in this window and share its undo history. Downloads, installs and runs with save nodes still ask you here (see Approvals), and an agent can never approve them itself.",
+                "AI agents such as Claude Code and Codex can search nodes, build and edit your graphs and run them through Graft's MCP server; their edits appear live in this window and share its undo history. Downloads, installs and runs with save nodes follow the Agent actions row under Approvals (Ask by default): the question shows here, and an agent can never answer it itself.",
             ))
             .child(group("Connection").child(status).child(toggle))
             .child(
@@ -90,7 +90,7 @@ impl PrefsWindow {
         let Some(engine) = self.engine(cx) else { return };
         engine.agents().set_allow_attach(allow);
         self.save_config(cx, if allow { "agents may attach" } else { "agents may not attach (any attached agent was disconnected)" }, |doc| {
-            super::store::table(doc, "agents").insert("allow_attach".into(), toml::Value::Boolean(allow));
+            super::store::set(doc, "agents", "allow_attach", toml_edit::value(allow));
         });
     }
 }

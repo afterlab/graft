@@ -6,7 +6,10 @@ results, with the same engine and the same rules as a person in the app.
 
 ## Connect a client
 
-Register the command `graft mcp` with your MCP client, with the absolute path of the binary. Most clients take
+In the app, Help > Connect an AI Agent (MCP)… (also Edit > Preferences… > Agents) shows the exact command
+and ready-to-paste configurations for Claude Code, Codex and other stdio clients, each with Copy, whether an
+agent is attached now, and a switch that lets agents attach to the window; the status bar names the attached
+agent. By hand: register the command `graft mcp` with your MCP client, with the absolute path of the binary. Most clients take
 a JSON entry like this:
 
 ```json
@@ -48,7 +51,7 @@ effects. An agent can never grant these itself.
 
 - Attached to the app, the app shows the request and the tool call waits for your answer.
 - Headless, a request is denied unless you approved the same thing earlier in the app with "remember"
-  (Window > Remembered Approvals). The denial says how to approve it.
+  (Edit > Preferences… > Approvals lists them, each with Forget). The denial says how to approve it.
 
 ## Recipes
 

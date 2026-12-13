@@ -12,8 +12,9 @@ use crate::widgets::text_button;
 /// The product name, as shown in the window title and the About box.
 pub const PRODUCT: &str = "Graft";
 
-/// The public repository the About box links to.
+/// The public repository (About) and its documentation index (Help > Documentation).
 pub const REPOSITORY: &str = "https://github.com/afterlab/graft";
+pub const DOCUMENTATION: &str = "https://github.com/afterlab/graft/blob/main/docs/README.md";
 
 pub fn about_dialog(on_close: impl Fn(&mut Window, &mut App) + 'static) -> Stateful<Div> {
     let on_close = std::rc::Rc::new(on_close);

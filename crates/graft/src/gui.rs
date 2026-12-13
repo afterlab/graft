@@ -41,7 +41,8 @@ pub fn start(files: Vec<std::path::PathBuf>) -> CliResult {
         .block_on(IpcServer::serve_with(local.clone(), config.data_dir.clone(), ServeOptions { agents: Some(local.agents()), ..ServeOptions::default() }))
         .map_err(|e| CliError::failed(format!("cannot serve the engine socket: {e}")))?;
     // The window runs on this thread (the platform requires it); the socket runs on `rt`.
-    graft_ui::run_with(graft_ui::Launch { engine: Some(local.clone()), open: files, ..Default::default() });
+    // With no file to open (and none handed over) the window opens on the start screen.
+    graft_ui::run_with(graft_ui::Launch { engine: Some(local.clone()), open: files, start_screen: true, ..Default::default() });
     rt.block_on(async {
         server.shutdown().await;
         local.shutdown().await;

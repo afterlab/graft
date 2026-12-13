@@ -24,7 +24,7 @@ impl PrefsWindow {
             })
         }));
         let data_note = note(
-            match store::overridden(Some("GRAFT_DATA_DIR"), &["data_dir"]) {
+            match &self.overrides.data_dir {
                 Some(why) => format!("Environments, caches, plugins, logs and the model index live here. {why}"),
                 None => "Environments, caches, plugins, logs and the model index live here.".into(),
             },
@@ -49,7 +49,7 @@ impl PrefsWindow {
                 })),
         );
         let outputs_note = note(
-            store::overridden(Some("GRAFT_OUTPUT_DIR"), &["outputs_dir"]).unwrap_or_else(|| "Runs save their images, videos and manifests here. A new folder is used from the next start.".into()),
+            self.overrides.outputs_dir.clone().unwrap_or_else(|| "Runs save their images, videos and manifests here. A new folder is used from the next start.".into()),
             tk::ColorRole::Faint,
         );
         let folders = engine.as_ref().map(|e| e.model_folders()).unwrap_or_default();
@@ -81,7 +81,7 @@ impl PrefsWindow {
             .child(div().flex_1().min_w_0().child(Input::new(&self.new_folder)))
             .child(text_button("prefs-folder-browse", "Browse…", false, true).on_click(cx.listener(|this, _, _, cx| this.browse_folder(cx))))
             .child(text_button("prefs-folder-add", "Add Folder", true, true).on_click(cx.listener(|this, _, _, cx| this.add_typed_folder(cx))));
-        let models_note = store::overridden(Some("GRAFT_MODEL_DIRS"), &["models", "roots"]);
+        let models_note = self.overrides.model_dirs.clone();
         div()
             .flex()
             .flex_col()
@@ -109,9 +109,7 @@ impl PrefsWindow {
         }
         self.save_config(cx, "outputs folder (used from the next start)", |doc| {
             match &path {
-                Some(p) => {
-                    doc.insert("outputs_dir".into(), toml::Value::String(p.to_string_lossy().into_owned()));
-                }
+                Some(p) => doc["outputs_dir"] = toml_edit::value(p.to_string_lossy().into_owned()),
                 None => {
                     doc.remove("outputs_dir");
                 }
@@ -185,9 +183,8 @@ impl PrefsWindow {
     fn apply_folders(&mut self, folders: Vec<ModelRoot>, cx: &mut Context<Self>) {
         let Some(engine) = self.engine(cx) else { return self.say("No engine: nothing to rescan.", tk::ColorRole::Warn, cx) };
         engine.set_model_folders(folders.clone());
-        let roots: Vec<toml::Value> = folders.iter().filter_map(|r| toml::Value::try_from(r).ok()).collect();
-        self.save_config(cx, "model folders (rescanning)", |doc| {
-            store::table(doc, "models").insert("roots".into(), toml::Value::Array(roots));
-        });
+        let roots = toml::Value::Array(folders.iter().filter_map(|r| toml::Value::try_from(r).ok()).collect());
+        let Some(roots) = store::item(&roots) else { return self.say("Could not write the model folder list.", tk::ColorRole::Error, cx) };
+        self.save_config(cx, "model folders (rescanning)", |doc| store::set(doc, "models", "roots", roots));
     }
 }
