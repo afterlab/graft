@@ -22,7 +22,7 @@ fn counter(rt: &Runtime, source: &'static str, needle: &'static str) -> Arc<Atom
     let n = Arc::new(AtomicUsize::new(0));
     let (c, mut rx) = (n.clone(), rt.subscribe());
     tokio::spawn(async move {
-        while let Ok(ev) = rx.recv().await {
+        while let Some(ev) = rx.recv().await {
             if let RunEvent::Log { source: s, message, .. } = ev
                 && s.starts_with(source)
                 && message.contains(needle)
@@ -68,7 +68,7 @@ pub async fn cancel_start(o: &Options) {
     let demo = Demo::start(o.clone());
     let mut rx = demo.rt.subscribe();
     let id = demo.rt.enqueue(demo.job(&graphs::sleep(10.0, 50), CacheMode::Off));
-    while let Ok(ev) = rx.recv().await {
+    while let Some(ev) = rx.recv().await {
         if let RunEvent::WorkerState { state, .. } = &ev
             && state.starts_with("starting")
         {

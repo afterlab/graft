@@ -119,8 +119,8 @@ async fn png(o: &Options) {
 }
 
 /// Waits for a progress event of `job` at or past `step`.
-async fn progress(rx: &mut tokio::sync::broadcast::Receiver<RunEvent>, job: &JobId, step: u32) {
-    while let Ok(ev) = rx.recv().await {
+async fn progress(rx: &mut tokio::sync::mpsc::UnboundedReceiver<RunEvent>, job: &JobId, step: u32) {
+    while let Some(ev) = rx.recv().await {
         if let RunEvent::NodeProgress { job: j, step: s, .. } = ev
             && &j == job
             && s >= step

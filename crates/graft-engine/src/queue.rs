@@ -20,7 +20,7 @@ fn set_status(inner: &Inner, state: &JobState, status: JobStatus) {
     crate::lock(&state.snap).status = status;
     let _ = state.status.send(status);
     if status == JobStatus::Running {
-        let _ = inner.events.send(RunEvent::JobStarted { job: state.id.clone() });
+        inner.events.send(RunEvent::JobStarted { job: state.id.clone() });
     }
 }
 
@@ -28,7 +28,7 @@ fn set_status(inner: &Inner, state: &JobState, status: JobStatus) {
 pub(crate) fn finish_unstarted(inner: &Inner, state: &JobState, status: JobStatus, error: Option<ErrorSummary>) {
     crate::lock(&state.snap).error = error.clone();
     set_status(inner, state, status);
-    let _ = inner.events.send(RunEvent::JobFinished { job: state.id.clone(), status, outputs: Vec::new(), error });
+    inner.events.send(RunEvent::JobFinished { job: state.id.clone(), status, outputs: Vec::new(), error });
 }
 
 fn pop(inner: &Inner) -> Option<Queued> {
@@ -284,5 +284,5 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
     }
     set_status(&inner, &state, status);
     let error = crate::lock(&state.snap).error.clone();
-    let _ = inner.events.send(RunEvent::JobFinished { job: state.id.clone(), status, outputs: records, error });
+    inner.events.send(RunEvent::JobFinished { job: state.id.clone(), status, outputs: records, error });
 }

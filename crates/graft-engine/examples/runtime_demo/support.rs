@@ -333,14 +333,7 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
     let mut rx = rt.subscribe();
     tokio::spawn(async move {
         loop {
-            let ev = match rx.recv().await {
-                Ok(ev) => ev,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                    say(format!("(missed {n} events)"));
-                    continue;
-                }
-                Err(_) => break,
-            };
+            let Some(ev) = rx.recv().await else { break };
             match ev {
                 RunEvent::JobQueued { job } => say(format!("event   job_queued {}", job.0)),
                 RunEvent::JobStarted { job } => say(format!("event   job_started {}", job.0)),

@@ -248,17 +248,11 @@ impl LocalEngine {
     fn spawn_event_forwarder(&self) {
         let (mut rx, hub, consents) = (self.runtime.subscribe(), self.hub.clone(), self.consents.clone());
         self.handle.spawn(async move {
-            loop {
-                match rx.recv().await {
-                    Ok(event) => {
-                        if let RunEvent::JobFinished { job, .. } = &event {
-                            lock(&consents).remove(job);
-                        }
-                        hub.publish(EngineEvent::Run { run: event });
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => tracing::warn!("run events: missed {n}"),
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            while let Some(event) = rx.recv().await {
+                if let RunEvent::JobFinished { job, .. } = &event {
+                    lock(&consents).remove(job);
                 }
+                hub.publish(EngineEvent::Run { run: event });
             }
         });
     }

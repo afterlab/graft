@@ -209,7 +209,7 @@ impl JobCtx {
     }
 
     pub fn emit(&self, ev: RunEvent) {
-        let _ = self.rt.events.send(ev);
+        self.rt.events.send(ev);
     }
 
     pub fn log(&self, level: &str, source: &str, message: impl Into<String>) {
