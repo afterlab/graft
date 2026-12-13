@@ -2,92 +2,75 @@
 //! (the core session does). A menu row, workflow tabs, the graph canvas and one bottom dock (queue,
 //! outputs, log), plus the model browser dialog.
 use gpui_kit::*;
-use graft_core::{EngineApi, EngineEvent, LocalEngine};
+use graft_core::{EngineApi, LocalEngine};
 use graft_tokens as tk;
 use std::{path::PathBuf, sync::Arc};
 
-pub mod actions;
-pub mod approvals;
+// The development examples (`--features dev`) reach into these modules; the shipped build keeps them private.
+macro_rules! dev_pub {
+    ($($m:ident),* $(,)?) => {
+        $(#[cfg(feature = "dev")] pub mod $m; #[cfg(not(feature = "dev"))] mod $m;)*
+    };
+}
+dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
+
 mod about;
+mod approvals;
 mod arrangement;
-pub mod assets;
-pub mod bridge;
-pub mod display;
-pub mod canvas;
+mod bridge;
 mod chrome;
-pub mod editor;
-pub mod icons;
-pub mod layout_store;
-pub mod media;
-mod memory;
-pub mod logs;
-pub mod models;
-pub mod panels;
-pub mod plugins;
-mod rt;
-pub mod runs;
+#[cfg(feature = "dev")]
+pub mod dev;
+mod display;
 mod docops;
+mod editor;
 mod file_dialog;
+mod icons;
 mod interface;
+mod layout_store;
+mod logs;
+mod memory;
 mod menu;
 mod menubar;
 mod menus;
-pub mod prefs;
-pub mod setup;
+mod models;
+mod panels;
+mod plugins;
+mod rt;
+mod runs;
+mod setup;
 mod shell;
+mod theme_map;
 mod titlebar;
 mod unsaved;
-pub mod start;
-pub mod theme;
-mod theme_map;
-pub mod viewer;
 mod widgets;
 
+pub use bridge::set_log_file;
+#[cfg(feature = "dev")]
 pub use bridge::EngineBridge;
-pub use shell::Shell;
+use bridge::EngineBridge as Bridge;
+use shell::Shell;
 
-/// Everything `run` needs besides the engine.
+/// What the app opens with besides the engine.
 #[derive(Default)]
 pub struct Launch {
-    /// The engine, or `None` for the engine-less shell (A1–A4 evidence, before the engine lands).
     pub engine: Option<Arc<LocalEngine>>,
-    /// Events for the bridge when there is no engine (a dev feed); ignored when `engine` is set.
-    pub events: Option<async_channel::Receiver<EngineEvent>>,
-    /// Where the UI keeps its files; defaults to `GRAFT_DATA_DIR`, then the platform data dir.
-    pub data_dir: Option<PathBuf>,
-    /// Initial window size in logical px; defaults to the token size.
-    pub window_size: Option<(f32, f32)>,
-    /// Node canvas start-up options (fixture, zoom, control set, overlay, evidence probes).
-    pub canvas: canvas::CanvasOptions,
-    /// Open the start screen (templates, recent graphs) over the window at launch.
-    pub start_screen: bool,
-    /// Open the Models dialog at launch.
-    pub models_dialog: bool,
-    /// Open the loader picker for this model kind at launch (a dev preset for the screenshots).
-    pub model_picker: Option<String>,
-    /// Queue the open graph once the window is up (a dev preset for the run-state evidence).
-    pub run_on_start: bool,
-    /// Open these files as File > Open would (a dev preset: the headless compositor has no file dialog).
+    /// Open these files as File > Open would (`graft <file>…`).
     pub open: Vec<PathBuf>,
-    /// Export the open workflow as a bundle to this path once the window is up (same reason).
-    pub export_to: Option<PathBuf>,
-    /// Open Window > Plugins at launch, optionally with this git source typed in and its versions listed.
-    pub plugins_window: Option<Option<String>>,
-    /// Open Preferences at this page at launch (a dev preset for the screenshots).
-    pub preferences: Option<prefs::Page>,
+    /// Open the start screen (templates, recent graphs) when there is nothing else to show.
+    pub start_screen: bool,
+    /// Start-up presets of the development examples (window size, fixture, dialogs open at launch).
+    #[cfg(feature = "dev")]
+    pub dev: dev::Presets,
 }
 
-/// Open the main window on `engine` and run the event loop. Blocks until the app quits.
-///
-/// The binary (`crates/graft`, M3) builds the `LocalEngine` and the `IpcServer` and calls this with
-/// `Some`; until M3 lands the app lane launches through `examples/dev_app.rs`, which builds the engine
-/// itself (or passes `None` with `--no-engine` before K7). The UI never constructs an engine.
-pub fn run(engine: Option<Arc<LocalEngine>>) {
-    run_with(Launch { engine, ..Launch::default() });
-}
-
+/// Open the main window and run the event loop. Blocks until the app quits.
 pub fn run_with(launch: Launch) {
-    let Launch { engine, events, data_dir, window_size, canvas, start_screen, models_dialog, model_picker, run_on_start, open, export_to, plugins_window, preferences } = launch;
+    let Launch { engine, open, start_screen, .. } = launch;
+    #[cfg(feature = "dev")]
+    let dev::Presets { events, data_dir, window_size, canvas, mut at_launch } = launch.dev;
+    #[cfg(not(feature = "dev"))]
+    let (events, data_dir, window_size, canvas): (Option<async_channel::Receiver<graft_core::EngineEvent>>, Option<PathBuf>, Option<(f32, f32)>, _) = (None, None, None, canvas::CanvasOptions::default());
     // The start screen greets a launch with nothing to show: no file named and no document handed over.
     let start_screen = start_screen && open.is_empty() && engine.as_ref().is_none_or(|e| e.document_ids().is_empty());
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
@@ -122,42 +105,22 @@ pub fn run_with(launch: Launch) {
             ..Default::default()
         };
         gpui_kit::open_window(options, cx, move |window, cx| {
-            let bridge = cx.new(|cx| EngineBridge::new(engine, events, cx));
+            let bridge = cx.new(|cx| Bridge::new(engine, events, cx));
             cx.new(|cx| {
                 let mut shell = Shell::new(bridge, store, canvas, window, cx);
                 if start_screen {
                     shell.show_start_first(window, cx);
                 }
-                if let Some(page) = preferences {
-                    shell.show_prefs(page, window, cx);
-                }
-                if models_dialog {
-                    shell.show_models(true, window, cx);
-                }
-                if run_on_start {
-                    shell.run_graph(cx);
-                }
+                #[cfg(feature = "dev")]
+                at_launch.before_open(&mut shell, window, cx);
                 // Documents already open in the engine (handed over from a headless session, or opened by an agent
                 // before the window) get their tabs.
                 shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                 for path in open {
                     shell.open_any(path, cx);
                 }
-                if let Some(source) = plugins_window {
-                    shell.preset_plugins(source, window, cx);
-                }
-                if let Some(path) = export_to {
-                    docops::preset_export_target(path);
-                    shell.export_workflow(cx);
-                }
-                if let Some(kind) = model_picker {
-                    // `dir:<kind>` opens the picker of a ModelDir<kind> input (model folders).
-                    let (kind, folder) = match kind.strip_prefix("dir:") {
-                        Some(k) => (k.to_owned(), true),
-                        None => (kind, false),
-                    };
-                    shell.show_model_picker(&kind, None, folder, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
-                }
+                #[cfg(feature = "dev")]
+                at_launch.after_open(&mut shell, window, cx);
                 shell
             })
         })

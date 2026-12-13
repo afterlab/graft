@@ -66,6 +66,7 @@ pub fn leave(ticket: u64) {
 }
 
 /// Decoders running now.
+#[cfg(feature = "dev")]
 pub fn running() -> usize {
     budget().running
 }

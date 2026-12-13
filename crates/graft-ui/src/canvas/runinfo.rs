@@ -21,6 +21,7 @@ pub fn count_dropped() {
 }
 
 /// `(created, dropped)` preview images so far.
+#[cfg(feature = "dev")]
 pub fn atlas_counts() -> (u64, u64) {
     (CREATED.load(Ordering::Relaxed), DROPPED.load(Ordering::Relaxed))
 }
@@ -105,6 +106,7 @@ impl RunLog {
     }
 
     /// Preview images currently held (one per node at most).
+    #[cfg(feature = "dev")]
     pub fn previews_alive(&self) -> usize {
         self.previews.len()
     }

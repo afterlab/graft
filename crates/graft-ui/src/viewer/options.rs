@@ -7,7 +7,7 @@ use super::panel::ViewMode;
 
 #[derive(Clone, Debug, Default)]
 pub struct ViewerOptions {
-    /// Outputs folder to list; defaults to the engine's, then `GRAFT_OUTPUT_DIR`.
+    /// Outputs folder to list; defaults to the engine's.
     pub outputs_dir: Option<PathBuf>,
     /// Files opened in addition to the folder, as if opened with "Open".
     pub files: Vec<PathBuf>,
@@ -23,6 +23,7 @@ pub struct ViewerOptions {
 static OPTIONS: Mutex<Option<ViewerOptions>> = Mutex::new(None);
 
 /// Preset the viewer for the next window (call before `run_with`). Replaces earlier presets.
+#[cfg(feature = "dev")]
 pub fn configure(options: ViewerOptions) {
     *OPTIONS.lock().unwrap_or_else(|e| e.into_inner()) = Some(options);
 }

@@ -23,7 +23,11 @@ mod table;
 pub(crate) mod ui;
 mod views;
 
-pub use item::{OutputItem, SIDECAR_SUFFIX, sidecar_of};
+#[cfg(feature = "dev")]
+pub use item::sidecar_of;
 pub use keys::install_keys;
+#[cfg(feature = "dev")]
 pub use options::{ViewerOptions, configure};
-pub use panel::{OutputsPanel, ViewMode, ViewerEvent};
+pub use panel::{OutputsPanel, ViewerEvent};
+#[cfg(feature = "dev")]
+pub use panel::ViewMode;

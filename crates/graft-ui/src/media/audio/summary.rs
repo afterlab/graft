@@ -48,7 +48,6 @@ impl Cell {
 #[derive(Clone, Debug)]
 pub struct Summary {
     cells: Vec<Cell>,
-    pub duration_s: f64,
 }
 
 impl Summary {
@@ -61,10 +60,7 @@ impl Summary {
             let mono = frame.iter().map(|&s| f32::from(s)).sum::<f32>() / channels as f32 / 32768.0;
             cells[(n as u64 * columns as u64 / frames as u64) as usize].add(mono);
         }
-        Self {
-            cells,
-            duration_s: pcm.duration_s(),
-        }
+        Self { cells }
     }
 
     /// The summary at `columns` columns (at least one).

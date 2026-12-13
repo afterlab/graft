@@ -27,8 +27,6 @@ pub struct ValueData {
     pub items_more: usize,
     pub meta: Vec<(String, String)>,
     pub meta_more: usize,
-    /// The producer cut the value (`truncated: true`).
-    pub truncated: bool,
 }
 
 impl ValueData {
@@ -98,10 +96,6 @@ pub fn parse(doc: &Value) -> Result<ValueData, String> {
     let mut data = ValueData {
         ty: text("type"),
         summary: text("summary"),
-        truncated: doc
-            .get("truncated")
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
         ..ValueData::default()
     };
     match doc.get("value") {

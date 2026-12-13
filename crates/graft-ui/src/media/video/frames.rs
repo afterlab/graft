@@ -14,6 +14,7 @@ static LIVE_IMAGES: AtomicUsize = AtomicUsize::new(0);
 static LIVE_BYTES: AtomicU64 = AtomicU64::new(0);
 
 /// `(images, bytes)` the media module has handed to GPUI and not yet released.
+#[cfg(feature = "dev")]
 pub fn live_images() -> (usize, u64) {
     (
         LIVE_IMAGES.load(Ordering::Relaxed),
@@ -24,20 +25,19 @@ pub fn live_images() -> (usize, u64) {
 pub(super) struct Shown {
     pub image: Arc<RenderImage>,
     pub index: u64,
-    pub size: (u32, u32),
 }
 
 impl Shown {
     /// The frame as a `RenderImage` (the buffer moves in; no copy).
     pub fn new(frame: DecodedFrame) -> Self {
-        let (index, size) = (frame.index, (frame.width, frame.height));
+        let index = frame.index;
         let bytes = frame.bgra.len() as u64;
         let image = image::RgbaImage::from_raw(frame.width, frame.height, frame.bgra)
             .map(|buffer| Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
             .unwrap_or_else(|| Arc::new(RenderImage::new(Vec::new())));
         LIVE_IMAGES.fetch_add(1, Ordering::Relaxed);
         LIVE_BYTES.fetch_add(bytes, Ordering::Relaxed);
-        Shown { image, index, size }
+        Shown { image, index }
     }
 }
 

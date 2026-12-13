@@ -8,13 +8,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::actions::ctx;
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
 use crate::logs::LogPanel;
 use crate::runs::QueuePanel;
 use crate::models::{ModelsEvent, ModelsPanel};
 use crate::canvas::{CanvasOptions, CanvasView, InputTarget};
-use crate::icons::Icon;
 use crate::viewer::{OutputsPanel, ViewerEvent};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -60,16 +58,6 @@ impl PanelKind {
         }
     }
 
-    pub fn icon(self) -> Icon {
-        match self {
-            PanelKind::Graph => Icon::Graph,
-            PanelKind::Outputs => Icon::Gallery,
-            PanelKind::Queue => Icon::List,
-            PanelKind::Models => Icon::Stack,
-            PanelKind::Log => Icon::Terminal,
-        }
-    }
-
     /// The dock that holds this panel in the docked arrangements (the graph is the centre).
     pub fn home(self) -> Option<gpui_kit::component::dock::DockPlacement> {
         use gpui_kit::component::dock::DockPlacement::Bottom;
@@ -81,15 +69,6 @@ impl PanelKind {
         }
     }
 
-    pub fn key_context(self) -> &'static str {
-        match self {
-            PanelKind::Graph => ctx::CANVAS,
-            PanelKind::Outputs => ctx::OUTPUTS,
-            PanelKind::Queue => ctx::QUEUE,
-            PanelKind::Models => ctx::MODELS,
-            PanelKind::Log => ctx::LOG,
-        }
-    }
 }
 
 impl EventEmitter<PanelEvent> for CanvasView {}
@@ -149,9 +128,9 @@ impl PanelSet {
         cx.subscribe(&outputs, move |_, event: &ViewerEvent, cx| {
             tracing::info!(?event, "viewer event");
             match event {
-                ViewerEvent::ReuseSeed { node, seed, .. } => canvas.update(cx, |view, cx| view.reuse_seed(node, *seed, cx)),
-                ViewerEvent::RestoreGraph { graph, .. } => canvas.update(cx, |view, cx| view.open_workflow((**graph).clone(), None, cx)),
-                ViewerEvent::MaskSaved { path, .. } => {
+                ViewerEvent::ReuseSeed { node, seed } => canvas.update(cx, |view, cx| view.reuse_seed(node, *seed, cx)),
+                ViewerEvent::RestoreGraph { graph } => canvas.update(cx, |view, cx| view.open_workflow((**graph).clone(), None, cx)),
+                ViewerEvent::MaskSaved { path } => {
                     if let Some(target) = target.borrow_mut().take() {
                         canvas.update(cx, |view, cx| view.apply_file_input(&target, path, cx));
                     }
@@ -200,19 +179,6 @@ impl PanelSet {
         bridge.update(cx, |b, cx| b.note(severity, "models", text, cx));
     }
 
-    /// A model picked in the picker popover: set it on the selected loader node.
-    pub fn model_picked(&self, bridge: &Entity<EngineBridge>, entry: &graft_registry::ModelEntry, cx: &mut App) {
-        let (severity, text) = match crate::models::LoaderRequest::for_entry(entry) {
-            None => (Severity::Warn, format!("{} has no loader node", entry.name)),
-            Some(request) => match self.graph.update(cx, |canvas, cx| canvas.set_loader_model(&request, cx)) {
-                Ok(id) => (Severity::Info, format!("set {} on {id}", entry.name)),
-                Err(e) => (Severity::Warn, format!("model {} not set: {e}", entry.name)),
-            },
-        };
-        tracing::info!("{text}");
-        bridge.update(cx, |b, cx| b.note(severity, "models", text, cx));
-    }
-
     /// The model kind of the selected loader node, for opening its picker.
     pub fn selected_loader_kind(&self, cx: &App) -> Option<&'static str> {
         self.graph.read(cx).selected_loader().map(|(_, kind)| kind)
@@ -250,16 +216,6 @@ impl PanelSet {
 
     pub fn models(&self) -> &Entity<ModelsPanel> {
         &self.models
-    }
-
-    pub fn view(&self, kind: PanelKind) -> AnyView {
-        match kind {
-            PanelKind::Graph => self.graph.clone().into(),
-            PanelKind::Outputs => self.outputs.clone().into(),
-            PanelKind::Models => self.models.clone().into(),
-            PanelKind::Log => self.log.clone().into(),
-            PanelKind::Queue => self.queue.clone().into(),
-        }
     }
 
     pub fn handle(&self, kind: PanelKind) -> Arc<dyn gpui_kit::component::dock::BasePanelView> {

@@ -4,7 +4,7 @@
 
 use gpui_kit::*;
 use image::{Frame, RgbaImage, imageops};
-use graft_engine::{OutputKind, OutputRecord, RunManifest};
+use graft_engine::{OutputRecord, RunManifest};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -43,16 +43,12 @@ pub struct OutputItem {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub has_alpha: bool,
-    pub kind: OutputKind,
     /// The producer's file metadata (`null` when none) and the record's duration.
     pub meta: serde_json::Value,
     pub duration_ms: Option<u64>,
     /// The first lines of a text, JSON or value output.
     pub preview: Option<String>,
     pub job: Option<String>,
-    pub node: Option<String>,
-    pub port: Option<String>,
-    pub index: u32,
     pub manifest: ManifestState,
     /// The graph that reproduces this output: `graft.graph` from the PNG, else the manifest's.
     pub graph: Option<Arc<str>>,
@@ -188,14 +184,10 @@ pub fn load_item(id: ItemId, path: PathBuf, record: Option<&OutputRecord>) -> Ou
         width: record.and_then(|r| r.width),
         height: record.and_then(|r| r.height),
         has_alpha: false,
-        kind: record.map_or(OutputKind::Saved, |r| r.kind),
         meta: record.map_or(serde_json::Value::Null, |r| r.meta.clone()),
         duration_ms: record.and_then(|r| r.duration_ms),
         preview: None,
         job: record.map(|r| r.job.0.clone()),
-        node: record.map(|r| r.node.clone()),
-        port: record.map(|r| r.port.clone()),
-        index: record.map_or(0, |r| r.index),
         manifest: ManifestState::Missing,
         graph: None,
         thumb: None,

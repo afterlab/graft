@@ -366,6 +366,7 @@ impl CanvasView {
     }
 
     /// Preview images held by the workflows that are not on screen.
+    #[cfg(feature = "dev")]
     pub(super) fn flows_previews(&self) -> usize {
         self.flows.parked.iter().flatten().map(|p| p.runs.previews_alive()).sum()
     }
@@ -420,22 +421,6 @@ impl CanvasView {
                 false
             }
         }
-    }
-
-    /// File > Open: pick a graph file (or several).
-    pub fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenGraph, true, &self.workflow_dir(), cx);
-        cx.spawn(async move |this, cx| {
-            if let Some(paths) = chosen.await {
-                this.update(cx, |view, cx| {
-                    for path in paths {
-                        view.open_workflow_path(path, cx);
-                    }
-                })
-                .ok();
-            }
-        })
-        .detach();
     }
 
     /// File > Save: the workflow on screen.

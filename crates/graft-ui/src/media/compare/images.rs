@@ -120,6 +120,7 @@ impl ImagePair {
     }
 
     /// Textures held now: the two pictures and the difference.
+    #[cfg(feature = "dev")]
     pub fn held(&self) -> usize {
         self.tex.iter().flatten().count() + usize::from(self.diff.is_some())
     }

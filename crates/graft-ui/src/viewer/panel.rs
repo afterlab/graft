@@ -46,6 +46,7 @@ impl ViewMode {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn parse(name: &str) -> Option<ViewMode> {
         match name {
             "view" | "single" => Some(ViewMode::Single),
@@ -76,11 +77,11 @@ impl ViewMode {
 #[derive(Clone, Debug)]
 pub enum ViewerEvent {
     /// "Reuse seed": set `node`'s seed input to `seed`.
-    ReuseSeed { node: String, seed: u64, source: PathBuf },
+    ReuseSeed { node: String, seed: u64 },
     /// A dropped or chosen PNG carries a graph: open it as a new document.
-    RestoreGraph { graph: Arc<GraphDoc>, source: PathBuf },
+    RestoreGraph { graph: Arc<GraphDoc> },
     /// The mask painter saved a mask file.
-    MaskSaved { path: PathBuf, source: PathBuf },
+    MaskSaved { path: PathBuf },
 }
 
 #[derive(Clone)]
@@ -177,8 +178,7 @@ impl OutputsPanel {
         let outputs_dir = startup
             .outputs_dir
             .clone()
-            .or_else(|| bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone()))
-            .or_else(|| std::env::var_os("GRAFT_OUTPUT_DIR").map(PathBuf::from));
+            .or_else(|| bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone()));
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_engine_event(&event.0, cx));
         let media = cx.new(|_| MediaViewer::dock());
         let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
@@ -245,10 +245,6 @@ impl OutputsPanel {
         }
         panel.finish_startup_if_idle(cx);
         panel
-    }
-
-    pub fn items(&self) -> &[OutputItem] {
-        &self.items
     }
 
     pub(super) fn item(&self, id: ItemId) -> Option<&OutputItem> {

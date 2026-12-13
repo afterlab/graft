@@ -369,7 +369,7 @@ fn issue_block(ix: u32, n: usize, issue: &super::model::Issue, cx: &mut Context<
         }
         if issue.install {
             any = true;
-            actions = actions.child(button(key(3), "Install plugin…", true).on_click(cx.listener(|_, _, _, cx| cx.emit(super::events::CanvasEvent::InstallPlugins { missing: None }))));
+            actions = actions.child(button(key(3), "Install plugin…", true).on_click(cx.listener(|_, _, _, cx| cx.emit(super::events::CanvasEvent::InstallPlugins))));
         }
     }
     div().flex().flex_col().child(issue_line(issue)).children(any.then_some(actions))

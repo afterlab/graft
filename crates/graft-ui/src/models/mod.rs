@@ -12,13 +12,13 @@ mod panel;
 mod render;
 mod view;
 
-pub use loader::{LoaderRequest, ModelDrag, kind_of_loader, loader_for};
+pub use loader::{LoaderRequest, ModelDrag, kind_of_loader};
 mod declared;
 mod dialog;
 mod downloads;
 mod empty;
 
 pub use dialog::{models_dialog, picker_popover};
-pub use downloads::{downloads_card, DownloadBoard, DownloadItem};
-pub use panel::{Mode, ModelsEvent, ModelsPanel};
-pub use view::{Badge, Row, arch_label};
+pub use downloads::{downloads_card, DownloadBoard};
+pub use panel::{ModelsEvent, ModelsPanel};
+pub use view::arch_label;

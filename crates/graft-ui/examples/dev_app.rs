@@ -168,21 +168,23 @@ fn all_values(name: &str) -> Vec<PathBuf> {
 fn canvas_options() -> graft_ui::canvas::CanvasOptions {
     let defaults = graft_ui::canvas::CanvasOptions::default();
     graft_ui::canvas::CanvasOptions {
-        fixture: has_flag("--fixture"),
         graph: arg_value("--graph").map(PathBuf::from),
         extra_graphs: all_values("--also-graph"),
         manifests: all_values("--manifest"),
         plugins: all_values("--plugins"),
-        history: has_flag("--history"),
         zoom: parsed_arg("--zoom", "a positive number such as 1.0", |z| z.parse::<f32>().ok().filter(|z| z.is_finite() && *z > 0.0)),
         center: arg_value("--center"),
         widgets: parsed_arg("--widgets", "rem or kit", graft_ui::canvas::WidgetSet::parse).unwrap_or(defaults.widgets),
-        overlay: has_flag("--overlay"),
-        auto_pan: has_flag("--auto-pan"),
-        frame_log: has_flag("--frame-log"),
-        probe: has_flag("--probe"),
         settings: None,
         wire_style: parsed_arg("--wire-style", "spline, angled or straight", graft_ui::canvas::WireStyle::parse),
+        harness: graft_ui::canvas::Harness {
+            fixture: has_flag("--fixture"),
+            overlay: has_flag("--overlay"),
+            history: has_flag("--history"),
+            auto_pan: has_flag("--auto-pan"),
+            frame_log: has_flag("--frame-log"),
+            probe: has_flag("--probe"),
+        },
     }
 }
 
@@ -272,16 +274,20 @@ fn main() {
     let events = (no_engine && has_flag("--demo-events")).then(demo_feed).or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed));
     graft_ui::run_with(graft_ui::Launch {
         engine,
-        events,
-        data_dir: arg_value("--data-dir").map(PathBuf::from),
-        window_size,
-        canvas: canvas_options(),
-        run_on_start: has_flag("--run"),
         open: all_values("--open").into_iter().map(PathBuf::from).collect(),
-        export_to: arg_value("--export-bundle").map(PathBuf::from),
-        plugins_window: has_flag("--plugins-window").then(|| arg_value("--plugins-source")),
-        preferences: parsed_arg("--preferences", "a Preferences page, such as agents", graft_ui::prefs::Page::parse),
         start_screen: has_flag("--start"),
-        ..Default::default()
+        dev: graft_ui::dev::Presets {
+            events,
+            data_dir: arg_value("--data-dir").map(PathBuf::from),
+            window_size,
+            canvas: canvas_options(),
+            at_launch: graft_ui::dev::AtLaunch {
+                run_on_start: has_flag("--run"),
+                export_to: arg_value("--export-bundle").map(PathBuf::from),
+                plugins_window: has_flag("--plugins-window").then(|| arg_value("--plugins-source")),
+                preferences: parsed_arg("--preferences", "a Preferences page, such as agents", graft_ui::prefs::Page::parse),
+                ..Default::default()
+            },
+        },
     });
 }

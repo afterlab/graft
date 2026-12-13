@@ -123,7 +123,6 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         inputs,
         category: spec.as_ref().map(|s| crate::display::category_of(s)).unwrap_or_default().into(),
         summary: spec.as_ref().map(|s| crate::display::prose(&s.description, &port_ids(s))).unwrap_or_default().into(),
-        output: spec.as_ref().is_some_and(|s| s.output_node),
         media,
         ..CanvasNode::default()
     }

@@ -1,13 +1,14 @@
 //! `CanvasElement`: one GPUI element that paints the whole canvas: grid, frames, wires batched
 //! per colour, reroutes, nodes at their level of detail (full-detail cards laid out through the
-//! rem-zoom wrapper), sockets and the frame-time overlay. Culling goes through the grid indices;
-//! input goes to the canvas view.
+//! rem-zoom wrapper) and sockets. Culling goes through the grid indices; input goes to the canvas
+//! view.
 
 use gpui_kit::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
+#[cfg(feature = "dev")]
 use std::time::Instant;
 
 use super::activity::Activity;
@@ -18,7 +19,6 @@ use super::geometry;
 use super::index::GridIndex;
 use super::minimap::{self, MinimapCache};
 use super::model::{CanvasGraph, Socket};
-use super::overlay::{Counts, FrameStats};
 use super::paint;
 use super::rem_zoom::RemZoom;
 use super::view::CanvasView;
@@ -32,7 +32,8 @@ pub struct Shared {
     pub nodes: Rc<GridIndex>,
     pub wires: Rc<GridIndex>,
     pub wire_bounds: Rc<Vec<Bounds<f32>>>,
-    pub stats: Rc<RefCell<FrameStats>>,
+    #[cfg(feature = "dev")]
+    pub stats: Rc<RefCell<super::overlay::FrameStats>>,
     /// The canvas bounds of the last prepaint (window coordinates).
     pub bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// How far the view's centre must move (graph units) to keep the content where it was on screen after
@@ -63,15 +64,15 @@ pub struct CanvasElement {
     pub minimap: bool,
     /// Whether the dotted grid shows.
     pub grid: bool,
-    pub overlay: bool,
-    pub animate: bool,
-    pub frame_log: bool,
+    #[cfg(feature = "dev")]
+    pub harness: super::harness::Harness,
     /// What the run looks like on each node, and the preview images to release from the GPU atlas.
     pub activity: Rc<Activity>,
     /// Nodes an agent just edited, by index, with how visible the mark still is (1 fresh, 0 gone).
     pub agent: std::collections::HashMap<u32, f32>,
     pub retired: Vec<Arc<RenderImage>>,
     /// When the view began building this frame (cards included): the overlay's "canvas" time.
+    #[cfg(feature = "dev")]
     pub started: Instant,
     /// The resize cursor over a resize handle (`false`), or for the whole window while a resize
     /// drag is under way (`true`).
@@ -84,9 +85,8 @@ pub struct CanvasElement {
 
 pub struct Prepaint {
     hitbox: Hitbox,
-    nodes: Vec<u32>,
-    wires: Vec<u32>,
-    started: Instant,
+    pub(super) nodes: Vec<u32>,
+    pub(super) wires: Vec<u32>,
 }
 
 impl Element for CanvasElement {
@@ -109,7 +109,6 @@ impl Element for CanvasElement {
     }
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> Prepaint {
-        let started = self.started;
         if let Some(old) = self.shared.bounds.get().filter(|old| *old != bounds) {
             // The content keeps its place on screen: the view's centre follows the canvas's top-left corner.
             let z = self.viewport.zoom;
@@ -146,7 +145,7 @@ impl Element for CanvasElement {
                 }
             }
         });
-        Prepaint { hitbox, nodes, wires, started }
+        Prepaint { hitbox, nodes, wires }
     }
 
     fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), state: &mut Prepaint, window: &mut Window, cx: &mut App) {
@@ -163,7 +162,6 @@ impl Element for CanvasElement {
             }
         }
         let pulse = activity_paint::pulse();
-        let mut counts = Counts { nodes_total: graph.nodes.len(), wires_total: graph.wires.len(), ..Counts::default() };
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             paint::grid(window, bounds, &vp, self.grid);
             let vis = vp.visible(bounds);
@@ -171,13 +169,12 @@ impl Element for CanvasElement {
                 paint::frame(window, cx, f, self.renaming.1 != Some(i as u32), &vp, bounds);
             }
             decor::frame_selected(window, &graph, &self.decor, &vp, bounds);
-            counts.wires = state.wires.len();
             let shown = &state.wires;
             // Each painted node finds its card (and media card) in one lookup, not a scan of every card.
             let cards: HashMap<u32, usize> = self.cards.iter().enumerate().map(|(i, (ix, _))| (*ix, i)).collect();
             let media_cards: HashMap<u32, usize> = self.media_cards.iter().enumerate().map(|(i, (ix, _))| (*ix, i)).collect();
             if !far {
-                counts.paths = paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
+                paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
                 decor::reroutes_selected(window, &graph, &self.decor, &vp, bounds);
             }
@@ -198,7 +195,6 @@ impl Element for CanvasElement {
                     (Lod::Silhouette, _) => paint::silhouette(window, &graph.nodes[ix as usize], &vp, bounds),
                     (_, Some((_, card))) => {
                         card.paint(window, cx);
-                        counts.cards += 1;
                     }
                     (_, None) => {
                         compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), self.renaming.0 != Some(ix), &vp, bounds);
@@ -228,7 +224,7 @@ impl Element for CanvasElement {
                 }
             }
             if far {
-                counts.paths = paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
+                paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
             }
             // Phase tags go over every node, so a tag is never hidden by its neighbour.
@@ -242,15 +238,9 @@ impl Element for CanvasElement {
             if self.minimap {
                 minimap::paint(window, &self.shared, &vp, bounds);
             }
-            counts.nodes = state.nodes.len();
-            let mut stats = self.shared.stats.borrow_mut();
-            stats.counts = counts;
-            stats.zoom = vp.zoom;
-            stats.lod = Some(lod);
-            if self.overlay {
-                stats.paint(window, cx, bounds);
-            }
         });
+        #[cfg(feature = "dev")]
+        self.harness_frame(&graph, state, lod, bounds, window, cx);
         *self.shared.drawn_wires.borrow_mut() = std::mem::take(&mut state.wires);
         match self.cursor {
             Some((style, true)) => window.set_window_cursor_style(style),
@@ -258,12 +248,7 @@ impl Element for CanvasElement {
             None => {}
         }
         self.listen(window, bounds, &state.hitbox);
-        let mut stats = self.shared.stats.borrow_mut();
-        stats.record(state.started);
-        if self.frame_log {
-            stats.maybe_log();
-        }
-        if self.animate || self.socket_pulse.is_some() {
+        if self.socket_pulse.is_some() {
             window.request_animation_frame();
         } else if self.activity.running() || !self.agent.is_empty() {
             self.schedule_redraw(window, cx);

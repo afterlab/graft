@@ -88,7 +88,7 @@ pub enum WidgetKind {
     /// A multi-line, auto-growing text area with prompt weight highlighting.
     Prompt,
     /// `#RRGGBB` (or `#RRGGBBAA`): a swatch and a hex field.
-    Color { alpha: bool },
+    Color,
     /// A file path: a field, a browse button, drop, and an inline preview for images.
     File { kind: FileKind, extensions: Rc<[String]> },
     /// Launches the mask painter on the image the node's `image_port` input holds.
@@ -102,6 +102,7 @@ pub enum WidgetKind {
 }
 
 impl WidgetKind {
+    #[cfg(feature = "dev")]
     pub fn name(&self) -> &'static str {
         match self {
             WidgetKind::Slider { .. } => "slider",
@@ -111,7 +112,7 @@ impl WidgetKind {
             WidgetKind::Seed => "seed",
             WidgetKind::Text => "text",
             WidgetKind::Prompt => "prompt",
-            WidgetKind::Color { .. } => "color",
+            WidgetKind::Color => "color",
             WidgetKind::File { .. } => "file",
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
@@ -332,8 +333,6 @@ pub struct CanvasNode {
     pub category: SharedString,
     /// The node type's description, shown in the hover card.
     pub summary: SharedString,
-    /// An output node: a run executes it and everything that feeds it.
-    pub output: bool,
     pub issues: Vec<Issue>,
     /// The "Advanced" fold is open.
     pub fold_open: bool,
@@ -456,11 +455,6 @@ impl CanvasGraph {
 
     pub fn find(&self, id: &str) -> Option<u32> {
         self.nodes.iter().position(|n| n.id.as_ref() == id).map(|i| i as u32)
-    }
-
-    /// Every wire leaving output `output` of node `node`.
-    pub fn wires_from(&self, node: u32, output: u16) -> impl Iterator<Item = u32> + '_ {
-        self.wires.iter().enumerate().filter(move |(_, w)| w.from == (node, output)).map(|(i, _)| i as u32)
     }
 
     pub fn find_reroute(&self, id: &str) -> Option<u32> {

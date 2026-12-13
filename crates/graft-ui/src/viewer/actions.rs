@@ -31,16 +31,15 @@ impl OutputsPanel {
     }
 
     pub(super) fn reuse_seed(&mut self, id: ItemId, node: String, seed: u64, cx: &mut Context<Self>) {
-        let Some(source) = self.item(id).map(|i| i.path.clone()) else { return };
+        let Some(title) = self.item(id).map(|i| i.node_title(&node)) else { return };
         cx.write_to_clipboard(ClipboardItem::new_string(seed.to_string()));
-        let title = self.item(id).map_or_else(|| node.clone(), |i| i.node_title(&node));
-        cx.emit(ViewerEvent::ReuseSeed { node, seed, source });
+        cx.emit(ViewerEvent::ReuseSeed { node, seed });
         self.say(Severity::Info, format!("Seed {seed} of {title} sent to the graph and copied"), cx);
     }
 
     pub(super) fn restore_graph(&mut self, id: ItemId, cx: &mut Context<Self>) {
         let Some(item) = self.item(id) else { return };
-        let (name, source, text) = (item.name.clone(), item.path.clone(), item.graph.clone());
+        let (name, text) = (item.name.clone(), item.graph.clone());
         let Some(text) = text else {
             self.say(Severity::Warn, format!("{name} carries no embedded graph"), cx);
             return;
@@ -55,7 +54,7 @@ impl OutputsPanel {
                     });
                 let title = Some(doc.meta.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "untitled".into());
                 let summary = format!("Restored graph \u{201c}{title}\u{201d} from {name}: {} nodes, {links} links", doc.nodes.len());
-                cx.emit(ViewerEvent::RestoreGraph { graph: Arc::new(doc), source });
+                cx.emit(ViewerEvent::RestoreGraph { graph: Arc::new(doc) });
                 self.say(Severity::Info, summary, cx);
             }
             Err(e) => self.say(Severity::Error, format!("The graph embedded in {name} is not valid: {e}"), cx),
@@ -106,7 +105,7 @@ impl OutputsPanel {
         match result {
             Ok(path) => {
                 let text = format!("Mask saved as {} ({:.1} % masked)", path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), mask.coverage_percent());
-                cx.emit(ViewerEvent::MaskSaved { path, source });
+                cx.emit(ViewerEvent::MaskSaved { path });
                 self.say(Severity::Info, text, cx);
             }
             Err(e) => self.say(Severity::Error, format!("Could not save the mask: {e}"), cx),

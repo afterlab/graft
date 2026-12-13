@@ -33,6 +33,7 @@ impl Shell {
     }
 
     /// A dev preset for the screenshots: the Plugins window with a source typed in and its versions listed.
+    #[cfg(feature = "dev")]
     pub fn preset_plugins(&mut self, source: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         self.show_plugins(window, cx);
         if let (Some(source), Some(dialog)) = (source, self.plugins_window.clone()) {

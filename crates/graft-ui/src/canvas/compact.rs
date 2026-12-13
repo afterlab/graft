@@ -167,7 +167,7 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
                 window.paint_path(path, theme::color(ColorRole::Accent));
             }
         }
-        WidgetKind::Color { .. } => {
+        WidgetKind::Color => {
             draw_field(window);
             let sw = tk::size(Size::NodeColorSwatch);
             let (cx0, cy) = (left + pad, y);

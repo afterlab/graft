@@ -32,8 +32,6 @@ pub enum Severity {
 
 #[derive(Clone, Debug)]
 pub struct LogLine {
-    /// Position in the log since the bridge started (never reused; the ring drops old lines).
-    pub seq: u64,
     /// When the bridge received it.
     pub at: std::time::SystemTime,
     pub severity: Severity,
@@ -56,7 +54,6 @@ pub struct BridgeEvent(pub Arc<EngineEvent>);
 pub struct EngineBridge {
     engine: Option<Arc<LocalEngine>>,
     log: VecDeque<LogLine>,
-    log_seq: u64,
     events_seen: u64,
     jobs_active: u32,
     jobs_finished: u32,
@@ -116,7 +113,6 @@ impl EngineBridge {
         let mut bridge = Self {
             engine,
             log: VecDeque::new(),
-            log_seq: 0,
             events_seen: 0,
             jobs_active: 0,
             jobs_finished: 0,
@@ -240,14 +236,6 @@ impl EngineBridge {
         self.events_seen
     }
 
-    pub fn jobs_active(&self) -> u32 {
-        self.jobs_active
-    }
-
-    pub fn jobs_finished(&self) -> u32 {
-        self.jobs_finished
-    }
-
     pub fn log(&self) -> impl DoubleEndedIterator<Item = &LogLine> {
         self.log.iter()
     }
@@ -271,8 +259,7 @@ impl EngineBridge {
         if self.log.len() == LOG_CAPACITY {
             self.log.pop_front();
         }
-        self.log_seq += 1;
-        let line = LogLine { seq: self.log_seq, at: std::time::SystemTime::now(), severity, source: source.into(), message: message.into() };
+        let line = LogLine { at: std::time::SystemTime::now(), severity, source: source.into(), message: message.into() };
         if let Some((file, _)) = LOG_FILE.get() {
             let secs = line.at.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) % 86_400;
             let stamp = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);

@@ -120,10 +120,6 @@ impl SetupScreen {
         self.open
     }
 
-    pub fn focus_handle(&self) -> &FocusHandle {
-        &self.focus
-    }
-
     /// The status bar text while the screen is hidden: setup progress, or that setup is needed.
     pub fn status(&self) -> Option<(String, tk::ColorRole)> {
         match &self.stage {

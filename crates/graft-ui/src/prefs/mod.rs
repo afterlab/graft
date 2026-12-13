@@ -62,6 +62,7 @@ impl Page {
     }
 
     /// A page by its short name (the dev launcher's `--preferences <page>`).
+    #[cfg(feature = "dev")]
     pub fn parse(s: &str) -> Option<Page> {
         let s = s.to_ascii_lowercase();
         Page::ALL.into_iter().find(|p| p.title().to_ascii_lowercase().starts_with(&s) || (s == "mcp" && *p == Page::Agents) || (s == "keys" && *p == Page::Keys))

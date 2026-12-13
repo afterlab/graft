@@ -55,6 +55,7 @@ pub fn row_height() -> Pixels {
 }
 
 /// Centre of the first option row below the list's top edge (border and padding first).
+#[cfg(feature = "dev")]
 pub fn first_row_centre() -> Pixels {
     px_size(Size::Hairline) + px_space(Space::Xxs) + row_height() / 2.0
 }
@@ -130,7 +131,8 @@ impl CanvasView {
         window.focus(&menu.focus, cx);
         self.menu = Some(menu);
         self.actions.menu_open.set(Some(key));
-        if self.options.probe {
+        #[cfg(feature = "dev")]
+        if self.options.harness.probe {
             self.probe_menu();
         }
         cx.notify();
@@ -217,6 +219,7 @@ impl CanvasView {
     }
 
     /// `--probe`: where the open list's options are, so evidence scripts can click one.
+    #[cfg(feature = "dev")]
     fn probe_menu(&self) {
         let (Some(menu), Some(canvas)) = (self.menu.as_ref(), self.shared.bounds.get()) else { return };
         let (at, width) = placement(self.trigger_bounds(menu.key, canvas));

@@ -11,10 +11,8 @@ mod summary;
 mod view;
 mod waveform;
 
-pub use decode::{decode_file, decode_track};
-pub use output::{AudioOutput, DeliveryStats, ENV_OUT};
-pub use pcm::{MAX_DECODE_S, Pcm};
-pub use player::{AudioLayout, AudioPlayer, AudioState};
-pub use summary::{BASE_COLUMNS, Peak, Summary};
+pub use decode::decode_track;
+pub use output::{AudioOutput, DeliveryStats};
+pub use pcm::Pcm;
+pub use player::{AudioLayout, AudioPlayer};
 pub use view::audio_transport_height;
-pub use waveform::waveform;

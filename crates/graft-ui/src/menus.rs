@@ -99,7 +99,6 @@ pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
                 item("Snap to Grid", ToggleSnap),
                 item("Show Grid", ToggleGrid),
                 item("Minimap", ToggleMinimap),
-                item("History", ToggleHistory),
                 sep(),
                 MenuItem::submenu(menu(
                     "Wire Style",

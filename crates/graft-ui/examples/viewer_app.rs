@@ -108,7 +108,10 @@ fn main() {
         Some((w.parse::<f32>().ok()?, h.parse::<f32>().ok()?))
     });
     if args().iter().any(|a| a == "--shell") {
-        graft_ui::run_with(graft_ui::Launch { window_size: size, data_dir: values("--data-dir").pop().map(PathBuf::from), ..Default::default() });
+        graft_ui::run_with(graft_ui::Launch {
+            dev: graft_ui::dev::Presets { window_size: size, data_dir: values("--data-dir").pop().map(PathBuf::from), ..Default::default() },
+            ..Default::default()
+        });
         return;
     }
     gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {

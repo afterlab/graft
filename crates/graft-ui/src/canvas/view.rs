@@ -29,7 +29,6 @@ use super::geometry;
 use super::gesture::Gesture;
 use super::index::GridIndex;
 use super::model::{Issue, Side, Socket};
-use super::overlay::FrameStats;
 use super::palette::Palette;
 use super::rem_zoom::RemZoom;
 use super::rename::Rename;
@@ -37,15 +36,13 @@ use super::select_menu::Menu;
 use super::settings::{self, CanvasSettings};
 use super::viewport::{Lod, Viewport};
 use super::wires::WireStyle;
-use super::{fixture_doc, probe, project};
+use super::project;
 use crate::actions::{self, ctx};
 use crate::editor::{Catalog, Editor, MAX_GRAPH_BYTES, read_bounded};
 
 /// Canvas start-up options (the dev launcher's flags).
 #[derive(Clone, Debug)]
 pub struct CanvasOptions {
-    /// Open the synthetic 1,200-node fixture.
-    pub fixture: bool,
     /// Open this graph document.
     pub graph: Option<PathBuf>,
     /// More graph documents, each in its own workflow tab after the first (the first stays on screen).
@@ -57,20 +54,13 @@ pub struct CanvasOptions {
     /// Centre the view on this node id.
     pub center: Option<String>,
     pub widgets: WidgetSet,
-    pub overlay: bool,
-    /// Show the history list from the start (also Ctrl+H).
-    pub history: bool,
-    /// Pan continuously (overlay readings while the view moves).
-    pub auto_pan: bool,
-    /// Print the overlay readings to stdout once a second.
-    pub frame_log: bool,
-    /// Print screen positions of nodes, sockets, links and probed controls, and every gesture,
-    /// selection, edit, value and focus change.
-    pub probe: bool,
     /// Where the canvas settings (wire style, minimap) are kept; none: defaults, not saved.
     pub settings: Option<PathBuf>,
     /// Start with this wire style (and keep it), whatever the settings say.
     pub wire_style: Option<WireStyle>,
+    /// The development examples' harness: fixture, frame-time overlay, history list, probes.
+    #[cfg(feature = "dev")]
+    pub harness: super::harness::Harness,
 }
 
 impl CanvasOptions {
@@ -84,7 +74,6 @@ impl CanvasOptions {
 impl Default for CanvasOptions {
     fn default() -> Self {
         Self {
-            fixture: false,
             graph: None,
             extra_graphs: Vec::new(),
             manifests: Vec::new(),
@@ -92,13 +81,10 @@ impl Default for CanvasOptions {
             zoom: None,
             center: None,
             widgets: WidgetSet::Rem,
-            overlay: false,
-            history: false,
-            auto_pan: false,
-            frame_log: false,
-            probe: false,
             settings: None,
             wire_style: None,
+            #[cfg(feature = "dev")]
+            harness: Default::default(),
         }
     }
 }
@@ -121,8 +107,6 @@ pub struct CanvasView {
     pub(super) auto_fit: Option<Viewport>,
     /// Nodes in the order they were added (newest last): they paint and hit above older ones.
     pub(super) raised: Vec<SharedString>,
-    pan_origin: Option<(Instant, Point<f32>)>,
-    probed: Option<(Bounds<Pixels>, Viewport, u64, u64)>,
     /// The focused card field last seen (outer None: nothing seen yet).
     probed_focus: Option<Option<Key>>,
     /// The open option list of a select trigger, if any.
@@ -137,7 +121,6 @@ pub struct CanvasView {
     pub(super) pointer: Point<Pixels>,
     pub(super) palette: Option<Palette>,
     pub(super) context: Option<ContextMenu>,
-    pub(super) history_open: bool,
     pub(super) notice: Option<SharedString>,
     /// Bumped per notice; the toast timer clears only the notice it was started for.
     pub(super) notice_seq: u64,
@@ -174,8 +157,8 @@ pub struct CanvasView {
     pub(super) agent: super::agent::AgentMarks,
     /// Preview images of workflows other than the one on screen that left their run logs.
     pub(super) parked_retired: Vec<Arc<RenderImage>>,
-    /// Preview images released from the atlas so far (probe output).
-    pub(super) released: usize,
+    #[cfg(feature = "dev")]
+    pub(super) harness: super::harness::HarnessState,
     /// The node a press armed for editing at the compact level of detail (it gets a live card).
     pub(super) pressed_live: Option<u32>,
     /// The node the pointer rests on and since when (the hover card appears after a delay).
@@ -204,8 +187,11 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
             Err(e) => problems.push(e),
         }
     }
-    let doc = if options.fixture {
-        let (manifest, doc) = fixture_doc::build();
+    #[cfg(feature = "dev")]
+    let fixture = options.harness.fixture.then(|| super::fixture_doc::build());
+    #[cfg(not(feature = "dev"))]
+    let fixture = None;
+    let doc = if let Some((manifest, doc)) = fixture {
         extra.push(manifest);
         doc
     } else if let Some(path) = &options.graph {
@@ -230,9 +216,6 @@ fn open(options: &CanvasOptions, engine: Option<&Arc<graft_core::LocalEngine>>) 
 }
 
 impl CanvasView {
-    pub fn new(options: CanvasOptions, cx: &mut Context<Self>) -> Self {
-        Self::with_engine(options, None, cx)
-    }
 
     /// A canvas whose workflows are documents of `engine` (none: they live in the canvas).
     pub fn with_engine(options: CanvasOptions, engine: Option<Arc<graft_core::LocalEngine>>, cx: &mut Context<Self>) -> Self {
@@ -255,8 +238,6 @@ impl CanvasView {
             viewport = Viewport { center: point(v.center[0], v.center[1]), zoom: v.zoom.clamp(zoom::MIN, zoom::MAX) };
         }
         let pending_fit = centred.is_none() && options.zoom.is_none() && !graph.is_empty();
-        let mut stats = FrameStats::default();
-        stats.widgets = options.widgets.name();
         let weak = cx.entity().downgrade();
         let (weak_down, weak_menu, weak_act) = (weak.clone(), weak.clone(), weak.clone());
         let actions = RowActions {
@@ -281,7 +262,8 @@ impl CanvasView {
             nodes: Rc::new(GridIndex::default()),
             wires: Rc::new(GridIndex::default()),
             wire_bounds: Rc::new(Vec::new()),
-            stats: Rc::new(RefCell::new(stats)),
+            #[cfg(feature = "dev")]
+            stats: Rc::new(RefCell::new(super::overlay::FrameStats::new(options.widgets.name()))),
             bounds: Rc::new(Cell::new(None)),
             resize_shift: Rc::new(Cell::new(point(0.0, 0.0))),
             drawn_wires: Rc::new(RefCell::new(Vec::new())),
@@ -291,7 +273,8 @@ impl CanvasView {
         };
         let seen = (editor.revision(), editor.scope().clone());
         let seen_key = seen.clone();
-        let history_open = options.history;
+        #[cfg(feature = "dev")]
+        let harness = super::harness::HarnessState::new(&options.harness);
         let mut settings = settings::load(options.settings.as_deref());
         if let Some(style) = options.wire_style {
             settings.wire_style = style;
@@ -308,8 +291,6 @@ impl CanvasView {
             pending_fit,
             auto_fit: None,
             raised: Vec::new(),
-            pan_origin: None,
-            probed: None,
             probed_focus: None,
             menu: None,
             editor,
@@ -319,7 +300,6 @@ impl CanvasView {
             pointer: Point::default(),
             palette: None,
             context: None,
-            history_open,
             notice: None,
             notice_seq: 0,
             notice_due: false,
@@ -340,7 +320,8 @@ impl CanvasView {
             owners: Default::default(),
             agent: Default::default(),
             parked_retired: Vec::new(),
-            released: 0,
+            #[cfg(feature = "dev")]
+            harness,
             dwell: None,
             card_hot: Default::default(),
             card_rect: Default::default(),
@@ -373,9 +354,7 @@ impl CanvasView {
     // ----- pointer -----
 
     pub(super) fn on_scroll(&mut self, e: &ScrollEvent, canvas: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.options.probe {
-            println!("scroll {:?}", e.delta);
-        }
+        self.log(format_args!("scroll {:?}", e.delta));
         if self.over_minimap(e.position, canvas) {
             let lines = match e.delta {
                 ScrollDelta::Lines(d) => d.y,
@@ -407,14 +386,6 @@ impl CanvasView {
     }
 
     // ----- frame -----
-
-    /// Advance the automatic pan: a circle around the starting centre at a constant screen speed.
-    fn advance_auto_pan(&mut self) {
-        let (start, origin) = *self.pan_origin.get_or_insert((Instant::now(), self.viewport.center));
-        let radius = tk::canvas::LAYOUT_COLUMN_SPAN;
-        let angle = start.elapsed().as_secs_f32() * tk::canvas::AUTO_PAN_SPEED / (radius * self.viewport.zoom);
-        self.viewport.center = point(origin.x + radius * (angle.cos() - 1.0), origin.y + radius * angle.sin());
-    }
 
     /// Nodes that get a live card at the compact level of detail: the one a press armed, the one
     /// whose field holds focus, the one whose slider is being dragged and the one whose option list
@@ -466,7 +437,10 @@ impl CanvasView {
         self.widgets.begin_frame();
         let cards = ids.into_iter().map(|ix| (ix, RemZoom::new(self.viewport.zoom, card::card(&ctx, ix, &mut self.widgets, window, cx)))).collect();
         self.widgets.evict(window, cx);
-        self.shared.stats.borrow_mut().entities = (self.widgets.len(), self.widgets.evicted());
+        #[cfg(feature = "dev")]
+        {
+            self.shared.stats.borrow_mut().entities = (self.widgets.len(), self.widgets.evicted());
+        }
         (cards, painted)
     }
 
@@ -480,9 +454,8 @@ impl CanvasView {
         if self.probed_focus.is_some_and(|before| before != focused) {
             self.end_coalescing();
         }
-        if self.options.probe && self.probed_focus.is_none_or(|before| before != focused) {
-            probe::focus(&self.shared.graph.borrow(), focused, self.probed_focus.flatten(), &self.widgets);
-        }
+        #[cfg(feature = "dev")]
+        self.probe_focus(focused, self.probed_focus);
         self.probed_focus = Some(focused);
         let changes = self.widgets.changes(&self.shared.graph.borrow(), cx);
         for (key, value) in changes {
@@ -562,6 +535,7 @@ impl CanvasView {
 
 impl Render for CanvasView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "dev")]
         let started = Instant::now();
         if self.seen != (self.editor.revision(), self.editor.scope().clone()) {
             self.refresh(cx);
@@ -578,21 +552,11 @@ impl Render for CanvasView {
         if let Some(b) = bounds {
             self.follow_resize(shift, b);
         }
-        if self.options.auto_pan {
-            self.advance_auto_pan();
-        }
+        #[cfg(feature = "dev")]
+        self.harness_frame(bounds);
         // The option list follows no pan or zoom: any view change closes it.
         if self.menu.as_ref().is_some_and(|m| m.viewport != self.viewport) {
             self.close_menu(window, cx);
-        }
-        let revision = self.editor.revision();
-        if let Some(b) = bounds.filter(|b| self.options.probe && matches!(self.gesture, Gesture::Idle) && self.probed != Some((*b, self.viewport, revision, self.shared.generation.get()))) {
-            self.probed = Some((b, self.viewport, revision, self.shared.generation.get()));
-            let graph = self.shared.graph.borrow();
-            probe::print(&graph, &self.viewport, b, self.options.widgets, self.wire_shape());
-            let vis = self.viewport.visible(b);
-            let visible: Vec<u32> = self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis)).collect();
-            probe::nodes(&graph, &visible, &self.viewport, b, self.wire_shape());
         }
         let (cards, media_cards) = bounds.map(|b| self.build_cards(b, window, cx)).unwrap_or_default();
         let empty = self.is_empty();
@@ -609,12 +573,12 @@ impl Render for CanvasView {
             wire_style: self.settings.wire_style,
             minimap: self.minimap_shown(),
             grid: self.settings.show_grid,
-            overlay: self.options.overlay,
-            animate: self.options.auto_pan,
-            frame_log: self.options.frame_log,
+            #[cfg(feature = "dev")]
+            harness: self.options.harness.clone(),
             activity: self.activity(),
             agent: self.agent_marks(),
             retired: self.take_retired_previews(),
+            #[cfg(feature = "dev")]
             started,
             cursor: self.resize_cursor(),
             socket_pulse: self.socket_pulse(),
@@ -635,10 +599,6 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::ZoomOut, _, cx| this.zoom_step(false, cx)))
             .on_action(cx.listener(|this, _: &actions::ZoomReset, _, cx| this.zoom_reset(cx)))
             .on_action(cx.listener(|this, _: &actions::FitView, _, cx| this.fit(cx)))
-            .on_action(cx.listener(|this, _: &actions::ToggleFrameOverlay, _, cx| {
-                this.options.overlay = !this.options.overlay;
-                cx.notify();
-            }))
             .on_action(cx.listener(|this, _: &actions::Undo, _, cx| this.undo(cx)))
             .on_action(cx.listener(|this, _: &actions::Redo, _, cx| this.redo(cx)))
             .on_action(cx.listener(|this, _: &actions::Copy, _, cx| {
@@ -655,20 +615,21 @@ impl Render for CanvasView {
             .on_action(cx.listener(|this, _: &actions::FrameSelection, _, cx| this.frame_selection(cx)))
             .on_action(cx.listener(|this, _: &actions::BypassNodes, _, cx| this.toggle_mode(NodeMode::Bypass, cx)))
             .on_action(cx.listener(|this, _: &actions::MuteNodes, _, cx| this.toggle_mode(NodeMode::Muted, cx)))
-            .on_action(cx.listener(|this, _: &actions::ToggleHistory, _, cx| {
-                this.history_open = !this.history_open;
-                this.log(format_args!("history list {}", if this.history_open { "shown" } else { "hidden" }));
-                cx.notify();
-            }))
             .on_action(cx.listener(|this, _: &actions::OpenPalette, window, cx| {
                 let at = this.drop_point();
                 this.open_palette(at, None, window, cx);
             }));
+        #[cfg(feature = "dev")]
+        let root = self.harness_actions(root, cx);
+        #[cfg(feature = "dev")]
+        let history = self.history_element();
+        #[cfg(not(feature = "dev"))]
+        let history: Option<AnyElement> = None;
         self.node_actions(root, cx)
             .child(element)
             .when(empty && self.palette.is_none() && self.context.is_none(), |d| d.child(super::empty_state()))
             .children(self.tabs_element(cx))
-            .children(self.history_element())
+            .children(history)
             .children(self.notice_element())
             .children(self.menu_element(cx))
             .children(self.palette_element(cx))

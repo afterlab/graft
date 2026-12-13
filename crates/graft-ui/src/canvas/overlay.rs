@@ -18,7 +18,6 @@ pub struct Counts {
     pub cards: usize,
     pub wires: usize,
     pub wires_total: usize,
-    pub paths: usize,
 }
 
 pub struct FrameStats {
@@ -34,8 +33,9 @@ pub struct FrameStats {
     pub entities: (usize, u64),
 }
 
-impl Default for FrameStats {
-    fn default() -> Self {
+impl FrameStats {
+    /// `widgets`: the control set the cards use (for the readings).
+    pub fn new(widgets: &'static str) -> Self {
         Self {
             last_frame: None,
             intervals: VecDeque::new(),
@@ -44,7 +44,7 @@ impl Default for FrameStats {
             counts: Counts::default(),
             zoom: 1.0,
             lod: None,
-            widgets: "",
+            widgets,
             entities: (0, 0),
         }
     }
@@ -87,7 +87,7 @@ impl FrameStats {
         [
             format!("frame   {iv:5.1} ms avg  {im:5.1} max  {fps:4.0} fps"),
             format!("canvas  {wv:5.1} ms avg  {wm:5.1} max  (build + layout + paint)"),
-            format!("nodes {}/{}  cards {}  wires {}/{}  paths {}", c.nodes, c.nodes_total, c.cards, c.wires, c.wires_total, c.paths),
+            format!("nodes {}/{}  cards {}  wires {}/{}", c.nodes, c.nodes_total, c.cards, c.wires, c.wires_total),
             format!("zoom {:.2}  lod {lod}  widgets {}  entities {} ({} evicted)", self.zoom, self.widgets, self.entities.0, self.entities.1),
         ]
     }
@@ -103,7 +103,7 @@ impl FrameStats {
         let c = self.counts;
         let (made, dropped) = super::runinfo::atlas_counts();
         println!(
-            "frame-stats zoom={:.2} lod={} frame_avg_ms={iv:.2} frame_max_ms={im:.2} fps={:.0} canvas_avg_ms={wv:.2} canvas_max_ms={wm:.2} nodes={}/{} cards={} wires={}/{} paths={} entities={} evicted={} previews_made={made} previews_dropped={dropped} previews_in_atlas={}",
+            "frame-stats zoom={:.2} lod={} frame_avg_ms={iv:.2} frame_max_ms={im:.2} fps={:.0} canvas_avg_ms={wv:.2} canvas_max_ms={wm:.2} nodes={}/{} cards={} wires={}/{} entities={} evicted={} previews_made={made} previews_dropped={dropped} previews_in_atlas={}",
             self.zoom,
             self.lod.map_or("-", Lod::name),
             if iv > 0.0 { 1000.0 / iv } else { 0.0 },
@@ -112,7 +112,6 @@ impl FrameStats {
             c.cards,
             c.wires,
             c.wires_total,
-            c.paths,
             self.entities.0,
             self.entities.1,
             made.saturating_sub(dropped)

@@ -52,7 +52,7 @@ fn hint(kind: &WidgetKind) -> (Json, Json) {
         WidgetKind::Seed => (json!({"seed": {}}), json!({})),
         WidgetKind::Text => (json!({"text": {}}), json!({})),
         WidgetKind::Prompt => (json!({"prompt": {}}), json!({"multiline": true})),
-        WidgetKind::Color { alpha } => (json!({"color": {"alpha": alpha}}), json!({})),
+        WidgetKind::Color => (json!({"color": {"alpha": false}}), json!({})),
         WidgetKind::File { extensions, .. } => (json!({"file": {"extensions": extensions.to_vec()}}), json!({})),
         WidgetKind::Mask { .. } => (json!({"mask_painter": {}}), json!({})),
         WidgetKind::Curve { rgb } => (json!({"curve": {"channels": if *rgb { "rgb" } else { "master" }}}), json!({})),

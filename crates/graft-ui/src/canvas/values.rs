@@ -51,7 +51,7 @@ pub fn widget_for(port: &PortSpec, ty: Option<&Type>) -> Option<WidgetKind> {
         WidgetHint::Seed {} => WidgetKind::Seed,
         WidgetHint::Model { kind, arch } => model(kind.as_str(), arch.as_ref().map(|a| a.as_str()), matches!(ty, Some(Type::ModelDir(_)))),
         WidgetHint::Prompt {} => WidgetKind::Prompt,
-        WidgetHint::Color { alpha } => WidgetKind::Color { alpha: *alpha },
+        WidgetHint::Color { .. } => WidgetKind::Color,
         WidgetHint::Image {} => WidgetKind::File { kind: FileKind::Image, extensions: extensions(&[]) },
         WidgetHint::MaskPainter { image_port } => WidgetKind::Mask { image_port: image_port.as_ref().map(|p| SharedString::from(p.to_string())) },
         WidgetHint::Curve { channels } => WidgetKind::Curve { rgb: matches!(channels, CurveChannels::Rgb) },
@@ -99,7 +99,7 @@ pub fn value_of(kind: &WidgetKind, json: Option<&Json>) -> Value {
             Value::Choice(text.and_then(|t| options.iter().position(|o| o.as_ref() == t)).unwrap_or(0))
         }
         WidgetKind::Model { .. } => Value::Text(json.and_then(|j| j.as_str().or_else(|| j.get("name").and_then(Json::as_str))).unwrap_or_default().to_owned().into()),
-        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Color { .. } | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } => Value::Text(match json {
+        WidgetKind::Text | WidgetKind::Prompt | WidgetKind::Color | WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } => Value::Text(match json {
             None | Some(Json::Null) => SharedString::default(),
             Some(Json::String(s)) => s.clone().into(),
             Some(j) => j.get("path").and_then(Json::as_str).map_or_else(|| j.to_string(), str::to_owned).into(),

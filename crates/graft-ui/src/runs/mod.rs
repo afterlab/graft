@@ -6,6 +6,6 @@ mod board;
 mod queue;
 mod status;
 
-pub use board::{JobRun, NodeEntry, RunBoard, Running};
+pub use board::RunBoard;
 pub use queue::QueuePanel;
 pub use status::{packs_missing, running_segment, running_words};

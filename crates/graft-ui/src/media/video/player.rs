@@ -18,7 +18,9 @@ use super::{
     frames::{self, Shown},
     model::{PlayerLayout, PlayerState, PresentStats, VideoSource},
 };
-use crate::media::audio::{self, DeliveryStats, Pcm};
+use crate::media::audio::{self, Pcm};
+#[cfg(feature = "dev")]
+use crate::media::audio::DeliveryStats;
 use crate::media::{MediaError, PlaybackClock, VideoInfo, clock::SharedTime, probe};
 
 static NEXT_TICKET: AtomicU64 = AtomicU64::new(1);
@@ -159,6 +161,7 @@ impl VideoPlayer {
         cx.notify();
     }
 
+    #[cfg(feature = "dev")]
     pub fn visible(&self) -> bool {
         self.visible
     }
@@ -191,10 +194,15 @@ impl VideoPlayer {
     }
 
     /// Device-pixel size of the frame on screen (the display-size decode).
+    #[cfg(feature = "dev")]
     pub fn shown_size(&self) -> Option<(u32, u32)> {
-        self.shown.as_ref().map(|s| s.size)
+        self.shown.as_ref().map(|s| {
+            let size = s.image.size(0);
+            (size.width.0 as u32, size.height.0 as u32)
+        })
     }
 
+    #[cfg(feature = "dev")]
     pub fn decoding(&self) -> bool {
         self.decoder.is_some()
     }
@@ -553,11 +561,13 @@ impl VideoPlayer {
 
     /// Audio position minus frame time at each present since the last call (seconds); empty unless
     /// the audio output is the clock.
+    #[cfg(feature = "dev")]
     pub fn take_drift(&mut self) -> Vec<f64> {
         std::mem::take(&mut self.stats.drift)
     }
 
     /// Audio position minus the time of the frame on screen, while the audio output is the clock.
+    #[cfg(feature = "dev")]
     pub fn av_offset(&self) -> Option<f64> {
         let (shown, info) = (self.shown.as_ref()?, self.info.as_ref()?);
         self.clock
@@ -566,16 +576,19 @@ impl VideoPlayer {
     }
 
     /// What the audio sink received so far (frames, peak), and whether the clip's audio is loaded.
+    #[cfg(feature = "dev")]
     pub fn audio_delivery(&self) -> (bool, DeliveryStats) {
         (self.clock.has_audio(), self.clock.delivery())
     }
 
     /// Why the clip plays without sound, if it does: no audio track decoded, or no output device.
+    #[cfg(feature = "dev")]
     pub fn audio_problem(&self) -> Option<&str> {
         self.audio_note.as_deref().or(self.clock.audio_error())
     }
 
     /// Intervals between presents since the last call (seconds).
+    #[cfg(feature = "dev")]
     pub fn take_intervals(&mut self) -> Vec<f64> {
         std::mem::take(&mut self.stats.intervals)
     }

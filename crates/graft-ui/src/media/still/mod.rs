@@ -11,7 +11,4 @@ mod view;
 mod viewer;
 
 pub use item::StillLayout;
-pub use json::JsonTree;
-pub use text::TextData;
-pub use value::ValueData;
-pub use viewer::{MAX_LIST, StillViewer};
+pub use viewer::StillViewer;

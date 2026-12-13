@@ -29,7 +29,7 @@ pub fn start(data_dir: &Path) {
         default_hook(info);
     }));
     tracing::info!(target: "graft", "Graft {} on {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
-    graft_ui::bridge::set_log_file(file, path);
+    graft_ui::set_log_file(file, path);
 }
 
 fn open(path: &Path) -> Option<File> {

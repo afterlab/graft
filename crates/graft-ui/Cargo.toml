@@ -10,6 +10,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The development examples' presets and harness (fixture, probes, frame-time overlay, history list);
+# never part of the shipped app.
+dev = []
+
 [dependencies]
 gpui-kit.workspace = true
 graft-types.workspace = true
@@ -49,3 +54,27 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com"
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }
+
+[[example]]
+name = "dev_app"
+required-features = ["dev"]
+
+[[example]]
+name = "media_cards"
+required-features = ["dev"]
+
+[[example]]
+name = "media_lab"
+required-features = ["dev"]
+
+[[example]]
+name = "panels_app"
+required-features = ["dev"]
+
+[[example]]
+name = "viewer_app"
+required-features = ["dev"]
+
+[[example]]
+name = "viewer_samples"
+required-features = ["dev"]

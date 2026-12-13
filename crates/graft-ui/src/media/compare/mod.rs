@@ -12,6 +12,6 @@ mod video;
 mod view;
 mod viewer;
 
-pub use diff::{DiffStats, Gain};
+pub use diff::Gain;
 pub use mode::{CompareMedia, CompareMode};
 pub use viewer::CompareView;

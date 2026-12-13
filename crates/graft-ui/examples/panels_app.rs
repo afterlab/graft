@@ -200,13 +200,14 @@ fn main() {
     }
     graft_ui::run_with(graft_ui::Launch {
         engine,
-        events,
-        data_dir: value("--data-dir").map(PathBuf::from),
-        window_size,
         start_screen: flag("--start"),
-        models_dialog: flag("--models"),
-        model_picker: value("--picker"),
-        canvas: graft_ui::canvas::CanvasOptions { plugins: all_values("--plugins"), graph: value("--graph").map(PathBuf::from), ..Default::default() },
+        dev: graft_ui::dev::Presets {
+            events,
+            data_dir: value("--data-dir").map(PathBuf::from),
+            window_size,
+            canvas: graft_ui::canvas::CanvasOptions { plugins: all_values("--plugins"), graph: value("--graph").map(PathBuf::from), ..Default::default() },
+            at_launch: graft_ui::dev::AtLaunch { models_dialog: flag("--models"), model_picker: value("--picker"), ..Default::default() },
+        },
         ..Default::default()
     });
 }

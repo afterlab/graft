@@ -62,17 +62,6 @@ impl JsonTree {
         self.flatten();
     }
 
-    /// Open every container (`true`) or close all but the root.
-    pub fn set_all(&mut self, open: bool) {
-        self.open.clear();
-        if open {
-            collect_containers(&self.root, &mut Vec::new(), &mut self.open);
-        } else {
-            self.open.insert(Vec::new());
-        }
-        self.flatten();
-    }
-
     fn flatten(&mut self) {
         let mut rows = Vec::new();
         let mut hidden = 0;
@@ -103,18 +92,6 @@ fn open_by_default(v: &Value, path: &mut FoldPath, depth: u32, open: &mut HashSe
     }
     if is_container(v) {
         open.insert(path.clone());
-    }
-}
-
-fn collect_containers(v: &Value, path: &mut FoldPath, open: &mut HashSet<FoldPath>) {
-    if !is_container(v) {
-        return;
-    }
-    open.insert(path.clone());
-    for (i, child) in children(v).into_iter().enumerate() {
-        path.push(i as u32);
-        collect_containers(child.1, path, open);
-        path.pop();
     }
 }
 

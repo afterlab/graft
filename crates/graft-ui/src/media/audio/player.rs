@@ -12,10 +12,11 @@ use graft_tokens as tk;
 
 use super::{
     decode::decode_file,
-    output::DeliveryStats,
     pcm::{MAX_DECODE_S, Pcm},
     summary::Summary,
 };
+#[cfg(feature = "dev")]
+use super::output::DeliveryStats;
 use crate::media::{MediaError, PlaybackClock, widgets::ScrubBounds};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,10 +206,12 @@ impl AudioPlayer {
         cx.notify();
     }
 
+    #[cfg(feature = "dev")]
     pub fn visible(&self) -> bool {
         self.visible
     }
 
+    #[cfg(feature = "dev")]
     pub fn state(&self) -> AudioState {
         self.state
     }
@@ -223,6 +226,7 @@ impl AudioPlayer {
     }
 
     /// Delivered output frames and the sink kind (for the playback log).
+    #[cfg(feature = "dev")]
     pub fn delivery(&self) -> DeliveryStats {
         self.clock.delivery()
     }
@@ -271,20 +275,6 @@ impl AudioPlayer {
         if self.state == AudioState::Playing {
             self.clock.stop();
             self.state = AudioState::Paused;
-        }
-        cx.notify();
-    }
-
-    /// Jump to `t` seconds; a playing player keeps playing from there.
-    pub fn seek(&mut self, t: f64, cx: &mut Context<Self>) {
-        if self.pcm.is_none() {
-            return;
-        }
-        self.clock.seek(t.clamp(0.0, self.duration()));
-        match self.state {
-            AudioState::Playing => self.clock.start(),
-            AudioState::Ended => self.state = AudioState::Paused,
-            _ => {}
         }
         cx.notify();
     }

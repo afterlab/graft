@@ -23,8 +23,6 @@ use win as native;
 pub(crate) enum Purpose {
     /// File > Open and the start screen: workflows, bundles and PNGs with a workflow.
     OpenWorkflow,
-    /// A workflow file only (the canvas opens graph files itself).
-    OpenGraph,
     /// File > Import Workflow from PNG.
     OpenPng,
     /// File > Save As: a workflow, `<name>.graft`.
@@ -73,7 +71,6 @@ impl Purpose {
         let all = filter("All files", &["*"]);
         match self {
             Self::OpenWorkflow => vec![workflows(), bundle(), png(), all],
-            Self::OpenGraph => vec![workflows(), all],
             // A workflow is always written as `.graft`, whatever older name it was opened by.
             Self::SaveWorkflow => vec![filter(&format!("Graft workflow (*{})", docfile::SUFFIX), &[&format!("*{}", docfile::SUFFIX)])],
             Self::OpenPng => vec![png(), all],
@@ -84,7 +81,7 @@ impl Purpose {
 
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::OpenWorkflow | Self::OpenGraph => "Open Workflow",
+            Self::OpenWorkflow => "Open Workflow",
             Self::OpenPng => "Import Workflow from PNG",
             Self::SaveWorkflow => "Save Workflow As",
             Self::SaveBundle => "Export Workflow",
@@ -101,7 +98,7 @@ impl Purpose {
             Self::SaveBundle => "zip",
             Self::OpenPng => "png",
             Self::OpenMedia(_) => "",
-            Self::OpenWorkflow | Self::OpenGraph | Self::SaveWorkflow => docfile::EXT,
+            Self::OpenWorkflow | Self::SaveWorkflow => docfile::EXT,
         }
     }
 }

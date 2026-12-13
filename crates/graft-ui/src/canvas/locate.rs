@@ -31,6 +31,7 @@ impl FileIssues {
 /// has no file dialog).
 static ANSWER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
+#[cfg(feature = "dev")]
 pub fn preset_answer(path: std::path::PathBuf) {
     ANSWER.set(path).ok();
 }

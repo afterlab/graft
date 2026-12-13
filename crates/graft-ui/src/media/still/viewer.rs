@@ -111,6 +111,7 @@ impl StillViewer {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn visible(&self) -> bool {
         self.visible
     }
@@ -123,11 +124,13 @@ impl StillViewer {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn selected(&self) -> usize {
         self.selected
     }
 
     /// Textures this viewer holds: (full-size, posters). A hidden or compact viewer holds no full-size one.
+    #[cfg(feature = "dev")]
     pub fn held_textures(&self) -> (usize, usize) {
         let full = self
             .items
@@ -142,10 +145,12 @@ impl StillViewer {
         (full, poster)
     }
 
+    #[cfg(feature = "dev")]
     pub fn len(&self) -> usize {
         self.items.len()
     }
 
+    #[cfg(feature = "dev")]
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
@@ -211,14 +216,6 @@ impl StillViewer {
     pub fn toggle_fold(&mut self, path: &[u32], cx: &mut Context<Self>) {
         if let Some(Full::Json(tree)) = self.items.get_mut(self.selected).map(|i| &mut i.full) {
             tree.toggle(path);
-            cx.notify();
-        }
-    }
-
-    /// Open or close every container of the selected JSON tree.
-    pub fn set_all_folds(&mut self, open: bool, cx: &mut Context<Self>) {
-        if let Some(Full::Json(tree)) = self.items.get_mut(self.selected).map(|i| &mut i.full) {
-            tree.set_all(open);
             cx.notify();
         }
     }

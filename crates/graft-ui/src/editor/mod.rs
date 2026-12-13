@@ -28,15 +28,13 @@ pub struct Editor {
     scope: Scope,
     /// Open tabs, root first.
     tabs: Vec<Scope>,
-    /// Diagnostics from opening the document (migrations, initial validation).
-    pub load_diagnostics: Diagnostics,
 }
 
 impl Editor {
     pub fn new(doc: GraphDoc, catalog: Arc<Catalog>) -> Self {
         let specs: Arc<dyn SpecSource> = catalog.clone();
-        let (session, report) = Session::new(doc, specs, Arc::new(DocModels));
-        Self::with_store(Store::Local(std::cell::RefCell::new(session)), catalog, report.diagnostics)
+        let (session, _) = Session::new(doc, specs, Arc::new(DocModels));
+        Self::with_store(Store::Local(std::cell::RefCell::new(session)), catalog)
     }
 
     /// An editor whose document lives in the engine's document table (one engine document per
@@ -44,7 +42,7 @@ impl Editor {
     /// engine refuses the document.
     pub fn in_engine(engine: &Arc<graft_core::LocalEngine>, doc: GraphDoc, path: Option<std::path::PathBuf>, catalog: Arc<Catalog>) -> Self {
         match Store::open_in_engine(engine, doc.clone(), path.clone(), catalog.clone()) {
-            Ok(store) => Self::with_store(store, catalog, Diagnostics::default()),
+            Ok(store) => Self::with_store(store, catalog),
             Err(e) => {
                 tracing::warn!("the engine did not open the document, editing it locally: {e}");
                 let mut editor = Self::new(doc, catalog);
@@ -59,12 +57,12 @@ impl Editor {
     /// A workflow that is an engine document opened by another client (an MCP agent): the canvas shows it as a tab.
     pub fn attach(engine: &Arc<graft_core::LocalEngine>, doc: graft_core::DocId, catalog: Arc<Catalog>) -> Option<Self> {
         let store = Store::attach(engine, doc, catalog.clone())?;
-        Some(Self::with_store(store, catalog, Diagnostics::default()))
+        Some(Self::with_store(store, catalog))
     }
 
-    fn with_store(store: Store, catalog: Arc<Catalog>, load_diagnostics: Diagnostics) -> Self {
+    fn with_store(store: Store, catalog: Arc<Catalog>) -> Self {
         let uid = NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Self { store, uid, catalog, scope: Scope::Root, tabs: vec![Scope::Root], load_diagnostics }
+        Self { store, uid, catalog, scope: Scope::Root, tabs: vec![Scope::Root] }
     }
 
     pub fn uid(&self) -> u64 {

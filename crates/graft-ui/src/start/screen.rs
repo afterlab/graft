@@ -18,7 +18,7 @@ use crate::widgets::{chip, section_title, text_button};
 #[derive(Clone, Debug)]
 pub enum StartEvent {
     /// Open this graph as a new document (`source` is its file when it came from one).
-    Open { graph: Arc<GraphDoc>, title: String, source: Option<PathBuf> },
+    Open { graph: Arc<GraphDoc>, source: Option<PathBuf> },
     /// A workflow bundle or a PNG with a workflow: the shell opens it as File > Open does.
     OpenFile { path: PathBuf },
     /// "Connect an AI agent…": Preferences > Agents (the command and configurations to copy).
@@ -62,15 +62,14 @@ impl StartScreen {
     fn open_template(&mut self, ix: usize, cx: &mut Context<Self>) {
         let Some(template) = self.templates.get(ix) else { return };
         let graph = template.instantiate(&self.models(cx));
-        let title = template.title.clone();
-        cx.emit(StartEvent::Open { graph: Arc::new(graph), title, source: None });
+        cx.emit(StartEvent::Open { graph: Arc::new(graph), source: None });
     }
 
     fn open_blank(&mut self, cx: &mut Context<Self>) {
         let id = uuid::Uuid::now_v7();
         let text = format!(r#"{{"format":"graft.graph","version":1,"id":"{id}","nodes":{{}}}}"#);
         match GraphDoc::load(&text) {
-            Ok(graph) => cx.emit(StartEvent::Open { graph: Arc::new(graph), title: "Untitled graph".into(), source: None }),
+            Ok(graph) => cx.emit(StartEvent::Open { graph: Arc::new(graph), source: None }),
             Err(e) => self.say(false, format!("Could not make an empty graph: {e}"), cx),
         }
     }
@@ -82,7 +81,7 @@ impl StartScreen {
             Ok(graph) => {
                 let title = if graph.meta.title.is_empty() { graft_types::docfile::stem(&path).unwrap_or_else(|| "Graph".to_owned()) } else { graph.meta.title.clone() };
                 self.recent = self.store.push(&path, &title);
-                cx.emit(StartEvent::Open { graph: Arc::new(graph), title, source: Some(path) });
+                cx.emit(StartEvent::Open { graph: Arc::new(graph), source: Some(path) });
             }
             Err(e) => self.say(false, format!("Could not open the graph: {e}"), cx),
         }

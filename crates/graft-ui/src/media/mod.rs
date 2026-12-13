@@ -19,11 +19,15 @@ pub use widgets::dock_width;
 pub use clock::PlaybackClock;
 pub use compare::{CompareMedia, CompareMode, CompareView};
 pub use event::MediaEvent;
-pub use ffmpeg::{FfmpegPaths, MediaConfig, ffmpeg};
-pub use node::{FrameRange, HostSize, MediaHost, MediaViewer, NodeMedia};
-pub use kind::{MediaKind, MediaSource, kind_for};
-pub use still::{StillLayout, StillViewer};
-pub use probe::{StreamInfo, VideoInfo, probe};
+pub use ffmpeg::{MediaConfig, ffmpeg};
+pub use node::{FrameRange, MediaViewer, NodeMedia};
+#[cfg(feature = "dev")]
+pub use node::MediaHost;
+pub use kind::{MediaKind, MediaSource};
+pub use still::StillViewer;
+#[cfg(feature = "dev")]
+pub use still::StillLayout;
+pub use probe::{VideoInfo, probe};
 
 use std::fmt;
 

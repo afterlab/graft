@@ -93,7 +93,7 @@ impl Shell {
         let start = cx.new(|cx| StartScreen::new(bridge.clone(), recent, cx));
         let subscriptions = vec![
             cx.subscribe_in(&start, window, |this, _, event: &StartEvent, window, cx| match event {
-                StartEvent::Open { graph, source, .. } => this.open_graph(graph.clone(), source.clone(), cx),
+                StartEvent::Open { graph, source } => this.open_graph(graph.clone(), source.clone(), cx),
                 StartEvent::OpenFile { path } => {
                     this.set_start(false, cx);
                     this.open_any(path.clone(), cx);
@@ -309,7 +309,7 @@ impl Shell {
         match event {
             CanvasEvent::PickModel { target, kind, arch, folder, current, at } => self.show_model_picker(kind, arch.clone(), *folder, current.clone(), *at, Some(target.clone()), window, cx),
             CanvasEvent::DownloadModel { plugin, model } => self.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
-            CanvasEvent::InstallPlugins { .. } => self.install_missing_plugins(window, cx),
+            CanvasEvent::InstallPlugins => self.install_missing_plugins(window, cx),
             CanvasEvent::WorkflowsChanged => cx.notify(),
             CanvasEvent::ConfirmClose { uid } => self.ask_close(*uid, window, cx),
             CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
@@ -607,7 +607,7 @@ impl Shell {
         // installed, Install for a node whose plugin is not installed.
         let actions: Vec<AnyElement> = match block.action.clone() {
             Some(BlockAction::Install) => vec![link("run-blocked-install", "Install plugin…").on_click(cx.listener(|this, _, window, cx| this.install_missing_plugins(window, cx))).into_any_element()],
-            Some(BlockAction::Model { node, port, download, .. }) => {
+            Some(BlockAction::Model { node, port, download }) => {
                 let mut v = Vec::new();
                 if let Some((plugin, model)) = download {
                     v.push(link("run-blocked-download", "Download…").on_click(cx.listener(move |this, _, _, cx| this.bridge.update(cx, |b, cx| b.download_model(&plugin, &model, cx)))).into_any_element());

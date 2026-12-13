@@ -7,4 +7,6 @@ mod templates;
 
 pub use recent::{Recent, RecentStore};
 pub use screen::{StartEvent, StartScreen};
-pub use templates::{Template, open_dir, templates};
+pub use templates::open_dir;
+#[cfg(feature = "dev")]
+pub use templates::templates;

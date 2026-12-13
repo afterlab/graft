@@ -24,7 +24,6 @@ pub struct JobRun {
     pub id: JobId,
     pub status: JobStatus,
     pub title: String,
-    pub queued: Instant,
     pub started: Option<Instant>,
     pub finished: Option<Instant>,
     pub nodes: Vec<NodeEntry>,
@@ -34,7 +33,7 @@ pub struct JobRun {
 
 impl JobRun {
     fn new(id: JobId) -> Self {
-        Self { id, status: JobStatus::Queued, title: String::new(), queued: Instant::now(), started: None, finished: None, nodes: Vec::new(), error: None, outputs: 0 }
+        Self { id, status: JobStatus::Queued, title: String::new(), started: None, finished: None, nodes: Vec::new(), error: None, outputs: 0 }
     }
 
     pub fn live(&self) -> bool {

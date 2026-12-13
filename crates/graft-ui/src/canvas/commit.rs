@@ -60,8 +60,11 @@ fn item_text(item: &Item) -> String {
 }
 
 impl CanvasView {
+    /// A probe line (`--probe`, development examples only).
+    #[cfg_attr(not(feature = "dev"), allow(unused_variables))]
     pub(super) fn log(&self, args: fmt::Arguments) {
-        if self.options.probe {
+        #[cfg(feature = "dev")]
+        if self.options.harness.probe {
             println!("{args}");
         }
     }

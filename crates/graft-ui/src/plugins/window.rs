@@ -93,6 +93,7 @@ impl PluginsWindow {
     }
 
     /// A dev preset: the source typed into the field (the headless evidence compositor has no clipboard).
+    #[cfg(feature = "dev")]
     pub fn preset_source(&mut self, source: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.url.update(cx, |s, cx| s.set_value(source.to_owned(), window, cx));
     }

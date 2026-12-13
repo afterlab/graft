@@ -1,0 +1,72 @@
+//! Start-up presets for the development examples (`--features dev`): window size, the canvas
+//! harness, and dialogs opened at launch for the headless screenshots (which have no file dialog,
+//! clipboard or keyboard focus to drive).
+
+use gpui_kit::*;
+use graft_core::EngineEvent;
+use graft_tokens as tk;
+use std::path::PathBuf;
+
+use crate::{canvas, docops, prefs, shell::Shell, theme};
+
+#[derive(Default)]
+pub struct Presets {
+    /// Events for the bridge when there is no engine (a dev feed); ignored when the engine is set.
+    pub events: Option<async_channel::Receiver<EngineEvent>>,
+    /// Where the UI keeps its files; defaults to the engine's data folder.
+    pub data_dir: Option<PathBuf>,
+    /// Initial window size in logical px; defaults to the token size.
+    pub window_size: Option<(f32, f32)>,
+    /// Node canvas start-up options (fixture, zoom, control set, overlay, probes).
+    pub canvas: canvas::CanvasOptions,
+    pub at_launch: AtLaunch,
+}
+
+/// What opens once the window is up.
+#[derive(Default)]
+pub struct AtLaunch {
+    /// Open the Models dialog.
+    pub models_dialog: bool,
+    /// Open the loader picker for this model kind (`dir:<kind>`: a model-folder input).
+    pub model_picker: Option<String>,
+    /// Queue the open graph.
+    pub run_on_start: bool,
+    /// Export the open workflow as a bundle to this path.
+    pub export_to: Option<PathBuf>,
+    /// Open Window > Plugins, optionally with this git source typed in and its versions listed.
+    pub plugins_window: Option<Option<String>>,
+    /// Open Preferences at this page.
+    pub preferences: Option<prefs::Page>,
+}
+
+impl AtLaunch {
+    pub(crate) fn before_open(&mut self, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+        if let Some(page) = self.preferences.take() {
+            shell.show_prefs(page, window, cx);
+        }
+        if self.models_dialog {
+            shell.show_models(true, window, cx);
+        }
+        if self.run_on_start {
+            shell.run_graph(cx);
+        }
+    }
+
+    pub(crate) fn after_open(&mut self, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+        if let Some(source) = self.plugins_window.take() {
+            shell.preset_plugins(source, window, cx);
+        }
+        if let Some(path) = self.export_to.take() {
+            docops::preset_export_target(path);
+            shell.export_workflow(cx);
+        }
+        if let Some(kind) = self.model_picker.take() {
+            let (kind, folder) = match kind.strip_prefix("dir:") {
+                Some(k) => (k.to_owned(), true),
+                None => (kind, false),
+            };
+            let at = gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl));
+            shell.show_model_picker(&kind, None, folder, None, at, None, window, cx);
+        }
+    }
+}

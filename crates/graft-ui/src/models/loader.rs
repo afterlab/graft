@@ -81,14 +81,6 @@ impl LoaderRequest {
         Ok(Transaction { ops: vec![op], label: Some(self.label.clone()), coalesce: None })
     }
 
-    /// The transaction that sets this model on an existing loader node of the same type.
-    pub fn set_input(&self, scope: Scope, node: NodeId) -> Result<Transaction, String> {
-        let to = graft_types::InPortRef { node, port: PortName::new(self.input) };
-        let value = serde_json::to_value(&self.model).map_err(|e| e.to_string())?;
-        let op = EditOp::SetInput { scope, to, value };
-        Ok(Transaction { ops: vec![op], label: Some(format!("Set model to {}", self.model.name)), coalesce: None })
-    }
-
     fn value(&self) -> Result<Input, String> {
         Ok(Input::Const { value: serde_json::to_value(&self.model).map_err(|e| e.to_string())? })
     }

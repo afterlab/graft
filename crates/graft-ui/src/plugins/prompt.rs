@@ -33,10 +33,6 @@ impl PluginPrompt {
         Self { engine, graph, title, check, status: None, busy: false, focus: cx.focus_handle() }
     }
 
-    pub fn focus_handle(&self) -> FocusHandle {
-        self.focus.clone()
-    }
-
     fn installable(&self) -> bool {
         self.check.needs.iter().any(|n| n.install.is_some())
     }

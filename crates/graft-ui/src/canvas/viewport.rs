@@ -83,6 +83,7 @@ impl Lod {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn name(self) -> &'static str {
         match self {
             Lod::Full => "full",

@@ -1,8 +1,10 @@
-//! Canvas chrome: the breadcrumb (the graph and each open group), the history list (the session's
-//! undo stack, one row per transaction, newest last; Ctrl+H or `--history`) and the notice toast.
+//! Canvas chrome: the breadcrumb (the graph and each open group), the notice toast and, in the
+//! development examples, the history list (the session's undo stack, one row per transaction, newest
+//! last; Ctrl+H or `--history`).
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+#[cfg(feature = "dev")]
 use graft_graph::Origin;
 use graft_tokens::{self as tk, ColorRole, Elevation, Radius, Size, Space, TypeRole};
 
@@ -10,6 +12,7 @@ use super::view::CanvasView;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
+#[cfg(feature = "dev")]
 fn origin_tag(o: &Origin) -> &'static str {
     match o {
         Origin::Ui => "ui",
@@ -83,8 +86,9 @@ impl CanvasView {
         Some(div().absolute().top(px_space(Space::S)).left(px_space(Space::S)).child(panel().flex().items_center().gap(px_space(Space::Xxs)).children(crumbs)).into_any_element())
     }
 
+    #[cfg(feature = "dev")]
     pub(super) fn history_element(&self) -> Option<AnyElement> {
-        if !self.history_open {
+        if !self.harness.history_open {
             return None;
         }
         let h = self.editor.history();

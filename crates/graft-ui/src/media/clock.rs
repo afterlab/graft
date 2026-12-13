@@ -117,6 +117,7 @@ impl PlaybackClock {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn has_audio(&self) -> bool {
         self.audio.is_some()
     }
@@ -126,6 +127,7 @@ impl PlaybackClock {
     }
 
     /// Delivered frames and peak over every output this clock has opened.
+    #[cfg(feature = "dev")]
     pub fn delivery(&self) -> DeliveryStats {
         let mut total = self.closed;
         if let Some(stats) = self.output.as_ref().map(AudioOutput::stats) {

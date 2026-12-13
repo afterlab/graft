@@ -85,7 +85,6 @@ actions!(
         FrameSelection,
         BypassNodes,
         MuteNodes,
-        ToggleHistory,
         // Node menu (canvas context).
         RenameNode,
         LockNodes,
@@ -99,7 +98,6 @@ actions!(
         ZoomOut,
         ZoomReset,
         FitView,
-        ToggleFrameOverlay,
         // View › Wire style and View › Minimap.
         WireStyleSpline,
         WireStyleAngled,
@@ -194,7 +192,6 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-shift-f", Some(ctx::CANVAS), "Frame selection", FrameSelection),
     shortcut!("secondary-shift-b", Some(ctx::CANVAS), "Bypass", BypassNodes),
     shortcut!("secondary-m", Some(ctx::CANVAS), "Mute", MuteNodes),
-    shortcut!("secondary-h", Some(ctx::CANVAS), "History", ToggleHistory),
     shortcut!("f2", Some(ctx::CANVAS_KEYS), "Rename", RenameNode),
     shortcut!("secondary-l", Some(ctx::CANVAS), "Lock", LockNodes),
     shortcut!("alt-c", Some(ctx::CANVAS), "Collapse", CollapseNodes),
@@ -213,6 +210,15 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("right", Some(ctx::CANVAS_KEYS), "Nudge right", NudgeRight),
     shortcut!("up", Some(ctx::CANVAS_KEYS), "Nudge up", NudgeUp),
     shortcut!("down", Some(ctx::CANVAS_KEYS), "Nudge down", NudgeDown),
+];
+
+// The development examples' canvas harness (`--features dev`): the history list and the frame-time overlay.
+#[cfg(feature = "dev")]
+actions!(graft, [ToggleHistory, ToggleFrameOverlay]);
+
+#[cfg(feature = "dev")]
+const DEV_SHORTCUTS: &[Shortcut] = &[
+    shortcut!("secondary-h", Some(ctx::CANVAS), "History", ToggleHistory),
     shortcut!("secondary-alt-f", Some(ctx::CANVAS), "Frame-time overlay", ToggleFrameOverlay),
 ];
 
@@ -246,8 +252,11 @@ pub fn action_shortcut(action: &dyn Action) -> Option<String> {
 
 /// Build the key bindings, one per [`SHORTCUTS`] row (`secondary` resolves against the host OS).
 pub fn bindings(cx: &App) -> Vec<KeyBinding> {
-    SHORTCUTS
-        .iter()
+    #[cfg(feature = "dev")]
+    let rows = SHORTCUTS.iter().chain(DEV_SHORTCUTS);
+    #[cfg(not(feature = "dev"))]
+    let rows = SHORTCUTS.iter();
+    rows
         .map(|s| {
             let context = s.context.map(|c| Rc::new(KeyBindingContextPredicate::parse(c).expect("valid context")));
             KeyBinding::load(s.keys, (s.action)(), context, false, None, cx).expect("valid keystroke")

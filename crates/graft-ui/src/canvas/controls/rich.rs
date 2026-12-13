@@ -19,7 +19,7 @@ use crate::theme::{self, StyledExt, rem_of, rem_radius, rem_size, rem_space};
 pub fn control(row: &RowCtx, window: &mut Window, cx: &mut App) -> AnyElement {
     match row.kind {
         WidgetKind::Prompt => prompt_area(row, window, cx),
-        WidgetKind::Color { .. } => color(row, window, cx),
+        WidgetKind::Color => color(row, window, cx),
         WidgetKind::File { .. } => file(row, window, cx),
         WidgetKind::Mask { .. } => mask(row),
         WidgetKind::Curve { .. } => curve_plot(row),

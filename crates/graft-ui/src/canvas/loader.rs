@@ -39,17 +39,4 @@ impl CanvasView {
         found.next().is_none().then_some(first)
     }
 
-    /// Sets the picked model on the selected loader node of the same type.
-    pub fn set_loader_model(&mut self, request: &LoaderRequest, cx: &mut Context<Self>) -> Result<NodeId, String> {
-        let scope = self.editor.scope().clone();
-        let doc = self.editor.doc();
-        let selected = self.editor.selection().items.iter().find_map(|item| match item {
-            Item::Node(s, id) if *s == scope && doc.node(&scope, id).is_some_and(|n| n.ty.to_string() == request.node_type) => Some(id.clone()),
-            _ => None,
-        });
-        let id = selected.ok_or_else(|| format!("select a {} node first", request.node_type.rsplit('/').next().unwrap_or("loader")))?;
-        let tx = request.set_input(scope, id.clone())?;
-        self.transact(tx, cx).ok_or_else(|| format!("{} was refused", request.label))?;
-        Ok(id)
-    }
 }

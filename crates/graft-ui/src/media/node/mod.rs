@@ -143,10 +143,6 @@ impl MediaHost {
         Self::new(HostSize::Dock)
     }
 
-    pub fn size(&self) -> HostSize {
-        self.size
-    }
-
     /// Lay out at `width` (design px), and at the whole `height` when the node was sized by hand:
     /// the picture (or text, waveform, compare pictures) takes what the loader row, captions and
     /// transport leave, letterboxed. `None`: the height follows the files.
@@ -195,11 +191,6 @@ impl MediaHost {
             Body::Compare(v) => v.update(cx, |v, cx| v.set_frame(width, fill, cx)),
             Body::Empty => {}
         }
-    }
-
-    /// The kind of what is shown now (`Unknown` when empty).
-    pub fn kind(&self) -> MediaKind {
-        self.sources.first().map_or(MediaKind::Unknown, MediaSource::kind)
     }
 
     /// Show these output files (one viewer per kind: the first file's kind decides, files of
@@ -251,14 +242,6 @@ impl MediaHost {
         }
     }
 
-    /// The compare mode now (`None` when the slot is not a compare).
-    pub fn mode(&self, cx: &App) -> Option<CompareMode> {
-        match &self.body {
-            Body::Compare(view) => Some(view.read(cx).mode()),
-            _ => None,
-        }
-    }
-
     /// A loader widget (`video`, `audio`, `text_file`): preview `path` (none: a drop zone) and offer
     /// pick and drop. `kind` is the family the widget accepts, `extensions` narrows text files.
     pub fn set_input_file(
@@ -303,10 +286,12 @@ impl MediaHost {
         cx.notify();
     }
 
+    #[cfg(feature = "dev")]
     pub fn selected(&self) -> usize {
         self.selected
     }
 
+    #[cfg(feature = "dev")]
     pub fn len(&self) -> usize {
         self.sources.len()
     }
@@ -334,6 +319,7 @@ impl MediaHost {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn visible(&self) -> bool {
         self.visible
     }
@@ -345,6 +331,7 @@ impl MediaHost {
     }
 
     /// Textures held now (for readings): stills and compare pictures.
+    #[cfg(feature = "dev")]
     pub fn held_textures(&self, cx: &App) -> usize {
         match &self.body {
             Body::Still(v) => {
@@ -387,8 +374,4 @@ impl MediaHost {
         }
     }
 
-    /// The file the loader widget points at.
-    pub fn input_file(&self) -> Option<&PathBuf> {
-        self.loader.as_ref().and_then(|l| l.path.as_ref())
-    }
 }

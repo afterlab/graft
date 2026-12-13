@@ -37,6 +37,7 @@ impl WireStyle {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|w| w.label().eq_ignore_ascii_case(s))
     }
@@ -178,6 +179,7 @@ fn cubic(pc: &Piece, t: f32) -> Point<f32> {
 }
 
 /// A point on the wire halfway through its middle piece (graph units): probes and labels use it.
+#[cfg(feature = "dev")]
 pub fn midpoint(pts: &[Point<f32>], shape: Shape) -> Point<f32> {
     let ps = pieces(pts, shape);
     cubic(&ps[ps.len() / 2], 0.5)

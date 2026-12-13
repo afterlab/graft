@@ -32,6 +32,7 @@ pub enum WidgetSet {
 }
 
 impl WidgetSet {
+    #[cfg(feature = "dev")]
     pub fn parse(s: &str) -> Option<Self> {
         match s {
             "kit" => Some(WidgetSet::Kit),
@@ -40,6 +41,7 @@ impl WidgetSet {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn name(self) -> &'static str {
         match self {
             WidgetSet::Kit => "gpui-kit",
@@ -122,7 +124,7 @@ fn needs_state(set: WidgetSet, kind: &WidgetKind) -> bool {
         | WidgetKind::Number { .. }
         | WidgetKind::Seed
         | WidgetKind::Prompt
-        | WidgetKind::Color { .. }
+        | WidgetKind::Color
         | WidgetKind::File { .. } => true,
         WidgetKind::Slider { .. } | WidgetKind::Select { .. } => set == WidgetSet::Kit,
         WidgetKind::Toggle | WidgetKind::Mask { .. } | WidgetKind::Curve { .. } | WidgetKind::Model { .. } => false,
@@ -171,7 +173,7 @@ fn read(state: &WidgetState, kind: &WidgetKind, current: &Value, cx: &App) -> Va
         },
         (WidgetState::Select(s), _) => s.read(cx).selected_index(cx).map_or(current.clone(), |ix| Value::Choice(ix.row)),
         (WidgetState::Area(s), _) => Value::Text(s.read(cx).value()),
-        (WidgetState::Input(s), WidgetKind::Text | WidgetKind::Color { .. } | WidgetKind::File { .. }) => Value::Text(s.read(cx).value()),
+        (WidgetState::Input(s), WidgetKind::Text | WidgetKind::Color | WidgetKind::File { .. }) => Value::Text(s.read(cx).value()),
         (WidgetState::Input(s), WidgetKind::Number { integer: false, min, max, .. }) => {
             let (lo, hi) = float_range(*min, *max);
             s.read(cx).value().trim().parse::<f64>().ok().filter(|v| v.is_finite()).map_or(current.clone(), |v| Value::Float(v.clamp(lo, hi)))
@@ -201,11 +203,13 @@ impl WidgetCache {
         self.frame += 1;
     }
 
+    #[cfg(feature = "dev")]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Entities evicted since the cache was made.
+    #[cfg(feature = "dev")]
     pub fn evicted(&self) -> u64 {
         self.evicted
     }
@@ -231,11 +235,8 @@ impl WidgetCache {
         window.focus(&handle, cx);
     }
 
-    pub fn get(&self, key: Key) -> Option<&WidgetState> {
-        self.entries.get(&key).map(|e| &e.state)
-    }
-
     /// Whether a row still has its widget entity.
+    #[cfg(feature = "dev")]
     pub fn contains(&self, key: Key) -> bool {
         self.entries.contains_key(&key)
     }

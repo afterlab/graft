@@ -127,6 +127,7 @@ fn parse_itxt(body: &[u8]) -> io::Result<Option<(String, String)>> {
 
 /// Write an 8-bit PNG with the two compressed iTXt chunks (the engine's output layout). Used by
 /// the dev sample tool.
+#[cfg(feature = "dev")]
 pub fn write_png_with_meta(
     path: &Path,
     (width, height): (u32, u32),

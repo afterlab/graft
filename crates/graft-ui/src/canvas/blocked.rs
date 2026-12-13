@@ -40,7 +40,7 @@ pub struct RunBlock {
 #[derive(Clone, Debug)]
 pub enum BlockAction {
     /// The input holds a model that is not installed (the node path and the input).
-    Model { path: String, node: String, port: String, download: Option<(String, String)> },
+    Model { node: String, port: String, download: Option<(String, String)> },
     Install,
 }
 
@@ -59,7 +59,7 @@ impl CanvasView {
             self.pulse = Some(Pulse { scope: first.scope.clone(), node: node.to_string(), port: port.to_string(), since: Instant::now() });
             cx.notify();
         }
-        let action = self.block_action(first, &path);
+        let action = self.block_action(first);
         Some(RunBlock { text: text.into(), path, details, action, stamp: (self.editor.uid(), self.editor.revision()) })
     }
 
@@ -85,14 +85,14 @@ impl CanvasView {
     }
 
     /// The action that fixes the first error, when it is a missing model or a missing plugin's node.
-    fn block_action(&self, first: &Diagnostic, path: &str) -> Option<BlockAction> {
+    fn block_action(&self, first: &Diagnostic) -> Option<BlockAction> {
         match first.code.as_str() {
             "node.unknown" => Some(BlockAction::Install),
             "model.missing" => {
                 let node = first.node.as_ref()?.to_string();
                 let port = first.port.as_ref()?.to_string();
                 let download = first.download.as_ref().map(|d| (d.plugin.to_string(), d.model.to_string()));
-                Some(BlockAction::Model { path: path.to_owned(), node, port, download })
+                Some(BlockAction::Model { node, port, download })
             }
             _ => None,
         }

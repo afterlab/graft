@@ -33,13 +33,6 @@ impl Activity {
     }
 }
 
-/// The node being executed, as the status bar and the queue name it.
-#[derive(Clone, Debug)]
-pub struct ActiveNode {
-    pub path: String,
-    pub title: SharedString,
-}
-
 fn join(prefix: &str, id: &str) -> String {
     if prefix.is_empty() { id.to_owned() } else { format!("{prefix}/{id}") }
 }
@@ -138,11 +131,6 @@ impl CanvasView {
         self.runs.get_any(&paths).cloned()
     }
 
-    /// The title of the node an engine path names in the workflow on screen.
-    pub fn run_node_title(&self, path: &str) -> Option<SharedString> {
-        runpaths::title_of(&self.editor.doc(), self.editor.catalog(), path).map(Into::into)
-    }
-
     /// The title of the node `path` of job `job`, in the workflow that job runs.
     pub fn job_node_title(&self, job: &graft_engine::JobId, path: &str) -> Option<SharedString> {
         let live = match self.owners.owner(job).and_then(|uid| self.doc_of(uid)) {
@@ -154,24 +142,20 @@ impl CanvasView {
         self.owners.title(job, path, live)
     }
 
-    /// The node being executed now in the workflow on screen.
-    pub fn active_node(&self) -> Option<ActiveNode> {
-        let path = self.runs.active()?;
-        Some(ActiveNode { path: path.to_owned(), title: self.run_node_title(path).unwrap_or_else(|| path.to_owned().into()) })
-    }
-
     /// Preview images the run logs replaced or dropped: the element releases them from the GPU atlas.
     pub(super) fn take_retired_previews(&mut self) -> Vec<Arc<RenderImage>> {
         let mut retired = self.runs.take_retired();
         retired.append(&mut self.parked_retired);
-        if self.options.probe && !retired.is_empty() {
-            self.released += retired.len();
-            println!("preview images to release {} (queued so far {}, held by run logs {})", retired.len(), self.released, self.alive_previews());
+        #[cfg(feature = "dev")]
+        if self.options.harness.probe && !retired.is_empty() {
+            self.harness.released += retired.len();
+            println!("preview images to release {} (queued so far {}, held by run logs {})", retired.len(), self.harness.released, self.alive_previews());
         }
         retired
     }
 
     /// Preview images the workflows hold now (the atlas should hold no more than these).
+    #[cfg(feature = "dev")]
     pub fn alive_previews(&self) -> usize {
         self.runs.previews_alive() + self.flows_previews()
     }

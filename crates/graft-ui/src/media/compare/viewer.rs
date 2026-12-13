@@ -173,6 +173,7 @@ impl CompareView {
     }
 
     /// For logs: the shared time, the frames on screen (A, B) and whether the clock runs; videos only.
+    #[cfg(feature = "dev")]
     pub fn video_readout(&self, cx: &App) -> Option<(f64, Option<u64>, Option<u64>, bool)> {
         let Body::Video(pair) = &self.body else {
             return None;
@@ -181,30 +182,36 @@ impl CompareView {
         Some((pair.time(cx).0, a, b, pair.playing(cx)))
     }
 
+    #[cfg(feature = "dev")]
     pub fn mode(&self) -> CompareMode {
         self.mode
     }
 
     /// Start both clips (video compare only).
+    #[cfg(feature = "dev")]
     pub fn play(&mut self, cx: &mut Context<Self>) {
         if let Body::Video(pair) = &self.body {
             pair.play(cx);
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn set_wipe(&mut self, position: f32, cx: &mut Context<Self>) {
         self.wipe = position.clamp(0.0, 1.0);
         cx.notify();
     }
 
+    #[cfg(feature = "dev")]
     pub fn wipe_position(&self) -> f32 {
         self.wipe
     }
 
+    #[cfg(feature = "dev")]
     pub fn opacity(&self) -> f32 {
         self.opacity
     }
 
+    #[cfg(feature = "dev")]
     pub fn gain(&self) -> Gain {
         self.gain
     }
@@ -261,6 +268,7 @@ impl CompareView {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn visible(&self) -> bool {
         self.visible
     }
@@ -301,6 +309,7 @@ impl CompareView {
         }
     }
 
+    #[cfg(feature = "dev")]
     pub fn selected(&self) -> usize {
         match &self.body {
             Body::Images(pair) => pair.index,
@@ -309,6 +318,7 @@ impl CompareView {
     }
 
     /// Textures held now (the two pictures and the difference); players hold their own frames.
+    #[cfg(feature = "dev")]
     pub fn held_textures(&self) -> usize {
         match &self.body {
             Body::Images(pair) => pair.held(),

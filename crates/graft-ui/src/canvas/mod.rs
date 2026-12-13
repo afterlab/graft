@@ -26,7 +26,7 @@
 //! | `card`, `controls` | full-detail node cards and their controls (gpui-kit or rem-only) |
 //! | `select_menu` | the option list a rem select trigger opens |
 //! | `element`, `view` | the element and the panel view (input, cards, actions) |
-//! | `overlay`, `probe`, `fixture`, `fixture_doc` | frame-time overlay, evidence probes, the 1,200-node fixture (as a document) |
+//! | `harness`, `overlay`, `probe`, `fixture`, `fixture_doc` | development examples only (`--features dev`): frame-time overlay, history list, evidence probes, the 1,200-node fixture (as a document) |
 
 mod activity;
 mod agent;
@@ -49,9 +49,13 @@ mod events;
 mod find;
 mod finish;
 mod header;
+#[cfg(feature = "dev")]
+mod harness;
 mod frame_commands;
-pub mod fixture;
-pub mod fixture_doc;
+#[cfg(feature = "dev")]
+mod fixture;
+#[cfg(feature = "dev")]
+mod fixture_doc;
 pub mod geometry;
 mod gesture;
 mod hit;
@@ -68,12 +72,14 @@ mod menu_tree;
 mod minimap;
 pub mod model;
 mod node_commands;
+#[cfg(feature = "dev")]
 mod overlay;
 mod paint;
 mod place;
 mod runpaths;
 mod palette;
 mod panes;
+#[cfg(feature = "dev")]
 mod probe;
 mod prompt;
 pub mod project;
@@ -95,16 +101,16 @@ mod wires;
 mod workflows;
 mod zoom_controls;
 
-pub use activity::ActiveNode;
 pub use blocked::{BlockAction, RunBlock};
-pub use jobs::RunTicket;
 pub use runinfo::duration_text;
+#[cfg(feature = "dev")]
 pub use controls::WidgetSet;
 pub use events::{CanvasEvent, InputTarget};
 pub use wires::WireStyle;
-pub use interface::InterfaceView;
 pub use workflows::WorkflowInfo;
 pub use view::{CanvasOptions, CanvasView};
+#[cfg(feature = "dev")]
+pub use harness::Harness;
 
 use gpui_kit::*;
 use graft_tokens::{self as tk, ColorRole, Space, TypeRole};

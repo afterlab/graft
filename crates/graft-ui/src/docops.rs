@@ -16,6 +16,7 @@ use crate::viewer::png_meta::read_png_meta;
 /// A dev preset for the export target (the headless compositor has no file dialog).
 static EXPORT_TARGET: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
+#[cfg(feature = "dev")]
 pub(crate) fn preset_export_target(path: PathBuf) {
     EXPORT_TARGET.set(path).ok();
 }
