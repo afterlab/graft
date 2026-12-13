@@ -90,7 +90,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | detect/SplitDetections | `detections: Opaque<…detections>`, `order: left_to_right\|area\|confidence`, `limit: Int` | `masks: List<Mask>` | feeds implicit maps; `limit` 0 keeps all; one `[1, H, W]` mask per instance (filled box when the detections hold no masks); empty detections give an empty list |
 | core/CropToMask | `image: Image`, `mask: Mask`, `padding: Int`, `target_side: Int`, `multiple_of: Int` | `image: Image`, `mask: Mask`, `crop: Opaque<graft.core.crop>` | an empty mask is an error; `target_side` 0 keeps the cut size; the crop is a square where the image allows; the opaque is JSON only (source rectangle, resized size, image size) |
 | core/StitchCrops | `base: Image`, `images: List<Image>`, `masks: List<Mask>`, `crops: List<Opaque<graft.core.crop>>`, `feather: Int` | `image: Image` | single items are accepted as 1-element lists by the SDK; the three lists pair by position, empty lists return the base; `feather` softens each mask in image pixels after it is resized to its region |
-| detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `graft.detect` (`subgraphs/face_detailer.graft` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops; 1.1: `CropToMask.crop` → `Sampler.region`, so control maps and adapter masks are cut to each face |
+| detect/FaceDetailer | `image, model, positive, negative, vae, detector, sam (opt.), seed, steps, cfg, sampler, scheduler, denoise, padding, target_side, feather, grow, threshold` | `image: Image`, `mask: Mask` | **subgraph node** of `graft.detect` (`subgraphs/face_detailer.graft.json` in that plugin): Detect → SamSegment → SplitDetections → (implicit map: MaskGrow → CropToMask → VAEEncode → SetLatentNoiseMask → Sampler → VAEDecode) → StitchCrops; 1.1: `CropToMask.crop` → `Sampler.region`, so control maps and adapter masks are cut to each face |
 | core/TiledUpscale | `image, model, positive, negative (opt.), vae`, `upscale_model (opt.)`, `upscale_by: Float`, `tile_width, tile_height, tile_padding, mask_blur: Int`, `seam_fix: none\|band\|half_tile\|half_tile_intersections`, `seam_fix_denoise, seam_fix_width, seam_fix_padding`, `seed, steps, cfg, sampler, scheduler, denoise`, `tiled_decode: Bool` | `image: Image` | Ultimate-SD-Upscale-style; every tile samples with its padded rectangle in the upscaled frame as `region` |
 
 ## 3. Sampling, conditioning and parity rules
@@ -98,8 +98,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 Parity with established tools is defined operationally (same seed → same CPU noise tensor, same sigma
 tables, same denoiser formulas, same text-encoder layer and padding rules), using public papers and
 MIT/Apache code (k-diffusion, UniPC, diffusers) as references. GPL code is a behavioural reference
-only; nothing is copied. Working notes with the detailed parity rules (marker keys, pinned final
-sigma, schnell schedule, clip-skip equivalence) are in `docs/design/proposal-risk/part-2.md` §7.9.
+only; nothing is copied.
 
 ## 4. Implementation notes (binding where they state behaviour)
 
@@ -404,7 +403,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   in the log names the global that needed it. Inference is ours (letterbox,
   forward, NMS, mask protos) on the loaded network, no `YOLO(path)`; boxes and masks match ultralytics' own predictor
   within a pixel on its sample image.
-- FaceDetailer (`subgraphs/face_detailer.graft` of `graft.detect`): an ordinary graph whose interface holds
+- FaceDetailer (`subgraphs/face_detailer.graft.json` of `graft.detect`): an ordinary graph whose interface holds
   the ports (`image, model, positive, negative, vae, detector, sam, seed, steps, cfg, sampler, scheduler, denoise,
   padding, target_side, feather, grow, threshold`, bound to the inner nodes) and outputs `image` and `mask` (the SAM
   face mask). Everything from `MaskGrow` to `VAEDecode` is implicitly mapped over the face list. `sam` and

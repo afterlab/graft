@@ -1,5 +1,6 @@
 //! Recovery autosave: documents with unsaved changes are written to `<data>/recovery/` on a timer
-//! (and at shutdown), removed when the document is saved or closed, and offered again after a crash.
+//! (and at shutdown), removed when the document is saved or closed, and restored when a headless engine
+//! hands its documents to the app.
 
 use super::LocalEngine;
 use crate::{

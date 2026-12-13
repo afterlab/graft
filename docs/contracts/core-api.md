@@ -464,7 +464,9 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   replaces the roots; a root the files already name keeps its layout). A file that does not parse is an
   error. Extra keys: `[workers] ram_budget_mb / vram_budget_mb`, `[cache] disk_gb / memory_entries`,
   `[recovery] interval_secs`, `[media] ffmpeg / ffprobe` (optional paths: the app reads them, workers get
-  them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables).
+  them as `GRAFT_FFMPEG` / `GRAFT_FFPROBE`, falling back to the host's own variables), `[approvals]
+  install_plugin / download / sync_environment / agent_actions` (`"ask"`, the default, or `"allow"`; the rows of
+  Preferences > Approvals) and `[agents] allow_attach` (default `true`; the switch in Preferences > Agents).
 - **Documents.** One `Session` per open document behind a lock; `edit_graph` is the only write path and sends
   `doc_changed` (origin and label of the transaction; undo and redo carry origin `undo` / `redo`, and a
   no-op sends nothing). `set_selection` sends `selection_changed`. Opening a path that is already open
@@ -483,14 +485,15 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   environment that is not ready (an approval lets that environment's next build download;
   a disabled environment is refused with the way out). Model files, pickle formats included, need no approval. A denial is `CoreError::Denied` with the explanation.
 - **Approvals.** Order: remembered (`<data>/approvals.json`, read on every check, written only by
-  `resolve_approval` with "remember") → headless: the grants of the requesting run, valid only when run and
+  `resolve_approval` with "remember") → the `[approvals]` row that decides the request set to `allow` (an
+  MCP-origin request follows `agent_actions` alone, whatever its kind) → headless: the grants of the requesting run, valid only when run and
   request have origin `cli` → denied with an explanation naming the way to approve; the app engine queues the
   request (`pending_approvals`, `resolve_approval`) and sends `approval_requested` / `approval_resolved`
   (the headless engine sends them too, for the MCP approval list). `request_approval_with` takes the run's
   consent explicitly; the trait method finds it through `details.job`.
 - **Recovery.** Documents with unsaved changes are written to `<data>/recovery/<doc>.recovery.json` every
   `interval_secs` and at shutdown, and removed on save or close; `list_recovery` and `restore_recovery`
-  offer them after a crash.
+  read them back (the app uses them for documents a headless engine hands over, not after a crash).
 - **Recipes.** `<recipes_dir>` (default `<data>/recipes`) is watched; `list_recipes` returns the graphs with
   `meta.recipe.publish`; a change sends `recipes_changed`.
 - **Failures.** `ErrorSummary.fix` carries the one-click transaction; `apply_failure_fix(job, doc, origin)`

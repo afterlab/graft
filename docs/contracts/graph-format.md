@@ -151,8 +151,11 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   (no absolute paths, no `..`), at most 100,000 entries and 64 GiB, and checks this before writing.
   Model files are never bundled.
 - **Unknown fields** at the top level and on nodes are preserved on load and save.
-- **Recovery.** The app writes a debounced recovery copy of every dirty document to
-  `<data>/recovery/<graph id>.json`; unsaved recovery files are offered back on start.
+- **Recovery.** The engine writes a copy of every document with unsaved changes to
+  `<data>/recovery/<doc id>.recovery.json` (format `graft.recovery`: title, path and the `graph`) every
+  `[recovery] interval_secs` and at shutdown, and removes it on save or close. The app restores these copies
+  when a headless engine hands its documents over; after a crash it does not offer them, so a lost document
+  is recovered by hand from the `graph` field of its file.
 
 ## 3. Subgraphs (functions)
 

@@ -67,7 +67,7 @@ Annotator files that are never parsed (pickles, ONNX) take their subtype from th
 Type ids `graft.control@1.0/…`, `graft.media@1.0/…`, `graft.std@1.x/…`. `A` is an arch variable.
 Generated manifests are the final word on defaults and constraints; this table fixes ports and types.
 
-### 4.1 Preprocessors (`graft.control`, category `control/preprocess`)
+### 4.1 Preprocessors (`graft.control`, category `control/preprocessors`)
 
 Every preprocessor: `image: Image` in, `map: Image` out (RGB, same batch), `resolution: Int` (short side
 the annotator runs at, default 1024, 0 = input size; the map is resized back to the input size), CPU or
@@ -208,12 +208,12 @@ manifest is right. Add Node shows two sections:
 |---|---|---|---|
 | `control` | ApplyControlNet (Apply ControlNet) | CPU (reads the file header; the weights load with the sampler) | `control_net` |
 | `control` | ApplyIPAdapter (Apply IP-Adapter) | GPU (vision encoder and projection) | `ipadapter`, `clip_vision` |
-| `control/preprocess` | Canny (Canny edges) | CPU always | — |
-| `control/preprocess` | DepthMap (Depth map) | GPU when there is one | annotator (`model`) |
-| `control/preprocess` | Lineart (Line art) | GPU when there is one | annotator (`model`) |
-| `control/preprocess` | OpenPose (OpenPose (DWPose)) | onnxruntime: CPU unless its CUDA provider is installed | annotators (`detector`, `pose`) |
-| `control/preprocess` | SoftEdge (Soft edges (HED)) | GPU when there is one | annotator (`model`) |
-| `control/preprocess` | TileResample (Tile resample) | CPU always | — |
+| `control/preprocessors` | Canny (Canny edges) | CPU always | — |
+| `control/preprocessors` | DepthMap (Depth map) | GPU when there is one | annotator (`model`) |
+| `control/preprocessors` | Lineart (Line art) | GPU when there is one | annotator (`model`) |
+| `control/preprocessors` | OpenPose (OpenPose (DWPose)) | onnxruntime: CPU unless its CUDA provider is installed | annotators (`detector`, `pose`) |
+| `control/preprocessors` | SoftEdge (Soft edges (HED)) | GPU when there is one | annotator (`model`) |
+| `control/preprocessors` | TileResample (Tile resample) | CPU always | — |
 
 - Every node is cached in memory and none is an output node: the maps are shown by wiring a `PreviewImage` (the example
   graphs do).
