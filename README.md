@@ -1,58 +1,169 @@
-# Afterlab Graft
+<p align="center">
+  <img src="assets/banner.svg" alt="Graft: local image generation in a fast, native node graph" width="100%">
+</p>
 
-Afterlab Graft is a native desktop app for local generative media: a node-graph workflow tool with a Rust core and
-editor (GPUI via gpui-kit) and model execution in app-managed Python workers. Drivable by AI agents
-through MCP.
+<p align="center">
+  <a href="LICENSE"><img src="https://shieldcn.dev/github/license/afterlab/graft.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="License"></a>
+  <img src="https://shieldcn.dev/badge/rust-1.100-ffffff.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="Rust 1.100">
+  <img src="https://shieldcn.dev/badge/platform-Linux%20%7C%20Windows-ffffff.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="Linux | Windows">
+  <img src="https://shieldcn.dev/badge/GPU-NVIDIA-ffffff.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="NVIDIA GPU">
+  <img src="https://shieldcn.dev/badge/status-pre--release-ffffff.svg?variant=default&color=ffffff&labelColor=0a0a0b&labelTextColor=f2f2f2&font=geist-mono&split=true&size=sm" alt="Pre-release">
+</p>
 
-- Requirements: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md)
-- Build plan: [docs/PLAN.md](docs/PLAN.md)
-- Contracts: [docs/contracts/](docs/contracts/README.md)
-- Writing plugins: [docs/plugins.md](docs/plugins.md) (examples in [examples/plugins/](examples/plugins/)); porting a model:
-  [docs/porting-a-model.md](docs/porting-a-model.md)
+<p align="center">
+  <a href="docs/README.md">Documentation</a>
+  &nbsp;·&nbsp;
+  <a href="#install">Install</a>
+  &nbsp;·&nbsp;
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-## Building
+---
 
+Graft runs image models on your own machine as node graphs. The editor, the engine and the command line are
+native Rust, so the app starts at once and stays responsive with large graphs; the model code runs in Python
+worker processes that Graft installs, starts and supervises itself, so there is no Python setup to manage. An
+MCP server lets AI agents search the nodes, build workflows, run them and look at the results, under the same
+rules as you. Today Graft runs SDXL and FLUX.1 with LoRA, ControlNet, IP-Adapter, upscaling and detailing.
+
+<p align="center">
+  <img src="docs/images/hero-flux-sdxl-refine.jpg" alt="The FLUX base pass with SDXL refine example after a run: the FLUX image and the refined image shown inside their Save image nodes">
+</p>
+<p align="center"><sub>The shipped example <code>flux-free-vram-sdxl</code>: a FLUX dev base pass, Free VRAM, then an SDXL
+img2img refine, with both results shown in their nodes.</sub></p>
+
+## What it does
+
+- **A native node editor.** A GPU-drawn canvas with searchable Add Node, typed wires, subgraphs, frames,
+  workflow tabs, undo history and image previews inside the nodes.
+- **Typed graphs.** Ports carry the model family, so an SDXL model cannot be wired into a FLUX node: the link is
+  refused while you edit instead of failing in the middle of a run.
+- **SDXL and FLUX.1.** SDXL checkpoints (eps, v-prediction, zero-terminal SNR, detected from the file); FLUX dev
+  and schnell from bf16, fp8 or GGUF files; LoRA in kohya, LyCORIS, LoHa, LoKr and DoRA formats; ControlNet with
+  six preprocessors; IP-Adapter; hires fix, tiled upscale, inpainting and face detailing with detectors and
+  Segment Anything.
+- **Your model folders as they are.** Point Graft at a ComfyUI `models` folder or any other; it reads file
+  headers to tell what each file is and never moves or copies a model.
+- **Supervised Python workers.** First-run setup downloads uv, a private Python and the PyTorch build that matches
+  your driver. Models stay loaded between runs, results are cached per node, and memory modes and a Free VRAM
+  node let large workflows fit smaller cards.
+- **Headless runs.** `graft run` and `graft validate` run the same workflows from scripts, with JSON events if you
+  want them. Every saved PNG carries the workflow that made it.
+- **Plugins from git.** Install nodes from any git repository at an exact commit, after a review of what the plugin
+  can do. Plugins are Python, written against a small SDK; the built-in packs use the same SDK.
+- **Agents over MCP.** 27 tools for the node catalog, documents, runs, models and plugins. Downloads, installs and
+  other risky actions always wait for your approval in the app.
+- **More nodes.** Image adjustments, effects and transforms, text and prompt tools, control flow (Map, Loop, If,
+  Retry), and video and audio nodes (through ffmpeg) that load, trim, preview, compare and save media. There are no
+  video or audio generation models yet.
+
+## Install
+
+There are no prebuilt releases yet; build from source. On Linux you need [rustup](https://rustup.rs), git, a C
+compiler, a Vulkan driver and an NVIDIA GPU for the model nodes:
+
+```sh
+git clone https://github.com/afterlab/graft.git
+cd graft
+cargo build --release -p graft
+export PATH="$PWD/target/release:$PATH"
 ```
-cargo build --workspace          # Rust toolchain pinned in rust-toolchain.toml
-cargo run -p graft              # opens the app window
-cargo xtask schema               # regenerate protocol/*.schema.json
-uv lock --project python/plugins/graft-core
+
+The toolchain version is pinned in `rust-toolchain.toml`. Windows builds are cross-compiled from Linux; see
+[Building](docs/building.md#windows).
+
+## First run
+
+```sh
+graft
 ```
 
-Crates and Python packages are named `graft-*`; packages are published as `afterlab-graft` (repository `afterlab/graft`).
-Local configuration (model folders, outputs) goes in the gitignored `.graft-dev/config.toml` or the
-`GRAFT_MODEL_DIRS` / `GRAFT_DATA_DIR` / `GRAFT_OUTPUT_DIR` environment variables.
+The first launch offers to set up Python: it lists what it will download (uv, Python 3.13, PyTorch for your
+driver and the node packages) with sizes and a disk check, then runs in the background. `graft env sync` does the
+same from a terminal. Then tell Graft where your models are, in `~/.config/graft/config.toml`:
 
-### Building for Windows from Linux
-
-`graft.exe` cross-compiles for `x86_64-pc-windows-msvc` with [cargo-xwin](https://github.com/rust-cross/cargo-xwin)
-(it downloads the Microsoft CRT and Windows SDK on first use; set `XWIN_ACCEPT_LICENSE=1` once you have accepted
-their licence). The C runtime is linked statically (`.cargo/config.toml`), so the exe needs no redistributable.
-
-Release builds embed GPUI's Direct3D 11 shaders as DXBC objects. On Windows the `gpui-pre-d3d11` build script
-compiles them with `fxc.exe`; elsewhere it copies them from `GPUI_SHADERS_DIR`, which must hold the 16 files
-`<module>_vs.cso` and `<module>_ps.cso` for the modules `quad`, `opaque_quad`, `shadow`, `path_tile`,
-`underline`, `monochrome_sprite`, `subpixel_sprite` and `polychrome_sprite`. vkd3d's `vkd3d-compiler` (2.1 or
-newer) produces them from the crate's `src/shaders.hlsl` with the same entry points and profiles fxc uses:
-
-```
-HLSL=$(ls -d ~/.cargo/registry/src/*/gpui-pre-d3d11-<version>/src/shaders.hlsl)
-mkdir -p shaders
-for m in quad opaque_quad shadow path_tile underline monochrome_sprite subpixel_sprite polychrome_sprite; do
-  vkd3d-compiler -x hlsl -b dxbc-tpf -p vs_4_1 -e "${m}_vertex"   -o "shaders/${m}_vs.cso" "$HLSL"
-  vkd3d-compiler -x hlsl -b dxbc-tpf -p ps_4_1 -e "${m}_fragment" -o "shaders/${m}_ps.cso" "$HLSL"
-done
-GPUI_SHADERS_DIR=$PWD/shaders cargo xwin build --release --target x86_64-pc-windows-msvc -p graft
+```toml
+[[models.roots]]
+path = "/path/to/ComfyUI/models"
 ```
 
-For a build you hand out, keep local paths out of panic messages, e.g.
-`RUSTFLAGS="-C target-feature=+crt-static --remap-path-prefix=$HOME=/build"` (`RUSTFLAGS` replaces the rustflags in
-`.cargo/config.toml`, so the static runtime flag is repeated), plus `CFLAGS="/clang:-ffile-prefix-map=$HOME=/build"` for
-bundled C code (cargo-xwin appends it to its clang-cl flags).
+[Models](docs/models.md) lists the supported families and folder layouts.
 
-Each object starts with `DXBC` and carries the container checksum; `vkd3d-compiler -x dxbc-tpf -b d3d-asm <file>`
-reads it back and rejects a bad checksum. Recompile the shaders whenever the `gpui-pre-d3d11` version in
-`Cargo.lock` changes. Without `GPUI_SHADERS_DIR`, debug builds (`cargo xwin check`) use empty placeholders: they
-compile and link, but the window cannot draw. Under Wine (11.x) the command line works for a quick check
-(`wine graft.exe --version`, or a headless `graft run` of a graph made only of built-in Rust nodes), but the window
-does not open: Wine's DirectWrite lacks font-set calls GPUI's Windows text system needs. Check the window on Windows.
+## Use
+
+Open `examples/sdxl-basic.graft` (File > Open), pick your checkpoint in the Load checkpoint node and press
+Ctrl+Enter. Press Space on the canvas to add nodes. Outputs appear in their nodes and in the Outputs panel, and
+are written to `~/.local/share/graft/outputs`.
+
+<p align="center">
+  <img src="docs/images/add-node-menu.jpg" alt="The Add Node menu open on the SDXL basic example, listing node categories">
+</p>
+
+The same workflow runs headless, here with the checkpoint chosen on the command line:
+
+```sh
+graft run examples/sdxl-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoints/my-sdxl-model.safetensors", "kind": "checkpoint"}'
+```
+
+[Getting started](docs/getting-started.md) walks through all of this; [Workflows](docs/workflows.md) covers the
+`.graft` format, the command line and the examples.
+
+## Plugins
+
+```sh
+graft plugin add github.com/afterlab/graft//examples/plugins/hello-image
+graft plugin list
+```
+
+A plugin is a git repository (or a folder in one) with a Python package and a generated manifest; tags are
+versions, and workflows record the exact commit of every plugin they use. `graft plugin new` scaffolds one that
+runs as is. [Plugins](docs/plugins.md) covers installing, writing and sharing them, and
+[Porting a model](docs/porting-a-model.md) is a checklist for bringing a new model family to Graft.
+
+## Agents (MCP)
+
+Register `graft mcp` with your MCP client:
+
+```json
+{ "mcpServers": { "graft": { "command": "/path/to/graft/target/release/graft", "args": ["mcp"] } } }
+```
+
+With the app open, the agent works on the same documents you see and its edits appear live on the canvas;
+without it, the server runs the engine headless. [MCP and agents](docs/mcp.md) lists the tools, the approval
+rules and how to publish a workflow as a tool of its own.
+
+## Documentation
+
+| | |
+|---|---|
+| [Getting started](docs/getting-started.md) | Build, first run, models, the first image |
+| [Models](docs/models.md) | Supported families, folders, pickle files, downloads, GPU memory |
+| [Workflows](docs/workflows.md) | Types, the command line, PNG metadata, bundles, examples |
+| [Nodes](docs/nodes.md) | Every built-in node, by category |
+| [Plugins](docs/plugins.md) | Installing from git, writing nodes, environments, versions |
+| [Porting a model](docs/porting-a-model.md) | Bringing a new model family to Graft, step by step |
+| [MCP and agents](docs/mcp.md) | Connecting an agent, tools, approvals, recipes |
+| [Building](docs/building.md) | Linux, development checks, Windows cross-compile |
+| [Troubleshooting](docs/troubleshooting.md) | Paths, environment variables, common problems |
+
+## Status
+
+Graft is early, pre-release software. There are no binary releases, the file formats and the plugin SDK may still
+change before 1.0, and it is developed and tested mainly on Linux with NVIDIA GPUs; the Windows build is
+cross-compiled and less tested. Expect rough edges, and please report them.
+
+## License
+
+Graft is licensed under the [Apache License 2.0](LICENSE). Models you run with it keep their own licences.
+
+## Credits
+
+Parts of the `graft.utils` node pack are ported from
+[isekai-comfy-node](https://github.com/isekai-sh/isekai-comfy-node) by isekai-sh (MIT, see
+[its notice](python/plugins/graft-utils/NOTICE)). The sampler update rules follow
+[k-diffusion](https://github.com/crowsonkb/k-diffusion) by Katherine Crowson (MIT). The UI is built on GPUI
+through [gpui-kit](https://crates.io/crates/gpui-kit); upscaling models load through
+[spandrel](https://github.com/chaiNNer-org/spandrel). Graft ships the [Inter](https://rsms.me/inter/) and
+[Geist Mono](https://github.com/vercel/geist-font) fonts (SIL OFL 1.1) and [Phosphor](https://phosphoricons.com)
+icons (MIT), and the tokenizer and config files of the CLIP, T5, SDXL and FLUX models with their licence files;
+see [assets/README.md](assets/README.md) and `python/plugins/graft-core/src/graft_core/configs/`.
