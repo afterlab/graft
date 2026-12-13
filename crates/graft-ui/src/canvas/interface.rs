@@ -11,13 +11,13 @@ use super::view::CanvasView;
 #[derive(Clone, Debug, Default)]
 pub struct InterfaceView {
     pub title: String,
-    /// Declared inputs: name and "type, bound to node.port".
-    pub inputs: Vec<(String, String)>,
-    pub outputs: Vec<(String, String)>,
-    /// The selected node's title and what of it can be exposed (port names).
+    /// Declared inputs: id, shown name and where it goes ("Text on Prompt").
+    pub inputs: Vec<(String, String, String)>,
+    pub outputs: Vec<(String, String, String)>,
+    /// The selected node's title and what of it can be exposed (port id and label).
     pub node: Option<String>,
-    pub expose_in: Vec<String>,
-    pub expose_out: Vec<String>,
+    pub expose_in: Vec<(String, String)>,
+    pub expose_out: Vec<(String, String)>,
     /// The recipe slug and whether it is published.
     pub recipe: Option<(String, bool)>,
 }
@@ -43,9 +43,17 @@ impl CanvasView {
 
     pub fn interface_view(&self) -> InterfaceView {
         let doc = self.editor.doc();
-        let bound = |b: &[InPortRef]| b.iter().map(|r| format!("{}.{}", r.node, r.port)).collect::<Vec<_>>().join(", ");
-        let inputs: Vec<(String, String)> = doc.interface.inputs.iter().map(|i| (i.port.name.to_string(), format!("{}, bound to {}", i.port.ty, bound(&i.bind)))).collect();
-        let outputs: Vec<(String, String)> = doc.interface.outputs.iter().map(|o| (o.name.to_string(), format!("from {}.{}", o.from.node, o.from.port))).collect();
+        // "Text on Prompt": the port's label on the node's title, as the canvas shows them.
+        let titles = super::project::scope_titles(&self.editor, &doc, &Scope::Root);
+        let on = |node: &str, port: &str| {
+            let title = titles.iter().find(|(id, _)| id == node).map_or(node, |(_, t)| t.as_str());
+            let spec = doc.node(&Scope::Root, &graft_types::NodeId::new(node)).and_then(|n| self.editor.instance_spec(&doc, n));
+            let label = spec.and_then(|s| super::project::port_ids(&s).into_iter().find(|(id, _)| id == port)).map_or_else(|| crate::display::port(port, None), |(id, l)| crate::display::port(&id, l.as_deref()));
+            format!("{label} on {title}")
+        };
+        let bound = |b: &[InPortRef]| b.iter().map(|r| on(r.node.as_str(), r.port.as_str())).collect::<Vec<_>>().join(", ");
+        let inputs = doc.interface.inputs.iter().map(|i| (i.port.name.to_string(), crate::display::port(i.port.name.as_str(), i.port.label.as_deref()), bound(&i.bind))).collect();
+        let outputs = doc.interface.outputs.iter().map(|o| (o.name.to_string(), crate::display::port(o.name.as_str(), o.label.as_deref()), on(o.from.node.as_str(), o.from.port.as_str()))).collect();
         let mut view = InterfaceView {
             title: if doc.meta.title.is_empty() { "Untitled".to_owned() } else { doc.meta.title.clone() },
             recipe: doc.meta.recipe.as_ref().map(|r| (r.slug.clone(), r.publish)),
@@ -54,15 +62,20 @@ impl CanvasView {
         if let Some((id, spec)) = self.exposable()
             && let Some(node) = doc.node(self.editor.scope(), &id)
         {
-            view.node = Some(node.title.clone().unwrap_or_else(|| spec.title.clone()));
+            view.node = Some(node.title.clone().unwrap_or_else(|| crate::display::title(&spec.title)));
             let taken = |name: &str, node: &str| doc.interface.inputs.iter().any(|i| i.bind.iter().any(|b| b.node.as_str() == node && b.port.as_str() == name));
             view.expose_in = spec
                 .inputs
                 .iter()
                 .filter(|p| !p.link_only && !matches!(node.inputs.get(&p.name), Some(Input::Link { .. })) && !taken(p.name.as_str(), id.as_str()))
-                .map(|p| p.name.to_string())
+                .map(|p| (p.name.to_string(), crate::display::port(p.name.as_str(), p.label.as_deref())))
                 .collect();
-            view.expose_out = spec.outputs.iter().filter(|o| !doc.interface.outputs.iter().any(|x| x.from.node == id && x.from.port == o.name)).map(|o| o.name.to_string()).collect();
+            view.expose_out = spec
+                .outputs
+                .iter()
+                .filter(|o| !doc.interface.outputs.iter().any(|x| x.from.node == id && x.from.port == o.name))
+                .map(|o| (o.name.to_string(), crate::display::port(o.name.as_str(), o.label.as_deref())))
+                .collect();
         }
         view.inputs = inputs;
         view.outputs = outputs;
@@ -124,7 +137,6 @@ impl CanvasView {
         let current = meta.recipe.take();
         meta.recipe = Some(RecipeMeta { slug: current.as_ref().map_or_else(|| slug(&doc.meta.title), |r| r.slug.clone()), description: current.map(|r| r.description).unwrap_or_else(|| doc.meta.description.clone()), publish });
         let label = if publish { "Publish recipe" } else { "Unpublish recipe" };
-        let _ = Scope::Root;
         self.interface_edit(EditOp::SetMeta { meta }, label.to_owned(), cx);
     }
 }

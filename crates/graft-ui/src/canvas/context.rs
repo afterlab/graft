@@ -263,7 +263,7 @@ impl CanvasView {
         match cmd {
             Command::Category(0) => "Add Node".to_owned(),
             Command::Category(id) => tree.cats.get(id).map(|c| c.label.to_string()).unwrap_or_default(),
-            Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| e.spec.title.clone()).unwrap_or_default(),
+            Command::Entry(ix) => self.editor.catalog().entries().get(ix).map(|e| crate::display::title(&e.spec.title)).unwrap_or_default(),
             Command::ApplyFix(ix, n) => {
                 let graph = self.shared.graph.borrow();
                 let label = graph.nodes.get(ix as usize).and_then(|node| node.issues.get(n)).and_then(|i| i.fix.as_ref()).map(|(l, _)| l.to_string());

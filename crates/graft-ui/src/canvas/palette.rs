@@ -517,10 +517,10 @@ impl CanvasView {
                 }
                 Row::Entry { ix, depth } => {
                     let spec = &entries[ix].spec;
-                    let tail = if p.browsing { spec.description.clone() } else { crate::display::category_of(spec) };
+                    let tail = if p.browsing { crate::display::prose(&spec.description, &super::project::port_ids(spec)) } else { crate::display::category_of(spec) };
                     // A node under a category lines up with the category's title, past its caret.
                     let pad = if p.browsing { indent(depth) + px_size(Size::IconSmall) + px_space(Space::Xs) } else { Pixels::ZERO };
-                    line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).pl(pad).child(spec.title.clone()))
+                    line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).pl(pad).child(crate::display::title(&spec.title)))
                         .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tail))
                 }
                 Row::Node { at } => {

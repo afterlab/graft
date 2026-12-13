@@ -308,8 +308,10 @@ pub struct CanvasNode {
     pub title: SharedString,
     /// The subgraph this node calls (a group), opened as a tab.
     pub call: Option<SharedString>,
-    /// Bypassed or muted nodes are drawn dimmed.
+    /// Muted nodes (and nodes whose type is not installed) are drawn dimmed.
     pub dimmed: bool,
+    /// Bypassed nodes pass their inputs through: a label-colour tint on the header.
+    pub bypassed: bool,
     /// Collapsed: only the title band shows; every socket sits on it.
     pub collapsed: bool,
     /// Node colour: a label colour 1..=8 tinting the title band and body.
@@ -329,8 +331,6 @@ pub struct CanvasNode {
     pub category: SharedString,
     /// The node type's description, shown in the hover card.
     pub summary: SharedString,
-    /// The type id, shown in the hover card.
-    pub type_id: SharedString,
     /// An output node: a run executes it and everything that feeds it.
     pub output: bool,
     pub issues: Vec<Issue>,

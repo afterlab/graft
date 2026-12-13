@@ -72,9 +72,83 @@ pub fn words(id: &str) -> String {
     id.split(['_', ' ', '.']).filter(|w| !w.is_empty()).map(|w| term(w).map_or_else(|| w.split('-').map(word).collect::<Vec<_>>().join("-"), str::to_owned)).collect::<Vec<_>>().join(" ")
 }
 
-/// A port as the UI names it: the manifest's own label when it gives one, else the title-cased id.
+/// A port as the UI names it: the manifest's own label when it gives one, else the title-cased id. A label
+/// written all in lowercase ("blur type") is cased like an id, so plugin ports read like core ports.
 pub fn port(id: &str, explicit: Option<&str>) -> String {
-    explicit.filter(|l| !l.trim().is_empty()).map_or_else(|| words(id), str::to_owned)
+    match explicit.map(str::trim).filter(|l| !l.is_empty()) {
+        Some(l) if l.chars().any(char::is_uppercase) => l.to_owned(),
+        Some(l) => words(l),
+        None => words(id),
+    }
+}
+
+/// Words a title keeps in lowercase unless they come first.
+const SMALL: &[&str] = &["a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "of", "on", "or", "per", "the", "to", "vs", "with"];
+
+/// A node title in Title Case ("Text encode (SDXL)" reads "Text Encode (SDXL)"), with the terms table;
+/// a word that already has a capital ("LoRA", "KSampler") is kept as written.
+pub fn title(text: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    for (i, token) in text.split(' ').enumerate() {
+        let start = token.find(|c: char| c.is_alphanumeric()).unwrap_or(token.len());
+        let end = token.rfind(|c: char| c.is_alphanumeric()).map_or(start, |e| e + token[e..].chars().next().map_or(1, char::len_utf8));
+        let (head, core, tail) = (&token[..start], &token[start..end.max(start)], &token[end.max(start)..]);
+        let shown = if core.chars().any(char::is_uppercase) {
+            core.to_owned()
+        } else if let Some(t) = term(core) {
+            t.to_owned()
+        } else if i > 0 && SMALL.contains(&core) {
+            core.to_owned()
+        } else {
+            core.split('-').map(|w| term(w).map_or_else(|| capitalise(w), str::to_owned)).collect::<Vec<_>>().join("-")
+        };
+        out.push(format!("{head}{shown}{tail}"));
+    }
+    out.join(" ")
+}
+
+/// A port type in plain words: "Model", "Number", "Choice" (text picked from a list), "List of Image";
+/// never type parameters or internal ids.
+pub fn type_name(ty: &graft_types::TypeExpr, choices: bool) -> String {
+    use graft_types::TypeExpr;
+    match ty {
+        TypeExpr::Concrete(t) => concrete_type(t, choices),
+        TypeExpr::ArchVar { ctor, .. } => concrete_type(&ctor.apply(graft_types::ArchId::new("any")), false),
+        TypeExpr::Var(_) => "Any".to_owned(),
+        TypeExpr::List(e) => format!("List of {}", type_name(e, false)),
+    }
+}
+
+fn concrete_type(t: &graft_types::Type, choices: bool) -> String {
+    use graft_types::Type;
+    match t {
+        Type::String if choices => "Choice".to_owned(),
+        Type::String => "Text".to_owned(),
+        Type::Int => "Integer".to_owned(),
+        Type::Float => "Number".to_owned(),
+        Type::Bool => "On/Off".to_owned(),
+        Type::Clip(_) => "CLIP".to_owned(),
+        Type::Vae(_) => "VAE".to_owned(),
+        Type::List(t) => format!("List of {}", concrete_type(t, false)),
+        Type::Opaque(k) => words(k.as_str().rsplit('.').next().unwrap_or(k.as_str())),
+        Type::File(m) => match m.as_str().split('/').next() {
+            Some(top @ ("image" | "video" | "audio" | "text")) => format!("{} File", capitalise(top)),
+            _ => "File".to_owned(),
+        },
+        Type::ModelFile(k) => words(k.as_str()),
+        Type::ModelDir(k) => format!("{} Folder", words(k.as_str())),
+        Type::Model(_) => "Model".to_owned(),
+        Type::Conditioning(_) => "Conditioning".to_owned(),
+        Type::Latent(_) => "Latent".to_owned(),
+        other => other.to_string(),
+    }
+}
+
+/// A description with the snake_case port ids it names (`every_nth`, `has_audio`) written as their labels;
+/// plain words that happen to be port names ("audio", "image") stay as written.
+pub fn prose(text: &str, ports: &[(String, Option<String>)]) -> String {
+    let raw: Vec<(String, Option<String>)> = ports.iter().filter(|(id, _)| id.contains('_')).cloned().collect();
+    replace_words(text, &raw.iter().map(|(id, label)| (id.as_str(), port(id, label.as_deref()))).collect::<Vec<_>>())
 }
 
 /// One segment of a category path.
@@ -113,9 +187,17 @@ fn repeats_end(parent: &str, label: &str) -> bool {
 }
 
 /// A diagnostic message with the port ids it names written as display labels (`source needs a value or a
-/// link` reads "Source needs a value or a link"). Only whole words that are a port of the node change.
-pub fn message(text: &str, ports: &[(String, Option<String>)]) -> String {
+/// link` reads "Source needs a value or a link") and the node ids as node titles (`n_ckpt` reads "Load
+/// Checkpoint"). Only whole words that are a port of the node or a node of the scope change.
+pub fn message(text: &str, ports: &[(String, Option<String>)], nodes: &[(String, String)]) -> String {
     let mut shown: Vec<(&str, String)> = ports.iter().map(|(id, label)| (id.as_str(), port(id, label.as_deref()))).filter(|(id, s)| id != s).collect();
+    shown.extend(nodes.iter().map(|(id, title)| (id.as_str(), title.clone())));
+    replace_words(text, &shown)
+}
+
+/// `text` with every whole word that is a key of `shown` replaced by its value (longest key first).
+fn replace_words(text: &str, shown: &[(&str, String)]) -> String {
+    let mut shown: Vec<(&str, &str)> = shown.iter().map(|(id, s)| (*id, s.as_str())).filter(|(id, s)| id != s).collect();
     shown.sort_by_key(|(id, _)| std::cmp::Reverse(id.len()));
     let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     let mut out = String::with_capacity(text.len());

@@ -57,7 +57,8 @@ impl CanvasView {
             let title = runpaths::title_of(&doc, self.editor.catalog(), &path).unwrap_or_else(|| node.to_string());
             let missing = (d.code == project::MISSING_CODE).then(|| d.port.as_ref().and_then(|p| project::missing_message(&self.editor, &doc, &d.scope, node, p.as_str()))).flatten();
             let ports = self.port_names(&d.scope, node);
-            let message = missing.unwrap_or_else(|| crate::display::message(&d.message, &ports));
+            let titles = project::scope_titles(&self.editor, &doc, &d.scope);
+            let message = missing.unwrap_or_else(|| crate::display::message(&d.message, &ports, &titles));
             Some((path, format!("{title}: {message}")))
         };
         let details: Vec<String> = errors.iter().map(|d| line(d).map_or_else(|| d.message.clone(), |(_, text)| text)).collect();

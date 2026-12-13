@@ -104,7 +104,7 @@ pub fn title_of(doc: &GraphDoc, catalog: &Catalog, path: &str) -> Option<String>
     }
     match &node.ty {
         NodeTypeRef::Subgraph(sg) => doc.subgraphs.get(sg).map(|s| s.title.clone()),
-        NodeTypeRef::Plugin { .. } => catalog.resolve(&node.ty).map(|s| s.title.clone()),
+        NodeTypeRef::Plugin { .. } => catalog.resolve(&node.ty).map(|s| crate::display::title(&s.title)),
     }
     .or_else(|| Some(id.to_string()))
 }

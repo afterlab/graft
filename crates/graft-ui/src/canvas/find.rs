@@ -48,7 +48,7 @@ impl CanvasView {
             .filter(|n| !is_fixed(&n.id))
             .map(|n| {
                 let id = NodeId::new(n.id.as_ref());
-                let kind = nodes.and_then(|m| m.get(&id)).and_then(|d| self.editor.instance_spec(&doc, d)).map(|s| s.title.clone()).unwrap_or_default();
+                let kind = nodes.and_then(|m| m.get(&id)).and_then(|d| self.editor.instance_spec(&doc, d)).map(|s| crate::display::title(&s.title)).unwrap_or_default();
                 Found { id, title: n.title.to_string(), kind }
             })
             .collect();

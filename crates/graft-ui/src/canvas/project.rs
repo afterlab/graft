@@ -106,7 +106,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         }
     }
     let media = spec.as_ref().and_then(|s| media_spec(s, &inputs));
-    let title = node.title.clone().or_else(|| spec.as_ref().map(|s| s.title.clone())).unwrap_or_else(|| node.ty.to_string());
+    let title = node.title.clone().or_else(|| spec.as_ref().map(|s| crate::display::title(&s.title))).unwrap_or_else(|| node.ty.to_string());
     let call = match &node.ty {
         NodeTypeRef::Subgraph(sg) => Some(sg.to_string().into()),
         NodeTypeRef::Plugin { .. } => None,
@@ -115,14 +115,14 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
         id: id.to_string().into(),
         title: title.into(),
         call,
-        dimmed: node.mode != NodeMode::Active,
+        dimmed: node.mode == NodeMode::Muted,
+        bypassed: node.mode == NodeMode::Bypass,
         locked,
         width: tk::size(Size::NodeCardWidth),
         outputs,
         inputs,
         category: spec.as_ref().map(|s| crate::display::category_of(s)).unwrap_or_default().into(),
-        summary: spec.as_ref().map(|s| s.description.clone()).unwrap_or_default().into(),
-        type_id: node.ty.to_string().into(),
+        summary: spec.as_ref().map(|s| crate::display::prose(&s.description, &port_ids(s))).unwrap_or_default().into(),
         output: spec.as_ref().is_some_and(|s| s.output_node),
         media,
         ..CanvasNode::default()
@@ -196,8 +196,9 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
     let ports_of = |id: &NodeId| -> Vec<(String, Option<String>)> {
         let node = doc.scope_nodes(scope).and_then(|nodes| nodes.get(id));
         let spec = node.and_then(|n| editor.instance_spec(&doc, n));
-        spec.map(|s| s.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(s.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()).unwrap_or_default()
+        spec.map(|s| port_ids(&s)).unwrap_or_default()
     };
+    let titles = scope_titles(editor, &doc, scope);
     for d in editor.with(|s| s.validate()).0.into_iter().filter(|d| d.scope == *scope && d.severity != Severity::Info) {
         let Diagnostic { severity, code, message, node, port, fix, download, .. } = d;
         let Some(node) = node else { continue };
@@ -213,7 +214,7 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
             Some(prop) => (Some(format!("Choose a subgraph for {}", crate::display::port(prop, None))), Some(PortName::new(prop))),
             None => (plain, port),
         };
-        let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports));
+        let message = plain.unwrap_or_else(|| crate::display::message(&message, &ports, &titles));
         let fix = fix.map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Fix".into())), Rc::new(tx)));
         by_node.entry(node.to_string()).or_default().push(Issue { error: severity == Severity::Error, message: message.into(), port: port.map(|p| p.to_string().into()), fix, kind, locate: (code == "model.missing").then_some(Locate::Model), download: download.map(|d| (d.plugin.into(), d.model.into())), install: code == "node.unknown" });
     }
@@ -221,6 +222,17 @@ pub fn issues_by_node(editor: &Editor, scope: &Scope) -> HashMap<String, Vec<Iss
         list.sort_by_key(|i| !i.error);
     }
     by_node
+}
+
+/// Every port of a node type with its manifest label (the display helpers turn ids into labels with it).
+pub fn port_ids(spec: &NodeSpec) -> Vec<(String, Option<String>)> {
+    spec.inputs.iter().map(|p| (p.name.to_string(), p.label.clone())).chain(spec.outputs.iter().map(|p| (p.name.to_string(), p.label.clone()))).collect()
+}
+
+/// The nodes of a scope by id with the title the canvas shows, so messages name nodes by title.
+pub fn scope_titles(editor: &Editor, doc: &GraphDoc, scope: &Scope) -> Vec<(String, String)> {
+    let Some(nodes) = doc.scope_nodes(scope) else { return Vec::new() };
+    nodes.iter().map(|(id, n)| (id.to_string(), n.title.clone().or_else(|| editor.instance_spec(doc, n).map(|s| crate::display::title(&s.title))).unwrap_or_else(|| id.to_string()))).collect()
 }
 
 /// The prop a "needs a subgraph in its `then` prop" diagnostic names.
