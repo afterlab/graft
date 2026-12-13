@@ -37,6 +37,13 @@ fn main() -> ExitCode {
         }
     };
     let Some(command) = cli.command else {
+        // A typo of a subcommand must not open the app (and wait there): only files open it.
+        if let Some(bad) = cli.files.iter().find(|f| !opens_in_app(f)) {
+            console::attach();
+            eprintln!("graft: unknown command or file: {}", bad.display());
+            eprintln!("commands: {} (`graft --help` says what each does)", <Cli as clap::CommandFactory>::command().get_subcommands().map(|c| c.get_name().to_owned()).collect::<Vec<_>>().join(", "));
+            return ExitCode::from(exit::USAGE);
+        }
         let result = gui::start(cli.files);
         if let Err(e) = &result {
             // The app has no terminal on Windows: say it where the user looks.
@@ -55,6 +62,12 @@ fn main() -> ExitCode {
     // Background tasks (event pumps, the MCP watcher) must not delay the exit.
     runtime.shutdown_background();
     finish(result)
+}
+
+/// What `graft <path>` may open in the app: an existing file or folder (a workflow, a Graft PNG, a
+/// bundle), or a workflow name that is not there yet (the app reports it).
+fn opens_in_app(path: &std::path::Path) -> bool {
+    path.exists() || graft_types::docfile::is_workflow_file(path)
 }
 
 /// `GRAFT_LOG`, else `default`.
