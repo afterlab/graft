@@ -1,6 +1,7 @@
-//! Where plugins come from when nothing is configured: the built-in packs found next to the binary
-//! or in the source checkout it was built from, and the user's own plugin folder in the data
-//! directory. `GRAFT_PLUGIN_DIRS` (or `plugin_dirs` in a config file) replaces the built-in search.
+//! Where plugins come from when nothing is configured: the built-in packs (`plugins` in the Python
+//! root that [`graft_workers::find_python_root`] finds, the same lookup as the worker's), and the
+//! user's own plugin folder in the data directory. `GRAFT_PLUGIN_DIRS` (or `plugin_dirs` in a config
+//! file) replaces the built-in search.
 
 use crate::Config;
 use graft_registry::plugin_dirs;
@@ -16,32 +17,26 @@ fn is_pack_root(dir: &Path) -> bool {
     dir.is_dir() && !plugin_dirs(dir).is_empty()
 }
 
-/// The folder of the built-in plugin packs, searched in this order: next to the executable
-/// (`plugins`, `../share/graft/plugins`), the checkout above the executable or the working
-/// directory (`python/plugins`), and, in a development build, the checkout the binary was compiled in.
+/// The folder of the built-in plugin packs: `plugins` in the Python root (see
+/// [`graft_workers::python_root_candidates`] for the search order), or nothing.
 pub fn builtin_pack_roots() -> Vec<PathBuf> {
-    let exe_dir = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()).and_then(|p| p.parent().map(Path::to_path_buf));
-    let mut candidates: Vec<PathBuf> = Vec::new();
-    if let Some(dir) = &exe_dir {
-        candidates.push(dir.join("plugins"));
-        candidates.push(dir.join("../share/graft/plugins"));
-    }
-    let starts = exe_dir.into_iter().chain(std::env::current_dir().ok());
-    for start in starts {
-        candidates.extend(start.ancestors().map(|a| a.join("python").join("plugins")));
-    }
-    if cfg!(debug_assertions) {
-        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"));
-    }
-    for c in candidates {
-        if is_pack_root(&c) {
-            return vec![c.canonicalize().unwrap_or(c)];
-        }
-    }
-    Vec::new()
+    graft_workers::find_python_root().map(|root| root.join("plugins")).filter(|p| is_pack_root(p)).into_iter().collect()
 }
 
 impl Config {
+    /// The error a start without the built-in packs reports, naming the folders searched; `None` when
+    /// the packs were found or plugin folders are configured.
+    pub fn missing_packs(&self) -> Option<String> {
+        if !self.plugin_dirs.is_empty() || !builtin_pack_roots().is_empty() {
+            return None;
+        }
+        let searched: Vec<String> = graft_workers::python_root_candidates().iter().map(|c| c.join("plugins").display().to_string()).collect();
+        Some(format!(
+            "no built-in plugin packs found (searched {}); set GRAFT_PYTHON_ROOT to the python folder of a Graft checkout, or GRAFT_PLUGIN_DIRS to plugin folders",
+            searched.join(", ")
+        ))
+    }
+
     /// Every folder searched for plugins, in order: the configured `plugin_dirs` (else the built-in
     /// packs), then the user's plugin folder when it exists.
     pub fn plugin_roots(&self) -> Vec<PathBuf> {

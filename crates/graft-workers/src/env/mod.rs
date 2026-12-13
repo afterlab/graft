@@ -10,11 +10,13 @@ mod fetch;
 mod plan;
 mod progress;
 mod project;
+mod roots;
 mod setup;
 mod sizes;
 mod uv;
 pub mod uv_pin;
 
+pub use roots::{find_python_root, python_root_candidates};
 pub use setup::{FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState, torch_set_label};
 pub use uv::UvLocator;
 
@@ -419,24 +421,9 @@ impl EnvManager {
     }
 }
 
-/// `GRAFT_PYTHON_ROOT` → `python/` next to the executable (bundled) → in a development build, the source tree
-/// the binary was compiled in; in a release build, a checkout above the executable or the working directory.
-/// Release binaries carry no build-machine paths.
+/// [`find_python_root`], else the first folder searched (an error then names it).
 fn default_python_root() -> PathBuf {
-    if let Some(root) = std::env::var_os("GRAFT_PYTHON_ROOT").filter(|v| !v.is_empty()) {
-        return PathBuf::from(root);
-    }
-    let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
-    let bundled = exe_dir.as_ref().map(|d| d.join("python")).unwrap_or_else(|| PathBuf::from("python"));
-    let mut candidates = vec![bundled.clone()];
-    #[cfg(debug_assertions)]
-    candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python"));
-    #[cfg(not(debug_assertions))]
-    for start in exe_dir.into_iter().chain(std::env::current_dir().ok()) {
-        candidates.extend(start.ancestors().map(|a| a.join("python")));
-    }
-    let root = candidates.into_iter().find(|d| d.join("graft-worker").is_dir()).unwrap_or(bundled);
-    root.canonicalize().unwrap_or(root)
+    find_python_root().or_else(|| python_root_candidates().into_iter().next()).unwrap_or_else(|| PathBuf::from("python"))
 }
 
 /// blake3 of the generated project text: what `graft-env.json` records as `inputs_hash`.

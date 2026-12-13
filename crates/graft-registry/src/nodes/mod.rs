@@ -130,6 +130,10 @@ impl NodeRegistry {
     pub fn diagnostics(&self) -> &[PluginDiagnostic] {
         &self.diagnostics
     }
+    /// Adds a note about the installation as a whole (the built-in packs were not found).
+    pub fn push_diagnostic(&mut self, d: PluginDiagnostic) {
+        self.diagnostics.push(d);
+    }
     pub fn subgraph_nodes(&self) -> &[SubgraphNode] {
         &self.subgraph_nodes
     }

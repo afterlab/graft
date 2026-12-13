@@ -18,7 +18,7 @@
 | `GRAFT_OUTPUT_DIR` | write outputs here |
 | `GRAFT_MODEL_DIRS` | model folders, separated by `:` (`;` on Windows); replaces the configured list |
 | `GRAFT_PLUGIN_DIRS` | folders with plugins to load instead of the built-in packs |
-| `GRAFT_PYTHON_ROOT` | the `python/` folder of a checkout (the SDK and the worker) |
+| `GRAFT_PYTHON_ROOT` | the `python/` folder of a checkout (the SDK, the worker and the built-in packs) |
 | `GRAFT_LOG` | log filter, for example `info` or `graft_workers=debug` (default `warn`) |
 | `GRAFT_UV`, `GRAFT_UV_CACHE_DIR` | use this uv binary; keep uv's download cache here |
 | `GRAFT_TORCH_INDEX` | force a PyTorch package index instead of the one matched to your driver |
@@ -27,10 +27,10 @@
 
 ## Common problems
 
-**Add Node shows only a few utility nodes, and `graft nodes list` prints about 23 lines.** The binary did not
-find the built-in node packs. It looks for them next to itself and in the checkout it was built from, so a binary
-copied somewhere else runs without them, silently. Run it from the checkout's `target/release/`, or set
-`GRAFT_PLUGIN_DIRS=<checkout>/python/plugins` and `GRAFT_PYTHON_ROOT=<checkout>/python`.
+**Add Node shows only a few utility nodes, or a command fails with "no built-in plugin packs found".** The binary did not
+find the built-in node packs. It looks for `python/` next to itself, in a folder above it and in the checkout it
+was built from, so a copied binary works while that checkout exists. The error lists the folders it searched; set
+`GRAFT_PYTHON_ROOT=<checkout>/python`.
 
 **An example says `model.missing`.** Model names in the examples are placeholders. Pick your own file in the
 loader node, or pass it with `--set`. A model is named by its path inside its model folder, as

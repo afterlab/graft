@@ -235,7 +235,10 @@ impl LocalEngine {
     fn log_registry_problems(&self) {
         let nodes = self.nodes.get();
         for d in nodes.diagnostics() {
-            tracing::warn!("plugins: {}", d.message);
+            match d.severity {
+                graft_registry::Severity::Error => tracing::error!("plugins: {}", d.message),
+                _ => tracing::warn!("plugins: {}", d.message),
+            }
         }
         for d in nodes.disabled() {
             tracing::warn!("plugin {} {} is disabled: {}", d.name, d.version, d.reason);
@@ -345,7 +348,12 @@ impl Drop for LocalEngine {
 pub(crate) fn load_nodes(config: &Config) -> crate::anyhow_like::Result<NodeRegistry> {
     let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
     let roots = config.plugin_roots();
-    NodeRegistry::load(builtin, &roots).map_err(|e| crate::util::other(format!("plugins: {e}")))
+    let mut registry = NodeRegistry::load(builtin, &roots).map_err(|e| crate::util::other(format!("plugins: {e}")))?;
+    // The UI shows this note (registry diagnostics); the CLI refuses to start without the packs.
+    if let Some(message) = config.missing_packs() {
+        registry.push_diagnostic(graft_registry::PluginDiagnostic { severity: graft_registry::Severity::Error, plugin: None, root: None, message });
+    }
+    Ok(registry)
 }
 
 fn workers_config(config: &Config) -> crate::anyhow_like::Result<WorkersConfig> {
