@@ -466,16 +466,12 @@ impl EngineApi for StubEngine {
                 st.jobs.insert(job.clone(), snap);
                 job
             };
-            self.emit(EngineEvent::Run {
-                run: RunEvent::JobQueued {
-                    job: job.clone(),
-                    batch: None,
-                },
-            });
-            let me = self
-                .me
-                .upgrade()
-                .expect("the engine is alive while it serves");
+            let queued = RunEvent::JobQueued {
+                job: job.clone(),
+                batch: None,
+            };
+            self.emit(EngineEvent::Run { run: queued });
+            let me = self.me.upgrade().expect("alive while serving");
             tokio::spawn(StubEngine::simulate(
                 me,
                 job.clone(),
