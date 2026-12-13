@@ -688,3 +688,4 @@ Deviations and open items:
 - Seen and not changed: `cargo xtask check-tokens` reports two literals that are not from this pass (`settings.rs` label width multiplier, `viewer/views.rs` 30 ms timer). At 900 px wide the status bar clips the last label while a run message is shown.
 - Evidence ($GRAFT_EVIDENCE_DIR/X7/, real engine, real FLUX Q4 then SDXL run on the GPU): status bar during the FLUX run and after Free VRAM, Run menu, resident-model card before and after a single unload and after Unload All, Free VRAM run info on the node card, Plugins window (installed list, add from a local git repo, error row, reload summary), a node added to an installed plugin appearing in Add Node after Reload Plugins, manifest labels in Add Node; at 2000 and 900 px, scale 1.0 and 1.5 (not every shot exists in all four combinations; the file names carry the size and scale).
 
+Continued in [app-2.md](app-2.md) (items 24 to 28, merged from `graft-realworld-1`).
