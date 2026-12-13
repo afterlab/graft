@@ -36,6 +36,8 @@ pub(super) struct Parked {
     /// What the engine reported for this workflow's runs, and the nodes an agent just edited.
     runs: RunLog,
     agent: AgentMarks,
+    /// Not fitted yet: it was parked before its first frame (tabs opened together), so it fits when shown.
+    fit_pending: bool,
 }
 
 /// The parked workflows by tab position (the active tab's slot is empty) and which tab is active.
@@ -183,6 +185,7 @@ impl CanvasView {
             folds: std::mem::replace(&mut self.folds, next.folds),
             runs: std::mem::replace(&mut self.runs, next.runs),
             agent: std::mem::replace(&mut self.agent, next.agent),
+            fit_pending: std::mem::replace(&mut self.pending_fit, next.fit_pending),
         };
         let from = self.flows.active;
         self.flows.parked[from] = Some(parked);
@@ -274,6 +277,7 @@ impl CanvasView {
             folds: HashSet::new(),
             runs: RunLog::default(),
             agent: AgentMarks::default(),
+            fit_pending: true,
         };
         self.pending_fit = true;
         if blank_alone {

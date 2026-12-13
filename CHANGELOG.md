@@ -107,6 +107,8 @@ The first public version.
   folder: a stale one is rebuilt into the data folder and used from there.
 - A workflow opened by a relative path (`graft x.graft`, a forwarded open or a recent file) reads its relative
   input files from its own folder.
+- Every workflow opened together (at launch or forwarded to the running app) is fitted to its content when its
+  tab is first shown, not only the active one.
 
 ### Removed
 
