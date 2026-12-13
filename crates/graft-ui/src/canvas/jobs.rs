@@ -76,8 +76,8 @@ impl CanvasView {
             Some(id) => GraphSource::Doc { doc: id.clone() },
             None => GraphSource::Graph { graph: (*editor.doc()).clone() },
         };
-        // The queue names the run like its tab (file name, else graph title).
-        let title = super::workflows::title_of(editor);
+        // The queue names the run as the engine names every run (graph title, else file name).
+        let title = graft_types::docfile::run_title(&editor.doc().meta.title, editor.path().as_deref());
         for _ in 0..count {
             self.owners.claims.push_back(uid);
         }

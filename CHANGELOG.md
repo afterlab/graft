@@ -113,6 +113,8 @@ The first public version.
 - The Log's source tags read as names: a worker's output by what it serves, a node by its title.
 - Face Detailer's labels fit its default width ("Min confidence" instead of a cut "Detection threshold").
 - Add Node and the palette fold a category that holds a single node into its parent (Loaders > Checkpoint).
+- The Queue names a run the same way wherever it started (app, command line, agent): the graph's title, else
+  its file name.
 
 ### Removed
 

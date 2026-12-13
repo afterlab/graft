@@ -215,25 +215,15 @@ impl LocalEngine {
             });
         }
         let (graph, dir) = self.source_graph(&req.source)?;
-        // The queue names a job like the workflow's tab: the graph's title, else its document's file name.
-        let doc_title = match &req.source {
-            GraphSource::Doc { doc }
-                if graph.meta.title.is_empty() || graph.meta.title == "Untitled" =>
-            {
-                crate::util::lock(&self.docs)
-                    .docs
-                    .get(doc)
-                    .and_then(|e| e.session.path().and_then(graft_types::docfile::stem))
-            }
+        // The queue names a job the same way wherever it starts: the graph's title, else its document's file name.
+        let doc_path = match &req.source {
+            GraphSource::Doc { doc } => crate::util::lock(&self.docs)
+                .docs
+                .get(doc)
+                .and_then(|e| e.session.path().cloned()),
             _ => None,
         };
-        let title = doc_title.unwrap_or_else(|| {
-            if graph.meta.title.is_empty() {
-                "Untitled".to_owned()
-            } else {
-                graph.meta.title.clone()
-            }
-        });
+        let title = graft_types::docfile::run_title(&graph.meta.title, doc_path.as_deref());
         let parts = RunRequestParts::of(&req);
         let mut input = Arc::new(self.compile_input(graph, dir, &parts)?);
         let mut plan = self.compile_blocking(input.clone(), 0).await?;

@@ -14,7 +14,11 @@ use graft_engine::RunEvent;
 use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 
 pub async fn run(args: RunArgs) -> CliResult {
-    let graph = graph_io::load_graph(&args.graph)?;
+    let mut graph = graph_io::load_graph(&args.graph)?;
+    // The Queue names the run the way the app does: the graph's title, else the file's name.
+    if graph.meta.title.is_empty() && Path::new(&args.graph).is_file() {
+        graph.meta.title = graft_types::docfile::run_title("", Some(Path::new(&args.graph)));
+    }
     let request = RunRequest {
         source: GraphSource::Graph { graph },
         inputs: graph_io::inputs(&args.inputs)?,

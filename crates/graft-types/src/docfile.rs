@@ -37,6 +37,16 @@ pub fn canonical(path: impl AsRef<Path>) -> PathBuf {
         .unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// The name a run of a workflow goes by in the Queue, everywhere a run starts (the app, the command line, an
+/// agent): the graph's own title (`meta.title`, unless empty or "Untitled"), else the document's file name,
+/// else "Untitled".
+pub fn run_title(meta_title: &str, path: Option<&Path>) -> String {
+    if !meta_title.is_empty() && meta_title != "Untitled" {
+        return meta_title.to_owned();
+    }
+    path.and_then(stem).unwrap_or_else(|| "Untitled".to_owned())
+}
+
 /// A file's name for titles: a workflow loses its whole extension (`.graft`, or an old `.graft.json`), any
 /// other file its last one.
 pub fn stem(path: impl AsRef<Path>) -> Option<String> {
