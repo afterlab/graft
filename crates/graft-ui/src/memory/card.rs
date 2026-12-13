@@ -124,12 +124,16 @@ impl Shell {
             div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child(format!("{} of RAM is pinned for transfers to the accelerator", size_text(state.pinned_host_bytes)))
         });
         let note = self.memory.note.clone().map(|(text, ink)| div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(ink)).child(text));
+        // Each command with a one-line hint under it: what it does to the models it touches.
+        let command = |button: Stateful<Div>, hint: &'static str| {
+            div().flex().flex_col().gap(theme::px_space(tk::Space::Xxs)).child(button).child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(hint))
+        };
         let footer = div()
             .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::Xs))
-            .child(text_button("card-free-vram", "Free VRAM", false, true).on_click(cx.listener(|this, _, _, cx| this.free_vram(cx))))
-            .child(text_button("card-unload-all", "Unload All Models", false, true).on_click(cx.listener(|this, _, _, cx| this.unload_all_models(cx))))
+            .items_end()
+            .gap(theme::px_space(tk::Space::M))
+            .child(command(text_button("card-free-vram", "Free VRAM", false, true).on_click(cx.listener(|this, _, _, cx| this.free_vram(cx))), "Idle models move to RAM"))
+            .child(command(text_button("card-unload-all", "Unload All Models", false, true).on_click(cx.listener(|this, _, _, cx| this.unload_all_models(cx))), "Idle models leave VRAM and RAM"))
             .child(div().flex_1())
             .child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("Click the readings to keep this open"));
         let narrow = self.breakpoint == Breakpoint::Narrow;
