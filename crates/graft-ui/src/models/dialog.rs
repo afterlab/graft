@@ -29,7 +29,8 @@ pub fn models_dialog(panel: &Entity<ModelsPanel>, on_close: impl Fn(&mut Window,
         .id("models-dialog")
         .absolute()
         .right(theme::px_space(tk::Space::L))
-        .top(crate::chrome::title_bar_height() + theme::px_space(tk::Space::S))
+        // Below the menu row and the workflow tab row: the tabs' "+" and overflow stay reachable.
+        .top(crate::chrome::title_bar_height() + theme::px_size(tk::Size::TabBar) + theme::px_space(tk::Space::S))
         .bottom(crate::chrome::title_bar_height() + theme::px_space(tk::Space::S))
         .w(theme::px_size(tk::Size::ModelsDialogWidth))
         .max_w_full()

@@ -163,15 +163,11 @@ impl Render for ModelsPanel {
         let header = self.render_header(window, cx);
         let hashing = self.render_hashing();
         let declared = self.render_declared(cx);
-        let none_offered = declared.is_none();
+        let searching = !self.query.trim().is_empty();
         let body: AnyElement = if self.registry.is_none() {
             message(Icon::Stack, "No engine is attached, so there are no model folders to read.", tk::ColorRole::Faint).into_any_element()
-        } else if self.rows.is_empty() && !none_offered {
-            div().into_any_element()
-        } else if self.visible.is_empty() && !none_offered && self.is_picker() {
-            message(Icon::Stack, "Nothing installed fits this input yet; download one below.", tk::ColorRole::Faint).into_any_element()
-        } else if self.rows.is_empty() {
-            message(Icon::Stack, "No model files found yet. Model folders are scanned when the engine starts.", tk::ColorRole::Faint).into_any_element()
+        } else if self.rows.is_empty() || (self.is_picker() && self.visible.is_empty() && !searching) {
+            self.render_empty(cx).into_any_element()
         } else if self.visible.is_empty() {
             message(Icon::Search, "No model matches the search and the kind filter.", tk::ColorRole::Faint).into_any_element()
         } else {

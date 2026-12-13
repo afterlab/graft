@@ -97,7 +97,8 @@ pub enum WidgetKind {
     Curve { rgb: bool },
     /// A model reference: a trigger that opens the model picker for this kind of model file (or, with
     /// `folder`, of model folder: a `ModelDir<kind>` input).
-    Model { kind: SharedString, folder: bool },
+    /// `arch`: the input takes only files of this architecture (the picker lists only those).
+    Model { kind: SharedString, folder: bool, arch: Option<SharedString> },
 }
 
 impl WidgetKind {

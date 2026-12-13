@@ -93,14 +93,17 @@ impl DownloadBoard {
     }
 }
 
-/// The card listing every download on the board, or nothing when it is empty.
-pub fn downloads_card(bridge: &Entity<EngineBridge>, cx: &App) -> Option<AnyElement> {
+/// The card listing the downloads on the board, or nothing when there are none to show. `models_open`:
+/// the Models window or a model picker is open; when neither is, only downloads still running show, so
+/// the card closes with the window (finished and failed ones are in the Log).
+pub fn downloads_card(bridge: &Entity<EngineBridge>, models_open: bool, cx: &App) -> Option<AnyElement> {
     let board = bridge.read(cx).downloads();
-    if board.items.is_empty() {
+    let shown: Vec<(usize, &DownloadItem)> = board.items.iter().enumerate().filter(|(_, i)| models_open || !(i.finished || i.failed)).collect();
+    if shown.is_empty() {
         return None;
     }
     let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::M));
-    for (ix, item) in board.items.iter().enumerate() {
+    for (ix, item) in shown {
         list = list.child(item_view(ix, item, bridge));
     }
     Some(
