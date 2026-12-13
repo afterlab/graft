@@ -35,16 +35,23 @@ fn interface_uses(w: &Work, scope: &Scope, ids: &BTreeSet<NodeId>) -> Option<Nod
         .cloned()
 }
 
-/// Where an output socket sits on the canvas (geometry from the design tokens: rows below the title band,
-/// or the band's middle on a collapsed node); `None` for a node without a position.
-fn socket_y(w: &Work, typer: &Typer, scope: &Scope, r: &OutPortRef) -> Option<f32> {
+/// Where an output socket sits on the canvas, `[node x, socket y]` (geometry from the design tokens: rows
+/// below the title band, or the band's middle on a collapsed node); `None` for a node without a position.
+fn socket(w: &Work, typer: &Typer, scope: &Scope, r: &OutPortRef) -> Option<[f32; 2]> {
     let l = w.doc.scope_layout(scope)?.nodes.get(&r.node)?;
     let band = tk::size(Size::NodeTitleBand);
     if l.collapsed {
-        return Some(l.pos[1] + band / 2.0);
+        return Some([l.pos[0], l.pos[1] + band / 2.0]);
     }
     let row = typer.typing(scope, &r.node).and_then(|t| t.outputs.iter().position(|(n, _)| n == &r.port)).unwrap_or(0);
-    Some(l.pos[1] + band + (row as f32 + 0.5) * tk::size(Size::NodeRow))
+    Some([l.pos[0], l.pos[1] + band + (row as f32 + 0.5) * tk::size(Size::NodeRow)])
+}
+
+/// The order of sockets top to bottom. Of two at the same height, the wire from further left bends
+/// sooner, so it takes the slot further from them (below when the call's inputs are lower, else above).
+fn by_socket(a: Option<[f32; 2]>, b: Option<[f32; 2]>, inputs_y: Option<f32>) -> Ordering {
+    let key = |s: Option<[f32; 2]>| s.map(|[x, y]| (y, if inputs_y.is_some_and(|t| y < t) { -x } else { x }));
+    key(a).partial_cmp(&key(b)).unwrap_or(Ordering::Equal)
 }
 
 pub(super) fn collapse(
@@ -111,9 +118,13 @@ pub(super) fn collapse(
             }
         }
         // Ports run top to bottom in the order of the sockets they replace, so the call's wires do not cross.
-        let y = |r: &OutPortRef| socket_y(w, &typer, scope, r);
-        inputs.sort_by(|a, b| y(&a.0).partial_cmp(&y(&b.0)).unwrap_or(Ordering::Equal));
-        outputs.sort_by(|a, b| y(&a.from).partial_cmp(&y(&b.from)).unwrap_or(Ordering::Equal));
+        // The call sits at the centre of the selection; its input rows follow its output rows.
+        let tops: Vec<f32> = set.iter().filter_map(|id| w.doc.scope_layout(scope)?.nodes.get(id)).map(|l| l.pos[1]).collect();
+        let row = |n: usize| tk::size(Size::NodeTitleBand) + (n as f32 + 0.5) * tk::size(Size::NodeRow);
+        let inputs_y = (!tops.is_empty()).then(|| tops.iter().sum::<f32>() / tops.len() as f32 + row(outputs.len()));
+        let at = |r: &OutPortRef| socket(w, &typer, scope, r);
+        inputs.sort_by(|a, b| by_socket(at(&a.0), at(&b.0), inputs_y));
+        outputs.sort_by(|a, b| by_socket(at(&a.from), at(&b.from), None));
     }
 
     let sg_id = match subgraph.clone() {
