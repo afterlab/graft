@@ -102,11 +102,11 @@ impl ModelRegistry {
     /// persists the index. Hashing is separate ([`Self::start_hashing`], [`Self::hash_pending`]).
     pub fn scan(&self) -> Result<ScanReport, io::Error> {
         let roots = self.roots();
-        let found = walk::collect(&roots);
         let (old, redetect, rules, declared) = {
             let s = self.inner.state.read().expect("registry state");
             (s.entries.clone(), s.redetect || s.detected_rules != detection_fingerprint(&s.rules, &s.declared), s.rules.clone(), s.declared.clone())
         };
+        let found = walk::collect(&roots, &declared.iter().filter(|d| !d.model.folder).map(|d| d.name.clone()).collect());
         let mut report = ScanReport { files: found.len(), ..ScanReport::default() };
         let mut next = BTreeMap::new();
         for c in &found {

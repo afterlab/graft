@@ -44,8 +44,13 @@ pub(crate) struct Candidate {
 impl Candidate {
     /// Friendly name: root-relative path with forward slashes on every platform.
     pub fn name(&self) -> String {
-        self.relative.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
+        slash_name(&self.relative)
     }
+}
+
+/// A relative path with `/` between its parts (the index's model names, on every OS).
+fn slash_name(relative: &Path) -> String {
+    relative.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/")
 }
 
 /// Modification time in nanoseconds since the epoch (0 when the platform cannot say).
@@ -107,20 +112,23 @@ pub fn folder_files(dir: &Path) -> Option<Vec<FolderFile>> {
     Some(out)
 }
 
-pub fn collect(roots: &[ModelRoot]) -> Vec<Candidate> {
+/// Every model file and folder under `roots`. `declared`: the install names (`<kind>/<plugin>/<file>`) of
+/// the models plugins declare, indexed whatever their extension (a downloaded config or tokenizer file).
+pub fn collect(roots: &[ModelRoot], declared: &HashSet<String>) -> Vec<Candidate> {
     let mut out = Vec::new();
     for (i, root) in roots.iter().enumerate() {
         let mut seen = HashSet::new();
         if let Ok(canon) = fs::canonicalize(&root.path) {
             seen.insert(canon);
         }
-        walk(&root.path, Path::new(""), i, 0, false, &mut seen, &mut out);
+        walk(&root.path, Path::new(""), i, 0, false, declared, &mut seen, &mut out);
     }
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
 }
 
-fn walk(dir: &Path, relative: &Path, root: usize, depth: usize, in_model: bool, seen: &mut HashSet<PathBuf>, out: &mut Vec<Candidate>) {
+#[allow(clippy::too_many_arguments)]
+fn walk(dir: &Path, relative: &Path, root: usize, depth: usize, in_model: bool, declared: &HashSet<String>, seen: &mut HashSet<PathBuf>, out: &mut Vec<Candidate>) {
     let Ok(read) = fs::read_dir(dir) else { return };
     for entry in read.flatten() {
         let name = entry.file_name();
@@ -142,9 +150,10 @@ fn walk(dir: &Path, relative: &Path, root: usize, depth: usize, in_model: bool, 
                     out.push(Candidate { root, path: path.clone(), relative: rel.clone(), size, mtime_ns, format: FileFormat::Folder, files });
                     model = true;
                 }
-            walk(&path, &rel, root, depth + 1, model, seen, out);
+            walk(&path, &rel, root, depth + 1, model, declared, seen, out);
         } else if meta.is_file() {
-            let Some(format) = path.extension().and_then(|e| e.to_str()).and_then(FileFormat::from_extension) else { continue };
+            let format = path.extension().and_then(|e| e.to_str()).and_then(FileFormat::from_extension);
+            let Some(format) = format.or_else(|| declared.contains(&slash_name(&rel)).then_some(FileFormat::Other)) else { continue };
             let mtime_ns = mtime_ns(&meta);
             out.push(Candidate { root, path, relative: rel, size: meta.len(), mtime_ns, format, files: Vec::new() });
         }
