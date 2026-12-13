@@ -116,8 +116,8 @@ impl LocalEngine {
         // download; set before the first scan.
         models.set_plugin_rules(nodes.get().model_rules());
         models.set_declared(nodes.get().declared_models());
-        let pool = Arc::new(WorkerPool::new(workers_config(&config)?, Arc::new(EnvManager::new(UvLocator { explicit: config.uv.clone() }, config.data_dir.clone()))));
         let mut rc = RuntimeConfig::new(&config.data_dir, config.outputs_dir.clone());
+        let pool = Arc::new(WorkerPool::new(workers_config(&config, &rc.temp_dir)?, Arc::new(EnvManager::new(UvLocator { explicit: config.uv.clone() }, config.data_dir.clone()))));
         rc.disk_cache_bytes = config.cache.disk_gb << 30;
         rc.memory_cache_entries = config.cache.memory_entries;
         rc.wildcard_dirs = config.wildcard_folders();
@@ -364,13 +364,15 @@ pub(crate) fn load_nodes(config: &Config) -> crate::anyhow_like::Result<NodeRegi
     Ok(registry)
 }
 
-fn workers_config(config: &Config) -> crate::anyhow_like::Result<WorkersConfig> {
-    let dir = |name: &str| -> crate::anyhow_like::Result<String> {
-        let d = config.data_dir.join("worker").join(name);
-        std::fs::create_dir_all(&d).map_err(|e| crate::util::io_err(d.display(), e))?;
-        Ok(d.to_string_lossy().into_owned())
-    };
-    let mut wc = WorkersConfig::new(WorkerDirs { temp: dir("temp")?, cache: dir("cache")?, outputs: config.outputs_dir.to_string_lossy().into_owned() });
+/// Worker temp files (previews, transfers) go to the session folder, `<temp>/<job>/` per job, and are
+/// removed with it.
+fn workers_config(config: &Config, temp: &std::path::Path) -> crate::anyhow_like::Result<WorkersConfig> {
+    let cache = config.data_dir.join("worker").join("cache");
+    for d in [temp, cache.as_path()] {
+        std::fs::create_dir_all(d).map_err(|e| crate::util::io_err(d.display(), e))?;
+    }
+    let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let mut wc = WorkersConfig::new(WorkerDirs { temp: text(temp), cache: text(&cache), outputs: text(&config.outputs_dir) });
     wc.idle_timeout = config.workers.idle_timeout;
     wc.settings.memory_mode = config.workers.memory_mode.clone();
     wc.settings.device_index = config.workers.device_index;

@@ -118,7 +118,7 @@ fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
     }
     let job = &inst.job;
     let cfg = &job.rt.config;
-    let dir = if n.spec.id.starts_with("Preview") { &cfg.temp_dir } else { &cfg.outputs_dir };
+    let dir = if n.spec.id.starts_with("Preview") { job.temp_dir() } else { cfg.outputs_dir.clone() };
     let safe: String = path.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
     let short = job.id().0.chars().rev().take(8).collect::<String>().chars().rev().collect::<String>();
     Some(SinkCtx {

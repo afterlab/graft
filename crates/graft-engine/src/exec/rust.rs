@@ -61,8 +61,9 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, entry: &str, mut inp
         let st = job2.state.clone();
         let cancelled = move || st.cancel.is_set();
         let describe = move |h: HandleId| handles.get(h.0 as usize).and_then(value_meta);
+        let temp = job2.temp_dir();
         let mut ctx = RustCtx::new(&path2, &job2.banks, &cancelled);
-        ctx.temp_dir = Some(&job2.rt.config.temp_dir);
+        ctx.temp_dir = Some(&temp);
         ctx.describe = Some(&describe);
         node.run(&ctx, rin)
     })

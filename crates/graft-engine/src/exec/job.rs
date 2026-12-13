@@ -143,6 +143,11 @@ impl JobCtx {
         &self.state.id
     }
 
+    /// This job's preview folder, `<session temp>/<job>/` (removed with the session).
+    pub fn temp_dir(&self) -> PathBuf {
+        self.rt.config.temp_dir.join(&self.id().0)
+    }
+
     /// A value imported into a worker for one task (a disk-cache hit, a value from another environment):
     /// nothing else holds it, so it is released when the job ends.
     pub fn imported(&self, env: &EnvId, h: &WorkerHandle, value: u64) {

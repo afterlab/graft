@@ -103,7 +103,7 @@ pub struct OutputRecord {
 #[serde(rename_all = "snake_case")]
 pub enum OutputKind {
     Saved,
-    /// Session temp; removed on exit.
+    /// Session temp (`<data>/tmp/session-<pid>/<job>/`); removed when the app or command exits.
     Preview,
 }
 

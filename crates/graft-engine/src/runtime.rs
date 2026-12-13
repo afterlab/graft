@@ -110,6 +110,8 @@ pub(crate) struct Inner {
     rust_nodes: Mutex<Option<RustNodes>>,
     task_seq: AtomicU64,
     pub job_seq: AtomicU64,
+    /// Held while this runtime uses its session folder (`session::claim`).
+    _session_lock: Option<std::fs::File>,
 }
 
 impl Inner {
@@ -220,6 +222,7 @@ impl Runtime {
         for dir in [&config.outputs_dir, &config.temp_dir, &config.cache_dir] {
             let _ = std::fs::create_dir_all(dir);
         }
+        let session_lock = crate::session::claim(&config.temp_dir);
         let inner = Arc::new(Inner {
             memory: MemoryCache::new(config.memory_cache_entries),
             disk: DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes),
@@ -241,6 +244,7 @@ impl Runtime {
             rust_nodes: Mutex::default(),
             task_seq: AtomicU64::new(0),
             job_seq: AtomicU64::new(0),
+            _session_lock: session_lock,
         });
         let rt = Self { config, nodes, models, workers, inner };
         rt.plan_environments();
@@ -398,8 +402,9 @@ impl Runtime {
         self.inner.unload_model(&EnvId(env.to_owned()), key).await
     }
 
-    /// Stop every worker (application exit).
+    /// Stop every worker (application exit) and remove the session folder (previews).
     pub async fn shutdown(&self) {
         self.workers.shutdown().await;
+        let _ = std::fs::remove_dir_all(&self.config.temp_dir);
     }
 }
