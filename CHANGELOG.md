@@ -112,6 +112,7 @@ The first public version.
 - Model fields cut a long model name from the start, so its end stays visible, on the card and at compact zoom.
 - The Log's source tags read as names: a worker's output by what it serves, a node by its title.
 - Face Detailer's labels fit its default width ("Min confidence" instead of a cut "Detection threshold").
+- Add Node and the palette fold a category that holds a single node into its parent (Loaders > Checkpoint).
 
 ### Removed
 

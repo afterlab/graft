@@ -33,7 +33,8 @@ impl CatTree {
     /// The tree of the `allowed` catalog entries (already ordered by title).
     pub fn build(entries: &[Entry], allowed: impl IntoIterator<Item = usize>) -> Self {
         let mut tree = Self { cats: vec![Cat::default()] };
-        for ix in allowed {
+        let allowed: Vec<usize> = allowed.into_iter().collect();
+        for &ix in &allowed {
             let mut at = 0;
             let mut prefix = String::new();
             for seg in path_of(&entries[ix].spec.category) {
@@ -60,15 +61,30 @@ impl CatTree {
             kids.sort_by(|a, b| tree.cats[*a].label.to_lowercase().cmp(&tree.cats[*b].label.to_lowercase()));
             tree.cats[i].children = kids;
         }
-        tree.collapse(0);
+        // Folded nodes join their parent's in title order, read as the menu shows it (case aside).
+        let mut by_title = allowed.clone();
+        by_title.sort_by_cached_key(|&ix| entries[ix].spec.title.to_lowercase());
+        let rank: std::collections::HashMap<usize, usize> = by_title.iter().enumerate().map(|(r, &ix)| (ix, r)).collect();
+        tree.collapse(0, &rank);
         tree
     }
 
-    /// A category with no nodes of its own and a single sub-category shows that sub-category's nodes
-    /// and sub-categories itself, so no level of the cascade or the palette tree holds just one row.
-    fn collapse(&mut self, id: usize) {
+    /// No level of the cascade or the palette tree holds just one row: a sub-category that holds a single
+    /// node and nothing else gives that node to its parent (in title order among the parent's nodes), and a
+    /// category with no nodes of its own and a single sub-category shows that sub-category's nodes and
+    /// sub-categories itself.
+    fn collapse(&mut self, id: usize, rank: &std::collections::HashMap<usize, usize>) {
         for kid in self.cats[id].children.clone() {
-            self.collapse(kid);
+            self.collapse(kid, rank);
+        }
+        let (lone, kept): (Vec<usize>, Vec<usize>) =
+            self.cats[id].children.iter().partition(|&&k| self.cats[k].children.is_empty() && self.cats[k].entries.len() == 1);
+        if !lone.is_empty() {
+            let moved: Vec<usize> = lone.iter().map(|&k| self.cats[k].entries[0]).collect();
+            let c = &mut self.cats[id];
+            c.children = kept;
+            c.entries.extend(moved);
+            c.entries.sort_by_key(|ix| rank.get(ix).copied().unwrap_or(usize::MAX));
         }
         let c = &self.cats[id];
         if id != 0 && c.entries.is_empty() && c.children.len() == 1 {
