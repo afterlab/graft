@@ -75,7 +75,8 @@ needed. Only load pickle files you trust.
 
 A plugin can declare the weights its nodes need (source, licence, size and SHA-256 of every file). Graft
 shows them as "Available to download" in the model picker and in Window > Models, each with its size, source and
-licence; Download there starts it without a second question. From the command line:
+licence; Download there (and Retry on the downloads card) starts it without a second question. A download a
+plugin or an agent asks for shows the approval dialog, with Download as the default button. From the command line:
 
 ```sh
 graft models declared
@@ -97,6 +98,6 @@ idle_timeout = 600        # seconds before an idle worker exits and frees its me
 ```
 
 `auto` picks a mode from the free VRAM. Loaded models stay resident between runs, so a second run with the
-same models starts at once. Run > Free VRAM (Ctrl+Shift+M) and Run > Unload All Models give memory back
-without quitting, and the `Free VRAM` node does it between two stages of one workflow (see
-`examples/flux-free-vram-sdxl.graft`).
+same models starts at once. Run > Free VRAM (Ctrl+Shift+M: idle models move to RAM) and Run > Unload All
+Models (idle models leave VRAM and RAM) give memory back without quitting, and the `Free VRAM` node does it
+between two stages of one workflow (see `examples/flux-free-vram-sdxl.graft`).

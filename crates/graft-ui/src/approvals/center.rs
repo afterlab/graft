@@ -30,6 +30,15 @@ fn is_setup(req: &ApprovalRequest) -> bool {
     matches!(req.kind, ApprovalKind::SyncEnvironment { .. })
 }
 
+/// The button Enter presses: Download for a download (a plugin or an agent asked for it and the dialog
+/// shows its size, source and licence), Deny for everything else.
+fn default_choice(req: Option<&ApprovalRequest>) -> Choice {
+    match req.map(|r| &r.kind) {
+        Some(ApprovalKind::Download { .. }) => Choice::Approve,
+        _ => Choice::Deny,
+    }
+}
+
 impl ApprovalCenter {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_event(&event.0, cx));
@@ -44,6 +53,7 @@ impl ApprovalCenter {
             _subscription: subscription,
         };
         center.sync(cx);
+        center.choice = default_choice(center.queue.first());
         center
     }
 
@@ -62,12 +72,11 @@ impl ApprovalCenter {
                 if self.bridge.read(cx).engine().is_some() {
                     // The engine publishes the request before it knows whether a remembered approval
                     // answers it; ask the engine again a moment later so those never flash a dialog.
-                    let id = req.id.clone();
                     cx.spawn(async move |this, cx| {
                         cx.background_executor().timer(tk::timing::DEV_FEED_INTERVAL).await;
                         this.update(cx, |this, cx| {
                             this.sync(cx);
-                            this.reset_choice(&id);
+                            this.reset_choice();
                             cx.notify();
                         })
                         .ok();
@@ -75,7 +84,7 @@ impl ApprovalCenter {
                     .detach();
                 } else if !self.queue.iter().any(|r| r.id == req.id) {
                     self.queue.push(req.clone());
-                    self.reset_choice(&req.id);
+                    self.reset_choice();
                     cx.notify();
                 }
             }
@@ -88,9 +97,9 @@ impl ApprovalCenter {
         }
     }
 
-    fn reset_choice(&mut self, _id: &str) {
+    fn reset_choice(&mut self) {
         if self.queue.len() == 1 {
-            self.choice = Choice::Deny;
+            self.choice = default_choice(self.queue.first());
             self.remember = false;
         }
     }
@@ -112,9 +121,9 @@ impl ApprovalCenter {
         }
         self.answers.push((req.id.clone(), decision));
         self.queue.retain(|r| r.id != req.id);
-        self.choice = Choice::Deny;
         self.remember = false;
         self.sync(cx);
+        self.choice = default_choice(self.queue.first());
         cx.notify();
     }
 }

@@ -68,7 +68,7 @@ impl ApprovalCenter {
                     .bg(theme::color(if remember { tk::ColorRole::Accent } else { tk::ColorRole::Field }))
                     .when(remember, |d| d.child(icon(Icon::Check, tk::Size::IconSmall, tk::ColorRole::OnAccent))),
             )
-            .child(div().text_color(theme::color(tk::ColorRole::Muted)).child("Remember this approval (applies when you choose Approve)"));
+            .child(div().text_color(theme::color(tk::ColorRole::Muted)).child("Remember this approval"));
         let buttons = div()
             .flex()
             .justify_end()

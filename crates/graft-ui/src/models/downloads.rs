@@ -154,7 +154,7 @@ fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> D
     let (plugin, model) = (item.plugin.clone(), item.model.clone());
     let action = if item.failed {
         let b = bridge.clone();
-        text_button(("download-retry", ix), "Retry".to_owned(), false, true).on_click(move |_, _, cx| b.update(cx, |b, cx| b.download_model(&plugin, &model, cx)))
+        text_button(("download-retry", ix), "Retry".to_owned(), false, true).on_click(move |_, _, cx| b.update(cx, |b, cx| b.download_model_clicked(&plugin, &model, cx)))
     } else if item.finished {
         let b = bridge.clone();
         text_button(("download-dismiss", ix), "Dismiss".to_owned(), false, true).on_click(move |_, _, cx| b.update(cx, |b, cx| b.dismiss_download(&plugin, &model, cx)))

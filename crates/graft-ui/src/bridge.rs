@@ -164,8 +164,8 @@ impl EngineBridge {
         self.download(plugin, model, false, cx);
     }
 
-    /// The Models window's Download button: its row showed the size, source and licence, so the click is
-    /// the consent and no second dialog asks again.
+    /// The Models window's Download button (its row showed the size, source and licence) and the
+    /// downloads card's Retry: the click is the consent, so no second dialog asks again.
     pub fn download_model_clicked(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
         self.download(plugin, model, true, cx);
     }
