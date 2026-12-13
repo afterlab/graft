@@ -1,0 +1,135 @@
+//! File dialogs that list the file types Graft reads and writes. File > Open offers Graft workflows
+//! (`.graft`, and the older names that still open), workflow bundles (`.zip`) and PNGs that carry a
+//! workflow; Save As offers workflows and defaults to `<name>.graft`; every dialog ends with "All
+//! files". On Linux the desktop portal's file chooser draws the dialog, on Windows the shell's file
+//! dialog. When neither can be shown (no portal running, another platform), GPUI's own prompt is used,
+//! without filters.
+
+use gpui_kit::*;
+use graft_types::docfile;
+use std::path::{Path, PathBuf};
+
+#[cfg(target_os = "linux")]
+mod portal;
+#[cfg(target_os = "linux")]
+use portal as native;
+#[cfg(windows)]
+mod win;
+#[cfg(windows)]
+use win as native;
+
+/// What a dialog is for: it decides the title, the filters and the extension a saved file gets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// File > Open and the start screen: workflows, bundles and PNGs with a workflow.
+    OpenWorkflow,
+    /// A workflow file only (the canvas opens graph files itself).
+    OpenGraph,
+    /// File > Import Workflow from PNG.
+    OpenPng,
+    /// File > Save As: a workflow, `<name>.graft`.
+    SaveWorkflow,
+    /// File > Export Workflow: a bundle, `<name>.zip`.
+    SaveBundle,
+}
+
+/// One entry of a dialog's file-type list.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Filter {
+    pub label: String,
+    /// Glob patterns such as `*.graft`; `*` matches every file.
+    pub globs: Vec<String>,
+}
+
+fn filter(label: &str, globs: &[&str]) -> Filter {
+    Filter { label: label.to_owned(), globs: globs.iter().map(|g| (*g).to_owned()).collect() }
+}
+
+/// Graft workflows by every name that opens: `.graft`, the first releases' `.graft.json` and the name
+/// from before the rename.
+fn workflows() -> Filter {
+    let globs: Vec<String> = [docfile::SUFFIX, docfile::OLD_SUFFIX, graft_types::legacy::OLD_DOC_SUFFIX].iter().map(|s| format!("*{s}")).collect();
+    Filter { label: format!("Graft workflow ({})", globs.join(", ")), globs }
+}
+
+impl Purpose {
+    /// The filters in the order the dialog lists them; the first one is selected.
+    pub(crate) fn filters(self) -> Vec<Filter> {
+        let bundle = || filter("Workflow bundle (*.zip)", &["*.zip"]);
+        let png = || filter("PNG with workflow (*.png)", &["*.png"]);
+        let all = filter("All files", &["*"]);
+        match self {
+            Self::OpenWorkflow => vec![workflows(), bundle(), png(), all],
+            Self::OpenGraph | Self::SaveWorkflow => vec![workflows(), all],
+            Self::OpenPng => vec![png(), all],
+            Self::SaveBundle => vec![bundle(), all],
+        }
+    }
+
+    pub(crate) fn title(self) -> &'static str {
+        match self {
+            Self::OpenWorkflow | Self::OpenGraph => "Open Workflow",
+            Self::OpenPng => "Import Workflow from PNG",
+            Self::SaveWorkflow => "Save Workflow As",
+            Self::SaveBundle => "Export Workflow",
+        }
+    }
+
+    /// The extension (without the dot) a saved file gets when the name typed has none.
+    pub(crate) fn extension(self) -> &'static str {
+        match self {
+            Self::SaveBundle => "zip",
+            Self::OpenPng => "png",
+            Self::OpenWorkflow | Self::OpenGraph | Self::SaveWorkflow => docfile::EXT,
+        }
+    }
+}
+
+/// Asks for files to open, starting in `dir`. Resolves `None` when the dialog was cancelled or could
+/// not be shown.
+pub(crate) fn open_files(purpose: Purpose, multiple: bool, dir: &Path, cx: &mut App) -> Task<Option<Vec<PathBuf>>> {
+    let (dir, window) = (dir.to_path_buf(), cx.active_window());
+    cx.spawn(async move |cx| {
+        #[cfg(any(target_os = "linux", windows))]
+        match native::open(purpose, multiple, &dir, window, cx).await {
+            Ok(paths) => return paths,
+            Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
+        }
+        let _ = (window, dir);
+        let options = PathPromptOptions { files: true, directories: false, multiple, prompt: None };
+        match cx.update(|cx| cx.prompt_for_paths(options)).await {
+            Ok(Ok(paths)) => paths,
+            Ok(Err(e)) => {
+                tracing::warn!("no file dialog: {e:#}");
+                None
+            }
+            Err(_) => None,
+        }
+    })
+}
+
+/// Asks where to save, starting in `dir` with `name` filled in. A name typed without an extension
+/// gets the purpose's (`.graft` for a workflow). Resolves `None` when cancelled.
+pub(crate) fn save_file(purpose: Purpose, dir: &Path, name: &str, cx: &mut App) -> Task<Option<PathBuf>> {
+    let (dir, name, window) = (dir.to_path_buf(), name.to_owned(), cx.active_window());
+    cx.spawn(async move |cx| {
+        #[cfg(any(target_os = "linux", windows))]
+        match native::save(purpose, &dir, &name, window, cx).await {
+            Ok(path) => return path.map(|p| with_extension(p, purpose)),
+            Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
+        }
+        let _ = window;
+        match cx.update(|cx| cx.prompt_for_new_path(&dir, Some(&name))).await {
+            Ok(Ok(path)) => path.map(|p| with_extension(p, purpose)),
+            Ok(Err(e)) => {
+                tracing::warn!("no file dialog: {e:#}");
+                None
+            }
+            Err(_) => None,
+        }
+    })
+}
+
+fn with_extension(path: PathBuf, purpose: Purpose) -> PathBuf {
+    if path.extension().is_some() { path } else { path.with_extension(purpose.extension()) }
+}

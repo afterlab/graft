@@ -19,6 +19,8 @@ use crate::widgets::{chip, section_title, text_button};
 pub enum StartEvent {
     /// Open this graph as a new document (`source` is its file when it came from one).
     Open { graph: Arc<GraphDoc>, title: String, source: Option<PathBuf> },
+    /// A workflow bundle or a PNG with a workflow: the shell opens it as File > Open does.
+    OpenFile { path: PathBuf },
     /// The screen was closed without a choice.
     Dismissed,
 }
@@ -85,12 +87,11 @@ impl StartScreen {
     }
 
     fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenWorkflow, false, &std::env::current_dir().unwrap_or_default(), cx);
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = chosen.await {
-                if let Some(path) = paths.into_iter().next() {
-                    this.update(cx, |screen, cx| screen.open_path(path, cx)).ok();
-                }
+            if let Some(path) = chosen.await.and_then(|paths| paths.into_iter().next()) {
+                let other = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("png"));
+                this.update(cx, |screen, cx| if other { cx.emit(StartEvent::OpenFile { path }) } else { screen.open_path(path, cx) }).ok();
             }
         })
         .detach();

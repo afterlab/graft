@@ -85,6 +85,10 @@ impl Shell {
         let subscriptions = vec![
             cx.subscribe(&start, |this, _, event: &StartEvent, cx| match event {
                 StartEvent::Open { graph, source, .. } => this.open_graph(graph.clone(), source.clone(), cx),
+                StartEvent::OpenFile { path } => {
+                    this.set_start(false, cx);
+                    this.open_any(path.clone(), cx);
+                }
                 StartEvent::Dismissed => this.set_start(false, cx),
             }),
             cx.observe(&approvals, |_, _, cx| cx.notify()),

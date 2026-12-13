@@ -3818,6 +3818,7 @@ name = "graft-ui"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ashpd",
  "async-channel",
  "cpal",
  "directories",
@@ -3832,13 +3833,16 @@ dependencies = [
  "graft-types",
  "image",
  "png",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "symphonia",
  "tokio",
  "toml 0.8.23",
  "tracing",
+ "url",
  "uuid",
+ "windows 0.62.2",
 ]
 
 [[package]]

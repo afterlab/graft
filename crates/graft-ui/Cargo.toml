@@ -33,6 +33,16 @@ tracing.workspace = true
 # media (lane app-media): pure-Rust audio decoding and the output device.
 symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "mp3", "ogg", "vorbis", "pcm"] }
 cpal = "0.15"
+# File dialogs with file-type filters (src/file_dialog): the window handle for the dialog's parent.
+raw-window-handle = "0.6"
+
+# The desktop portal's file chooser and the Windows shell file dialog; both are the versions GPUI uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.13", default-features = false, features = ["async-io", "file_chooser", "wayland"] }
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

@@ -7,6 +7,7 @@ use graft_graph::{GraphDoc, Origin};
 use std::path::{Path, PathBuf};
 
 use crate::bridge::Severity;
+use crate::file_dialog::{self, Purpose};
 use crate::panels::PanelKind;
 use crate::rt;
 use crate::shell::Shell;
@@ -31,9 +32,10 @@ impl Shell {
 
     /// File > Open: pick files (graphs, PNGs, bundles) and open each in a tab.
     pub(crate) fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
+        let dir = self.panels.graph().read(cx).workflow_dir();
+        let chosen = file_dialog::open_files(Purpose::OpenWorkflow, true, &dir, cx);
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = chosen.await {
+            if let Some(paths) = chosen.await {
                 this.update(cx, |shell, cx| {
                     for path in paths {
                         shell.open_any(path, cx);
@@ -97,9 +99,10 @@ impl Shell {
 
     /// File > Import Workflow from PNG.
     pub(crate) fn import_png_dialog(&mut self, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: false, prompt: None });
+        let dir = self.panels.graph().read(cx).workflow_dir();
+        let chosen = file_dialog::open_files(Purpose::OpenPng, false, &dir, cx);
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = chosen.await
+            if let Some(paths) = chosen.await
                 && let Some(path) = paths.into_iter().next()
             {
                 this.update(cx, |shell, cx| shell.import_png(&path, cx)).ok();
@@ -151,13 +154,13 @@ impl Shell {
         };
         let graph = (*self.panels.graph().read(cx).active_graph()).clone();
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
-        let dir = std::env::current_dir().unwrap_or_default();
-        let chosen = preset.is_none().then(|| cx.prompt_for_new_path(&dir, Some(&name)));
+        let dir = self.panels.graph().read(cx).workflow_dir();
+        let chosen = preset.is_none().then(|| file_dialog::save_file(Purpose::SaveBundle, &dir, &name, cx));
         cx.spawn(async move |this, cx| {
             let target = match (preset, chosen) {
                 (Some(target), _) => target,
                 (None, Some(chosen)) => match chosen.await {
-                    Ok(Ok(Some(target))) => target,
+                    Some(target) => target,
                     _ => return,
                 },
                 (None, None) => return,

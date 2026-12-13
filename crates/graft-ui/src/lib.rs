@@ -28,6 +28,7 @@ pub mod plugins;
 mod rt;
 pub mod runs;
 mod docops;
+mod file_dialog;
 mod interface;
 mod menu;
 mod menubar;

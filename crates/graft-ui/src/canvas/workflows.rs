@@ -393,9 +393,9 @@ impl CanvasView {
 
     /// File > Open: pick a graph file (or several).
     pub fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let chosen = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
+        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenGraph, true, &self.workflow_dir(), cx);
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = chosen.await {
+            if let Some(paths) = chosen.await {
                 this.update(cx, |view, cx| {
                     for path in paths {
                         view.open_workflow_path(path, cx);
@@ -415,12 +415,17 @@ impl CanvasView {
         }
     }
 
+    /// The folder file dialogs start in: the active workflow's, or the working directory when it has no file.
+    pub fn workflow_dir(&self) -> PathBuf {
+        self.editor.path().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+    }
+
     pub fn save_workflow_as(&mut self, cx: &mut Context<Self>) {
-        let dir = self.editor.path().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+        let dir = self.workflow_dir();
         let name = format!("{}{}", title_of(&self.editor), graft_types::docfile::SUFFIX);
-        let chosen = cx.prompt_for_new_path(&dir, Some(&name));
+        let chosen = crate::file_dialog::save_file(crate::file_dialog::Purpose::SaveWorkflow, &dir, &name, cx);
         cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(path))) = chosen.await {
+            if let Some(path) = chosen.await {
                 this.update(cx, |view, cx| view.write_to(path, cx)).ok();
             }
         })
