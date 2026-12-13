@@ -48,8 +48,6 @@ pub enum ApprovalKind {
         gated: bool,
     },
     InstallPlugin { name: String },
-    /// Deleting plugin versions from the store that nothing uses (`plugin gc`).
-    RemovePluginVersions { count: u32, bytes: u64 },
     SyncEnvironment { env: String },
     SideEffect { node: String, effect: String },
 }
@@ -60,7 +58,6 @@ pub enum ApprovalKind {
 pub enum ApprovalKindTag {
     Download,
     InstallPlugin,
-    RemovePluginVersions,
     SyncEnvironment,
     SideEffect,
 }
@@ -70,7 +67,6 @@ impl ApprovalKindTag {
         match self {
             Self::Download => "download",
             Self::InstallPlugin => "install_plugin",
-            Self::RemovePluginVersions => "remove_plugin_versions",
             Self::SyncEnvironment => "sync_environment",
             Self::SideEffect => "side_effect",
         }
@@ -89,7 +85,6 @@ impl FromStr for ApprovalKindTag {
         Ok(match s {
             "download" => Self::Download,
             "install_plugin" => Self::InstallPlugin,
-            "remove_plugin_versions" => Self::RemovePluginVersions,
             "sync_environment" => Self::SyncEnvironment,
             "side_effect" => Self::SideEffect,
             _ => return Err(format!("unknown approval kind {s:?}")),
@@ -102,7 +97,6 @@ impl ApprovalKind {
         match self {
             Self::Download { .. } => ApprovalKindTag::Download,
             Self::InstallPlugin { .. } => ApprovalKindTag::InstallPlugin,
-            Self::RemovePluginVersions { .. } => ApprovalKindTag::RemovePluginVersions,
             Self::SyncEnvironment { .. } => ApprovalKindTag::SyncEnvironment,
             Self::SideEffect { .. } => ApprovalKindTag::SideEffect,
         }
@@ -114,7 +108,6 @@ impl ApprovalKind {
         match self {
             Self::Download { url_or_repo, .. } => url_or_repo.clone(),
             Self::InstallPlugin { name } => name.clone(),
-            Self::RemovePluginVersions { .. } => "plugin store".to_owned(),
             Self::SyncEnvironment { env } => env.clone(),
             Self::SideEffect { node, effect } => format!("{node}:{effect}"),
         }

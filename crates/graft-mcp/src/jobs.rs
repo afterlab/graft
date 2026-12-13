@@ -32,7 +32,6 @@ pub fn mcp_request(c: &Call<'_>, source: GraphSource, inputs: std::collections::
         targets,
         count: count.clamp(1, 64),
         priority: 0,
-        approve_effects: false,
         approvals: vec![],
         cache: CacheMode::default(),
         origin: c.origin(),

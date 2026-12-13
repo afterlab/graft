@@ -136,7 +136,6 @@ pub fn run_request(source: GraphSource, origin: graft_graph::Origin) -> RunReque
         targets: RunTargets::AllOutputs,
         count: 1,
         priority: 0,
-        approve_effects: false,
         approvals: Vec::new(),
         cache: CacheMode::Use,
         origin,

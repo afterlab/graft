@@ -188,10 +188,6 @@ pub struct AddPlugin {
     /// (a headless engine denies with the command to run).
     #[serde(default = "default_origin")]
     pub origin: graft_graph::Origin,
-    /// Ignored: the capabilities a plugin's files show are information inside the one install
-    /// question, not a second consent. Kept for older clients.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub approved_capabilities: Option<Vec<String>>,
 }
 
 fn default_origin() -> graft_graph::Origin {
@@ -200,7 +196,7 @@ fn default_origin() -> graft_graph::Origin {
 
 impl AddPlugin {
     pub fn new(source: impl Into<String>) -> Self {
-        Self { source: source.into(), link: false, version: None, commit: None, replace: false, pin: false, origin: default_origin(), approved_capabilities: None }
+        Self { source: source.into(), link: false, version: None, commit: None, replace: false, pin: false, origin: default_origin() }
     }
 }
 

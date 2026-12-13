@@ -216,7 +216,7 @@ impl PluginsWindow {
 
     /// The user agreed in the confirmation box: install exactly the commit shown.
     pub(super) fn install(&mut self, cx: &mut Context<Self>) {
-        let Some(Review::Ready(caps)) = self.review.clone() else { return };
+        let Some(Review::Ready(_)) = self.review else { return };
         let (Some(engine), Some(p)) = (self.engine.clone(), self.pending.take()) else { return };
         self.review = None;
         self.busy = true;
@@ -228,7 +228,6 @@ impl PluginsWindow {
             replace: p.replaces.is_some(),
             pin: p.pin,
             origin: Origin::Ui,
-            approved_capabilities: Some(caps.risky_ids()),
             ..AddPlugin::new(p.source.clone())
         };
         rt::call(cx, async move { engine.add_plugin(req).await }, |this, result, cx| {

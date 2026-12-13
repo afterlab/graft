@@ -105,8 +105,8 @@ not protocol errors.
   2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied).
   3. **Headless `graft run`**: the user's own invocation may grant consent with
      `--approve sync_environment[=<environment>]` (`side_effect` and `load_unsafe_model` from older scripts are
-     accepted and ignored; `download`, `install_plugin` and `remove_plugin_versions` are refused with the
-     command that asks for them: `graft models download`, `graft plugin add` / `sync`, `graft plugin gc`). Grants travel in
+     accepted and ignored; `download` and `install_plugin` are refused with the
+     command that asks for them: `graft models download`, `graft plugin add` / `sync`). Grants travel in
      `RunRequest.approvals`, count only for requests with origin `cli`, last for that invocation and are
      never persisted. `graft env sync` is itself consent for the environment it names.
   4. **Headless MCP** denies everything not already remembered or allowed, with a message naming

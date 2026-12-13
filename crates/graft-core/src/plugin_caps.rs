@@ -31,11 +31,6 @@ pub struct PluginCapabilities {
 }
 
 impl PluginCapabilities {
-    /// The ids shown as unsafe.
-    pub fn risky_ids(&self) -> Vec<String> {
-        self.capabilities.iter().filter(|c| c.risky).map(|c| c.id.clone()).collect()
-    }
-
     /// Something is shown as unsafe.
     pub fn needs_approval(&self) -> bool {
         self.capabilities.iter().any(|c| c.risky)

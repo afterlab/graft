@@ -37,7 +37,7 @@ impl RememberedStore {
 
     /// Every remembered approval. A missing file is an empty list; an unreadable one is logged and
     /// treated as empty (nothing is approved by accident). Entries of a kind this build no longer has
-    /// (the retired `load_unsafe_model`) are skipped and dropped at the next write.
+    /// (the retired `load_unsafe_model` and `remove_plugin_versions`) are skipped and dropped at the next write.
     pub fn list(&self) -> Vec<RememberedApproval> {
         match std::fs::read_to_string(&self.path) {
             Ok(text) => serde_json::from_str::<FileBody<serde_json::Value>>(&text)

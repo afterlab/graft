@@ -23,7 +23,6 @@ fn kind_text(kind: ApprovalKindTag) -> &'static str {
     match kind {
         ApprovalKindTag::Download => "Download",
         ApprovalKindTag::InstallPlugin => "Plugin install",
-        ApprovalKindTag::RemovePluginVersions => "Remove plugin versions",
         ApprovalKindTag::SyncEnvironment => "Python setup",
         ApprovalKindTag::SideEffect => "Side effect",
     }

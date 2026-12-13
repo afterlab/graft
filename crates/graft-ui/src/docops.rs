@@ -204,7 +204,6 @@ impl Shell {
             targets: RunTargets::AllOutputs,
             count: 1,
             priority: 0,
-            approve_effects: false,
             approvals: Vec::new(),
             cache: Default::default(),
             origin: Origin::Ui,

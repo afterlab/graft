@@ -364,7 +364,6 @@ fn parse_grant(s: &str) -> Result<Grant, String> {
         }
         "download" => Err("a run never downloads models: `graft models download <plugin>` does, after its question".into()),
         "install_plugin" => Err("a run never installs plugins: `graft plugin add <source>` or `graft plugin sync <workflow>` does".into()),
-        "remove_plugin_versions" => Err("a run never removes plugin versions: `graft plugin gc` does".into()),
         _ => s.parse().map(|g| Grant(Some(g))),
     }
 }
