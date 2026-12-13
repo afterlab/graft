@@ -194,8 +194,8 @@ const GENERIC_STEMS: [&str; 4] = [
 ];
 
 /// The row's title and the folder line under it, from the root-relative name. A file with a generic
-/// name is titled by its folder ("controlnet/sdxl-union/diffusion_pytorch_model.safetensors" reads
-/// "sdxl-union", with "controlnet/sdxl-union · diffusion_pytorch_model.safetensors" under it).
+/// name is titled by its folder ("controlnet/my-controlnet/diffusion_pytorch_model.safetensors" reads
+/// "my-controlnet", with "controlnet/my-controlnet · diffusion_pytorch_model.safetensors" under it).
 fn title_and_folder(name: &str) -> (String, String) {
     let Some((folder, leaf)) = name.rsplit_once('/') else {
         return (String::new(), name.to_owned());
