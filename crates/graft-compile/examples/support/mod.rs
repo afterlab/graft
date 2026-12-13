@@ -1,7 +1,7 @@
-//! Sources for the compile demo: the real node registry (generated plugin manifests under
-//! `python/plugins`, or the plugin folder given with `--plugins <dir>`) layered over fixture manifests
-//! for the nodes not declared yet (the primitives and flow nodes are the real `graft-std` manifests) and
-//! a fixture model registry (placeholder names, no files).
+//! Sources for the compile demo: the real node registry (the generated plugin manifests under
+//! `python/plugins`, or the plugin folder given with `--plugins <dir>`, plus the `graft-std` primitives
+//! and flow nodes and the demo-only `graft.demo` pack) and a fixture model registry (placeholder names,
+//! no files).
 
 use graft_compile::{ModelResolver, ResolvedModel};
 use graft_graph::{GraphDoc, SpecSource};
@@ -29,12 +29,7 @@ fn manifest(name: &str) -> PluginManifest {
 
 pub struct Specs {
     pub registry: NodeRegistry,
-    fixture: Vec<(PluginName, Arc<NodeSpec>)>,
-    face_detailer: Arc<GraphDoc>,
 }
-
-/// The core catalog fixture, one manifest per catalog section (each file stays small).
-const CORE_FIXTURES: [&str; 3] = ["graft-core-loaders.fixture.json", "graft-core-conditioning-latent.fixture.json", "graft-core-image-mask.fixture.json"];
 
 impl Specs {
     /// `plugins`: the plugin folder to read generated manifests from (default: this checkout's).
@@ -42,27 +37,12 @@ impl Specs {
         // `graft.demo` holds demo-only nodes (a side effect, a `cache: none` node, a viewer).
         let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest(), manifest("graft-demo.fixture.json")];
         let roots = vec![plugins.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"))];
-        let registry = NodeRegistry::load(builtin, &roots).expect("plugin roots are readable");
-        let mut fixture = Vec::new();
-        for m in CORE_FIXTURES.into_iter().chain(["graft-detect.fixture.json"]).map(manifest) {
-            fixture.extend(m.nodes.into_iter().map(|s| (m.name.clone(), Arc::new(s))));
-        }
-        Self { registry, fixture, face_detailer: Arc::new(graph("face_detailer.graft")) }
+        Self { registry: NodeRegistry::load(builtin, &roots).expect("plugin roots are readable") }
     }
 
-    /// Where each node type the demos use comes from.
-    pub fn origin_table(&self) -> Vec<(String, &'static str)> {
-        let mut out: Vec<(String, &'static str)> =
-            self.registry.latest_nodes().map(|(p, s)| (format!("{p}@{}/{}", s.version, s.id), "registry")).collect();
-        for (p, s) in &self.fixture {
-            if self.registry.versions(p, &s.id).is_empty() {
-                out.push((format!("{p}@{}/{}", s.version, s.id), "fixture"));
-            }
-        }
-        let fd = NodeTypeRef::Plugin { plugin: PluginName::new("graft.detect"), version: NodeVersion { major: 1, minor: 0 }, name: "FaceDetailer".into() };
-        let from = if self.registry.subgraph_node(&fd).is_some() { "registry document" } else { "fixture document" };
-        out.push(("graft.detect@1.0/FaceDetailer (subgraph node)".into(), from));
-        out
+    /// Every node type the registry holds, with its plugin and version.
+    pub fn node_table(&self) -> Vec<String> {
+        self.registry.latest_nodes().map(|(p, s)| format!("{p}@{}/{}", s.version, s.id)).collect()
     }
 
     pub fn impl_hashes(&self) -> BTreeMap<PluginName, String> {
@@ -77,26 +57,16 @@ impl Specs {
 
 impl SpecSource for Specs {
     fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
-        self.registry.spec(ty).or_else(|| {
-            let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
-            self.fixture.iter().find(|(p, s)| p == plugin && s.id == *name && s.version == *version).map(|(_, s)| s.clone())
-        })
+        self.registry.spec(ty)
     }
     fn arch_parent(&self, arch: &ArchId) -> Option<ArchId> {
         self.registry.arch_parent(arch)
     }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
-        let real = SpecSource::versions(&self.registry, plugin, name);
-        if !real.is_empty() {
-            return real;
-        }
-        self.fixture.iter().filter(|(p, s)| p == plugin && s.id == name).map(|(_, s)| s.clone()).collect()
+        SpecSource::versions(&self.registry, plugin, name)
     }
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<GraphDoc>> {
-        self.registry.subgraph_node(ty).or_else(|| match ty {
-            NodeTypeRef::Plugin { plugin, name, .. } if plugin.as_str() == "graft.detect" && name == "FaceDetailer" => Some(self.face_detailer.clone()),
-            _ => None,
-        })
+        self.registry.subgraph_node(ty)
     }
 }
 

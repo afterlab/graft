@@ -1,8 +1,7 @@
 //! Compiler evidence (package K4).
 //!
 //! `cargo run -p graft-compile --example compile_demo`: compiles both contract examples against the
-//! generated plugin manifests (fixtures from the node catalog for nodes not declared yet) and prints the
-//! plans; shows that editing one constant changes only the keys downstream of it and that moving a node
+//! generated plugin manifests and prints the plans; shows that editing one constant changes only the keys downstream of it and that moving a node
 //! changes none; resolves `TextEncodeFlux.max_length = auto` for dev and schnell; refuses a
 //! decoder-only VAE where an encoder is needed (also inside an explicit `Map` body that receives the VAE
 //! as a parameter); compiles a graph with every region kind; advances increment seeds; shows that
@@ -181,9 +180,9 @@ fn main() {
     std::fs::create_dir_all(&inputs).expect("temporary input folder");
     let env = Env { hashes: specs.impl_hashes(), envs: specs.environments(), seeds: JsonSeedState::in_memory(), files: InputDir::new(&inputs), specs };
 
-    section("node specs: generated manifests first, fixtures for what is not declared yet");
-    for (ty, from) in env.specs.origin_table() {
-        println!("   {from:<16} {ty}");
+    section("node specs: the generated plugin manifests");
+    for ty in env.specs.node_table() {
+        println!("   {ty}");
     }
     for (p, h) in &env.hashes {
         println!("   impl hash {p:<14} {}", &h[..16.min(h.len())]);
