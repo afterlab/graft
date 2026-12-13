@@ -6,7 +6,7 @@ pub fn run(s: &mut Session, example: &GraphDoc) {
     banner(
         "1. one agent-style transaction builds the SDXL contract example from an empty document",
     );
-    let build = support::transaction_from(&example, "Agent: build the SDXL portrait graph");
+    let build = support::transaction_from(example, "Agent: build the SDXL portrait graph");
     println!(
         "   transaction: {} ops ({} add_node, {} set_node_layout, {} expose)",
         build.ops.len(),
@@ -69,7 +69,7 @@ pub fn run(s: &mut Session, example: &GraphDoc) {
         j(&h.origin)
     );
     let mut built = serde_json::to_value(&*s.snapshot()).expect("json");
-    let mut want = serde_json::to_value(&example).expect("json");
+    let mut want = serde_json::to_value(example).expect("json");
     built["id"] = Value::Null;
     want["id"] = Value::Null;
     println!(
@@ -122,7 +122,7 @@ pub fn run(s: &mut Session, example: &GraphDoc) {
 
     banner("3. one slider scrub is one history entry");
     let before = s.history().undo.len();
-    let first = cfg_of(&s, "n_base");
+    let first = cfg_of(s, "n_base");
     for i in 0..40 {
         let t = Transaction {
             ops: vec![EditOp::SetInput {
@@ -139,15 +139,15 @@ pub fn run(s: &mut Session, example: &GraphDoc) {
     println!(
         "   40 pointer moves: history {before} -> {} entries; cfg {first} -> {}",
         s.history().undo.len(),
-        cfg_of(&s, "n_base")
+        cfg_of(s, "n_base")
     );
     s.undo(ui());
     println!(
         "   undo: cfg back to {}; redo: cfg {}",
-        cfg_of(&s, "n_base"),
+        cfg_of(s, "n_base"),
         {
             s.redo(ui());
-            cfg_of(&s, "n_base")
+            cfg_of(s, "n_base")
         }
     );
 }

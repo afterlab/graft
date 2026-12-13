@@ -1,6 +1,6 @@
 use super::*;
 
-pub fn run(mut s: &mut Session) {
+pub fn run(s: &mut Session) {
     banner("6. an edit that re-types nodes reports it, with the problems it causes");
     let a = s
         .apply(
@@ -52,7 +52,7 @@ pub fn run(mut s: &mut Session) {
             .collect::<Vec<_>>()
             .join(", ")
     };
-    println!("   n_prompt inputs: {}", keys(&s));
+    println!("   n_prompt inputs: {}", keys(s));
     s.apply(
         tx(
             "Add a value",
@@ -66,7 +66,7 @@ pub fn run(mut s: &mut Session) {
         None,
     )
     .expect("add");
-    println!("   add_variadic_port(values): {}", keys(&s));
+    println!("   add_variadic_port(values): {}", keys(s));
     s.apply(
         tx(
             "Remove first value",
@@ -81,7 +81,7 @@ pub fn run(mut s: &mut Session) {
     .expect("remove");
     println!(
         "   remove values.0 (renumbers): {}; values.0 is now {}",
-        keys(&s),
+        keys(s),
         j(&s.snapshot().nodes[&n("n_prompt")].inputs[&PortName::new("values.0")])
     );
     s.undo(ui());
@@ -186,5 +186,5 @@ pub fn run(mut s: &mut Session) {
         "   undo both: document == before grouping: {}",
         *s.snapshot() == base
     );
-    support::group_with_layout(&mut s);
+    support::group_with_layout(s);
 }

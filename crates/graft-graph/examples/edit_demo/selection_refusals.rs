@@ -1,6 +1,6 @@
 use super::*;
 
-pub fn run(mut s: &mut Session) {
+pub fn run(s: &mut Session) {
     banner("4. selection: an agent points at its work, undo restores what was selected");
     let sel = s
         .select(SelectOp::Set(vec![
@@ -72,7 +72,7 @@ pub fn run(mut s: &mut Session) {
     banner("5. refusals: the document stays unchanged and the message is one sentence");
     let t = |op| tx("refused", vec![op]);
     refused(
-        &mut s,
+        s,
         "image interface input",
         t(EditOp::ExposeInput {
             input: InterfaceInput {
@@ -90,7 +90,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     refused(
-        &mut s,
+        s,
         "Latent into a Clip port",
         t(EditOp::Connect {
             scope: Scope::Root,
@@ -99,7 +99,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     refused(
-        &mut s,
+        s,
         "a FLUX model into the SDXL sampler (added and wired in one transaction)",
         tx(
             "flux into sdxl",
@@ -122,7 +122,7 @@ pub fn run(mut s: &mut Session) {
         ),
     );
     refused(
-        &mut s,
+        s,
         "a link that closes a loop",
         t(EditOp::Connect {
             scope: Scope::Root,
@@ -130,29 +130,25 @@ pub fn run(mut s: &mut Session) {
             to: inp("n_hires_up", "latent"),
         }),
     );
-    refused(&mut s, "steps = 500", t(set("n_base", "steps", json!(500))));
+    refused(s, "steps = 500", t(set("n_base", "steps", json!(500))));
     refused(
-        &mut s,
+        s,
         "sampler = nope",
         t(set("n_base", "sampler", json!("nope"))),
     );
     refused(
-        &mut s,
+        s,
         "a string where a Seed goes",
         t(set("n_seed", "seed", json!("abc"))),
     );
     refused(
-        &mut s,
+        s,
         "a filename prefix with a path separator (regex constraint)",
         t(set("n_save", "filename_prefix", json!("../out/x"))),
     );
+    refused(s, "an unknown port", t(set("n_base", "stepz", json!(5))));
     refused(
-        &mut s,
-        "an unknown port",
-        t(set("n_base", "stepz", json!(5))),
-    );
-    refused(
-        &mut s,
+        s,
         "a duplicate id",
         t(EditOp::AddNode {
             scope: Scope::Root,

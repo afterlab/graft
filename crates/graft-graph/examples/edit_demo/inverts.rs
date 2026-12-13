@@ -1,6 +1,6 @@
 use super::*;
 
-pub fn run(mut s: &mut Session) {
+pub fn run(s: &mut Session) {
     banner("11. every edit op inverts exactly");
     let r = Scope::Root;
     let known = |s: &str| s.parse::<NodeTypeRef>().expect("type ref");
@@ -64,7 +64,7 @@ pub fn run(mut s: &mut Session) {
     let iface = s.snapshot().subgraphs[&sg].clone();
     let one = |op: EditOp| vec![op];
     roundtrip(
-        &mut s,
+        s,
         "add_node",
         one(EditOp::AddNode {
             scope: r.clone(),
@@ -77,7 +77,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "remove_nodes",
         one(EditOp::RemoveNodes {
             scope: r.clone(),
@@ -86,7 +86,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "remove_nodes (reconnect)",
         one(EditOp::RemoveNodes {
             scope: r.clone(),
@@ -95,7 +95,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "connect (replaces a link)",
         one(EditOp::Connect {
             scope: r.clone(),
@@ -104,16 +104,16 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "disconnect",
         one(EditOp::Disconnect {
             scope: r.clone(),
             to: inp("n_pos", "clip"),
         }),
     );
-    roundtrip(&mut s, "set_input", one(set("n_base", "steps", json!(35))));
+    roundtrip(s, "set_input", one(set("n_base", "steps", json!(35))));
     roundtrip(
-        &mut s,
+        s,
         "reset_input",
         one(EditOp::ResetInput {
             scope: r.clone(),
@@ -121,7 +121,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "insert_on_link",
         one(EditOp::InsertOnLink {
             scope: r.clone(),
@@ -132,7 +132,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_node_mode",
         one(EditOp::SetNodeMode {
             scope: r.clone(),
@@ -141,7 +141,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_node_title",
         one(EditOp::SetNodeTitle {
             scope: r.clone(),
@@ -150,7 +150,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_node_props",
         one(EditOp::SetNodeProps {
             scope: r.clone(),
@@ -163,7 +163,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "change_node_version (minor)",
         one(EditOp::ChangeNodeVersion {
             scope: r.clone(),
@@ -178,7 +178,7 @@ pub fn run(mut s: &mut Session) {
     )
     .expect("glow radius");
     roundtrip(
-        &mut s,
+        s,
         "change_node_version (major)",
         one(EditOp::ChangeNodeVersion {
             scope: r.clone(),
@@ -187,7 +187,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "add_variadic_port",
         one(EditOp::AddVariadicPort {
             scope: r.clone(),
@@ -196,7 +196,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "remove_variadic_port",
         one(EditOp::RemoveVariadicPort {
             scope: r.clone(),
@@ -204,7 +204,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "move_nodes",
         one(EditOp::MoveNodes {
             scope: r.clone(),
@@ -213,7 +213,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_node_layout",
         one(EditOp::SetNodeLayout {
             scope: r.clone(),
@@ -226,7 +226,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_node_layout (none)",
         one(EditOp::SetNodeLayout {
             scope: r.clone(),
@@ -235,7 +235,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "add_reroute",
         one(EditOp::AddReroute {
             scope: r.clone(),
@@ -244,7 +244,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "move_reroutes",
         one(EditOp::MoveReroutes {
             scope: r.clone(),
@@ -253,7 +253,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "remove_reroutes",
         one(EditOp::RemoveReroutes {
             scope: r.clone(),
@@ -261,7 +261,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_route",
         one(EditOp::SetRoute {
             scope: r.clone(),
@@ -270,7 +270,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "add_frame",
         one(EditOp::AddFrame {
             scope: r.clone(),
@@ -279,7 +279,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "update_frame",
         one(EditOp::UpdateFrame {
             scope: r.clone(),
@@ -288,7 +288,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "remove_frames",
         one(EditOp::RemoveFrames {
             scope: r.clone(),
@@ -296,7 +296,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "expand_subgraph_call",
         one(EditOp::ExpandSubgraphCall {
             scope: r.clone(),
@@ -305,7 +305,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "collapse_to_subgraph",
         one(EditOp::CollapseToSubgraph {
             scope: r.clone(),
@@ -316,7 +316,7 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_subgraph_interface",
         one(EditOp::SetSubgraphInterface {
             id: sg.clone(),
@@ -349,13 +349,9 @@ pub fn run(mut s: &mut Session) {
         None,
     )
     .expect("ungroup");
+    roundtrip(s, "remove_subgraph", one(EditOp::RemoveSubgraph { id: sg }));
     roundtrip(
-        &mut s,
-        "remove_subgraph",
-        one(EditOp::RemoveSubgraph { id: sg }),
-    );
-    roundtrip(
-        &mut s,
+        s,
         "expose_input",
         one(EditOp::ExposeInput {
             input: InterfaceInput {
@@ -373,14 +369,14 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "unexpose_input",
         one(EditOp::UnexposeInput {
             name: PortName::new("seed"),
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "expose_output",
         one(EditOp::ExposeOutput {
             output: InterfaceOutput {
@@ -391,14 +387,14 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "unexpose_output",
         one(EditOp::UnexposeOutput {
             name: PortName::new("image"),
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_meta",
         one(EditOp::SetMeta {
             meta: GraphMeta {
@@ -408,14 +404,14 @@ pub fn run(mut s: &mut Session) {
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_requires",
         one(EditOp::SetRequires {
             plugins: Default::default(),
         }),
     );
     roundtrip(
-        &mut s,
+        s,
         "set_bank",
         one(EditOp::SetBank {
             name: "poses".into(),
@@ -424,7 +420,7 @@ pub fn run(mut s: &mut Session) {
     );
     let fragment = s.copy(&r, &[n("n_wild"), n("n_prompt"), n("n_pos")]);
     roundtrip(
-        &mut s,
+        s,
         "paste",
         one(EditOp::Paste {
             scope: r.clone(),
