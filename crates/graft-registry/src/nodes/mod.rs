@@ -9,7 +9,7 @@ mod shared;
 
 pub use discover::{plugin_dirs, read_manifest, read_manifest_checked, MANIFEST_FILE};
 pub use impl_hash::{builtin_impl_hash, impl_hash, lock_hash, source_tree_hash};
-pub use code_hash::python_code_hash;
+pub use code_hash::{pyproject_newer, python_code_hash};
 pub use load::{is_plugin_name, LoadOptions};
 pub use shared::SharedRegistry;
 
