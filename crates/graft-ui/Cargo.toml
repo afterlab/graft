@@ -3,6 +3,7 @@ name = "graft-ui"
 description = "Native UI on gpui-kit: shell, dock, node canvas, panels, interface and recipe dialog."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

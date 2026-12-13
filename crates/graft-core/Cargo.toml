@@ -3,6 +3,7 @@ name = "graft-core"
 description = "Engine facade: EngineApi, LocalEngine, documents, config, events, approvals."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

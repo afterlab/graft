@@ -3,6 +3,7 @@ name = "graft"
 description = "The Graft binary: GUI by default, `run`, `mcp` and tool subcommands."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
