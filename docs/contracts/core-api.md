@@ -309,8 +309,8 @@ worker stop: the status bar's VRAM and RAM and the resident-model card stay live
 `node_preview {RGB8 ≤ 512 px}`, `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
 {status, outputs, error}`, `worker_state`, `log`. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
 freed and remaining VRAM and the models that moved; Unload Model: what it unloaded), for the node hover card.
-Approved pickle model files (`load_unsafe_model`, asked before the job is queued) travel to every worker task of the
-job as `ExecHints.approved_models` (sha256 and file names).
+Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) load normally: nothing is asked for them before the job is
+queued and nothing about them travels in `ExecHints`.
 
 ## 8. Execution
 
@@ -465,9 +465,9 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   needs, then queues `count` jobs; each job compiles again at the head of the queue (every run uses
   `run_index` 0: the engine commits a job's increment seeds when it has compiled it, so the next job already
   starts one past them). Approvals asked before queueing: `side_effect` per effect node that requires approval
-  (only when `approve_effects`), `load_unsafe_model` per pickle file the plan loads, `sync_environment` per
+  (only when `approve_effects`) and `sync_environment` per
   environment that is not ready (an approval lets environment builds download while the job is unfinished;
-  a disabled environment is refused with the way out). A denial is `CoreError::Denied` with the explanation.
+  a disabled environment is refused with the way out). Model files, pickle formats included, need no approval. A denial is `CoreError::Denied` with the explanation.
 - **Approvals.** Order: remembered (`<data>/approvals.json`, read on every check, written only by
   `resolve_approval` with "remember") → headless: the grants of the requesting run, valid only when run and
   request have origin `cli` → denied with an explanation naming the way to approve; the app engine queues the

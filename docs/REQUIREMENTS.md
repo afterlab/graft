@@ -76,7 +76,8 @@ hashes, download sources) with automatic model download. ComfyUI workflow import
   manifests, restarts the affected workers, updates open graphs without restarting the app and reports
   manifest errors per plugin; plugins install from a git URL or a local path (`graft plugin add`, Window >
   Plugins) with a list of name, version, source, environment, node count and errors, plus update and
-  remove, and pickle or unsafe-model capabilities still go through approvals; a porting checklist,
+  remove, and unsafe plugin capabilities still go through the install approval (pickle model files
+  themselves load with no approval); a porting checklist,
   usable as an agent skill, takes an official model repository to a native plugin and verifies it end to
   end over MCP.
 
