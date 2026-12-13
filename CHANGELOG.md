@@ -29,3 +29,67 @@ The first public version.
 - MCP server (`graft mcp`) with 27 tools, approvals that only the user can grant, and workflows published as
   recipe tools.
 - Linux build; Windows build cross-compiled from Linux.
+
+### Added since the first public snapshot
+
+- Edit > Preferences… (Ctrl+,): one window for folders and model folders, Python environments, the Hugging Face
+  token and download folder, plugins, approvals, agents, media programs, canvas and keyboard shortcuts.
+- Preferences > Approvals: Ask or Allow for plugin installs from git, model downloads, Python setup and agent
+  actions, and the list of remembered approvals, each with Forget.
+- Help > Connect an AI Agent (MCP)…: the command and a ready-to-paste configuration for Claude Code, Codex or any
+  stdio client, with Copy; a switch that lets agents attach to the app; the status bar names the attached agent.
+- A Python setup screen on first run: what will be downloaded, with sizes and a disk check, live progress per
+  step, resume after a dropped connection, clear errors and Retry. Graft fetches a checksum-verified uv itself
+  when none is installed.
+- Examples and templates ask for a kind of model instead of a file name, and opening one fills each loader with
+  an installed model of that kind.
+- Graph > Validate, File > Open Recent, Find Node (Ctrl+F) and a Run button dropdown with the queued jobs.
+- Empty model pickers and an empty Models window show Graft's model folder, Open Folder and Add model folder….
+- The Outputs panel shows each file's path with Show in folder.
+- `graft env status` prints each environment's interpreter, and `graft env plan` names the package that keeps a
+  plugin out of the shared environment.
+- MCP progress notifications while a run or a recipe call waits.
+
+### Changed
+
+- Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) load like any other model file, with no approval.
+- Installing a plugin asks one question; the capability review is shown in it as information.
+- Your own runs perform side-effect nodes without asking; only an agent's runs ask.
+- Window > Plugins installs the newest version with one Install button; Other version… lists tags and branches.
+- Node titles are in Title Case, the Log uses words (Title Case levels, named sources), and media slots read "Drop
+  an image here" with a filtered file dialog.
+- Fit never zooms past 100 % and shows every node at every window size and scale.
+- The Auto memory mode plans on the GPU's real free memory, so FLUX GGUF workflows run while other programs hold
+  VRAM; FLUX text encoders move to the CPU when they do not fit.
+- The `graft.utils` nodes that duplicated core nodes are merged into them (Crop and Scale into Crop Image and
+  Scale Image, with an optional mask); search still finds them by their old names.
+- Plugin code imports the SDK as `import graft as g`.
+- Log sizes use decimal units everywhere.
+- `flux-free-vram-sdxl` is laid out so a run fits without moving a node.
+
+### Fixed
+
+- A copied or relocated binary reports "no built-in plugin packs found" with the folders it searched, instead of
+  silently running with a few nodes.
+- `graft run` reads relative `--set` and `--input` file paths from the current folder, takes a plain number for
+  a Seed input, and prints text results; `graft <file>` opens the file in the app that is already running.
+- Interface runs and recipe tools write their outputs; a recipe's seed defaults to `"random"` and its model input
+  lists the installed models.
+- Partial-denoise passes with Karras or exponential schedules on zero-terminal-SNR models start at the right
+  noise level.
+- The Queue no longer shows jobs running forever when many runs are queued.
+- `graft plugin reload` rebuilds a manifest after a `pyproject.toml` change, and updating a pinned plugin is a
+  note instead of an error.
+- A model folder is not listed beside the file it holds, and the Models window titles generic files by folder.
+- Convert to Subgraph orders the new inputs top to bottom, so wires do not cross.
+- Entering and leaving a subgraph no longer marks a workflow modified.
+- Free VRAM reports the memory it actually moved; Download in the Models window and Retry on the downloads card no
+  longer ask twice.
+- `graft graph from-png` refuses to overwrite an existing file, every command and flag has a help line, and
+  piping output into `head` exits quietly.
+
+### Removed
+
+- The approval for loading pickle model files and the approval for removing unused plugin versions.
+- The second, per-capability consent when installing a plugin.
+- The developer overlays (frame times, edit history) from the shipped app.
