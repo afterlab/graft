@@ -2,6 +2,9 @@
 
 ## Where things are
 
+Edit > Preferences… > General shows the folders this copy of Graft uses (data, wildcards, outputs), each with
+Open Folder.
+
 | What | Linux | Windows |
 |---|---|---|
 | Config file | `~/.config/graft/config.toml` | `%APPDATA%\graft\config\config.toml` |

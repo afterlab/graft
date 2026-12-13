@@ -29,8 +29,8 @@ rules as you. Today Graft runs SDXL and FLUX.1 with LoRA, ControlNet, IP-Adapter
 <p align="center">
   <img src="docs/images/hero-flux-sdxl-refine.jpg" alt="The FLUX base pass with SDXL refine example after a run: the FLUX image and the refined image shown inside their Save image nodes">
 </p>
-<p align="center"><sub>The shipped example <code>flux-free-vram-sdxl</code>: a FLUX dev base pass, Free VRAM, then an SDXL
-img2img refine, with both results shown in their nodes.</sub></p>
+<p align="center"><sub>The shipped example <code>flux-free-vram-sdxl</code> after a run in the app: a FLUX dev base pass, Free VRAM,
+then an SDXL img2img refine, with live previews in the samplers and both results in their Save image nodes.</sub></p>
 
 ## What it does
 
@@ -80,7 +80,8 @@ graft
 
 The first launch offers to set up Python: it lists what it will download (uv, Python 3.13, PyTorch for your
 driver and the node packages) with sizes and a disk check, then runs in the background. `graft env sync` does the
-same from a terminal. Then tell Graft where your models are, in `~/.config/graft/config.toml`:
+same from a terminal. Then tell Graft where your models are: Edit > Preferences… > General > Model folders
+(Add Folder), or in `~/.config/graft/config.toml`:
 
 ```toml
 [[models.roots]]
@@ -122,7 +123,8 @@ runs as is. [Plugins](docs/plugins.md) covers installing, writing and sharing th
 
 ## Agents (MCP)
 
-Register `graft mcp` with your MCP client:
+In the app, Help > Connect an AI Agent (MCP)… shows the command and a ready-to-paste configuration for Claude
+Code, Codex or any stdio client, with Copy. By hand, register `graft mcp` with your MCP client:
 
 ```json
 { "mcpServers": { "graft": { "command": "/path/to/graft/target/release/graft", "args": ["mcp"] } } }

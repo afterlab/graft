@@ -23,7 +23,8 @@ see [Porting a model](porting-a-model.md).
 
 ## Model folders
 
-Add your folders to `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
+Add your folders in Edit > Preferences… > General > Model folders (Add Folder; Up, Down and Remove reorder and
+drop them), or in `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
 
 ```toml
 [[models.roots]]
@@ -83,7 +84,8 @@ graft models declared
 ```
 
 `graft models download <plugin> <model>` asks first (size, source, licence), then downloads resumably with
-hash checks into `~/.local/share/graft/models/<kind>/<plugin>/`. For gated Hugging Face repositories,
+hash checks into `~/.local/share/graft/models/<kind>/<plugin>/` (another folder: Preferences > Models > Download
+location, or `download_dir` under `[models]`). For gated Hugging Face repositories,
 `graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. None of the
 built-in packs declares a model, so this matters only with plugins that do.
 

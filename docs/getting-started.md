@@ -59,7 +59,8 @@ graft env status
 
 ## Tell Graft where your models are
 
-Graft reads model files where they already are; it never copies or moves them. Create
+Graft reads model files where they already are; it never copies or moves them. In the app, add each folder in
+Edit > Preferences… > General > Model folders (type the path or Browse…, then Add Folder). Or create
 `~/.config/graft/config.toml` with one `[[models.roots]]` table per folder:
 
 ```toml
@@ -80,7 +81,8 @@ Graft cannot run is listed as `unsupported` with the reason. [Models](models.md)
 
 ## Run an example in the app
 
-1. File > Open (Ctrl+O) and pick `examples/sdxl-basic.graft` from the checkout.
+1. File > Open (Ctrl+O) and pick `examples/sdxl-basic.graft` from the checkout. (The start screen, Help > Welcome,
+   also offers ready-made templates.)
 2. The examples ask for a kind of model, not a file: opening one fills each loader with an installed file of
    that kind. Click a loader's field to pick another.
 3. Run (Ctrl+Enter, or the play button at the top right).
