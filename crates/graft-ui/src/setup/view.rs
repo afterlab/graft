@@ -90,7 +90,7 @@ impl SetupScreen {
                     .text_color(theme::color(if strong { tk::ColorRole::Foreground } else { tk::ColorRole::Muted })),
             )
             .when(view.state == StepState::Running, |row| {
-                row.child(div().flex_none().w(theme::px_size(tk::Size::PropertiesLabelWidth) * 1.5).child(progress_bar(fraction, tk::ColorRole::Accent)))
+                row.child(div().flex_none().w(theme::px_size(tk::Size::SetupProgressWidth)).child(progress_bar(fraction, tk::ColorRole::Accent)))
             })
             .child(div().flex_none().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(value_ink)).child(value))
     }
@@ -197,7 +197,7 @@ impl SetupScreen {
                 .flex()
                 .flex_col()
                 .gap(theme::px_space(tk::Space::Xxs))
-                .max_h(theme::px_size(tk::Size::PanelMinWidth) * 0.8)
+                .max_h(theme::px_size(tk::Size::SetupDetailsMaxHeight))
                 .min_h_0()
                 .overflow_y_scroll()
                 .p(theme::px_space(tk::Space::S))
