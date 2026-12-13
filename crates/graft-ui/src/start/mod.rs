@@ -7,4 +7,4 @@ mod templates;
 
 pub use recent::{Recent, RecentStore};
 pub use screen::{StartEvent, StartScreen};
-pub use templates::{Template, templates};
+pub use templates::{Template, open_dir, templates};

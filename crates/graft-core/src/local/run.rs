@@ -75,10 +75,10 @@ impl LocalEngine {
             GraphSource::Doc { doc } => self
                 .with_session(doc, |s| ((*s.snapshot()).clone(), s.path().and_then(|p| p.parent()).map(PathBuf::from)))
                 .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() }),
-            GraphSource::Graph { graph } => Ok((graph.clone(), None)),
+            GraphSource::Graph { graph } => Ok((self.fill_open_slots(graph.clone()), None)),
             GraphSource::Recipe { slug } => {
                 let (graph, path) = self.recipe_graph(slug)?;
-                Ok((graph, path.parent().map(PathBuf::from)))
+                Ok((self.fill_open_slots(graph), path.parent().map(PathBuf::from)))
             }
         }
     }

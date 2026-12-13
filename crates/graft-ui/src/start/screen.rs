@@ -87,7 +87,7 @@ impl StartScreen {
     }
 
     fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenWorkflow, false, &std::env::current_dir().unwrap_or_default(), cx);
+        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenWorkflow, false, &super::open_dir(std::env::current_dir().unwrap_or_default()), cx);
         cx.spawn(async move |this, cx| {
             if let Some(path) = chosen.await.and_then(|paths| paths.into_iter().next()) {
                 let other = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("png"));

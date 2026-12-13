@@ -53,8 +53,14 @@ impl LocalEngine {
         self.models.clone()
     }
 
+    /// Examples and templates ask for "any installed file of this kind" (a `*` name): fill those slots.
+    pub(crate) fn fill_open_slots(&self, mut graph: GraphDoc) -> GraphDoc {
+        graft_registry::fill_open_slots(&mut graph, &self.models.list(&graft_registry::ModelQuery::default()));
+        graph
+    }
+
     pub(crate) fn new_session(&self, graph: GraphDoc) -> (Session, graft_graph::LoadReport) {
-        Session::new(graph, self.specs(), self.model_types())
+        Session::new(self.fill_open_slots(graph), self.specs(), self.model_types())
     }
 
     /// Registers a session as an open document; it becomes the active one.
