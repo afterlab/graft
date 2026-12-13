@@ -8,14 +8,12 @@
 //! through the prefixes of the groups that contain it.
 
 use gpui_kit::*;
-use graft_graph::{Item, SelectOp};
 use graft_types::NodeId;
 use graft_tokens::activity::ActivityPhase;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use super::geometry;
 use super::model::Issue;
 use super::runinfo::Visual;
 use super::runpaths;
@@ -151,17 +149,7 @@ impl CanvasView {
             self.editor.open_scope(scope);
             self.refresh(cx);
         }
-        let ix = self.shared.graph.borrow().find(id.as_str());
-        let (Some(ix), Some(canvas)) = (ix, self.shared.bounds.get()) else { return };
-        let r = geometry::node_bounds(&self.shared.graph.borrow().nodes[ix as usize]);
-        self.viewport.center = r.center();
-        self.viewport.zoom = self.viewport.zoom.max(graft_tokens::activity::REVEAL_MIN_ZOOM);
-        // Zoom out again when the node would not fit the canvas.
-        let fits = |z: f32| r.size.width * z <= f32::from(canvas.size.width) && r.size.height * z <= f32::from(canvas.size.height);
-        while !fits(self.viewport.zoom) && self.viewport.zoom > graft_tokens::zoom::LOD_COMPACT {
-            self.viewport.zoom *= 0.9;
-        }
-        self.select(SelectOp::Set(vec![Item::Node(self.editor.scope().clone(), NodeId::new(id.as_str()))]), cx);
+        self.show_node(&NodeId::new(id.as_str()), cx);
     }
 
     /// Show the node `path` of job `job`: switches to the workflow the job runs when it is another tab.

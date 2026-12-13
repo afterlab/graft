@@ -3,7 +3,8 @@
 //! on empty canvas (only node types that can take the wire are listed, and the added node is wired
 //! to it) or from a link's context menu (the picked node is inserted on the link). Arrows move,
 //! Enter adds, Escape closes. With an empty query the list is the browsable category tree of the
-//! installed nodes (Right and Left expand and collapse, Enter on a category toggles it).
+//! installed nodes (Right and Left expand and collapse, Enter on a category toggles it). In find mode
+//! (Edit > Find Node…, `find`) it lists the nodes of the graph on screen instead.
 
 use gpui_kit::component::input::{Enter, Escape, Input, InputState, MoveDown, MoveUp};
 use gpui_kit::prelude::FluentBuilder as _;
@@ -47,6 +48,8 @@ pub struct Palette {
     /// The visible rows: the tree while the query is empty, else the matches.
     rows: Vec<Row>,
     browsing: bool,
+    /// Find mode: the nodes of the graph on screen (rows index it).
+    find: Option<Vec<super::find::Found>>,
 }
 
 /// One palette row.
@@ -54,6 +57,8 @@ pub struct Palette {
 enum Row {
     Cat { id: usize, depth: usize },
     Entry { ix: usize, depth: usize },
+    /// A node of the graph (find mode).
+    Node { at: usize },
 }
 
 impl Palette {
@@ -188,18 +193,24 @@ impl PendingLink {
 
 impl CanvasView {
     pub(super) fn open_palette(&mut self, at: Point<Pixels>, link: Option<PendingLink>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_list(at, link, None, window, cx);
+    }
+
+    /// The palette over the catalog, or over `find` (the graph's nodes) in find mode.
+    pub(super) fn open_list(&mut self, at: Point<Pixels>, link: Option<PendingLink>, find: Option<Vec<super::find::Found>>, window: &mut Window, cx: &mut Context<Self>) {
         self.context = None;
         self.close_menu(window, cx);
         let Some(canvas) = self.shared.bounds.get() else { return };
         let entries = self.editor.catalog().entries();
         let allowed: Vec<usize> = (0..entries.len()).filter(|&i| link.as_ref().is_none_or(|l| l.allows(&entries[i].spec))).collect();
         let filter = link.as_ref().map_or_else(|| "none".to_owned(), PendingLink::describe);
-        let query = cx.new(|cx| InputState::new(window, cx).placeholder("Search nodes"));
+        let hint = if find.is_some() { "Find a node in this graph" } else { "Search nodes" };
+        let query = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         query.update(cx, |s, cx| s.focus(window, cx));
         self.log(format_args!("palette open at {},{} entries={} filter={filter}", f32::from(at.x).round(), f32::from(at.y).round(), allowed.len()));
         let graph_at = self.viewport.to_graph(at, canvas);
         let tree = CatTree::build(&entries, allowed.iter().copied());
-        let mut palette = Palette { at, graph_at, link, query, seen_query: None, matches: allowed.clone(), allowed, highlight: 0, tree, expanded: HashSet::new(), rows: Vec::new(), browsing: true };
+        let mut palette = Palette { at, graph_at, link, query, seen_query: None, matches: allowed.clone(), allowed, highlight: 0, tree, expanded: HashSet::new(), rows: Vec::new(), browsing: true, find };
         palette.rebuild(true);
         self.palette = Some(palette);
         cx.notify();
@@ -217,6 +228,18 @@ impl CanvasView {
         let Some(p) = self.palette.as_mut() else { return };
         let q = p.query.read(cx).value().to_string();
         if p.seen_query.as_deref() == Some(q.as_str()) {
+            return;
+        }
+        if let Some(found) = &p.find {
+            p.matches = super::find::rank(found, &q);
+            p.rows = p.matches.iter().map(|&at| Row::Node { at }).collect();
+            p.browsing = false;
+            p.highlight = 0;
+            let top: Vec<&str> = p.matches.iter().take(5).map(|&i| found[i].title.as_str()).collect();
+            let line = format!("find query \"{q}\" -> {}", top.join(", "));
+            p.seen_query = Some(q);
+            self.log(format_args!("{line}"));
+            cx.notify();
             return;
         }
         let entries = self.editor.catalog().entries();
@@ -271,6 +294,7 @@ impl CanvasView {
                 return true;
             }
             Row::Cat { depth, .. } | Row::Entry { depth, .. } => depth,
+            Row::Node { .. } => 0,
         };
         if open || depth == 0 {
             return false;
@@ -299,6 +323,11 @@ impl CanvasView {
                 window.focus(&self.focus, cx);
                 let entry = self.editor.catalog().entries()[ix].clone();
                 self.add_from_palette(&entry, p.graph_at, p.link, cx);
+            }
+            Some(Row::Node { at }) => {
+                let Some(id) = self.palette.take().and_then(|p| p.find).and_then(|f| f.get(at).map(|n| n.id.clone())) else { return };
+                window.focus(&self.focus, cx);
+                self.show_node(&id, cx);
             }
             None => {}
         }
@@ -395,6 +424,7 @@ impl CanvasView {
         let p = self.palette.as_ref()?;
         let entries = self.editor.catalog().entries();
         let header = match &p.link {
+            None if p.find.is_some() => "Find Node".to_owned(),
             None => "Add Node".to_owned(),
             Some(PendingLink::OnLink(..)) => "Insert on link".to_owned(),
             Some(PendingLink::FromOutput(_, Some(t))) => format!("Nodes that take {t}"),
@@ -440,6 +470,12 @@ impl CanvasView {
                     let pad = if p.browsing { indent(depth) + px_size(Size::IconSmall) + px_space(Space::Xs) } else { Pixels::ZERO };
                     line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).pl(pad).child(spec.title.clone()))
                         .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(tail))
+                }
+                Row::Node { at } => {
+                    let n = &p.find.as_ref().expect("node rows only in find mode")[at];
+                    let kind = if n.kind == n.title { String::new() } else { n.kind.clone() };
+                    line.child(div().min_w_0().truncate().type_role(TypeRole::Ui).child(n.title.clone()))
+                        .child(div().flex_none().max_w(px_size(Size::PaletteTailMax)).truncate().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(kind))
                 }
             }
         });
