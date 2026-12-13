@@ -73,8 +73,10 @@ impl LocalEngine {
                 break;
             }
         }
-        if report.outcomes.iter().any(|o| o.path.is_some() && !o.skipped) {
-            let _ = self.scan_models().await;
+        if report.outcomes.iter().any(|o| o.path.is_some() && !o.skipped)
+            && let Err(e) = self.scan_models().await
+        {
+            tracing::warn!("model scan after the download: {e}; the new model shows after the next scan");
         }
         Ok(report)
     }
@@ -175,7 +177,9 @@ impl LocalEngine {
             // Every file was verified against its declared sha256: the content hash is known.
             let (models, path, digest) = (self.models.clone(), path.clone(), d.digest.clone());
             let _ = tokio::task::spawn_blocking(move || {
-                let _ = models.scan();
+                if let Err(e) = models.scan() {
+                    tracing::warn!("model scan after the download: {e}");
+                }
                 models.record_verified(&path, digest);
             })
             .await;
