@@ -112,13 +112,19 @@ impl CanvasView {
         let pad = tk::space(Space::S);
         let edge = tk::size(tk::Size::Hairline);
         let band = super::geometry::title_band();
-        // A card's header starts inside its border; a frame's title is centred in its band.
+        // A live card's header starts inside its border, which is one screen pixel at every zoom (a
+        // painted node has none); a frame's title is centred in its band.
+        let mut border = Pixels::ZERO;
         let (origin, width, height, role, ink, min_px) = match &r.target {
             RenameTarget::Node(id) => {
-                let n = &graph.nodes[graph.find(id.as_str())? as usize];
+                let ix = graph.find(id.as_str())?;
+                let n = &graph.nodes[ix as usize];
+                if super::viewport::Lod::for_zoom(zoom) == super::viewport::Lod::Full || self.pressed_live == Some(ix) {
+                    border = px(edge);
+                }
                 // The title's room in the header the card laid out (the category keeps its place).
                 let room = super::header::cached(n).map_or_else(|| super::header::fallback_title_width(n), |f| f.title_width);
-                (point(n.pos.x + edge + pad, n.pos.y + edge), room, band, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
+                (point(n.pos.x + pad, n.pos.y), room, band, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
             }
             RenameTarget::Frame(id) => {
                 let f = graph.frames.iter().find(|f| f.id.as_ref() == id.as_str())?;
@@ -126,7 +132,7 @@ impl CanvasView {
                 (f.bounds.origin + point(pad, edge), f.bounds.size.width - 2.0 * pad, band - 2.0 * edge, TypeRole::UiSmallStrong, label, tk::canvas::FRAME_TITLE_MIN_PX)
             }
         };
-        let at = self.viewport.to_screen(origin, canvas) - canvas.origin;
+        let at = self.viewport.to_screen(origin, canvas) - canvas.origin + point(border, border);
         let font = tk::font(role);
         let text = px((font.size * zoom).max(min_px));
         // The painted title's line box: its size times the role's line-height ratio.
