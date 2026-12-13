@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import cv2
-import graft as lx
+import graft as g
 import numpy as np
 import torch
 from blake3 import blake3
@@ -43,12 +43,12 @@ def device_input(description: str = "auto uses the GPU when there is one.") -> I
 
 
 def model_input(name: str, description: str) -> In:
-    return In(name, "ModelFile<annotator>", widget=lx.w.model("annotator"), description=description)
+    return In(name, "ModelFile<annotator>", widget=g.w.model("annotator"), description=description)
 
 
 def check_resolution(resolution: int) -> int:
     if resolution < 0 or resolution > MAX_RESOLUTION:
-        raise lx.UserError(f"resolution must be within 0..{MAX_RESOLUTION}, got {resolution}")
+        raise g.UserError(f"resolution must be within 0..{MAX_RESOLUTION}, got {resolution}")
     return int(resolution)
 
 
@@ -58,16 +58,16 @@ def frames_u8(image: Any) -> np.ndarray:
     return (t * 255.0).round().to(torch.uint8).numpy()
 
 
-def map_value(gray: np.ndarray) -> lx.ImageValue:
+def map_value(gray: np.ndarray) -> g.ImageValue:
     """`[B, H, W]` float 0..1 (or uint8) -> an RGB map image value."""
-    g = torch.from_numpy(np.ascontiguousarray(gray))
-    g = g.float().div_(255.0) if g.dtype == torch.uint8 else g.float()
-    return lx.ImageValue(g.clamp_(0.0, 1.0).unsqueeze(-1).expand(*g.shape, 3).contiguous())
+    gt = torch.from_numpy(np.ascontiguousarray(gray))
+    gt = gt.float().div_(255.0) if gt.dtype == torch.uint8 else gt.float()
+    return g.ImageValue(gt.clamp_(0.0, 1.0).unsqueeze(-1).expand(*gt.shape, 3).contiguous())
 
 
-def rgb_map_value(frames: np.ndarray) -> lx.ImageValue:
+def rgb_map_value(frames: np.ndarray) -> g.ImageValue:
     """`[B, H, W, 3]` uint8 -> an image value."""
-    return lx.ImageValue(torch.from_numpy(np.ascontiguousarray(frames)).float().div_(255.0))
+    return g.ImageValue(torch.from_numpy(np.ascontiguousarray(frames)).float().div_(255.0))
 
 
 def work_size(h: int, w: int, resolution: int, multiple: int = 1) -> tuple[int, int]:
@@ -89,7 +89,7 @@ def resize(img: np.ndarray, height: int, width: int) -> np.ndarray:
 
 
 def per_frame(frames: np.ndarray, resolution: int, fn: Callable[[np.ndarray], np.ndarray], *, multiple: int = 1,
-              ctx: lx.Context | None = None, activity: str = "preprocess") -> np.ndarray:
+              ctx: g.Context | None = None, activity: str = "preprocess") -> np.ndarray:
     """Run `fn` on every frame resized to the working size; `fn` takes `[h, w, 3]` uint8 and returns `[h, w]` float
     0..1; the result is resized back to the frame's size. Returns `[B, H, W]` float32."""
     out = []
@@ -106,15 +106,15 @@ def per_frame(frames: np.ndarray, resolution: int, fn: Callable[[np.ndarray], np
     return np.stack(out)
 
 
-def torch_device(ctx: lx.Context, choice: str) -> torch.device:
+def torch_device(ctx: g.Context, choice: str) -> torch.device:
     """The device a torch annotator runs on: `auto` = the worker's device, `gpu` must exist, `cpu` always works."""
     if choice not in DEVICES:
-        raise lx.UserError(f"device must be one of {DEVICES}, got {choice!r}")
+        raise g.UserError(f"device must be one of {DEVICES}, got {choice!r}")
     have = ctx.device is not None and torch.device(ctx.device).type != "cpu"
     if choice == "cpu" or (choice == "auto" and not have):
         return torch.device("cpu")
     if not have:
-        raise lx.UserError("device is gpu but this worker has no GPU; use auto or cpu")
+        raise g.UserError("device is gpu but this worker has no GPU; use auto or cpu")
     return torch.device(ctx.device)
 
 
@@ -138,7 +138,7 @@ def read_weights(path: Path) -> dict[str, torch.Tensor]:
         else:
             raw = load_pickle(path)
     except Exception as exc:  # noqa: BLE001
-        raise lx.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
+        raise g.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
     if isinstance(raw, torch.nn.Module):
         raw = raw.state_dict()
     for key in ("state_dict", "model", "params"):
@@ -146,18 +146,18 @@ def read_weights(path: Path) -> dict[str, torch.Tensor]:
             raw = raw[key]
             break
     if not isinstance(raw, dict) or not raw or not all(isinstance(v, torch.Tensor) for v in raw.values()):
-        raise lx.ModelLoadError(f"{path.name} does not hold a plain state dict of tensors")
+        raise g.ModelLoadError(f"{path.name} does not hold a plain state dict of tensors")
     return {(k[7:] if k.startswith("module.") else k): v for k, v in raw.items()}
 
 
-def annotator_path(ctx: lx.Context, ref: lx.ModelFileRef) -> Path:
+def annotator_path(ctx: g.Context, ref: g.ModelFileRef) -> Path:
     path = Path(ctx.resolve_model(ref))
     if not path.is_file():
-        raise lx.UserError(f"annotator file {ref.name or path.name} was not found")
+        raise g.UserError(f"annotator file {ref.name or path.name} was not found")
     return path
 
 
-def manager_entry(ctx: lx.Context, ref: lx.ModelFileRef, tag: str, build: Callable[[Path], Any], *, extra: str = "",
+def manager_entry(ctx: g.Context, ref: g.ModelFileRef, tag: str, build: Callable[[Path], Any], *, extra: str = "",
                   residency: str = "auto"):
     """The model-manager entry of an annotator file: `build(path)` runs on first use only. `tag` names the
     network family (the same file read as another family is another entry), `extra` any load option."""

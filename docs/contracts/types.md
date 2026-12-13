@@ -168,6 +168,14 @@ error: the run could not load it); when a loaded plugin declares the model
 the install name) the diagnostic carries `download: {plugin, model}` and the app offers "Download". Absolute model paths are never written into
 documents or manifests.
 
+An open slot: a `ModelRef` with no `sha256` whose `name` holds a `*` is a pattern for the model's name
+(`*`, `*.gguf`, `*q8*`, folders included, case-insensitive) and asks for any installed file of its `kind` and `arch` (an
+architecture prefix such as `flux1`, or a sub-type such as `clip_l` and `t5xxl`). Examples and templates use
+them, so no file name of one machine is committed. Opening a document, validating or running a graph
+replaces each slot with an installed file: safetensors before GGUF, an eps or v-prediction file following the
+node's `prediction` input or a `v-pred` tag on the graph, two slots of one kind taking different files, then
+the name order. A slot nothing fits stays as written: `model.missing`, "no installed <kind> file matches <pattern>".
+
 ## 6. Model detection (registry, header only)
 
 The registry reads only headers: safetensors (8-byte little-endian length + JSON header) and GGUF

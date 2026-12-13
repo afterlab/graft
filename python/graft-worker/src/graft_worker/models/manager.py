@@ -20,7 +20,7 @@ import time
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator
 
-import graft as lx
+import graft as g
 from graft import loaders
 from graft.memory import residency_of
 
@@ -31,7 +31,7 @@ from graft_worker.models.backend import Backend, TorchBackend
 from graft_worker.models.entry import Entry
 
 log = logging.getLogger("graft.models")
-_MIB = 1 << 20
+_MB = 1_000_000
 
 
 def _size(n: int) -> str:
@@ -110,7 +110,7 @@ class ModelManager:
             return
         if tier == "mmap":
             if e.loader is None:
-                raise lx.Unsupported(f"{e.label} cannot be dropped to the mmap tier: it has no loader")
+                raise g.Unsupported(f"{e.label} cannot be dropped to the mmap tier: it has no loader")
             self._detach(e)
             e.module = None
         else:
@@ -125,13 +125,14 @@ class ModelManager:
         self._dirty = True
         log.info("moved %s %s -> %s (%s): %s", e.label, src, tier, _size(e.bytes), reason)
         if tier != "gpu" and src == "gpu":
-            gc.collect()
             self.backend.release_cache()
         if tier == "mmap":
             self.backend.release_host_cache()
 
     def _reload(self, e: Entry) -> None:
-        """mmap -> cpu: rebuild the module from its loader (the weight file's pages are in the page cache)."""
+        """mmap -> cpu: rebuild the module from its loader (the weight file's pages are in the page cache), after
+        making room for it under the RAM budget."""
+        self._enforce_ram(extra=e.bytes, keep=e)
         t0 = time.monotonic()
         e.module = e.loader()  # type: ignore[misc] - entries without a loader never reach the mmap tier
         e.tier = "cpu"
@@ -144,13 +145,12 @@ class ModelManager:
             return
         if not e.hooks.remove():
             if e.loader is None:
-                raise lx.Unsupported(f"{e.label} was group-offloaded by diffusers and cannot be moved without a loader")
+                raise g.Unsupported(f"{e.label} was group-offloaded by diffusers and cannot be moved without a loader")
             e.module = None
             e.tier = "mmap"
         log.info("removed group offloading from %s", e.label)
         e.hooks = None
         # The pinned copies of the offloaded groups are garbage now: hand them back to the system.
-        gc.collect()
         self.backend.release_host_cache()
 
     def _enforce_ram(self, extra: int = 0, keep: Entry | None = None) -> None:
@@ -159,15 +159,15 @@ class ModelManager:
         while self._ram_used() + extra > self.ram_budget:
             victim = self._lru(lambda e: e.tier == "cpu" and e.loader is not None and e is not keep, kept=False)
             if victim is None:
-                log.warning("RAM budget of %d MiB exceeded by %d MiB: every cpu-tier model is pinned or cannot be reloaded",
-                            self.ram_budget // _MIB, (self._ram_used() + extra - self.ram_budget) // _MIB)
+                log.warning("RAM budget of %d MB exceeded by %d MB: every cpu-tier model is pinned or cannot be reloaded",
+                            self.ram_budget // _MB, (self._ram_used() + extra - self.ram_budget) // _MB)
                 return
-            self._move(victim, "mmap", f"RAM budget of {self.ram_budget // _MIB} MiB exceeded")
+            self._move(victim, "mmap", f"RAM budget of {self.ram_budget // _MB} MB exceeded")
 
     def _make_room(self, need: int, for_label: str) -> None:
         cap = self.backend.capacity()
         if cap is not None and need > cap:
-            raise ModelOutOfMemory(f"{for_label} ({need // _MIB} MiB) is larger than the {cap // _MIB} MiB the {self.backend.name} accelerator offers; "
+            raise ModelOutOfMemory(f"{for_label} ({need // _MB} MB) is larger than the {cap // _MB} MB the {self.backend.name} accelerator offers; "
                                    "sequential_offload runs it a block group at a time")
         while True:
             free = self.backend.free(self._gpu_used())
@@ -175,10 +175,10 @@ class ModelManager:
                 return
             victim = self._lru(lambda e: e.tier == "gpu")
             if victim is None:
-                raise ModelOutOfMemory(f"cannot fit {for_label} ({need // _MIB} MiB): {free // _MIB} MiB free on {self.backend.name} "
+                raise ModelOutOfMemory(f"cannot fit {for_label} ({need // _MB} MB): {free // _MB} MB free on {self.backend.name} "
                                        "and every resident model is in use")
             kept = " (kept loaded: it stays in RAM)" if victim.residency == "keep_loaded" else ""
-            self._move(victim, "cpu", f"make room for {for_label} ({need // _MIB} MiB){kept}")
+            self._move(victim, "cpu", f"make room for {for_label} ({need // _MB} MB){kept}")
 
     def _headroom(self, entries: tuple[Entry, ...], level: str, device: Any, workspace: int) -> None:
         """Before a call: models not in it leave the accelerator until the call's models that still have to
@@ -191,7 +191,7 @@ class ModelManager:
         if not want:
             return
         incoming = sum(e.bytes for e in entries if e.tier != "gpu" and self._action(e, level) == "whole")
-        reason = f"{want // _MIB} MiB {'workspace' if workspace else 'headroom'} for the call"
+        reason = f"{want // _MB} MB {'workspace' if workspace else 'headroom'} for the call"
         while (free := self.backend.free(self._gpu_used())) is not None and free < incoming + want:
             victim = self._lru(lambda e: e.tier == "gpu" and e not in entries, kept=bool(workspace))
             if victim is None:
@@ -222,7 +222,7 @@ class ModelManager:
                                       residency=wanted or "auto")
                         self._entries[key] = entry
                         self._dirty = True
-                        log.info("loaded %s (%d MiB) into the cpu tier", entry.label, size // _MIB)
+                        log.info("loaded %s (%d MB) into the cpu tier", entry.label, size // _MB)
                         self._enforce_ram(keep=entry)
         if wanted is not None:
             self.set_residency(entry, wanted)
@@ -246,7 +246,7 @@ class ModelManager:
                 self._enforce_ram(keep=entry)
         return entry
 
-    def materialize(self, handle: lx.ModelHandle) -> Entry:
+    def materialize(self, handle: g.ModelHandle) -> Entry:
         """The entry for a handle, rebuilt through the descriptor's registered loader after a restart."""
         with self._lock:
             entry = self._known(handle.key)
@@ -254,7 +254,7 @@ class ModelManager:
             d = handle.descriptor
             name = d.get("loader")
             if not name:
-                raise lx.Unsupported(f"{handle.key} is not loaded and its descriptor names no loader")
+                raise g.Unsupported(f"{handle.key} is not loaded and its descriptor names no loader")
             fn = loaders.lookup(str(name))
             entry = self.get(handle.key, load=lambda: fn(d), bytes_hint=d.get("bytes"), label=str(d.get("name") or handle.key), arch=handle.arch,
                              residency=d.get("residency"))
@@ -307,17 +307,24 @@ class ModelManager:
         if cap is None or self._on_cpu(device):
             return "gpu"
         sizes = [e.bytes for e in entries]
-        level = modes.choose(self._mode, total=sum(sizes), largest=max(sizes, default=0), available=self._available(entries, cap),
-                             escalate=self._escalate, workspace=workspace, joined=len(entries) > 1)
+        level = modes.choose(self._mode, total=sum(sizes), available=self._available(entries, cap), escalate=self._escalate,
+                             workspace=workspace, joined=len(entries) > 1)
         if level == "sequential_offload" and self._mode != level:
-            log.info("%s run in sequential offload (%s mode%s): %d MiB of models%s", ", ".join(e.label for e in entries), self._mode,
-                     ", retry" if self._escalate else "", sum(sizes) // _MIB, f" + {workspace // _MIB} MiB workspace" if workspace else "")
+            log.info("%s run in sequential offload (%s mode%s): %d MB of models%s", ", ".join(e.label for e in entries), self._mode,
+                     ", retry" if self._escalate else "", sum(sizes) // _MB, f" + {workspace // _MB} MB workspace" if workspace else "")
         return level
 
     def _available(self, entries: tuple[Entry, ...], cap: int) -> int:
-        """What a call may plan for: capacity minus the reserve minus models in use by other calls."""
-        pinned_elsewhere = sum(e.bytes for e in self._entries.values() if e.tier == "gpu" and e.pins > 0 and e not in entries)
-        return cap - modes.reserve(cap) - pinned_elsewhere
+        """What a call may plan for: the device's free memory (what other programs hold is not free) plus what
+        this worker's accelerator models not in use by other calls hold (they can leave), minus the reserve;
+        never more than capacity minus the reserve minus models in use by other calls."""
+        resident = [e for e in self._entries.values() if e.tier == "gpu"]
+        pinned_elsewhere = sum(e.bytes for e in resident if e.pins > 0 and e not in entries)
+        planned = cap - modes.reserve(cap) - pinned_elsewhere
+        free = self.backend.free(self._gpu_used())
+        if free is None:
+            return planned
+        return min(planned, free + sum(e.bytes for e in resident) - pinned_elsewhere - modes.reserve(cap))
 
     def fits(self, workspace: int, *entries: Entry) -> bool:
         """Whether `entries` (whole) plus `workspace` bytes fit once every model not in use leaves the
@@ -385,7 +392,7 @@ class ModelManager:
         e.module = None
         del self._entries[e.key]
         self._dirty = True
-        log.info("unloaded %s (%d MiB, %s): %s", e.label, e.bytes // _MIB, e.tier, reason)
+        log.info("unloaded %s (%d MB, %s): %s", e.label, e.bytes // _MB, e.tier, reason)
 
     def unload(self, key: str) -> None:
         """Drop one model (kept-loaded ones too: this is an explicit request); one in use stays."""
@@ -420,15 +427,9 @@ class ModelManager:
                 for e in idle:
                     self._drop(e, "free VRAM (unload)")
             elif mode == "trim":
-                target = int(target_free or 0)
-                while (free := self.backend.free(self._gpu_used())) is not None and free < target:
-                    victim = self._lru(lambda e: e.tier == "gpu", kept=False)
-                    if victim is None:
-                        log.info("free VRAM (trim): %d MiB short of %d MiB free; the rest is in use or kept loaded", (target - free) // _MIB, target // _MIB)
-                        break
-                    self._move(victim, "cpu", f"free VRAM (trim to {target // _MIB} MiB free)")
+                self._trim(int(target_free or 0))
             else:
-                raise lx.UserError(f"free_vram mode must be offload, unload or trim, got {mode!r}")
+                raise g.UserError(f"free_vram mode must be offload, unload or trim, got {mode!r}")
             self._free_memory()
             self._enforce_ram()
             self._dirty = True
@@ -438,20 +439,24 @@ class ModelManager:
         """Offload the least recently used unpinned accelerator entries until `target_free` bytes are free
         (the scheduler's estimate before a task; kept-loaded models stay)."""
         with self._lock:
-            while (free := self.backend.free(self._gpu_used())) is not None and free < target_free:
-                victim = self._lru(lambda e: e.tier == "gpu", kept=False)
-                if victim is None:
-                    log.warning("trim: %d MiB still short, every accelerator model is in use", (target_free - free) // _MIB)
-                    break
-                self._move(victim, "cpu", f"trim to {target_free // _MIB} MiB free")
+            self._trim(target_free)
+            self._free_memory()
             self._enforce_ram()
         self._notify()
 
+    def _trim(self, target_free: int) -> None:
+        while (free := self.backend.free(self._gpu_used())) is not None and free < target_free:
+            victim = self._lru(lambda e: e.tier == "gpu", kept=False)
+            if victim is None:
+                log.info("trim: %d MB short of %d MB free; the rest is in use or kept loaded", (target_free - free) // _MB, target_free // _MB)
+                break
+            self._move(victim, "cpu", f"trim to {target_free // _MB} MB free")
+
     def prefetch(self, descriptor: dict[str, Any], tier: str) -> None:
         """Warm the model a descriptor names into `tier` (cpu by default) through its registered loader."""
-        handle = lx.ModelHandle(descriptor=descriptor, key=str(descriptor.get("key") or descriptor.get("name") or ""), arch=str(descriptor.get("arch") or ""))
+        handle = g.ModelHandle(descriptor=descriptor, key=str(descriptor.get("key") or descriptor.get("name") or ""), arch=str(descriptor.get("arch") or ""))
         if not handle.key:
-            raise lx.UserError("a prefetch descriptor needs a key")
+            raise g.UserError("a prefetch descriptor needs a key")
         e = self.materialize(handle)
         if tier != "cpu":
             self.offload(e.key, tier if tier == "mmap" or self.backend.accelerated else "cpu")
@@ -462,17 +467,21 @@ class ModelManager:
         """What was where when memory ran out: the text attached to the error as a note."""
         info = self.backend.mem_info(self._gpu_used())
         lines = [f"memory report: mode {self._mode}{' (escalated retry)' if self._escalate else ''}, level {level}, "
-                 f"backend {self.backend.name}" + (f", {info.free // _MIB} of {info.total // _MIB} MiB free" if info else ""),
-                 "in this call: " + ", ".join(f"{e.label} ({e.bytes // _MIB} MiB, {e.tier})" for e in entries)]
-        lines += [f"  {e.label}: {e.tier}, {e.bytes // _MIB} MiB, {'pinned' if e.pins else 'unpinned'}, {e.residency}" for e in self._entries.values()]
+                 f"backend {self.backend.name}" + (f", {info.free // _MB} of {info.total // _MB} MB free" if info else ""),
+                 "in this call: " + ", ".join(f"{e.label} ({e.bytes // _MB} MB, {e.tier})" for e in entries)]
+        lines += [f"  {e.label}: {e.tier}, {e.bytes // _MB} MB, {'pinned' if e.pins else 'unpinned'}, {e.residency}" for e in self._entries.values()]
         if pinned := self.backend.pinned_host_bytes():
-            lines.append(f"pinned host memory: {pinned // _MIB} MiB")
+            lines.append(f"pinned host memory: {pinned // _MB} MB")
         return "\n".join(lines)
 
     def _recover(self) -> None:
-        """After an OOM: everything unpinned leaves the accelerator so the host's retry starts clean."""
-        for e in [e for e in self._entries.values() if e.tier == "gpu" and not e.pins]:
-            self._move(e, "cpu", "recovering from an out-of-memory failure")
+        """After an OOM: everything unpinned leaves the accelerator so the host's retry starts clean. That
+        includes group-offloaded models: the groups the failed call had moved in are still on the card."""
+        for e in [e for e in self._entries.values() if not e.pins and (e.tier == "gpu" or e.hooks is not None)]:
+            if e.tier == "gpu":
+                self._move(e, "cpu", "recovering from an out-of-memory failure")
+            elif e.hooks.removable or e.loader is not None:
+                self._detach(e)
         self._free_memory()
 
     def _free_memory(self) -> None:
@@ -493,7 +502,6 @@ class ModelManager:
 def _policy(offload_name: str | None) -> str | None:
     if offload_name is None:
         return None
-    names = {"whole": "whole", "sequential": "sequential", "none": "none"}
-    if offload_name not in names:
-        raise lx.UserError(f"offload must be whole, sequential or none, got {offload_name!r}")
-    return names[offload_name]
+    if offload_name not in ("whole", "sequential", "none"):
+        raise g.UserError(f"offload must be whole, sequential or none, got {offload_name!r}")
+    return offload_name

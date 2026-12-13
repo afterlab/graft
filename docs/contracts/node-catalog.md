@@ -32,7 +32,7 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/LoadUpscaleModel | `file: ModelFile<upscale>` | `upscale_model: Opaque<graft.core.upscale_model>` | spandrel; weights only (safetensors, or torch files read with `weights_only=True`; anything needing code execution is refused); the opaque value is its plain state dict |
 | core/ClipSetLastLayer | `clip: Clip<A: sdxl>`, `last_layer: Int (−1…−24)` | `clip: Clip<A>` | descriptor change only (`descriptor.last_layer`, the key is unchanged); −1 is the raw last layer (no final norm), which SDXL checkpoints were not trained on: it renders texture, −2 (default) and −3 render normally |
 | core/LoadDiffusionModel | `file: ModelFile<diffusion_model>`, `weight_dtype: auto\|bf16\|fp8_e4m3fn\|fp8_e5m2`, `quantize: none\|nf4`, `memory_mode: auto\|gpu\|model_offload\|sequential_offload` | `model: Model<A>` | FLUX.1 dev/schnell; safetensors or GGUF; `A := arch(file)` |
-| core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>`, `t5: ModelFile<text_encoder>`, `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
+| core/LoadFluxTextEncoders | `clip_l: ModelFile<text_encoder>` (picker arch `clip_l`), `t5: ModelFile<text_encoder>` (picker arch `t5xxl`), `t5_dtype: auto\|fp16\|fp8_e4m3fn`, `device: auto\|gpu\|cpu` | `clip: Clip<flux1>` | T5 may be GGUF |
 
 **Conditioning**
 
@@ -70,12 +70,12 @@ variable. Defaults and constraints not shown here are fixed by the generated man
 | core/LoadImage | `file: File<image/*>` (image widget), `mask_file: File<image/png>` (mask painter, optional) | `image: Image`, `mask: Mask` | mask from the painted file (its alpha when it has transparency, else its luminance; painted/white = selected, resized to the image), else from the image's alpha (transparent = selected), else empty; animations load as a batch (up to 256 frames of one size); EXIF orientation applied |
 | core/SaveImage | `images: Image`, `filename_prefix: String`, `format: png\|webp\|jpeg`, `quality: Int` (advanced) | `files: List<File<image/*>>` | output node; `<prefix>_NNNNN.<ext>` continuing the highest number; the prefix may name sub-folders but only plain segments are used (no `..`, drive or root); PNG embeds the manifest and graph as compressed iTXt chunks, webp and jpeg only get the sidecar; `quality` is for webp and jpeg (100 = lossless webp) |
 | core/PreviewImage | `images: Image` | `files: List<File<image/png>>` | output node; temp |
-| core/ImageScale | `image: Image`, `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image` | |
+| core/ImageScale | `image: Image`, `mask: Mask` (opt.), `mode: to_size\|by_factor`, `width, height`, `factor`, `method: lanczos\|bicubic\|bilinear\|area\|nearest`, `crop: none\|center` | `image: Image`, `mask: Mask` | the mask is scaled and cropped like the image (all ones without one) |
 | core/UpscaleWithModel | `upscale_model: Opaque<graft.core.upscale_model>`, `image: Image`, `tile: Int`, `overlap: Int` | `image: Image` | |
-| core/ImageCrop | `image: Image`, `x, y, width, height: Int` | `image: Image` | |
-| core/ImageComposite | `destination: Image`, `source: Image`, `x, y: Int`, `mask: Mask` (opt.), `blend: normal\|multiply\|screen\|overlay\|soft_light\|add\|difference\|lighten\|darken`, `opacity: Float` | `image: Image` | composite/blend |
+| core/ImageCrop | `image: Image`, `mask: Mask` (opt.), `x, y, width, height: Int`, `from_center: Bool` | `image: Image`, `mask: Mask` | lossless slice; the box is trimmed to the image (none of it inside is an error); the mask is cut like the image (all ones without one) |
+| core/ImageComposite | `destination: Image`, `source: Image`, `x, y: Int`, `mask: Mask` (opt.), `blend: normal\|multiply\|screen\|overlay\|soft_light\|add\|subtract\|difference\|lighten\|darken`, `opacity: Float` | `image: Image` | "Paste image"; utils Blend uses the same blend modes |
 | core/ApplyLUT | `image: Image`, `lut: ModelFile<lut>` (`.cube`), `strength: Float` | `image: Image` | |
-| core/ColorAdjust | `image: Image`, `exposure, brightness, contrast, saturation, gamma, hue, temperature, tint: Float`, `curve: String` (Curve widget) | `image: Image` | basic color adjust |
+| core/ColorAdjust | `image: Image`, `exposure, brightness, contrast, saturation, gamma, hue, temperature, tint, sharpness: Float`, `curve: String` (Curve widget) | `image: Image` | basic color adjust |
 | core/ImageBatch | `items: Image…` | `image: Image` | |
 | core/BatchToList, ListToBatch | `batch: T` → `items: List<T>`; `items: List<T>` → `batch: T`; `T` is bounded to Image, Mask, Latent<sdxl>, Latent<flux1> | | explicit list/batch conversion; joining keeps list order, later images and masks are resized to the first, latents must agree in shape and architecture |
 
@@ -183,6 +183,11 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `linspace(1, 0)` shifted), `karras` (ρ = 7), `exponential` (log-uniform), `beta` (table indices at
   `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped); all append 0. `denoise < 1`:
   build `round(steps/denoise)` steps and keep the last `steps`; `denoise = 0` returns the latent unchanged.
+  On zero-terminal-SNR models the `karras` and `exponential` curves of a run with `denoise < 1` end at the σ_max of
+  the table without the rescale (≈ 14.61) instead of ≈ 4518.8, so a low-denoise pass (hires fix, tiled upscale,
+  img2img) starts at the same σ as on other SDXL models (karras, 20 steps at 0.3: σ ≈ 0.33). ComfyUI cuts these
+  passes from the 4518.8 curve and starts them near σ 10, close to pure noise, which redraws the picture. A full
+  run (`denoise = 1`) keeps σ_max ≈ 4518.8.
 - **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral`,
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`
@@ -245,7 +250,7 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   equals one full run bit for bit; multistep samplers restart their history at the cut.
 - Previews: `ctx.step_callback(total, arch)` converts the current x0 estimate with the arch's latent→RGB map.
   The pack ships the maps in `preview_matrices.json` at the plugin root (read by the worker at init), fitted by
-  `graft_core/tools/fit_preview.py` against VAE decodes: FLUX a per-pixel linear map (16×3 plus bias, least squares);
+  `python/plugins/graft-core-nodes/dev/graft_core_dev/tools/fit_preview.py` against VAE decodes: FLUX a per-pixel linear map (16×3 plus bias, least squares);
   SDXL a convolution map (`layers`: 3×3 conv to 16 channels, SiLU, 1×1 to RGB; 643 numbers, worker-protocol.md §2)
   with its least-squares 4×3 map kept as `factors` for readers without `layers`. A per-pixel map of the four SDXL
   channels renders saturated reds brown; the 3×3 neighbourhood and one non-linearity reach them.
@@ -357,13 +362,15 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   linears; a quantised `token_embd` is dequantised once to bf16. Loading fails loudly listing every GGUF
   tensor without a target and every encoder parameter left unfilled; zero of each is required.
 - **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
-  (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`),
+  (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`; `leaf_level` when the
+  resident modules plus two blocks would take more than half the accelerator memory free at the time),
   encoders on CPU. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
   our own replace loop (bitsandbytes `Linear4bit`, quantised one layer at a time on the accelerator, the block linears
   only); its quantisation state cannot follow group offloading, so `sequential_offload` runs as `model_offload`
   for NF4 models (logged). Group offloading with GGUF parameters works (same latent as model offload).
   After a sequential use the host's pinned-memory cache is emptied (the diffusers hooks pin a copy of the model).
-  `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card.
+  `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card or do not
+  fit the accelerator memory free at the time (another program may hold part of the card).
 - **img2img**: VAEEncode → Sampler(denoise < 1) — the σ sequence starts at the shifted σ for that denoise.
   **Masked inpaint**: SetLatentNoiseMask + the same per-step blending as §4.4 below.
 
@@ -376,8 +383,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   when supported.
 - `ApplyLUT`: `.cube` parser (`LUT_3D_SIZE`, `DOMAIN_MIN/MAX`, 1D LUTs), trilinear lookup via `grid_sample`
   on a 3-D texture, strength blend.
-- `ColorAdjust`: exposure, brightness, contrast, saturation, gamma, hue, temperature/tint, and an
-  optional RGB/master curve (Curve widget value = control points, evaluated as a monotone cubic).
+- `ColorAdjust`: exposure, brightness, contrast, saturation, gamma, hue, temperature/tint, sharpness (a mix
+  with a 3x3 smoothed copy), and an optional RGB/master curve (Curve widget value = control points, evaluated as a monotone cubic).
 - Detection (detect plugin): ultralytics `YOLO(path)`, boxes/scores/labels and segmentation masks;
   SAM: `segment_anything` `sam_model_registry[variant](checkpoint)` + `SamPredictor` box prompts.
 - Crop-to-mask: bbox of the mask (+padding, square-ish expansion, clamped), resized so the long side is

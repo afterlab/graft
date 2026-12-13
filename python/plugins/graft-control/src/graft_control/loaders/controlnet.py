@@ -29,7 +29,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 from blake3 import blake3
 
@@ -160,7 +160,7 @@ def resolve_config(path: Path, detected: Detected, shapes: Mapping[str, Any]) ->
     name = "sdxl_union.json" if detected.family == FAMILY_UNION else "sdxl_controlnet.json"
     cfg = _infer(_vendored(name), shapes, detected.family)
     if not _fits(cfg, detected.family, shapes):
-        raise lx.ModelLoadError(f"{path.name}: an SDXL ControlNet whose tensors fit neither its config.json nor the vendored SDXL config")
+        raise g.ModelLoadError(f"{path.name}: an SDXL ControlNet whose tensors fit neither its config.json nor the vendored SDXL config")
     return cfg, "vendored"
 
 
@@ -202,11 +202,11 @@ def controlnet_descriptor(path: str | Path, *, sha256: str | None = None, dtype:
     path = Path(path)
     dtype = "fp16" if dtype == "auto" else dtype
     if dtype not in CHOICES:
-        raise lx.UserError(f"dtype must be one of {', '.join(CHOICES)}; got {dtype!r}")
+        raise g.UserError(f"dtype must be one of {', '.join(CHOICES)}; got {dtype!r}")
     header, _ = read_header(path)
     detected = detect_controlnet(header)
     if detected is None:
-        raise lx.UserError(f"{path.name} is not an SDXL ControlNet (diffusers, union or LDM layout)")
+        raise g.UserError(f"{path.name} is not an SDXL ControlNet (diffusers, union or LDM layout)")
     shapes = _strip(header, detected.prefix)
     if detected.layout == "ldm":
         shapes = {k: tuple(v.shape) for k, v in _converted(_meta_tensors(shapes), "ldm", detected.family).items() if v is not None}
@@ -234,7 +234,7 @@ def _meta_tensors(shapes: Mapping[str, Any]) -> dict[str, torch.Tensor]:
     return {k: torch.empty(tuple(getattr(v, "shape", v)), device="meta") for k, v in shapes.items()}
 
 
-@lx.model_loader(LOADER)
+@g.model_loader(LOADER)
 def load_controlnet(descriptor: dict[str, Any]) -> torch.nn.Module:
     """Rebuild the ControlNet of a descriptor on the CPU in its dtype."""
     family, config = descriptor["family"], descriptor["config"]
@@ -247,5 +247,5 @@ def load_controlnet(descriptor: dict[str, Any]) -> torch.nn.Module:
         else:
             assign_weights(module, state, device="cpu", dtype=DTYPES[descriptor["dtype"]])
     except LoadError as err:
-        raise lx.ModelLoadError(f"{descriptor.get('name', 'ControlNet')}: {err}") from err
+        raise g.ModelLoadError(f"{descriptor.get('name', 'ControlNet')}: {err}") from err
     return module.eval().requires_grad_(False)

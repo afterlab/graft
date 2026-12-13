@@ -8,7 +8,7 @@ OpenCV runs on the CPU whatever `device` says (the port exists on every preproce
 from __future__ import annotations
 
 import cv2
-import graft as lx
+import graft as g
 import numpy as np
 from graft import In, Out
 
@@ -31,13 +31,13 @@ def _edges(frame: np.ndarray, low: int, high: int, resolution: int) -> np.ndarra
 def canny_map(frames: np.ndarray, low: int, high: int, resolution: int) -> np.ndarray:
     """`[B, H, W, 3]` uint8 RGB -> `[B, H, W]` float edges (white = edge)."""
     if not (0 <= low <= 255 and 0 <= high <= 255):
-        raise lx.UserError(f"low and high must be within 0..255, got {low} and {high}")
+        raise g.UserError(f"low and high must be within 0..255, got {low} and {high}")
     if low > high:
-        raise lx.UserError(f"low ({low}) must not exceed high ({high})")
+        raise g.UserError(f"low ({low}) must not exceed high ({high})")
     return np.stack([_edges(np.ascontiguousarray(f), int(low), int(high), resolution) for f in frames]).astype(np.float32) / 255.0
 
 
-@lx.node(
+@g.node(
     id="Canny",
     version="1.0",
     title="Canny edges",
@@ -55,7 +55,7 @@ def canny_map(frames: np.ndarray, low: int, high: int, resolution: int) -> np.nd
     outputs=[Out("map", "Image")],
     device="cpu",
 )
-def canny(ctx: lx.Context, *, image, low, high, resolution, device) -> dict:
+def canny(ctx: g.Context, *, image, low, high, resolution, device) -> dict:
     resolution = c.check_resolution(resolution)
     if device == "gpu":
         ctx.log.info("Canny runs on the CPU (OpenCV); the device setting is ignored")

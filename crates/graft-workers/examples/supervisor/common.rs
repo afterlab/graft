@@ -44,7 +44,7 @@ pub fn load_manifest(dir: &Path) -> (PluginManifest, PathBuf) {
 /// The core pack and the diagnostic plugin, as the registry would hand them over.
 pub fn plugins() -> Vec<(PluginManifest, PathBuf)> {
     let root = repo_root();
-    vec![load_manifest(&root.join("python/plugins/graft-core")), load_manifest(&root.join("python/graft-worker/plugins/graft-diag"))]
+    vec![load_manifest(&root.join("python/plugins/graft-core-nodes")), load_manifest(&root.join("python/graft-worker/plugins/graft-diag"))]
 }
 
 pub fn config(data: &Path) -> WorkersConfig {
@@ -204,7 +204,7 @@ impl ScratchCore {
     pub fn new(name: &str, package: &'static str, locked: &'static str) -> anyhow::Result<Self> {
         let dir = scratch(name).join("graft-core");
         let _ = std::fs::remove_dir_all(&dir);
-        copy_dir(&repo_root().join("python/plugins/graft-core"), &dir)?;
+        copy_dir(&repo_root().join("python/plugins/graft-core-nodes"), &dir)?;
         let lock_file = dir.join("uv.lock");
         let original = std::fs::read_to_string(&lock_file)?;
         let core = Self { dir, lock_file, original, package, locked };

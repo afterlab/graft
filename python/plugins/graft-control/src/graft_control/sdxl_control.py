@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control import hint as hints
@@ -48,7 +48,7 @@ class SdxlControls(ControlsBase):
         timestep = t.to(self.device).float().expand(x.shape[0])
         if c.family in UNION_FAMILIES:
             if c.control_type is None:
-                raise lx.UserError("a union ControlNet needs a control_type")
+                raise g.UserError("a union ControlNet needs a control_type")
             onehot = torch.zeros(x.shape[0], module.config.num_control_type, device=self.device, dtype=self.dtype_of(c))
             onehot[:, int(c.control_type)] = 1.0
             down, mid = module(x, timestep, encoder_hidden_states=context, controlnet_cond=[hint], control_type=onehot,
@@ -60,7 +60,7 @@ class SdxlControls(ControlsBase):
         self.forwards += 1
         return list(down), mid
 
-    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[lx.CondEntry]) -> dict[str, Any]:
+    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[g.CondEntry]) -> dict[str, Any]:
         """UNet residual kwargs for `x_in` (`[len(rows) * B, 4, h, w]`, already scaled by c_in) at model time
         `t` / `sigma`; empty when no control is active on any row."""
         n = len(rows)

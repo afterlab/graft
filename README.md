@@ -91,15 +91,15 @@ path = "/path/to/ComfyUI/models"
 
 ## Use
 
-Open `examples/sdxl-basic.graft` (File > Open), pick your checkpoint in the Load checkpoint node and press
-Ctrl+Enter. Press Space on the canvas to add nodes. Outputs appear in their nodes and in the Outputs panel, and
+Open `examples/sdxl-basic.graft` (File > Open); it fills the Load checkpoint node with an installed SDXL
+checkpoint. Press Ctrl+Enter. Press Space on the canvas to add nodes. Outputs appear in their nodes and in the Outputs panel, and
 are written to `~/.local/share/graft/outputs`.
 
 <p align="center">
   <img src="docs/images/add-node-menu.jpg" alt="The Add Node menu open on the SDXL basic example, listing node categories">
 </p>
 
-The same workflow runs headless, here with the checkpoint chosen on the command line:
+The same workflow runs headless; `--set` chooses a particular checkpoint:
 
 ```sh
 graft run examples/sdxl-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoints/my-sdxl-model.safetensors", "kind": "checkpoint"}'
@@ -166,4 +166,4 @@ through [gpui-kit](https://crates.io/crates/gpui-kit); upscaling models load thr
 [spandrel](https://github.com/chaiNNer-org/spandrel). Graft ships the [Inter](https://rsms.me/inter/) and
 [Geist Mono](https://github.com/vercel/geist-font) fonts (SIL OFL 1.1) and [Phosphor](https://phosphoricons.com)
 icons (MIT), and the tokenizer and config files of the CLIP, T5, SDXL and FLUX models with their licence files;
-see [assets/README.md](assets/README.md) and `python/plugins/graft-core/src/graft_core/configs/`.
+see [assets/README.md](assets/README.md) and `python/plugins/graft-core-nodes/src/graft_core/configs/`.

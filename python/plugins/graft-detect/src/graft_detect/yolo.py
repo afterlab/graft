@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import graft as lx
+import graft as g
 import torch
 import torch.nn.functional as F
 
@@ -36,7 +36,7 @@ def checkpoint_network(checkpoint: object) -> torch.nn.Module:
     if isinstance(checkpoint, dict):
         net = checkpoint.get("ema") or checkpoint.get("model")
     if not isinstance(net, torch.nn.Module) or not hasattr(net, "names") or not hasattr(net, "stride"):
-        raise lx.ModelLoadError("the file is not an ultralytics detector checkpoint (no network with class names)")
+        raise g.ModelLoadError("the file is not an ultralytics detector checkpoint (no network with class names)")
     net = net.float().eval()
     for p in net.parameters():
         p.requires_grad_(False)

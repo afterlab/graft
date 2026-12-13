@@ -46,13 +46,6 @@ def ram_info() -> p.MemInfo:
     return p.MemInfo(total=total, free=free, reserved=None)
 
 
-def vram_info(torch, device_index: int) -> p.MemInfo | None:
-    if torch is None or not torch.cuda.is_available():
-        return None
-    free, total = torch.cuda.mem_get_info(device_index)
-    return p.MemInfo(total=total, free=free, reserved=torch.cuda.memory_reserved(device_index))
-
-
 def devices(torch) -> list[p.DeviceInfo]:
     found: list[p.DeviceInfo] = []
     if torch is not None and torch.cuda.is_available():

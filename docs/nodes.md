@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 113 nodes in 7 built-in packs: `graft.control` (8), `graft.core` (38), `graft.detect` (4), `graft.flow` (4), `graft.media` (11), `graft.std` (19), `graft.utils` (29). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 108 nodes in 7 built-in packs: `graft.control` (8), `graft.core` (38), `graft.detect` (4), `graft.flow` (4), `graft.media` (11), `graft.std` (19), `graft.utils` (24). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`) and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -156,9 +156,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Adjust colors | `graft.core@1.0/ColorAdjust` | Basic colour correction. |
+| Adjust colors | `graft.core@1.0/ColorAdjust` | Basic colour correction, including sharpness. |
 | Apply LUT | `graft.core@1.0/ApplyLUT` | Apply a .cube colour lookup table (3-D with trilinear interpolation, or 1-D) and blend it in by strength. |
-| Color adjust | `graft.utils@1.0/SimpleColorAdjust` | Brightness, contrast, saturation and sharpness as Pillow enhancement factors: 1.0 leaves the image unchanged, 0 is black / grey / flat / blurred, 2 doubles the effect. |
 | Color ramp | `graft.utils@1.0/ColorRamp` | Map the brightness (mean of R, G and B) of the image onto a two-colour ramp. |
 | Levels | `graft.utils@1.0/SimpleLevels` | Input black point, white point and gamma: (x - black) / (white - black), clipped to 0..1, then x ** (1 / gamma). |
 | Split toning | `graft.utils@1.0/SplitToning` | Tint the highlights and the shadows with different colours. |
@@ -175,8 +174,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Blend images | `graft.utils@1.0/Blend` | Blend image B over image A with a blend mode and an opacity (8-bit Pillow blend modes). |
-| Composite images | `graft.core@1.0/ImageComposite` | Place a source image on a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). |
+| Blend images | `graft.utils@1.0/Blend` | Blend the whole of image B over image A with a blend mode and an opacity, in float. |
+| Paste image | `graft.core@1.0/ImageComposite` | Paste a source image onto a destination at (x, y) with a blend mode, an opacity and an optional mask (the mask has the source's size; other sizes are resampled). |
 
 ### Effects
 
@@ -206,12 +205,10 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Crop | `graft.utils@1.0/Crop` | Cut a rectangle out of the image. |
-| Crop image | `graft.core@1.0/ImageCrop` | Cut a rectangle out of an image. |
+| Crop image | `graft.core@1.0/ImageCrop` | Cut a rectangle out of an image, losslessly, with an optional mask cut the same way. |
 | Flip | `graft.utils@1.0/Flip` | Mirror the image horizontally, vertically or both. |
 | Rotate | `graft.utils@1.0/Rotate` | Rotate counter-clockwise by an angle in degrees around the centre. |
-| Scale | `graft.utils@1.0/Scale` | Resize by a factor (scale_x, scale_y), by a percentage (scale_x and scale_y are percent) or to exact dimensions. |
-| Scale image | `graft.core@1.0/ImageScale` | Resize an image to a size or by a factor. |
+| Scale image | `graft.core@1.0/ImageScale` | Resize an image to a size or by a factor, with an optional mask scaled the same way. |
 | Transform | `graft.utils@1.0/Transform` | Scale about the image size (Lanczos), rotate around the centre (bicubic, same canvas) and translate on a same-size black canvas, in that order. |
 | Translate | `graft.utils@1.0/Translate` | Move the image by (x_offset, y_offset) pixels on a same-size black canvas; what moves off the edge is cut. |
 
@@ -283,7 +280,6 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 
 | Node | Type | What it does |
 |---|---|---|
-| Concatenate string | `graft.utils@1.0/ConcatenateString` | Join the connected strings with a delimiter. |
 | String concat | `graft.std@1.0/StringConcat` | Joins the parts with a separator. |
 | String template | `graft.std@1.0/StringTemplate` | Fills {0}, {1}… (or the names listed in `names`) of a template with the values; {{ and }} write braces. |
 
@@ -292,7 +288,6 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Load text | `graft.media@1.0/LoadText` | Read a text file (txt, md, json, csv) and/or pasted text. |
-| Load text | `graft.utils@1.0/LoadTextFile` | Read a text file (txt, md, csv, json) and output its contents as one string. |
 
 ### Select and Random
 

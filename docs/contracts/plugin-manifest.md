@@ -147,7 +147,7 @@ exists and otherwise opened with the system default app.
 
 ## 7. Example (as generated)
 
-The generated `python/plugins/graft-core/graft-plugin.json` contains the reference `Sampler` spec:
+The generated `python/plugins/graft-core-nodes/graft-plugin.json` contains the reference `Sampler` spec:
 `type_params: [{name: "A", kind: {arch: {}}}]`, inputs `model: Model<A>`, `positive: Conditioning<A>`,
 optional `negative`, `latent: Latent<A>`, `seed: Seed` (seed widget), `steps` (slider 1–200), `cfg`,
 `sampler` and `scheduler` (select), `denoise`, advanced `cfg_rescale`; output `latent: Latent<A>`;

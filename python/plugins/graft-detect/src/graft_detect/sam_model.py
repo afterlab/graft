@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import graft as lx
+import graft as g
 import numpy as np
 import torch
 
@@ -16,15 +16,15 @@ def build_sam(state: Any, name: str) -> torch.nn.Module:
     from segment_anything import sam_model_registry
 
     if not isinstance(state, dict) or "image_encoder.patch_embed.proj.weight" not in state:
-        raise lx.ModelLoadError(f"{name} is not a Segment Anything checkpoint (no image encoder weights)")
+        raise g.ModelLoadError(f"{name} is not a Segment Anything checkpoint (no image encoder weights)")
     variant = VARIANTS.get(int(state["image_encoder.patch_embed.proj.weight"].shape[0]))
     if variant is None:
-        raise lx.Unsupported(f"{name}: unknown SAM encoder width")
+        raise g.Unsupported(f"{name}: unknown SAM encoder width")
     net = sam_model_registry[variant](checkpoint=None)
     try:
         net.load_state_dict(state)
     except RuntimeError as exc:
-        raise lx.ModelLoadError(f"{name} does not fit the {variant} network ({str(exc)[:160]})") from exc
+        raise g.ModelLoadError(f"{name} does not fit the {variant} network ({str(exc)[:160]})") from exc
     for p in net.parameters():
         p.requires_grad_(False)
     return net.eval()

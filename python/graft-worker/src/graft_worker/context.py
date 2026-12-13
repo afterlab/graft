@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-import graft as lx
+import graft as g
 
 from graft_worker import _protocol as p
 from graft_worker import noise, preview
@@ -25,7 +25,7 @@ class TaskContext:
         self.device = device
         self.memory_mode = memory_mode
         self.oom_retry = task.hints.oom_retry  # the host's one retry after an out-of-memory failure
-        self.effect = lx.EffectInfo(approved=task.effect.approved, idempotency_key=task.effect.idempotency_key) if task.effect else None
+        self.effect = g.EffectInfo(approved=task.effect.approved, idempotency_key=task.effect.idempotency_key) if task.effect else None
         self.models = models
         self.log = logging.getLogger("graft.node")
         self._task = task
@@ -56,9 +56,9 @@ class TaskContext:
             return
         self._last_preview = now
         side = self._task.preview.max_side
-        if isinstance(value, lx.LatentValue):
+        if isinstance(value, g.LatentValue):
             w, h, rgb = preview.latent_rgb(value.samples, arch or value.arch, side)
-        elif isinstance(value, lx.ImageValue):
+        elif isinstance(value, g.ImageValue):
             w, h, rgb = preview.image_rgb(value.tensor, side)
         elif getattr(value, "ndim", 0) == 4 and value.shape[-1] in (1, 3, 4) and value.shape[1] > 4:
             w, h, rgb = preview.image_rgb(value, side)  # [B, H, W, C]
@@ -68,7 +68,7 @@ class TaskContext:
 
     def check_cancelled(self) -> None:
         if self._cancel.is_set():
-            raise lx.Cancelled()
+            raise g.Cancelled()
 
     @property
     def cancelled(self) -> bool:
@@ -96,7 +96,7 @@ class TaskContext:
 
     def _require_torch(self) -> Any:
         if self._torch is None:
-            raise lx.Dependency("this environment has no torch")
+            raise g.Dependency("this environment has no torch")
         return self._torch
 
     # -- files --
@@ -114,8 +114,8 @@ class TaskContext:
         return {"manifest_json": s.manifest_json, "graph_json": s.graph_json, "output_dir": s.output_dir,
                 "filename_prefix": s.filename_prefix}
 
-    def emit_file(self, path: Path, mime: str, *, meta: dict[str, Any] | None = None) -> lx.FileValue:
-        return lx.FileValue(path=Path(path), mime=mime, meta=meta or {})
+    def emit_file(self, path: Path, mime: str, *, meta: dict[str, Any] | None = None) -> g.FileValue:
+        return g.FileValue(path=Path(path), mime=mime, meta=meta or {})
 
-    def resolve_model(self, ref: lx.ModelFileRef) -> Path:
+    def resolve_model(self, ref: g.ModelFileRef) -> Path:
         return ref.path

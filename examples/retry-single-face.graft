@@ -4,16 +4,11 @@
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a02",
   "meta": {
     "title": "Retry until exactly one face is found",
-    "description": "Generates a portrait and accepts the attempt only when the face detector finds exactly one face; attempt k runs with seed + k, at most max_attempts times. Model names are placeholders.",
-    "tags": [
-      "sdxl",
-      "retry",
-      "detect",
-      "example"
-    ],
+    "description": "Generates a portrait and accepts the attempt only when the face detector finds exactly one face; attempt k runs with seed + k, at most max_attempts times.",
+    "tags": ["sdxl", "retry", "detect", "example", "v-pred"],
     "recipe": {
       "slug": "retry_single_face",
-      "description": "Generates a portrait and accepts the attempt only when the face detector finds exactly one face; attempt k runs with seed + k, at most max_attempts times. Model names are placeholders.",
+      "description": "Generates a portrait and accepts the attempt only when the face detector finds exactly one face; attempt k runs with seed + k, at most max_attempts times.",
       "publish": true
     }
   },
@@ -31,7 +26,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-vpred.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -117,7 +112,7 @@
         },
         "detector": {
           "value": {
-            "name": "face-detector-bbox.pt",
+            "name": "*face*",
             "kind": "detector"
           }
         }
@@ -305,9 +300,7 @@
         "type": "String",
         "label": "Prompt",
         "group": "Prompt",
-        "bind": [
-          "n_pos:text"
-        ],
+        "bind": ["n_pos:text"],
         "widget": {
           "prompt": {}
         },
@@ -318,9 +311,7 @@
         "type": "Seed",
         "label": "Seed",
         "group": "Sampling",
-        "bind": [
-          "n_retry:seed"
-        ],
+        "bind": ["n_retry:seed"],
         "widget": {
           "seed": {}
         },
@@ -334,9 +325,7 @@
         "type": "Int",
         "label": "Max attempts",
         "group": "Sampling",
-        "bind": [
-          "n_retry:max_attempts"
-        ],
+        "bind": ["n_retry:max_attempts"],
         "widget": {
           "slider": {
             "log": false
@@ -367,98 +356,48 @@
     "root": {
       "nodes": {
         "n_ckpt": {
-          "pos": [
-            -700,
-            0
-          ]
+          "pos": [0, 10]
         },
         "n_pos": {
-          "pos": [
-            -340,
-            0
-          ],
+          "pos": [360, 0],
           "width": 340
         },
         "n_neg": {
-          "pos": [
-            -340,
-            300
-          ],
+          "pos": [360, 250],
           "width": 340
         },
         "n_latent": {
-          "pos": [
-            -700,
-            300
-          ]
+          "pos": [360, 500]
         },
         "n_retry": {
-          "pos": [
-            20,
-            0
-          ],
+          "pos": [800, 130],
           "width": 340
         },
         "n_save": {
-          "pos": [
-            380,
-            0
-          ]
+          "pos": [1250, 120]
         }
-      },
-      "viewport": {
-        "center": [
-          0,
-          0
-        ],
-        "zoom": 0.6
       }
     },
     "sg_attempt": {
       "nodes": {
         "n_samp": {
-          "pos": [
-            -700,
-            0
-          ]
+          "pos": [-700, 0]
         },
         "n_dec": {
-          "pos": [
-            -340,
-            0
-          ]
+          "pos": [-340, 0]
         },
         "n_detect": {
-          "pos": [
-            20,
-            0
-          ]
+          "pos": [20, 0]
         },
         "n_split": {
-          "pos": [
-            380,
-            0
-          ]
+          "pos": [380, 0]
         },
         "n_count": {
-          "pos": [
-            740,
-            0
-          ]
+          "pos": [740, 0]
         },
         "n_one": {
-          "pos": [
-            1100,
-            0
-          ]
+          "pos": [1100, 0]
         }
-      },
-      "viewport": {
-        "center": [
-          0,
-          0
-        ],
-        "zoom": 0.6
       }
     }
   }

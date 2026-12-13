@@ -2,7 +2,7 @@
 //! document: a fresh id and, where the engine knows model files, real files in place of the
 //! placeholder model names.
 
-use graft_graph::{GraphDoc, Input, Node, for_each_node_mut};
+use graft_graph::{GraphDoc, Input};
 use graft_registry::ModelEntry;
 use serde_json::Value;
 
@@ -72,51 +72,23 @@ impl Template {
     pub fn instantiate(&self, models: &[ModelEntry]) -> GraphDoc {
         let mut graph = self.graph.clone();
         graph.id = uuid::Uuid::now_v7().to_string();
-        for_each_node_mut(&mut graph.nodes, |_, node| fill_models(node, models));
+        graft_registry::fill_open_slots(&mut graph, models);
         graph
     }
 }
 
-fn arch_matches(wanted: &str, found: &str) -> bool {
-    found == wanted || found.starts_with(&format!("{wanted}.")) || wanted.starts_with(&format!("{found}."))
+/// The folder of shipped example workflows: beside the program (`examples`, `../share/graft/examples`, a
+/// few levels up in a checkout), else the source tree's.
+pub fn examples_dir() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let here = exe.parent()?;
+    let near = here.ancestors().take(5).map(|d| d.join("examples")).chain([here.join("../share/graft/examples")]);
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    near.chain([source]).find(|d| d.join("sdxl-basic.graft").is_file()).and_then(|d| d.canonicalize().ok())
 }
 
-fn fill_models(node: &mut Node, models: &[ModelEntry]) {
-    let wants_v = node.inputs.get(&graft_types::PortName::new("prediction")).is_some_and(|i| matches!(i, Input::Const { value } if value.as_str().is_some_and(|p| p.starts_with('v'))));
-    for (port, input) in node.inputs.iter_mut() {
-        let Input::Const { value } = input else { continue };
-        let (Some(kind), Some(_)) = (value.get("kind").and_then(Value::as_str).map(str::to_owned), value.get("name")) else { continue };
-        let arch = value.get("arch").and_then(Value::as_str).map(str::to_owned);
-        let subtype = match port.as_str() {
-            "clip_l" => Some("clip_l"),
-            "t5" => Some("t5xxl"),
-            _ => None,
-        };
-        let fits = |m: &&ModelEntry| {
-            let d = &m.detected;
-            d.unsupported.is_none()
-                && d.kind.as_str() == kind
-                && arch.as_deref().is_none_or(|a| d.arch.as_ref().is_some_and(|f| arch_matches(a, f.as_str())))
-                && subtype.is_none_or(|s| d.subtype.as_deref() == Some(s))
-        };
-        let mut found: Vec<&ModelEntry> = models.iter().filter(fits).collect();
-        found.sort_by_key(|m| {
-            let v_pred = m.detected.prediction.as_deref().is_some_and(|p| p.starts_with('v'));
-            (v_pred != wants_v, m.name.clone())
-        });
-        if let Some(model) = found.first() {
-            let reference = graft_types::ModelRef {
-                sha256: model.sha256.clone(),
-                name: model.name.clone(),
-                kind: model.detected.kind.clone(),
-                arch: model.detected.arch.clone(),
-                size: Some(model.size),
-                folder: model.is_folder(),
-                sources: Vec::new(),
-            };
-            if let Ok(v) = serde_json::to_value(reference) {
-                *value = v;
-            }
-        }
-    }
+/// Where File > Open starts: `dir`, or the examples folder when `dir` is only the working directory (nothing
+/// opened or saved yet), so a first-time user finds the examples.
+pub fn open_dir(dir: std::path::PathBuf) -> std::path::PathBuf {
+    if std::env::current_dir().is_ok_and(|cwd| cwd == dir) { examples_dir().unwrap_or(dir) } else { dir }
 }

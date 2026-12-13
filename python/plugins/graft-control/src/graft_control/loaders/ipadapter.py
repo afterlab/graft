@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 from torch import nn
 
@@ -97,7 +97,7 @@ def _layer_table(shapes: Mapping[str, Any], family: str) -> list[list[int]]:
     if family == FLUX_XLABS:
         single = sorted(k for k in shapes if k.startswith("single_blocks.") and ".processor." in k)
         if single:
-            raise lx.Unsupported(f"this FLUX IP-Adapter has single-stream projections ({single[0]}, ...); only the XLabs double-stream "
+            raise g.Unsupported(f"this FLUX IP-Adapter has single-stream projections ({single[0]}, ...); only the XLabs double-stream "
                                  "layout is supported")
         numbers = sorted({int(k.split(".")[1]) for k in shapes if k.startswith(FLUX_DOUBLE) and k.endswith(f"{FLUX_K}.weight")})
     else:
@@ -107,10 +107,10 @@ def _layer_table(shapes: Mapping[str, Any], family: str) -> list[list[int]]:
         k, v = _layer_keys(family, n)
         inner, cross = _shape(shapes, f"{k}.weight")
         if _shape(shapes, f"{v}.weight") != (inner, cross):
-            raise lx.UserError(f"IP-Adapter layer {n}: the value projection does not match the key projection")
+            raise g.UserError(f"IP-Adapter layer {n}: the value projection does not match the key projection")
         bias = _shape(shapes, f"{k}.bias") is not None
         if bias and (_shape(shapes, f"{k}.bias") != (inner,) or _shape(shapes, f"{v}.bias") != (inner,)):
-            raise lx.UserError(f"IP-Adapter layer {n}: projection biases of the wrong size")
+            raise g.UserError(f"IP-Adapter layer {n}: projection biases of the wrong size")
         table.append([n, cross, inner, int(bias)])
     return table
 
@@ -124,12 +124,12 @@ def ipadapter_descriptors(path: str | Path, *, sha256: str | None = None, dtype:
     header, _ = read_header(path)
     family = detect_ipadapter(header)
     if family is None:
-        raise lx.UserError(f"{path.name} is not an IP-Adapter file (SDXL base / plus or FLUX XLabs layout)")
+        raise g.UserError(f"{path.name} is not an IP-Adapter file (SDXL base / plus or FLUX XLabs layout)")
     dtype = dtype or ("bf16" if family == FLUX_XLABS else "fp16")
     proj_dtype = proj_dtype or dtype
     for d in (dtype, proj_dtype):
         if d not in DTYPES:
-            raise lx.UserError(f"IP-Adapter dtype must be one of {list(DTYPES)}, got {d!r}")
+            raise g.UserError(f"IP-Adapter dtype must be one of {list(DTYPES)}, got {d!r}")
     arch, prefix = LAYOUT[family]
     shapes = {k[len(prefix):]: tuple(v.shape) for k, v in header.items() if k.startswith(prefix)}
     kind = "plus" if family == SDXL_PLUS else "base"
@@ -141,7 +141,7 @@ def ipadapter_descriptors(path: str | Path, *, sha256: str | None = None, dtype:
             "config": config_from_shapes(shapes, kind)}
     table = _layer_table(header, family)
     if not table:
-        raise lx.UserError(f"{path.name} has no IP-Adapter attention layers")
+        raise g.UserError(f"{path.name} has no IP-Adapter attention layers")
     cfg = proj["config"]
     layers = {**common, "loader": LAYERS_LOADER, "key": manager_key(identity, dtype, LAYERS_LOADER), "dtype": dtype,
               "token_dim": int(cfg.get("cross_dim") or cfg.get("output_dim")),
@@ -153,11 +153,11 @@ def _assign(module: nn.Module, state: dict[str, torch.Tensor], descriptor: dict[
     try:
         assign_weights(module, state, device="cpu", dtype=DTYPES[descriptor["dtype"]])
     except LoadError as err:
-        raise lx.ModelLoadError(f"{descriptor.get('name', 'IP-Adapter')} ({what}): {err}") from err
+        raise g.ModelLoadError(f"{descriptor.get('name', 'IP-Adapter')} ({what}): {err}") from err
     return module.eval().requires_grad_(False)
 
 
-@lx.model_loader(PROJ_LOADER)
+@g.model_loader(PROJ_LOADER)
 def load_ip_projection(descriptor: dict[str, Any]) -> nn.Module:
     """The image projection of an IP-Adapter descriptor (`ImageProj` or `Resampler`) on the CPU."""
     module = empty_module(lambda: build(descriptor["kind"], descriptor["config"]))
@@ -166,7 +166,7 @@ def load_ip_projection(descriptor: dict[str, Any]) -> nn.Module:
     return _assign(module, state, descriptor, "image projection")
 
 
-@lx.model_loader(LAYERS_LOADER)
+@g.model_loader(LAYERS_LOADER)
 def load_ip_layers(descriptor: dict[str, Any]) -> IpLayers:
     """The per-layer image key/value projections of an IP-Adapter descriptor on the CPU."""
     module = empty_module(lambda: IpLayers(descriptor["config"]["layers"]))

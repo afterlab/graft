@@ -10,13 +10,13 @@ from pathlib import Path
 
 import torch
 
-import graft as lx
+import graft as g
 from graft_worker import _protocol as p
 from graft_worker.transfer import Transfers
 from graft_worker.values import ValueStore
 
 
-@lx.opaque("demo.points")
+@g.opaque("demo.points")
 class Points:
     def __init__(self, xy: torch.Tensor, label: str) -> None:
         self.xy, self.label = xy, label
@@ -37,11 +37,11 @@ def endpoint(name: str, scratch: Path, outbox: list):
 def same(a, b) -> bool:
     if isinstance(a, torch.Tensor):
         return a.dtype == b.dtype and a.shape == b.shape and torch.equal(a.float(), b.float())
-    if isinstance(a, lx.ImageValue) or isinstance(a, lx.MaskValue):
+    if isinstance(a, g.ImageValue) or isinstance(a, g.MaskValue):
         return same(a.tensor, b.tensor)
-    if isinstance(a, lx.LatentValue):
+    if isinstance(a, g.LatentValue):
         return same(a.samples, b.samples) and a.arch == b.arch and a.batch_index == b.batch_index and (a.noise_mask is None) == (b.noise_mask is None)
-    if isinstance(a, lx.ConditioningValue):
+    if isinstance(a, g.ConditioningValue):
         return a.arch == b.arch and len(a.entries) == len(b.entries) and all(
             same(x.cross_attn, y.cross_attn) and (x.pooled is None) == (y.pooled is None) and set(x.extras) == set(y.extras) for x, y in zip(a.entries, b.entries))
     if isinstance(a, Points):
@@ -50,19 +50,19 @@ def same(a, b) -> bool:
 
 
 def main(scratch: Path) -> None:
-    g = torch.Generator().manual_seed(1)
+    gen = torch.Generator().manual_seed(1)
     cases = {
-        "Image": lx.ImageValue(torch.rand(2, 24, 32, 3, generator=g)),
-        "Mask": lx.MaskValue(torch.rand(1, 24, 32, generator=g)),
-        "Latent<sdxl> (+ noise mask, batch_index)": lx.LatentValue(torch.randn(2, 4, 8, 8, generator=g), "sdxl", torch.ones(2, 1, 8, 8), [3, 4]),
-        "Latent<flux1.dev> bf16": lx.LatentValue(torch.randn(1, 16, 8, 8, generator=g).to(torch.bfloat16), "flux1.dev"),
-        "Conditioning<sdxl> (pooled, tensor + JSON extras)": lx.ConditioningValue("sdxl", [
-            lx.CondEntry(torch.randn(1, 77, 32, generator=g), torch.randn(1, 64, generator=g), {"time_ids": torch.arange(6.0), "strength": 0.5, "area": [1, 2]}),
-            lx.CondEntry(torch.randn(1, 77, 32, generator=g)),
+        "Image": g.ImageValue(torch.rand(2, 24, 32, 3, generator=gen)),
+        "Mask": g.MaskValue(torch.rand(1, 24, 32, generator=gen)),
+        "Latent<sdxl> (+ noise mask, batch_index)": g.LatentValue(torch.randn(2, 4, 8, 8, generator=gen), "sdxl", torch.ones(2, 1, 8, 8), [3, 4]),
+        "Latent<flux1.dev> bf16": g.LatentValue(torch.randn(1, 16, 8, 8, generator=gen).to(torch.bfloat16), "flux1.dev"),
+        "Conditioning<sdxl> (pooled, tensor + JSON extras)": g.ConditioningValue("sdxl", [
+            g.CondEntry(torch.randn(1, 77, 32, generator=gen), torch.randn(1, 64, generator=gen), {"time_ids": torch.arange(6.0), "strength": 0.5, "area": [1, 2]}),
+            g.CondEntry(torch.randn(1, 77, 32, generator=gen)),
         ]),
-        "Opaque<demo.points>": Points(torch.rand(5, 2, generator=g), "faces"),
-        "Image fp8 (F8_E4M3) and an empty batch": lx.ImageValue(torch.rand(1, 4, 4, 3, generator=g).to(torch.float8_e4m3fn)),
-        "Image of zero images": lx.ImageValue(torch.zeros(0, 8, 8, 3)),
+        "Opaque<demo.points>": Points(torch.rand(5, 2, generator=gen), "faces"),
+        "Image fp8 (F8_E4M3) and an empty batch": g.ImageValue(torch.rand(1, 4, 4, 3, generator=gen).to(torch.float8_e4m3fn)),
+        "Image of zero images": g.ImageValue(torch.zeros(0, 8, 8, 3)),
     }
     types = {"Image": "Image", "Mask": "Mask", "Latent<sdxl> (+ noise mask, batch_index)": "Latent<sdxl>", "Latent<flux1.dev> bf16": "Latent<flux1.dev>",
              "Conditioning<sdxl> (pooled, tensor + JSON extras)": "Conditioning<sdxl>", "Opaque<demo.points>": "Opaque<demo.points>",
@@ -91,10 +91,10 @@ def main(scratch: Path) -> None:
     out, (store, t) = [], (None, None)
     store = ValueStore()
     t = Transfers(send=out.append, store=store, torch=torch, shm_prefix="demo", worker_id="a", temp_dir=str(scratch / "temp"))
-    vid = store.put(lx.ModelHandle(descriptor={"loader": "x.y"}, key="k", arch="sdxl"), "Model<sdxl>")
+    vid = store.put(g.ModelHandle(descriptor={"loader": "x.y"}, key="k", arch="sdxl"), "Model<sdxl>")
     try:
         t.export(p.HostExport(req=1, value=vid, mode="chunked"))
-    except lx.Unsupported as e:
+    except g.Unsupported as e:
         print("  refused:", e)
 
 

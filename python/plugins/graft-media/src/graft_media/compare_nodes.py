@@ -4,23 +4,23 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from graft import In, Out
 
 from graft_core.image.tensors import to_pil
 from graft_media import common
 
 
-def png_file(ctx: lx.Context, frame, role: str) -> lx.FileValue:
+def png_file(ctx: g.Context, frame, role: str) -> g.FileValue:
     img = to_pil(frame)
     path = ctx.temp_path(".png")
     img.save(path, "PNG", compress_level=1)
     return ctx.emit_file(path, "image/png", meta={"mime": "image/png", "width": img.width, "height": img.height, "role": role})
 
 
-@lx.node(
+@g.node(
     id="CompareImages",
-    view=lx.views.compare("a", "b", "image", mode_input="mode"),
+    view=g.views.compare("a", "b", "image", mode_input="mode"),
     version="1.0",
     title="Compare images",
     category="preview/compare",
@@ -33,7 +33,7 @@ def png_file(ctx: lx.Context, frame, role: str) -> lx.FileValue:
     cache="none",
     output_node=True,
 )
-def compare_images(ctx: lx.Context, *, a, b, mode) -> dict:
+def compare_images(ctx: g.Context, *, a, b, mode) -> dict:
     fa, fb = common.frames_of(a, "a").cpu(), common.frames_of(b, "b").cpu()
     n = max(fa.shape[0], fb.shape[0])
     ia = [png_file(ctx, fa[min(i, fa.shape[0] - 1)], "compare_a") for i in range(n)]
@@ -42,9 +42,9 @@ def compare_images(ctx: lx.Context, *, a, b, mode) -> dict:
 
 
 
-@lx.node(
+@g.node(
     id="CompareVideos",
-    view=lx.views.compare("a", "b", "video", mode_input="mode"),
+    view=g.views.compare("a", "b", "video", mode_input="mode"),
     version="1.0",
     title="Compare videos",
     category="preview/compare",
@@ -65,7 +65,7 @@ def compare_images(ctx: lx.Context, *, a, b, mode) -> dict:
     cache="none",
     output_node=True,
 )
-def compare_videos(ctx: lx.Context, *, a, b, fps, fps_b, audio_a, audio_b, mode) -> dict:
+def compare_videos(ctx: g.Context, *, a, b, fps, fps_b, audio_a, audio_b, mode) -> dict:
     fa, fb = common.frames_of(a, "a"), common.frames_of(b, "b")
     rate_b = float(fps_b) or float(fps)
     path = lambda f: Path(f.path) if f is not None else None  # noqa: E731

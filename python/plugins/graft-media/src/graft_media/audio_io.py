@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 
 from graft_media import ffmpeg as ff
 
@@ -23,7 +23,7 @@ def encode_args(fmt: str, quality: int) -> list[str]:
     have = ff.encoders()
     need = {"mp3": "libmp3lame", "opus": "libopus"}.get(fmt)
     if need and need not in have:
-        raise lx.UserError(f"this ffmpeg build has no {need} encoder, so {fmt} cannot be written; choose flac or wav")
+        raise g.UserError(f"this ffmpeg build has no {need} encoder, so {fmt} cannot be written; choose flac or wav")
     if fmt == "flac":
         return ["-c:a", "flac", "-compression_level", "8"]
     if fmt == "wav":
@@ -32,7 +32,7 @@ def encode_args(fmt: str, quality: int) -> list[str]:
         return ["-c:a", "libmp3lame", "-q:a", str(round(9 - q * 0.09))]  # VBR: 100 -> V0, 0 -> V9
     if fmt == "opus":
         return ["-c:a", "libopus", "-b:a", f"{round(24 + q * 1.4)}k", "-vbr", "on", "-f", "ogg"]
-    raise lx.UserError(f"format must be one of {list(FORMATS)}, got {fmt!r}")
+    raise g.UserError(f"format must be one of {list(FORMATS)}, got {fmt!r}")
 
 
 def _range(start: float, duration: float) -> list[str]:
@@ -40,19 +40,19 @@ def _range(start: float, duration: float) -> list[str]:
     return out + (["-t", ff.seconds(duration)] if duration > 0 else [])
 
 
-def extract_flac(ctx: lx.Context, src: Path, out: Path, *, start: float = 0.0, duration: float = 0.0) -> None:
+def extract_flac(ctx: g.Context, src: Path, out: Path, *, start: float = 0.0, duration: float = 0.0) -> None:
     """The audio of `src` in the range, losslessly as FLAC (a video's picture is dropped)."""
     ff.run([ff.find("ffmpeg"), *ff.BASE, "-y", *_range(start, duration), *ff.INPUT_OPTS, "-i", ff.url(src), "-map", "0:a:0", "-vn", "-sn",
             "-c:a", "flac", "-f", "flac", ff.url(out)], "extracting the audio", ctx)
 
 
-def silent_flac(ctx: lx.Context, out: Path, duration: float, *, sample_rate: int = 44100, channels: int = 2) -> None:
+def silent_flac(ctx: g.Context, out: Path, duration: float, *, sample_rate: int = 44100, channels: int = 2) -> None:
     layout = "mono" if channels == 1 else "stereo"
     ff.run([ff.find("ffmpeg"), *ff.BASE, "-y", "-f", "lavfi", "-i", f"anullsrc=r={sample_rate}:cl={layout}", "-t", ff.seconds(max(duration, 0.001)),
             "-c:a", "flac", "-f", "flac", ff.url(out)], "making a silent track", ctx)
 
 
-def transcode(ctx: lx.Context, src: Path, out: Path, fmt: str, quality: int, *, start: float = 0.0, duration: float = 0.0) -> None:
+def transcode(ctx: g.Context, src: Path, out: Path, fmt: str, quality: int, *, start: float = 0.0, duration: float = 0.0) -> None:
     ff.run([ff.find("ffmpeg"), *ff.BASE, "-y", *_range(start, duration), *ff.INPUT_OPTS, "-i", ff.url(src), "-map", "0:a:0", "-vn", "-sn",
             *encode_args(fmt, quality), *(["-f", fmt] if fmt in ("wav", "mp3", "flac") else []), ff.url(out)], "encoding the audio", ctx)
 

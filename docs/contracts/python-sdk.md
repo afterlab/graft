@@ -17,7 +17,7 @@ from graft import In, Out
         In("negative", "Conditioning<A>", optional=True), In("latent", "Latent<A>"),
         In("seed", "Seed", default=lx.seed("random"), widget=lx.w.seed()),
         In("steps", "Int", default=28, min=1, max=200, widget=lx.w.slider()),
-        In("sampler", "String", default="euler", choices=lx.SAMPLERS),
+        In("sampler", "String", default="euler", choices=["euler", "dpmpp_2m"]),
     ],
     outputs=[Out("latent", "Latent<A>")],
     device="gpu", models=["model"], chain=True, cache="disk",
@@ -34,7 +34,7 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   `lx.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
   `In(..., variadic=(min, max))`, `node(..., view=lx.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
-- Residency (`graft.memory`): every model loader declares `lx.residency_input()` (input `residency`: `auto |
+- Residency (`graft.memory`): every model loader declares `lx.residency_input()` (advanced input `residency`: `auto |
   keep_loaded | unload_after_use`), stores the choice in its descriptors with `lx.with_residency(descriptor,
   residency)` and passes it to `ctx.models.get(…, residency=residency)`. `auto`: the manager decides.
   `keep_loaded`: stays loaded across runs (never dropped from the worker or to `mmap`, skipped by Free VRAM and the
@@ -133,13 +133,15 @@ Implemented by `graft_worker.models.ModelManager`.
 - **Memory modes** (`ctx.memory_mode`, `auto | gpu | model_offload | sequential_offload`): `gpu` keeps models on the
   accelerator after the call (offloaded only to make room), `model_offload` moves the whole module there for the call
   and back to the CPU after it, `sequential_offload` leaves the module on the CPU and runs it through group-offload
-  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading
+  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading,
+  leaf level when the blocks would take more than half the accelerator memory free at the time,
   with CUDA streams, any other `torch.nn.Module` the generic hooks in `models/offload.py`; replace
   `ModelManager.group_offload_hook` to use another). `auto` takes `gpu` when the call's models plus its workspace fit
-  in the card minus the reserve (a tenth of the card, at least 512 MiB) minus models in use elsewhere, else
+  in the accelerator's free memory (what other programs hold is not free) plus what this worker's idle models hold,
+  minus the reserve (a tenth of the card, at least 512 MiB), never more than the card minus the reserve minus models in use elsewhere, else
   `sequential_offload` (`model_offload` would hold the same bytes during the call, and models joined in one call
   cannot be placed by it); explicit `model_offload` also goes sequential for joined models that do not fit together.
-  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) moves the choice one step down. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
+  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) runs the call in `sequential_offload`. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
   for one entry (`none`: the manager only pins and reloads it; the node places it). Diffusers' hooks cannot be taken
   off, so an entry that leaves sequential mode is dropped and rebuilt through its loader. Without an accelerator
   (the CPU-only worker) models stay in the `cpu` tier and only `mmap` moves happen.
@@ -165,7 +167,7 @@ Implemented by `graft_worker.models.ModelManager`.
 |---|---|
 | `python -I -X utf8 -m graft_worker` | the worker process (the host launches it) |
 | `python -m graft build-manifest <plugin dir> [--out FILE]` | write `graft-plugin.json` (atomic; same declarations, same bytes) |
-| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
+| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning), architecture ids (port types, bounds, model rules, model filters) that neither the plugin nor graft.core declares (detection sub-types such as `clip_l` and `t5xxl` are accepted as a model filter; a warning when graft.core is not installed or the plugin `requires` others). Exit 1 on problems |
 | `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `graft-plugin.json` |
 
 ## 5a. Diagnostic plugin (`graft.diag`)
@@ -197,7 +199,7 @@ index as an explicit uv index for `torch*`; `uv lock` then `uv sync --frozen`. P
 editing plugin code never touches the environment. Updates stop the environment's worker first
 (Windows file locks), run under an environment lock file, and are approval-gated when they download.
 Development: each project here is a uv project with its own `uv.lock`
-(`uv lock --project python/plugins/graft-core`).
+(`uv lock --project python/plugins/graft-core-nodes`).
 
 Implemented in `crates/graft-workers/src/env` (`EnvManager`):
 

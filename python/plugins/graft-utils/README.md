@@ -4,17 +4,20 @@ A built-in pack of small, dependable nodes. Everything runs on the CPU in the co
 
 | Category | Nodes |
 |---|---|
-| `text/combine` | Concatenate string |
 | `text/select` | Dynamic string, Random line from file, Round robin, Tag selector |
-| `text/io` | Load text |
-| `image/blend` (Blend and color) | Blend images, Color adjust, Color ramp, Levels, Split toning |
+| `image/blend` (Blend and color) | Blend images, Color ramp, Levels, Split toning |
 | `image/effects` | Blur, Chromatic aberration, Color filter, Edge enhance, Glare, Grain, Invert, Pixelate, Posterize, Sharpen, Vignette |
-| `image/transform` | Crop, Flip, Rotate, Scale, Transform, Translate |
+| `image/transform` | Flip, Rotate, Transform, Translate |
 | `image/io` | Compress and save |
 
-Images are `[B, H, W, 3]` floats in 0..1; every node processes the whole batch frame by frame in 8-bit RGB (Pillow and
-numpy). The transform nodes take an optional `Mask` and apply the same geometry to it; the `mask` output is that mask, or the
-coverage of the source image when none was given.
+The original pack's Concatenate string, Load text, Color adjust, Crop and Scale are not repeated here: Graft's own String
+concat, Load text, Adjust colors (with sharpness), Crop image and Scale image do the same, and search finds them by the
+original names.
+
+Images are `[B, H, W, 3]` floats in 0..1; every node processes the whole batch. Blend and the transform nodes work in float
+(no 8-bit rounding); the colour, effect and save nodes work frame by frame in 8-bit RGB (Pillow and numpy). The transform
+nodes take an optional `Mask` and apply the same geometry to it; the `mask` output is that mask, or the coverage of the
+source image when none was given.
 
 ## Determinism and Round Robin
 
@@ -31,16 +34,15 @@ item it wraps to the first. `fixed` mode pins one position.
 - Every node processes the whole batch (the original handled only the first image of a batch).
 - Random choices use a `Seed` input; Grain gained a `seed` (the original used an unseeded generator). Round robin's hidden
   per-batch log file is replaced by the seed position above.
-- Load text and Random line from file take a `File` input (file picker) instead of a folder name or an arbitrary path
+- Random line from file takes a `File` input (file picker) instead of a folder name or an arbitrary path
   string, so a shared graph cannot read paths the user did not pick; the 8 MiB limit applies and Latin-1 is the fallback encoding.
-- Crop with a box that has no pixels inside the image is an error instead of returning the image unchanged; Levels needs
-  `white_point > black_point`.
+- Levels needs `white_point > black_point`.
 - Compress and save writes through the run's output folder (same numbering and sub-folder rules as Save image), PNGs embed the
   graph, and for PNG the quality sets the compression level (the original also passed `optimize`, which forced level 9, so
   its quality never changed a PNG).
 - Choices are lowercase ids (`multiply`, `black_and_white`); the transform nodes take and return an optional mask.
-- Image values are 8-bit RGB inside each node (rounded to nearest, the original truncated); alpha is not carried (Graft images
-  are RGB, masks are separate).
+- Blend and the transform nodes keep float values; the other image nodes are 8-bit RGB inside each node (rounded to nearest,
+  the original truncated); alpha is not carried (Graft images are RGB, masks are separate).
 
 ## Credits
 

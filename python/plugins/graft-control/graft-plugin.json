@@ -178,6 +178,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -446,6 +447,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -668,6 +670,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -781,6 +784,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -919,6 +923,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -1036,6 +1041,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -1190,6 +1196,6 @@
     "control": "Control",
     "control/preprocessors": "Preprocessors"
   },
-  "manifest_hash": "399b9649ecc5ddadd43dd2d0c95f04d77d4bd0b93a7366e54d2aff66c8bea272",
-  "code_hash": "c2b4c8d52e03d307727173bdd145ad325e8761e3e690f65f47524b9eb4075b5f"
+  "manifest_hash": "dc125d7137f1697b9cadb12b305e786577b7cbbc4de898d778d83ecc0ffd29ff",
+  "code_hash": "351d87dc744856025981bb675168dc1c6a1b3872e3990179850b8748594fcfad"
 }

@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from graft import In, Out
 
 from graft_media import audio_io, common, sinks
@@ -15,11 +15,11 @@ from graft_media import ffmpeg as ff
 def _audio_info(path: Path) -> ff.MediaInfo:
     info = ff.probe(path)
     if not info.has_audio:
-        raise lx.UserError(f"{path.name!r} has no audio stream")
+        raise g.UserError(f"{path.name!r} has no audio stream")
     return info
 
 
-@lx.node(
+@g.node(
     id="LoadAudio",
     version="1.0",
     title="Load audio",
@@ -28,20 +28,20 @@ def _audio_info(path: Path) -> ff.MediaInfo:
     description="Read an audio file, optionally trimmed to a time range. An untrimmed audio file is passed on as it is; a trimmed one "
                 "(or the sound of a video file) becomes a FLAC in the session temp folder.",
     inputs=[
-        In("file", "File<audio/*>", widget=lx.w.audio()),
+        In("file", "File<audio/*>", widget=g.w.audio()),
         In("start", "Float", default=0.0, min=0.0, step=0.01, description="Start in seconds."),
         In("duration", "Float", default=0.0, min=0.0, step=0.01, description="Length in seconds; 0 = to the end."),
     ],
     outputs=[Out("audio", "File<audio/*>"), Out("sample_rate", "Int"), Out("channels", "Int"), Out("duration", "Float")],
     device="cpu",
 )
-def load_audio(ctx: lx.Context, *, file, start, duration) -> dict:
+def load_audio(ctx: g.Context, *, file, start, duration) -> dict:
     src = Path(file.path)
     info = _audio_info(src)
     start, duration = float(start), float(duration)
     total = info.audio_duration or info.duration
     if start >= total > 0:
-        raise lx.UserError(f"start ({start:g} s) is beyond the end of the audio ({total:.2f} s)")
+        raise g.UserError(f"start ({start:g} s) is beyond the end of the audio ({total:.2f} s)")
     length = max(min(total - start, duration) if duration > 0 else total - start, 0.0)
     if start <= 0 and duration <= 0 and not info.has_video:
         path, mime = src, common.audio_mime(src)
@@ -53,7 +53,7 @@ def load_audio(ctx: lx.Context, *, file, start, duration) -> dict:
     return {"audio": ctx.emit_file(path, mime, meta=meta), "sample_rate": info.sample_rate, "channels": info.channels, "duration": float(length)}
 
 
-@lx.node(
+@g.node(
     id="SaveAudio",
     version="1.0",
     title="Save audio",
@@ -71,10 +71,10 @@ def load_audio(ctx: lx.Context, *, file, start, duration) -> dict:
     cache="none",
     output_node=True,
 )
-def save_audio(ctx: lx.Context, *, audio, filename_prefix, format, quality) -> dict:
+def save_audio(ctx: g.Context, *, audio, filename_prefix, format, quality) -> dict:
     src = Path(audio.path)
     if format not in audio_io.FORMATS:
-        raise lx.UserError(f"format must be one of {list(audio_io.FORMATS)}, got {format!r}")
+        raise g.UserError(f"format must be one of {list(audio_io.FORMATS)}, got {format!r}")
     _audio_info(src)
     ext, mime = audio_io.FORMATS[format]
     audio_io.encode_args(format, quality)  # refuse a missing encoder before a file is created
@@ -87,7 +87,7 @@ def save_audio(ctx: lx.Context, *, audio, filename_prefix, format, quality) -> d
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(ff.probe(path), mime))}
 
 
-@lx.node(
+@g.node(
     id="PreviewAudio",
     version="1.0",
     title="Preview audio",
@@ -101,7 +101,7 @@ def save_audio(ctx: lx.Context, *, audio, filename_prefix, format, quality) -> d
     cache="none",
     output_node=True,
 )
-def preview_audio(ctx: lx.Context, *, audio) -> dict:
+def preview_audio(ctx: g.Context, *, audio) -> dict:
     src = Path(audio.path)
     info = _audio_info(src)
     suffix = audio_io.viewer_suffix(info) if not info.has_video else None

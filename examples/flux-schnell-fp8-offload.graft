@@ -4,16 +4,11 @@
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a03",
   "meta": {
     "title": "FLUX.1-schnell fp8, sequential offload, T5 on the CPU",
-    "description": "Four-step FLUX schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256). Model names are placeholders.",
-    "tags": [
-      "flux",
-      "schnell",
-      "offload",
-      "example"
-    ],
+    "description": "Four-step FLUX schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256).",
+    "tags": ["flux", "schnell", "offload", "example"],
     "recipe": {
       "slug": "flux_schnell_fp8_offload",
-      "description": "Four-step FLUX schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256). Model names are placeholders.",
+      "description": "Four-step FLUX schnell for small cards: fp8 transformer with sequential (group) offload, T5-XXL on the CPU (T5 length resolves to 256).",
       "publish": true
     }
   },
@@ -28,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "flux1-schnell-fp8.safetensors",
+            "name": "*fp8*",
             "kind": "diffusion_model",
             "arch": "flux1.schnell"
           }
@@ -49,16 +44,16 @@
       "inputs": {
         "clip_l": {
           "value": {
-            "name": "clip-l-text-encoder.safetensors",
+            "name": "*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "clip_l"
           }
         },
         "t5": {
           "value": {
-            "name": "t5xxl-fp8.safetensors",
+            "name": "*fp8*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "t5xxl"
           }
         },
         "t5_dtype": {
@@ -74,7 +69,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "flux-autoencoder.safetensors",
+            "name": "*",
             "kind": "vae",
             "arch": "flux1"
           }
@@ -187,9 +182,7 @@
         "type": "String",
         "label": "Prompt",
         "group": "Prompt",
-        "bind": [
-          "n_pos:clip_text"
-        ],
+        "bind": ["n_pos:clip_text"],
         "widget": {
           "prompt": {}
         },
@@ -200,9 +193,7 @@
         "type": "Seed",
         "label": "Seed",
         "group": "Sampling",
-        "bind": [
-          "n_samp:seed"
-        ],
+        "bind": ["n_samp:seed"],
         "widget": {
           "seed": {}
         },
@@ -224,61 +215,30 @@
     "root": {
       "nodes": {
         "n_unet": {
-          "pos": [
-            -700,
-            0
-          ]
+          "pos": [360, 360]
         },
         "n_te": {
-          "pos": [
-            -700,
-            300
-          ]
+          "pos": [0, 80]
         },
         "n_ae": {
-          "pos": [
-            -700,
-            600
-          ]
+          "pos": [800, 650]
         },
         "n_pos": {
-          "pos": [
-            -340,
-            0
-          ],
+          "pos": [360, 0],
           "width": 340
         },
         "n_latent": {
-          "pos": [
-            -700,
-            900
-          ]
+          "pos": [360, 540]
         },
         "n_samp": {
-          "pos": [
-            20,
-            0
-          ]
+          "pos": [800, 220]
         },
         "n_dec": {
-          "pos": [
-            380,
-            0
-          ]
+          "pos": [1200, 460]
         },
         "n_save": {
-          "pos": [
-            740,
-            0
-          ]
+          "pos": [1560, 390]
         }
-      },
-      "viewport": {
-        "center": [
-          0,
-          0
-        ],
-        "zoom": 0.6
       }
     }
   }

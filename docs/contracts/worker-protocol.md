@@ -86,8 +86,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   leave `reply_to` empty, so the host never mistakes a task's trailing state for a command's answer. Not served (answered with `req_error unsupported`): `query values` (the protocol has no reply message
   for a value listing).
 - `hello.transfer` lists what the worker offers: `inline`, `chunked`, `file`, and `shm` when a probe segment can be
-  created. `GRAFT_TRANSFER_DISABLE=shm,chunked,file` (comma list) turns modes off, which is how a host without
-  shared memory is simulated on one machine. `export` / `import` are served on the executor thread, so they wait
+  created. `export` / `import` are served on the executor thread, so they wait
   for a running task; see §4 for what they do.
 - Preview matrices: a plugin may ship `preview_matrices.json` in its root
   (`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b], "layers": [...]}}`, output read as 0..1); lookup walks the

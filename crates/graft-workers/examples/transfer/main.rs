@@ -4,8 +4,7 @@
 //! leftovers.
 //!
 //! `cargo run -p graft-workers --example transfer -- <scenario>`
-//! Scenarios: roundtrip (default), fallback (a worker without shared memory), crash (a killed worker's
-//! segments are swept).
+//! Scenarios: roundtrip (default), crash (a killed worker's segments are swept).
 //! Uses `GRAFT_DATA_DIR` for the environment. Run with `CUDA_VISIBLE_DEVICES=` so torch never
 //! creates a CUDA context.
 
@@ -27,7 +26,6 @@ async fn main() -> anyhow::Result<()> {
     say(format!("scenario {scenario}"));
     match scenario.as_str() {
         "roundtrip" => roundtrip().await,
-        "fallback" => fallback().await,
         "crash" => crash().await,
         other => anyhow::bail!("unknown scenario {other}"),
     }
@@ -165,30 +163,6 @@ async fn roundtrip() -> anyhow::Result<()> {
     drop(handle);
     drop(pool);
     say(format!("segments after shutdown: {:?} (none left behind: {})", leftovers(), leftovers().is_empty()));
-    Ok(())
-}
-
-async fn fallback() -> anyhow::Result<()> {
-    for (disabled, label) in [("shm", "no shared memory"), ("shm,chunked", "neither shared memory nor chunk frames")] {
-        say(format!("=== worker started with GRAFT_TRANSFER_DISABLE={disabled} ({label}) ==="));
-        let (pool, handle) = start(&[("GRAFT_TRANSFER_DISABLE", disabled)]).await?;
-        let (id, worker_sha, bytes) = produce(&handle, 1).await?;
-        match handle.export(id, TransferMode::Shm).await {
-            Ok(_) => say("export via Shm unexpectedly worked"),
-            Err(e) => say(format!("export via Shm refused: {e}")),
-        }
-        let t = Instant::now();
-        let (value, mode) = handle.export_auto(id).await?;
-        say(format!("export_auto fell back to {mode:?}: {}; sha256 {}", rate(bytes, t), verdict(&value.bundle().expect("bundle").sha256(), &worker_sha)));
-        let t = Instant::now();
-        let (new_id, mode) = handle.import_auto(&value).await?;
-        let took = rate(bytes, t);
-        let (sha, _) = digest(&handle, 5, new_id).await?;
-        say(format!("import_auto fell back to {mode:?}: {took}; the worker's sha256 {}", verdict(&sha, &worker_sha)));
-        pool.shutdown().await;
-        sleep_s(0.3).await;
-    }
-    say(format!("segments left behind: {:?}", leftovers()));
     Ok(())
 }
 

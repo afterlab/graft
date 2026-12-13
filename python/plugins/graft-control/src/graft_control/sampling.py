@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control import hint as hints
@@ -39,7 +39,7 @@ from graft_control.sdxl_control import SDXL_FAMILIES, SdxlControls
 REGISTERED = False
 
 
-def active_descriptors(entries: list[lx.CondEntry]) -> list[dict[str, Any]]:
+def active_descriptors(entries: list[g.CondEntry]) -> list[dict[str, Any]]:
     """The distinct ControlNet descriptors of the controls with a non-zero strength (first-use order)."""
     seen: dict[str, dict[str, Any]] = {}
     for e in entries:
@@ -52,13 +52,13 @@ def active_descriptors(entries: list[lx.CondEntry]) -> list[dict[str, Any]]:
 class ControlExtension:
     """Per-run state of the control extension (module docstring)."""
 
-    def __init__(self, info: Any, descriptors: list[dict[str, Any]], rows: list[lx.CondEntry] | None = None):
+    def __init__(self, info: Any, descriptors: list[dict[str, Any]], rows: list[g.CondEntry] | None = None):
         self.info, self.descriptors = info, descriptors
         self.flux = info.arch.startswith("flux1")
         # diffusers-layout FLUX hints are VAE latents: encoded now, before the network and ControlNets are placed.
         self.latents = encode_latent_hints(info.ctx, rows or [], info.latent_shape, info.region) if self.flux else {}
         models = info.ctx.models
-        self._entries = [models.materialize(lx.ModelHandle(descriptor=d, key=d["key"], arch=d["arch"])) for d in descriptors]
+        self._entries = [models.materialize(g.ModelHandle(descriptor=d, key=d["key"], arch=d["arch"])) for d in descriptors]
         self.controls: SdxlControls | FluxControls | None = None
         self.calls = 0
 
@@ -77,7 +77,7 @@ class ControlExtension:
         names = ", ".join(f"{d.get('name', d['key'][:12])} ({d['dtype']})" for d in self.descriptors)
         info.ctx.log.info("control: %d ControlNet(s) on %s: %s", len(self.descriptors), hints.describe(info.region), names)
 
-    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[lx.CondEntry]) -> dict[str, Any]:
+    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[g.CondEntry]) -> dict[str, Any]:
         if self.controls is None:
             raise RuntimeError("the control extension was called before install()")
         self.calls += 1
@@ -91,7 +91,7 @@ class ControlExtension:
         self.controls = None
 
 
-def control_factory(info: Any, entries: list[lx.CondEntry]) -> ControlExtension | None:
+def control_factory(info: Any, entries: list[g.CondEntry]) -> ControlExtension | None:
     """The `control` extension for one sampler run, or None when no control would change it."""
     descriptors = active_descriptors(entries)
     if not descriptors:
@@ -99,7 +99,7 @@ def control_factory(info: Any, entries: list[lx.CondEntry]) -> ControlExtension 
     families = {d["family"] for d in descriptors}
     allowed = FLUX_FAMILIES if info.arch.startswith("flux1") else SDXL_FAMILIES if info.arch == "sdxl" else ()
     if not families <= set(allowed):
-        raise lx.Unsupported(f"{', '.join(sorted(families))} ControlNets cannot drive a {info.arch} model")
+        raise g.Unsupported(f"{', '.join(sorted(families))} ControlNets cannot drive a {info.arch} model")
     return ControlExtension(info, descriptors, entries)
 
 

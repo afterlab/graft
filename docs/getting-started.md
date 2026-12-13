@@ -81,8 +81,8 @@ Graft cannot run is listed as `unsupported` with the reason. [Models](models.md)
 ## Run an example in the app
 
 1. File > Open (Ctrl+O) and pick `examples/sdxl-basic.graft` from the checkout.
-2. The model names in the examples are placeholders. Click the **Checkpoint** field of the Load checkpoint
-   node and pick one of your SDXL checkpoints.
+2. The examples ask for a kind of model, not a file: opening one fills each loader with an installed file of
+   that kind. Click a loader's field to pick another.
 3. Run (Ctrl+Enter, or the play button at the top right).
 
 Progress shows on the nodes and in the Queue panel at the bottom. The image appears inside the Save image

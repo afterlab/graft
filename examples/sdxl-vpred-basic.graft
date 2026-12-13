@@ -4,15 +4,11 @@
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a01",
   "meta": {
     "title": "SDXL v-pred basic",
-    "description": "Smallest complete v-prediction SDXL graph: checkpoint, clip skip 2, two prompts, empty latent, one sampler with CFG rescale, decode, save. Model names are placeholders.",
-    "tags": [
-      "sdxl",
-      "v-pred",
-      "example"
-    ],
+    "description": "Smallest complete v-prediction SDXL graph: checkpoint, clip skip 2, two prompts, empty latent, one sampler with CFG rescale, decode, save.",
+    "tags": ["sdxl", "v-pred", "example"],
     "recipe": {
       "slug": "sdxl_vpred_basic",
-      "description": "Smallest complete v-prediction SDXL graph: checkpoint, clip skip 2, two prompts, empty latent, one sampler with CFG rescale, decode, save. Model names are placeholders.",
+      "description": "Smallest complete v-prediction SDXL graph: checkpoint, clip skip 2, two prompts, empty latent, one sampler with CFG rescale, decode, save.",
       "publish": true
     }
   },
@@ -27,7 +23,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-vpred.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -171,13 +167,18 @@
   "interface": {
     "inputs": [
       {
+        "name": "checkpoint",
+        "type": "ModelFile<checkpoint>",
+        "label": "Checkpoint",
+        "group": "Model",
+        "bind": ["n_ckpt:ckpt"]
+      },
+      {
         "name": "prompt",
         "type": "String",
         "label": "Prompt",
         "group": "Prompt",
-        "bind": [
-          "n_pos:text"
-        ],
+        "bind": ["n_pos:text"],
         "widget": {
           "prompt": {}
         },
@@ -188,9 +189,7 @@
         "type": "String",
         "label": "Negative prompt",
         "group": "Prompt",
-        "bind": [
-          "n_neg:text"
-        ],
+        "bind": ["n_neg:text"],
         "widget": {
           "prompt": {}
         },
@@ -201,9 +200,7 @@
         "type": "Seed",
         "label": "Seed",
         "group": "Sampling",
-        "bind": [
-          "n_samp:seed"
-        ],
+        "bind": ["n_samp:seed"],
         "widget": {
           "seed": {}
         },
@@ -217,9 +214,7 @@
         "type": "Int",
         "label": "Steps",
         "group": "Sampling",
-        "bind": [
-          "n_samp:steps"
-        ],
+        "bind": ["n_samp:steps"],
         "widget": {
           "slider": {
             "log": false
@@ -237,9 +232,7 @@
         "type": "Float",
         "label": "CFG",
         "group": "Sampling",
-        "bind": [
-          "n_samp:cfg"
-        ],
+        "bind": ["n_samp:cfg"],
         "widget": {
           "slider": {
             "log": false
@@ -265,62 +258,31 @@
     "root": {
       "nodes": {
         "n_ckpt": {
-          "pos": [
-            -700,
-            0
-          ]
+          "pos": [0, 10]
         },
         "n_clipskip": {
-          "pos": [
-            -340,
-            0
-          ]
+          "pos": [360, 40]
         },
         "n_pos": {
-          "pos": [
-            20,
-            0
-          ],
+          "pos": [720, 0],
           "width": 340
         },
         "n_neg": {
-          "pos": [
-            20,
-            300
-          ],
+          "pos": [720, 250],
           "width": 340
         },
         "n_latent": {
-          "pos": [
-            -700,
-            300
-          ]
+          "pos": [720, 500]
         },
         "n_samp": {
-          "pos": [
-            380,
-            0
-          ]
+          "pos": [1170, 100]
         },
         "n_dec": {
-          "pos": [
-            740,
-            0
-          ]
+          "pos": [1560, 100]
         },
         "n_save": {
-          "pos": [
-            1100,
-            0
-          ]
+          "pos": [1920, 30]
         }
-      },
-      "viewport": {
-        "center": [
-          0,
-          0
-        ],
-        "zoom": 0.6
       }
     }
   }

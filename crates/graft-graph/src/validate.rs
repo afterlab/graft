@@ -200,7 +200,7 @@ fn check_constant(
                     Some(d) => format!("Download it (plugin {} declares it): Download in the app, or `graft models download {} {}`", d.plugin, d.plugin, d.model),
                     None => "Locate the file or download it".to_owned(),
                 };
-                let d = out.push(Severity::Warning, "model.missing", format!("{} is not installed", m.name), scope, Some(id), Some(port));
+                let d = out.push(Severity::Warning, "model.missing", m.not_installed(), scope, Some(id), Some(port));
                 d.hint = Some(hint);
                 d.download = declared;
             }

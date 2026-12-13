@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 import numpy as np
 import torch
 from graft import In, Out
@@ -23,12 +23,12 @@ def parse_color(text: str) -> tuple[float, float, float, float]:
     if len(h) in (3, 4):
         h = "".join(c * 2 for c in h)
     if len(h) not in (6, 8) or any(c not in "0123456789abcdefABCDEF" for c in h):
-        raise lx.UserError(f"color {text!r} is not #RRGGBB or #RRGGBBAA")
+        raise g.UserError(f"color {text!r} is not #RRGGBB or #RRGGBBAA")
     vals = [int(h[i : i + 2], 16) / 255.0 for i in range(0, len(h), 2)]
     return (vals[0], vals[1], vals[2], vals[3] if len(vals) == 4 else 1.0)
 
 
-def emit_png(ctx: lx.Context, img: Image.Image, role: str) -> lx.FileValue:
+def emit_png(ctx: g.Context, img: Image.Image, role: str) -> g.FileValue:
     path = ctx.temp_path(".png")
     img.save(path, "PNG", compress_level=1)
     return ctx.emit_file(path, "image/png", meta={"mime": "image/png", "width": img.width, "height": img.height, "role": role})
@@ -42,7 +42,7 @@ def u8(t: torch.Tensor) -> np.ndarray:
     return (t.clamp(0, 1) * 255.0 + 0.5).to(torch.uint8).cpu().numpy()
 
 
-@lx.node(
+@g.node(
     id="PreviewMask",
     version="1.0",
     title="Preview mask",
@@ -54,24 +54,24 @@ def u8(t: torch.Tensor) -> np.ndarray:
         In("mask", "Mask"),
         In("image", "Image", optional=True, description="The picture the overlay is drawn on; required by overlay mode."),
         In("mode", "String", default="mask", choices=["mask", "overlay"]),
-        In("color", "String", default="#FF3B30AA", widget=lx.w.color(alpha=True), description="Overlay tint, #RRGGBBAA."),
+        In("color", "String", default="#FF3B30AA", widget=g.w.color(alpha=True), description="Overlay tint, #RRGGBBAA."),
     ],
     outputs=[Out("files", "List<File<image/png>>")],
     device="cpu",
     cache="none",
     output_node=True,
 )
-def preview_mask(ctx: lx.Context, *, mask, image, mode, color) -> dict:
+def preview_mask(ctx: g.Context, *, mask, image, mode, color) -> dict:
     m = mask_of(mask).cpu()
     if mode == "mask":
         check_side(m.shape[2], m.shape[1], "the mask")
         return {"files": [emit_png(ctx, png_of(u8(m[i]), "L"), "mask") for i in range(m.shape[0])]}
     if image is None:
-        raise lx.UserError("PreviewMask overlay mode needs an image: connect `image` or switch mode to mask")
+        raise g.UserError("PreviewMask overlay mode needs an image: connect `image` or switch mode to mask")
     img = rgb_of(image).cpu()
-    r, g, b, a = parse_color(color)
+    r, gr, b, a = parse_color(color)
     n = max(m.shape[0], img.shape[0])
-    tint = torch.tensor([r, g, b])
+    tint = torch.tensor([r, gr, b])
     files = []
     for i in range(n):
         base, mi = img[min(i, img.shape[0] - 1)], m[min(i, m.shape[0] - 1)]
@@ -91,7 +91,7 @@ def _ensure_matrices(arch: str) -> None:
     wpreview.load_matrices(Path(graft_core.__file__).resolve().parents[2])
 
 
-@lx.node(
+@g.node(
     id="PreviewLatent",
     version="1.0",
     title="Preview latent",
@@ -102,15 +102,15 @@ def _ensure_matrices(arch: str) -> None:
                 "An architecture without a map shows structure only.",
     inputs=[In("latent", "Latent<A>")],
     outputs=[Out("files", "List<File<image/png>>")],
-    type_params={"A": lx.arch()},
+    type_params={"A": g.arch()},
     device="cpu",
     cache="none",
     output_node=True,
 )
-def preview_latent(ctx: lx.Context, *, latent) -> dict:
+def preview_latent(ctx: g.Context, *, latent) -> dict:
     s = latent.samples
     if s.ndim != 4:
-        raise lx.UserError(f"latent must be [batch, channels, height, width], got {tuple(s.shape)}")
+        raise g.UserError(f"latent must be [batch, channels, height, width], got {tuple(s.shape)}")
     _ensure_matrices(latent.arch)
     w, h = s.shape[3] * LATENT_SCALE, s.shape[2] * LATENT_SCALE
     check_side(w, h, "the preview")

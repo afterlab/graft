@@ -71,7 +71,7 @@ class Context(Protocol):
     node_path: str
     device: "torch.device"
     memory_mode: str  # auto | gpu | model_offload | sequential_offload
-    oom_retry: bool  # the host's one retry after an out-of-memory failure (auto mode goes one step more conservative)
+    oom_retry: bool  # the host's one retry after an out-of-memory failure (the model manager runs it in sequential offload)
     effect: EffectInfo | None  # set only for side-effect nodes
     log: logging.Logger
     models: ModelManager

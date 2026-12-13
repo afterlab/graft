@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control import hint as hints
@@ -49,7 +49,7 @@ def latent_key(c: Control, width: int, height: int) -> tuple:
     return (ident(c.hint), c.resize, width, height)
 
 
-def encode_latent_hints(ctx: Any, rows: list[lx.CondEntry], latent_shape: tuple[int, ...], region: Any) -> dict[tuple, torch.Tensor]:
+def encode_latent_hints(ctx: Any, rows: list[g.CondEntry], latent_shape: tuple[int, ...], region: Any) -> dict[tuple, torch.Tensor]:
     """VAE latents (packed, `[B or 1, tokens, 64]` float32 CPU) of the hints of every diffusers-layout FLUX control
     with a non-zero strength, at the sampling size; each control's VAE is used once and released."""
     from graft_core.loading import vae as kl
@@ -61,14 +61,14 @@ def encode_latent_hints(ctx: Any, rows: list[lx.CondEntry], latent_shape: tuple[
             if c.family == FAMILY_XLABS or c.strength == 0.0 or latent_key(c, w * 8, h * 8) in out:
                 continue
             if not c.vae:
-                raise lx.UserError("a FLUX ControlNet in the diffusers layout needs ApplyControlNet's vae input (its hint is a VAE latent)")
-            handle = lx.ModelHandle(descriptor=c.vae, key=c.vae["key"], arch=c.vae["arch"])
+                raise g.UserError("a FLUX ControlNet in the diffusers layout needs ApplyControlNet's vae input (its hint is a VAE latent)")
+            handle = g.ModelHandle(descriptor=c.vae, key=c.vae["key"], arch=c.vae["arch"])
             vae = ctx.models.materialize(handle)
             pixels = hints.prepare(c.hint, w * 8, h * 8, c.resize, region)
             with ctx.models.use(vae):
                 latent = kl.encode(vae.module, pixels)
             if latent.shape[1] != 16:
-                raise lx.UserError(f"the FLUX ControlNet's vae gives {latent.shape[1]}-channel latents; FLUX needs the 16-channel FLUX VAE")
+                raise g.UserError(f"the FLUX ControlNet's vae gives {latent.shape[1]}-channel latents; FLUX needs the 16-channel FLUX VAE")
             out[latent_key(c, w * 8, h * 8)] = pack(latent)
             ctx.log.info("control: hint of %s encoded by the VAE at %dx%d -> %d tokens", c.model.get("name", "ControlNet"), w * 8, h * 8,
                          out[latent_key(c, w * 8, h * 8)].shape[1])
@@ -94,12 +94,12 @@ class FluxControls(ControlsBase):
         key = ("latent", *latent_key(c, width, height))
         if key not in self._prepared:
             if key[1:] not in self.latents:
-                raise lx.ModelLoadError(f"the hint of {c.model.get('name', 'ControlNet')} was not encoded for {width}x{height}")
+                raise g.ModelLoadError(f"the hint of {c.model.get('name', 'ControlNet')} was not encoded for {width}x{height}")
             self._prepared[key] = self.latents[key[1:]].to(self.device, self.dtype_of(c))
             self.sizes.add((width, height))
         return self._prepared[key]
 
-    def _forward(self, members: Group, rows: list[lx.CondEntry], x_in: torch.Tensor, t: torch.Tensor, b: int):
+    def _forward(self, members: Group, rows: list[g.CondEntry], x_in: torch.Tensor, t: torch.Tensor, b: int):
         first = members[0][1]
         module, dt, dev = self.modules[first.model["key"]], self.dtype_of(first), self.device
         h, w = x_in.shape[-2:]
@@ -114,7 +114,7 @@ class FluxControls(ControlsBase):
         mode = None
         if getattr(module, "union", False):
             if first.control_type is None:
-                raise lx.UserError("this FLUX union ControlNet needs a control_type")
+                raise g.UserError("this FLUX union ControlNet needs a control_type")
             mode = torch.full((x.shape[0], 1), int(first.control_type), device=dev, dtype=torch.long)
         double, single = module(hidden_states=x, controlnet_cond=cond, controlnet_mode=mode, conditioning_scale=1.0,
                                 encoder_hidden_states=t5, pooled_projections=pooled,
@@ -137,7 +137,7 @@ class FluxControls(ControlsBase):
             acc[s] += piece
         return acc
 
-    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[lx.CondEntry]) -> dict[str, Any]:
+    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[g.CondEntry]) -> dict[str, Any]:
         """Transformer kwargs for `x_in` (`[len(rows) * B, 16, h, w]`) at model time `t` / `sigma`; empty when no
         control is active on any row."""
         nb, (h, w) = x_in.shape[0], x_in.shape[-2:]

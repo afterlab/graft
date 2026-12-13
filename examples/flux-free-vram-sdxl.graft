@@ -4,13 +4,8 @@
   "id": "0193c6a8-6d20-7f11-8a3e-52b1c0d4e9f5",
   "meta": {
     "title": "FLUX base pass, Free VRAM, SDXL refine",
-    "description": "A FLUX image is decoded, Free VRAM moves the FLUX models off the GPU, then SDXL refines the image (img2img at denoise 0.45). Model names are placeholders.",
-    "tags": [
-      "flux",
-      "sdxl",
-      "memory",
-      "example"
-    ]
+    "description": "A FLUX image is decoded, Free VRAM moves the FLUX models off the GPU, then SDXL refines the image (img2img at denoise 0.45).",
+    "tags": ["flux", "sdxl", "memory", "example"]
   },
   "requires": {
     "plugins": {
@@ -24,7 +19,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "flux-dev-transformer-q4.gguf",
+            "name": "*q4*",
             "kind": "diffusion_model",
             "arch": "flux1.dev"
           }
@@ -45,16 +40,16 @@
       "inputs": {
         "clip_l": {
           "value": {
-            "name": "clip-l-text-encoder.safetensors",
+            "name": "*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "clip_l"
           }
         },
         "t5": {
           "value": {
-            "name": "t5xxl-encoder-q8.gguf",
+            "name": "*q8*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "t5xxl"
           }
         },
         "t5_dtype": {
@@ -70,7 +65,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "flux-autoencoder.safetensors",
+            "name": "*",
             "kind": "vae",
             "arch": "flux1"
           }
@@ -199,7 +194,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-eps.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -317,140 +312,72 @@
     "root": {
       "nodes": {
         "n_unet": {
-          "pos": [
-            -700,
-            0
-          ]
+          "pos": [360, 430]
         },
         "n_te": {
-          "pos": [
-            -700,
-            280
-          ]
+          "pos": [0, 140]
         },
         "n_ae": {
-          "pos": [
-            -700,
-            560
-          ]
+          "pos": [820, 820]
         },
         "n_seed": {
-          "pos": [
-            -400,
-            560
-          ]
+          "pos": [360, 850]
         },
         "n_fpos": {
-          "pos": [
-            -400,
-            240
-          ],
+          "pos": [360, 60],
           "width": 360
         },
         "n_flat": {
-          "pos": [
-            -400,
-            0
-          ]
+          "pos": [360, 600]
         },
         "n_fsamp": {
-          "pos": [
-            0,
-            0
-          ]
+          "pos": [820, 390]
         },
         "n_fdec": {
-          "pos": [
-            300,
-            0
-          ]
+          "pos": [1210, 630]
         },
         "n_fsave": {
-          "pos": [
-            600,
-            -200
-          ]
+          "pos": [1580, 560]
         },
         "n_free": {
-          "pos": [
-            600,
-            0
-          ]
+          "pos": [1980, 60]
         },
         "n_ckpt": {
-          "pos": [
-            300,
-            400
-          ]
+          "pos": [2380, 60]
         },
         "n_spos": {
-          "pos": [
-            600,
-            300
-          ],
+          "pos": [2740, 300],
           "width": 320
         },
         "n_sneg": {
-          "pos": [
-            600,
-            560
-          ],
+          "pos": [2740, 550],
           "width": 320
         },
         "n_venc": {
-          "pos": [
-            900,
-            0
-          ]
+          "pos": [2740, 60]
         },
         "n_ssamp": {
-          "pos": [
-            1200,
-            0
-          ]
+          "pos": [3150, 150]
         },
         "n_sdec": {
-          "pos": [
-            1500,
-            0
-          ]
+          "pos": [3550, 160]
         },
         "n_ssave": {
-          "pos": [
-            1800,
-            0
-          ],
+          "pos": [3910, 80],
           "width": 320
         }
       },
       "frames": {
         "f_flux": {
-          "rect": [
-            -720,
-            -80,
-            1200,
-            820
-          ],
+          "rect": [-24, -4, 1900, 976],
           "title": "FLUX base pass",
           "color": "label6"
         },
         "f_sdxl": {
-          "rect": [
-            580,
-            260,
-            1560,
-            620
-          ],
+          "rect": [2356, -4, 1898, 786],
           "title": "SDXL refine",
           "color": "label3"
         }
-      },
-      "viewport": {
-        "center": [
-          500,
-          200
-        ],
-        "zoom": 0.6
       }
     }
   }

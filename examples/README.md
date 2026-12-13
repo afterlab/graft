@@ -1,8 +1,9 @@
 # Example workflows
 
-Reference workflows for the built-in nodes. Model names are placeholders: pick your own files in the loader
-nodes, or set them with `graft run --set` ([docs/workflows.md](../docs/workflows.md#the-examples) describes each
-file and the options).
+Reference workflows for the built-in nodes. The loaders ask for a kind of model, not a file: opening, validating or
+running an example fills each one with an installed file of that kind (pick another in the node, or set it with
+`graft run --set`; [docs/workflows.md](../docs/workflows.md#the-examples) describes each file and the options).
+`flux-inpaint` reads its small input pictures from `input/`.
 
 | file | shows |
 |---|---|
@@ -19,7 +20,7 @@ file and the options).
 | `flux-inpaint` | FLUX masked inpaint: grown and feathered mask, noise mask, composite over the original |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
-[docs/contracts/graph-format.md](../docs/contracts/graph-format.md). Checks that need no model files:
+[docs/contracts/graph-format.md](../docs/contracts/graph-format.md). Checks that run no model:
 
 ```sh
 graft validate examples/sdxl-basic.graft

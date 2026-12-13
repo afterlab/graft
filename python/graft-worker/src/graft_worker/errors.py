@@ -9,7 +9,7 @@ import gc
 import sys
 import traceback
 
-import graft as lx
+import graft as g
 
 from graft_worker import _protocol as p
 
@@ -37,17 +37,17 @@ def free_memory_after_oom() -> None:
 
 
 def kind_of(exc: BaseException) -> str:
-    if isinstance(exc, lx.Cancelled):
+    if isinstance(exc, g.Cancelled):
         return "cancelled"
     if is_out_of_memory(exc):
         return "out_of_memory"
-    if isinstance(exc, lx.UserError):
+    if isinstance(exc, g.UserError):
         return "invalid_input"
-    if isinstance(exc, (lx.Dependency, ImportError)):
+    if isinstance(exc, (g.Dependency, ImportError)):
         return "dependency"
-    if isinstance(exc, lx.ModelLoadError):
+    if isinstance(exc, g.ModelLoadError):
         return "model_load"
-    if isinstance(exc, (lx.Unsupported, NotImplementedError)):
+    if isinstance(exc, (g.Unsupported, NotImplementedError)):
         return "unsupported"
     if isinstance(exc, p.ProtocolError):
         return "protocol"
@@ -60,7 +60,7 @@ def error_info(exc: BaseException, *, detail: bool = True) -> p.ErrorInfo:
         free_memory_after_oom()
     text = str(exc).strip().splitlines()
     first = text[0] if text else ""
-    if kind in ("internal", "dependency") and not isinstance(exc, lx.Dependency):
+    if kind in ("internal", "dependency") and not isinstance(exc, g.Dependency):
         message = f"{type(exc).__name__}: {first}" if first else type(exc).__name__
     else:
         message = first or type(exc).__name__

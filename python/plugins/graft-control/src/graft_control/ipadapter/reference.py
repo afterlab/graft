@@ -17,7 +17,7 @@ the combination of several references (contract control-media.md section 4.3).
 
 from __future__ import annotations
 
-import graft as lx
+import graft as g
 import torch
 import torch.nn.functional as F
 
@@ -37,7 +37,7 @@ def _resize(x: torch.Tensor, height: int, width: int) -> torch.Tensor:
 def prepare(images: torch.Tensor, size: int, crop: str) -> torch.Tensor:
     """`[N, H, W, 3]` 0..1 -> `[N, 3, size, size]` normalised for a CLIP vision encoder."""
     if crop not in CROPS:
-        raise lx.UserError(f"crop must be one of {list(CROPS)}, got {crop!r}")
+        raise g.UserError(f"crop must be one of {list(CROPS)}, got {crop!r}")
     x = images.permute(0, 3, 1, 2).float()
     h, w = x.shape[-2:]
     mean = torch.tensor(CLIP_MEAN, dtype=x.dtype, device=x.device).view(1, 3, 1, 1)
@@ -70,8 +70,8 @@ def uncond_input(size: int, noise: float, device: torch.device) -> torch.Tensor:
     """The encoder input of the uncond side: zeros, or `noise` x a fixed-seed Gaussian image (module docstring)."""
     if noise <= 0.0:
         return torch.zeros(1, 3, size, size, device=device)
-    g = torch.Generator(device="cpu").manual_seed(NOISE_SEED)
-    return (noise * torch.randn(1, 3, size, size, generator=g)).to(device)
+    gen = torch.Generator(device="cpu").manual_seed(NOISE_SEED)
+    return (noise * torch.randn(1, 3, size, size, generator=gen)).to(device)
 
 
 def project(proj: torch.nn.Module, embeds: torch.Tensor) -> torch.Tensor:
@@ -87,18 +87,18 @@ def parse_weights(text: str, count: int) -> list[float]:
     try:
         values = [float(p) for p in parts]
     except ValueError:
-        raise lx.UserError(f"image_weights must be comma-separated numbers, got {text!r}") from None
+        raise g.UserError(f"image_weights must be comma-separated numbers, got {text!r}") from None
     if len(values) == 1:
         return values * count
     if len(values) != count:
-        raise lx.UserError(f"image_weights has {len(values)} values for {count} reference image(s)")
+        raise g.UserError(f"image_weights has {len(values)} values for {count} reference image(s)")
     return values
 
 
 def combine(tokens: torch.Tensor, uncond: torch.Tensor, weights: list[float], mode: str) -> tuple[torch.Tensor, torch.Tensor]:
     """`[N, k, dim]` reference tokens and `[1, k, dim]` uncond tokens -> `(positive, negative)` `[1, n, dim]`."""
     if mode not in COMBINES:
-        raise lx.UserError(f"combine must be one of {list(COMBINES)}, got {mode!r}")
+        raise g.UserError(f"combine must be one of {list(COMBINES)}, got {mode!r}")
     w = torch.tensor(weights, dtype=tokens.dtype, device=tokens.device).view(-1, 1, 1)
     scaled = tokens * w
     n = tokens.shape[0]
@@ -106,5 +106,5 @@ def combine(tokens: torch.Tensor, uncond: torch.Tensor, weights: list[float], mo
         return scaled.reshape(1, -1, tokens.shape[-1]), uncond.repeat(1, n, 1)
     total = float(sum(weights)) if mode == "norm_average" else float(n)
     if abs(total) < 1e-8:
-        raise lx.UserError("norm_average needs image_weights that do not sum to zero")
+        raise g.UserError("norm_average needs image_weights that do not sum to zero")
     return scaled.sum(dim=0, keepdim=True) / total, uncond

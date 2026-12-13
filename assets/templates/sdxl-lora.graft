@@ -23,7 +23,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-checkpoint.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -48,7 +48,7 @@
         },
         "lora": {
           "value": {
-            "name": "sdxl-lora.safetensors",
+            "name": "*",
             "kind": "lora",
             "arch": "sdxl"
           }
@@ -333,55 +333,55 @@
         "n_ckpt": {
           "pos": [
             0,
-            0
+            40
           ]
         },
         "n_lora": {
           "pos": [
-            0,
-            300
+            360,
+            0
           ]
         },
         "n_pos": {
           "pos": [
-            340,
-            0
+            720,
+            30
           ]
         },
         "n_neg": {
           "pos": [
-            340,
-            300
+            720,
+            280
           ]
         },
         "n_latent": {
           "pos": [
-            340,
-            600
+            720,
+            540
           ]
         },
         "n_seed": {
           "pos": [
-            0,
-            600
+            720,
+            790
           ]
         },
         "n_base": {
           "pos": [
-            700,
-            0
+            1120,
+            240
           ]
         },
         "n_decode": {
           "pos": [
-            1700,
-            0
+            1510,
+            190
           ]
         },
         "n_save": {
           "pos": [
-            2040,
-            0
+            1870,
+            110
           ]
         }
       }

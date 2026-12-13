@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 import torch
 from graft import In, Out
 
@@ -17,7 +17,7 @@ from graft_detect.sam_model import build_sam, refine
 DET_TYPE = f"Opaque<{KIND}>"
 
 
-def _model_key(prefix: str, ref: lx.ModelFileRef, path: Path) -> str:
+def _model_key(prefix: str, ref: g.ModelFileRef, path: Path) -> str:
     return f"{prefix}:{ref.sha256 or path}"
 
 
@@ -34,11 +34,11 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
         elif t.isdigit() and int(t) in names:
             ids.add(int(t))
         else:
-            raise lx.UserError(f"this detector has no class {t!r}; its classes are {sorted(by_name)}")
+            raise g.UserError(f"this detector has no class {t!r}; its classes are {sorted(by_name)}")
     return ids
 
 
-@lx.node(
+@g.node(
     id="Detect",
     version="1.0",
     title="Detect",
@@ -50,20 +50,20 @@ def _wanted(labels: str, names: dict[int, str]) -> set[int] | None:
                 "directly, with no approval.",
     inputs=[
         In("image", "Image"),
-        In("model", "ModelFile<detector>", widget=lx.w.model("detector")),
-        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=lx.w.slider()),
+        In("model", "ModelFile<detector>", widget=g.w.model("detector")),
+        In("threshold", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=g.w.slider()),
         In("labels", "String", default="", description="Comma separated class names to keep; empty keeps all."),
         In("max_detections", "Int", default=20, min=1, max=300),
-        lx.residency_input(),
+        g.residency_input(),
     ],
     outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
     device="gpu", models=["model"],
     cache="memory",
 )
-def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections, residency: str = "auto") -> dict:
+def detect(ctx: g.Context, *, image, model, threshold, labels, max_detections, residency: str = "auto") -> dict:
     frames = rgb_of(image)
     if frames.shape[0] != 1:
-        raise lx.UserError(f"Detect takes a single image, got a batch of {frames.shape[0]}; convert the batch to a list and map over it")
+        raise g.UserError(f"Detect takes a single image, got a batch of {frames.shape[0]}; convert the batch to a list and map over it")
     path = Path(ctx.resolve_model(model))
     entry = ctx.models.get(_model_key("graft.detect.yolo", model, path), arch="detector", label=model.name or path.name,
                            load=lambda: yolo.checkpoint_network(load_checkpoint(ctx, model, path)), residency=residency)
@@ -78,10 +78,10 @@ def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections, 
     result = Detections(found.boxes, found.scores, found.classes, [names.get(int(c), str(int(c))) for c in found.classes], masks, w, h).select(keep)
     ctx.log.info("%s: %d instance(s) at threshold %.2f%s", model.name or path.name, len(result), threshold,
                  "" if wanted is None else f" (classes {sorted(names[i] for i in wanted)})")
-    return {"detections": result, "mask": lx.MaskValue(result.union_mask())}
+    return {"detections": result, "mask": g.MaskValue(result.union_mask())}
 
 
-@lx.node(
+@g.node(
     id="SamSegment",
     version="1.0",
     title="SAM segment",
@@ -91,24 +91,24 @@ def detect(ctx: lx.Context, *, image, model, threshold, labels, max_detections, 
                 "detections pass through unchanged. `mask_threshold` is the logit above which a pixel belongs to the mask.",
     inputs=[
         In("image", "Image"),
-        In("sam", "ModelFile<sam>", label="SAM", optional=True, widget=lx.w.model("sam")),
+        In("sam", "ModelFile<sam>", label="SAM", optional=True, widget=g.w.model("sam")),
         In("detections", DET_TYPE),
         In("mask_threshold", "Float", default=0.0, min=-10.0, max=10.0, step=0.1),
-        lx.residency_input(),
+        g.residency_input(),
     ],
     outputs=[Out("detections", DET_TYPE), Out("mask", "Mask")],
     device="gpu", models=["sam"],
     cache="memory",
 )
-def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold, residency: str = "auto") -> dict:
+def sam_segment(ctx: g.Context, *, image, sam, detections, mask_threshold, residency: str = "auto") -> dict:
     frames = rgb_of(image)
     if frames.shape[0] != 1:
-        raise lx.UserError(f"SamSegment takes a single image, got a batch of {frames.shape[0]}")
+        raise g.UserError(f"SamSegment takes a single image, got a batch of {frames.shape[0]}")
     h, w = frames.shape[1:3]
     if (detections.width, detections.height) != (w, h):
-        raise lx.UserError(f"the detections were found in a {detections.width}x{detections.height} image but this one is {w}x{h}")
+        raise g.UserError(f"the detections were found in a {detections.width}x{detections.height} image but this one is {w}x{h}")
     if sam is None or len(detections) == 0:
-        return {"detections": detections, "mask": lx.MaskValue(detections.union_mask())}
+        return {"detections": detections, "mask": g.MaskValue(detections.union_mask())}
     path = Path(ctx.resolve_model(sam))
 
     def load() -> torch.nn.Module:
@@ -120,10 +120,10 @@ def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold, resi
         masks = refine(entry.module, frames[0], detections.boxes, mask_threshold)
     result = detections.with_masks(masks)
     ctx.log.info("SAM refined %d box(es)", len(result))
-    return {"detections": result, "mask": lx.MaskValue(result.union_mask())}
+    return {"detections": result, "mask": g.MaskValue(result.union_mask())}
 
 
-@lx.node(
+@g.node(
     id="SplitDetections",
     version="1.0",
     title="Split detections",
@@ -139,9 +139,9 @@ def sam_segment(ctx: lx.Context, *, image, sam, detections, mask_threshold, resi
     outputs=[Out("masks", "List<Mask>")],
     device="cpu",
 )
-def split_detections(ctx: lx.Context, *, detections, order, limit) -> dict:
+def split_detections(ctx: g.Context, *, detections, order, limit) -> dict:
     idx = detections.ordered(order)
     if limit > 0:
         idx = idx[:limit]
     instance = detections.instance_masks()
-    return {"masks": [lx.MaskValue(instance[i : i + 1].clone()) for i in idx]}
+    return {"masks": [g.MaskValue(instance[i : i + 1].clone()) for i in idx]}

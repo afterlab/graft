@@ -69,12 +69,14 @@ class TorchBackend(Backend):
         return min(total, self._budget) if self._budget else total
 
     def free(self, used_by_models: int) -> int | None:
+        """The device's free memory (other processes' use counted) plus what torch's allocator caches unused
+        (it hands that back before failing an allocation)."""
         if not self.accelerated:
             return None
         real_free, _ = self._t.cuda.mem_get_info(self._index)
-        if self._budget:
-            return min(real_free, self._budget - self._t.cuda.memory_allocated(self._index))
-        return real_free
+        allocated = self._t.cuda.memory_allocated(self._index)
+        free = real_free + self._t.cuda.memory_reserved(self._index) - allocated
+        return min(free, self._budget - allocated) if self._budget else free
 
     def to_device(self, module: Any) -> None:
         _move(module, self.device)

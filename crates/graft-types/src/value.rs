@@ -62,6 +62,14 @@ pub struct ModelRef {
     pub sources: Vec<ModelSource>,
 }
 
+impl ModelRef {
+    /// What to tell the user when nothing resolves: the name is a pattern (it holds a `*`: "any
+    /// installed file of this kind that matches") for examples and templates, else a file name.
+    pub fn not_installed(&self) -> String {
+        if self.name.contains('*') { format!("no installed {} file matches {}", self.kind.as_str(), self.name) } else { format!("{} is not installed", self.name) }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ModelSource {

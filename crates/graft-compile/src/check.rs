@@ -216,7 +216,7 @@ fn check_inputs(cx: &Ctx<'_>, diags: &mut Diags, flat: &Flat, t: &mut Typed, i: 
                 }
                 None => {
                     let how = cx.opts.models.download_hint(&m).map(|h| format!("; {h}")).unwrap_or_default();
-                    at(diags, "model.missing", format!("{port}: {} is not installed{how}", m.name), port);
+                    at(diags, "model.missing", format!("{port}: {}{how}", m.not_installed()), port);
                 }
             }
         }

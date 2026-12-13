@@ -58,7 +58,7 @@ own, `recipe_<slug>`, whose input schema is the interface: a prompt becomes a st
 `"random"`, a model input an enum of matching models. A call runs the workflow, waits and returns its
 interface outputs: images and audio saved into the outputs folder (image blocks too), text inline. Publish a workflow by saving it into the recipes folder,
 `~/.local/share/graft/recipes/`, or by keeping it open in the app; Graft sends `tools/list_changed` when the
-set changes. `examples/sdxl-vpred-basic.graft` is set up this way:
+set changes. `examples/sdxl-vpred-basic.graft` is set up this way (prompt, negative prompt, checkpoint, seed, steps, CFG):
 
 ```sh
 cp examples/sdxl-vpred-basic.graft ~/.local/share/graft/recipes/
