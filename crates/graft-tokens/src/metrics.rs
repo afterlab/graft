@@ -497,6 +497,10 @@ pub mod timing {
     pub const DEV_FEED_INTERVAL: Duration = Duration::from_millis(150);
     /// Frame intervals longer than this are idle gaps, not frame times (the overlay ignores them).
     pub const FRAME_IDLE_GAP: Duration = Duration::from_millis(250);
+    /// The first quiet update check waits this long, for start-up work to settle.
+    pub const UPDATE_FIRST_CHECK: Duration = Duration::from_secs(20);
+    /// A long session looks for updates again this often.
+    pub const UPDATE_RECHECK: Duration = Duration::from_secs(12 * 60 * 60);
     /// How often `--frame-log` prints the overlay readings.
     pub const FRAME_LOG_INTERVAL: Duration = Duration::from_millis(1000);
     /// How long the pointer rests on a menu row before its submenu opens.

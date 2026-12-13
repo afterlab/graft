@@ -1,10 +1,13 @@
 //! The installer's side of the program. Velopack runs `graft` with a hook argument while it installs,
 //! updates or removes Graft; [`startup`] handles those runs and exits, and returns at once for every other
-//! one. On Windows the hooks register the `.graft` file type for the user (and remove it on uninstall).
+//! one. On Windows the hooks register the `.graft` file type for the user (and remove it on uninstall); a Linux
+//! AppImage moves its Python side to a folder that stays put.
 
 /// The first thing `main` does. A downloaded update is never applied here: the app applies one only when
 /// asked and with nothing running (Help > Check for Updates, the status bar's notice).
 pub fn startup() {
+    #[cfg(target_os = "linux")]
+    stable_runtime();
     let app = velopack::VelopackApp::build().set_auto_apply_on_startup(false);
     #[cfg(windows)]
     let app = app
@@ -13,6 +16,101 @@ pub fn startup() {
         .on_before_uninstall_fast_callback(|_| filetype::unregister());
     let mut app = app;
     app.run();
+}
+
+/// Linux AppImage: the program runs from a mount that moves on every start, but a Python environment installs
+/// the SDK and the worker from a path that has to stay put. The bundled `python/` and `examples/` are copied once
+/// per version to `~/.local/share/graft-app/<version>/` and used from there (`GRAFT_PYTHON_ROOT`); copies of
+/// other versions are removed. Any failure leaves the bundled folders in use.
+#[cfg(target_os = "linux")]
+fn stable_runtime() {
+    use std::path::{Path, PathBuf};
+
+    fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let target = to.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                copy_dir(&entry.path(), &target)?;
+            } else {
+                std::fs::copy(entry.path(), &target)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Relative path and size of every file: a rebuilt package of the same version is copied again.
+    fn fingerprint(dir: &Path, rel: &Path, out: &mut Vec<String>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let rel = rel.join(entry.file_name());
+            match entry.metadata() {
+                Ok(m) if m.is_dir() => fingerprint(&entry.path(), &rel, out),
+                Ok(m) => out.push(format!("{} {}", rel.display(), m.len())),
+                Err(_) => {}
+            }
+        }
+    }
+
+    if std::env::var_os("APPIMAGE").is_none() || std::env::var_os("GRAFT_PYTHON_ROOT").is_some() {
+        return;
+    }
+    let Some(bundle) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+    else {
+        return;
+    };
+    if !bundle.join("python/graft-worker").is_dir() {
+        return;
+    }
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")));
+    let Some(base) = data.map(|d| d.join("graft-app")) else {
+        return;
+    };
+    let version = env!("CARGO_PKG_VERSION");
+    let dest = base.join(version);
+    let mut files = Vec::new();
+    for part in ["python", "examples"] {
+        fingerprint(&bundle.join(part), Path::new(part), &mut files);
+    }
+    let print = files.join("\n");
+    let stamp = dest.join(".bundle");
+    if std::fs::read_to_string(&stamp).ok().as_deref() != Some(print.as_str()) {
+        let tmp = base.join(format!(".{version}-{}", std::process::id()));
+        let copied = ["python", "examples"]
+            .iter()
+            .filter(|part| bundle.join(part).is_dir())
+            .try_for_each(|part| copy_dir(&bundle.join(part), &tmp.join(part)))
+            .and_then(|()| std::fs::write(tmp.join(".bundle"), &print))
+            .and_then(|()| {
+                if dest.exists() {
+                    std::fs::remove_dir_all(&dest)?;
+                }
+                std::fs::rename(&tmp, &dest)
+            });
+        if copied.is_err() {
+            let _ = std::fs::remove_dir_all(&tmp);
+            return;
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(&base) {
+        for entry in entries.flatten() {
+            if entry.file_name() != version && entry.path().is_dir() {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
+    }
+    // SAFETY: this runs first in `main`, before any thread exists that could read the environment.
+    unsafe { std::env::set_var("GRAFT_PYTHON_ROOT", dest.join("python")) };
 }
 
 /// `.graft` opens in Graft: the keys go under HKCU\Software\Classes, so no administrator rights are needed.

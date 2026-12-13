@@ -76,12 +76,17 @@ impl Template {
     }
 }
 
-/// The folder of shipped example workflows: beside the program (`examples`, `../share/graft/examples`, a
-/// few levels up in a checkout), else the source tree's.
+/// The folder of shipped example workflows: beside the Python root `GRAFT_PYTHON_ROOT` names, beside the
+/// program (`examples`, `../share/graft/examples`, a few levels up in a checkout), else the source tree's.
 pub fn examples_dir() -> Option<std::path::PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let here = exe.parent()?;
-    let near = here.ancestors().take(5).map(|d| d.join("examples")).chain([here.join("../share/graft/examples")]);
+    // Beside a Python root named by GRAFT_PYTHON_ROOT first (a checkout's, or the copy an AppImage keeps).
+    let root = std::env::var_os("GRAFT_PYTHON_ROOT").map(|r| std::path::PathBuf::from(r).join("../examples"));
+    let near = root
+        .into_iter()
+        .chain(here.ancestors().take(5).map(|d| d.join("examples")))
+        .chain([here.join("../share/graft/examples")]);
     let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     near.chain([source]).find(|d| d.join("sdxl-basic.graft").is_file()).and_then(|d| d.canonicalize().ok())
 }

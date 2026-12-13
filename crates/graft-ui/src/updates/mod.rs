@@ -19,8 +19,8 @@ use velopack::{UpdateCheck, UpdateManager, VelopackAsset, sources::GithubSource}
 const REPOSITORY: &str = "https://github.com/afterlab/graft";
 
 /// The first quiet check waits for start-up work; a long session checks again now and then.
-const FIRST_CHECK: Duration = Duration::from_secs(20);
-const RECHECK: Duration = Duration::from_secs(12 * 60 * 60);
+const FIRST_CHECK: Duration = graft_tokens::timing::UPDATE_FIRST_CHECK;
+const RECHECK: Duration = graft_tokens::timing::UPDATE_RECHECK;
 
 /// What Check for Updates says in a copy without updates.
 const UNAVAILABLE: &str =
