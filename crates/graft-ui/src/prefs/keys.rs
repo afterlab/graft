@@ -4,7 +4,7 @@
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::ui::{group, heading, note};
+use super::ui::{group, heading};
 use crate::actions::{ctx, keys_text, SHORTCUTS};
 use crate::theme::{self, StyledExt};
 
@@ -12,7 +12,7 @@ fn place(context: Option<&str>) -> &'static str {
     match context {
         None | Some(ctx::SHELL) => "Anywhere in the window",
         Some(ctx::CANVAS) => "On the canvas",
-        Some(ctx::CANVAS_KEYS) => "On the canvas, while no text field has the keyboard",
+        Some(ctx::CANVAS_KEYS) => "On the canvas, outside text fields",
         Some(_) => "In a panel",
     }
 }
@@ -22,7 +22,7 @@ pub(super) fn keys_page() -> Div {
         .flex()
         .flex_col()
         .gap(theme::px_space(tk::Space::L))
-        .child(heading("Keyboard Shortcuts", "Every shortcut Graft binds, from its keymap. Menus show the same keys beside their items."));
+        .child(heading("Keyboard Shortcuts", ""));
     let places: Vec<&'static str> = {
         let mut v: Vec<&'static str> = SHORTCUTS.iter().map(|s| place(s.context)).collect();
         v.dedup();
@@ -52,5 +52,5 @@ pub(super) fn keys_page() -> Div {
         }
         page = page.child(g);
     }
-    page.child(note("Escape closes Preferences, dialogs and menus.", tk::ColorRole::Faint))
+    page
 }

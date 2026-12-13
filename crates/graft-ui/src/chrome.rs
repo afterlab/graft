@@ -58,12 +58,36 @@ pub fn status_bar_height() -> Pixels {
     theme::px_size(tk::Size::Control)
 }
 
-/// Small text label in the status bar.
+/// Words in the status bar (the Ui face; numbers use [`status_value`]).
 pub fn status_text(text: impl Into<SharedString>) -> Div {
-    div().flex_none().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+    div().flex_none().whitespace_nowrap().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+}
+
+/// A number in the status bar (the mono face: readings, durations).
+pub fn status_value(text: impl Into<SharedString>) -> Div {
+    status_text(text).type_role(tk::TypeRole::Value)
 }
 
 /// Status text that gives way to the labels on its right: it ends in an ellipsis instead of pushing them off the bar.
 pub fn status_text_shrink(text: impl Into<SharedString>) -> Div {
-    div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+    div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+}
+
+/// A clickable status bar item: padded, with a hover state like the icon buttons.
+pub fn status_item(id: impl Into<ElementId>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .h_full()
+        .flex()
+        .items_center()
+        .gap(theme::px_space(tk::Space::Xs))
+        .px(theme::px_space(tk::Space::Xs))
+        .rounded(theme::px_radius(tk::Radius::Small))
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
+}
+
+/// The thin line between groups of the status bar.
+pub fn status_divider() -> Div {
+    div().w(theme::px_size(tk::Size::Hairline)).h(theme::px_size(tk::Size::IconSmall)).flex_none().bg(theme::color(tk::ColorRole::Border))
 }

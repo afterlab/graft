@@ -22,7 +22,6 @@ use crate::theme::{self, StyledExt};
 #[derive(Clone)]
 pub struct TabDrag {
     pub from: usize,
-    pub title: String,
 }
 
 struct TabGhost(String);
@@ -89,18 +88,21 @@ impl Shell {
             }));
         chrome::bar(true)
             .h(chrome::title_bar_height())
-            .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Accent))
+            .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Foreground))
             .child(div().type_role(tk::TypeRole::Title).child("Graft"))
             .child(div().h_full().flex_1().min_w_0().flex().items_center().child(self.menu_bar.clone()))
             .child(div().flex().items_center().child(button).child(chevron))
     }
 
     /// The workflow tab row: gpui-kit's folder tabs (the active tab joins the canvas below, thin
-    /// dividers between the others, an overflow menu when crowded), fed by the theme bridge. Each tab adds
+    /// dividers between the others, an overflow menu only when they overflow), fed by the theme bridge. Each tab adds
     /// an unsaved dot before the name and a close button after it; "+" sits at the far right.
     pub(crate) fn render_tab_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let tabs: Vec<WorkflowInfo> = self.panels.graph().read(cx).workflows();
         let active = tabs.iter().position(|t| t.active).unwrap_or(0);
+        if self.tab_revealed.replace(Some(active)) != Some(active) {
+            self.tab_scroll.scroll_to_item(active);
+        }
         let plus = div().px(theme::px_space(tk::Space::Xs)).child(
             icon_button("wf-new", Icon::Plus, false, true)
                 .tooltip(|window, cx| Tooltip::new("New workflow (Ctrl+N)").build(window, cx))
@@ -111,7 +113,7 @@ impl Shell {
                 })),
         );
         let tab = |i: usize, t: &WorkflowInfo| {
-            let (title, ghost) = (t.title.clone(), t.title.clone());
+            let ghost = t.title.clone();
             let dot = t.dirty.then(|| div().size(px(tk::dock::DIRTY_DOT)).flex_none().rounded(theme::px_radius(tk::Radius::Full)).bg(theme::color(tk::ColorRole::Foreground)));
             let close = div()
                 .id(("wf-close", i))
@@ -133,7 +135,7 @@ impl Shell {
                     this.focus_canvas(window, cx);
                 }))
                 .on_mouse_up(MouseButton::Middle, cx.listener(move |this, _, _, cx| this.graph_do(cx, |c, cx| c.close_workflow(i, cx))))
-                .on_drag(TabDrag { from: i, title }, move |_, _, _, cx| cx.new(|_| TabGhost(ghost.clone())))
+                .on_drag(TabDrag { from: i }, move |_, _, _, cx| cx.new(|_| TabGhost(ghost.clone())))
                 .drag_over::<TabDrag>(|s, _, _, _| s.border_l_2().border_color(theme::color(tk::ColorRole::Accent)))
                 .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
                     let from = d.from;
@@ -147,7 +149,9 @@ impl Shell {
             .child(
                 TabBar::new("wf-tabs")
                     .folder()
-                    .menu(true)
+                    // The overflow menu only when the tabs do not all fit (measured at the last layout).
+                    .track_scroll(&self.tab_scroll)
+                    .menu(self.tab_scroll.max_offset().x > Pixels::ZERO)
                     .max_width(px(tk::dock::TAB_MAX_WIDTH))
                     .selected_index(active)
                     .suffix(plus)

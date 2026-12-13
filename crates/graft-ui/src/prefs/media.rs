@@ -65,7 +65,7 @@ impl PrefsWindow {
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading("Media programs", "Video and audio previews and the media nodes use ffmpeg and ffprobe. Leave a field empty to find the program automatically."))
+            .child(heading("Media programs", "Empty finds the program automatically."))
             .child(
                 group("Programs")
                     .child(row("ffmpeg", div().flex_1().min_w_0().child(Input::new(&self.ffmpeg))))

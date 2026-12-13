@@ -6,8 +6,8 @@ results, with the same engine and the same rules as a person in the app.
 
 ## Connect a client
 
-In the app, Help > Connect an AI Agent (MCP)… (also Edit > Preferences… > Agents) shows the exact command
-and ready-to-paste configurations for Claude Code, Codex and other stdio clients, each with Copy, whether an
+In the app, Help > Connect an AI Agent (MCP)… (also Edit > Preferences… > Agents) shows a ready-to-paste
+configuration for Claude Code, Codex or another stdio client (pick one in its selector) with Copy, whether an
 agent is attached now, and a switch that lets agents attach to the window; the status bar names the attached
 agent. By hand: register the command `graft mcp` with your MCP client, with the absolute path of the binary. Most clients take
 a JSON entry like this:

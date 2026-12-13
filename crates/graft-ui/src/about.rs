@@ -46,7 +46,7 @@ pub fn about_dialog(on_close: impl Fn(&mut Window, &mut App) + 'static) -> State
                 .elevation(tk::Elevation::Dialog)
                 .occlude()
                 .on_click(|_, _, _| {})
-                .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Accent))
+                .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Foreground))
                 .child(line(PRODUCT.to_owned(), tk::TypeRole::Title, tk::ColorRole::Foreground))
                 .child(line(format!("Version {}", env!("CARGO_PKG_VERSION")), tk::TypeRole::Ui, tk::ColorRole::Muted))
                 .child(line("Local generative media node graphs".to_owned(), tk::TypeRole::Ui, tk::ColorRole::Muted))

@@ -1,14 +1,35 @@
-//! Preferences > Agents (MCP): what agents can do with Graft, the exact command, configurations to paste
-//! into Claude Code, Codex or any stdio MCP client (each with Copy), who is attached now, and the switch
-//! that lets agents attach to this window.
+//! Preferences > Agents (MCP): who is attached now, the switch that lets agents attach to this window, and
+//! the configuration to paste into the client picked in a small selector (Claude Code, Codex or any other
+//! stdio MCP client), with Copy.
 
 use gpui_kit::*;
 use graft_tokens as tk;
 
 use super::agent_config::AgentSetup;
-use super::ui::{code, group, heading, note, switch, text_button};
+use super::ui::{code, group, heading, note, segment, switch, text_button};
 use super::PrefsWindow;
 use crate::theme::{self, StyledExt};
+
+/// The MCP client whose configuration the page shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Client {
+    #[default]
+    ClaudeCode,
+    Codex,
+    Other,
+}
+
+impl Client {
+    const ALL: [Client; 3] = [Client::ClaudeCode, Client::Codex, Client::Other];
+
+    fn label(self) -> &'static str {
+        match self {
+            Client::ClaudeCode => "Claude Code",
+            Client::Codex => "Codex",
+            Client::Other => "Other",
+        }
+    }
+}
 
 impl PrefsWindow {
     fn copy_block(&self, id: &'static str, title: &'static str, text: String, cx: &mut Context<Self>) -> Div {
@@ -53,37 +74,35 @@ impl PrefsWindow {
         let allowed = presence.as_ref().is_some_and(|p| p.allows_attach());
         let attached = presence.as_ref().map(|p| p.list()).unwrap_or_default();
         let status = if !allowed {
-            note("Agents may not attach to this window now: graft mcp is refused with a message that names this switch.", tk::ColorRole::Warn)
+            note("Agents are blocked.", tk::ColorRole::Warn)
         } else if attached.is_empty() {
-            note("No agent is attached now. Once your agent starts Graft's server, it shows here and in the status bar.", tk::ColorRole::Muted)
+            note("No agent connected.", tk::ColorRole::Muted)
         } else {
             let names: Vec<String> = attached.iter().map(|a| a.label()).collect();
             note(format!("Connected: {}", names.join(", ")), tk::ColorRole::Ok)
         };
-        let toggle = switch("prefs-agents-allow", allowed, "Allow agents to attach to this window").on_click(cx.listener(move |this, _, _, cx| this.set_agents_allowed(!allowed, cx)));
-        let env_note = (!setup.env.is_empty()).then(|| note("This window runs with its own data folder (GRAFT_DATA_DIR), so every configuration passes it on.", tk::ColorRole::Faint));
+        let toggle = switch("prefs-agents-allow", allowed, "Allow agents").on_click(cx.listener(move |this, _, _, cx| this.set_agents_allowed(!allowed, cx)));
+        let mut picker = div().flex().gap(theme::px_space(tk::Space::Xxs));
+        for (i, client) in Client::ALL.into_iter().enumerate() {
+            picker = picker.child(segment(("prefs-agent-client", i), client.label(), self.agent_client == client).on_click(cx.listener(move |this, _, _, cx| {
+                this.agent_client = client;
+                this.copied = None;
+                cx.notify();
+            })));
+        }
+        let config = match self.agent_client {
+            Client::ClaudeCode => self.copy_block("prefs-copy-claude", "Run in a terminal", setup.claude_command(), cx),
+            Client::Codex => self.copy_block("prefs-copy-codex", "Add to ~/.codex/config.toml", setup.codex_toml(), cx),
+            Client::Other => self.copy_block("prefs-copy-generic", "stdio server", setup.generic_json(), cx),
+        };
+        let env_note = (!setup.env.is_empty()).then(|| note("Includes this window's data folder.", tk::ColorRole::Faint));
         div()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading(
-                "Agents (MCP)",
-                "AI agents such as Claude Code and Codex can search nodes, build and edit your graphs and run them through Graft's MCP server; their edits appear live in this window and share its undo history. Downloads, installs and runs with save nodes follow the Agent actions row under Approvals (Ask by default): the question shows here, and an agent can never answer it itself.",
-            ))
+            .child(heading("Agents (MCP)", "Let AI agents build, edit and run your graphs."))
             .child(group("Connection").child(status).child(toggle))
-            .child(
-                group("Command")
-                    .child(note("Your agent starts this program over stdio. It attaches to this window while Graft is open, and otherwise runs Graft in the background.", tk::ColorRole::Faint))
-                    .child(self.copy_block("prefs-copy-command", "Command", setup.command(), cx))
-                    .children(env_note),
-            )
-            .child(
-                group("Claude Code")
-                    .child(self.copy_block("prefs-copy-claude", "Run in a terminal", setup.claude_command(), cx))
-                    .child(self.copy_block("prefs-copy-claude-json", "Or add to .mcp.json in your project", setup.claude_json(), cx)),
-            )
-            .child(group("Codex").child(self.copy_block("prefs-copy-codex", "Add to ~/.codex/config.toml", setup.codex_toml(), cx)))
-            .child(group("Other MCP clients (stdio)").child(self.copy_block("prefs-copy-generic", "mcpServers entry", setup.generic_json(), cx)))
+            .child(group("Setup").child(picker).child(config).children(env_note))
     }
 
     fn set_agents_allowed(&mut self, allow: bool, cx: &mut Context<Self>) {

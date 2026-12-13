@@ -74,9 +74,9 @@ impl PrefsWindow {
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading("Python", "Plugins run their nodes in Python environments that Graft builds and keeps itself; no system Python is used or changed."))
+            .child(heading("Python", "Graft builds its own environments; system Python is never touched."))
             .child(buttons)
-            .child(group("Environments").child(list).child(note("Rebuild removes the environment's packages and opens the setup screen, which shows what it downloads before it starts (uv's cache makes it quick).", tk::ColorRole::Faint)))
+            .child(group("Environments").child(list))
     }
 
     fn rebuild_env(&mut self, env: String, cx: &mut Context<Self>) {

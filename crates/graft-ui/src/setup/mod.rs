@@ -130,7 +130,7 @@ impl SetupScreen {
             Stage::Failed(f) => Some((format!("Python setup failed: {}", f.title), tk::ColorRole::Error)),
             Stage::Done if self.ready_note_until.is_some_and(|t| Instant::now() < t) => Some(("Python ready".into(), tk::ColorRole::Ok)),
             Stage::Ready | Stage::Planning if self.plan.as_ref().is_none_or(|p| !p.is_ready()) && !self.open && self.needs_setup_hint() => {
-                Some(("Python setup needed".into(), tk::ColorRole::Warn))
+                Some(("Set up Python".into(), tk::ColorRole::Warn))
             }
             _ => None,
         }

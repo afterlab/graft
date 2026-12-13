@@ -11,10 +11,10 @@ use crate::theme::{self, StyledExt};
 
 fn row_text(row: ApprovalRow) -> (&'static str, &'static str) {
     match row {
-        ApprovalRow::InstallPlugin => ("Plugin installs from git", "Installing, updating, pinning or syncing a plugin from a git repository you chose."),
-        ApprovalRow::Download => ("Model downloads", "Downloading models a plugin declares; the question shows size, source and licence."),
-        ApprovalRow::SyncEnvironment => ("Python setup", "Building Python environments: Python, PyTorch and plugin packages."),
-        ApprovalRow::AgentActions => ("Agent actions (MCP)", "Anything an agent asks for: downloads, installs, environment builds and runs with save nodes."),
+        ApprovalRow::InstallPlugin => ("Plugin installs from git", "Install, update or pin."),
+        ApprovalRow::Download => ("Model downloads", "Models a plugin declares."),
+        ApprovalRow::SyncEnvironment => ("Python setup", "Python, PyTorch and packages."),
+        ApprovalRow::AgentActions => ("Agent actions (MCP)", "Anything an agent asks for."),
     }
 }
 
@@ -49,13 +49,12 @@ impl PrefsWindow {
                     .child(div().flex().gap(theme::px_space(tk::Space::Xxs)).child(choice(0, "Ask", ApprovalMode::Ask)).child(choice(1, "Allow", ApprovalMode::Allow))),
             );
         }
-        rows = rows.child(note("Ask shows a question every time (unless a remembered approval below answers it). Allow approves at once. A request from an agent follows the Agent actions row, whatever its kind. Pickle model files never ask.", tk::ColorRole::Faint));
         let remembered = self.remembered.clone().unwrap_or_default();
         let mut list = group("Remembered approvals");
         if self.remembered.is_none() {
             list = list.child(note("Reading the remembered approvals…", tk::ColorRole::Muted));
         } else if remembered.is_empty() {
-            list = list.child(note("Nothing is remembered yet. Approvals you mark Remember appear here.", tk::ColorRole::Muted));
+            list = list.child(note("None yet.", tk::ColorRole::Muted));
         }
         for (ix, item) in remembered.iter().enumerate() {
             let (kind, hash) = (item.kind, item.subject_hash.clone());
@@ -80,7 +79,7 @@ impl PrefsWindow {
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading("Approvals", "Graft asks before it installs third-party code, downloads or builds anything, and before an agent does."))
+            .child(heading("Approvals", "Ask or allow before Graft installs, downloads or builds."))
             .child(rows)
             .child(list)
     }

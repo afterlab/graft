@@ -4,7 +4,7 @@
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::ui::{group, heading, note, row, segment, switch, text_button};
+use super::ui::{group, heading, row, segment, switch, text_button};
 use super::PrefsWindow;
 use crate::canvas::settings::CanvasSettings;
 use crate::canvas::WireStyle;
@@ -31,21 +31,20 @@ impl PrefsWindow {
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading("Canvas", "How the node canvas draws and moves things. The View menu changes the same settings."))
+            .child(heading("Canvas", ""))
             .child(
                 group("Drawing")
                     .child(row("Wire style", wires))
                     .child(toggle("prefs-minimap", s.minimap, "Show the minimap", cx, |s| s.minimap = !s.minimap))
                     .child(toggle("prefs-grid", s.show_grid, "Show the grid", cx, |s| s.show_grid = !s.show_grid))
-                    .child(toggle("prefs-snap", s.snap_to_grid, "Snap nodes to the grid (hold Alt while dragging to place freely)", cx, |s| s.snap_to_grid = !s.snap_to_grid)),
+                    .child(toggle("prefs-snap", s.snap_to_grid, "Snap nodes to the grid", cx, |s| s.snap_to_grid = !s.snap_to_grid)),
             )
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(text_button("prefs-canvas-reset", "Reset to Defaults", false, s != CanvasSettings::default()).on_click(cx.listener(|this, _, _, cx| this.change_canvas(cx, |s| *s = CanvasSettings::default()))))
-                    .child(note("Spline wires, minimap and grid shown, no snapping.", tk::ColorRole::Faint)),
+                    .child(text_button("prefs-canvas-reset", "Reset to Defaults", false, s != CanvasSettings::default()).on_click(cx.listener(|this, _, _, cx| this.change_canvas(cx, |s| *s = CanvasSettings::default())))),
             )
     }
 }

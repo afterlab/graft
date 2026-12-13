@@ -11,7 +11,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft [WORKFLOW]...` | Opens the files in the app (what a file manager passes for a `.graft` file), each in a tab of the app already running if there is one; File > Open… (Ctrl+O), File > Open Recent. |
 | `graft run` | The Run button, Run > Run (Ctrl+Enter); Run > Cancel Run, or the Run button's dropdown, stops it. `--attach` is the app itself. |
 | `graft validate` | Graph > Validate: the status line names the first error (a click pans to the node), the Log lists every diagnostic. |
-| `graft mcp` | Preferences > Agents (MCP): the command, Claude Code, Codex and generic configurations with Copy, who is attached, and the switch that lets agents attach. The status bar shows "Agent: <client>" while one is. |
+| `graft mcp` | Preferences > Agents (MCP): the Claude Code, Codex or generic stdio configuration (picked in a selector) with Copy, who is attached, and the switch that lets agents attach. The status bar shows "Agent: <client>" while one is. |
 | `graft nodes list` | Edit > Add Node… (Space, Shift+A, double-click the canvas): the Add Node palette and its category tree. Edit > Find Node… (Ctrl+F) finds a node already in the graph. |
 | `graft nodes describe` | The hover card of a node type in the palette, and of a placed node (ports, types, defaults). |
 | `graft models list` | Window > Models… (Ctrl+5) and the model picker of a loader node. |
@@ -21,7 +21,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft models download` | Window > Models… Download on a declared model; a refused Run offers Download… for a missing declared model. |
 | `graft models cancel` | Cancel on the download card. |
 | `graft models token` | Preferences > Models: Save Token, Clear Token and whether one is stored (OS keychain only). |
-| `graft env status` | Preferences > Python lists every environment with its state; the status bar shows "Python setup needed" or progress. |
+| `graft env status` | Preferences > Python lists every environment with its state; the status bar shows "Set up Python" or progress. |
 | `graft env plan` | The Python setup screen lists what it downloads (Python, PyTorch, plugin packages) with sizes and the disk check before Set up. |
 | `graft env sync` | Window > Python Setup… (Ctrl+Shift+P), Preferences > Python > Run Setup… and Rebuild…; a Run that needs Python opens the setup screen. |
 | `graft graph migrate` | Opening a workflow upgrades its node versions and layout; File > Save writes the current format. |

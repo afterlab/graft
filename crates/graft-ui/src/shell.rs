@@ -65,6 +65,13 @@ pub struct Shell {
     pub(crate) memory: crate::memory::MemoryUi,
     /// The loader picker popover: its panel and the window position it opens at.
     picker: Option<(Entity<ModelsPanel>, Point<Pixels>)>,
+    /// The default layout's bottom dock starts collapsed to its tab strip; it opens at the first job or log
+    /// error (the log lines seen so far), unless the user opens or closes it first.
+    pub(crate) dock_waiting: Option<usize>,
+    /// The workflow tab strip's scroll (the overflow menu shows only when it can scroll).
+    pub(crate) tab_scroll: ScrollHandle,
+    /// The workflow tab last scrolled into view, so a newly active tab is revealed once.
+    pub(crate) tab_revealed: std::cell::Cell<Option<usize>>,
     _picker_subscription: Option<Subscription>,
     _subscriptions: Vec<Subscription>,
 }
@@ -104,9 +111,15 @@ impl Shell {
             }),
             cx.subscribe_in(panels.graph(), window, |this, _, event: &crate::canvas::CanvasEvent, window, cx| this.canvas_event(event, window, cx)),
             cx.subscribe(&area, |this, _, _: &DockEvent, cx| this.schedule_save(cx)),
-            cx.subscribe(&area, |this, _, _: &DockToggleEvent, cx| this.schedule_save(cx)),
+            cx.subscribe(&area, |this, _, _: &DockToggleEvent, cx| {
+                this.dock_waiting = None;
+                this.schedule_save(cx);
+            }),
             cx.observe(&area, |_, _, cx| cx.notify()),
-            cx.observe(&bridge, |_, _, cx| cx.notify()),
+            cx.observe_in(&bridge, window, |this, _, window, cx| {
+                this.open_dock_on_activity(window, cx);
+                cx.notify();
+            }),
         ];
         let shell_handle = cx.weak_entity();
         let menu_bar = cx.new(|cx| crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), shell_handle, cx));
@@ -141,6 +154,9 @@ impl Shell {
             models_open: false,
             memory: Default::default(),
             picker: None,
+            dock_waiting: None,
+            tab_scroll: ScrollHandle::new(),
+            tab_revealed: Default::default(),
             _picker_subscription: None,
             _subscriptions: subscriptions,
         };
@@ -166,6 +182,7 @@ impl Shell {
     fn install_default(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
         let panels = self.panels.clone();
         self.area.update(cx, |area, cx| arrangement::install_default(area, bp, &panels, window, cx));
+        self.dock_waiting = Some(self.bridge.read(cx).log_len());
     }
 
     fn set_breakpoint(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
@@ -505,35 +522,36 @@ impl Render for Shell {
 impl Shell {
     fn render_status_bar(&self, _window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bridge = self.bridge.read(cx);
-        let (engine, ink) = match (bridge.engine().is_some(), bridge.is_connected()) {
-            (true, true) => ("engine attached", tk::ColorRole::Ok),
-            (false, true) => ("event feed attached", tk::ColorRole::Ok),
-            (_, false) if bridge.events_seen() > 0 => ("event stream closed", tk::ColorRole::Warn),
-            _ => ("no engine", tk::ColorRole::Faint),
+        // Nothing while the engine is healthy: the bar only speaks up about a problem.
+        let engine = match (bridge.engine().is_some(), bridge.is_connected()) {
+            (true, true) => None,
+            (false, true) => Some(("Event feed only", tk::ColorRole::Muted)),
+            (_, false) if bridge.events_seen() > 0 => Some(("Engine stopped", tk::ColorRole::Warn)),
+            _ => Some(("No engine", tk::ColorRole::Faint)),
         };
         let (run, blocked) = (self.run_segment(cx), self.blocked_segment(cx));
         // The engine text is the first thing to go when a narrow bar needs the room for a message.
         let counter = !(self.breakpoint == Breakpoint::Narrow && (run.is_some() || blocked.is_some()));
+        let engine = engine.filter(|_| counter).map(|(text, ink)| div().flex().items_center().gap(theme::px_space(tk::Space::Xs)).child(icon(Icon::Plug, tk::Size::IconSmall, ink)).child(chrome::status_text(text)));
         chrome::bar(false)
             .h(chrome::status_bar_height())
-            .child(icon(Icon::Plug, tk::Size::IconSmall, ink))
-            .children(counter.then(|| chrome::status_text(engine)))
+            .children(engine)
             // What is running or why Run is blocked takes the room that is left and ends in an ellipsis; the
             // memory readings and labels on the right always keep their full text.
             .child(div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(theme::px_space(tk::Space::S)).children(run).children(blocked))
             .child(self.memory_segment(cx))
+            .child(chrome::status_divider())
             .child(
-                div()
-                    .id("models-badge")
-                    .cursor_pointer()
+                chrome::status_item("models-badge")
                     .on_click(cx.listener(|this, _, w, cx| {
                         let open = !this.models_open;
                         this.show_models(open, w, cx);
                     }))
                     .child(chrome::status_text("Models")),
             )
-            .children(self.setup_badge(cx))
-            .children(self.agent_badge(cx))
+            .children(self.setup_badge(cx).map(|b| div().flex().items_center().gap(theme::px_space(tk::Space::S)).child(chrome::status_divider()).child(b)))
+            .children(self.agent_badge(cx).map(|b| div().flex().items_center().gap(theme::px_space(tk::Space::S)).child(chrome::status_divider()).child(b)))
+            .child(chrome::status_divider())
             .child(self.approvals_badge(cx))
     }
 
@@ -558,9 +576,7 @@ impl Shell {
     fn setup_badge(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let (label, ink) = self.setup.read(cx).status().filter(|_| !self.setup.read(cx).is_open())?;
         Some(
-            div()
-                .id("setup-badge")
-                .cursor_pointer()
+            chrome::status_item("setup-badge")
                 .on_click(cx.listener(|this, _, _, cx| this.setup.update(cx, |s, cx| s.show(cx))))
                 .child(chrome::status_text(label).text_color(theme::color(ink))),
         )
@@ -578,7 +594,7 @@ impl Shell {
         let path = block.path.clone();
         let graph = self.panels.graph().clone();
         let link = |id: &'static str, label: &'static str| {
-            div().id(id).flex_none().cursor_pointer().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Accent)).child(label)
+            chrome::status_item(id).flex_none().whitespace_nowrap().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Accent)).child(label)
         };
         // The one line says what is wrong and offers the fix beside it: Download / Locate for a model that is not
         // installed, Install for a node whose plugin is not installed.
@@ -638,9 +654,7 @@ impl Shell {
         let waiting = self.approvals.read(cx).waiting();
         let label = if waiting > 0 { format!("{waiting} approval{} waiting", if waiting == 1 { "" } else { "s" }) } else { "Approvals".to_owned() };
         let ink = if waiting > 0 { tk::ColorRole::Warn } else { tk::ColorRole::Muted };
-        div()
-            .id("approvals-badge")
-            .cursor_pointer()
+        chrome::status_item("approvals-badge")
             .on_click(cx.listener(|this, _, w, cx| this.show_prefs(crate::prefs::Page::Approvals, w, cx)))
             .child(chrome::status_text(label).text_color(theme::color(ink)))
     }

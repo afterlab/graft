@@ -38,7 +38,7 @@ impl CanvasView {
     /// The canvas corner the minimap and the zoom controls cover (window px).
     fn overlay(&self, canvas: Bounds<Pixels>) -> Bounds<Pixels> {
         let m = px_space(Space::M);
-        let minimap = if self.minimap_shown() { px_size(Size::MinimapHeight) + px_space(Space::S) } else { Pixels::ZERO };
+        let minimap = if self.minimap_room() { px_size(Size::MinimapHeight) + px_space(Space::S) } else { Pixels::ZERO };
         let w = px_size(Size::MinimapWidth) + m * 2.0;
         let h = minimap + px_size(Size::Control) + px_space(Space::Xs) * 2.0 + m * 2.0;
         Bounds::new(point(canvas.right() - w, canvas.bottom() - h), size(w, h))
@@ -48,8 +48,11 @@ impl CanvasView {
     /// left of them or above them, whichever shows it larger.
     fn fit_clear(&self, content: Bounds<f32>, canvas: Bounds<Pixels>) -> Viewport {
         let o = self.overlay(canvas);
-        let left = Bounds::new(canvas.origin, size(o.left() - canvas.left(), canvas.size.height));
-        let above = Bounds::new(canvas.origin, size(canvas.size.width, o.top() - canvas.top()));
+        // Inside a group the breadcrumb sits at the top left: the content starts below it.
+        let top = if self.crumbs().is_empty() { Pixels::ZERO } else { px_size(Size::Control) + px_space(Space::Xxs) * 2.0 + px_space(Space::S) };
+        let origin = point(canvas.left(), canvas.top() + top);
+        let left = Bounds::new(origin, size(o.left() - canvas.left(), canvas.size.height - top));
+        let above = Bounds::new(origin, size(canvas.size.width, o.top() - canvas.top() - top));
         let in_area = |area: Bounds<Pixels>| {
             let fit = Viewport::fit(content, area);
             // The view's centre is the canvas centre: shift it so the content sits in the middle of `area`.

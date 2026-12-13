@@ -391,13 +391,4 @@ impl CanvasView {
         self.log(format_args!("tab {title}"));
         self.refresh(cx);
     }
-
-    pub(super) fn close_scope(&mut self, scope: Scope, cx: &mut Context<Self>) {
-        let was_current = *self.editor.scope() == scope;
-        if was_current {
-            self.show_scope(Scope::Root, cx);
-        }
-        self.editor.close_scope(&scope);
-        cx.notify();
-    }
 }

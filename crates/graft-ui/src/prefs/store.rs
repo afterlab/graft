@@ -92,7 +92,7 @@ impl Overrides {
 /// development config that replaces it (`None`: nothing does).
 fn overridden(env: Option<&str>, dev_key: &[&str]) -> Option<String> {
     if let Some(var) = env.filter(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty())) {
-        return Some(format!("{var} is set in the environment and replaces this setting at the next start."));
+        return Some(format!("Overridden by {var}."));
     }
     let layers = graft_core::config::Layers::discover(&std::env::current_dir().unwrap_or_default());
     let dev = layers.dev_file?;

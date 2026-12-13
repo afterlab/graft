@@ -33,11 +33,23 @@ pub(super) fn panel() -> Div {
 }
 
 impl CanvasView {
-    /// The breadcrumb at the canvas's top left (Graph > Detail pass): the open scopes, the current
-    /// one lit. Only shown while a subgraph is open; the tab row above the canvas holds workflows.
-    pub(super) fn tabs_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The scopes the breadcrumb shows: the workflow, then each open group down to the one on screen.
+    /// Nothing deeper than the current scope (going up leaves no crumbs behind), and nothing at the root.
+    pub(super) fn crumbs(&self) -> Vec<graft_graph::Scope> {
         let tabs = self.editor.tabs();
-        if tabs.len() < 2 {
+        let current = self.editor.scope();
+        match tabs.iter().position(|s| s == current) {
+            Some(at) if !current.is_root() => tabs[..=at].to_vec(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The breadcrumb at the canvas's top left (sdxl-vpred-full > Detail pass): the workflow by its tab
+    /// name, then the open groups down to the current one, which is lit. Only shown inside a group; the tab
+    /// row above the canvas holds workflows, and Fit keeps the content clear of the breadcrumb.
+    pub(super) fn tabs_element(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let tabs = self.crumbs();
+        if tabs.is_empty() {
             return None;
         }
         let current = self.editor.scope().clone();
@@ -47,7 +59,8 @@ impl CanvasView {
                 crumbs.push(icon(Icon::CaretRight, Size::IconSmall, ColorRole::Faint).into_any_element());
             }
             let active = *scope == current;
-            let (open, close) = (scope.clone(), scope.clone());
+            let open = scope.clone();
+            let name = if scope.is_root() { super::workflows::title_of(&self.editor) } else { self.editor.scope_title(scope) };
             crumbs.push(
                 div()
                     .id(ElementId::NamedInteger("scope-tab".into(), i as u64))
@@ -62,19 +75,8 @@ impl CanvasView {
                     .text_color(theme::color(if active { ColorRole::Foreground } else { ColorRole::Muted }))
                     .when(active, |d| d.bg(theme::hsla(tk::selection_wash())))
                     .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-                    .child(self.editor.scope_title(scope))
+                    .child(name)
                     .on_click(cx.listener(move |this, _, _, cx| this.show_scope(open.clone(), cx)))
-                    .when(!scope.is_root(), |d| {
-                        d.child(
-                            div()
-                                .id(ElementId::NamedInteger("scope-tab-close".into(), i as u64))
-                                .child(icon(Icon::Close, Size::IconSmall, ColorRole::Muted))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    cx.stop_propagation();
-                                    this.close_scope(close.clone(), cx);
-                                })),
-                        )
-                    })
                     .into_any_element(),
             );
         }

@@ -23,13 +23,7 @@ impl PrefsWindow {
                 }
             })
         }));
-        let data_note = note(
-            match &self.overrides.data_dir {
-                Some(why) => format!("Environments, caches, plugins, logs and the model index live here. {why}"),
-                None => "Environments, caches, plugins, logs and the model index live here.".into(),
-            },
-            tk::ColorRole::Faint,
-        );
+        let data_note = self.overrides.data_dir.clone().map(|why| note(why, tk::ColorRole::Warn));
         let outputs_dir = engine.as_ref().map(|e| e.config.outputs_dir.clone());
         let outputs = row(
             "Outputs folder",
@@ -48,15 +42,12 @@ impl PrefsWindow {
                     }
                 })),
         );
-        let outputs_note = note(
-            self.overrides.outputs_dir.clone().unwrap_or_else(|| "Runs save their images, videos and manifests here. A new folder is used from the next start.".into()),
-            tk::ColorRole::Faint,
-        );
+        let outputs_note = note(self.overrides.outputs_dir.clone().unwrap_or_else(|| "A new folder is used from the next start.".into()), tk::ColorRole::Faint);
         let folders = engine.as_ref().map(|e| e.model_folders()).unwrap_or_default();
         let count = folders.len();
         let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs));
         if folders.is_empty() {
-            list = list.child(note("No model folders yet: add the folders your checkpoints, LoRAs and VAEs are in (a ComfyUI models folder works as it is).", tk::ColorRole::Muted));
+            list = list.child(note("No model folders yet. A ComfyUI models folder works as it is.", tk::ColorRole::Muted));
         }
         for (i, root) in folders.iter().enumerate() {
             let missing = !root.path.is_dir();
@@ -86,11 +77,11 @@ impl PrefsWindow {
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
-            .child(heading("General", "Where Graft keeps its data, writes its outputs and finds your models."))
-            .child(group("Folders").child(data_row).child(data_note).child(outputs).child(outputs_note))
+            .child(heading("General", ""))
+            .child(group("Folders").child(data_row).children(data_note).child(outputs).child(outputs_note))
             .child(
                 group("Model folders")
-                    .child(note(format!("Graft looks for models in these folders, in this order, and rescans when the list changes. {files} model files are listed now. Downloads go to Graft's own folder ({own}), which is always searched last."), tk::ColorRole::Faint))
+                    .child(note(format!("Searched in order, then {own}. {files} files found."), tk::ColorRole::Faint))
                     .child(list)
                     .child(add)
                     .children(models_note.map(|n| note(n, tk::ColorRole::Warn))),

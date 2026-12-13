@@ -80,9 +80,7 @@ impl Shell {
         let names: Vec<String> = agents.iter().map(|a| a.label()).collect();
         let label = format!("{}: {}", if names.len() == 1 { "Agent" } else { "Agents" }, names.join(", "));
         Some(
-            div()
-                .id("agent-badge")
-                .cursor_pointer()
+            chrome::status_item("agent-badge")
                 .on_click(cx.listener(|this, _, window, cx| this.show_prefs(Page::Agents, window, cx)))
                 .child(chrome::status_text(label).text_color(theme::color(tk::ColorRole::Ok))),
         )

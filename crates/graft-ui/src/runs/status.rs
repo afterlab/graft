@@ -38,7 +38,7 @@ pub fn running_segment(r: &Running, title: &str, waiting: usize, on_click: impl 
         .child(icon(Icon::Play, Size::IconSmall, ColorRole::AccentHover))
         .child(crate::chrome::status_text_shrink(running_text(r, title)).text_color(theme::color(ColorRole::Foreground)))
         .child(bar)
-        .children(r.eta_ms.map(|ms| status_text(format!("~{}", duration_text(ms)))))
+        .children(r.eta_ms.map(|ms| crate::chrome::status_value(format!("~{}", duration_text(ms)))))
         .children((waiting > 0).then(|| status_text(format!("+{waiting} queued")).text_color(theme::color(tk::ColorRole::Warn))))
         .on_click(on_click)
 }

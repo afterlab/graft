@@ -153,7 +153,7 @@ impl SetupScreen {
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(div().flex_none().child(icon(Icon::Brand, tk::Size::IconLarge, tk::ColorRole::Accent)))
+                    .child(div().flex_none().child(icon(Icon::Brand, tk::Size::IconLarge, tk::ColorRole::Foreground)))
                     .child(clipped("Python setup").flex_1().type_role(tk::TypeRole::Title))
                     .child(chip(label, ink)),
             )
