@@ -60,7 +60,7 @@ changed bank file, `bank.hash_changed`) before it runs.
 
 ## Workflows inside images
 
-Every PNG that Save image writes carries the workflow that made it and a run manifest (models with their
+Every PNG that Save Image writes carries the workflow that made it and a run manifest (models with their
 hashes, seeds, timings). Drop such a PNG on the app to open its workflow, or extract it:
 
 ```sh

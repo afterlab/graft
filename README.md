@@ -27,10 +27,10 @@ MCP server lets AI agents search the nodes, build workflows, run them and look a
 rules as you. Today Graft runs SDXL and FLUX.1 with LoRA, ControlNet, IP-Adapter, upscaling and detailing.
 
 <p align="center">
-  <img src="docs/images/hero-flux-sdxl-refine.jpg" alt="The FLUX base pass with SDXL refine example after a run: the FLUX image and the refined image shown inside their Save image nodes">
+  <img src="docs/images/hero-flux-sdxl-refine.jpg" alt="The FLUX base pass with SDXL refine example after a run: the FLUX image and the refined image shown inside their Save Image nodes">
 </p>
 <p align="center"><sub>The shipped example <code>flux-free-vram-sdxl</code> after a run in the app: a FLUX dev base pass, Free VRAM,
-then an SDXL img2img refine, with live previews in the samplers and both results in their Save image nodes.</sub></p>
+then an SDXL img2img refine, with live previews in the samplers and both results in their Save Image nodes.</sub></p>
 
 ## What it does
 
@@ -92,7 +92,7 @@ path = "/path/to/ComfyUI/models"
 
 ## Use
 
-Open `examples/sdxl-basic.graft` (File > Open); it fills the Load checkpoint node with an installed SDXL
+Open `examples/sdxl-basic.graft` (File > Open); it fills the Load Checkpoint node with an installed SDXL
 checkpoint. Press Ctrl+Enter. Press Space on the canvas to add nodes. Outputs appear in their nodes and in the Outputs panel, and
 are written to `~/.local/share/graft/outputs`.
 
