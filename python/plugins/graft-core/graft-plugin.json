@@ -738,6 +738,7 @@
           "name": "arch",
           "ty": "String",
           "const_only": true,
+          "advanced": true,
           "constraints": {
             "choices": [
               "sdxl",
@@ -1685,6 +1686,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -1845,6 +1847,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -1989,6 +1992,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -2214,6 +2218,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -2317,6 +2322,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -2418,6 +2424,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -4374,6 +4381,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "0371519eb16acf7b8f08fcc6d6a047f564a2a2f1643e013be7f3b670e5340174",
-  "code_hash": "2372972acb2531ff2afebf028a94f06d80ba742c0bbda9faac27ee4aba1914fc"
+  "manifest_hash": "1e22503d101ba6b52ee2c98cf95f2f03af920690822612c478b1bb74dcdbcd68",
+  "code_hash": "c6c052a387b1473f724b04e5a8d1d7aa6ae69fe2278409d645c70e6136647958"
 }

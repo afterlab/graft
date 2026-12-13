@@ -36,7 +36,7 @@ def _family(arch: str) -> str:
                 "width and height (multiples of 8, of 16 for FLUX).",
     type_params={"A": lx.arch(from_input="arch")},
     inputs=[
-        In("arch", "String", default="sdxl", choices=list(LATENT_CHANNELS), const_only=True),
+        In("arch", "String", default="sdxl", choices=list(LATENT_CHANNELS), const_only=True, advanced=True),
         In("preset", "String", default="1024x1024", choices=PRESETS),
         In("width", "Int", default=1024, min=64, max=16384, step=8, description="Used by the custom preset."),
         In("height", "Int", default=1024, min=64, max=16384, step=8),

@@ -34,7 +34,7 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   `lx.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
   `In(..., variadic=(min, max))`, `node(..., view=lx.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
-- Residency (`graft.memory`): every model loader declares `lx.residency_input()` (input `residency`: `auto |
+- Residency (`graft.memory`): every model loader declares `lx.residency_input()` (advanced input `residency`: `auto |
   keep_loaded | unload_after_use`), stores the choice in its descriptors with `lx.with_residency(descriptor,
   residency)` and passes it to `ctx.models.get(…, residency=residency)`. `auto`: the manager decides.
   `keep_loaded`: stays loaded across runs (never dropped from the worker or to `mmap`, skipped by Free VRAM and the

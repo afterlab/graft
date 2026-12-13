@@ -29,7 +29,7 @@ def residency_input(default: str = "auto") -> In:
     """The `residency` input of a loader node: auto | keep_loaded | unload_after_use."""
     if default not in RESIDENCY:
         raise ValueError(f"residency must be one of {', '.join(RESIDENCY)}, got {default!r}")
-    return In(PORT, "String", default=default, choices=list(RESIDENCY), label="Residency",
+    return In(PORT, "String", default=default, choices=list(RESIDENCY), label="Residency", advanced=True,
               description="auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). "
                           "unload_after_use: unloaded once the last node of the run that uses it has finished.")
 
