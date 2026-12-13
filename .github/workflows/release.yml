@@ -68,7 +68,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
-            libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
+            libasound2-dev libdbus-1-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev squashfs-tools
 
       - name: Rust toolchain
