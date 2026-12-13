@@ -52,11 +52,17 @@ impl ApprovalCenter {
         center
     }
 
-    /// Requests that arrived before the panel existed.
+    /// The waiting requests, from the engine's memory (no file is read here).
     fn sync(&mut self, cx: &mut Context<Self>) {
         if let Some(engine) = self.bridge.read(cx).engine().cloned() {
             // Environment setups are the setup screen's to ask (sizes, progress, retry).
             self.queue = engine.pending_approvals().into_iter().filter(|r| !is_setup(r)).collect();
+        }
+    }
+
+    /// The remembered list reads the approvals file: only when that list is shown.
+    fn load_remembered(&mut self, cx: &mut Context<Self>) {
+        if let Some(engine) = self.bridge.read(cx).engine().cloned() {
             self.remembered = engine.remembered_approvals();
         }
     }
@@ -140,6 +146,7 @@ impl ApprovalCenter {
 
     pub fn open_settings(&mut self, cx: &mut Context<Self>) {
         self.sync(cx);
+        self.load_remembered(cx);
         self.settings = true;
         cx.notify();
     }
@@ -155,7 +162,7 @@ impl ApprovalCenter {
                 tracing::warn!("could not forget an approval: {e}");
             }
         }
-        self.sync(cx);
+        self.load_remembered(cx);
         cx.notify();
     }
 }

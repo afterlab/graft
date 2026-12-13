@@ -217,11 +217,26 @@ impl OutputsPanel {
             _subscription: subscription,
             _media_events: media_events,
         };
-        let mut scan: Vec<PathBuf> = panel.outputs_dir.as_deref().map(item::scan_dir).unwrap_or_default();
-        scan.extend(startup.files.iter().cloned());
-        for (i, path) in scan.into_iter().enumerate() {
-            panel.request(path, None, i as i64, After::Nothing, cx);
-        }
+        // Listing the outputs folder stats every file: it runs off the UI thread, and counts as a
+        // pending load so the preset selection waits for it.
+        let (dir, files) = (panel.outputs_dir.clone(), startup.files.clone());
+        panel.pending_loads += 1;
+        cx.spawn(async move |this, cx| {
+            let mut scan = match dir {
+                Some(dir) => cx.background_executor().spawn(async move { item::scan_dir(&dir) }).await,
+                None => Vec::new(),
+            };
+            scan.extend(files);
+            this.update(cx, |panel, cx| {
+                panel.pending_loads -= 1;
+                for (i, path) in scan.into_iter().enumerate() {
+                    panel.request(path, None, i as i64, After::Nothing, cx);
+                }
+                panel.finish_startup_if_idle(cx);
+            })
+            .ok();
+        })
+        .detach();
         let drops = startup.drops.clone();
         panel.startup = Some(startup);
         if !drops.is_empty() {

@@ -476,6 +476,8 @@ pub mod timing {
     pub const HOVER_CARD_DELAY: Duration = Duration::from_millis(450);
     /// Repaint period of the first-run setup screen's elapsed-time readout.
     pub const SETUP_TICK: Duration = Duration::from_millis(1000);
+    /// How long a setup screen the app opened itself shows its success before it closes.
+    pub const SETUP_AUTO_CLOSE: Duration = Duration::from_millis(1500);
     /// Delay before a stage that was still unmeasured when painted is drawn once more.
     pub const STAGE_MEASURE_RETRY: Duration = Duration::from_millis(30);
     /// How often the window looks at which agents are attached (status bar, Preferences > Agents).
