@@ -138,7 +138,8 @@ pub(crate) fn group(plugins: &[(PluginManifest, PathBuf)], data_dir: &Path) -> V
         let mut notes = Vec::new();
         let pins = match spec.kind {
             WorkerKind::Python => locked_pins(&lock).unwrap_or_else(|e| {
-                notes.push(format!("{}: lock not read ({e}); its packages are resolved unpinned", manifest.name));
+                // Detail for the Log, not the setup screen: the build still works, unpinned.
+                tracing::info!("{}: lock not read ({e}); its packages are resolved unpinned", manifest.name);
                 Vec::new()
             }),
             _ => Vec::new(),

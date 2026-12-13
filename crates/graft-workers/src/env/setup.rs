@@ -216,6 +216,8 @@ impl EnvManager {
         let (mut torch, mut deps): (Vec<sizes::Package>, Vec<sizes::Package>) = (Vec::new(), Vec::new());
         let mut torch_title = String::from("PyTorch");
         let mut cuda = false;
+        // Some environment asks for a CUDA build: a CPU choice then means no usable driver.
+        let mut wants_gpu = false;
         let mut plugins: Vec<String> = Vec::new();
         // uv's cache downloads a wheel once for every environment that installs it.
         let mut downloading: std::collections::BTreeSet<(String, String)> = std::collections::BTreeSet::new();
@@ -225,6 +227,7 @@ impl EnvManager {
         for env in &envs {
             let set = project::choose_torch_index(&env.torch_indexes).await;
             cuda |= set.as_deref().is_some_and(|s| s.starts_with("cu"));
+            wants_gpu |= env.torch_indexes.iter().any(|s| s.starts_with("cu"));
             let installed = sizes::installed(&env.dir, &env.python_version);
             let mut seen = std::collections::BTreeSet::new();
             let locks = env.plugins.iter().map(|p| p.lock.clone()).chain(["graft-sdk", "graft-worker"].iter().map(|r| self.python_root.join(r).join("uv.lock")));
@@ -268,7 +271,15 @@ impl EnvManager {
             return self.empty_plan(notes);
         };
         let sum = |v: &[sizes::Package]| v.iter().map(|p| p.bytes.unwrap_or(0)).sum::<u64>();
-        let torch_detail = if cuda { "GPU build matched to this machine's NVIDIA driver, with its CUDA libraries" } else { "No supported NVIDIA driver found: the CPU build" };
+        let torch_detail = if cuda {
+            "GPU build matched to this machine's NVIDIA driver, with its CUDA libraries"
+        } else if wants_gpu {
+            "No supported NVIDIA driver found: the CPU build"
+        } else if torch.is_empty() {
+            "Not needed: the plugins being set up do not use the GPU"
+        } else {
+            "CPU build: the plugins being set up do not need the GPU"
+        };
         steps.push(PlanStep { key: StepKey::Torch, title: torch_title, detail: format!("{torch_detail} ({} packages)", torch.len()), bytes: sum(&torch), exact: torch_exact, packages: torch.len(), needed: !torch.is_empty() });
         plugins.sort();
         plugins.dedup();
