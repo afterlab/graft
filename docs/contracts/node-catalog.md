@@ -369,7 +369,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   only); its quantisation state cannot follow group offloading, so `sequential_offload` runs as `model_offload`
   for NF4 models (logged). Group offloading with GGUF parameters works (same latent as model offload).
   After a sequential use the host's pinned-memory cache is emptied (the diffusers hooks pin a copy of the model).
-  `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card.
+  `LoadFluxTextEncoders.device = auto` runs the encoders on the CPU when their weights exceed half the card or do not
+  fit the accelerator memory free at the time (another program may hold part of the card).
 - **img2img**: VAEEncode → Sampler(denoise < 1) — the σ sequence starts at the shifted σ for that denoise.
   **Masked inpaint**: SetLatentNoiseMask + the same per-step blending as §4.4 below.
 

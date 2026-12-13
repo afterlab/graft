@@ -69,14 +69,17 @@ def make_room(ctx: Any, entry: Any, mode: str | None, device: Any = None, *, joi
 
 
 def encoder_device(ctx: Any, descriptor: dict[str, Any]) -> torch.device | None:
-    """`cpu` when the encoder descriptor asks for it (or `auto` finds its weights too big for the card), else
-    None: the manager places it like any model."""
+    """`cpu` when the encoder descriptor asks for it, or for `auto` when its weights are too big for the card or
+    do not fit the accelerator memory free now (another program may hold part of the card), else None: the
+    manager places it like any model."""
     want = descriptor.get("device", "auto")
     if want == "cpu":
         return torch.device("cpu")
     if want != "auto":
         return None
     capacity = ctx.models.backend.capacity() if hasattr(ctx.models, "backend") else None
-    if capacity is not None and int(descriptor.get("bytes") or 0) > AUTO_CPU_SHARE * capacity:
+    size = int(descriptor.get("bytes") or 0)
+    if capacity is not None and (size > AUTO_CPU_SHARE * capacity or not ctx.models.fits(size)):
+        ctx.log.info("%s (%d MiB) runs on the CPU: it does not fit the accelerator memory free now", descriptor.get("name", "text encoder"), size >> 20)
         return torch.device("cpu")
     return None
