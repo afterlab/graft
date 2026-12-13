@@ -55,7 +55,10 @@ pub struct ModelsPanel {
     pub(super) selected: Option<PathBuf>,
     /// Files without a hash yet.
     pub(super) pending: usize,
+    /// One polling task runs while `pending` is above zero.
     pub(super) polling: bool,
+    /// Bumped by every reload; a background read that finishes after a newer one started is dropped.
+    generation: u64,
     pub(super) scanning: bool,
     pub(super) notice: Option<String>,
     pub(super) scroll: UniformListScrollHandle,
@@ -89,12 +92,17 @@ impl ModelsPanel {
             selected: None,
             pending: 0,
             polling: false,
+            generation: 0,
             scanning: false,
             notice: None,
             scroll: UniformListScrollHandle::new(),
             subscriptions,
         };
-        panel.reload(cx);
+        // The first read is synchronous so a picker opens with its list filled.
+        if let Some(registry) = panel.registry.clone() {
+            let engine = panel.bridge.read(cx).engine().cloned();
+            panel.apply(snapshot(&registry, engine.as_deref()), cx);
+        }
         panel
     }
 
@@ -146,11 +154,25 @@ impl ModelsPanel {
         state
     }
 
-    /// Re-read the registry. Cheap enough to call while hashing runs (a copy of the index).
+    /// Re-read the registry and the declared models on a background thread, then show the result.
     pub fn reload(&mut self, cx: &mut Context<Self>) {
         let Some(registry) = self.registry.clone() else { return };
-        let mut rows: Vec<Row> = registry.list(&ModelQuery::default()).into_iter().map(Row::new).collect();
-        rows.sort_by(|a, b| (&a.kind, &a.entry.name).cmp(&(&b.kind, &b.entry.name)));
+        let engine = self.bridge.read(cx).engine().cloned();
+        self.generation += 1;
+        let generation = self.generation;
+        cx.spawn(async move |this, cx| {
+            let snap = cx.background_executor().spawn(async move { snapshot(&registry, engine.as_deref()) }).await;
+            this.update(cx, |panel, cx| {
+                if panel.generation == generation {
+                    panel.apply(snap, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn apply(&mut self, (rows, declared): Snapshot, cx: &mut Context<Self>) {
         self.pending = rows.iter().filter(|r| r.entry.sha256.is_none()).count();
         self.kinds.clear();
         for row in &rows {
@@ -160,7 +182,7 @@ impl ModelsPanel {
             }
         }
         self.rows = rows;
-        self.declared = self.bridge.read(cx).engine().map(|e| e.declared_models()).unwrap_or_default().into_iter().filter(|d| d.installed.is_none()).collect();
+        self.declared = declared;
         // A kind with nothing installed shows everything, except in a picker that can offer a
         // download of that kind: other kinds would only be refused by the input.
         let offered = matches!(self.mode, Mode::Picker { .. }) && self.declared.iter().any(|d| Some(d.model.kind.as_str()) == self.kind.as_deref());
@@ -172,7 +194,8 @@ impl ModelsPanel {
         cx.notify();
     }
 
-    /// While files wait for their hash the panel re-reads the registry a few times a second.
+    /// While files wait for their hash the panel re-reads the registry twice a second. Exactly one
+    /// task polls: it reads off the UI thread and stops once every file has its hash.
     fn ensure_polling(&mut self, cx: &mut Context<Self>) {
         if self.pending == 0 || self.polling {
             return;
@@ -181,11 +204,19 @@ impl ModelsPanel {
         cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(tk::timing::PREVIEW_MIN_INTERVAL * 2).await;
+                let ticket = this.update(cx, |panel, cx| {
+                    panel.generation += 1;
+                    (panel.registry.clone(), panel.bridge.read(cx).engine().cloned(), panel.generation)
+                });
+                let Ok((Some(registry), engine, generation)) = ticket else { break };
+                let snap = cx.background_executor().spawn(async move { snapshot(&registry, engine.as_deref()) }).await;
                 let again = this.update(cx, |panel, cx| {
-                    panel.polling = false;
-                    panel.reload(cx);
+                    // A reload that started meanwhile is newer: its result wins.
+                    if panel.generation == generation {
+                        panel.apply(snap, cx);
+                    }
                     panel.polling = panel.pending > 0;
-                    panel.pending > 0
+                    panel.polling
                 });
                 if !again.unwrap_or(false) {
                     break;
@@ -268,6 +299,16 @@ impl ModelsPanel {
             cx.reveal_path(&path);
         }
     }
+}
+
+/// The registry's files as rows (sorted by kind, then name) and the declared models not installed.
+type Snapshot = (Vec<Row>, Vec<graft_core::DeclaredModelInfo>);
+
+fn snapshot(registry: &ModelRegistry, engine: Option<&graft_core::LocalEngine>) -> Snapshot {
+    let mut rows: Vec<Row> = registry.list(&ModelQuery::default()).into_iter().map(Row::new).collect();
+    rows.sort_by(|a, b| (&a.kind, &a.entry.name).cmp(&(&b.kind, &b.entry.name)));
+    let declared = engine.map(|e| e.declared_models()).unwrap_or_default().into_iter().filter(|d| d.installed.is_none()).collect();
+    (rows, declared)
 }
 
 impl Focusable for ModelsPanel {
