@@ -9,8 +9,8 @@
 mod args;
 mod call;
 mod handler;
-pub mod models;
 pub mod jobs;
+pub mod models;
 pub mod outputs;
 pub mod plugins;
 pub mod recipes;
@@ -92,7 +92,12 @@ pub struct GraftMcp {
 
 impl GraftMcp {
     pub fn new(engine: Arc<dyn EngineApi>, attached: bool) -> Self {
-        Self { engine, attached: Arc::new(attached.into()), shared: Arc::default(), on_client: None }
+        Self {
+            engine,
+            attached: Arc::new(attached.into()),
+            shared: Arc::default(),
+            on_client: None,
+        }
     }
 
     /// Calls `hook` with the client's name and version after its `initialize`.
@@ -113,8 +118,14 @@ impl GraftMcp {
 
     /// Serve over stdin/stdout until the client disconnects.
     pub async fn serve_stdio(self) -> Result<(), rmcp::ErrorData> {
-        let running = self.serve(stdio()).await.map_err(|e| rmcp::ErrorData::internal_error(format!("mcp transport: {e}"), None))?;
-        running.waiting().await.map_err(|e| rmcp::ErrorData::internal_error(format!("mcp session: {e}"), None))?;
+        let running = self
+            .serve(stdio())
+            .await
+            .map_err(|e| rmcp::ErrorData::internal_error(format!("mcp transport: {e}"), None))?;
+        running
+            .waiting()
+            .await
+            .map_err(|e| rmcp::ErrorData::internal_error(format!("mcp session: {e}"), None))?;
         Ok(())
     }
 }

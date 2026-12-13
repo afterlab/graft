@@ -21,7 +21,9 @@ pub async fn search_nodes(c: &Call<'_>, a: Args) -> ToolResult {
 
 pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::DescribeNode = parse("describe_node", a)?;
-    let ty: NodeTypeRef = graft_core::resolve_node_type(&**c.engine, &a.ty).await.map_err(|e| bad_args("describe_node", e))?;
+    let ty: NodeTypeRef = graft_core::resolve_node_type(&**c.engine, &a.ty)
+        .await
+        .map_err(|e| bad_args("describe_node", e))?;
     Ok(Reply::json(&c.engine.describe_node(ty).await?))
 }
 
@@ -36,7 +38,12 @@ pub async fn open_graph(c: &Call<'_>, a: Args) -> ToolResult {
         (Some(path), None, None) => DocSource::Path { path },
         (None, Some(title), None) => DocSource::New { title },
         (None, None, Some(path)) => DocSource::Png { path },
-        _ => return Err(bad_args("open_graph", "give exactly one of path, new_title or png")),
+        _ => {
+            return Err(bad_args(
+                "open_graph",
+                "give exactly one of path, new_title or png",
+            ));
+        }
     };
     let doc = c.engine.open_document(src).await?;
     Ok(Reply::json(&json!({"doc": doc})))
@@ -52,7 +59,9 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     {
         o.remove("layout");
     }
-    Ok(Reply::json(&json!({"doc": doc, "revision": revision, "graph": graph})))
+    Ok(Reply::json(
+        &json!({"doc": doc, "revision": revision, "graph": graph}),
+    ))
 }
 
 pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
@@ -60,10 +69,20 @@ pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let doc = c.doc(a.doc).await?;
     let mut ops = Vec::with_capacity(a.ops.len());
     for (i, v) in a.ops.into_iter().enumerate() {
-        ops.push(serde_json::from_value::<EditOp>(v).map_err(|e| bad_args("edit_graph", format!("ops[{i}]: {e}")))?);
+        ops.push(
+            serde_json::from_value::<EditOp>(v)
+                .map_err(|e| bad_args("edit_graph", format!("ops[{i}]: {e}")))?,
+        );
     }
-    let tx = Transaction { ops, label: a.label, coalesce: None };
-    let applied = c.engine.edit_graph(doc.clone(), tx, a.base_revision, c.origin()).await?;
+    let tx = Transaction {
+        ops,
+        label: a.label,
+        coalesce: None,
+    };
+    let applied = c
+        .engine
+        .edit_graph(doc.clone(), tx, a.base_revision, c.origin())
+        .await?;
     Ok(Reply::json(&json!({
         "doc": doc,
         "revision": applied.revision,
@@ -80,9 +99,15 @@ pub async fn set_selection(c: &Call<'_>, a: Args) -> ToolResult {
     let op_value = match (a.op, a.items) {
         (obj @ Value::Object(_), None) => obj,
         (Value::String(op), items) => json!({"op": op, "items": items}),
-        _ => return Err(bad_args("set_selection", "op is a name (with items beside it) or the whole {op, items} object")),
+        _ => {
+            return Err(bad_args(
+                "set_selection",
+                "op is a name (with items beside it) or the whole {op, items} object",
+            ));
+        }
     };
-    let op: SelectOp = serde_json::from_value(op_value).map_err(|e| bad_args("set_selection", e))?;
+    let op: SelectOp =
+        serde_json::from_value(op_value).map_err(|e| bad_args("set_selection", e))?;
     let doc = c.doc(a.doc).await?;
     let selection = c.engine.set_selection(doc, op, c.origin()).await?;
     Ok(Reply::json(&json!({"selection": selection})))
@@ -92,10 +117,14 @@ pub async fn validate_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::Validate = parse("validate_graph", a)?;
     let src = match a.graph {
         Some(graph) => GraphSource::Graph { graph },
-        None => GraphSource::Doc { doc: c.doc(a.doc).await? },
+        None => GraphSource::Doc {
+            doc: c.doc(a.doc).await?,
+        },
     };
     let diagnostics = c.engine.validate(src).await?;
-    Ok(Reply::json(&json!({"ok": !diagnostics.has_errors(), "diagnostics": diagnostics})))
+    Ok(Reply::json(
+        &json!({"ok": !diagnostics.has_errors(), "diagnostics": diagnostics}),
+    ))
 }
 
 pub(crate) async fn save_graph(c: &Call<'_>, a: Args) -> ToolResult {
@@ -124,7 +153,16 @@ pub async fn set_active_document(c: &Call<'_>, a: Args) -> ToolResult {
 pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::ExportWorkflow = parse("export_workflow", a)?;
     let doc = c.doc(a.doc).await?;
-    let report = c.engine.export_workflow_with(doc, a.path, graft_core::ExportOptions { vendor_plugins: a.vendor_plugins }).await?;
+    let report = c
+        .engine
+        .export_workflow_with(
+            doc,
+            a.path,
+            graft_core::ExportOptions {
+                vendor_plugins: a.vendor_plugins,
+            },
+        )
+        .await?;
     Ok(Reply::json(&report))
 }
 
@@ -138,7 +176,13 @@ pub async fn list_plugins(c: &Call<'_>, a: Args) -> ToolResult {
 /// specs, the workers of changed plugins restart. Returns what changed and every manifest problem.
 pub async fn reload_plugins(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::ReloadPlugins = parse("reload_plugins", a)?;
-    let report = c.engine.reload_plugins(graft_core::ReloadOptions { plugins: a.plugins, regenerate: a.regenerate }).await?;
+    let report = c
+        .engine
+        .reload_plugins(graft_core::ReloadOptions {
+            plugins: a.plugins,
+            regenerate: a.regenerate,
+        })
+        .await?;
     Ok(Reply::json(&report))
 }
 

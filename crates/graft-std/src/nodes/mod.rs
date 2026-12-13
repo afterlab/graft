@@ -42,9 +42,20 @@ static TABLE: LazyLock<BTreeMap<&'static str, RustNode>> = LazyLock::new(|| {
             let spec = manifest
                 .nodes
                 .iter()
-                .find(|n| n.implementations.iter().any(|i| i.worker == WorkerKind::Rust && i.entry == entry))
+                .find(|n| {
+                    n.implementations
+                        .iter()
+                        .any(|i| i.worker == WorkerKind::Rust && i.entry == entry)
+                })
                 .unwrap_or_else(|| panic!("the std manifest has no node for entry {entry}"));
-            (entry, RustNode { spec: spec.clone(), run, want })
+            (
+                entry,
+                RustNode {
+                    spec: spec.clone(),
+                    run,
+                    want,
+                },
+            )
         })
         .collect()
 });

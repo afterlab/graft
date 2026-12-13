@@ -6,7 +6,9 @@ use graft_types::*;
 use std::{collections::BTreeMap, fmt, sync::Arc};
 
 /// `n_samp`, or `n_call/n_inner` for an inlined subgraph node, `n_map[3]/n_x` inside a region.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 #[serde(transparent)]
 pub struct NodePath(pub String);
 
@@ -71,7 +73,10 @@ pub struct PlanNode {
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlanInput {
     Const(ConstValue),
-    Link { node: PlanNodeIdx, port: PortName },
+    Link {
+        node: PlanNodeIdx,
+        port: PortName,
+    },
     /// Evaluated only when the node asks (Switch, If).
     Lazy(Box<PlanInput>),
     /// A region parameter (`$in:name` inside a body).
@@ -80,8 +85,14 @@ pub enum PlanInput {
 
 #[derive(Clone, Debug)]
 pub enum ExecTarget {
-    Rust { entry: String },
-    Worker { env: String, kind: WorkerKind, entry: String },
+    Rust {
+        entry: String,
+    },
+    Worker {
+        env: String,
+        kind: WorkerKind,
+        entry: String,
+    },
     Region(RegionIdx),
 }
 
@@ -106,14 +117,21 @@ pub struct Region {
 
 #[derive(Clone, Debug)]
 pub enum RegionKind {
-    Map { over: Vec<PortName> },
+    Map {
+        over: Vec<PortName>,
+    },
     /// `count` is an input of the region node; `state_*` parameters are carried between iterations.
     Loop,
     /// `body` is the `then` branch. A constant `cond` leaves only the chosen branch: the other is
     /// empty and `chosen` says which one runs.
-    If { otherwise: Box<Body>, chosen: Option<bool> },
+    If {
+        otherwise: Box<Body>,
+        chosen: Option<bool>,
+    },
     /// The body's `attempt` and `seed` parameters are supplied per attempt (`seed + k`).
-    Retry { on_exhausted: Exhausted },
+    Retry {
+        on_exhausted: Exhausted,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

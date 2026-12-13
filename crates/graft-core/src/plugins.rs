@@ -125,7 +125,10 @@ fn yes() -> bool {
 
 impl Default for ReloadOptions {
     fn default() -> Self {
-        Self { plugins: Vec::new(), regenerate: true }
+        Self {
+            plugins: Vec::new(),
+            regenerate: true,
+        }
     }
 }
 
@@ -196,7 +199,15 @@ fn default_origin() -> graft_graph::Origin {
 
 impl AddPlugin {
     pub fn new(source: impl Into<String>) -> Self {
-        Self { source: source.into(), link: false, version: None, commit: None, replace: false, pin: false, origin: default_origin() }
+        Self {
+            source: source.into(),
+            link: false,
+            version: None,
+            commit: None,
+            replace: false,
+            pin: false,
+            origin: default_origin(),
+        }
     }
 }
 

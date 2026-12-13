@@ -87,11 +87,24 @@ impl PluginCheck {
         for n in &self.needs {
             let what = match n.state {
                 NeedState::Missing => "is not installed".to_owned(),
-                NeedState::Different => format!("is installed at {} ({}), the workflow uses {}", n.installed_version.as_deref().unwrap_or("?"), short(n.installed_commit.as_deref()), n.version),
+                NeedState::Different => format!(
+                    "is installed at {} ({}), the workflow uses {}",
+                    n.installed_version.as_deref().unwrap_or("?"),
+                    short(n.installed_commit.as_deref()),
+                    n.version
+                ),
             };
             match n.source.as_str() {
-                "" => out.push_str(&format!("plugin {} {what} (version {})\n", n.name, n.version)),
-                source => out.push_str(&format!("plugin {} {what}: {source} {} {}\n", n.name, n.version, short(n.commit.as_deref()))),
+                "" => out.push_str(&format!(
+                    "plugin {} {what} (version {})\n",
+                    n.name, n.version
+                )),
+                source => out.push_str(&format!(
+                    "plugin {} {what}: {source} {} {}\n",
+                    n.name,
+                    n.version,
+                    short(n.commit.as_deref())
+                )),
             }
             match &n.install {
                 Some(cmd) => out.push_str(&format!("  {cmd}\n")),
@@ -99,7 +112,9 @@ impl PluginCheck {
             }
         }
         if let Some(path) = workflow.filter(|_| self.needs.iter().any(|n| n.install.is_some())) {
-            out.push_str(&format!("or install everything it needs: graft plugin sync {path}\n"));
+            out.push_str(&format!(
+                "or install everything it needs: graft plugin sync {path}\n"
+            ));
         }
         out
     }
@@ -111,10 +126,20 @@ impl PluginNeed {
     pub fn why_manual(&self) -> String {
         let name = &self.name;
         match self.source.as_str() {
-            "" => format!("{name} has no recorded source (the workflow asks only for version {}): install it with `graft plugin add <folder or git source>`", self.version),
-            "local" => format!("{name} was a plugin folder on the computer that saved the workflow: install that folder with `graft plugin add <folder>`"),
-            "builtin" => format!("{name} is built into Graft {} and this Graft does not have it: use a Graft that ships it", self.version),
-            other => format!("{name} records {other} without a commit Graft can install: install it with `graft plugin add {other}`"),
+            "" => format!(
+                "{name} has no recorded source (the workflow asks only for version {}): install it with `graft plugin add <folder or git source>`",
+                self.version
+            ),
+            "local" => format!(
+                "{name} was a plugin folder on the computer that saved the workflow: install that folder with `graft plugin add <folder>`"
+            ),
+            "builtin" => format!(
+                "{name} is built into Graft {} and this Graft does not have it: use a Graft that ships it",
+                self.version
+            ),
+            other => format!(
+                "{name} records {other} without a commit Graft can install: install it with `graft plugin add {other}`"
+            ),
         }
     }
 }
@@ -126,22 +151,34 @@ fn short(commit: Option<&str>) -> String {
 /// The version "update" moves a git plugin to: its branch's newest commit, the newest tag of the
 /// major or minor it asked for (`v1`, `v1.2`), else (`latest`) the newest tag or the default branch.
 /// `Err` says why it stays where it is: it is pinned, or it was installed at an exact tag or commit.
-pub fn update_target(pinned: bool, branch: Option<&str>, requested: &str) -> Result<String, String> {
+pub fn update_target(
+    pinned: bool,
+    branch: Option<&str>,
+    requested: &str,
+) -> Result<String, String> {
     if pinned {
-        return Err(format!("it is pinned at {requested}: `graft plugin pin <name> <version>` moves the pin, `graft plugin update <name> --to <version>` unpins it"));
+        return Err(format!(
+            "it is pinned at {requested}: `graft plugin pin <name> <version>` moves the pin, `graft plugin update <name> --to <version>` unpins it"
+        ));
     }
     if let Some(b) = branch {
         return Ok(b.to_owned());
     }
     let digits = requested.strip_prefix('v').unwrap_or(requested);
     let parts: Vec<&str> = digits.split('.').collect();
-    if (1..=2).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+    if (1..=2).contains(&parts.len())
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    {
         return Ok(requested.to_owned());
     }
     if requested.is_empty() || requested == "latest" {
         return Ok("latest".into());
     }
-    Err(format!("it was installed at exactly {requested}, so there is nothing newer to move to: `graft plugin update <name> --to <version>` moves it (`--to latest` follows new releases)"))
+    Err(format!(
+        "it was installed at exactly {requested}, so there is nothing newer to move to: `graft plugin update <name> --to <version>` moves it (`--to latest` follows new releases)"
+    ))
 }
 
 /// `sync_plugins`: install every plugin a workflow needs, as recorded.

@@ -14,7 +14,11 @@ pub(crate) fn adjacency(doc: &GraphDoc, scope: &Scope) -> BTreeMap<NodeId, Vec<N
 }
 
 /// A path `from` → … → `to` following links forward, endpoints included.
-pub(crate) fn path(adj: &BTreeMap<NodeId, Vec<NodeId>>, from: &NodeId, to: &NodeId) -> Option<Vec<NodeId>> {
+pub(crate) fn path(
+    adj: &BTreeMap<NodeId, Vec<NodeId>>,
+    from: &NodeId,
+    to: &NodeId,
+) -> Option<Vec<NodeId>> {
     let mut prev: BTreeMap<&NodeId, &NodeId> = BTreeMap::new();
     let mut seen: BTreeSet<&NodeId> = BTreeSet::from([from]);
     let mut stack = vec![from];
@@ -42,14 +46,29 @@ pub(crate) fn path(adj: &BTreeMap<NodeId, Vec<NodeId>>, from: &NodeId, to: &Node
 /// Nodes of a scope that sit on a cycle (repeatedly dropping pure sources and pure sinks).
 pub(crate) fn cyclic_nodes(doc: &GraphDoc, scope: &Scope) -> Vec<NodeId> {
     let adj = adjacency(doc, scope);
-    let mut alive: BTreeSet<NodeId> = doc.scope_nodes(scope).into_iter().flat_map(|n| n.keys().cloned()).collect();
+    let mut alive: BTreeSet<NodeId> = doc
+        .scope_nodes(scope)
+        .into_iter()
+        .flat_map(|n| n.keys().cloned())
+        .collect();
     loop {
         let before = alive.len();
-        let has_in: BTreeSet<&NodeId> =
-            adj.iter().filter(|(p, _)| alive.contains(*p)).flat_map(|(_, cs)| cs).filter(|c| alive.contains(*c)).collect();
-        let has_out: BTreeSet<&NodeId> =
-            adj.iter().filter(|(p, cs)| alive.contains(*p) && cs.iter().any(|c| alive.contains(c))).map(|(p, _)| p).collect();
-        let next: BTreeSet<NodeId> = alive.iter().filter(|n| has_in.contains(n) && has_out.contains(n)).cloned().collect();
+        let has_in: BTreeSet<&NodeId> = adj
+            .iter()
+            .filter(|(p, _)| alive.contains(*p))
+            .flat_map(|(_, cs)| cs)
+            .filter(|c| alive.contains(*c))
+            .collect();
+        let has_out: BTreeSet<&NodeId> = adj
+            .iter()
+            .filter(|(p, cs)| alive.contains(*p) && cs.iter().any(|c| alive.contains(c)))
+            .map(|(p, _)| p)
+            .collect();
+        let next: BTreeSet<NodeId> = alive
+            .iter()
+            .filter(|n| has_in.contains(n) && has_out.contains(n))
+            .cloned()
+            .collect();
         alive = next;
         if alive.len() == before {
             return alive.into_iter().collect();
@@ -62,7 +81,21 @@ pub(crate) fn call_cycle(doc: &GraphDoc) -> Option<Vec<SubgraphId>> {
     let calls: BTreeMap<&SubgraphId, Vec<&SubgraphId>> = doc
         .subgraphs
         .iter()
-        .map(|(id, sg)| (id, sg.nodes.values().filter_map(|n| if let NodeTypeRef::Subgraph(c) = &n.ty { Some(c) } else { None }).collect()))
+        .map(|(id, sg)| {
+            (
+                id,
+                sg.nodes
+                    .values()
+                    .filter_map(|n| {
+                        if let NodeTypeRef::Subgraph(c) = &n.ty {
+                            Some(c)
+                        } else {
+                            None
+                        }
+                    })
+                    .collect(),
+            )
+        })
         .collect();
     for start in doc.subgraphs.keys() {
         let mut stack: Vec<(&SubgraphId, Vec<&SubgraphId>)> = vec![(start, vec![start])];

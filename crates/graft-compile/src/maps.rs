@@ -16,22 +16,35 @@ pub(crate) struct Groups {
 }
 
 pub(crate) fn group(flat: &Flat, t: &Typed) -> Groups {
-    let mut g = Groups { of: vec![None; flat.nodes.len()], members: Vec::new() };
+    let mut g = Groups {
+        of: vec![None; flat.nodes.len()],
+        members: Vec::new(),
+    };
     for &i in t.order.iter().filter(|&&i| flat.nodes[i].alive) {
-        let Some(typing) = t.typing[i].as_ref().filter(|ty| ty.mapped) else { continue };
+        let Some(typing) = t.typing[i].as_ref().filter(|ty| ty.mapped) else {
+            continue;
+        };
         let is_map = |p: &PortName| matches!(typing.links.get(p), Some(Ok(Coercion::ImplicitMap)));
         let node = &flat.nodes[i];
         let feeding: BTreeSet<usize> = node
             .inputs
             .iter()
             .filter(|(p, _)| is_map(p))
-            .filter_map(|(_, v)| if let FIn::Link(j, _) = v { g.of[*j] } else { None })
+            .filter_map(|(_, v)| {
+                if let FIn::Link(j, _) = v {
+                    g.of[*j]
+                } else {
+                    None
+                }
+            })
             .collect();
         let join = match feeding.first() {
             Some(&k) if feeding.len() == 1 => {
                 // Every link from the group must be element-wise, and no outside input may depend on the
                 // group (that would make the region feed itself).
-                let element_only = node.inputs.iter().all(|(p, v)| !matches!(v, FIn::Link(j, _) if g.of[*j] == Some(k)) || is_map(p));
+                let element_only = node.inputs.iter().all(|(p, v)| {
+                    !matches!(v, FIn::Link(j, _) if g.of[*j] == Some(k)) || is_map(p)
+                });
                 let convex = node.inputs.values().all(|v| match v {
                     FIn::Link(j, _) if g.of[*j] != Some(k) => !depends_on(flat, *j, k, &g.of),
                     _ => true,

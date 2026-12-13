@@ -15,10 +15,14 @@ impl Shell {
         }
         let engine = self.bridge.read(cx).engine().cloned();
         let dialog = cx.new(|cx| PluginsWindow::new(engine, window, cx));
-        cx.subscribe_in(&dialog, window, |this, _, event: &PluginsEvent, window, cx| match event {
-            PluginsEvent::Closed => this.close_plugins(window, cx),
-            PluginsEvent::Reload => this.reload_plugins(cx),
-        })
+        cx.subscribe_in(
+            &dialog,
+            window,
+            |this, _, event: &PluginsEvent, window, cx| match event {
+                PluginsEvent::Closed => this.close_plugins(window, cx),
+                PluginsEvent::Reload => this.reload_plugins(cx),
+            },
+        )
         .detach();
         let focus = dialog.read(cx).focus_handle();
         window.focus(&focus, cx);
@@ -34,7 +38,12 @@ impl Shell {
 
     /// A dev preset for the screenshots: the Plugins window with a source typed in and its versions listed.
     #[cfg(feature = "dev")]
-    pub fn preset_plugins(&mut self, source: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn preset_plugins(
+        &mut self,
+        source: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show_plugins(window, cx);
         if let (Some(source), Some(dialog)) = (source, self.plugins_window.clone()) {
             dialog.update(cx, |d, cx| {
@@ -45,13 +54,29 @@ impl Shell {
     }
 
     /// After a workflow opens: when it records plugins that are missing or different, one prompt.
-    pub(crate) fn check_workflow_plugins(&mut self, graph: Arc<graft_graph::GraphDoc>, title: String, cx: &mut Context<Self>) {
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+    pub(crate) fn check_workflow_plugins(
+        &mut self,
+        graph: Arc<graft_graph::GraphDoc>,
+        title: String,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
         let check = engine.check_requires(&graph.requires);
         if check.needs.is_empty() {
             return;
         }
-        tracing::info!("{title}: {} plugin(s) missing or different: {}", check.needs.len(), check.needs.iter().map(|n| n.name.as_str()).collect::<Vec<_>>().join(", "));
+        tracing::info!(
+            "{title}: {} plugin(s) missing or different: {}",
+            check.needs.len(),
+            check
+                .needs
+                .iter()
+                .map(|n| n.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
         let prompt = cx.new(|cx| PluginPrompt::new(engine, (*graph).clone(), title, check, cx));
         cx.subscribe(&prompt, |this, _, event: &PromptEvent, cx| {
             let PromptEvent::Closed { installed } = event;

@@ -25,7 +25,11 @@ pub fn parse_bank(text: &str) -> Vec<String> {
         if trimmed.starts_with('#') {
             continue;
         }
-        let line = if trimmed.starts_with("\\#") { &trimmed[1..] } else { line };
+        let line = if trimmed.starts_with("\\#") {
+            &trimmed[1..]
+        } else {
+            line
+        };
         match (blocks, trimmed == "---") {
             (true, true) => flush(&mut current, &mut entries),
             (true, false) => current.push(line),

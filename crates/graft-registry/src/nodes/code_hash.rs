@@ -16,7 +16,11 @@ pub fn python_code_hash(plugin_root: &Path) -> Option<String> {
     let mut h = Sha256::new();
     for f in files {
         let rel = f.strip_prefix(&src).ok()?;
-        let key = rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+        let key = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
         h.update(key.as_bytes());
         h.update([0]);
         h.update(std::fs::read(&f).ok()?);
@@ -30,15 +34,23 @@ pub fn python_code_hash(plugin_root: &Path) -> Option<String> {
 /// declared models, labels) feeds the manifest but not the `code_hash`. The slack keeps files that
 /// were copied or checked out together from looking changed.
 pub fn pyproject_newer(plugin_root: &Path) -> bool {
-    let modified = |name: &str| std::fs::metadata(plugin_root.join(name)).and_then(|m| m.modified()).ok();
+    let modified = |name: &str| {
+        std::fs::metadata(plugin_root.join(name))
+            .and_then(|m| m.modified())
+            .ok()
+    };
     match (modified("pyproject.toml"), modified(super::MANIFEST_FILE)) {
-        (Some(project), Some(manifest)) => project.duration_since(manifest).is_ok_and(|d| d > std::time::Duration::from_secs(2)),
+        (Some(project), Some(manifest)) => project
+            .duration_since(manifest)
+            .is_ok_and(|d| d > std::time::Duration::from_secs(2)),
         _ => false,
     }
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(read) = std::fs::read_dir(dir) else { return };
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in read.flatten() {
         let path = e.path();
         if path.file_name().is_some_and(|n| n == "__pycache__") {

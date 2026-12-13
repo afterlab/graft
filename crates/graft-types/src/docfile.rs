@@ -16,7 +16,9 @@ pub const BUNDLE_DOC: &str = "workflow.graft";
 pub(crate) const OLD_BUNDLE_DOCS: [&str; 1] = ["workflow.graft.json"];
 
 fn name_of(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()
+    path.file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
 }
 
 /// Whether `path` names a workflow by its extension: `.graft`, or an old `.graft.json`.
@@ -32,7 +34,8 @@ pub fn stem(path: impl AsRef<Path>) -> Option<String> {
     let name = path.file_name()?.to_string_lossy().into_owned();
     let lower = name.to_lowercase();
     for ext in [OLD_SUFFIX, SUFFIX] {
-        if lower.ends_with(ext) && name.len() > ext.len()
+        if lower.ends_with(ext)
+            && name.len() > ext.len()
             && let Some(head) = name.get(..name.len() - ext.len())
         {
             return Some(head.to_owned());
@@ -44,10 +47,16 @@ pub fn stem(path: impl AsRef<Path>) -> Option<String> {
 /// Where a workflow is written when asked to save to `path`: an old `.graft.json` name becomes `.graft`;
 /// every other path stays as it is.
 pub fn save_path(path: &Path) -> PathBuf {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let lower = name.to_lowercase();
     if lower.ends_with(OLD_SUFFIX) && name.len() > OLD_SUFFIX.len() {
-        return path.with_file_name(format!("{}{SUFFIX}", &name[..name.len() - OLD_SUFFIX.len()]));
+        return path.with_file_name(format!(
+            "{}{SUFFIX}",
+            &name[..name.len() - OLD_SUFFIX.len()]
+        ));
     }
     path.to_path_buf()
 }
@@ -59,5 +68,9 @@ pub fn is_bundle_doc(name: &str) -> bool {
 
 /// The workflow file inside the bundle folder `dir`: the current name when present, else an old one.
 pub fn bundle_doc_in(dir: &Path) -> PathBuf {
-    std::iter::once(BUNDLE_DOC).chain(OLD_BUNDLE_DOCS).map(|n| dir.join(n)).find(|p| p.exists()).unwrap_or_else(|| dir.join(BUNDLE_DOC))
+    std::iter::once(BUNDLE_DOC)
+        .chain(OLD_BUNDLE_DOCS)
+        .map(|n| dir.join(n))
+        .find(|p| p.exists())
+        .unwrap_or_else(|| dir.join(BUNDLE_DOC))
 }

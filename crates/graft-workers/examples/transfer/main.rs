@@ -22,7 +22,9 @@ const SIDE: i64 = 4096;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let scenario = std::env::args().nth(1).unwrap_or_else(|| "roundtrip".into());
+    let scenario = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "roundtrip".into());
     say(format!("scenario {scenario}"));
     match scenario.as_str() {
         "roundtrip" => roundtrip().await,
@@ -34,7 +36,13 @@ async fn main() -> anyhow::Result<()> {
 /// Segments of this host still present in the shared-memory folder (Linux).
 fn leftovers() -> Vec<String> {
     let prefix = format!("{}{}-", graft_workers::shm::HOST_PREFIX, std::process::id());
-    let mut names: Vec<String> = std::fs::read_dir("/dev/shm").into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with(&prefix)).collect();
+    let mut names: Vec<String> = std::fs::read_dir("/dev/shm")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.starts_with(&prefix))
+        .collect();
     names.sort();
     names
 }
@@ -45,12 +53,26 @@ fn mib(bytes: u64) -> f64 {
 
 fn rate(bytes: u64, t: Instant) -> String {
     let s = t.elapsed().as_secs_f64();
-    format!("{:7.1} ms ({:7.0} MiB/s)", s * 1000.0, mib(bytes) / s.max(1e-9))
+    format!(
+        "{:7.1} ms ({:7.0} MiB/s)",
+        s * 1000.0,
+        mib(bytes) / s.max(1e-9)
+    )
 }
 
-fn output_text(outputs: &std::collections::BTreeMap<graft_types::PortName, ValueDesc>, name: &str) -> String {
-    match outputs.iter().find(|(k, _)| k.as_str() == name).map(|(_, v)| &v.repr) {
-        Some(ValueRepr::Inline { value }) => value.as_str().map(str::to_string).unwrap_or_else(|| value.to_string()),
+fn output_text(
+    outputs: &std::collections::BTreeMap<graft_types::PortName, ValueDesc>,
+    name: &str,
+) -> String {
+    match outputs
+        .iter()
+        .find(|(k, _)| k.as_str() == name)
+        .map(|(_, v)| &v.repr)
+    {
+        Some(ValueRepr::Inline { value }) => value
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| value.to_string()),
         other => panic!("output {name} is {other:?}"),
     }
 }
@@ -60,15 +82,31 @@ async fn produce(handle: &WorkerHandle, task: u64) -> anyhow::Result<(ValueId, S
     produce_side(handle, task, SIDE).await
 }
 
-async fn produce_side(handle: &WorkerHandle, task: u64, side: i64) -> anyhow::Result<(ValueId, String, u64)> {
-    let req = exec(task, "TensorSource", &[("seed", "Int", json!(7)), ("side", "Int", json!(side))]);
+async fn produce_side(
+    handle: &WorkerHandle,
+    task: u64,
+    side: i64,
+) -> anyhow::Result<(ValueId, String, u64)> {
+    let req = exec(
+        task,
+        "TensorSource",
+        &[("seed", "Int", json!(7)), ("side", "Int", json!(side))],
+    );
     match run(handle, req).await? {
         TaskOutcome::Done { outputs, .. } => {
-            let id = match outputs.iter().find(|(k, _)| k.as_str() == "image").map(|(_, v)| &v.repr) {
+            let id = match outputs
+                .iter()
+                .find(|(k, _)| k.as_str() == "image")
+                .map(|(_, v)| &v.repr)
+            {
                 Some(ValueRepr::Resident { id, .. }) => *id,
                 other => anyhow::bail!("image output is {other:?}"),
             };
-            Ok((id, output_text(&outputs, "sha256"), output_text(&outputs, "bytes").parse()?))
+            Ok((
+                id,
+                output_text(&outputs, "sha256"),
+                output_text(&outputs, "bytes").parse()?,
+            ))
         }
         other => anyhow::bail!("TensorSource did not finish: {other:?}"),
     }
@@ -78,9 +116,23 @@ async fn produce_side(handle: &WorkerHandle, task: u64, side: i64) -> anyhow::Re
 async fn digest(handle: &WorkerHandle, task: u64, id: ValueId) -> anyhow::Result<(String, String)> {
     let mut req = exec(task, "TensorDigest", &[]);
     let ty = "Image".parse().expect("type");
-    req.inputs.insert("image".into(), ValueDesc { ty, repr: ValueRepr::Resident { id, worker: handle.worker_id().to_string(), descriptor: None }, meta: ValueMeta::None });
+    req.inputs.insert(
+        "image".into(),
+        ValueDesc {
+            ty,
+            repr: ValueRepr::Resident {
+                id,
+                worker: handle.worker_id().to_string(),
+                descriptor: None,
+            },
+            meta: ValueMeta::None,
+        },
+    );
     match run(handle, req).await? {
-        TaskOutcome::Done { outputs, .. } => Ok((output_text(&outputs, "sha256"), output_text(&outputs, "shape"))),
+        TaskOutcome::Done { outputs, .. } => Ok((
+            output_text(&outputs, "sha256"),
+            output_text(&outputs, "shape"),
+        )),
         other => anyhow::bail!("TensorDigest did not finish: {other:?}"),
     }
 }
@@ -89,13 +141,22 @@ fn verdict(a: &str, b: &str) -> &'static str {
     if a == b { "EQUAL" } else { "DIFFERENT" }
 }
 
-async fn start(extra: &[(&str, &str)]) -> anyhow::Result<(std::sync::Arc<WorkerPool>, WorkerHandle)> {
+async fn start(
+    extra: &[(&str, &str)],
+) -> anyhow::Result<(std::sync::Arc<WorkerPool>, WorkerHandle)> {
     let mut cfg = config(&data_dir());
-    cfg.extra_env.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+    cfg.extra_env
+        .extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
     let (pool, env) = pool(cfg);
     let handle = pool.ensure(&env).await?;
     let hello = handle.hello().expect("hello");
-    say(format!("hello: pid={} torch={:?} devices={:?} transfer={:?}", hello.pid, hello.runtime.torch, hello.devices.iter().map(|d| &d.kind).collect::<Vec<_>>(), hello.transfer));
+    say(format!(
+        "hello: pid={} torch={:?} devices={:?} transfer={:?}",
+        hello.pid,
+        hello.runtime.torch,
+        hello.devices.iter().map(|d| &d.kind).collect::<Vec<_>>(),
+        hello.transfer
+    ));
     Ok((pool, handle))
 }
 
@@ -103,11 +164,23 @@ async fn roundtrip() -> anyhow::Result<()> {
     say(format!("segments before: {:?}", leftovers()));
     let (pool, handle) = start(&[]).await?;
     let (id, worker_sha, bytes) = produce(&handle, 1).await?;
-    say(format!("worker made a [1, {SIDE}, {SIDE}, 3] float32 image: {:.1} MiB, sha256 {}", mib(bytes), short(&worker_sha)));
+    say(format!(
+        "worker made a [1, {SIDE}, {SIDE}, 3] float32 image: {:.1} MiB, sha256 {}",
+        mib(bytes),
+        short(&worker_sha)
+    ));
 
     say("--- export (worker to host) ---");
     let mut exported = Vec::new();
-    for (round, mode) in [TransferMode::Shm, TransferMode::Shm, TransferMode::Chunked, TransferMode::File].into_iter().enumerate() {
+    for (round, mode) in [
+        TransferMode::Shm,
+        TransferMode::Shm,
+        TransferMode::Chunked,
+        TransferMode::File,
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let t = Instant::now();
         let value = handle.export(id, mode).await?;
         let took = rate(bytes, t);
@@ -121,40 +194,75 @@ async fn roundtrip() -> anyhow::Result<()> {
             short(&worker_sha),
             verdict(&host_sha, &worker_sha),
             t.elapsed().as_secs_f64() * 1000.0,
-            bundle.tensors.iter().map(|t| (&t.name, &t.dtype, &t.shape)).collect::<Vec<_>>(),
+            bundle
+                .tensors
+                .iter()
+                .map(|t| (&t.name, &t.dtype, &t.shape))
+                .collect::<Vec<_>>(),
             value.meta,
             handle.transfer_stats()
         ));
         exported.push(value);
     }
-    say(format!("segments in the shared-memory folder while the worker lives (pooled for reuse): {:?}", leftovers()));
+    say(format!(
+        "segments in the shared-memory folder while the worker lives (pooled for reuse): {:?}",
+        leftovers()
+    ));
 
     say("--- import (host to worker), then the worker hashes what it received ---");
     let value = &exported[0];
-    for (round, mode) in [TransferMode::Shm, TransferMode::Shm, TransferMode::Chunked, TransferMode::File].into_iter().enumerate() {
+    for (round, mode) in [
+        TransferMode::Shm,
+        TransferMode::Shm,
+        TransferMode::Chunked,
+        TransferMode::File,
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let t = Instant::now();
         let new_id = handle.import(value, mode).await?;
         let took = rate(bytes, t);
         let (sha, shape) = digest(&handle, 10 + round as u64, new_id).await?;
-        say(format!("import #{} via {mode:?}: {took}; the worker sees resident#{new_id} shape {shape}, sha256 {} vs host {}: {}  (host segments: {})", round + 1, short(&sha), short(&worker_sha), verdict(&sha, &worker_sha), handle.transfer_stats()));
+        say(format!(
+            "import #{} via {mode:?}: {took}; the worker sees resident#{new_id} shape {shape}, sha256 {} vs host {}: {}  (host segments: {})",
+            round + 1,
+            short(&sha),
+            short(&worker_sha),
+            verdict(&sha, &worker_sha),
+            handle.transfer_stats()
+        ));
         handle.release(vec![new_id]).await;
     }
 
     say("--- automatic mode selection ---");
     let (auto, mode) = handle.export_auto(id).await?;
-    say(format!("export_auto chose {mode:?}; sha256 {}", verdict(&auto.bundle().expect("bundle").digest(), &worker_sha)));
+    say(format!(
+        "export_auto chose {mode:?}; sha256 {}",
+        verdict(&auto.bundle().expect("bundle").digest(), &worker_sha)
+    ));
     let (new_id, mode) = handle.import_auto(&auto).await?;
     say(format!("import_auto chose {mode:?}; resident#{new_id}"));
 
-    say("--- an image whose bundle length is not a multiple of 64 bytes (the last tensor is padded to the layout)");
+    say(
+        "--- an image whose bundle length is not a multiple of 64 bytes (the last tensor is padded to the layout)",
+    );
     let (odd, odd_sha, odd_bytes) = produce_side(&handle, 40, 33).await?;
-    for (i, mode) in [TransferMode::Shm, TransferMode::Chunked, TransferMode::File].into_iter().enumerate() {
+    for (i, mode) in [TransferMode::Shm, TransferMode::Chunked, TransferMode::File]
+        .into_iter()
+        .enumerate()
+    {
         let value = handle.export(odd, mode).await?;
         let bundle = value.bundle().expect("bundle");
         let (_, total) = bundle.layout().map_err(anyhow::Error::msg)?;
         let new_id = handle.import(&value, mode).await?;
         let (sha, shape) = digest(&handle, 50 + i as u64, new_id).await?;
-        say(format!("{mode:?}: {odd_bytes} data bytes in a {total} byte bundle; export sha256 {} and import sha256 {} (shape {shape}) vs worker {}", verdict(&bundle.digest(), &odd_sha), verdict(&sha, &odd_sha), short(&odd_sha)));
+        say(format!(
+            "{mode:?}: {odd_bytes} data bytes in a {total} byte bundle; export sha256 {} and import sha256 {} (shape {shape}) vs worker {}",
+            verdict(&bundle.digest(), &odd_sha),
+            verdict(&sha, &odd_sha),
+            short(&odd_sha)
+        ));
     }
 
     say(format!("segments before shutdown: {:?}", leftovers()));
@@ -162,7 +270,11 @@ async fn roundtrip() -> anyhow::Result<()> {
     sleep_s(0.5).await;
     drop(handle);
     drop(pool);
-    say(format!("segments after shutdown: {:?} (none left behind: {})", leftovers(), leftovers().is_empty()));
+    say(format!(
+        "segments after shutdown: {:?} (none left behind: {})",
+        leftovers(),
+        leftovers().is_empty()
+    ));
     Ok(())
 }
 
@@ -170,13 +282,25 @@ async fn crash() -> anyhow::Result<()> {
     let (pool, handle) = start(&[]).await?;
     let (id, _, _) = produce(&handle, 1).await?;
     handle.export(id, TransferMode::Shm).await?;
-    handle.import(&handle.export(id, TransferMode::Chunked).await?, TransferMode::Shm).await?;
-    say(format!("worker alive, pooled segments in the shared-memory folder: {:?}", leftovers()));
+    handle
+        .import(
+            &handle.export(id, TransferMode::Chunked).await?,
+            TransferMode::Shm,
+        )
+        .await?;
+    say(format!(
+        "worker alive, pooled segments in the shared-memory folder: {:?}",
+        leftovers()
+    ));
     let pid = handle.pid();
     say(format!("kill -9 {pid}"));
     signal(pid, "9");
     sleep_s(1.5).await;
-    say(format!("after the crash: {:?} (the supervisor swept them: {})", leftovers(), leftovers().is_empty()));
+    say(format!(
+        "after the crash: {:?} (the supervisor swept them: {})",
+        leftovers(),
+        leftovers().is_empty()
+    ));
     pool.shutdown().await;
     Ok(())
 }

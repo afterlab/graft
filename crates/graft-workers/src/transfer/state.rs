@@ -34,26 +34,47 @@ impl TransferState {
     pub(crate) fn new(shm_prefix: &str, worker_id: &str) -> Self {
         let worker_prefix = format!("{shm_prefix}-{worker_id}-");
         let pool = SegmentPool::new(format!("{worker_prefix}h"));
-        Self { worker_prefix, inner: Mutex::new(Inner { streams: HashMap::new(), inflight: HashMap::new(), pool }) }
+        Self {
+            worker_prefix,
+            inner: Mutex::new(Inner {
+                streams: HashMap::new(),
+                inflight: HashMap::new(),
+                pool,
+            }),
+        }
     }
 
     /// Names this worker creates are `<worker prefix><digits>`; anything else is refused.
     pub(crate) fn is_worker_segment(&self, name: &str) -> bool {
-        name.strip_prefix(&self.worker_prefix).is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+        name.strip_prefix(&self.worker_prefix)
+            .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
     }
 
     /// Add a chunk to its stream; chunks must arrive in sequence. An error drops the stream.
     pub(crate) fn on_chunk(&self, chunk: Chunk) -> Result<(), String> {
         let mut inner = lock(&self.inner);
         if !inner.streams.contains_key(&chunk.stream) && inner.streams.len() >= MAX_OPEN_STREAMS {
-            return Err(format!("too many unfinished chunk streams; dropping stream {}", chunk.stream));
+            return Err(format!(
+                "too many unfinished chunk streams; dropping stream {}",
+                chunk.stream
+            ));
         }
-        let s = inner.streams.entry(chunk.stream).or_insert(Stream { data: Vec::new(), next_seq: 0, done: false });
+        let s = inner.streams.entry(chunk.stream).or_insert(Stream {
+            data: Vec::new(),
+            next_seq: 0,
+            done: false,
+        });
         let (done, next, size) = (s.done, s.next_seq, s.data.len());
         let bad = if done || chunk.seq != next {
-            Some(format!("chunk {} of stream {} is out of order", chunk.seq, chunk.stream))
+            Some(format!(
+                "chunk {} of stream {} is out of order",
+                chunk.seq, chunk.stream
+            ))
         } else if (size + chunk.data.len()) as u64 > MAX_BUNDLE_BYTES {
-            Some(format!("stream {} exceeds the transfer size limit", chunk.stream))
+            Some(format!(
+                "stream {} exceeds the transfer size limit",
+                chunk.stream
+            ))
         } else {
             None
         };
@@ -61,7 +82,10 @@ impl TransferState {
             inner.streams.remove(&chunk.stream);
             return Err(why);
         }
-        let s = inner.streams.get_mut(&chunk.stream).expect("inserted above");
+        let s = inner
+            .streams
+            .get_mut(&chunk.stream)
+            .expect("inserted above");
         s.data.extend_from_slice(&chunk.data);
         s.next_seq += 1;
         s.done = chunk.last;
@@ -72,7 +96,10 @@ impl TransferState {
     pub(crate) fn take_stream(&self, stream: StreamId, bytes: u64) -> Result<Vec<u8>, String> {
         match lock(&self.inner).streams.remove(&stream) {
             Some(s) if s.done && s.data.len() as u64 == bytes => Ok(s.data),
-            Some(s) if s.done => Err(format!("chunk stream {stream} holds {} bytes, {bytes} were announced", s.data.len())),
+            Some(s) if s.done => Err(format!(
+                "chunk stream {stream} holds {} bytes, {bytes} were announced",
+                s.data.len()
+            )),
             Some(_) => Err(format!("chunk stream {stream} is unfinished")),
             None => Err(format!("chunk stream {stream} is missing")),
         }
@@ -89,7 +116,9 @@ impl TransferState {
 
     /// The segment now belongs to the worker's reading; it returns to the pool on `transfer_done`.
     pub(crate) fn begin_inflight(&self, seg: Segment) {
-        lock(&self.inner).inflight.insert(seg.name().to_string(), seg);
+        lock(&self.inner)
+            .inflight
+            .insert(seg.name().to_string(), seg);
     }
 
     /// The worker finished reading `name`. False when it is not one of ours in flight.

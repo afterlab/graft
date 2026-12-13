@@ -8,18 +8,36 @@ use tokio::sync::mpsc::UnboundedReceiver;
 impl LocalEngine {
     /// Some Python environment is missing, outdated or failed: the setup screen has work to show.
     pub fn needs_env_setup(&self) -> bool {
-        self.environments().iter().any(|e| e.kind == graft_types::WorkerKind::Python && matches!(e.state, EnvState::Missing | EnvState::Outdated | EnvState::Failed { .. }))
+        self.environments().iter().any(|e| {
+            e.kind == graft_types::WorkerKind::Python
+                && matches!(
+                    e.state,
+                    EnvState::Missing | EnvState::Outdated | EnvState::Failed { .. }
+                )
+        })
     }
 
     /// What the setup would download, sizes measured where the locks have none. Runs on the
     /// engine's runtime, so any executor may await it.
     pub async fn env_setup_plan(&self) -> SetupPlan {
         let envs = self.runtime.workers.envs.clone();
-        match self.handle.spawn(async move { envs.setup_plan(true, None).await }).await {
+        match self
+            .handle
+            .spawn(async move { envs.setup_plan(true, None).await })
+            .await
+        {
             Ok(plan) => plan,
             Err(e) => {
                 tracing::warn!("setup plan: {e}");
-                SetupPlan { steps: Vec::new(), envs: Vec::new(), download_bytes: 0, disk_needed: 0, disk_free: None, disk_path: self.config.data_dir.clone(), notes: vec![e.to_string()] }
+                SetupPlan {
+                    steps: Vec::new(),
+                    envs: Vec::new(),
+                    download_bytes: 0,
+                    disk_needed: 0,
+                    disk_free: None,
+                    disk_path: self.config.data_dir.clone(),
+                    notes: vec![e.to_string()],
+                }
             }
         }
     }

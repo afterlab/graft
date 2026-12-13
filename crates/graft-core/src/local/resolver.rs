@@ -16,11 +16,20 @@ impl ModelResolver for RegistryModels {
             Some(h) => h,
             None => self.0.hash_now(&entry.path).ok()?,
         };
-        Some(ResolvedModel { sha256, size: entry.size, arch: entry.detected.arch.clone(), path: entry.path, capabilities: entry.detected.capabilities.clone() })
+        Some(ResolvedModel {
+            sha256,
+            size: entry.size,
+            arch: entry.detected.arch.clone(),
+            path: entry.path,
+            capabilities: entry.detected.capabilities.clone(),
+        })
     }
 
     fn download_hint(&self, model: &ModelRef) -> Option<String> {
         let d = self.0.declared_for(model)?;
-        Some(format!("plugin {} declares it: download it with `graft models download {} {}` (or Download in the app)", d.plugin, d.plugin, d.model.id))
+        Some(format!(
+            "plugin {} declares it: download it with `graft models download {} {}` (or Download in the app)",
+            d.plugin, d.plugin, d.model.id
+        ))
     }
 }

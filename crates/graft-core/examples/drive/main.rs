@@ -19,14 +19,37 @@ mod support;
 
 use support::say;
 
-const ALL: [&str; 15] = ["config", "sdxl", "subgraph", "docs", "tabs", "portable", "bundle", "run", "previews", "saveimage", "oom", "recovery", "recipes", "approvals", "keychain"];
+const ALL: [&str; 15] = [
+    "config",
+    "sdxl",
+    "subgraph",
+    "docs",
+    "tabs",
+    "portable",
+    "bundle",
+    "run",
+    "previews",
+    "saveimage",
+    "oom",
+    "recovery",
+    "recipes",
+    "approvals",
+    "keychain",
+];
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let picked: Vec<&str> = args.iter().map(String::as_str).collect();
-    let run: Vec<&str> = if picked.is_empty() { ALL.to_vec() } else { picked };
-    say(format!("CUDA_VISIBLE_DEVICES={:?}", std::env::var("CUDA_VISIBLE_DEVICES").ok()));
+    let run: Vec<&str> = if picked.is_empty() {
+        ALL.to_vec()
+    } else {
+        picked
+    };
+    say(format!(
+        "CUDA_VISIBLE_DEVICES={:?}",
+        std::env::var("CUDA_VISIBLE_DEVICES").ok()
+    ));
     for name in run {
         println!("\n=== {name} ===");
         match name {

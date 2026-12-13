@@ -1,11 +1,14 @@
 //! Shared set-up and printing for the `drive` transcripts.
 
 use graft_core::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
 pub fn repo_root() -> PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("repository root")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("repository root")
 }
 
 static T0: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
@@ -21,7 +24,13 @@ pub fn config(models: bool) -> Config {
     let cwd = std::env::current_dir().expect("cwd");
     let (mut config, _) = Config::load_from(&Layers::discover(&cwd)).expect("configuration");
     let root = repo_root();
-    config.plugin_dirs = ["python/plugins/graft-core-nodes", "python/plugins/graft-detect", "python/graft-worker/plugins/graft-diag"].map(|p| root.join(p)).to_vec();
+    config.plugin_dirs = [
+        "python/plugins/graft-core-nodes",
+        "python/plugins/graft-detect",
+        "python/graft-worker/plugins/graft-diag",
+    ]
+    .map(|p| root.join(p))
+    .to_vec();
     if !models {
         config.models.roots.clear();
     }
@@ -53,22 +62,45 @@ pub fn print_events(engine: &LocalEngine) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         while let Ok(ev) = rx.recv().await {
             match ev {
-                EngineEvent::DocChanged { doc, revision, origin, label, changes } => say(format!(
+                EngineEvent::DocChanged {
+                    doc,
+                    revision,
+                    origin,
+                    label,
+                    changes,
+                } => say(format!(
                     "event doc_changed {} rev {revision} origin {origin:?} label {:?} (+{} nodes, -{} nodes, {} inputs)",
-                    doc.0, label.unwrap_or_default(), changes.nodes_added.len(), changes.nodes_removed.len(), changes.inputs_changed.len()
+                    doc.0,
+                    label.unwrap_or_default(),
+                    changes.nodes_added.len(),
+                    changes.nodes_removed.len(),
+                    changes.inputs_changed.len()
                 )),
                 EngineEvent::DocOpened { doc } => say(format!("event doc_opened {}", doc.0)),
                 EngineEvent::DocClosed { doc } => say(format!("event doc_closed {}", doc.0)),
-                EngineEvent::SelectionChanged { doc } => say(format!("event selection_changed {}", doc.0)),
+                EngineEvent::SelectionChanged { doc } => {
+                    say(format!("event selection_changed {}", doc.0))
+                }
                 EngineEvent::ModelsChanged => say("event models_changed"),
                 EngineEvent::RecipesChanged => say("event recipes_changed"),
-                EngineEvent::ApprovalRequested { req } => say(format!("event approval_requested {} {}: {}", req.id, req.kind.tag(), req.summary)),
-                EngineEvent::ApprovalResolved { id, decision } => say(format!("event approval_resolved {id}: {decision:?}")),
+                EngineEvent::ApprovalRequested { req } => say(format!(
+                    "event approval_requested {} {}: {}",
+                    req.id,
+                    req.kind.tag(),
+                    req.summary
+                )),
+                EngineEvent::ApprovalResolved { id, decision } => {
+                    say(format!("event approval_resolved {id}: {decision:?}"))
+                }
                 EngineEvent::Run { run } => print_run(run),
                 EngineEvent::PluginsChanged => say("event plugins_changed"),
                 EngineEvent::ModelDownload { progress } => say(format!(
                     "event model_download {}/{}: {:?} {} of {} bytes",
-                    progress.plugin, progress.model, progress.state, progress.done_bytes, progress.total_bytes
+                    progress.plugin,
+                    progress.model,
+                    progress.state,
+                    progress.done_bytes,
+                    progress.total_bytes
                 )),
                 EngineEvent::Memory { state } => say(format!(
                     "event memory: vram {:?}, {} model(s) resident, pinned host {} MiB",
@@ -86,17 +118,53 @@ fn print_run(run: graft_engine::RunEvent) {
     match run {
         JobQueued { job } => say(format!("event job_queued {}", job.0)),
         JobStarted { job } => say(format!("event job_started {}", job.0)),
-        JobFinished { job, status, outputs, error } => say(format!("event job_finished {} {status:?} outputs={} error={:?}", job.0, outputs.len(), error.map(|e| e.message))),
+        JobFinished {
+            job,
+            status,
+            outputs,
+            error,
+        } => say(format!(
+            "event job_finished {} {status:?} outputs={} error={:?}",
+            job.0,
+            outputs.len(),
+            error.map(|e| e.message)
+        )),
         NodeState { node, state, .. } => say(format!("event node {node}: {}", state_text(&state))),
-        NodeProgress { node, step, total, activity, .. } if step == total => say(format!("event progress {node} {activity} {step}/{total}")),
+        NodeProgress {
+            node,
+            step,
+            total,
+            activity,
+            ..
+        } if step == total => say(format!("event progress {node} {activity} {step}/{total}")),
         NodeProgress { .. } => {}
-        NodePreview { node, step, width, height, .. } => say(format!("event preview {node} step {step} {width}x{height}")),
+        NodePreview {
+            node,
+            step,
+            width,
+            height,
+            ..
+        } => say(format!("event preview {node} step {step} {width}x{height}")),
         WorkerState { env, state } => say(format!("event worker {env}: {state}")),
         NodeOutputs { node, outputs, .. } => say(format!(
             "event node_outputs {node}: {}",
-            outputs.iter().map(|o| format!("{}:{} {} {} bytes meta {}", o.port, o.index, o.mime, o.bytes, o.meta)).collect::<Vec<_>>().join("; ")
+            outputs
+                .iter()
+                .map(|o| format!(
+                    "{}:{} {} {} bytes meta {}",
+                    o.port, o.index, o.mime, o.bytes, o.meta
+                ))
+                .collect::<Vec<_>>()
+                .join("; ")
         )),
-        Log { level, source, message } if !source.starts_with("worker:") => say(format!("log {level} {source}: {}", message.chars().take(140).collect::<String>())),
+        Log {
+            level,
+            source,
+            message,
+        } if !source.starts_with("worker:") => say(format!(
+            "log {level} {source}: {}",
+            message.chars().take(140).collect::<String>()
+        )),
         Log { .. } => {}
     }
 }
@@ -105,7 +173,11 @@ pub fn state_text(s: &NodeRunState) -> String {
     match s {
         NodeRunState::Done { ms } => format!("done {ms} ms"),
         NodeRunState::Failed { message } => format!("failed: {message}"),
-        NodeRunState::Running { step, total, activity } => format!("running {activity} {step}/{total}"),
+        NodeRunState::Running {
+            step,
+            total,
+            activity,
+        } => format!("running {activity} {step}/{total}"),
         other => format!("{other:?}").to_lowercase(),
     }
 }
@@ -113,13 +185,24 @@ pub fn state_text(s: &NodeRunState) -> String {
 pub fn summary(s: &JobSnapshot) {
     say(format!("RESULT job {} {:?}", s.job.0, s.status));
     if let Some(e) = &s.error {
-        say(format!("       error kind={} node={:?}: {}", e.kind, e.node, e.message));
+        say(format!(
+            "       error kind={} node={:?}: {}",
+            e.kind, e.node, e.message
+        ));
     }
     for (node, state) in &s.nodes {
         say(format!("       node {node:<24} {}", state_text(state)));
     }
     for o in &s.outputs {
-        say(format!("       output {}:{} {} {} bytes {}x{}", o.node, o.port, o.path.display(), o.bytes, o.width.unwrap_or(0), o.height.unwrap_or(0)));
+        say(format!(
+            "       output {}:{} {} {} bytes {}x{}",
+            o.node,
+            o.port,
+            o.path.display(),
+            o.bytes,
+            o.width.unwrap_or(0),
+            o.height.unwrap_or(0)
+        ));
     }
 }
 

@@ -21,7 +21,10 @@ impl WorkerLaunch {
     /// The launch for an environment; kinds other than `python` are declared but refused here.
     pub(crate) fn for_env(info: &EnvInfo) -> Result<Self, WorkerError> {
         match info.kind {
-            WorkerKind::Python => Ok(WorkerLaunch::Python { python: info.python.clone(), env_dir: info.dir.clone() }),
+            WorkerKind::Python => Ok(WorkerLaunch::Python {
+                python: info.python.clone(),
+                env_dir: info.dir.clone(),
+            }),
             other => Err(WorkerError::Unsupported(other)),
         }
     }
@@ -30,17 +33,45 @@ impl WorkerLaunch {
     pub fn command(&self, config: &WorkersConfig) -> Result<Command, WorkerError> {
         let WorkerLaunch::Python { python, env_dir } = self;
         if !python.is_file() {
-            return Err(WorkerError::Spawn(format!("{} does not exist; build the environment first", python.display())));
+            return Err(WorkerError::Spawn(format!(
+                "{} does not exist; build the environment first",
+                python.display()
+            )));
         }
         let mut cmd = Command::new(python);
-        cmd.args(["-I", "-X", "utf8", "-m", "graft_worker"]).current_dir(env_dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        for var in ["PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "VIRTUAL_ENV", "CONDA_PREFIX"] {
+        cmd.args(["-I", "-X", "utf8", "-m", "graft_worker"])
+            .current_dir(env_dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        for var in [
+            "PYTHONPATH",
+            "PYTHONHOME",
+            "PYTHONSTARTUP",
+            "VIRTUAL_ENV",
+            "CONDA_PREFIX",
+        ] {
             cmd.env_remove(var);
         }
-        cmd.envs(config.extra_env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
-        cmd.envs(crate::lock(&config.live_env).iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        cmd.envs(
+            config
+                .extra_env
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str())),
+        );
+        cmd.envs(
+            crate::lock(&config.live_env)
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str())),
+        );
         // Configs are vendored and nothing gated is fetched: nodes never download silently.
-        cmd.envs([("PYTHONNOUSERSITE", "1"), ("PYTHONUTF8", "1"), ("HF_HUB_OFFLINE", "1"), ("TRANSFORMERS_OFFLINE", "1"), ("GRAFT_WORKER", "1")]);
+        cmd.envs([
+            ("PYTHONNOUSERSITE", "1"),
+            ("PYTHONUTF8", "1"),
+            ("HF_HUB_OFFLINE", "1"),
+            ("TRANSFORMERS_OFFLINE", "1"),
+            ("GRAFT_WORKER", "1"),
+        ]);
         if cfg!(target_os = "linux") {
             cmd.env("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True");
         }
@@ -61,13 +92,28 @@ pub(crate) struct LaunchArgs<'a> {
 pub(crate) async fn launch(a: LaunchArgs<'_>) -> Result<Arc<Conn>, WorkerError> {
     let config = &a.shared.config;
     let cmd = WorkerLaunch::for_env(a.info)?.command(config)?;
-    let child = process::spawn(cmd).await.map_err(|e| WorkerError::Spawn(e.to_string()))?;
+    let child = process::spawn(cmd)
+        .await
+        .map_err(|e| WorkerError::Spawn(e.to_string()))?;
     let (hs_tx, mut hs_rx) = mpsc::unbounded_channel();
     let (frames_tx, frames_rx) = std_mpsc::channel();
     let kill = Arc::new(AtomicBool::new(false));
-    let conn = Arc::new(Conn::new(a.info.id.clone(), a.worker_id.clone(), a.shm_prefix, child.id(), a.shared.clone(), a.stats.clone(), hs_tx, frames_tx, kill.clone()));
+    let conn = Arc::new(Conn::new(
+        a.info.id.clone(),
+        a.worker_id.clone(),
+        a.shm_prefix,
+        child.id(),
+        a.shared.clone(),
+        a.stats.clone(),
+        hs_tx,
+        frames_tx,
+        kill.clone(),
+    ));
     process::start_io(conn.clone(), child, frames_rx, kill);
-    conn.note(&format!("started worker {} (pid {})", a.worker_id, conn.pid));
+    conn.note(&format!(
+        "started worker {} (pid {})",
+        a.worker_id, conn.pid
+    ));
     conn.startup_tick();
 
     let init = Init {
@@ -77,7 +123,12 @@ pub(crate) async fn launch(a: LaunchArgs<'_>) -> Result<Arc<Conn>, WorkerError> 
             .info
             .plugins
             .iter()
-            .map(|p| PluginLoad { name: p.name.clone(), version: p.version.clone(), root: p.root.to_string_lossy().into_owned(), manifest_hash: p.manifest_hash.clone() })
+            .map(|p| PluginLoad {
+                name: p.name.clone(),
+                version: p.version.clone(),
+                root: p.root.to_string_lossy().into_owned(),
+                manifest_hash: p.manifest_hash.clone(),
+            })
             .collect(),
         settings: config.settings.clone(),
         dirs: config.dirs.clone(),
@@ -137,7 +188,11 @@ fn check_hello(hello: &Hello) -> Result<(), WorkerError> {
     if hello.protocol != PROTOCOL_ID || hello.version.0 != PROTOCOL_VERSION.0 {
         return Err(WorkerError::Protocol(format!(
             "the worker speaks {} {}.{} but this app speaks {PROTOCOL_ID} {}.{}: the environment needs an SDK update (rebuild it)",
-            hello.protocol, hello.version.0, hello.version.1, PROTOCOL_VERSION.0, PROTOCOL_VERSION.1
+            hello.protocol,
+            hello.version.0,
+            hello.version.1,
+            PROTOCOL_VERSION.0,
+            PROTOCOL_VERSION.1
         )));
     }
     Ok(())

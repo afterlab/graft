@@ -62,11 +62,17 @@ pub fn color(role: ColorRole) -> Rgba {
     })
 }
 
-const LABELS: [u32; 8] = [0xd97c7c, 0xd9a66c, 0xc9c76b, 0x83bd84, 0x68baba, 0x799ed2, 0xaa8acc, 0xce89b4];
+const LABELS: [u32; 8] = [
+    0xd97c7c, 0xd9a66c, 0xc9c76b, 0x83bd84, 0x68baba, 0x799ed2, 0xaa8acc, 0xce89b4,
+];
 
 /// Darkest first. Hover = one step up, pressed = one step down.
-pub(crate) const SURFACE_LADDER: [ColorRole; 4] =
-    [ColorRole::Background, ColorRole::Surface, ColorRole::SurfaceRaised, ColorRole::Field];
+pub(crate) const SURFACE_LADDER: [ColorRole; 4] = [
+    ColorRole::Background,
+    ColorRole::Surface,
+    ColorRole::SurfaceRaised,
+    ColorRole::Field,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum State {
@@ -88,7 +94,11 @@ pub fn surface(level: usize, state: State) -> Rgba {
         _ => SURFACE_LADDER[level],
     };
     let c = color(role);
-    if state == State::Disabled { c.with_alpha(DISABLED_OPACITY) } else { c }
+    if state == State::Disabled {
+        c.with_alpha(DISABLED_OPACITY)
+    } else {
+        c
+    }
 }
 
 /// Accent wash over a surface for selected rows and node headers.

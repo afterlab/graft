@@ -133,6 +133,10 @@ pub(crate) struct GetOutputs {
 pub(crate) struct NoArgs {}
 
 /// Decodes the arguments object of a call into `T`.
-pub fn parse<T: serde::de::DeserializeOwned>(tool: &str, args: Option<serde_json::Map<String, Value>>) -> Result<T, crate::reply::Reply> {
-    serde_json::from_value(Value::Object(args.unwrap_or_default())).map_err(|e| crate::reply::bad_args(tool, e))
+pub fn parse<T: serde::de::DeserializeOwned>(
+    tool: &str,
+    args: Option<serde_json::Map<String, Value>>,
+) -> Result<T, crate::reply::Reply> {
+    serde_json::from_value(Value::Object(args.unwrap_or_default()))
+        .map_err(|e| crate::reply::bad_args(tool, e))
 }

@@ -2,7 +2,7 @@
 //! `Opaque<graft.detect.detections>`, `File<image/*>`, `ModelFile<lora>`, `ModelDir<text_encoder>`, `T`.
 //! Identifiers starting with an upper-case ASCII letter inside `<…>` (or alone) are type variables.
 
-use crate::{string_id, string_serde, VarName};
+use crate::{VarName, string_id, string_serde};
 use std::{fmt, str::FromStr};
 
 string_id!(
@@ -46,7 +46,12 @@ impl ArchId {
     /// `[a-z0-9_]+` segments joined by dots, the first starting with a letter.
     pub fn is_valid(s: &str) -> bool {
         s.starts_with(|c: char| c.is_ascii_lowercase())
-            && s.split('.').all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+            && s.split('.').all(|seg| {
+                !seg.is_empty()
+                    && seg
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+            })
     }
     /// Of two architectures on one ancestor chain, the more specific; `None` when they are on
     /// different chains (`sdxl` and `flux1`, or `flux1.dev` and `flux1.schnell`).
@@ -65,7 +70,10 @@ impl Mime {
     /// `image/png` matches `image/*` and `*/*`.
     pub fn matches(&self, pattern: &Mime) -> bool {
         let (p, s) = (pattern.as_str(), self.as_str());
-        p == "*/*" || p == s || p.strip_suffix("/*").is_some_and(|top| s.split('/').next() == Some(top))
+        p == "*/*"
+            || p == s
+            || p.strip_suffix("/*")
+                .is_some_and(|top| s.split('/').next() == Some(top))
     }
 }
 
@@ -171,7 +179,14 @@ impl Type {
     /// `ModelFile`, `File` and lists of those. Only these may be graph interface inputs.
     pub fn is_constant_capable(&self) -> bool {
         match self {
-            Self::Int | Self::Float | Self::String | Self::Bool | Self::Seed | Self::ModelFile(_) | Self::ModelDir(_) | Self::File(_) => true,
+            Self::Int
+            | Self::Float
+            | Self::String
+            | Self::Bool
+            | Self::Seed
+            | Self::ModelFile(_)
+            | Self::ModelDir(_)
+            | Self::File(_) => true,
             Self::List(t) => t.is_constant_capable(),
             _ => false,
         }
@@ -197,7 +212,11 @@ impl TypeExpr {
 pub enum TypeExpr {
     Concrete(Type),
     /// `Latent<A>`, `Model<A: flux1>`.
-    ArchVar { ctor: ArchCtor, var: VarName, bound: Option<ArchId> },
+    ArchVar {
+        ctor: ArchCtor,
+        var: VarName,
+        bound: Option<ArchId>,
+    },
     /// `T`.
     Var(VarName),
     /// `List<T>` when the element contains a variable.
@@ -207,7 +226,10 @@ pub enum TypeExpr {
 fn is_var(s: &str) -> bool {
     s.chars().next().is_some_and(|c| c.is_ascii_uppercase())
         && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        && !matches!(s, "Int" | "Float" | "String" | "Bool" | "Seed" | "Image" | "Mask" | "Audio" | "Video")
+        && !matches!(
+            s,
+            "Int" | "Float" | "String" | "Bool" | "Seed" | "Image" | "Mask" | "Audio" | "Video"
+        )
 }
 
 impl fmt::Display for Type {
@@ -240,8 +262,16 @@ impl fmt::Display for TypeExpr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Concrete(t) => t.fmt(f),
-            Self::ArchVar { ctor, var, bound: Some(b) } => write!(f, "{}<{var}: {b}>", ctor.name()),
-            Self::ArchVar { ctor, var, bound: None } => write!(f, "{}<{var}>", ctor.name()),
+            Self::ArchVar {
+                ctor,
+                var,
+                bound: Some(b),
+            } => write!(f, "{}<{var}: {b}>", ctor.name()),
+            Self::ArchVar {
+                ctor,
+                var,
+                bound: None,
+            } => write!(f, "{}<{var}>", ctor.name()),
             Self::Var(v) => v.fmt(f),
             Self::List(e) => write!(f, "List<{e}>"),
         }
@@ -285,7 +315,11 @@ impl FromStr for TypeExpr {
                     None => (inner, None),
                 };
                 if is_var(head) {
-                    Self::ArchVar { ctor, var: VarName::new(head), bound }
+                    Self::ArchVar {
+                        ctor,
+                        var: VarName::new(head),
+                        bound,
+                    }
                 } else if bound.is_none() && !head.is_empty() {
                     Self::Concrete(ctor.apply(ArchId::new(head)))
                 } else {

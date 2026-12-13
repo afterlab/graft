@@ -2,9 +2,9 @@
 //! A store entry is unused when `plugins.lock` does not name it and no open document records it.
 
 use crate::{
-    gitsrc::{lock, store, versions, GitSource},
-    util::other,
     PluginGcEntry, PluginGcReport, Result,
+    gitsrc::{GitSource, lock, store, versions},
+    util::other,
 };
 use graft_graph::{Origin, PluginRequirement};
 use std::{
@@ -15,7 +15,9 @@ use std::{
 use super::LocalEngine;
 
 fn dir_bytes(dir: &Path) -> u64 {
-    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     entries
         .flatten()
         .map(|e| match e.file_type() {
@@ -28,7 +30,9 @@ fn dir_bytes(dir: &Path) -> u64 {
 
 /// Every store entry (`<host>/<path>@<full commit>`): its folder, repository and commit.
 fn entries(root: &Path, rel: &Path, out: &mut Vec<(PathBuf, String, String)>) {
-    let Ok(read) = std::fs::read_dir(root.join(rel)) else { return };
+    let Ok(read) = std::fs::read_dir(root.join(rel)) else {
+        return;
+    };
     for entry in read.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         if !entry.file_type().is_ok_and(|t| t.is_dir()) || name.starts_with('.') {
@@ -36,9 +40,16 @@ fn entries(root: &Path, rel: &Path, out: &mut Vec<(PathBuf, String, String)>) {
         }
         match name.rsplit_once('@') {
             Some((repo, commit)) if versions::is_full_commit(commit) => {
-                let shown = rel.join(repo).components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+                let shown = rel
+                    .join(repo)
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/");
                 // A repository on this computer is stored under `file/<path>`: shown as the URL it came from.
-                let shown = shown.strip_prefix("file/").map_or(shown.clone(), |rest| format!("file:///{rest}"));
+                let shown = shown
+                    .strip_prefix("file/")
+                    .map_or(shown.clone(), |rest| format!("file:///{rest}"));
                 out.push((entry.path(), shown, commit.to_owned()));
             }
             _ => entries(root, &rel.join(&name), out),
@@ -69,7 +80,9 @@ impl LocalEngine {
             }
         }
         for doc in self.list_docs() {
-            let Ok((_, graph)) = self.graph_of(&doc.doc) else { continue };
+            let Ok((_, graph)) = self.graph_of(&doc.doc) else {
+                continue;
+            };
             for req in graph.requires.plugins.values() {
                 if let PluginRequirement::Pinned(pin) = req
                     && let Some(commit) = &pin.commit
@@ -85,7 +98,11 @@ impl LocalEngine {
     /// Lists the unused store versions; with `apply` deletes them. Nothing asks: they are a cache that
     /// nothing uses (a workflow that records one fetches it again). The app and the command line show
     /// the list first.
-    pub(crate) async fn plugin_gc_run(&self, apply: bool, origin: Origin) -> Result<PluginGcReport> {
+    pub(crate) async fn plugin_gc_run(
+        &self,
+        apply: bool,
+        origin: Origin,
+    ) -> Result<PluginGcReport> {
         let keep = self.kept_entries().await;
         let root = store::store_root(&self.config.data_dir);
         let mut found = Vec::new();
@@ -99,14 +116,21 @@ impl LocalEngine {
             }
             let bytes = dir_bytes(&path);
             report.bytes += bytes;
-            report.entries.push(PluginGcEntry { source, commit, bytes });
+            report.entries.push(PluginGcEntry {
+                source,
+                commit,
+                bytes,
+            });
             paths.push(path);
         }
         report.kept = total - report.entries.len();
         if !apply || report.entries.is_empty() {
             return Ok(report);
         }
-        tracing::info!("plugin gc ({origin:?}): removing {} unused plugin version(s)", report.entries.len());
+        tracing::info!(
+            "plugin gc ({origin:?}): removing {} unused plugin version(s)",
+            report.entries.len()
+        );
         let _ops = self.plugin_ops.lock().await;
         for path in paths {
             store::remove_entry(&path).map_err(|e| other(format!("{}: {e}", path.display())))?;

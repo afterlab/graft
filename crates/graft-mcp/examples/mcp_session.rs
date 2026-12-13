@@ -28,13 +28,22 @@ type R<T> = Result<T, Box<dyn std::error::Error>>;
 impl Client {
     async fn start(headless: bool, save: PathBuf) -> R<Self> {
         let server = std::env::current_exe()?.with_file_name("examples/mcp_stub_server");
-        let server = if server.exists() { server } else { std::env::current_exe()?.with_file_name("mcp_stub_server") };
+        let server = if server.exists() {
+            server
+        } else {
+            std::env::current_exe()?.with_file_name("mcp_stub_server")
+        };
         let mut cmd = Command::new(server);
         cmd.arg("--out").arg(save.join("stub-outputs"));
         if headless {
             cmd.arg("--headless");
         }
-        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit()).kill_on_drop(true).spawn()?;
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit())
+            .kill_on_drop(true)
+            .spawn()?;
         let stdin = child.stdin.take().ok_or("no stdin")?;
         let mut out = BufReader::new(child.stdout.take().ok_or("no stdout")?).lines();
         let (tx, lines) = mpsc::channel(256);
@@ -46,7 +55,14 @@ impl Client {
             }
         });
         std::fs::create_dir_all(&save)?;
-        Ok(Self { _child: child, stdin, lines, next_id: 1, save, images: 0 })
+        Ok(Self {
+            _child: child,
+            stdin,
+            lines,
+            next_id: 1,
+            save,
+            images: 0,
+        })
     }
 
     async fn send(&mut self, v: Value) -> R<()> {
@@ -59,13 +75,20 @@ impl Client {
     /// Prints a server line with image data shortened, saving each image block to a file.
     fn show(&mut self, line: &str) -> R<Value> {
         let mut v: Value = serde_json::from_str(line)?;
-        if let Some(blocks) = v.pointer_mut("/result/content").and_then(Value::as_array_mut) {
+        if let Some(blocks) = v
+            .pointer_mut("/result/content")
+            .and_then(Value::as_array_mut)
+        {
             for b in blocks.iter_mut().filter(|b| b["type"] == "image") {
                 let data = b["data"].as_str().unwrap_or_default().to_owned();
                 self.images += 1;
                 let path = self.save.join(format!("image-{}.png", self.images));
                 std::fs::write(&path, STANDARD.decode(&data)?)?;
-                b["data"] = json!(format!("<{} base64 chars, saved as {}>", data.len(), path.file_name().and_then(|n| n.to_str()).unwrap_or("")));
+                b["data"] = json!(format!(
+                    "<{} base64 chars, saved as {}>",
+                    data.len(),
+                    path.file_name().and_then(|n| n.to_str()).unwrap_or("")
+                ));
             }
         }
         println!("<< {v}");
@@ -89,13 +112,17 @@ impl Client {
     async fn send_request(&mut self, method: &str, params: Value) -> R<u64> {
         let id = self.next_id;
         self.next_id += 1;
-        self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})).await?;
+        self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))
+            .await?;
         Ok(id)
     }
 
     async fn response(&mut self, id: u64) -> R<Value> {
         loop {
-            let v = self.next_line(Duration::from_secs(60)).await?.ok_or("timed out waiting for the server")?;
+            let v = self
+                .next_line(Duration::from_secs(60))
+                .await?
+                .ok_or("timed out waiting for the server")?;
             if v["id"] == id {
                 return Ok(v);
             }
@@ -103,16 +130,26 @@ impl Client {
     }
 
     async fn notify(&mut self, method: &str, params: Value) -> R<()> {
-        self.send(json!({"jsonrpc": "2.0", "method": method, "params": params})).await
+        self.send(json!({"jsonrpc": "2.0", "method": method, "params": params}))
+            .await
     }
 
     async fn call(&mut self, name: &str, args: Value) -> R<Value> {
-        Ok(self.request("tools/call", json!({"name": name, "arguments": args})).await?.1)
+        Ok(self
+            .request("tools/call", json!({"name": name, "arguments": args}))
+            .await?
+            .1)
     }
 
     /// A call that asks for progress notifications under `token`.
     async fn call_progress(&mut self, name: &str, args: Value, token: u64) -> R<Value> {
-        Ok(self.request("tools/call", json!({"name": name, "arguments": args, "_meta": {"progressToken": token}})).await?.1)
+        Ok(self
+            .request(
+                "tools/call",
+                json!({"name": name, "arguments": args, "_meta": {"progressToken": token}}),
+            )
+            .await?
+            .1)
     }
 
     /// Prints whatever else arrives within `ms` (late notifications).
@@ -129,7 +166,10 @@ impl Client {
 
     /// The text of the first content block, parsed as JSON when it is.
     fn text(r: &Value) -> Value {
-        let t = r.pointer("/result/content/0/text").and_then(Value::as_str).unwrap_or_default();
+        let t = r
+            .pointer("/result/content/0/text")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
         serde_json::from_str(t).unwrap_or_else(|_| json!(t))
     }
 }
@@ -144,15 +184,25 @@ async fn attached(c: &mut Client, work: PathBuf) -> R<()> {
 
     heading("tools/list (names; the recipe tool in full)");
     let (_, list) = c.request("tools/list", json!({})).await?;
-    let names: Vec<&str> = list["result"]["tools"].as_array().into_iter().flatten().filter_map(|t| t["name"].as_str()).collect();
+    let names: Vec<&str> = list["result"]["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
     println!("-- {} tools: {}", names.len(), names.join(", "));
 
     heading("open_graph (new), list_documents");
-    let doc = Client::text(&c.call("open_graph", json!({"new_title": "Evidence graph"})).await?)["doc"].clone();
+    let doc = Client::text(
+        &c.call("open_graph", json!({"new_title": "Evidence graph"}))
+            .await?,
+    )["doc"]
+        .clone();
     c.call("list_documents", json!({})).await?;
 
     heading("edit_graph: a malformed op is refused with its index, then a real edit");
-    c.call("edit_graph", json!({"ops": [{"op": "add_nod"}]})).await?;
+    c.call("edit_graph", json!({"ops": [{"op": "add_nod"}]}))
+        .await?;
     c.call(
         "edit_graph",
         json!({"label": "add sampler chain", "base_revision": 0, "ops": [
@@ -165,11 +215,17 @@ async fn attached(c: &mut Client, work: PathBuf) -> R<()> {
     c.call("get_graph", json!({"doc": doc})).await?;
     heading("search_nodes, describe_node (an unknown type is a tool error)");
     c.call("search_nodes", json!({"query": "sampler"})).await?;
-    c.call("describe_node", json!({"type": "graft.core@1.0/Nope"})).await?;
+    c.call("describe_node", json!({"type": "graft.core@1.0/Nope"}))
+        .await?;
 
     heading("set_selection (flat form, then the nested SelectOp object), validate_graph");
-    c.call("set_selection", json!({"op": "set", "items": [{"kind": "node", "id": ["root", "sampler"]}]})).await?;
-    c.call("set_selection", json!({"op": {"op": "clear"}})).await?;
+    c.call(
+        "set_selection",
+        json!({"op": "set", "items": [{"kind": "node", "id": ["root", "sampler"]}]}),
+    )
+    .await?;
+    c.call("set_selection", json!({"op": {"op": "clear"}}))
+        .await?;
     c.call("validate_graph", json!({})).await?;
 
     heading("run with wait and a progress token");
@@ -177,7 +233,8 @@ async fn attached(c: &mut Client, work: PathBuf) -> R<()> {
     let job = run["job_ids"][0].clone();
 
     heading("get_outputs: an image block (saved) plus the JSON listing");
-    c.call("get_outputs", json!({"job_id": job, "max_side": 32})).await?;
+    c.call("get_outputs", json!({"job_id": job, "max_side": 32}))
+        .await?;
     c.call("list_models", json!({"kind": "checkpoint"})).await?;
 
     heading("a recipe document opens: tools/list_changed arrives, the new tool is listed");
@@ -192,12 +249,20 @@ async fn attached(c: &mut Client, work: PathBuf) -> R<()> {
     c.call("open_graph", json!({"path": recipe})).await?;
     c.drain(600).await?;
     let (_, list) = c.request("tools/list", json!({})).await?;
-    let tools = list["result"]["tools"].as_array().cloned().unwrap_or_default();
-    for t in tools.iter().filter(|t| t["name"].as_str().is_some_and(|n| n.starts_with("recipe_"))) {
+    let tools = list["result"]["tools"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    for t in tools
+        .iter()
+        .filter(|t| t["name"].as_str().is_some_and(|n| n.starts_with("recipe_")))
+    {
         println!("-- recipe tool: {t}");
     }
 
-    heading("recipe tools: a typed call (seed, model, file become constants), then an unknown input");
+    heading(
+        "recipe tools: a typed call (seed, model, file become constants), then an unknown input",
+    );
     let r = c
         .call_progress(
             "recipe_stub_portrait",
@@ -207,22 +272,36 @@ async fn attached(c: &mut Client, work: PathBuf) -> R<()> {
         .await?;
     let job = Client::text(&r)["job_id"].clone();
     c.call("job_status", json!({"job_id": job})).await?;
-    c.call("recipe_stub_portrait", json!({"steps": 12, "stepz": 3})).await?;
-    c.call("recipe_doc_recipe", json!({"strength": 0.8})).await?;
+    c.call("recipe_stub_portrait", json!({"steps": 12, "stepz": 3}))
+        .await?;
+    c.call("recipe_doc_recipe", json!({"strength": 0.8}))
+        .await?;
 
     heading("attached approval: the run waits for the app, then proceeds");
-    c.call("open_graph", json!({"new_title": "side effect graph"})).await?;
+    c.call("open_graph", json!({"new_title": "side effect graph"}))
+        .await?;
     let docs = Client::text(&c.call("list_documents", json!({})).await?);
-    let effect_doc = docs.as_array().and_then(|d| d.iter().find(|d| d["title"] == "side effect graph")).map(|d| d["doc"].clone()).ok_or("no side effect doc")?;
-    c.call_progress("run", json!({"doc": effect_doc, "wait": true}), 3).await?;
+    let effect_doc = docs
+        .as_array()
+        .and_then(|d| d.iter().find(|d| d["title"] == "side effect graph"))
+        .map(|d| d["doc"].clone())
+        .ok_or("no side effect doc")?;
+    c.call_progress("run", json!({"doc": effect_doc, "wait": true}), 3)
+        .await?;
 
-    heading("client cancellation: job_status(wait) is cancelled mid-run and the job is cancelled with it");
+    heading(
+        "client cancellation: job_status(wait) is cancelled mid-run and the job is cancelled with it",
+    );
     let job = Client::text(&c.call("run", json!({"count": 1})).await?)["job_ids"][0].clone();
     let id = c.send_request("tools/call", json!({"name": "job_status", "arguments": {"job_id": job, "wait": true}, "_meta": {"progressToken": 4}})).await?;
     for _ in 0..3 {
         c.next_line(Duration::from_secs(10)).await?;
     }
-    c.notify("notifications/cancelled", json!({"requestId": id, "reason": "scripted cancel"})).await?;
+    c.notify(
+        "notifications/cancelled",
+        json!({"requestId": id, "reason": "scripted cancel"}),
+    )
+    .await?;
     c.drain(800).await?;
     c.call("job_status", json!({"job_id": job})).await?;
     Ok(())
@@ -232,17 +311,28 @@ async fn headless(c: &mut Client) -> R<()> {
     heading("initialize (headless instructions)");
     c.initialize().await?;
     heading("a graph with a side-effect node: the headless run is denied with its explanation");
-    let doc = Client::text(&c.call("open_graph", json!({"new_title": "side effect graph"})).await?)["doc"].clone();
-    c.call_progress("run", json!({"doc": doc, "wait": true}), 1).await?;
+    let doc = Client::text(
+        &c.call("open_graph", json!({"new_title": "side effect graph"}))
+            .await?,
+    )["doc"]
+        .clone();
+    c.call_progress("run", json!({"doc": doc, "wait": true}), 1)
+        .await?;
     heading("an agent cannot grant itself consent: an unknown argument is refused");
-    c.call("run", json!({"doc": doc, "approvals": [{"kind": "side_effect"}]})).await?;
+    c.call(
+        "run",
+        json!({"doc": doc, "approvals": [{"kind": "side_effect"}]}),
+    )
+    .await?;
     Ok(())
 }
 
 #[tokio::main]
 async fn main() -> R<()> {
     let mut args = std::env::args().skip(1);
-    let mode = args.next().ok_or("usage: mcp_session <attached|headless> [--save DIR]")?;
+    let mode = args
+        .next()
+        .ok_or("usage: mcp_session <attached|headless> [--save DIR]")?;
     let mut save = std::env::temp_dir().join("graft-mcp-session");
     while let Some(a) = args.next() {
         if a == "--save" {

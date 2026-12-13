@@ -31,7 +31,11 @@ fn main() -> ExitCode {
         Ok(cli) => cli,
         Err(e) => {
             console::attach();
-            let code = if e.use_stderr() { exit::USAGE } else { exit::OK };
+            let code = if e.use_stderr() {
+                exit::USAGE
+            } else {
+                exit::OK
+            };
             let _ = e.print();
             return ExitCode::from(code);
         }
@@ -41,7 +45,14 @@ fn main() -> ExitCode {
         if let Some(bad) = cli.files.iter().find(|f| !opens_in_app(f)) {
             console::attach();
             eprintln!("graft: unknown command or file: {}", bad.display());
-            eprintln!("commands: {} (`graft --help` says what each does)", <Cli as clap::CommandFactory>::command().get_subcommands().map(|c| c.get_name().to_owned()).collect::<Vec<_>>().join(", "));
+            eprintln!(
+                "commands: {} (`graft --help` says what each does)",
+                <Cli as clap::CommandFactory>::command()
+                    .get_subcommands()
+                    .map(|c| c.get_name().to_owned())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
             return ExitCode::from(exit::USAGE);
         }
         let result = gui::start(cli.files);
@@ -55,9 +66,16 @@ fn main() -> ExitCode {
     console::attach();
     quiet_broken_pipe();
     init_logging();
-    let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
         Ok(rt) => rt,
-        Err(e) => return finish(Err(CliError::failed(format!("cannot start the async runtime: {e}")))),
+        Err(e) => {
+            return finish(Err(CliError::failed(format!(
+                "cannot start the async runtime: {e}"
+            ))));
+        }
     };
     let result = runtime.block_on(dispatch(command));
     // Background tasks (event pumps, the MCP watcher) must not delay the exit.
@@ -70,7 +88,11 @@ fn main() -> ExitCode {
 fn quiet_broken_pipe() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let text = info.payload().downcast_ref::<String>().map(String::as_str).unwrap_or_default();
+        let text = info
+            .payload()
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .unwrap_or_default();
         if text.starts_with("failed printing to std") && text.contains("Broken pipe") {
             std::process::exit(i32::from(exit::OK));
         }
@@ -86,20 +108,28 @@ fn opens_in_app(path: &std::path::Path) -> bool {
 
 /// `GRAFT_LOG`, else `default`.
 pub(crate) fn log_filter(default: &str) -> tracing_subscriber::EnvFilter {
-    tracing_subscriber::EnvFilter::try_from_env("GRAFT_LOG").unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default))
+    tracing_subscriber::EnvFilter::try_from_env("GRAFT_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default))
 }
 
 fn init_logging() {
     let filter = log_filter("warn");
     // stdout belongs to the command's output (JSON lines, MCP): logs go to stderr.
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr())).try_init();
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stderr()))
+        .try_init();
 }
 
 async fn dispatch(command: Command) -> CliResult {
     match command {
         Command::Run(args) => run_cmd::run(args).await,
         Command::Validate { graph, json } => tools::validate(graph, json).await,
-        Command::Mcp { attach_only, headless } => mcp_cmd::run(attach_only, headless).await,
+        Command::Mcp {
+            attach_only,
+            headless,
+        } => mcp_cmd::run(attach_only, headless).await,
         Command::Nodes { cmd } => tools::nodes(cmd).await,
         Command::Models { cmd } => tools::models(cmd).await,
         Command::Env { cmd } => tools::env(cmd).await,

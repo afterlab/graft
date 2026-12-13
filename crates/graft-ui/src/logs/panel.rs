@@ -9,7 +9,12 @@ use std::time::SystemTime;
 use crate::bridge::{EngineBridge, LogLine, Severity};
 use crate::panels::PanelKind;
 
-pub(super) const LEVELS: [Severity; 4] = [Severity::Debug, Severity::Info, Severity::Warn, Severity::Error];
+pub(super) const LEVELS: [Severity; 4] = [
+    Severity::Debug,
+    Severity::Info,
+    Severity::Warn,
+    Severity::Error,
+];
 
 pub(super) fn level_index(s: Severity) -> usize {
     LEVELS.iter().position(|l| *l == s).unwrap_or(1)
@@ -44,7 +49,12 @@ pub(super) fn source_label(source: &str) -> String {
     if !known.is_empty() {
         return known.to_owned();
     }
-    crate::display::words(source.rsplit(['.', ':', '/']).find(|s| !s.is_empty()).unwrap_or(source))
+    crate::display::words(
+        source
+            .rsplit(['.', ':', '/'])
+            .find(|s| !s.is_empty())
+            .unwrap_or(source),
+    )
 }
 
 pub(super) fn level_ink(s: Severity) -> tk::ColorRole {
@@ -58,13 +68,18 @@ pub(super) fn level_ink(s: Severity) -> tk::ColorRole {
 
 /// UTC time of day, `HH:MM:SS`.
 pub(super) fn clock(at: SystemTime) -> String {
-    let secs = at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()) % 86_400;
+    let secs = at
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+        % 86_400;
     format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
 }
 
 /// A stable colour per source tag.
 pub(super) fn source_ink(source: &str) -> tk::ColorRole {
-    let hash = source.bytes().fold(5381u32, |h, b| h.wrapping_mul(33) ^ u32::from(b));
+    let hash = source
+        .bytes()
+        .fold(5381u32, |h, b| h.wrapping_mul(33) ^ u32::from(b));
     tk::ColorRole::Label((hash % 8) as u8 + 1)
 }
 
@@ -113,17 +128,25 @@ impl LogPanel {
         panel
     }
 
-    pub(super) fn search_state(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+    pub(super) fn search_state(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
         if let Some(state) = &self.search {
             return state.clone();
         }
         let state = cx.new(|cx| InputState::new(window, cx).placeholder("Search the log"));
-        self.subscriptions.push(cx.subscribe_in(&state, window, |this, state, event: &InputEvent, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                this.query = state.read(cx).value().to_string().to_lowercase();
-                this.rebuild(cx);
-            }
-        }));
+        self.subscriptions.push(cx.subscribe_in(
+            &state,
+            window,
+            |this, state, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.query = state.read(cx).value().to_string().to_lowercase();
+                    this.rebuild(cx);
+                }
+            },
+        ));
         self.search = Some(state.clone());
         state
     }
@@ -131,13 +154,16 @@ impl LogPanel {
     fn passes(&self, line: &LogLine) -> bool {
         self.levels[level_index(line.severity)]
             && self.source.as_ref().is_none_or(|s| *s == line.source)
-            && (self.query.is_empty() || line.message.to_lowercase().contains(&self.query) || line.source.to_lowercase().contains(&self.query))
+            && (self.query.is_empty()
+                || line.message.to_lowercase().contains(&self.query)
+                || line.source.to_lowercase().contains(&self.query))
     }
 
     /// Recompute the visible lines and the counts from the bridge's ring.
     pub(super) fn rebuild(&mut self, cx: &mut Context<Self>) {
         let bridge = self.bridge.read(cx);
-        let (mut shown, mut counts, mut sources) = (Vec::new(), [0usize; 4], Vec::<(String, usize)>::new());
+        let (mut shown, mut counts, mut sources) =
+            (Vec::new(), [0usize; 4], Vec::<(String, usize)>::new());
         for (i, line) in bridge.log().enumerate() {
             counts[level_index(line.severity)] += 1;
             match sources.iter_mut().find(|(s, _)| *s == line.source) {
@@ -153,7 +179,8 @@ impl LogPanel {
         self.counts = counts;
         self.sources = sources;
         if self.follow && !self.shown.is_empty() {
-            self.scroll.scroll_to_item(self.shown.len() - 1, ScrollStrategy::Bottom);
+            self.scroll
+                .scroll_to_item(self.shown.len() - 1, ScrollStrategy::Bottom);
         }
         cx.notify();
     }
@@ -184,7 +211,15 @@ impl LogPanel {
             .shown
             .iter()
             .filter_map(|&i| bridge.log_line(i))
-            .map(|l| format!("{} {:7} {} {}", clock(l.at), level_name(l.severity), source_label(&l.source), l.message))
+            .map(|l| {
+                format!(
+                    "{} {:7} {} {}",
+                    clock(l.at),
+                    level_name(l.severity),
+                    source_label(&l.source),
+                    l.message
+                )
+            })
             .collect();
         let count = text.len();
         cx.write_to_clipboard(ClipboardItem::new_string(text.join("\n")));

@@ -7,21 +7,21 @@ use crate::{
     messages::*,
     token,
 };
-use interprocess::local_socket::{tokio::prelude::*, ListenerOptions};
 use graft_core::{CoreError, EngineApi, JobId};
 use graft_protocol::framing::{read_frame_async, write_frame_async};
+use interprocess::local_socket::{ListenerOptions, tokio::prelude::*};
 use std::{
     collections::HashSet,
     io,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
 use tokio::{
-    sync::{broadcast, mpsc, watch, Notify},
+    sync::{Notify, broadcast, mpsc, watch},
     task::{JoinHandle, JoinSet},
 };
 
@@ -98,14 +98,25 @@ impl IpcServer {
         Self::serve_with(engine, data_dir, ServeOptions::default()).await
     }
 
-    pub async fn serve_with(engine: Arc<dyn EngineApi>, data_dir: PathBuf, opts: ServeOptions) -> io::Result<Self> {
-        let info = LockInfo { pid: std::process::id(), headless: opts.headless, client: opts.label.clone() };
+    pub async fn serve_with(
+        engine: Arc<dyn EngineApi>,
+        data_dir: PathBuf,
+        opts: ServeOptions,
+    ) -> io::Result<Self> {
+        let info = LockInfo {
+            pid: std::process::id(),
+            headless: opts.headless,
+            client: opts.label.clone(),
+        };
         let lock = match lock::try_acquire(&data_dir, &info)? {
             Acquired::Held(lock) => lock,
             Acquired::Busy(holder) => {
                 return Err(io::Error::new(
                     io::ErrorKind::AddrInUse,
-                    format!("{} already serves this data directory", Acquired::describe_holder(&holder)),
+                    format!(
+                        "{} already serves this data directory",
+                        Acquired::describe_holder(&holder)
+                    ),
                 ));
             }
         };
@@ -131,7 +142,11 @@ impl IpcServer {
             done: watch::channel(None).0,
         });
         let accept = tokio::spawn(accept_loop(listener, shared.clone()));
-        Ok(Self { endpoint, shared, accept })
+        Ok(Self {
+            endpoint,
+            shared,
+            accept,
+        })
     }
 
     pub fn endpoint(&self) -> &str {
@@ -167,17 +182,25 @@ impl IpcServer {
 
 #[cfg(windows)]
 fn create_listener(endpoint: &str) -> io::Result<interprocess::local_socket::tokio::Listener> {
-    use interprocess::os::windows::{local_socket::ListenerOptionsExt, security_descriptor::SecurityDescriptor};
+    use interprocess::os::windows::{
+        local_socket::ListenerOptionsExt, security_descriptor::SecurityDescriptor,
+    };
     // Owner rights only: no ACE for Everyone, Anonymous or other users.
     let sddl = widestring::U16CString::from_str("D:P(A;;GA;;;OW)").map_err(io::Error::other)?;
     let sd = SecurityDescriptor::deserialize(&sddl)?;
-    ListenerOptions::new().name(socket_name(endpoint)?).security_descriptor(sd).create_tokio()
+    ListenerOptions::new()
+        .name(socket_name(endpoint)?)
+        .security_descriptor(sd)
+        .create_tokio()
 }
 
 #[cfg(not(windows))]
 fn create_listener(endpoint: &str) -> io::Result<interprocess::local_socket::tokio::Listener> {
     // The lock is ours, so any socket file left at the path belongs to a dead engine.
-    ListenerOptions::new().name(socket_name(endpoint)?).try_overwrite(true).create_tokio()
+    ListenerOptions::new()
+        .name(socket_name(endpoint)?)
+        .try_overwrite(true)
+        .create_tokio()
 }
 
 async fn accept_loop(listener: interprocess::local_socket::tokio::Listener, shared: Arc<Shared>) {
@@ -196,11 +219,24 @@ async fn accept_loop(listener: interprocess::local_socket::tokio::Listener, shar
 }
 
 /// Reads and checks the first frame. `None` closes the connection without a reply.
-async fn authenticate(rx: &mut (impl tokio::io::AsyncRead + Unpin), shared: &Shared) -> Option<String> {
-    let first = tokio::time::timeout(HELLO_TIMEOUT, read_frame_async::<_, ClientMsg>(rx, MAX_HELLO_FRAME)).await;
+async fn authenticate(
+    rx: &mut (impl tokio::io::AsyncRead + Unpin),
+    shared: &Shared,
+) -> Option<String> {
+    let first = tokio::time::timeout(
+        HELLO_TIMEOUT,
+        read_frame_async::<_, ClientMsg>(rx, MAX_HELLO_FRAME),
+    )
+    .await;
     match first {
-        Ok(Ok(Some(ClientMsg::Hello { protocol, version, token, client })))
-            if protocol == IPC_PROTOCOL && version.0 == IPC_VERSION.0 && token::matches(&shared.token, &token) =>
+        Ok(Ok(Some(ClientMsg::Hello {
+            protocol,
+            version,
+            token,
+            client,
+        }))) if protocol == IPC_PROTOCOL
+            && version.0 == IPC_VERSION.0
+            && token::matches(&shared.token, &token) =>
         {
             Some(client)
         }
@@ -215,15 +251,30 @@ async fn authenticate(rx: &mut (impl tokio::io::AsyncRead + Unpin), shared: &Sha
 async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, shared: Arc<Shared>) {
     let stream = Arc::new(stream);
     let mut rx = &*stream;
-    let Some(client) = authenticate(&mut rx, &shared).await else { return };
+    let Some(client) = authenticate(&mut rx, &shared).await else {
+        return;
+    };
     let mut tx = &*stream;
-    let presence = shared.opts.agents.clone().filter(|_| client == AGENT_CLIENT);
+    let presence = shared
+        .opts
+        .agents
+        .clone()
+        .filter(|_| client == AGENT_CLIENT);
     if presence.as_ref().is_some_and(|p| !p.allows_attach()) {
         tracing::info!("ipc: refused an agent (agents are switched off)");
-        let _ = write_frame_async(&mut tx, &ServerMsg::Refused { reason: AGENTS_OFF.into() }).await;
+        let _ = write_frame_async(
+            &mut tx,
+            &ServerMsg::Refused {
+                reason: AGENTS_OFF.into(),
+            },
+        )
+        .await;
         return;
     }
-    let welcome = ServerMsg::Welcome { version: IPC_VERSION, headless: shared.opts.headless };
+    let welcome = ServerMsg::Welcome {
+        version: IPC_VERSION,
+        headless: shared.opts.headless,
+    };
     if write_frame_async(&mut tx, &welcome).await.is_err() {
         return;
     }
@@ -286,7 +337,9 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
 
 /// Resolves (true) when the agents switch turns off; never for a connection that is not an agent's.
 async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
-    let Some(gate) = gate else { return std::future::pending().await };
+    let Some(gate) = gate else {
+        return std::future::pending().await;
+    };
     loop {
         if !*gate.borrow_and_update() {
             return true;
@@ -317,7 +370,10 @@ async fn answer(shared: Arc<Shared>, out: mpsc::Sender<ServerMsg>, id: u64, call
         if is_run {
             track_jobs(&shared, &result);
         }
-        tracing::debug!("ipc: {name} -> {}", if result.is_ok() { "ok" } else { "error" });
+        tracing::debug!(
+            "ipc: {name} -> {}",
+            if result.is_ok() { "ok" } else { "error" }
+        );
         result
     };
     let _ = out.send(ServerMsg::Response { id, result }).await;

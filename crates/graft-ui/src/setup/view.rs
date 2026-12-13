@@ -35,18 +35,30 @@ pub(crate) fn size(bytes: u64) -> String {
 
 /// One line that ends in an ellipsis instead of wrapping.
 fn clipped(text: impl Into<SharedString>) -> Div {
-    div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(text.into())
+    div()
+        .min_w_0()
+        .overflow_hidden()
+        .text_ellipsis()
+        .whitespace_nowrap()
+        .child(text.into())
 }
 
 fn small(text: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
-    clipped(text).type_role(tk::TypeRole::UiSmall).text_color(theme::color(ink))
+    clipped(text)
+        .type_role(tk::TypeRole::UiSmall)
+        .text_color(theme::color(ink))
 }
 
 /// The step's short name: no descriptions, no paths.
 fn step_name(step: &PlanStep) -> String {
     match step.key {
         StepKey::Uv => "Installer (uv)".into(),
-        StepKey::Python => step.title.split(" (").next().unwrap_or("Python").to_string(),
+        StepKey::Python => step
+            .title
+            .split(" (")
+            .next()
+            .unwrap_or("Python")
+            .to_string(),
         StepKey::Torch => "PyTorch".into(),
         StepKey::Packages => "Plugin packages".into(),
         StepKey::Install => "Install".into(),
@@ -63,36 +75,71 @@ impl SetupScreen {
             StepState::Failed => (Icon::ErrorCircle, tk::ColorRole::Error),
             StepState::Waiting => (Icon::Clock, tk::ColorRole::Faint),
         };
-        let total = if view.total > 0 { view.total } else { step.bytes };
+        let total = if view.total > 0 {
+            view.total
+        } else {
+            step.bytes
+        };
         let approx = if view.exact && step.exact { "" } else { "~" };
         let (value, value_ink) = match view.state {
             StepState::Skipped => ("Already here".to_string(), tk::ColorRole::Faint),
             StepState::Failed => ("Failed".to_string(), tk::ColorRole::Error),
-            StepState::Running if total > 0 => (format!("{} / {approx}{}", size(view.done.min(total)), size(total)), tk::ColorRole::Muted),
+            StepState::Running if total > 0 => (
+                format!("{} / {approx}{}", size(view.done.min(total)), size(total)),
+                tk::ColorRole::Muted,
+            ),
             StepState::Running => ("Working".to_string(), tk::ColorRole::Accent),
-            StepState::Done if total > 0 && step.key != StepKey::Install => (size(total), tk::ColorRole::Muted),
+            StepState::Done if total > 0 && step.key != StepKey::Install => {
+                (size(total), tk::ColorRole::Muted)
+            }
             StepState::Done => ("Done".to_string(), tk::ColorRole::Muted),
-            StepState::Waiting if total > 0 => (format!("{approx}{}", size(total)), tk::ColorRole::Muted),
+            StepState::Waiting if total > 0 => {
+                (format!("{approx}{}", size(total)), tk::ColorRole::Muted)
+            }
             StepState::Waiting => (String::new(), tk::ColorRole::Muted),
         };
-        let fraction = if total > 0 { view.done.min(total) as f32 / total as f32 } else { 0.0 };
+        let fraction = if total > 0 {
+            view.done.min(total) as f32 / total as f32
+        } else {
+            0.0
+        };
         let strong = !matches!(view.state, StepState::Skipped);
         div()
             .flex()
             .items_center()
             .gap(theme::px_space(tk::Space::S))
             .py(theme::px_space(tk::Space::Xs))
-            .child(div().flex_none().child(icon(glyph, tk::Size::IconSmall, ink)))
+            .child(
+                div()
+                    .flex_none()
+                    .child(icon(glyph, tk::Size::IconSmall, ink)),
+            )
             .child(
                 clipped(step_name(step))
                     .flex_1()
                     .type_role(tk::TypeRole::UiSmallStrong)
-                    .text_color(theme::color(if strong { tk::ColorRole::Foreground } else { tk::ColorRole::Muted })),
+                    .text_color(theme::color(if strong {
+                        tk::ColorRole::Foreground
+                    } else {
+                        tk::ColorRole::Muted
+                    })),
             )
             .when(view.state == StepState::Running, |row| {
-                row.child(div().flex_none().w(theme::px_size(tk::Size::SetupProgressWidth)).child(progress_bar(fraction, tk::ColorRole::Accent)))
+                row.child(
+                    div()
+                        .flex_none()
+                        .w(theme::px_size(tk::Size::SetupProgressWidth))
+                        .child(progress_bar(fraction, tk::ColorRole::Accent)),
+                )
             })
-            .child(div().flex_none().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(value_ink)).child(value))
+            .child(
+                div()
+                    .flex_none()
+                    .whitespace_nowrap()
+                    .type_role(tk::TypeRole::Value)
+                    .text_color(theme::color(value_ink))
+                    .child(value),
+            )
     }
 
     /// "Needs 2.2 GB, 72 GB free" (no path: that is in Details).
@@ -112,22 +159,55 @@ impl SetupScreen {
                 .flex()
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
-                .child(div().flex_none().child(icon(if ok { Icon::Info } else { Icon::Warning }, tk::Size::IconSmall, if ok { tk::ColorRole::Faint } else { tk::ColorRole::Error })))
-                .child(small(text, if ok { tk::ColorRole::Muted } else { tk::ColorRole::Error }).flex_1()),
+                .child(div().flex_none().child(icon(
+                    if ok { Icon::Info } else { Icon::Warning },
+                    tk::Size::IconSmall,
+                    if ok {
+                        tk::ColorRole::Faint
+                    } else {
+                        tk::ColorRole::Error
+                    },
+                )))
+                .child(
+                    small(
+                        text,
+                        if ok {
+                            tk::ColorRole::Muted
+                        } else {
+                            tk::ColorRole::Error
+                        },
+                    )
+                    .flex_1(),
+                ),
         )
     }
 
     /// A failure: one sentence. What to do and the technical detail are in Details.
     fn failure_line(&self) -> Option<Div> {
-        let Stage::Failed(f) = &self.stage else { return None };
-        let sentence = if f.title.ends_with('.') { f.title.clone() } else { format!("{}.", f.title) };
+        let Stage::Failed(f) = &self.stage else {
+            return None;
+        };
+        let sentence = if f.title.ends_with('.') {
+            f.title.clone()
+        } else {
+            format!("{}.", f.title)
+        };
         Some(
             div()
                 .flex()
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
-                .child(div().flex_none().child(icon(Icon::ErrorCircle, tk::Size::IconSmall, tk::ColorRole::Error)))
-                .child(clipped(sentence).flex_1().type_role(tk::TypeRole::UiSmallStrong).text_color(theme::color(tk::ColorRole::Error))),
+                .child(div().flex_none().child(icon(
+                    Icon::ErrorCircle,
+                    tk::Size::IconSmall,
+                    tk::ColorRole::Error,
+                )))
+                .child(
+                    clipped(sentence)
+                        .flex_1()
+                        .type_role(tk::TypeRole::UiSmallStrong)
+                        .text_color(theme::color(tk::ColorRole::Error)),
+                ),
         )
     }
 
@@ -135,7 +215,10 @@ impl SetupScreen {
         let (label, ink) = match &self.stage {
             Stage::Planning => ("Checking".to_string(), tk::ColorRole::Muted),
             Stage::Ready => ("Not set up".to_string(), tk::ColorRole::Warn),
-            Stage::Running => (format!("{:.0}%", self.fraction() * 100.0), tk::ColorRole::Accent),
+            Stage::Running => (
+                format!("{:.0}%", self.fraction() * 100.0),
+                tk::ColorRole::Accent,
+            ),
             Stage::Done => ("Ready".to_string(), tk::ColorRole::Ok),
             Stage::Failed(_) => ("Stopped".to_string(), tk::ColorRole::Error),
         };
@@ -153,11 +236,24 @@ impl SetupScreen {
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(div().flex_none().child(icon(Icon::Brand, tk::Size::IconLarge, tk::ColorRole::Foreground)))
-                    .child(clipped("Python setup").flex_1().type_role(tk::TypeRole::Title))
+                    .child(div().flex_none().child(icon(
+                        Icon::Brand,
+                        tk::Size::IconLarge,
+                        tk::ColorRole::Foreground,
+                    )))
+                    .child(
+                        clipped("Python setup")
+                            .flex_1()
+                            .type_role(tk::TypeRole::Title),
+                    )
                     .child(chip(label, ink)),
             )
-            .child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(line))
+            .child(
+                div()
+                    .type_role(tk::TypeRole::UiSmall)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(line),
+            )
     }
 
     /// Notes, paths, uv's last line and the error detail: wrapped or clipped, scrolled when long.
@@ -168,12 +264,25 @@ impl SetupScreen {
         let mut lines: Vec<Div> = Vec::new();
         if let Stage::Failed(f) = &self.stage {
             lines.push(div().type_role(tk::TypeRole::UiSmall).child(f.hint.clone()));
-            let detail: Vec<&str> = f.detail.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+            let detail: Vec<&str> = f
+                .detail
+                .lines()
+                .map(str::trim_end)
+                .filter(|l| !l.trim().is_empty())
+                .collect();
             for l in &detail[detail.len().saturating_sub(DETAIL_LINES)..] {
-                lines.push(clipped(l.to_string()).type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Faint)));
+                lines.push(
+                    clipped(l.to_string())
+                        .type_role(tk::TypeRole::Value)
+                        .text_color(theme::color(tk::ColorRole::Faint)),
+                );
             }
         }
-        if let Some(line) = self.last_line.clone().filter(|_| self.stage == Stage::Running) {
+        if let Some(line) = self
+            .last_line
+            .clone()
+            .filter(|_| self.stage == Stage::Running)
+        {
             lines.push(small(line, tk::ColorRole::Faint));
         }
         let done = self.stage == Stage::Done;
@@ -184,12 +293,27 @@ impl SetupScreen {
         }
         if let Some(plan) = &self.plan {
             for note in &plan.notes {
-                lines.push(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(note.clone()));
+                lines.push(
+                    div()
+                        .type_role(tk::TypeRole::UiSmall)
+                        .text_color(theme::color(tk::ColorRole::Muted))
+                        .child(note.clone()),
+                );
             }
-            for step in plan.steps.iter().filter(|s| s.needed && !s.detail.is_empty() && !done) {
-                lines.push(small(format!("{}: {}", step_name(step), step.detail), tk::ColorRole::Muted));
+            for step in plan
+                .steps
+                .iter()
+                .filter(|s| s.needed && !s.detail.is_empty() && !done)
+            {
+                lines.push(small(
+                    format!("{}: {}", step_name(step), step.detail),
+                    tk::ColorRole::Muted,
+                ));
             }
-            lines.push(small(format!("Folder: {}", plan.disk_path.display()), tk::ColorRole::Muted));
+            lines.push(small(
+                format!("Folder: {}", plan.disk_path.display()),
+                tk::ColorRole::Muted,
+            ));
         }
         Some(
             div()
@@ -218,7 +342,15 @@ impl SetupScreen {
             .cursor_pointer()
             .text_color(theme::color(tk::ColorRole::Muted))
             .hover(|d| d.text_color(theme::color(tk::ColorRole::Foreground)))
-            .child(icon(if self.details { Icon::CaretDown } else { Icon::CaretRight }, tk::Size::IconSmall, tk::ColorRole::Muted))
+            .child(icon(
+                if self.details {
+                    Icon::CaretDown
+                } else {
+                    Icon::CaretRight
+                },
+                tk::Size::IconSmall,
+                tk::ColorRole::Muted,
+            ))
             .child(div().type_role(tk::TypeRole::UiSmall).child("Details"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.details = !this.details;
@@ -228,10 +360,17 @@ impl SetupScreen {
 
     fn footer(&mut self, cx: &mut Context<Self>) -> Div {
         let total = self.plan.as_ref().map_or(0, |p| p.download_bytes);
-        let set_up = if total > 0 { format!("Set up ({})", size(total)) } else { "Set up".to_string() };
+        let set_up = if total > 0 {
+            format!("Set up ({})", size(total))
+        } else {
+            "Set up".to_string()
+        };
         let (secondary, primary): (Option<&str>, (String, bool)) = match &self.stage {
             Stage::Planning => (Some("Later"), ("Set up".into(), false)),
-            Stage::Ready => (Some("Later"), (set_up, self.plan.as_ref().is_none_or(|p| p.disk_ok()))),
+            Stage::Ready => (
+                Some("Later"),
+                (set_up, self.plan.as_ref().is_none_or(|p| p.disk_ok())),
+            ),
             Stage::Running => (None, ("Hide".into(), true)),
             Stage::Failed(_) => (Some("Later"), ("Retry".into(), true)),
             Stage::Done => (None, ("Done".into(), true)),
@@ -247,16 +386,29 @@ impl SetupScreen {
             .items_center()
             .gap(theme::px_space(tk::Space::S))
             .child(self.details_toggle(cx))
-            .child(clipped(status).flex_1().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Faint)))
+            .child(
+                clipped(status)
+                    .flex_1()
+                    .type_role(tk::TypeRole::Value)
+                    .text_color(theme::color(tk::ColorRole::Faint)),
+            )
             .when_some(secondary, |row, label| {
-                row.child(text_button("setup-later", label, false, true).flex_none().border_1().border_color(theme::color(tk::ColorRole::Border)).on_click(cx.listener(|this, _, _, cx| this.close(cx))))
+                row.child(
+                    text_button("setup-later", label, false, true)
+                        .flex_none()
+                        .border_1()
+                        .border_color(theme::color(tk::ColorRole::Border))
+                        .on_click(cx.listener(|this, _, _, cx| this.close(cx))),
+                )
             })
             .child(
                 text_button("setup-primary", label, true, enabled)
                     .flex_none()
                     .border_1()
                     .border_color(theme::color(tk::ColorRole::Accent))
-                    .when(enabled, |b| b.on_click(cx.listener(|this, _, _, cx| this.primary(cx)))),
+                    .when(enabled, |b| {
+                        b.on_click(cx.listener(|this, _, _, cx| this.primary(cx)))
+                    }),
             )
     }
 
@@ -264,7 +416,11 @@ impl SetupScreen {
         let mut steps = div().flex().flex_col();
         match &self.plan {
             Some(plan) => {
-                for step in plan.steps.iter().filter(|s| s.needed || s.key != StepKey::Uv) {
+                for step in plan
+                    .steps
+                    .iter()
+                    .filter(|s| s.needed || s.key != StepKey::Uv)
+                {
                     steps = steps.child(self.step_row(step));
                 }
             }

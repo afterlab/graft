@@ -4,31 +4,49 @@
 //! cached, run at once alongside, also while a worker job waits for its turn.
 
 use crate::{
+    CacheMode,
     exec::{BodyData, Instance, JobCtx, JobState},
     jobs::*,
     manifest::*,
     outputs,
     runtime::{Inner, Queued},
-    CacheMode,
 };
 use graft_compile::{Body, ExecTarget, Plan, PlanNode};
 use graft_types::{ConstValue, ModelRef};
-use std::{collections::BTreeMap, future::Future, sync::{Arc, Mutex}, task::Poll, time::Instant};
+use std::{
+    collections::BTreeMap,
+    future::Future,
+    sync::{Arc, Mutex},
+    task::Poll,
+    time::Instant,
+};
 use tokio::sync::OwnedSemaphorePermit;
 
 fn set_status(inner: &Inner, state: &JobState, status: JobStatus) {
     crate::lock(&state.snap).status = status;
     let _ = state.status.send(status);
     if status == JobStatus::Running {
-        inner.events.send(RunEvent::JobStarted { job: state.id.clone() });
+        inner.events.send(RunEvent::JobStarted {
+            job: state.id.clone(),
+        });
     }
 }
 
 /// Ends a job that never ran (cancelled in the queue, or failed to compile).
-pub(crate) fn finish_unstarted(inner: &Inner, state: &JobState, status: JobStatus, error: Option<ErrorSummary>) {
+pub(crate) fn finish_unstarted(
+    inner: &Inner,
+    state: &JobState,
+    status: JobStatus,
+    error: Option<ErrorSummary>,
+) {
     crate::lock(&state.snap).error = error.clone();
     set_status(inner, state, status);
-    inner.events.send(RunEvent::JobFinished { job: state.id.clone(), status, outputs: Vec::new(), error });
+    inner.events.send(RunEvent::JobFinished {
+        job: state.id.clone(),
+        status,
+        outputs: Vec::new(),
+        error,
+    });
 }
 
 fn pop(inner: &Inner) -> Option<Queued> {
@@ -55,14 +73,34 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         let plan = match compiled {
             Ok(Ok(plan)) => plan,
             Ok(Err(diags)) => {
-                let errors: Vec<String> = diags.0.iter().filter(|d| d.severity == graft_graph::Severity::Error).map(|d| format!("{}: {}", d.code, d.message)).collect();
-                let message = errors.first().cloned().unwrap_or_else(|| "the graph did not compile".into());
-                let error = ErrorSummary { node: None, kind: "invalid_graph".into(), message, detail: Some(errors.join("\n")), fix: None };
+                let errors: Vec<String> = diags
+                    .0
+                    .iter()
+                    .filter(|d| d.severity == graft_graph::Severity::Error)
+                    .map(|d| format!("{}: {}", d.code, d.message))
+                    .collect();
+                let message = errors
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "the graph did not compile".into());
+                let error = ErrorSummary {
+                    node: None,
+                    kind: "invalid_graph".into(),
+                    message,
+                    detail: Some(errors.join("\n")),
+                    fix: None,
+                };
                 finish_unstarted(&inner, &state, JobStatus::Failed, Some(error));
                 continue;
             }
             Err(e) => {
-                let error = ErrorSummary { node: None, kind: "internal".into(), message: format!("compiler panicked: {e}"), detail: None, fix: None };
+                let error = ErrorSummary {
+                    node: None,
+                    kind: "internal".into(),
+                    message: format!("compiler panicked: {e}"),
+                    detail: None,
+                    fix: None,
+                };
                 finish_unstarted(&inner, &state, JobStatus::Failed, Some(error));
                 continue;
             }
@@ -72,7 +110,9 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         {
             let mut snap = crate::lock(&state.snap);
             for n in &plan.nodes {
-                snap.nodes.entry(n.path.0.clone()).or_insert(NodeRunState::Queued);
+                snap.nodes
+                    .entry(n.path.0.clone())
+                    .or_insert(NodeRunState::Queued);
             }
         }
         // Committed now, so the next job compiled (possibly before this one starts) sees them.
@@ -85,12 +125,17 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         } else {
             Slot::Free(None)
         };
-        let bits = Bits { cache: spec.cache, input_dir: spec.input_dir };
+        let bits = Bits {
+            cache: spec.cache,
+            input_dir: spec.input_dir,
+        };
         tokio::spawn(start_job(inner.clone(), state, plan, bits, slot));
     }
 }
 
-type Acquire = std::pin::Pin<Box<dyn Future<Output = Result<OwnedSemaphorePermit, tokio::sync::AcquireError>> + Send>>;
+type Acquire = std::pin::Pin<
+    Box<dyn Future<Output = Result<OwnedSemaphorePermit, tokio::sync::AcquireError>> + Send>,
+>;
 
 /// The worker slot of a job: held already (or not needed), or a place in the slot's FIFO queue.
 enum Slot {
@@ -144,8 +189,18 @@ fn needs_worker(inner: &Inner, plan: &Plan, cache: CacheMode) -> bool {
     if cache != CacheMode::Use {
         return true;
     }
-    let targets = plan.outputs.iter().map(|o| o.node).chain(plan.nodes.iter().enumerate().filter(|(_, n)| n.spec.output_node || n.spec.effect.is_some()).map(|(i, _)| i));
-    !targets.into_iter().all(|i| plan.nodes[i].key.is_some_and(|k| inner.memory.get(&k).is_some_and(|o| inner.readable(&o))))
+    let targets = plan.outputs.iter().map(|o| o.node).chain(
+        plan.nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.spec.output_node || n.spec.effect.is_some())
+            .map(|(i, _)| i),
+    );
+    !targets.into_iter().all(|i| {
+        plan.nodes[i]
+            .key
+            .is_some_and(|k| inner.memory.get(&k).is_some_and(|o| inner.readable(&o)))
+    })
 }
 
 struct Bits {
@@ -153,7 +208,11 @@ struct Bits {
     input_dir: Option<std::path::PathBuf>,
 }
 
-fn walk<'a>(nodes: &'a [PlanNode], regions: &'a [graft_compile::Region], out: &mut Vec<&'a PlanNode>) {
+fn walk<'a>(
+    nodes: &'a [PlanNode],
+    regions: &'a [graft_compile::Region],
+    out: &mut Vec<&'a PlanNode>,
+) {
     out.extend(nodes);
     for r in regions {
         walk(&r.body.nodes, &r.body.regions, out);
@@ -186,7 +245,15 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
             && let Some(p) = registry.plugin(plugin)
         {
             let m = &p.manifest;
-            plugins.insert(m.name.to_string(), PluginRecord { name: m.name.to_string(), version: m.version.to_string(), manifest_hash: m.manifest_hash.clone(), code_hash: m.code_hash.clone() });
+            plugins.insert(
+                m.name.to_string(),
+                PluginRecord {
+                    name: m.name.to_string(),
+                    version: m.version.to_string(),
+                    manifest_hash: m.manifest_hash.clone(),
+                    code_hash: m.code_hash.clone(),
+                },
+            );
         }
     }
     RunManifest {
@@ -206,11 +273,18 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
     }
 }
 
-async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits, permit: Option<OwnedSemaphorePermit>) {
+async fn run_job(
+    inner: Arc<Inner>,
+    state: Arc<JobState>,
+    plan: Plan,
+    bits: Bits,
+    permit: Option<OwnedSemaphorePermit>,
+) {
     set_status(&inner, &state, JobStatus::Running);
     let manifest = initial_manifest(&inner, &plan, &state.id);
     let banks = {
-        let src = graft_std::BankSource::new(inner.config.wildcard_dirs.clone()).with_document(&plan.resolved.banks);
+        let src = graft_std::BankSource::new(inner.config.wildcard_dirs.clone())
+            .with_document(&plan.resolved.banks);
         match &bits.input_dir {
             Some(d) => src.with_input_dir(d.clone()),
             None => src,
@@ -230,12 +304,25 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
         unkept: Mutex::default(),
         kept: Mutex::default(),
     });
-    let Plan { nodes, regions, outputs: outs, folded, .. } = plan;
+    let Plan {
+        nodes,
+        regions,
+        outputs: outs,
+        folded,
+        ..
+    } = plan;
     // Constant nodes the compiler already evaluated (primitives, pure helpers): their values exist.
     for path in folded {
         job.set_node(&path.0, NodeRunState::Done { ms: 0 });
     }
-    let root = Instance::root(job.clone(), BodyData::new(Body { nodes, regions, outputs: outs }));
+    let root = Instance::root(
+        job.clone(),
+        BodyData::new(Body {
+            nodes,
+            regions,
+            outputs: outs,
+        }),
+    );
     let result = root.run_body().await;
     let background: Vec<_> = std::mem::take(&mut *crate::lock(&job.background));
     for t in background {
@@ -247,9 +334,23 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
     let error = crate::lock(&state.snap).error.clone();
     let status = match (&error, &result) {
         (Some(_), _) => JobStatus::Failed,
-        (None, Err(crate::exec::Fail::Error { node, kind, message, detail })) => {
+        (
+            None,
+            Err(crate::exec::Fail::Error {
+                node,
+                kind,
+                message,
+                detail,
+            }),
+        ) => {
             let fix = crate::lock(&state.fix).clone();
-            crate::lock(&state.snap).error = Some(ErrorSummary { node: node.clone(), kind: kind.clone(), message: message.clone(), detail: detail.clone(), fix });
+            crate::lock(&state.snap).error = Some(ErrorSummary {
+                node: node.clone(),
+                kind: kind.clone(),
+                message: message.clone(),
+                detail: detail.clone(),
+                fix,
+            });
             JobStatus::Failed
         }
         _ if state.cancel.is_set() => JobStatus::Cancelled,
@@ -284,5 +385,10 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
     }
     set_status(&inner, &state, status);
     let error = crate::lock(&state.snap).error.clone();
-    inner.events.send(RunEvent::JobFinished { job: state.id.clone(), status, outputs: records, error });
+    inner.events.send(RunEvent::JobFinished {
+        job: state.id.clone(),
+        status,
+        outputs: records,
+        error,
+    });
 }

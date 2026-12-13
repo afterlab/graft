@@ -17,7 +17,11 @@ pub async fn scenario(approve: bool) -> anyhow::Result<()> {
     let plugins = core.plugins();
     let (pool, env) = pool_with(config(&data_dir()), &plugins);
     // The approved builds of this scenario may download.
-    let allow = || if approve { pool.envs.allow_downloads(&env) };
+    let allow = || {
+        if approve {
+            pool.envs.allow_downloads(&env)
+        }
+    };
     let printer = print_env_events(&pool.envs);
 
     say("1. built environment, unchanged inputs: a worker start reuses it without running uv");
@@ -25,7 +29,9 @@ pub async fn scenario(approve: bool) -> anyhow::Result<()> {
     start(&pool, &env, 1).await?;
     pool.stop(&env).await;
 
-    say(format!("2. the plugin's lock changes: {PACKAGE} {LOCKED} -> {CHANGED}; re-plan"));
+    say(format!(
+        "2. the plugin's lock changes: {PACKAGE} {LOCKED} -> {CHANGED}; re-plan"
+    ));
     core.pin(CHANGED)?;
     replan(&pool, &plugins, &env);
     say("   next worker start (plan -> env_of -> WorkerPool::ensure): rebuild, not reuse");
@@ -38,7 +44,12 @@ pub async fn scenario(approve: bool) -> anyhow::Result<()> {
     replan(&pool, &plugins, &env);
     allow();
     let info = pool.sync_env(&env).await?;
-    say(format!("   sync_env: state={:?} lock_hash={} {PACKAGE} installed: {}", info.state, short(&info.lock_hash), installed(&info.dir, PACKAGE)));
+    say(format!(
+        "   sync_env: state={:?} lock_hash={} {PACKAGE} installed: {}",
+        info.state,
+        short(&info.lock_hash),
+        installed(&info.dir, PACKAGE)
+    ));
     allow();
     start(&pool, &env, 3).await?;
     pool.shutdown().await;
@@ -49,8 +60,22 @@ pub async fn scenario(approve: bool) -> anyhow::Result<()> {
 async fn start(pool: &WorkerPool, env: &EnvId, task: u64) -> anyhow::Result<()> {
     let handle = pool.ensure(env).await?;
     let info = pool.envs.info(env).expect("env");
-    say(format!("   worker pid {}: env state={:?} lock_hash={} {PACKAGE} installed: {}", handle.pid(), info.state, short(&info.lock_hash), installed(&info.dir, PACKAGE)));
-    run(&handle, exec(task, "Echo", &[("value", "String", json!(format!("run {task}")))])).await?;
+    say(format!(
+        "   worker pid {}: env state={:?} lock_hash={} {PACKAGE} installed: {}",
+        handle.pid(),
+        info.state,
+        short(&info.lock_hash),
+        installed(&info.dir, PACKAGE)
+    ));
+    run(
+        &handle,
+        exec(
+            task,
+            "Echo",
+            &[("value", "String", json!(format!("run {task}")))],
+        ),
+    )
+    .await?;
     Ok(())
 }
 
@@ -63,6 +88,10 @@ fn installed(env_dir: &Path, package: &str) -> String {
         .flatten()
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
-        .find_map(|n| n.strip_prefix(&prefix).and_then(|v| v.strip_suffix(".dist-info")).map(str::to_string))
+        .find_map(|n| {
+            n.strip_prefix(&prefix)
+                .and_then(|v| v.strip_suffix(".dist-info"))
+                .map(str::to_string)
+        })
         .unwrap_or_else(|| "none".into())
 }

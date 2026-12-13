@@ -4,10 +4,10 @@
 
 use crate::check::Typed;
 use crate::flat::{DocRef, FIn, Flat, Idx};
-use graft_graph::{flow_body, FlowKind, Input};
 use crate::interp::interpret;
 use crate::prune::Tgt;
-use crate::{Ctx, ExecTarget, PlanInput, State, PlanNode, ResolvedResources};
+use crate::{Ctx, ExecTarget, PlanInput, PlanNode, ResolvedResources, State};
+use graft_graph::{FlowKind, Input, flow_body};
 use graft_types::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,9 +17,17 @@ pub(crate) type Failure = (Idx, String);
 /// A folded node and the nodes that read it, in fold (topological) order.
 pub(crate) type Folded = (Idx, Vec<Idx>);
 
-pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) -> (Vec<Failure>, Vec<Folded>) {
+pub(crate) fn run(
+    cx: &Ctx<'_>,
+    flat: &mut Flat,
+    t: &Typed,
+    tgts: &[Tgt],
+) -> (Vec<Failure>, Vec<Folded>) {
     let (mut failures, mut folded) = (Vec::new(), Vec::new());
-    let targets: BTreeSet<Idx> = tgts.iter().filter_map(|g| if let Tgt::Node(i) = g { Some(*i) } else { None }).collect();
+    let targets: BTreeSet<Idx> = tgts
+        .iter()
+        .filter_map(|g| if let Tgt::Node(i) = g { Some(*i) } else { None })
+        .collect();
     let consumers = flat.consumers();
     for &i in &t.order {
         flat.settle(i);
@@ -30,18 +38,28 @@ pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) -> (Ve
         if !node.alive || rust_entry(&node.spec).is_none() {
             continue;
         }
-        let lazy: BTreeSet<String> = node.spec.inputs.iter().filter(|p| p.lazy).map(|p| p.name.to_string()).collect();
+        let lazy: BTreeSet<String> = node
+            .spec
+            .inputs
+            .iter()
+            .filter(|p| p.lazy)
+            .map(|p| p.name.to_string())
+            .collect();
         if !lazy.is_empty()
             && let Some(eager) = constants(flat, t, i, |p| !lazy.contains(p.base()))
             && let Some(keep) = cx.opts.folder.want(&probe(flat, t, i, &eager), &eager)
         {
-            flat.nodes[i].inputs.retain(|p, _| !lazy.contains(p.base()) || keep.contains(p));
+            flat.nodes[i]
+                .inputs
+                .retain(|p, _| !lazy.contains(p.base()) || keep.contains(p));
         }
         let node = &flat.nodes[i];
         if !node.spec.pure || targets.contains(&i) {
             continue;
         }
-        let Some(inputs) = constants(flat, t, i, |_| true) else { continue };
+        let Some(inputs) = constants(flat, t, i, |_| true) else {
+            continue;
+        };
         let outs = match cx.opts.folder.fold(&probe(flat, t, i, &inputs), &inputs) {
             Ok(Some(outs)) => outs,
             Ok(None) => continue,
@@ -50,7 +68,10 @@ pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) -> (Ve
                 continue;
             }
         };
-        if consumers[i].iter().any(|(_, _, out)| !outs.contains_key(out)) {
+        if consumers[i]
+            .iter()
+            .any(|(_, _, out)| !outs.contains_key(out))
+        {
             continue;
         }
         for (port, v) in outs {
@@ -67,11 +88,16 @@ pub(crate) fn run(cx: &Ctx<'_>, flat: &mut Flat, t: &Typed, tgts: &[Tgt]) -> (Ve
 pub(crate) fn needed(flat: &Flat, folded: &[Folded]) -> Vec<crate::NodePath> {
     let mut need: BTreeSet<Idx> = BTreeSet::new();
     for (i, readers) in folded.iter().rev() {
-        if readers.iter().any(|r| flat.nodes[*r].alive || need.contains(r)) {
+        if readers
+            .iter()
+            .any(|r| flat.nodes[*r].alive || need.contains(r))
+        {
             need.insert(*i);
         }
     }
-    need.into_iter().map(|i| flat.nodes[i].path.clone()).collect()
+    need.into_iter()
+        .map(|i| flat.nodes[i].path.clone())
+        .collect()
 }
 
 /// Reports the failures of nodes that survived pruning: a `Switch` that does not select a node's
@@ -82,7 +108,8 @@ pub(crate) fn report(st: &mut State, flat: &Flat, failures: Vec<Failure>) {
     }
     for (i, why) in failures.into_iter().filter(|(i, _)| flat.nodes[*i].alive) {
         let node = &flat.nodes[i];
-        st.diags.error("fold.failed", why, &node.origin, &node.path, None);
+        st.diags
+            .error("fold.failed", why, &node.origin, &node.path, None);
     }
 }
 
@@ -90,36 +117,68 @@ pub(crate) fn report(st: &mut State, flat: &Flat, failures: Vec<Failure>) {
 /// exclusive upstream is pruned.
 fn if_branch(cx: &Ctx<'_>, flat: &mut Flat, i: Idx) {
     let n = &flat.nodes[i];
-    let (Some(info), Some(FlowKind::If)) = (&n.flow, FlowKind::of(&n.spec)) else { return };
-    let Some(cond) = flat.constant(i, &PortName::new("cond")).and_then(serde_json::Value::as_bool) else { return };
+    let (Some(info), Some(FlowKind::If)) = (&n.flow, FlowKind::of(&n.spec)) else {
+        return;
+    };
+    let Some(cond) = flat
+        .constant(i, &PortName::new("cond"))
+        .and_then(serde_json::Value::as_bool)
+    else {
+        return;
+    };
     let doc = match &info.doc {
         DocRef::User => cx.doc.clone(),
         DocRef::Plugin(d) => d.clone(),
     };
-    let Ok((_, body)) = flow_body(&n.props, if cond { "then" } else { "else" }, &doc.subgraphs) else { return };
-    let from_inputs = body.nodes.values().flat_map(|n| n.inputs.values()).filter_map(|i| match i {
-        Input::Link { from } if from.node.is_subgraph_inputs() => Some(from.port.clone()),
-        _ => None,
-    });
-    let passed = body.outputs.iter().filter(|o| o.from.node.is_subgraph_inputs()).map(|o| o.from.port.clone());
+    let Ok((_, body)) = flow_body(&n.props, if cond { "then" } else { "else" }, &doc.subgraphs)
+    else {
+        return;
+    };
+    let from_inputs = body
+        .nodes
+        .values()
+        .flat_map(|n| n.inputs.values())
+        .filter_map(|i| match i {
+            Input::Link { from } if from.node.is_subgraph_inputs() => Some(from.port.clone()),
+            _ => None,
+        });
+    let passed = body
+        .outputs
+        .iter()
+        .filter(|o| o.from.node.is_subgraph_inputs())
+        .map(|o| o.from.port.clone());
     let used: BTreeSet<PortName> = from_inputs.chain(passed).collect();
-    flat.nodes[i].inputs.retain(|p, _| p.as_str() == "cond" || used.contains(p));
+    flat.nodes[i]
+        .inputs
+        .retain(|p, _| p.as_str() == "cond" || used.contains(p));
 }
 
 /// The Rust entry of a node that runs in-process.
 pub(crate) fn rust_entry(spec: &NodeSpec) -> Option<&str> {
-    spec.implementations.iter().find(|s| s.worker == WorkerKind::Rust).map(|s| s.entry.as_str())
+    spec.implementations
+        .iter()
+        .find(|s| s.worker == WorkerKind::Rust)
+        .map(|s| s.entry.as_str())
 }
 
 /// Every selected input as a typed constant (spec defaults included); `None` if one is a link.
-fn constants(flat: &Flat, t: &Typed, i: Idx, select: impl Fn(&PortName) -> bool) -> Option<BTreeMap<PortName, ConstValue>> {
+fn constants(
+    flat: &Flat,
+    t: &Typed,
+    i: Idx,
+    select: impl Fn(&PortName) -> bool,
+) -> Option<BTreeMap<PortName, ConstValue>> {
     let node = &flat.nodes[i];
     let mut out = BTreeMap::new();
     for (port, v) in node.inputs.iter().filter(|(p, _)| select(p)) {
         let FIn::Const(value) = v else { return None };
         out.insert(port.clone(), interpret(t.input_type(i, port), value));
     }
-    for p in node.spec.inputs.iter().filter(|p| p.variadic.is_none() && select(&p.name) && !node.inputs.contains_key(&p.name)) {
+    for p in
+        node.spec.inputs.iter().filter(|p| {
+            p.variadic.is_none() && select(&p.name) && !node.inputs.contains_key(&p.name)
+        })
+    {
         if let Some(d) = &p.default {
             out.insert(p.name.clone(), interpret(t.input_type(i, &p.name), d));
         }
@@ -134,11 +193,16 @@ fn probe(flat: &Flat, t: &Typed, i: Idx, inputs: &BTreeMap<PortName, ConstValue>
         path: node.path.clone(),
         ty: node.ty.clone(),
         spec: node.spec.clone(),
-        inputs: inputs.iter().map(|(p, v)| (p.clone(), PlanInput::Const(v.clone()))).collect(),
+        inputs: inputs
+            .iter()
+            .map(|(p, v)| (p.clone(), PlanInput::Const(v.clone())))
+            .collect(),
         coercions: BTreeMap::new(),
         output_types: t.outs[i].clone(),
         key: None,
-        exec: ExecTarget::Rust { entry: rust_entry(&node.spec).unwrap_or_default().to_owned() },
+        exec: ExecTarget::Rust {
+            entry: rust_entry(&node.spec).unwrap_or_default().to_owned(),
+        },
         resources: ResolvedResources::default(),
         effect: None,
     }

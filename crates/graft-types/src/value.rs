@@ -1,6 +1,6 @@
 //! Constant values (documents store plain JSON, interpreted against the port type at validation).
 
-use crate::{string_id, ArchId, ModelKind};
+use crate::{ArchId, ModelKind, string_id};
 use serde::{Deserialize, Serialize};
 
 string_id!(
@@ -66,23 +66,45 @@ impl ModelRef {
     /// What to tell the user when nothing resolves: the name is a pattern (it holds a `*`: "any
     /// installed file of this kind that matches") for examples and templates, else a file name.
     pub fn not_installed(&self) -> String {
-        if self.name.contains('*') { format!("no installed {} file matches {}", self.kind.as_str(), self.name) } else { format!("{} is not installed", self.name) }
+        if self.name.contains('*') {
+            format!(
+                "no installed {} file matches {}",
+                self.kind.as_str(),
+                self.name
+            )
+        } else {
+            format!("{} is not installed", self.name)
+        }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ModelSource {
-    HuggingFace { repo: String, file: String, #[serde(default)] revision: Option<String> },
-    Url { url: String },
+    HuggingFace {
+        repo: String,
+        file: String,
+        #[serde(default)]
+        revision: Option<String>,
+    },
+    Url {
+        url: String,
+    },
     /// A model a plugin declares (`PluginManifest.models`): `graft models download <plugin> <model>`.
-    Plugin { plugin: String, model: String },
+    Plugin {
+        plugin: String,
+        model: String,
+    },
 }
 
 impl ModelRef {
     /// The port type this reference fits: `ModelDir<kind>` for a folder, else `ModelFile<kind>`.
     pub fn port_type(&self) -> crate::Type {
-        if self.folder { crate::Type::ModelDir(self.kind.clone()) } else { crate::Type::ModelFile(self.kind.clone()) }
+        if self.folder {
+            crate::Type::ModelDir(self.kind.clone())
+        } else {
+            crate::Type::ModelFile(self.kind.clone())
+        }
     }
 }
 
@@ -100,14 +122,20 @@ impl FileRef {
     /// `path` with `/` separators and without `.` components (a document written on Windows may
     /// carry `\`). Case is preserved.
     pub fn portable_path(path: &str) -> String {
-        let parts: Vec<&str> = path.split(['/', '\\']).enumerate().filter(|(i, p)| !(*p == "." || (p.is_empty() && *i > 0))).map(|(_, p)| p).collect();
+        let parts: Vec<&str> = path
+            .split(['/', '\\'])
+            .enumerate()
+            .filter(|(i, p)| !(*p == "." || (p.is_empty() && *i > 0)))
+            .map(|(_, p)| p)
+            .collect();
         parts.join("/")
     }
 
     /// Absolute on any platform: `/x`, `\\x`, `C:/x`, `C:\\x`, `\\\\server\\share`.
     pub fn is_absolute_anywhere(path: &str) -> bool {
         let b = path.as_bytes();
-        path.starts_with(['/', '\\']) || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+        path.starts_with(['/', '\\'])
+            || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
     }
 
     /// A path a shared document may hold: relative, `/` separators, no `..` and no empty parts.
@@ -115,7 +143,9 @@ impl FileRef {
         !path.is_empty()
             && !Self::is_absolute_anywhere(path)
             && !path.contains('\\')
-            && path.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
+            && path
+                .split('/')
+                .all(|p| !p.is_empty() && p != "." && p != "..")
     }
 
     /// The file on this machine: an absolute path as given, a relative one under `dir` (either
@@ -126,7 +156,11 @@ impl FileRef {
             return p.to_path_buf();
         }
         let mut out = dir.to_path_buf();
-        out.extend(Self::portable_path(&self.path).split('/').filter(|s| !s.is_empty()));
+        out.extend(
+            Self::portable_path(&self.path)
+                .split('/')
+                .filter(|s| !s.is_empty()),
+        );
         out
     }
 }

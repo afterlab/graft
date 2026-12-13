@@ -11,39 +11,78 @@ use crate::theme::{self, StyledExt};
 use crate::widgets::{key_value, modal, text_button};
 
 impl ApprovalCenter {
-    fn choice_button(&self, id: &'static str, label: &str, choice: Choice, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn choice_button(
+        &self,
+        id: &'static str,
+        label: &str,
+        choice: Choice,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         let active = self.choice == choice;
         let approve = choice == Choice::Approve;
         text_button(id, label.to_owned(), active, true)
             .border_1()
-            .border_color(theme::color(if active { tk::ColorRole::Accent } else { tk::ColorRole::Border }))
+            .border_color(theme::color(if active {
+                tk::ColorRole::Accent
+            } else {
+                tk::ColorRole::Border
+            }))
             .on_click(cx.listener(move |this, _, _, cx| this.answer(approve, cx)))
     }
 
     fn render_request(&mut self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let req = self.queue.first()?.clone();
         let text = describe(&req);
-        let mut body = div().flex().flex_col().gap(theme::px_space(tk::Space::S)).child(
-            div()
-                .flex()
-                .items_center()
-                .gap(theme::px_space(tk::Space::S))
-                .child(icon(Icon::Warning, tk::Size::IconLarge, tk::ColorRole::Warn))
-                .child(div().type_role(tk::TypeRole::Title).child(text.title.clone()))
-                .child(div().flex_1())
-                .when(self.queue.len() > 1, |d| {
-                    d.child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(format!("1 of {}", self.queue.len())))
-                }),
-        );
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::S))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(icon(
+                        Icon::Warning,
+                        tk::Size::IconLarge,
+                        tk::ColorRole::Warn,
+                    ))
+                    .child(
+                        div()
+                            .type_role(tk::TypeRole::Title)
+                            .child(text.title.clone()),
+                    )
+                    .child(div().flex_1())
+                    .when(self.queue.len() > 1, |d| {
+                        d.child(
+                            div()
+                                .type_role(tk::TypeRole::Value)
+                                .text_color(theme::color(tk::ColorRole::Muted))
+                                .child(format!("1 of {}", self.queue.len())),
+                        )
+                    }),
+            );
         for (label, value) in text.lines {
             body = body.child(key_value(label, value));
         }
         if let Some(url) = text.link.clone() {
             body = body.child(
-                div().flex().child(text_button("approval-open-link", "Open the licence and terms page".to_owned(), false, true).on_click(move |_, _, cx| cx.open_url(&url))),
+                div().flex().child(
+                    text_button(
+                        "approval-open-link",
+                        "Open the licence and terms page".to_owned(),
+                        false,
+                        true,
+                    )
+                    .on_click(move |_, _, cx| cx.open_url(&url)),
+                ),
             );
         }
-        body = body.child(div().text_color(theme::color(tk::ColorRole::Warn)).child(text.risk));
+        body = body.child(
+            div()
+                .text_color(theme::color(tk::ColorRole::Warn))
+                .child(text.risk),
+        );
         let remember = self.remember;
         let check = div()
             .id("approval-remember")
@@ -64,11 +103,29 @@ impl ApprovalCenter {
                     .justify_center()
                     .rounded(theme::px_radius(tk::Radius::Small))
                     .border_1()
-                    .border_color(theme::color(if remember { tk::ColorRole::Accent } else { tk::ColorRole::BorderHover }))
-                    .bg(theme::color(if remember { tk::ColorRole::Accent } else { tk::ColorRole::Field }))
-                    .when(remember, |d| d.child(icon(Icon::Check, tk::Size::IconSmall, tk::ColorRole::OnAccent))),
+                    .border_color(theme::color(if remember {
+                        tk::ColorRole::Accent
+                    } else {
+                        tk::ColorRole::BorderHover
+                    }))
+                    .bg(theme::color(if remember {
+                        tk::ColorRole::Accent
+                    } else {
+                        tk::ColorRole::Field
+                    }))
+                    .when(remember, |d| {
+                        d.child(icon(
+                            Icon::Check,
+                            tk::Size::IconSmall,
+                            tk::ColorRole::OnAccent,
+                        ))
+                    }),
             )
-            .child(div().text_color(theme::color(tk::ColorRole::Muted)).child("Remember this approval"));
+            .child(
+                div()
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child("Remember this approval"),
+            );
         let buttons = div()
             .flex()
             .justify_end()
@@ -88,7 +145,11 @@ impl ApprovalCenter {
                             this.answer(approve, cx);
                         }
                         "left" | "right" | "tab" => {
-                            this.choice = if this.choice == Choice::Deny { Choice::Approve } else { Choice::Deny };
+                            this.choice = if this.choice == Choice::Deny {
+                                Choice::Approve
+                            } else {
+                                Choice::Deny
+                            };
                             cx.notify();
                         }
                         _ => {}

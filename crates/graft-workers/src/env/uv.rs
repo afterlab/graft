@@ -19,19 +19,37 @@ pub struct UvLocator {
 impl UvLocator {
     /// `GRAFT_UV` if set, else the search order of [`UvLocator::locate`].
     pub fn from_env() -> Self {
-        Self { explicit: std::env::var_os("GRAFT_UV").filter(|v| !v.is_empty()).map(PathBuf::from) }
+        Self {
+            explicit: std::env::var_os("GRAFT_UV")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from),
+        }
     }
 
     pub fn locate(&self) -> Result<PathBuf, EnvError> {
         if let Some(path) = &self.explicit {
-            return if path.is_file() { Ok(path.clone()) } else { Err(EnvError::UvMissing) };
+            return if path.is_file() {
+                Ok(path.clone())
+            } else {
+                Err(EnvError::UvMissing)
+            };
         }
         let name = crate::platform::exe_name("uv");
-        let bundled = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(&name)));
+        let bundled = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(|dir| dir.join(&name)));
         let on_path = std::env::var_os("PATH")
-            .map(|paths| std::env::split_paths(&paths).map(|dir| dir.join(&name)).collect::<Vec<_>>())
+            .map(|paths| {
+                std::env::split_paths(&paths)
+                    .map(|dir| dir.join(&name))
+                    .collect::<Vec<_>>()
+            })
             .unwrap_or_default();
-        bundled.into_iter().chain(on_path).find(|p| p.is_file()).ok_or(EnvError::UvMissing)
+        bundled
+            .into_iter()
+            .chain(on_path)
+            .find(|p| p.is_file())
+            .ok_or(EnvError::UvMissing)
     }
 }
 
@@ -50,16 +68,38 @@ const TAIL_LINES: usize = 40;
 
 impl Uv {
     /// Run `uv <args>` in `cwd`, handing every output line to `on_line` as it appears.
-    pub(crate) async fn run(&self, args: &[&str], cwd: &Path, on_line: &(dyn Fn(&str) + Sync)) -> Result<(), UvFailure> {
+    pub(crate) async fn run(
+        &self,
+        args: &[&str],
+        cwd: &Path,
+        on_line: &(dyn Fn(&str) + Sync),
+    ) -> Result<(), UvFailure> {
         let mut cmd = tokio::process::Command::new(&self.exe);
-        cmd.args(args).current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        cmd.args(args)
+            .current_dir(cwd)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
         // An activated venv or a user-level project override must never redirect Graft's install.
         // A user's uv settings must never point Graft at a system Python either.
-        for var in ["VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "CONDA_PREFIX", "PYTHONHOME", "PYTHONPATH", "UV_SYSTEM_PYTHON", "UV_BREAK_SYSTEM_PACKAGES", "UV_PYTHON_INSTALL_REGISTRY", "UV_PYTHON_BIN_DIR"] {
+        for var in [
+            "VIRTUAL_ENV",
+            "UV_PROJECT_ENVIRONMENT",
+            "CONDA_PREFIX",
+            "PYTHONHOME",
+            "PYTHONPATH",
+            "UV_SYSTEM_PYTHON",
+            "UV_BREAK_SYSTEM_PACKAGES",
+            "UV_PYTHON_INSTALL_REGISTRY",
+            "UV_PYTHON_BIN_DIR",
+        ] {
             cmd.env_remove(var);
         }
         cmd.envs(self.vars.iter().map(|(k, v)| (k.as_str(), v.as_str())));
-        let mut child = cmd.spawn().map_err(|e| UvFailure { tail: format!("cannot start uv: {e}") })?;
+        let mut child = cmd.spawn().map_err(|e| UvFailure {
+            tail: format!("cannot start uv: {e}"),
+        })?;
         let tail = std::sync::Mutex::new(VecDeque::with_capacity(TAIL_LINES));
         let record = |line: &str| {
             on_line(line);
@@ -71,12 +111,20 @@ impl Uv {
         };
         let (out, err) = (child.stdout.take(), child.stderr.take());
         tokio::join!(pump(out, &record), pump(err, &record));
-        let status = child.wait().await.map_err(|e| UvFailure { tail: e.to_string() })?;
+        let status = child.wait().await.map_err(|e| UvFailure {
+            tail: e.to_string(),
+        })?;
         if status.success() {
             Ok(())
         } else {
             let lines: Vec<String> = crate::lock(&tail).iter().cloned().collect();
-            Err(UvFailure { tail: format!("uv {} failed ({status}):\n{}", args.join(" "), lines.join("\n")) })
+            Err(UvFailure {
+                tail: format!(
+                    "uv {} failed ({status}):\n{}",
+                    args.join(" "),
+                    lines.join("\n")
+                ),
+            })
         }
     }
 }
@@ -99,7 +147,11 @@ impl FileLock {
             if let Some(dir) = path.parent() {
                 std::fs::create_dir_all(dir)?;
             }
-            let file = OpenOptions::new().create(true).truncate(false).write(true).open(&path)?;
+            let file = OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&path)?;
             file.lock()?;
             Ok(FileLock(file))
         })

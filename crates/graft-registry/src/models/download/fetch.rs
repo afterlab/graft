@@ -42,7 +42,15 @@ pub struct Sink<'a> {
 
 /// Fetches `url` into `part` until it holds `size` bytes with the expected sha256. A part that does
 /// not verify is downloaded once more from scratch before the error is reported.
-pub fn fetch(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, size: u64, sha256: &str, sink: &Sink<'_>) -> Result<(), DownloadError> {
+pub fn fetch(
+    agent: &ureq::Agent,
+    url: &str,
+    token: Option<&str>,
+    part: &Path,
+    size: u64,
+    sha256: &str,
+    sink: &Sink<'_>,
+) -> Result<(), DownloadError> {
     for round in 0..2 {
         let digest = fetch_once(agent, url, token, part, size, sink)?;
         if digest == sha256 {
@@ -50,23 +58,41 @@ pub fn fetch(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, s
         }
         let _ = fs::remove_file(part);
         if round == 1 {
-            return Err(DownloadError::new(ErrorKind::Checksum, format!("{}: sha256 {digest}, expected {sha256}", file_label(part))));
+            return Err(DownloadError::new(
+                ErrorKind::Checksum,
+                format!("{}: sha256 {digest}, expected {sha256}", file_label(part)),
+            ));
         }
-        (sink.note)(format!("{} did not match its sha256; downloading it again", file_label(part)));
+        (sink.note)(format!(
+            "{} did not match its sha256; downloading it again",
+            file_label(part)
+        ));
     }
     unreachable!()
 }
 
 fn file_label(part: &Path) -> String {
-    part.file_name().map(|n| n.to_string_lossy().trim_end_matches(".part").to_owned()).unwrap_or_default()
+    part.file_name()
+        .map(|n| n.to_string_lossy().trim_end_matches(".part").to_owned())
+        .unwrap_or_default()
 }
 
 /// Downloads until the part is complete and returns its sha256.
-fn fetch_once(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, size: u64, sink: &Sink<'_>) -> Result<String, DownloadError> {
+fn fetch_once(
+    agent: &ureq::Agent,
+    url: &str,
+    token: Option<&str>,
+    part: &Path,
+    size: u64,
+    sink: &Sink<'_>,
+) -> Result<String, DownloadError> {
     let mut last: Option<DownloadError> = None;
     for attempt in 1..=ATTEMPTS {
         if sink.cancel.load(Ordering::Relaxed) {
-            return Err(DownloadError::new(ErrorKind::Cancelled, "the download was cancelled; what arrived is kept and resumes next time"));
+            return Err(DownloadError::new(
+                ErrorKind::Cancelled,
+                "the download was cancelled; what arrived is kept and resumes next time",
+            ));
         }
         let have = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
         if have > size {
@@ -75,16 +101,24 @@ fn fetch_once(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, 
         }
         if attempt > 1 {
             let wait = Duration::from_secs(1u64 << attempt.min(5));
-            (sink.note)(format!("connection lost, retrying in {} s (attempt {attempt} of {ATTEMPTS}); {have} of {size} bytes kept", wait.as_secs()));
+            (sink.note)(format!(
+                "connection lost, retrying in {} s (attempt {attempt} of {ATTEMPTS}); {have} of {size} bytes kept",
+                wait.as_secs()
+            ));
             sleep_unless_cancelled(wait, sink.cancel);
         } else if have > 0 && have < size {
-            (sink.note)(format!("resuming {} at {have} of {size} bytes", file_label(part)));
+            (sink.note)(format!(
+                "resuming {} at {have} of {size} bytes",
+                file_label(part)
+            ));
         }
         // The bytes already on disk enter the hash first.
         let mut hasher = Sha256::new();
         if have > 0 {
-            let mut f = File::open(part).map_err(|e| io_error("reading the partial download", e))?;
-            std::io::copy(&mut (&mut f).take(have), &mut hasher).map_err(|e| io_error("reading the partial download", e))?;
+            let mut f =
+                File::open(part).map_err(|e| io_error("reading the partial download", e))?;
+            std::io::copy(&mut (&mut f).take(have), &mut hasher)
+                .map_err(|e| io_error("reading the partial download", e))?;
         }
         if have == size {
             (sink.progress)(size);
@@ -92,12 +126,18 @@ fn fetch_once(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, 
         }
         match get(agent, url, token, part, have, size, &mut hasher, sink) {
             Ok(done) if done == size => return Ok(hex(hasher)),
-            Ok(done) => last = Some(DownloadError::new(ErrorKind::Network, format!("the connection closed after {done} of {size} bytes"))),
+            Ok(done) => {
+                last = Some(DownloadError::new(
+                    ErrorKind::Network,
+                    format!("the connection closed after {done} of {size} bytes"),
+                ))
+            }
             Err(e) if e.kind.is_transient() => last = Some(e),
             Err(e) => return Err(e),
         }
     }
-    Err(last.unwrap_or_else(|| DownloadError::new(ErrorKind::Network, "the download did not complete")))
+    Err(last
+        .unwrap_or_else(|| DownloadError::new(ErrorKind::Network, "the download did not complete")))
 }
 
 fn sleep_unless_cancelled(d: Duration, cancel: &AtomicBool) {
@@ -114,8 +154,17 @@ fn hex(h: Sha256) -> String {
 }
 
 fn io_error(what: &str, e: std::io::Error) -> DownloadError {
-    let full = e.raw_os_error() == Some(28) || e.kind() == std::io::ErrorKind::StorageFull || e.raw_os_error() == Some(112);
-    DownloadError::new(if full { ErrorKind::DiskFull } else { ErrorKind::Io }, format!("{what}: {e}"))
+    let full = e.raw_os_error() == Some(28)
+        || e.kind() == std::io::ErrorKind::StorageFull
+        || e.raw_os_error() == Some(112);
+    DownloadError::new(
+        if full {
+            ErrorKind::DiskFull
+        } else {
+            ErrorKind::Io
+        },
+        format!("{what}: {e}"),
+    )
 }
 
 /// True for the hosts a Hugging Face token may be sent to.
@@ -128,7 +177,16 @@ fn token_host(url: &str) -> bool {
 /// One request from byte `have` on; returns the bytes on disk afterwards. A server that ignores the
 /// range restarts the file.
 #[allow(clippy::too_many_arguments)]
-fn get(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, have: u64, size: u64, hasher: &mut Sha256, sink: &Sink<'_>) -> Result<u64, DownloadError> {
+fn get(
+    agent: &ureq::Agent,
+    url: &str,
+    token: Option<&str>,
+    part: &Path,
+    have: u64,
+    size: u64,
+    hasher: &mut Sha256,
+    sink: &Sink<'_>,
+) -> Result<u64, DownloadError> {
     let mut req = agent.get(url);
     if have > 0 {
         req = req.header("Range", format!("bytes={have}-"));
@@ -137,27 +195,60 @@ fn get(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, have: u
         req = req.header("Authorization", format!("Bearer {t}"));
     }
     // ureq's errors name the URL and the cause, never request headers.
-    let resp = req.call().map_err(|e| DownloadError::new(classify(&e), format!("{}: {e}", strip_query(url))))?;
+    let resp = req
+        .call()
+        .map_err(|e| DownloadError::new(classify(&e), format!("{}: {e}", strip_query(url))))?;
     let status = resp.status().as_u16();
     let mut done = match status {
         206 => have,
         200 => 0,
         416 => return Ok(have),
         401 | 403 => {
-            let why = if token.is_some() { "the source refused the Hugging Face token (accept the model's terms on its page, or check the token)" } else { "the source needs a Hugging Face token: accept the model's terms on its page, then set a token with `graft models token set`" };
-            return Err(DownloadError::new(ErrorKind::Unauthorized, format!("HTTP {status}: {why}")));
+            let why = if token.is_some() {
+                "the source refused the Hugging Face token (accept the model's terms on its page, or check the token)"
+            } else {
+                "the source needs a Hugging Face token: accept the model's terms on its page, then set a token with `graft models token set`"
+            };
+            return Err(DownloadError::new(
+                ErrorKind::Unauthorized,
+                format!("HTTP {status}: {why}"),
+            ));
         }
-        404 => return Err(DownloadError::new(ErrorKind::NotFound, format!("{}: HTTP 404 (the file or revision is gone)", strip_query(url)))),
-        429 | 500..=599 => return Err(DownloadError::new(ErrorKind::Network, format!("the server answered HTTP {status}"))),
-        other => return Err(DownloadError::new(ErrorKind::Other, format!("the server answered HTTP {other}"))),
+        404 => {
+            return Err(DownloadError::new(
+                ErrorKind::NotFound,
+                format!(
+                    "{}: HTTP 404 (the file or revision is gone)",
+                    strip_query(url)
+                ),
+            ));
+        }
+        429 | 500..=599 => {
+            return Err(DownloadError::new(
+                ErrorKind::Network,
+                format!("the server answered HTTP {status}"),
+            ));
+        }
+        other => {
+            return Err(DownloadError::new(
+                ErrorKind::Other,
+                format!("the server answered HTTP {other}"),
+            ));
+        }
     };
     if let Some(parent) = part.parent() {
         fs::create_dir_all(parent).map_err(|e| io_error("creating the download folder", e))?;
     }
-    let mut file = OpenOptions::new().create(true).append(true).open(part).map_err(|e| io_error("opening the download file", e))?;
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(part)
+        .map_err(|e| io_error("opening the download file", e))?;
     if done == 0 {
-        file.set_len(0).map_err(|e| io_error("restarting the download file", e))?;
-        file.seek(SeekFrom::Start(0)).map_err(|e| io_error("restarting the download file", e))?;
+        file.set_len(0)
+            .map_err(|e| io_error("restarting the download file", e))?;
+        file.seek(SeekFrom::Start(0))
+            .map_err(|e| io_error("restarting the download file", e))?;
         *hasher = Sha256::new();
     }
     let mut body = resp.into_body().into_reader();
@@ -166,23 +257,33 @@ fn get(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, have: u
     loop {
         if sink.cancel.load(Ordering::Relaxed) {
             let _ = file.sync_all();
-            return Err(DownloadError::new(ErrorKind::Cancelled, "the download was cancelled; what arrived is kept and resumes next time"));
+            return Err(DownloadError::new(
+                ErrorKind::Cancelled,
+                "the download was cancelled; what arrived is kept and resumes next time",
+            ));
         }
         let n = match body.read(&mut buf) {
             Ok(n) => n,
             Err(e) => {
                 let _ = file.sync_all();
                 (sink.progress)(done);
-                return Err(DownloadError::new(ErrorKind::Network, format!("the connection dropped: {e}")));
+                return Err(DownloadError::new(
+                    ErrorKind::Network,
+                    format!("the connection dropped: {e}"),
+                ));
             }
         };
         if n == 0 {
             break;
         }
         if done + n as u64 > size {
-            return Err(DownloadError::new(ErrorKind::Checksum, format!("the server sent more than the declared {size} bytes")));
+            return Err(DownloadError::new(
+                ErrorKind::Checksum,
+                format!("the server sent more than the declared {size} bytes"),
+            ));
         }
-        file.write_all(&buf[..n]).map_err(|e| io_error("writing the download", e))?;
+        file.write_all(&buf[..n])
+            .map_err(|e| io_error("writing the download", e))?;
         hasher.update(&buf[..n]);
         done += n as u64;
         if done - reported >= 1 << 20 || done == size {
@@ -190,7 +291,8 @@ fn get(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, have: u
             reported = done;
         }
     }
-    file.sync_all().map_err(|e| io_error("writing the download", e))?;
+    file.sync_all()
+        .map_err(|e| io_error("writing the download", e))?;
     (sink.progress)(done);
     Ok(done)
 }
@@ -204,7 +306,9 @@ fn classify(e: &ureq::Error) -> ErrorKind {
     let text = e.to_string().to_ascii_lowercase();
     match e {
         ureq::Error::Io(io) if io.raw_os_error() == Some(28) => ErrorKind::DiskFull,
-        _ if text.contains("dns") || text.contains("resolve") || text.contains("lookup") => ErrorKind::Offline,
+        _ if text.contains("dns") || text.contains("resolve") || text.contains("lookup") => {
+            ErrorKind::Offline
+        }
         _ if text.contains("proxy") => ErrorKind::Proxy,
         _ if text.contains("certificate") || text.contains("tls") => ErrorKind::Tls,
         _ => ErrorKind::Network,

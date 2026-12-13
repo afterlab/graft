@@ -1,6 +1,6 @@
 //! Length-prefixed msgpack framing (sync and tokio). Also used by the app IPC.
 
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use std::io::{Read, Write};
 
 #[derive(Debug, thiserror::Error)]
@@ -30,7 +30,10 @@ pub fn write_frame<W: Write, T: Serialize>(w: &mut W, msg: &T) -> Result<(), Fra
 }
 
 /// `Ok(None)` on clean EOF before a frame starts.
-pub fn read_frame<R: Read, T: DeserializeOwned>(r: &mut R, max: u32) -> Result<Option<T>, FrameError> {
+pub fn read_frame<R: Read, T: DeserializeOwned>(
+    r: &mut R,
+    max: u32,
+) -> Result<Option<T>, FrameError> {
     let mut len = [0u8; 4];
     match r.read_exact(&mut len) {
         Ok(()) => {}

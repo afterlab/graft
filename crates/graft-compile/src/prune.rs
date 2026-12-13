@@ -25,9 +25,20 @@ pub(crate) fn root_targets(flat: &Flat, targets: &Targets, diags: &mut Diags) ->
         Targets::AllOutputs => output_nodes(flat),
         Targets::Interface => {
             if flat.outputs.is_empty() {
-                diags.root(Severity::Error, "interface.bind", "the graph declares no interface outputs", None);
+                diags.root(
+                    Severity::Error,
+                    "interface.bind",
+                    "the graph declares no interface outputs",
+                    None,
+                );
             }
-            flat.outputs.iter().map(|(n, src)| Tgt::Out { name: Some(n.clone()), src: src.clone() }).collect()
+            flat.outputs
+                .iter()
+                .map(|(n, src)| Tgt::Out {
+                    name: Some(n.clone()),
+                    src: src.clone(),
+                })
+                .collect()
         }
         Targets::Nodes(paths) => paths.iter().flat_map(|p| by_path(flat, p, diags)).collect(),
     }
@@ -35,14 +46,26 @@ pub(crate) fn root_targets(flat: &Flat, targets: &Targets, diags: &mut Diags) ->
 
 /// A body's outputs plus the output nodes inside it.
 pub(crate) fn body_targets(flat: &Flat) -> Vec<Tgt> {
-    let mut out: Vec<Tgt> = flat.outputs.iter().map(|(n, src)| Tgt::Out { name: Some(n.clone()), src: src.clone() }).collect();
+    let mut out: Vec<Tgt> = flat
+        .outputs
+        .iter()
+        .map(|(n, src)| Tgt::Out {
+            name: Some(n.clone()),
+            src: src.clone(),
+        })
+        .collect();
     out.extend(output_nodes(flat));
     out
 }
 
 /// Output nodes and side-effect nodes: they run even when nothing reads them.
 fn output_nodes(flat: &Flat) -> Vec<Tgt> {
-    flat.nodes.iter().enumerate().filter(|(_, n)| n.alive && (n.spec.output_node || n.spec.effect.is_some())).map(|(i, _)| Tgt::Node(i)).collect()
+    flat.nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.alive && (n.spec.output_node || n.spec.effect.is_some()))
+        .map(|(i, _)| Tgt::Node(i))
+        .collect()
 }
 
 fn by_path(flat: &Flat, path: &NodePath, diags: &mut Diags) -> Vec<Tgt> {
@@ -50,9 +73,20 @@ fn by_path(flat: &Flat, path: &NodePath, diags: &mut Diags) -> Vec<Tgt> {
         return vec![Tgt::Node(i)];
     }
     if let Some(outs) = flat.calls.get(&path.0) {
-        return outs.iter().map(|(n, src)| Tgt::Out { name: Some(n.clone()), src: src.clone() }).collect();
+        return outs
+            .iter()
+            .map(|(n, src)| Tgt::Out {
+                name: Some(n.clone()),
+                src: src.clone(),
+            })
+            .collect();
     }
-    diags.root(Severity::Error, "node.unknown", format!("target {path} is not a node of this graph"), None);
+    diags.root(
+        Severity::Error,
+        "node.unknown",
+        format!("target {path} is not a node of this graph"),
+        None,
+    );
     Vec::new()
 }
 
@@ -71,12 +105,30 @@ pub(crate) fn target_node(flat: &Flat, t: &Tgt) -> Option<Idx> {
 /// `keep_reachable`: those of alive nodes (and of calls with alive nodes inside), and those of nodes
 /// that could not be inlined when they are needed by themselves or a needed node reads them.
 pub(crate) fn report_needed(flat: &mut Flat, diags: &mut Diags) {
-    let alive: Vec<&str> = flat.nodes.iter().filter(|n| n.alive).map(|n| n.path.0.as_str()).collect();
-    let under = |p: &str| alive.iter().any(|a| *a == p || (a.starts_with(p) && a.as_bytes().get(p.len()) == Some(&b'/')));
-    let mut needed: BTreeSet<NodePath> = flat.deferred.iter().filter(|d| d.failed == Some(true)).map(|d| d.path.clone()).collect();
+    let alive: Vec<&str> = flat
+        .nodes
+        .iter()
+        .filter(|n| n.alive)
+        .map(|n| n.path.0.as_str())
+        .collect();
+    let under = |p: &str| {
+        alive
+            .iter()
+            .any(|a| *a == p || (a.starts_with(p) && a.as_bytes().get(p.len()) == Some(&b'/')))
+    };
+    let mut needed: BTreeSet<NodePath> = flat
+        .deferred
+        .iter()
+        .filter(|d| d.failed == Some(true))
+        .map(|d| d.path.clone())
+        .collect();
     loop {
-        let more: Vec<NodePath> =
-            flat.dangling.iter().filter(|(by, of)| !needed.contains(of) && (needed.contains(by) || under(&by.0))).map(|(_, of)| of.clone()).collect();
+        let more: Vec<NodePath> = flat
+            .dangling
+            .iter()
+            .filter(|(by, of)| !needed.contains(of) && (needed.contains(by) || under(&by.0)))
+            .map(|(_, of)| of.clone())
+            .collect();
         if more.is_empty() {
             break;
         }
@@ -96,7 +148,11 @@ pub(crate) fn report_needed(flat: &mut Flat, diags: &mut Diags) {
 /// Marks every node no target reaches as removed.
 pub(crate) fn keep_reachable(flat: &mut Flat, tgts: &[Tgt]) {
     let mut keep = BTreeSet::new();
-    let mut stack: Vec<Idx> = tgts.iter().filter_map(|t| target_node(flat, t)).filter(|&i| flat.nodes[i].alive).collect();
+    let mut stack: Vec<Idx> = tgts
+        .iter()
+        .filter_map(|t| target_node(flat, t))
+        .filter(|&i| flat.nodes[i].alive)
+        .collect();
     while let Some(i) = stack.pop() {
         if keep.insert(i) {
             stack.extend(flat.sources(i));

@@ -48,7 +48,9 @@ fn parsed<T>(name: &str, expected: &str, parse: impl Fn(&str) -> Option<T>) -> O
     let raw = values(name).pop()?;
     match parse(&raw) {
         Some(v) => Some(v),
-        None => usage_error(&format!("{name} {raw:?} not understood: expected {expected}")),
+        None => usage_error(&format!(
+            "{name} {raw:?} not understood: expected {expected}"
+        )),
     }
 }
 
@@ -74,7 +76,12 @@ fn live_feed(file: PathBuf) -> async_channel::Receiver<EngineEvent> {
             kind: OutputKind::Saved,
             path: file,
         };
-        let event = RunEvent::JobFinished { job: JobId("live-demo".into()), status: JobStatus::Succeeded, outputs: vec![record], error: None };
+        let event = RunEvent::JobFinished {
+            job: JobId("live-demo".into()),
+            status: JobStatus::Succeeded,
+            outputs: vec![record],
+            error: None,
+        };
         tx.send_blocking(EngineEvent::Run { run: event }).ok();
         loop {
             std::thread::park();
@@ -100,8 +107,14 @@ fn main() {
         drops: values("--drop").into_iter().map(PathBuf::from).collect(),
         select_a: parsed("--select-a", "a gallery position", |s| s.parse().ok()),
         select_b: parsed("--select-b", "a gallery position", |s| s.parse().ok()),
-        mode: parsed("--mode", "view, side, wipe, diff, manifest or mask", ViewMode::parse),
-        wipe: parsed("--wipe", "a number from 0 to 1", |s| s.parse::<f32>().ok().filter(|w| (0.0..=1.0).contains(w))),
+        mode: parsed(
+            "--mode",
+            "view, side, wipe, diff, manifest or mask",
+            ViewMode::parse,
+        ),
+        wipe: parsed("--wipe", "a number from 0 to 1", |s| {
+            s.parse::<f32>().ok().filter(|w| (0.0..=1.0).contains(w))
+        }),
     });
     let size = parsed("--size", "WxH in logical px, such as 2000x1200", |s| {
         let (w, h) = s.split_once('x')?;
@@ -109,29 +122,41 @@ fn main() {
     });
     if args().iter().any(|a| a == "--shell") {
         graft_ui::run_with(graft_ui::Launch {
-            dev: graft_ui::dev::Presets { window_size: size, data_dir: values("--data-dir").pop().map(PathBuf::from), ..Default::default() },
+            dev: graft_ui::dev::Presets {
+                window_size: size,
+                data_dir: values("--data-dir").pop().map(PathBuf::from),
+                ..Default::default()
+            },
             ..Default::default()
         });
         return;
     }
-    gpui_kit::application().with_assets(assets::AppAssets).run(move |cx: &mut App| {
-        if let Err(e) = assets::register_fonts(cx) {
-            eprintln!("viewer_app: fonts: {e}");
-        }
-        gpui_kit::init(cx);
-        theme::apply(cx);
-        actions::install(cx);
-        graft_ui::viewer::install_keys(cx);
-        let (width, height) = size.unwrap_or((2000.0, 1200.0));
-        let bounds = Bounds::centered(None, gpui_kit::size(px(width), px(height)), cx);
-        let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
-        gpui_kit::open_window(options, cx, |_, cx| {
-            let events = values("--live").pop().map(|f| live_feed(PathBuf::from(f)));
-            let bridge = cx.new(|cx| EngineBridge::new(None, events, cx));
-            let panel = cx.new(|cx| OutputsPanel::new(bridge, cx));
-            cx.subscribe(&panel, |_, event: &ViewerEvent, _| println!("viewer-event {event:?}")).detach();
-            cx.new(|_| Standalone { panel })
-        })
-        .detach_and_log_err(cx);
-    });
+    gpui_kit::application()
+        .with_assets(assets::AppAssets)
+        .run(move |cx: &mut App| {
+            if let Err(e) = assets::register_fonts(cx) {
+                eprintln!("viewer_app: fonts: {e}");
+            }
+            gpui_kit::init(cx);
+            theme::apply(cx);
+            actions::install(cx);
+            graft_ui::viewer::install_keys(cx);
+            let (width, height) = size.unwrap_or((2000.0, 1200.0));
+            let bounds = Bounds::centered(None, gpui_kit::size(px(width), px(height)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            };
+            gpui_kit::open_window(options, cx, |_, cx| {
+                let events = values("--live").pop().map(|f| live_feed(PathBuf::from(f)));
+                let bridge = cx.new(|cx| EngineBridge::new(None, events, cx));
+                let panel = cx.new(|cx| OutputsPanel::new(bridge, cx));
+                cx.subscribe(&panel, |_, event: &ViewerEvent, _| {
+                    println!("viewer-event {event:?}")
+                })
+                .detach();
+                cx.new(|_| Standalone { panel })
+            })
+            .detach_and_log_err(cx);
+        });
 }

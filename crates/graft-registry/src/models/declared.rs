@@ -2,7 +2,7 @@
 //! (computed from the declared sha256s, so a reference matches before anything is downloaded), whether
 //! they are installed, and the plugin model a missing reference can be downloaded as.
 
-use super::{registry::ModelRegistry, ModelEntry};
+use super::{ModelEntry, registry::ModelRegistry};
 use graft_graph::DeclaredModelRef;
 use graft_types::{DeclaredModel, ModelRef, ModelSource, PluginName, Sha256};
 use serde::{Deserialize, Serialize};
@@ -44,10 +44,18 @@ impl DeclaredEntry {
     pub fn new(plugin: PluginName, model: DeclaredModel) -> Self {
         let digest = declared_digest(&model);
         let name = model.install_name(plugin.as_str());
-        Self { plugin, model, digest, name }
+        Self {
+            plugin,
+            model,
+            digest,
+            name,
+        }
     }
     pub fn as_ref(&self) -> DeclaredModelRef {
-        DeclaredModelRef { plugin: self.plugin.to_string(), model: self.model.id.clone() }
+        DeclaredModelRef {
+            plugin: self.plugin.to_string(),
+            model: self.model.id.clone(),
+        }
     }
     /// The reference a graph stores for this model.
     pub fn model_ref(&self) -> ModelRef {
@@ -58,21 +66,38 @@ impl DeclaredEntry {
             arch: self.model.arch.clone(),
             size: Some(self.model.total_bytes()),
             folder: self.model.folder,
-            sources: vec![ModelSource::Plugin { plugin: self.plugin.to_string(), model: self.model.id.clone() }],
+            sources: vec![ModelSource::Plugin {
+                plugin: self.plugin.to_string(),
+                model: self.model.id.clone(),
+            }],
         }
     }
 }
 
 pub(super) fn fingerprint(declared: &[DeclaredEntry]) -> String {
-    let parts: Vec<String> = declared.iter().map(|d| format!("{}/{}={}:{}:{:?}", d.plugin, d.model.id, d.digest, d.model.kind, d.model.arch)).collect();
-    blake3::hash(parts.join("\n").as_bytes()).to_hex().to_string()
+    let parts: Vec<String> = declared
+        .iter()
+        .map(|d| {
+            format!(
+                "{}/{}={}:{}:{:?}",
+                d.plugin, d.model.id, d.digest, d.model.kind, d.model.arch
+            )
+        })
+        .collect();
+    blake3::hash(parts.join("\n").as_bytes())
+        .to_hex()
+        .to_string()
 }
 
 impl ModelRegistry {
     /// Replaces the plugins' declared models; true when they changed (the next scan detects again, so
     /// a downloaded folder gets the kind and architecture its plugin declares).
     pub fn set_declared(&self, models: Vec<(PluginName, DeclaredModel)>) -> bool {
-        let list: Vec<DeclaredEntry> = models.into_iter().filter(|(_, m)| m.problems().is_empty()).map(|(p, m)| DeclaredEntry::new(p, m)).collect();
+        let list: Vec<DeclaredEntry> = models
+            .into_iter()
+            .filter(|(_, m)| m.problems().is_empty())
+            .map(|(p, m)| DeclaredEntry::new(p, m))
+            .collect();
         let mut s = self.inner.state.write().expect("registry state");
         if *s.declared == list {
             return false;
@@ -83,7 +108,12 @@ impl ModelRegistry {
 
     /// Every declared model of the loaded plugins (plugin, then declaration order).
     pub fn declared(&self) -> Vec<DeclaredEntry> {
-        self.inner.state.read().expect("registry state").declared.to_vec()
+        self.inner
+            .state
+            .read()
+            .expect("registry state")
+            .declared
+            .to_vec()
     }
 
     /// The installed copy of a declared model: by content hash, else by its install name. An entry
@@ -91,14 +121,27 @@ impl ModelRegistry {
     pub fn installed(&self, d: &DeclaredEntry) -> Option<ModelEntry> {
         let s = self.inner.state.read().expect("registry state");
         let here = |e: &&ModelEntry| e.is_folder() == d.model.folder && e.path.exists();
-        let by_hash = s.entries.values().filter(here).find(|e| e.sha256.as_ref() == Some(&d.digest));
-        by_hash.or_else(|| s.entries.values().filter(here).find(|e| e.name == d.name)).cloned()
+        let by_hash = s
+            .entries
+            .values()
+            .filter(here)
+            .find(|e| e.sha256.as_ref() == Some(&d.digest));
+        by_hash
+            .or_else(|| s.entries.values().filter(here).find(|e| e.name == d.name))
+            .cloned()
     }
 
     /// Records the content hash of a model a download just verified file by file (so it is not hashed
     /// again), when the path is indexed and unchanged. True when it was recorded.
     pub fn record_verified(&self, path: &std::path::Path, sha: Sha256) -> bool {
-        let entry = self.inner.state.read().expect("registry state").entries.get(path).cloned();
+        let entry = self
+            .inner
+            .state
+            .read()
+            .expect("registry state")
+            .entries
+            .get(path)
+            .cloned();
         match entry {
             Some(e) if e.sha256.is_none() => self.store_hash(&e, sha) && self.persist().is_ok(),
             Some(e) => e.sha256 == Some(sha),
@@ -111,20 +154,40 @@ impl ModelRegistry {
     pub fn declared_for(&self, m: &ModelRef) -> Option<DeclaredEntry> {
         let s = self.inner.state.read().expect("registry state");
         let by_source = m.sources.iter().find_map(|src| match src {
-            ModelSource::Plugin { plugin, model } => s.declared.iter().find(|d| d.plugin.as_str() == plugin && &d.model.id == model),
+            ModelSource::Plugin { plugin, model } => s
+                .declared
+                .iter()
+                .find(|d| d.plugin.as_str() == plugin && &d.model.id == model),
             _ => None,
         });
         by_source
-            .or_else(|| m.sha256.as_ref().and_then(|h| s.declared.iter().find(|d| &d.digest == h)))
-            .or_else(|| s.declared.iter().find(|d| d.name == m.name && d.model.kind == m.kind))
+            .or_else(|| {
+                m.sha256
+                    .as_ref()
+                    .and_then(|h| s.declared.iter().find(|d| &d.digest == h))
+            })
+            .or_else(|| {
+                s.declared
+                    .iter()
+                    .find(|d| d.name == m.name && d.model.kind == m.kind)
+            })
             .cloned()
     }
 }
 
 /// Kind and architecture from a plugin's declaration, for a downloaded model no rule recognises.
-pub(super) fn from_declaration(name: &str, folder: bool, declared: &[DeclaredEntry]) -> Option<super::Detected> {
-    let d = declared.iter().find(|d| d.name == name && d.model.folder == folder)?;
-    let mut det = super::Detected::new(d.model.kind.as_str(), format!("declared by plugin {}: {}", d.plugin, d.model.id));
+pub(super) fn from_declaration(
+    name: &str,
+    folder: bool,
+    declared: &[DeclaredEntry],
+) -> Option<super::Detected> {
+    let d = declared
+        .iter()
+        .find(|d| d.name == name && d.model.folder == folder)?;
+    let mut det = super::Detected::new(
+        d.model.kind.as_str(),
+        format!("declared by plugin {}: {}", d.plugin, d.model.id),
+    );
     det.arch = d.model.arch.clone();
     Some(det)
 }

@@ -10,8 +10,8 @@
 //! - Every draw has its own ChaCha8 stream keyed by (seed, node path, draw number); draws are numbered in
 //!   the order the text is read (outer first, left to right), so a result depends only on those three.
 
-use crate::rng::{below, stream};
 use crate::NodeError;
+use crate::rng::{below, stream};
 use std::sync::Arc;
 
 pub const MAX_DEPTH: usize = 8;
@@ -26,8 +26,19 @@ fn invalid(msg: impl Into<String>) -> NodeError {
 }
 
 /// Expands `text` for one node. `banks` answers a bank name with its entries.
-pub fn expand_wildcards(text: &str, seed: u64, node_path: &str, banks: &BankFn<'_>) -> Result<String, NodeError> {
-    Expander { seed, node_path, banks, draws: 0 }.expand(text, 0)
+pub fn expand_wildcards(
+    text: &str,
+    seed: u64,
+    node_path: &str,
+    banks: &BankFn<'_>,
+) -> Result<String, NodeError> {
+    Expander {
+        seed,
+        node_path,
+        banks,
+        draws: 0,
+    }
+    .expand(text, 0)
 }
 
 struct Expander<'a> {
@@ -40,7 +51,9 @@ struct Expander<'a> {
 impl Expander<'_> {
     fn draw(&mut self, n: usize) -> Result<usize, NodeError> {
         if self.draws >= MAX_DRAWS {
-            return Err(invalid(format!("the wildcard needs more than {MAX_DRAWS} draws")));
+            return Err(invalid(format!(
+                "the wildcard needs more than {MAX_DRAWS} draws"
+            )));
         }
         let mut rng = stream("wildcard", self.seed, self.node_path, self.draws);
         self.draws += 1;
@@ -49,7 +62,9 @@ impl Expander<'_> {
 
     fn expand(&mut self, text: &str, depth: usize) -> Result<String, NodeError> {
         if depth > MAX_DEPTH {
-            return Err(invalid(format!("wildcards nest deeper than {MAX_DEPTH} levels (a bank that refers to itself?)")));
+            return Err(invalid(format!(
+                "wildcards nest deeper than {MAX_DEPTH} levels (a bank that refers to itself?)"
+            )));
         }
         let b = text.as_bytes();
         let mut out = String::new();
@@ -69,7 +84,8 @@ impl Expander<'_> {
                 }
                 b'_' => match bank_reference(text, i) {
                     Some((name, end)) => {
-                        let entries = (self.banks)(name)?.ok_or_else(|| invalid(format!("no wildcard bank named {name}")))?;
+                        let entries = (self.banks)(name)?
+                            .ok_or_else(|| invalid(format!("no wildcard bank named {name}")))?;
                         if entries.is_empty() {
                             return Err(invalid(format!("wildcard bank {name} has no entries")));
                         }
@@ -96,7 +112,10 @@ impl Expander<'_> {
                 }
             }
             if out.len() > MAX_OUTPUT {
-                return Err(invalid(format!("the wildcard text grows past {} KiB", MAX_OUTPUT >> 10)));
+                return Err(invalid(format!(
+                    "the wildcard text grows past {} KiB",
+                    MAX_OUTPUT >> 10
+                )));
             }
         }
         Ok(out)
@@ -153,8 +172,13 @@ fn bank_reference(text: &str, at: usize) -> Option<(&str, usize)> {
     }
     let start = at + 2;
     let mut j = start;
-    while j < b.len() && (b[j].is_ascii_alphanumeric() || matches!(b[j], b'-' | b'.' | b'/') || (b[j] == b'_' && b.get(j + 1) != Some(&b'_'))) {
+    while j < b.len()
+        && (b[j].is_ascii_alphanumeric()
+            || matches!(b[j], b'-' | b'.' | b'/')
+            || (b[j] == b'_' && b.get(j + 1) != Some(&b'_')))
+    {
         j += 1;
     }
-    (j > start && b.get(j) == Some(&b'_') && b.get(j + 1) == Some(&b'_')).then(|| (&text[start..j], j + 2))
+    (j > start && b.get(j) == Some(&b'_') && b.get(j + 1) == Some(&b'_'))
+        .then(|| (&text[start..j], j + 2))
 }

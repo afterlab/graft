@@ -10,7 +10,9 @@ use graft_types::*;
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 fn fixture(name: &str) -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/fixtures").join(name);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("examples/fixtures")
+        .join(name);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
@@ -19,8 +21,11 @@ pub fn graph(name: &str) -> GraphDoc {
 }
 
 pub fn contract_example(name: &str) -> GraphDoc {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/contracts/examples").join(name);
-    GraphDoc::load(&std::fs::read_to_string(&path).expect("contract example")).expect("contract example parses")
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/contracts/examples")
+        .join(name);
+    GraphDoc::load(&std::fs::read_to_string(&path).expect("contract example"))
+        .expect("contract example parses")
 }
 
 fn manifest(name: &str) -> PluginManifest {
@@ -35,23 +40,45 @@ impl Specs {
     /// `plugins`: the plugin folder to read generated manifests from (default: this checkout's).
     pub fn load(plugins: Option<PathBuf>) -> Self {
         // `graft.demo` holds demo-only nodes (a side effect, a `cache: none` node, a viewer).
-        let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest(), manifest("graft-demo.fixture.json")];
-        let roots = vec![plugins.unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins"))];
-        Self { registry: NodeRegistry::load(builtin, &roots).expect("plugin roots are readable") }
+        let builtin = vec![
+            graft_std::std_manifest(),
+            graft_std::flow_manifest(),
+            manifest("graft-demo.fixture.json"),
+        ];
+        let roots = vec![plugins.unwrap_or_else(|| {
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/plugins")
+        })];
+        Self {
+            registry: NodeRegistry::load(builtin, &roots).expect("plugin roots are readable"),
+        }
     }
 
     /// Every node type the registry holds, with its plugin and version.
     pub fn node_table(&self) -> Vec<String> {
-        self.registry.latest_nodes().map(|(p, s)| format!("{p}@{}/{}", s.version, s.id)).collect()
+        self.registry
+            .latest_nodes()
+            .map(|(p, s)| format!("{p}@{}/{}", s.version, s.id))
+            .collect()
     }
 
     pub fn impl_hashes(&self) -> BTreeMap<PluginName, String> {
-        self.registry.plugins().map(|p| (p.manifest.name.clone(), p.impl_hash.clone())).collect()
+        self.registry
+            .plugins()
+            .map(|p| (p.manifest.name.clone(), p.impl_hash.clone()))
+            .collect()
     }
 
     /// The environment group each Python plugin declares (the supervisor's plan in the app).
     pub fn environments(&self) -> BTreeMap<PluginName, String> {
-        self.registry.plugins().filter_map(|p| Some((p.manifest.name.clone(), p.manifest.environment.as_ref()?.group.clone()))).collect()
+        self.registry
+            .plugins()
+            .filter_map(|p| {
+                Some((
+                    p.manifest.name.clone(),
+                    p.manifest.environment.as_ref()?.group.clone(),
+                ))
+            })
+            .collect()
     }
 }
 
@@ -80,7 +107,11 @@ impl ModelResolver for Models {
             return None;
         }
         let sha256 = Sha256::new(blake3::hash(m.name.as_bytes()).to_hex());
-        let arch = if m.name.contains("schnell") { Some(ArchId::new("flux1.schnell")) } else { m.arch.clone() };
+        let arch = if m.name.contains("schnell") {
+            Some(ArchId::new("flux1.schnell"))
+        } else {
+            m.arch.clone()
+        };
         let size: u64 = match m.kind.as_str() {
             "checkpoint" => 6_938_000_000,
             "diffusion_model" => 12_700_000_000,
@@ -96,7 +127,13 @@ impl ModelResolver for Models {
             "vae" | "checkpoint" => vec!["decoder".to_owned(), "encoder".to_owned()],
             _ => Vec::new(),
         };
-        Some(ResolvedModel { sha256, size, arch, path: PathBuf::from(&m.name), capabilities })
+        Some(ResolvedModel {
+            sha256,
+            size,
+            arch,
+            path: PathBuf::from(&m.name),
+            capabilities,
+        })
     }
 }
 

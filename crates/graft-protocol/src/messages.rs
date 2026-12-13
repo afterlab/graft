@@ -15,20 +15,45 @@ pub type StreamId = u64;
 pub enum HostMsg {
     Init(Init),
     Execute(Execute),
-    Cancel { task: TaskId, reason: CancelReason },
+    Cancel {
+        task: TaskId,
+        reason: CancelReason,
+    },
     /// Drop worker-resident values.
-    Release { values: Vec<ValueId> },
+    Release {
+        values: Vec<ValueId>,
+    },
     /// Materialise a value for the host (previews, outputs, disk cache, cross-environment edges).
-    Export { req: ReqId, value: ValueId, mode: TransferMode },
+    Export {
+        req: ReqId,
+        value: ValueId,
+        mode: TransferMode,
+    },
     /// A host-provided value (shm / chunks / file).
-    Import { req: ReqId, value: ValueId, desc: ValueDesc },
+    Import {
+        req: ReqId,
+        value: ValueId,
+        desc: ValueDesc,
+    },
     Chunk(Chunk),
     /// The host finished reading a worker-created shm segment; the worker may unlink it.
-    TransferDone { segment: String },
-    ModelCmd { req: ReqId, cmd: ModelCmd },
-    Query { req: ReqId, what: QueryKind },
-    Ping { nonce: u64 },
-    Shutdown { grace_ms: u32 },
+    TransferDone {
+        segment: String,
+    },
+    ModelCmd {
+        req: ReqId,
+        cmd: ModelCmd,
+    },
+    Query {
+        req: ReqId,
+        what: QueryKind,
+    },
+    Ping {
+        nonce: u64,
+    },
+    Shutdown {
+        grace_ms: u32,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -37,24 +62,51 @@ pub enum WorkerMsg {
     /// First frame, unprompted.
     Hello(Hello),
     Ready(Ready),
-    InitFailed { error: ErrorInfo },
-    Started { task: TaskId },
+    InitFailed {
+        error: ErrorInfo,
+    },
+    Started {
+        task: TaskId,
+    },
     Progress(Progress),
     Preview(Preview),
     Log(LogLine),
-    Result { task: TaskId, outputs: BTreeMap<PortName, ValueDesc>, stats: TaskStats },
-    Failed { task: TaskId, error: ErrorInfo },
-    Cancelled { task: TaskId },
-    Exported { req: ReqId, desc: ValueDesc },
-    Imported { req: ReqId, value: ValueId },
+    Result {
+        task: TaskId,
+        outputs: BTreeMap<PortName, ValueDesc>,
+        stats: TaskStats,
+    },
+    Failed {
+        task: TaskId,
+        error: ErrorInfo,
+    },
+    Cancelled {
+        task: TaskId,
+    },
+    Exported {
+        req: ReqId,
+        desc: ValueDesc,
+    },
+    Imported {
+        req: ReqId,
+        value: ValueId,
+    },
     Chunk(Chunk),
     /// The worker finished reading a host-created shm segment.
-    TransferDone { segment: String },
+    TransferDone {
+        segment: String,
+    },
     /// After every task and whenever residency changes.
     ModelState(ModelState),
-    ReqError { req: ReqId, error: ErrorInfo },
+    ReqError {
+        req: ReqId,
+        error: ErrorInfo,
+    },
     /// Answered by the reader thread even while the executor is busy.
-    Pong { nonce: u64, busy: Option<TaskId> },
+    Pong {
+        nonce: u64,
+        busy: Option<TaskId>,
+    },
     Bye,
 }
 
@@ -286,13 +338,23 @@ pub enum ErrorKind {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum ModelCmd {
-    Unload { key: String },
+    Unload {
+        key: String,
+    },
     UnloadAll,
-    Offload { key: String, tier: Tier },
+    Offload {
+        key: String,
+        tier: Tier,
+    },
     /// Offload LRU unpinned models until free ≥ target.
-    TrimVram { target_free: u64 },
+    TrimVram {
+        target_free: u64,
+    },
     /// Warm the next model set into CPU RAM while the GPU is busy.
-    Prefetch { descriptor: Descriptor, tier: Tier },
+    Prefetch {
+        descriptor: Descriptor,
+        tier: Tier,
+    },
     /// The Free VRAM node and the app's Free VRAM action: move (or drop) every unpinned model that is
     /// not kept loaded, then empty the accelerator cache and the pinned host cache. `target_free`
     /// (bytes) is used by `trim` only.
@@ -306,7 +368,9 @@ pub enum ModelCmd {
 /// How `free_vram` frees the accelerator: `offload` moves accelerator models to the CPU tier (fast to
 /// bring back), `unload` drops them from the worker (VRAM and RAM), `trim` offloads the least recently
 /// used ones until `target_free` bytes are free.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum FreeMode {
     #[default]
@@ -320,7 +384,9 @@ pub enum FreeMode {
 /// Free VRAM, moved off the accelerator only when a call cannot fit otherwise, and the worker skips its
 /// idle shutdown); only an explicit unload (Unload Model, Unload All Models) drops it. `unload_after_use`:
 /// dropped from the worker when the node that used it ends.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Residency {
     #[default]

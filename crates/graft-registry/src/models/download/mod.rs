@@ -11,7 +11,7 @@ mod disk;
 mod fetch;
 
 pub use disk::free_bytes;
-pub use fetch::{agent, fetch, Sink};
+pub use fetch::{Sink, agent, fetch};
 // graft-ui still names it here; D2b moves those to graft_types.
 use graft_types::fs_util::size_label;
 
@@ -52,7 +52,9 @@ impl ErrorKind {
 }
 
 /// A failed download, with a sentence that says what to do.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema, thiserror::Error)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema, thiserror::Error,
+)]
 #[error("{message}")]
 pub struct DownloadError {
     pub kind: ErrorKind,
@@ -63,12 +65,17 @@ impl DownloadError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         let message = message.into();
         let advice = match kind {
-            ErrorKind::Offline => " (no network: check the connection, then retry; the download resumes)",
+            ErrorKind::Offline => {
+                " (no network: check the connection, then retry; the download resumes)"
+            }
             ErrorKind::Proxy => " (a proxy refused the connection: check HTTPS_PROXY, then retry)",
             ErrorKind::Network => " (retry: the download resumes where it stopped)",
             _ => "",
         };
-        Self { kind, message: format!("{message}{advice}") }
+        Self {
+            kind,
+            message: format!("{message}{advice}"),
+        }
     }
 }
 
@@ -156,14 +163,18 @@ pub struct DownloadProgress {
 }
 
 fn staging_of(dest: &Path, folder: bool) -> PathBuf {
-    let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let parent = dest.parent().unwrap_or(dest);
     let _ = folder;
     parent.join(format!(".{name}.download"))
 }
 
 fn rel_path(base: &Path, rel: &str) -> PathBuf {
-    rel.split('/').fold(base.to_path_buf(), |p, part| p.join(part))
+    rel.split('/')
+        .fold(base.to_path_buf(), |p, part| p.join(part))
 }
 
 /// The destination of a declared model under `models_dir`.
@@ -181,14 +192,29 @@ pub fn plan(d: &DeclaredEntry, models_dir: &Path) -> DownloadPlan {
         .iter()
         .map(|f| {
             let (final_path, staged, part) = paths(&dest, &staging, d.model.folder, &f.path);
-            let complete = |p: &Path| fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == f.size);
+            let complete =
+                |p: &Path| fs::metadata(p).is_ok_and(|m| m.is_file() && m.len() == f.size);
             let done = complete(&final_path) || complete(&staged);
-            let partial = if done { 0 } else { fs::metadata(&part).map_or(0, |m| m.len().min(f.size)) };
-            FilePlan { path: f.path.clone(), size: f.size, sha256: f.sha256.to_string(), done, partial }
+            let partial = if done {
+                0
+            } else {
+                fs::metadata(&part).map_or(0, |m| m.len().min(f.size))
+            };
+            FilePlan {
+                path: f.path.clone(),
+                size: f.size,
+                sha256: f.sha256.to_string(),
+                done,
+                partial,
+            }
         })
         .collect();
     let total_bytes = d.model.total_bytes();
-    let download_bytes = files.iter().filter(|f| !f.done).map(|f| f.size - f.partial).sum();
+    let download_bytes = files
+        .iter()
+        .filter(|f| !f.done)
+        .map(|f| f.size - f.partial)
+        .sum();
     let installed = files.iter().all(|f| f.done) && dest.exists() && !staging.exists();
     DownloadPlan {
         plugin: d.plugin.to_string(),
@@ -224,9 +250,20 @@ fn paths(dest: &Path, staging: &Path, folder: bool, rel: &str) -> (PathBuf, Path
 
 /// Downloads every missing file of `d`, verifies it and moves the model into place. `token` is the
 /// user's Hugging Face token (sent to huggingface.co only). Returns the installed path.
-pub fn download(d: &DeclaredEntry, models_dir: &Path, token: Option<&str>, cancel: &AtomicBool, progress: &(dyn Fn(DownloadProgress) + Sync)) -> Result<PathBuf, DownloadError> {
+pub fn download(
+    d: &DeclaredEntry,
+    models_dir: &Path,
+    token: Option<&str>,
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(DownloadProgress) + Sync),
+) -> Result<PathBuf, DownloadError> {
     let plan = plan(d, models_dir);
-    let report = |state: DownloadState, file: Option<String>, index: usize, done: u64, rate: u64, message: Option<String>| {
+    let report = |state: DownloadState,
+                  file: Option<String>,
+                  index: usize,
+                  done: u64,
+                  rate: u64,
+                  message: Option<String>| {
         progress(DownloadProgress {
             plugin: plan.plugin.clone(),
             model: plan.model.clone(),
@@ -241,13 +278,34 @@ pub fn download(d: &DeclaredEntry, models_dir: &Path, token: Option<&str>, cance
             message,
         })
     };
-    report(DownloadState::Checking, None, 0, plan.total_bytes - plan.download_bytes, 0, None);
+    report(
+        DownloadState::Checking,
+        None,
+        0,
+        plan.total_bytes - plan.download_bytes,
+        0,
+        None,
+    );
     if plan.installed {
-        report(DownloadState::Done, None, plan.files.len(), plan.total_bytes, 0, Some("already installed".into()));
+        report(
+            DownloadState::Done,
+            None,
+            plan.files.len(),
+            plan.total_bytes,
+            0,
+            Some("already installed".into()),
+        );
         return Ok(plan.dest);
     }
     if let Some(e) = plan.space_problem() {
-        report(DownloadState::Failed, None, 0, 0, 0, Some(e.message.clone()));
+        report(
+            DownloadState::Failed,
+            None,
+            0,
+            0,
+            0,
+            Some(e.message.clone()),
+        );
         return Err(e);
     }
     let staging = staging_of(&plan.dest, plan.folder);
@@ -255,20 +313,50 @@ pub fn download(d: &DeclaredEntry, models_dir: &Path, token: Option<&str>, cance
     match result {
         Ok(()) => {}
         Err(e) => {
-            let state = if e.kind == ErrorKind::Cancelled { DownloadState::Cancelled } else { DownloadState::Failed };
+            let state = if e.kind == ErrorKind::Cancelled {
+                DownloadState::Cancelled
+            } else {
+                DownloadState::Failed
+            };
             report(state, None, 0, 0, 0, Some(e.message.clone()));
             return Err(e);
         }
     }
-    report(DownloadState::Installing, None, plan.files.len(), plan.total_bytes, 0, None);
-    install(&plan, &staging).map_err(|e| DownloadError::new(ErrorKind::Io, format!("moving {} into place: {e}", plan.title)))?;
-    report(DownloadState::Done, None, plan.files.len(), plan.total_bytes, 0, None);
+    report(
+        DownloadState::Installing,
+        None,
+        plan.files.len(),
+        plan.total_bytes,
+        0,
+        None,
+    );
+    install(&plan, &staging).map_err(|e| {
+        DownloadError::new(
+            ErrorKind::Io,
+            format!("moving {} into place: {e}", plan.title),
+        )
+    })?;
+    report(
+        DownloadState::Done,
+        None,
+        plan.files.len(),
+        plan.total_bytes,
+        0,
+        None,
+    );
     Ok(plan.dest)
 }
 
 type Report<'a> = dyn Fn(DownloadState, Option<String>, usize, u64, u64, Option<String>) + 'a;
 
-fn fetch_all(d: &DeclaredEntry, plan: &DownloadPlan, staging: &Path, token: Option<&str>, cancel: &AtomicBool, report: &Report<'_>) -> Result<(), DownloadError> {
+fn fetch_all(
+    d: &DeclaredEntry,
+    plan: &DownloadPlan,
+    staging: &Path,
+    token: Option<&str>,
+    cancel: &AtomicBool,
+    report: &Report<'_>,
+) -> Result<(), DownloadError> {
     let agent = fetch::agent();
     let mut before: u64 = plan.files.iter().filter(|f| f.done).map(|f| f.size).sum();
     let started = Instant::now();
@@ -278,7 +366,9 @@ fn fetch_all(d: &DeclaredEntry, plan: &DownloadPlan, staging: &Path, token: Opti
             continue;
         }
         let (_, staged, part) = paths(&plan.dest, staging, plan.folder, &f.path);
-        let url = d.model.url_of(f).ok_or_else(|| DownloadError::new(ErrorKind::Other, format!("{} has no URL", f.path)))?;
+        let url = d.model.url_of(f).ok_or_else(|| {
+            DownloadError::new(ErrorKind::Other, format!("{} has no URL", f.path))
+        })?;
         let base = before;
         let last = std::cell::Cell::new(Instant::now() - Duration::from_secs(1));
         let on_bytes = |n: u64| {
@@ -288,13 +378,41 @@ fn fetch_all(d: &DeclaredEntry, plan: &DownloadPlan, staging: &Path, token: Opti
             last.set(Instant::now());
             let secs = started.elapsed().as_secs_f64().max(0.001);
             let rate = ((base + n).saturating_sub(start_bytes) as f64 / secs) as u64;
-            report(DownloadState::Downloading, Some(f.path.clone()), i, base + n, rate, None);
+            report(
+                DownloadState::Downloading,
+                Some(f.path.clone()),
+                i,
+                base + n,
+                rate,
+                None,
+            );
         };
-        let note = |m: String| report(DownloadState::Downloading, Some(f.path.clone()), i, base, 0, Some(m));
-        let sink = fetch::Sink { progress: &on_bytes, note: &note, cancel };
+        let note = |m: String| {
+            report(
+                DownloadState::Downloading,
+                Some(f.path.clone()),
+                i,
+                base,
+                0,
+                Some(m),
+            )
+        };
+        let sink = fetch::Sink {
+            progress: &on_bytes,
+            note: &note,
+            cancel,
+        };
         fetch::fetch(&agent, &url, token, &part, f.size, f.sha256.as_str(), &sink)?;
-        report(DownloadState::Verifying, Some(f.path.clone()), i, base + f.size, 0, None);
-        fs::rename(&part, &staged).map_err(|e| DownloadError::new(ErrorKind::Io, format!("finishing {}: {e}", f.path)))?;
+        report(
+            DownloadState::Verifying,
+            Some(f.path.clone()),
+            i,
+            base + f.size,
+            0,
+            None,
+        );
+        fs::rename(&part, &staged)
+            .map_err(|e| DownloadError::new(ErrorKind::Io, format!("finishing {}: {e}", f.path)))?;
         before += f.size;
     }
     Ok(())
@@ -310,7 +428,13 @@ fn install(plan: &DownloadPlan, staging: &Path) -> std::io::Result<()> {
         if staged.exists() {
             fs::rename(&staged, &plan.dest)?;
         }
-        return fs::remove_dir_all(staging).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) });
+        return fs::remove_dir_all(staging).or_else(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Ok(())
+            } else {
+                Err(e)
+            }
+        });
     }
     if !plan.dest.exists() {
         // One rename: the folder appears complete or not at all.

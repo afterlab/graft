@@ -4,10 +4,16 @@
 //! side-effect nodes and whatever reads them, so an effect runs only once the rest of its element (or
 //! the accepted retry attempt) exists.
 
-use super::{job::{residents, Resident}, node, Fail, JobCtx, Outs};
-use crate::value::{coerce, Value};
+use super::{
+    Fail, JobCtx, Outs,
+    job::{Resident, residents},
+    node,
+};
+use crate::value::{Value, coerce};
 use futures::future::{BoxFuture, FutureExt, Shared};
-use graft_compile::{element_key, Body, CacheKey, Exhausted, PlanInput, PlanNode, PlanOutput, Region, RegionKind};
+use graft_compile::{
+    Body, CacheKey, Exhausted, PlanInput, PlanNode, PlanOutput, Region, RegionKind, element_key,
+};
 use graft_types::{Coercion, PortName};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -52,32 +58,61 @@ fn link_of(pi: &PlanInput) -> Option<usize> {
 
 impl BodyData {
     pub fn new(body: Body) -> Arc<Self> {
-        let Body { nodes, regions, outputs } = body;
+        let Body {
+            nodes,
+            regions,
+            outputs,
+        } = body;
         let regions = regions.into_iter().map(RegionData::new).collect();
         let mut effectful = vec![false; nodes.len()];
         for (i, n) in nodes.iter().enumerate() {
-            effectful[i] = n.spec.effect.is_some() || n.inputs.values().filter_map(link_of).any(|j| effectful[j]);
+            effectful[i] = n.spec.effect.is_some()
+                || n.inputs.values().filter_map(link_of).any(|j| effectful[j]);
         }
-        let targets = nodes.iter().enumerate().filter(|(_, n)| n.spec.output_node || n.spec.effect.is_some()).map(|(i, _)| i).collect();
-        Arc::new(Self { nodes, regions, outputs, effectful, targets })
+        let targets = nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.spec.output_node || n.spec.effect.is_some())
+            .map(|(i, _)| i)
+            .collect();
+        Arc::new(Self {
+            nodes,
+            regions,
+            outputs,
+            effectful,
+            targets,
+        })
     }
 
     /// The node that produces the body output `name`.
     pub fn output(&self, name: &str) -> Option<&PlanOutput> {
-        self.outputs.iter().find(|o| o.name.as_ref().is_some_and(|n| n.as_str() == name))
+        self.outputs
+            .iter()
+            .find(|o| o.name.as_ref().is_some_and(|n| n.as_str() == name))
     }
 }
 
 impl RegionData {
     fn new(r: Region) -> Arc<Self> {
-        let Region { kind, body, bindings } = r;
+        let Region {
+            kind,
+            body,
+            bindings,
+        } = r;
         let (kind, otherwise) = match kind {
             RegionKind::Map { over } => (RKind::Map { over }, None),
             RegionKind::Loop => (RKind::Loop, None),
-            RegionKind::If { otherwise, chosen } => (RKind::If { chosen }, Some(BodyData::new(*otherwise))),
+            RegionKind::If { otherwise, chosen } => {
+                (RKind::If { chosen }, Some(BodyData::new(*otherwise)))
+            }
             RegionKind::Retry { on_exhausted } => (RKind::Retry { on_exhausted }, None),
         };
-        Arc::new(Self { kind, body: BodyData::new(body), otherwise, bindings })
+        Arc::new(Self {
+            kind,
+            body: BodyData::new(body),
+            otherwise,
+            bindings,
+        })
     }
 }
 
@@ -99,12 +134,30 @@ pub(crate) struct Instance {
 
 impl Instance {
     pub fn root(job: Arc<JobCtx>, body: Arc<BodyData>) -> Arc<Self> {
-        Arc::new(Self { job, body, params: BTreeMap::new(), region: None, from: String::new(), to: String::new(), slots: Mutex::default(), unkept: Mutex::default() })
+        Arc::new(Self {
+            job,
+            body,
+            params: BTreeMap::new(),
+            region: None,
+            from: String::new(),
+            to: String::new(),
+            slots: Mutex::default(),
+            unkept: Mutex::default(),
+        })
     }
 
     /// An instance of a region body. `raw` is the region node's plan path, `shown` its display path,
     /// `tag` the bracketed part (`[2]`) or empty for an `If` branch.
-    pub fn child(&self, body: Arc<BodyData>, params: BTreeMap<PortName, Value>, key: Option<CacheKey>, index: u64, raw: &str, shown: &str, tag: &str) -> Arc<Self> {
+    pub fn child(
+        &self,
+        body: Arc<BodyData>,
+        params: BTreeMap<PortName, Value>,
+        key: Option<CacheKey>,
+        index: u64,
+        raw: &str,
+        shown: &str,
+        tag: &str,
+    ) -> Arc<Self> {
         Arc::new(Self {
             job: self.job.clone(),
             body,
@@ -142,11 +195,19 @@ impl Instance {
             crate::lock(&self.job.unkept).extend(mine);
             return;
         };
-        let passed: HashSet<(String, u64)> = residents(outputs.values().chain(self.params.values())).into_iter().map(|(_, w, id)| (w, id)).collect();
-        let (out, done): (Vec<Resident>, Vec<Resident>) = mine.into_iter().partition(|(_, w, id)| passed.contains(&(w.clone(), *id)));
+        let passed: HashSet<(String, u64)> =
+            residents(outputs.values().chain(self.params.values()))
+                .into_iter()
+                .map(|(_, w, id)| (w, id))
+                .collect();
+        let (out, done): (Vec<Resident>, Vec<Resident>) = mine
+            .into_iter()
+            .partition(|(_, w, id)| passed.contains(&(w.clone(), *id)));
         crate::lock(&self.job.unkept).extend(out);
         if !done.is_empty() {
-            self.job.release(done, &format!("{} ended", self.to.trim_end_matches('/'))).await;
+            self.job
+                .release(done, &format!("{} ended", self.to.trim_end_matches('/')))
+                .await;
         }
     }
 
@@ -174,9 +235,18 @@ impl Instance {
         }
         let me = self.clone();
         let task = tokio::spawn(node::run(me, i));
-        let fut = async move { task.await.unwrap_or_else(|e| Err(Fail::Error { node: None, kind: "internal".into(), message: format!("node task panicked: {e}"), detail: None })) }
-            .boxed()
-            .shared();
+        let fut = async move {
+            task.await.unwrap_or_else(|e| {
+                Err(Fail::Error {
+                    node: None,
+                    kind: "internal".into(),
+                    message: format!("node task panicked: {e}"),
+                    detail: None,
+                })
+            })
+        }
+        .boxed()
+        .shared();
         slots.insert(i, fut.clone());
         fut
     }
@@ -194,7 +264,11 @@ impl Instance {
                         match producer.exec {
                             // A region output fed by a skipped side effect.
                             graft_compile::ExecTarget::Region(_) => Fail::Skipped,
-                            _ => Fail::error(&from, "internal", format!("{from} produced no output {}", port.as_str())),
+                            _ => Fail::error(
+                                &from,
+                                "internal",
+                                format!("{from} produced no output {}", port.as_str()),
+                            ),
                         }
                     })
                 }
@@ -221,7 +295,12 @@ impl Instance {
     }
 
     /// An input with its link coercion applied.
-    pub(crate) async fn coerced(self: &Arc<Self>, n: &PlanNode, port: &PortName, pi: &PlanInput) -> Result<Value, Fail> {
+    pub(crate) async fn coerced(
+        self: &Arc<Self>,
+        n: &PlanNode,
+        port: &PortName,
+        pi: &PlanInput,
+    ) -> Result<Value, Fail> {
         let v = self.input(pi).await?;
         Ok(match n.coercions.get(port) {
             Some(c) if *c != Coercion::None => coerce(v, *c),
@@ -230,7 +309,10 @@ impl Instance {
     }
 
     /// Waits for these nodes; the first error (else cancel) wins, skipped nodes are not failures.
-    pub async fn settle(self: &Arc<Self>, nodes: impl IntoIterator<Item = usize>) -> Result<(), Fail> {
+    pub async fn settle(
+        self: &Arc<Self>,
+        nodes: impl IntoIterator<Item = usize>,
+    ) -> Result<(), Fail> {
         let results = futures::future::join_all(nodes.into_iter().map(|i| self.node(i))).await;
         let mut cancelled = false;
         for r in results {
@@ -240,14 +322,24 @@ impl Instance {
                 _ => {}
             }
         }
-        if cancelled { Err(Fail::Cancelled) } else { Ok(()) }
+        if cancelled {
+            Err(Fail::Cancelled)
+        } else {
+            Ok(())
+        }
     }
 
     /// Runs the instance in its two phases and returns its outputs by name.
     pub(crate) async fn run_body(self: &Arc<Self>) -> Result<BTreeMap<PortName, Value>, Fail> {
         let b = self.body.clone();
-        let all: Vec<usize> = b.outputs.iter().map(|o| o.node).chain(b.targets.iter().copied()).collect();
-        let (second, first): (Vec<usize>, Vec<usize>) = all.into_iter().partition(|i| b.effectful[*i]);
+        let all: Vec<usize> = b
+            .outputs
+            .iter()
+            .map(|o| o.node)
+            .chain(b.targets.iter().copied())
+            .collect();
+        let (second, first): (Vec<usize>, Vec<usize>) =
+            all.into_iter().partition(|i| b.effectful[*i]);
         self.settle(first).await?;
         self.settle(second).await?;
         self.collect().await
@@ -258,7 +350,13 @@ impl Instance {
         let mut out = BTreeMap::new();
         for o in &self.body.outputs {
             let Some(name) = &o.name else { continue };
-            match self.input(&PlanInput::Link { node: o.node, port: o.port.clone() }).await {
+            match self
+                .input(&PlanInput::Link {
+                    node: o.node,
+                    port: o.port.clone(),
+                })
+                .await
+            {
                 Ok(v) => {
                     out.insert(name.clone(), v);
                 }

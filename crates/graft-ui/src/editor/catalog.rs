@@ -35,26 +35,35 @@ impl Catalog {
     /// Reads one plugin manifest (`graft-plugin.json` or a development catalog).
     pub fn read_manifest(path: &Path) -> Result<PluginManifest, String> {
         let text = read_bounded(path, MAX_MANIFEST_BYTES, "a manifest")?;
-        serde_json::from_str(&text).map_err(|e| format!("{}: not a plugin manifest: {e}", path.display()))
+        serde_json::from_str(&text)
+            .map_err(|e| format!("{}: not a plugin manifest: {e}", path.display()))
     }
 
     /// The built-in plugins and every plugin under `plugins`, then `extra` for what they lack.
     pub fn load(extra: Vec<PluginManifest>, plugins: &[PathBuf]) -> Result<Self, String> {
         let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
-        let registry = NodeRegistry::load(builtin, plugins).map_err(|e| format!("node catalog: {e}"))?;
+        let registry =
+            NodeRegistry::load(builtin, plugins).map_err(|e| format!("node catalog: {e}"))?;
         Ok(Self::over(Arc::new(registry), extra))
     }
 
     /// The catalog of an editor: with an engine, the engine's own registry (what it can run; a plugin
     /// change replaces it through [`Catalog::with_registry`]), else the built-in plugins and the plugin
     /// folders. A folder that cannot be read leaves the built-in catalog and a problem to report.
-    pub fn open(extra: Vec<PluginManifest>, plugins: &[PathBuf], engine: Option<&Arc<graft_core::LocalEngine>>) -> (Self, Option<String>) {
+    pub fn open(
+        extra: Vec<PluginManifest>,
+        plugins: &[PathBuf],
+        engine: Option<&Arc<graft_core::LocalEngine>>,
+    ) -> (Self, Option<String>) {
         if let Some(engine) = engine {
             return (Self::over(engine.registry(), extra), None);
         }
         match Self::load(extra, plugins) {
             Ok(catalog) => (catalog, None),
-            Err(e) => (Self::load(Vec::new(), &[]).expect("the built-in catalog loads"), Some(e)),
+            Err(e) => (
+                Self::load(Vec::new(), &[]).expect("the built-in catalog loads"),
+                Some(e),
+            ),
         }
     }
 
@@ -71,7 +80,9 @@ impl Catalog {
             }
             for spec in m.nodes {
                 let known = !registry.versions(&m.name, &spec.id).is_empty()
-                    || specs.iter().any(|(p, s)| *p == m.name && s.id == spec.id && s.version == spec.version);
+                    || specs
+                        .iter()
+                        .any(|(p, s)| *p == m.name && s.id == spec.id && s.version == spec.version);
                 if !known {
                     specs.push((m.name.clone(), Arc::new(ordered_bounds(spec))));
                 }
@@ -80,9 +91,19 @@ impl Catalog {
         Self::build(registry, specs, extra_archs)
     }
 
-    fn build(registry: Arc<NodeRegistry>, extra: Vec<(PluginName, Arc<NodeSpec>)>, extra_archs: BTreeMap<ArchId, ArchId>) -> Self {
+    fn build(
+        registry: Arc<NodeRegistry>,
+        extra: Vec<(PluginName, Arc<NodeSpec>)>,
+        extra_archs: BTreeMap<ArchId, ArchId>,
+    ) -> Self {
         let subgraphs = registry.subgraph_specs(&NoModels);
-        let mut catalog = Self { registry, subgraphs, extra, extra_archs, entries: Vec::new() };
+        let mut catalog = Self {
+            registry,
+            subgraphs,
+            extra,
+            extra_archs,
+            entries: Vec::new(),
+        };
         catalog.entries = catalog.collect_entries();
         catalog
     }
@@ -90,24 +111,41 @@ impl Catalog {
     /// The same catalog over `registry` (the engine's, after plugins were installed, updated or
     /// removed); the extra manifests still stand in for what it lacks.
     pub fn with_registry(&self, registry: Arc<NodeRegistry>) -> Self {
-        let extra = self.extra.iter().filter(|(p, s)| registry.versions(p, &s.id).is_empty()).cloned().collect();
+        let extra = self
+            .extra
+            .iter()
+            .filter(|(p, s)| registry.versions(p, &s.id).is_empty())
+            .cloned()
+            .collect();
         Self::build(registry, extra, self.extra_archs.clone())
     }
 
     fn collect_entries(&self) -> Vec<Entry> {
         let entry = |plugin: &PluginName, spec: &Arc<NodeSpec>| Entry {
-            ty: NodeTypeRef::Plugin { plugin: plugin.clone(), version: spec.version, name: spec.id.clone() },
+            ty: NodeTypeRef::Plugin {
+                plugin: plugin.clone(),
+                version: spec.version,
+                name: spec.id.clone(),
+            },
             spec: spec.clone(),
         };
         let mut newest: BTreeMap<(PluginName, String), Entry> = BTreeMap::new();
         // A plugin's subgraph nodes (FaceDetailer) sit in the tree beside the nodes of its manifest.
-        let all = self.registry.latest_nodes().map(|(p, s)| (p.clone(), s.clone())).chain(self.subgraphs.iter().cloned()).chain(self.extra.iter().cloned());
+        let all = self
+            .registry
+            .latest_nodes()
+            .map(|(p, s)| (p.clone(), s.clone()))
+            .chain(self.subgraphs.iter().cloned())
+            .chain(self.extra.iter().cloned());
         for (plugin, spec) in all {
             if spec.deprecated.is_some() {
                 continue;
             }
             let key = (plugin.clone(), spec.id.clone());
-            if newest.get(&key).is_none_or(|e| e.spec.version < spec.version) {
+            if newest
+                .get(&key)
+                .is_none_or(|e| e.spec.version < spec.version)
+            {
                 newest.insert(key, entry(&plugin, &spec));
             }
         }
@@ -124,10 +162,27 @@ impl Catalog {
     /// Same major, the highest installed minor at or above the requested one; a plugin's subgraph node
     /// (FaceDetailer) resolves to the spec its document's interface implies, as in the catalog.
     pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
-        let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
-        let fits = |s: &Arc<NodeSpec>| s.version.major == version.major && s.version.minor >= version.minor;
-        let subgraphs = self.subgraphs.iter().filter(|(p, s)| p == plugin && s.id == *name).map(|(_, s)| s.clone());
-        SpecSource::versions(self, plugin, name).into_iter().filter(fits).max_by_key(|s| s.version.minor).or_else(|| subgraphs.filter(fits).max_by_key(|s| s.version.minor))
+        let NodeTypeRef::Plugin {
+            plugin,
+            version,
+            name,
+        } = ty
+        else {
+            return None;
+        };
+        let fits = |s: &Arc<NodeSpec>| {
+            s.version.major == version.major && s.version.minor >= version.minor
+        };
+        let subgraphs = self
+            .subgraphs
+            .iter()
+            .filter(|(p, s)| p == plugin && s.id == *name)
+            .map(|(_, s)| s.clone());
+        SpecSource::versions(self, plugin, name)
+            .into_iter()
+            .filter(fits)
+            .max_by_key(|s| s.version.minor)
+            .or_else(|| subgraphs.filter(fits).max_by_key(|s| s.version.minor))
     }
 }
 
@@ -143,13 +198,26 @@ impl ModelTypes for NoModels {
 impl SpecSource for Catalog {
     fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         self.registry.spec(ty).or_else(|| {
-            let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
-            self.extra.iter().find(|(p, s)| p == plugin && s.id == *name && s.version == *version).map(|(_, s)| s.clone())
+            let NodeTypeRef::Plugin {
+                plugin,
+                version,
+                name,
+            } = ty
+            else {
+                return None;
+            };
+            self.extra
+                .iter()
+                .find(|(p, s)| p == plugin && s.id == *name && s.version == *version)
+                .map(|(_, s)| s.clone())
         })
     }
 
     fn arch_parent(&self, arch: &ArchId) -> Option<ArchId> {
-        self.registry.arch_parent(arch).or_else(|| self.extra_archs.get(arch).cloned()).or_else(|| arch.parent())
+        self.registry
+            .arch_parent(arch)
+            .or_else(|| self.extra_archs.get(arch).cloned())
+            .or_else(|| arch.parent())
     }
 
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
@@ -157,7 +225,12 @@ impl SpecSource for Catalog {
         if !real.is_empty() {
             return real;
         }
-        let mut found: Vec<Arc<NodeSpec>> = self.extra.iter().filter(|(p, s)| p == plugin && s.id == name).map(|(_, s)| s.clone()).collect();
+        let mut found: Vec<Arc<NodeSpec>> = self
+            .extra
+            .iter()
+            .filter(|(p, s)| p == plugin && s.id == name)
+            .map(|(_, s)| s.clone())
+            .collect();
         found.sort_by_key(|s| s.version);
         found
     }
@@ -170,7 +243,9 @@ impl SpecSource for Catalog {
 /// Reads a text file of at most `max` bytes; a larger one is refused rather than read.
 pub fn read_bounded(path: &Path, max: u64, what: &str) -> Result<String, String> {
     let shown = path.display();
-    let len = std::fs::metadata(path).map_err(|e| format!("{shown}: {e}"))?.len();
+    let len = std::fs::metadata(path)
+        .map_err(|e| format!("{shown}: {e}"))?
+        .len();
     if len > max {
         return Err(format!("{shown}: {len} bytes is more than {what} may be"));
     }

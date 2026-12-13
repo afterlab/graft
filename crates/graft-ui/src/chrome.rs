@@ -8,14 +8,23 @@ use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 
 /// A square icon button: hover = one ladder step up, pressed = one down, active = selection wash.
-pub fn icon_button(id: impl Into<ElementId>, glyph: Icon, active: bool, enabled: bool) -> Stateful<Div> {
+pub fn icon_button(
+    id: impl Into<ElementId>,
+    glyph: Icon,
+    active: bool,
+    enabled: bool,
+) -> Stateful<Div> {
     let side = theme::px_size(tk::Size::Control);
     let ink = match (enabled, active) {
         (false, _) => tk::ColorRole::Faint,
         (true, true) => tk::ColorRole::Foreground,
         (true, false) => tk::ColorRole::Muted,
     };
-    let resting = if active { theme::hsla(tk::selection_wash()) } else { gpui_kit::transparent_black() };
+    let resting = if active {
+        theme::hsla(tk::selection_wash())
+    } else {
+        gpui_kit::transparent_black()
+    };
     let button = div()
         .id(id)
         .size(side)
@@ -47,7 +56,11 @@ pub fn bar(edge_below: bool) -> Div {
         .px(theme::px_space(tk::Space::S))
         .gap(theme::px_space(tk::Space::S))
         .bg(theme::color(tk::ColorRole::Surface));
-    if edge_below { base.border_b_1().border_color(line) } else { base.border_t_1().border_color(line) }
+    if edge_below {
+        base.border_b_1().border_color(line)
+    } else {
+        base.border_t_1().border_color(line)
+    }
 }
 
 pub fn title_bar_height() -> Pixels {
@@ -60,7 +73,12 @@ pub fn status_bar_height() -> Pixels {
 
 /// Words in the status bar (the Ui face; numbers use [`status_value`]).
 pub fn status_text(text: impl Into<SharedString>) -> Div {
-    div().flex_none().whitespace_nowrap().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+    div()
+        .flex_none()
+        .whitespace_nowrap()
+        .type_role(tk::TypeRole::Ui)
+        .text_color(theme::color(tk::ColorRole::Muted))
+        .child(text.into())
 }
 
 /// A number in the status bar (the mono face: readings, durations).
@@ -70,7 +88,14 @@ pub fn status_value(text: impl Into<SharedString>) -> Div {
 
 /// Status text that gives way to the labels on its right: it ends in an ellipsis instead of pushing them off the bar.
 pub fn status_text_shrink(text: impl Into<SharedString>) -> Div {
-    div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+    div()
+        .min_w_0()
+        .overflow_hidden()
+        .text_ellipsis()
+        .whitespace_nowrap()
+        .type_role(tk::TypeRole::Ui)
+        .text_color(theme::color(tk::ColorRole::Muted))
+        .child(text.into())
 }
 
 /// A clickable status bar item: padded, with a hover state like the icon buttons.
@@ -89,5 +114,9 @@ pub fn status_item(id: impl Into<ElementId>) -> Stateful<Div> {
 
 /// The thin line between groups of the status bar.
 pub fn status_divider() -> Div {
-    div().w(theme::px_size(tk::Size::Hairline)).h(theme::px_size(tk::Size::IconSmall)).flex_none().bg(theme::color(tk::ColorRole::Border))
+    div()
+        .w(theme::px_size(tk::Size::Hairline))
+        .h(theme::px_size(tk::Size::IconSmall))
+        .flex_none()
+        .bg(theme::color(tk::ColorRole::Border))
 }

@@ -27,7 +27,12 @@ pub(crate) type Outs = BTreeMap<PortName, Value>;
 /// Why a node produced no value.
 #[derive(Clone, Debug)]
 pub(crate) enum Fail {
-    Error { node: Option<String>, kind: String, message: String, detail: Option<String> },
+    Error {
+        node: Option<String>,
+        kind: String,
+        message: String,
+        detail: Option<String>,
+    },
     Cancelled,
     /// A node whose input a region did not produce (an output fed by a side effect that did not
     /// run): the node does not run.
@@ -36,6 +41,11 @@ pub(crate) enum Fail {
 
 impl Fail {
     pub fn error(node: &str, kind: &str, message: impl Into<String>) -> Self {
-        Self::Error { node: Some(node.to_owned()), kind: kind.to_owned(), message: message.into(), detail: None }
+        Self::Error {
+            node: Some(node.to_owned()),
+            kind: kind.to_owned(),
+            message: message.into(),
+            detail: None,
+        }
     }
 }

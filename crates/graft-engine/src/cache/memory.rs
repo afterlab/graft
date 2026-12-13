@@ -3,7 +3,10 @@
 
 use crate::exec::Outs;
 use graft_compile::CacheKey;
-use std::{collections::HashMap, sync::{Arc, Mutex}};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 pub(crate) struct MemoryCache {
     capacity: usize,
@@ -18,7 +21,10 @@ struct Inner {
 
 impl MemoryCache {
     pub fn new(capacity: usize) -> Self {
-        Self { capacity: capacity.max(1), inner: Mutex::default() }
+        Self {
+            capacity: capacity.max(1),
+            inner: Mutex::default(),
+        }
     }
 
     pub fn get(&self, key: &CacheKey) -> Option<Arc<Outs>> {
@@ -36,9 +42,16 @@ impl MemoryCache {
         let mut g = crate::lock(&self.inner);
         g.tick += 1;
         let tick = g.tick;
-        let mut evicted: Vec<Arc<Outs>> = g.map.insert(key.0, (outs, tick)).map(|(o, _)| o).into_iter().collect();
+        let mut evicted: Vec<Arc<Outs>> = g
+            .map
+            .insert(key.0, (outs, tick))
+            .map(|(o, _)| o)
+            .into_iter()
+            .collect();
         while g.map.len() > self.capacity {
-            let Some(oldest) = g.map.iter().min_by_key(|(_, (_, t))| *t).map(|(k, _)| *k) else { break };
+            let Some(oldest) = g.map.iter().min_by_key(|(_, (_, t))| *t).map(|(k, _)| *k) else {
+                break;
+            };
             if let Some((o, _)) = g.map.remove(&oldest) {
                 evicted.push(o);
             }

@@ -89,7 +89,9 @@ pub(crate) fn sidecar_path(file: &std::path::Path) -> std::path::PathBuf {
 
 impl AppInfo {
     pub fn current() -> Self {
-        Self { version: env!("CARGO_PKG_VERSION").to_owned(), os: std::env::consts::OS.to_owned() }
+        Self {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            os: std::env::consts::OS.to_owned(),
+        }
     }
 }
-

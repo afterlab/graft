@@ -4,10 +4,11 @@
 
 use super::LocalEngine;
 use crate::{
+    ApprovalKind, ApprovalRequest, CoreError, GraphSource, Result, RunConsent, RunRequest,
+    RunTargets,
     util::{other, short_id},
-    ApprovalKind, ApprovalRequest, CoreError, GraphSource, Result, RunConsent, RunRequest, RunTargets,
 };
-use graft_compile::{compile, CompileOptions, Plan, PlanNode, Region, RegionKind, Targets};
+use graft_compile::{CompileOptions, Plan, PlanNode, Region, RegionKind, Targets, compile};
 use graft_engine::{JobId, JobSpec};
 use graft_graph::{Diagnostic, Diagnostics, GraphDoc, Scope, Severity};
 use graft_std::{BankSource, StdFolder};
@@ -46,7 +47,10 @@ impl Facts {
     fn nodes(&mut self, nodes: &[PlanNode], regions: &[Region]) {
         for n in nodes {
             if let Some(effect) = &n.spec.effect {
-                self.effects.insert(n.ty.to_string(), (effect.kind.clone(), effect.requires_approval));
+                self.effects.insert(
+                    n.ty.to_string(),
+                    (effect.kind.clone(), effect.requires_approval),
+                );
             }
             if let graft_compile::ExecTarget::Worker { env, .. } = &n.exec {
                 self.envs.insert(env.clone());
@@ -62,7 +66,18 @@ impl Facts {
 }
 
 fn root_diagnostic(severity: Severity, code: &str, message: String) -> Diagnostic {
-    Diagnostic { severity, code: code.into(), message, scope: Scope::Root, node: None, port: None, port_label: None, hint: None, fix: None, download: None }
+    Diagnostic {
+        severity,
+        code: code.into(),
+        message,
+        scope: Scope::Root,
+        node: None,
+        port: None,
+        port_label: None,
+        hint: None,
+        fix: None,
+        download: None,
+    }
 }
 
 fn engine_gone() -> CoreError {
@@ -74,19 +89,33 @@ impl LocalEngine {
     pub(super) fn source_graph(&self, src: &GraphSource) -> Result<(GraphDoc, Option<PathBuf>)> {
         match src {
             GraphSource::Doc { doc } => self
-                .with_session(doc, |s| ((*s.snapshot()).clone(), s.path().and_then(|p| p.parent()).map(PathBuf::from)))
+                .with_session(doc, |s| {
+                    (
+                        (*s.snapshot()).clone(),
+                        s.path().and_then(|p| p.parent()).map(PathBuf::from),
+                    )
+                })
                 .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() }),
             GraphSource::Graph { graph } => Ok((self.fill_open_slots(graph.clone()), None)),
             GraphSource::Recipe { slug } => {
                 let (graph, path) = self.recipe_graph(slug)?;
-                Ok((self.fill_open_slots(graph), path.parent().map(PathBuf::from)))
+                Ok((
+                    self.fill_open_slots(graph),
+                    path.parent().map(PathBuf::from),
+                ))
             }
         }
     }
 
-    fn compile_plan(&self, input: &CompileInput, run_index: u32) -> std::result::Result<Plan, Diagnostics> {
+    fn compile_plan(
+        &self,
+        input: &CompileInput,
+        run_index: u32,
+    ) -> std::result::Result<Plan, Diagnostics> {
         let files = self.file_hashes.at(input.input_dir.clone());
-        let banks = BankSource::new(self.config.wildcard_folders()).with_document(&input.graph.banks).with_input_dir(input.input_dir.clone());
+        let banks = BankSource::new(self.config.wildcard_folders())
+            .with_document(&input.graph.banks)
+            .with_input_dir(input.input_dir.clone());
         let folder = StdFolder::new(banks);
         let (hashes, envs) = (self.runtime.impl_hashes(), self.runtime.environments());
         let opts = CompileOptions {
@@ -103,7 +132,11 @@ impl LocalEngine {
         };
         let mut result = compile(&input.graph, &*self.nodes, &opts);
         // A bank file that differs from the one the document was saved with does not stop a run.
-        let changed = folder.banks().take_warnings().into_iter().map(|message| root_diagnostic(Severity::Warning, "bank.hash_changed", message));
+        let changed = folder
+            .banks()
+            .take_warnings()
+            .into_iter()
+            .map(|message| root_diagnostic(Severity::Warning, "bank.hash_changed", message));
         match &mut result {
             Ok(plan) => plan.diagnostics.0.extend(changed),
             Err(diagnostics) => diagnostics.0.extend(changed),
@@ -113,8 +146,16 @@ impl LocalEngine {
 
     /// What a run of this graph (every output, no overrides) would be refused with, or the warnings
     /// its plan carries: the pre-flight `validate` shares with `run`.
-    pub(crate) async fn preflight(&self, graph: GraphDoc, dir: Option<PathBuf>) -> Result<Diagnostics> {
-        let parts = RunRequestParts { inputs: BTreeMap::new(), set: Vec::new(), targets: Targets::AllOutputs };
+    pub(crate) async fn preflight(
+        &self,
+        graph: GraphDoc,
+        dir: Option<PathBuf>,
+    ) -> Result<Diagnostics> {
+        let parts = RunRequestParts {
+            inputs: BTreeMap::new(),
+            set: Vec::new(),
+            targets: Targets::AllOutputs,
+        };
         let input = Arc::new(self.compile_input(graph, dir, &parts)?);
         match self.compile_blocking(input, 0).await {
             Ok(plan) => Ok(plan.diagnostics),
@@ -132,16 +173,25 @@ impl LocalEngine {
 
     async fn compile_blocking(&self, input: Arc<CompileInput>, run_index: u32) -> Result<Plan> {
         let me = self.me.upgrade().ok_or_else(engine_gone)?;
-        let plan = tokio::task::spawn_blocking(move || me.compile_plan(&input, run_index)).await.map_err(|e| other(format!("compiler panicked: {e}")))?;
+        let plan = tokio::task::spawn_blocking(move || me.compile_plan(&input, run_index))
+            .await
+            .map_err(|e| other(format!("compiler panicked: {e}")))?;
         plan.map_err(|diagnostics| CoreError::Invalid { diagnostics })
     }
 
-    fn compile_input(&self, graph: GraphDoc, dir: Option<PathBuf>, parts: &RunRequestParts) -> Result<CompileInput> {
+    fn compile_input(
+        &self,
+        graph: GraphDoc,
+        dir: Option<PathBuf>,
+        parts: &RunRequestParts,
+    ) -> Result<CompileInput> {
         let set = parts
             .set
             .iter()
             .map(|(target, value)| {
-                let port: InPortRef = target.parse().map_err(|e| other(format!("--set {target}: {e} (write node:port)")))?;
+                let port: InPortRef = target
+                    .parse()
+                    .map_err(|e| other(format!("--set {target}: {e} (write node:port)")))?;
                 Ok((port, value.clone()))
             })
             .collect::<Result<Vec<_>>>()?;
@@ -158,22 +208,43 @@ impl LocalEngine {
         let (graph, dir) = self.source_graph(&req.source)?;
         // The queue names a job like the workflow's tab: the graph's title, else its document's file name.
         let doc_title = match &req.source {
-            GraphSource::Doc { doc } if graph.meta.title.is_empty() || graph.meta.title == "Untitled" => {
-                crate::util::lock(&self.docs).docs.get(doc).and_then(|e| e.session.path().and_then(graft_types::docfile::stem))
+            GraphSource::Doc { doc }
+                if graph.meta.title.is_empty() || graph.meta.title == "Untitled" =>
+            {
+                crate::util::lock(&self.docs)
+                    .docs
+                    .get(doc)
+                    .and_then(|e| e.session.path().and_then(graft_types::docfile::stem))
             }
             _ => None,
         };
-        let title = doc_title.unwrap_or_else(|| if graph.meta.title.is_empty() { "Untitled".to_owned() } else { graph.meta.title.clone() });
+        let title = doc_title.unwrap_or_else(|| {
+            if graph.meta.title.is_empty() {
+                "Untitled".to_owned()
+            } else {
+                graph.meta.title.clone()
+            }
+        });
         let parts = RunRequestParts::of(&req);
         let mut input = Arc::new(self.compile_input(graph, dir, &parts)?);
         let mut plan = self.compile_blocking(input.clone(), 0).await?;
         if matches!(parts.targets, Targets::Interface) {
             // The interface outputs are written by nodes added for them; the run targets those.
-            let (graph, targets) = super::iface::sinks(&input.graph, &plan, &self.nodes.get()).map_err(other)?;
-            input = Arc::new(CompileInput { graph, targets: Targets::Nodes(targets), inputs: input.inputs.clone(), set: input.set.clone(), input_dir: input.input_dir.clone() });
+            let (graph, targets) =
+                super::iface::sinks(&input.graph, &plan, &self.nodes.get()).map_err(other)?;
+            input = Arc::new(CompileInput {
+                graph,
+                targets: Targets::Nodes(targets),
+                inputs: input.inputs.clone(),
+                set: input.set.clone(),
+                input_dir: input.input_dir.clone(),
+            });
             plan = self.compile_blocking(input.clone(), 0).await?;
         }
-        let consent = RunConsent { origin: req.origin.clone(), grants: req.approvals.clone() };
+        let consent = RunConsent {
+            origin: req.origin.clone(),
+            grants: req.approvals.clone(),
+        };
         self.approve_plan(&plan, &req, &consent).await?;
 
         let me = self.me.clone();
@@ -187,7 +258,11 @@ impl LocalEngine {
             let (weak, job_input) = (me.clone(), input.clone());
             let compile_for_job = Box::new(move || match weak.upgrade() {
                 Some(engine) => engine.compile_plan(&job_input, 0),
-                None => Err(Diagnostics(vec![root_diagnostic(Severity::Error, "engine.stopped", "the engine shut down before the job started".into())])),
+                None => Err(Diagnostics(vec![root_diagnostic(
+                    Severity::Error,
+                    "engine.stopped",
+                    "the engine shut down before the job started".into(),
+                )])),
             });
             self.runtime.enqueue(JobSpec {
                 job: job.clone(),
@@ -206,31 +281,63 @@ impl LocalEngine {
     /// line); a run an agent asked for over MCP (or any other origin) asks first, which the agents row
     /// of Preferences > Approvals answers. Environment builds ask on every origin; an approved build
     /// may download. Model files, pickle formats included, need no approval.
-    async fn approve_plan(&self, plan: &Plan, req: &RunRequest, consent: &RunConsent) -> Result<()> {
+    async fn approve_plan(
+        &self,
+        plan: &Plan,
+        req: &RunRequest,
+        consent: &RunConsent,
+    ) -> Result<()> {
         let facts = Facts::of(plan);
-        if !matches!(req.origin, graft_graph::Origin::Ui | graft_graph::Origin::Cli) {
+        if !matches!(
+            req.origin,
+            graft_graph::Origin::Ui | graft_graph::Origin::Cli
+        ) {
             for (ty, (kind, requires)) in &facts.effects {
                 if *requires {
-                    let summary = format!("{ty} has a side effect ({kind}) and this run performs it");
-                    self.ask(req, consent, ApprovalKind::SideEffect { node: ty.clone(), effect: kind.clone() }, summary).await?;
+                    let summary =
+                        format!("{ty} has a side effect ({kind}) and this run performs it");
+                    self.ask(
+                        req,
+                        consent,
+                        ApprovalKind::SideEffect {
+                            node: ty.clone(),
+                            effect: kind.clone(),
+                        },
+                        summary,
+                    )
+                    .await?;
                 }
             }
         }
         for env in &facts.envs {
             let id = EnvId(env.clone());
-            let Some(mut info) = self.runtime.workers.envs.info(&id) else { continue };
+            let Some(mut info) = self.runtime.workers.envs.info(&id) else {
+                continue;
+            };
             // The crash-loop guard stops automatic restarts; the user's next run starts the worker again.
             if info.state == EnvState::Disabled {
-                tracing::info!("environment {env} was stopped after repeated crashes; this run starts it again");
+                tracing::info!(
+                    "environment {env} was stopped after repeated crashes; this run starts it again"
+                );
                 self.runtime.workers.enable(&id);
-                let Some(now) = self.runtime.workers.envs.info(&id) else { continue };
+                let Some(now) = self.runtime.workers.envs.info(&id) else {
+                    continue;
+                };
                 info = now;
             }
             match info.state {
                 EnvState::Ready | EnvState::Syncing | EnvState::Disabled => {}
                 _ => {
-                    let summary = format!("Environment {env} must be built or updated (Python packages are downloaded)");
-                    self.ask(req, consent, ApprovalKind::SyncEnvironment { env: env.clone() }, summary).await?;
+                    let summary = format!(
+                        "Environment {env} must be built or updated (Python packages are downloaded)"
+                    );
+                    self.ask(
+                        req,
+                        consent,
+                        ApprovalKind::SyncEnvironment { env: env.clone() },
+                        summary,
+                    )
+                    .await?;
                     self.runtime.workers.envs.allow_downloads(&id);
                 }
             }
@@ -238,17 +345,39 @@ impl LocalEngine {
         Ok(())
     }
 
-    async fn ask(&self, run: &RunRequest, consent: &RunConsent, kind: ApprovalKind, summary: String) -> Result<()> {
-        let req = ApprovalRequest { id: short_id('a'), kind, summary, details: serde_json::json!({}), origin: run.origin.clone() };
-        match self.request_approval_with(req, Some(consent.clone())).await? {
+    async fn ask(
+        &self,
+        run: &RunRequest,
+        consent: &RunConsent,
+        kind: ApprovalKind,
+        summary: String,
+    ) -> Result<()> {
+        let req = ApprovalRequest {
+            id: short_id('a'),
+            kind,
+            summary,
+            details: serde_json::json!({}),
+            origin: run.origin.clone(),
+        };
+        match self
+            .request_approval_with(req, Some(consent.clone()))
+            .await?
+        {
             crate::ApprovalDecision::Approved { .. } => Ok(()),
-            crate::ApprovalDecision::Denied { reason } => Err(CoreError::Denied { reason: reason.unwrap_or_else(|| "denied".into()) }),
+            crate::ApprovalDecision::Denied { reason } => Err(CoreError::Denied {
+                reason: reason.unwrap_or_else(|| "denied".into()),
+            }),
         }
     }
 
     /// Applies the one-click fix of a failed job (out of memory: a more conservative memory mode) to a
     /// document, as an edit from `origin`.
-    pub async fn apply_failure_fix(&self, job: &JobId, doc: crate::DocId, origin: graft_graph::Origin) -> Result<Option<graft_graph::Applied>> {
+    pub async fn apply_failure_fix(
+        &self,
+        job: &JobId,
+        doc: crate::DocId,
+        origin: graft_graph::Origin,
+    ) -> Result<Option<graft_graph::Applied>> {
         match self.runtime.failure_fix(job) {
             Some(tx) => self.edit(&doc, tx, None, origin).map(Some),
             None => Ok(None),
@@ -270,7 +399,12 @@ impl RunRequestParts {
             set: req.set.clone(),
             targets: match &req.targets {
                 RunTargets::AllOutputs => Targets::AllOutputs,
-                RunTargets::Nodes(paths) => Targets::Nodes(paths.iter().map(|p| graft_compile::NodePath(p.clone())).collect()),
+                RunTargets::Nodes(paths) => Targets::Nodes(
+                    paths
+                        .iter()
+                        .map(|p| graft_compile::NodePath(p.clone()))
+                        .collect(),
+                ),
                 RunTargets::Interface => Targets::Interface,
             },
         }

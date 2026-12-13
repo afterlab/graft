@@ -17,7 +17,11 @@ pub(crate) const LOCAL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// `GRAFT_GIT_TIMEOUT` (seconds) overrides the network timeouts.
 fn network_timeout(default: Duration) -> Duration {
-    std::env::var("GRAFT_GIT_TIMEOUT").ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|s| *s > 0).map_or(default, Duration::from_secs)
+    std::env::var("GRAFT_GIT_TIMEOUT")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|s| *s > 0)
+        .map_or(default, Duration::from_secs)
 }
 
 pub(crate) fn list_timeout() -> Duration {
@@ -32,7 +36,16 @@ pub(crate) fn fetch_timeout() -> Duration {
 pub fn run(args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<String, String> {
     let mut cmd = Command::new("git");
     // Configuration that keeps a fetched repository inert and the call non-interactive.
-    cmd.args(["-c", "protocol.ext.allow=never", "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false", "-c", "advice.detachedHead=false"]);
+    cmd.args([
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "submodule.recurse=false",
+        "-c",
+        "advice.detachedHead=false",
+    ]);
     cmd.args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_ALLOW_PROTOCOL", "https:http:ssh:git:file")
@@ -49,18 +62,28 @@ pub fn run(args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<Strin
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
-    let what = args.iter().find(|a| !a.starts_with('-')).copied().unwrap_or("git");
-    let mut child = cmd.spawn().map_err(|e| format!("cannot run git (is it installed?): {e}"))?;
-    let mut out = child.stdout.take().map(|mut s| std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = s.read_to_end(&mut buf);
-        buf
-    }));
-    let mut err = child.stderr.take().map(|mut s| std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = s.read_to_end(&mut buf);
-        buf
-    }));
+    let what = args
+        .iter()
+        .find(|a| !a.starts_with('-'))
+        .copied()
+        .unwrap_or("git");
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("cannot run git (is it installed?): {e}"))?;
+    let mut out = child.stdout.take().map(|mut s| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = s.read_to_end(&mut buf);
+            buf
+        })
+    });
+    let mut err = child.stderr.take().map(|mut s| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = s.read_to_end(&mut buf);
+            buf
+        })
+    });
     let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
@@ -68,7 +91,10 @@ pub fn run(args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<Strin
             Ok(None) if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("git {what} timed out after {} s", timeout.as_secs()));
+                return Err(format!(
+                    "git {what} timed out after {} s",
+                    timeout.as_secs()
+                ));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(25)),
             Err(e) => return Err(format!("git {what}: {e}")),
@@ -80,6 +106,10 @@ pub fn run(args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<Strin
         return Ok(String::from_utf8_lossy(&stdout).trim().to_owned());
     }
     let text = String::from_utf8_lossy(&stderr);
-    let last = text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("failed");
+    let last = text
+        .lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty())
+        .unwrap_or("failed");
     Err(format!("git {what}: {last}"))
 }

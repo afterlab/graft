@@ -16,7 +16,9 @@ pub fn chip(label: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
         .px(theme::px_space(tk::Space::Xs))
         .rounded(theme::px_radius(tk::Radius::Small))
         .border_1()
-        .border_color(theme::hsla(tk::color(ink).with_alpha(tk::CHIP_OUTLINE_OPACITY)))
+        .border_color(theme::hsla(
+            tk::color(ink).with_alpha(tk::CHIP_OUTLINE_OPACITY),
+        ))
         .text_color(theme::color(ink))
         .type_role(tk::TypeRole::UiSmallStrong)
         .whitespace_nowrap()
@@ -31,7 +33,12 @@ pub fn progress_bar(fraction: f32, ink: tk::ColorRole) -> Div {
         .rounded(theme::px_radius(tk::Radius::Small))
         .bg(theme::color(tk::ColorRole::Field))
         .overflow_hidden();
-    track.child(div().h_full().w(relative(fraction.clamp(0.0, 1.0))).bg(theme::color(ink)))
+    track.child(
+        div()
+            .h_full()
+            .w(relative(fraction.clamp(0.0, 1.0)))
+            .bg(theme::color(ink)),
+    )
 }
 
 /// A bold section title with a hairline under it.
@@ -60,7 +67,14 @@ pub fn key_value(label: impl Into<SharedString>, value: impl Into<SharedString>)
                 .text_color(theme::color(tk::ColorRole::Muted))
                 .child(label.into()),
         )
-        .child(div().flex_1().min_w_0().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Foreground)).child(value.into()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .type_role(tk::TypeRole::Value)
+                .text_color(theme::color(tk::ColorRole::Foreground))
+                .child(value.into()),
+        )
 }
 
 /// A dialog frame centred over a scrim that covers its (relatively positioned) parent and takes every
@@ -73,7 +87,9 @@ pub fn modal(id: impl Into<ElementId>, width_scale: f32, body: impl IntoElement)
         .flex()
         .items_center()
         .justify_center()
-        .bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY)))
+        .bg(theme::hsla(
+            tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY),
+        ))
         .occlude()
         .child(
             div()

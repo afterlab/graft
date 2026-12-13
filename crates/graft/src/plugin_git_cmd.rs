@@ -7,7 +7,8 @@ use crate::{
     plugin_cmd::{open, print_action, print_env_lines, source_text},
 };
 use graft_core::{
-    gitsrc::GitSource, graph::Origin, AddPlugin, GraphSource, InstallSource, NeedState, PluginCheck, PluginSync, ResolvePlugin, ResolvedPlugin,
+    AddPlugin, GraphSource, InstallSource, NeedState, PluginCheck, PluginSync, ResolvePlugin,
+    ResolvedPlugin, gitsrc::GitSource, graph::Origin,
 };
 use std::{io::BufRead, path::PathBuf};
 
@@ -37,16 +38,41 @@ fn show(r: &ResolvedPlugin) {
     if let Some(sub) = &r.subdir {
         println!("folder      {sub}");
     }
-    println!("version     {} (asked for {})", r.resolution.label(), r.resolution.requested);
+    println!(
+        "version     {} (asked for {})",
+        r.resolution.label(),
+        r.resolution.requested
+    );
     println!("commit      {}", r.resolution.commit);
     println!("fetch from  {}", r.url);
-    println!("{}", if r.in_store { "already in the plugin store: nothing to download" } else { "will be downloaded into the plugin store" });
+    println!(
+        "{}",
+        if r.in_store {
+            "already in the plugin store: nothing to download"
+        } else {
+            "will be downloaded into the plugin store"
+        }
+    );
 }
 
 /// What the plugin at the commit can do, read from its files and shown before the one question.
-async fn review(session: &crate::engine::Session, source: &str, resolved: &ResolvedPlugin) -> Result<(), graft_core::CoreError> {
-    let caps = session.api.plugin_capabilities(graft_core::CapabilityRequest { source: source.to_owned(), commit: resolved.resolution.commit.clone() }).await?;
-    println!("capabilities ({} Python file{} read, nothing was run):", caps.files_read, if caps.files_read == 1 { "" } else { "s" });
+async fn review(
+    session: &crate::engine::Session,
+    source: &str,
+    resolved: &ResolvedPlugin,
+) -> Result<(), graft_core::CoreError> {
+    let caps = session
+        .api
+        .plugin_capabilities(graft_core::CapabilityRequest {
+            source: source.to_owned(),
+            commit: resolved.resolution.commit.clone(),
+        })
+        .await?;
+    println!(
+        "capabilities ({} Python file{} read, nothing was run):",
+        caps.files_read,
+        if caps.files_read == 1 { "" } else { "s" }
+    );
     for line in caps.lines() {
         println!("  {line}");
     }
@@ -62,13 +88,28 @@ pub async fn gc(yes: bool) -> CliResult {
     let result = async {
         let plan = session.api.plugin_gc(false, Origin::Cli).await?;
         if plan.entries.is_empty() {
-            println!("nothing to remove: {} plugin version{} in the store, all in use", plan.kept, if plan.kept == 1 { "" } else { "s" });
+            println!(
+                "nothing to remove: {} plugin version{} in the store, all in use",
+                plan.kept,
+                if plan.kept == 1 { "" } else { "s" }
+            );
             return Ok(None);
         }
         for e in &plan.entries {
-            println!("{}  {}  {}", e.source, short(&e.commit), graft_types::fs_util::size_label(e.bytes));
+            println!(
+                "{}  {}  {}",
+                e.source,
+                short(&e.commit),
+                graft_types::fs_util::size_label(e.bytes)
+            );
         }
-        println!("{} unused version{}, {} ({} in use stay)", plan.entries.len(), if plan.entries.len() == 1 { "" } else { "s" }, graft_types::fs_util::size_label(plan.bytes), plan.kept);
+        println!(
+            "{} unused version{}, {} ({} in use stay)",
+            plan.entries.len(),
+            if plan.entries.len() == 1 { "" } else { "s" },
+            graft_types::fs_util::size_label(plan.bytes),
+            plan.kept
+        );
         if !confirm("Remove them from the plugin store?", yes) {
             return Ok(None);
         }
@@ -78,7 +119,12 @@ pub async fn gc(yes: bool) -> CliResult {
     session.close().await;
     match result {
         Ok(Some(done)) => {
-            println!("removed {} version{}, freed {}", done.entries.len(), if done.entries.len() == 1 { "" } else { "s" }, graft_types::fs_util::size_label(done.bytes));
+            println!(
+                "removed {} version{}, freed {}",
+                done.entries.len(),
+                if done.entries.len() == 1 { "" } else { "s" },
+                graft_types::fs_util::size_label(done.bytes)
+            );
             Ok(exit::OK)
         }
         Ok(None) => Ok(exit::OK),
@@ -117,9 +163,17 @@ pub async fn add(source: String, version: Option<String>, pin: bool, yes: bool) 
 }
 
 /// The active plugin installed from the git source `source` (its identity), if any.
-async fn installed_from(session: &crate::engine::Session, source: &str) -> CliResult<Option<graft_core::PluginInfo>> {
+async fn installed_from(
+    session: &crate::engine::Session,
+    source: &str,
+) -> CliResult<Option<graft_core::PluginInfo>> {
     let plugins = session.api.list_plugins().await?;
-    Ok(plugins.into_iter().find(|p| p.active && p.source.as_ref().is_some_and(|s| s.store && s.location == source)))
+    Ok(plugins.into_iter().find(|p| {
+        p.active
+            && p.source
+                .as_ref()
+                .is_some_and(|s| s.store && s.location == source)
+    }))
 }
 
 /// After a cancelled question: the store entry the review fetched goes again (nothing else used it).
@@ -127,9 +181,15 @@ fn forget_fetch(session: &crate::engine::Session, resolved: &ResolvedPlugin) {
     if resolved.in_store {
         return;
     }
-    let Ok(src) = GitSource::parse(&resolved.source) else { return };
+    let Ok(src) = GitSource::parse(&resolved.source) else {
+        return;
+    };
     let root = graft_core::gitsrc::store::store_root(&session.config.data_dir);
-    let dir = graft_core::gitsrc::store::entry_dir(&session.config.data_dir, &src, &resolved.resolution.commit);
+    let dir = graft_core::gitsrc::store::entry_dir(
+        &session.config.data_dir,
+        &src,
+        &resolved.resolution.commit,
+    );
     if !dir.is_dir() {
         return;
     }
@@ -148,7 +208,11 @@ async fn git_record(name: &str) -> CliResult<Option<InstallSource>> {
     let session = open("graft plugin").await?;
     let plugins = session.api.list_plugins().await;
     session.close().await;
-    Ok(plugins?.into_iter().find(|p| p.name == name && p.active).and_then(|p| p.source).filter(|s| s.store))
+    Ok(plugins?
+        .into_iter()
+        .find(|p| p.name == name && p.active)
+        .and_then(|p| p.source)
+        .filter(|s| s.store))
 }
 
 pub async fn is_git_install(name: &str) -> CliResult<bool> {
@@ -158,13 +222,20 @@ pub async fn is_git_install(name: &str) -> CliResult<bool> {
 /// `graft plugin update <name> [--to v]` and `graft plugin pin <name> <v>`.
 pub async fn change(name: String, to: Option<String>, pin: bool, yes: bool) -> CliResult {
     let Some(record) = git_record(&name).await? else {
-        return Err(CliError::failed(format!("{name} is not a plugin installed from git (`graft plugin list` shows where each comes from)")));
+        return Err(CliError::failed(format!(
+            "{name} is not a plugin installed from git (`graft plugin list` shows where each comes from)"
+        )));
     };
-    let src = GitSource::parse_with_url(&record.location, record.url.as_deref()).map_err(CliError::failed)?;
+    let src = GitSource::parse_with_url(&record.location, record.url.as_deref())
+        .map_err(CliError::failed)?;
     let target = match to {
         Some(v) => v,
         // Pinned, or installed at an exact version: update leaves it alone (a script updating every plugin goes on).
-        None => match graft_core::update_target(record.pinned, record.branch.as_deref(), record.version.as_deref().unwrap_or("latest")) {
+        None => match graft_core::update_target(
+            record.pinned,
+            record.branch.as_deref(),
+            record.version.as_deref().unwrap_or("latest"),
+        ) {
             Ok(v) => v,
             Err(why) => {
                 println!("{name}: not updated: {}", why.replace("<name>", &name));
@@ -172,20 +243,46 @@ pub async fn change(name: String, to: Option<String>, pin: bool, yes: bool) -> C
             }
         },
     };
-    let session = open(if pin { "graft plugin pin" } else { "graft plugin update" }).await?;
+    let session = open(if pin {
+        "graft plugin pin"
+    } else {
+        "graft plugin update"
+    })
+    .await?;
     let result = async {
-        let resolved = session.api.resolve_plugin(ResolvePlugin { source: src.install_arg(), version: Some(target.clone()) }).await?;
+        let resolved = session
+            .api
+            .resolve_plugin(ResolvePlugin {
+                source: src.install_arg(),
+                version: Some(target.clone()),
+            })
+            .await?;
         let current = record.commit.clone().unwrap_or_default();
-        let now = record.tag.clone().or(record.branch.clone()).unwrap_or_else(|| short(&current).to_owned());
+        let now = record
+            .tag
+            .clone()
+            .or(record.branch.clone())
+            .unwrap_or_else(|| short(&current).to_owned());
         println!("{name}: installed {now} (commit {current})");
         if resolved.resolution.commit == current && record.pinned == pin {
-            println!("{name} is already at {} (commit {}): nothing to do", resolved.resolution.label(), resolved.resolution.commit);
+            println!(
+                "{name} is already at {} (commit {}): nothing to do",
+                resolved.resolution.label(),
+                resolved.resolution.commit
+            );
             return Ok(None);
         }
         show(&resolved);
         review(&session, &src.install_arg(), &resolved).await?;
         let verb = if pin { "Pin" } else { "Update" };
-        if !confirm(&format!("{verb} {name} to {} (commit {})? It runs its own code with your permissions.", resolved.resolution.label(), short(&resolved.resolution.commit)), yes) {
+        if !confirm(
+            &format!(
+                "{verb} {name} to {} (commit {})? It runs its own code with your permissions.",
+                resolved.resolution.label(),
+                short(&resolved.resolution.commit)
+            ),
+            yes,
+        ) {
             forget_fetch(&session, &resolved);
             return Ok(None);
         }
@@ -226,7 +323,11 @@ pub async fn versions(source: String, json: bool) -> CliResult {
         println!("tag     {}\t{}", t.name, t.commit);
     }
     for b in &v.versions.branches {
-        let default = if v.versions.default_branch.as_deref() == Some(b.name.as_str()) { " (default)" } else { "" };
+        let default = if v.versions.default_branch.as_deref() == Some(b.name.as_str()) {
+            " (default)"
+        } else {
+            ""
+        };
         println!("branch  {}{default}\t{}", b.name, b.commit);
     }
     Ok(exit::OK)
@@ -236,7 +337,11 @@ fn print_needs(check: &PluginCheck) {
     for n in &check.needs {
         let state = match n.state {
             NeedState::Missing => "missing".to_owned(),
-            NeedState::Different => format!("installed at {} ({})", n.installed_version.as_deref().unwrap_or("?"), n.installed_commit.as_deref().map(short).unwrap_or("-")),
+            NeedState::Different => format!(
+                "installed at {} ({})",
+                n.installed_version.as_deref().unwrap_or("?"),
+                n.installed_commit.as_deref().map(short).unwrap_or("-")
+            ),
         };
         println!("{}\t{state}", n.name);
         println!("  repository  {}", n.source);
@@ -299,8 +404,17 @@ pub async fn sync(workflow: PathBuf, yes: bool) -> CliResult {
 }
 
 /// `graft run` on a workflow with missing or different plugins: the exact commands, then fail.
-pub async fn run_check(api: &std::sync::Arc<dyn graft_core::EngineApi>, graph: &graft_core::graph::GraphDoc, path: &std::path::Path) -> CliResult<()> {
-    let check = match api.check_plugins(GraphSource::Graph { graph: graph.clone() }).await {
+pub async fn run_check(
+    api: &std::sync::Arc<dyn graft_core::EngineApi>,
+    graph: &graft_core::graph::GraphDoc,
+    path: &std::path::Path,
+) -> CliResult<()> {
+    let check = match api
+        .check_plugins(GraphSource::Graph {
+            graph: graph.clone(),
+        })
+        .await
+    {
         Ok(c) => c,
         // An engine that cannot check (an older app): run as before.
         Err(_) => return Ok(()),
@@ -308,5 +422,12 @@ pub async fn run_check(api: &std::sync::Arc<dyn graft_core::EngineApi>, graph: &
     if check.needs.is_empty() {
         return Ok(());
     }
-    Err(CliError::new(exit::INVALID, format!("{} needs plugins that are not installed as it records:\n{}", path.display(), check.hint(Some(&path.display().to_string())).trim_end())))
+    Err(CliError::new(
+        exit::INVALID,
+        format!(
+            "{} needs plugins that are not installed as it records:\n{}",
+            path.display(),
+            check.hint(Some(&path.display().to_string())).trim_end()
+        ),
+    ))
 }

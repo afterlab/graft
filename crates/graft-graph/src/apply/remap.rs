@@ -5,8 +5,17 @@ use super::*;
 use std::collections::BTreeSet;
 
 /// `wanted` when it is valid and free, else a fresh generated id; either way it is now taken.
-pub(super) fn pick(prefix: &str, wanted: &str, taken: &mut BTreeSet<String>, valid: bool) -> String {
-    let id = if valid && !taken.contains(wanted) { wanted.to_owned() } else { fresh_id(prefix, random_u32, |s| taken.contains(s)) };
+pub(super) fn pick(
+    prefix: &str,
+    wanted: &str,
+    taken: &mut BTreeSet<String>,
+    valid: bool,
+) -> String {
+    let id = if valid && !taken.contains(wanted) {
+        wanted.to_owned()
+    } else {
+        fresh_id(prefix, random_u32, |s| taken.contains(s))
+    };
     taken.insert(id.clone());
     id
 }
@@ -35,7 +44,15 @@ impl Remap {
                     .into_iter()
                     .filter_map(|(port, input)| match input {
                         Input::Link { from } => match self.nodes.get(&from.node) {
-                            Some(n) => Some((port, Input::Link { from: OutPortRef { node: n.clone(), port: from.port } })),
+                            Some(n) => Some((
+                                port,
+                                Input::Link {
+                                    from: OutPortRef {
+                                        node: n.clone(),
+                                        port: from.port,
+                                    },
+                                },
+                            )),
                             None => Some((port, outside(&from)?)),
                         },
                         c => Some((port, c)),
@@ -52,7 +69,13 @@ impl Remap {
         let mut out = ScopeLayout::default();
         for (old, l) in &src.nodes {
             if let Some(new) = self.nodes.get(old) {
-                out.nodes.insert(new.clone(), NodeLayout { pos: at(l.pos), ..l.clone() });
+                out.nodes.insert(
+                    new.clone(),
+                    NodeLayout {
+                        pos: at(l.pos),
+                        ..l.clone()
+                    },
+                );
             }
         }
         for (old, p) in &src.reroutes {
@@ -63,16 +86,34 @@ impl Remap {
         for (old, f) in &src.frames {
             if let Some(new) = self.frames.get(old) {
                 let [x, y] = at([f.rect[0], f.rect[1]]);
-                out.frames.insert(new.clone(), Frame { rect: [x, y, f.rect[2], f.rect[3]], ..f.clone() });
+                out.frames.insert(
+                    new.clone(),
+                    Frame {
+                        rect: [x, y, f.rect[2], f.rect[3]],
+                        ..f.clone()
+                    },
+                );
             }
         }
         for (key, via) in &src.routes {
-            let Some(to) = key.parse::<InPortRef>().ok().and_then(|to| Some(InPortRef { node: self.nodes.get(&to.node)?.clone(), port: to.port }))
-            else {
+            let Some(to) = key.parse::<InPortRef>().ok().and_then(|to| {
+                Some(InPortRef {
+                    node: self.nodes.get(&to.node)?.clone(),
+                    port: to.port,
+                })
+            }) else {
                 continue;
             };
-            let via: Vec<RerouteId> = via.iter().filter_map(|r| self.reroutes.get(r).cloned()).collect();
-            if !via.is_empty() && matches!(nodes.get(&to.node).and_then(|n| n.inputs.get(&to.port)), Some(Input::Link { .. })) {
+            let via: Vec<RerouteId> = via
+                .iter()
+                .filter_map(|r| self.reroutes.get(r).cloned())
+                .collect();
+            if !via.is_empty()
+                && matches!(
+                    nodes.get(&to.node).and_then(|n| n.inputs.get(&to.port)),
+                    Some(Input::Link { .. })
+                )
+            {
                 out.routes.insert(to.to_string(), via);
             }
         }

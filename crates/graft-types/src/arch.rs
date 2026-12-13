@@ -19,14 +19,24 @@ pub enum ArchError {
     BadId { id: String },
     #[error("architecture {id} is already registered by {first}")]
     Duplicate { id: ArchId, first: PluginName },
-    #[error("architecture {id} declares parent {}, but its id implies {}", show(declared), show(implied))]
-    ParentMismatch { id: ArchId, declared: Option<ArchId>, implied: Option<ArchId> },
+    #[error(
+        "architecture {id} declares parent {}, but its id implies {}",
+        show(declared),
+        show(implied)
+    )]
+    ParentMismatch {
+        id: ArchId,
+        declared: Option<ArchId>,
+        implied: Option<ArchId>,
+    },
     #[error("architecture {id} needs its parent {parent}, which no plugin registers")]
     UnknownParent { id: ArchId, parent: ArchId },
 }
 
 fn show(parent: &Option<ArchId>) -> String {
-    parent.as_ref().map_or_else(|| "none".into(), ToString::to_string)
+    parent
+        .as_ref()
+        .map_or_else(|| "none".into(), ToString::to_string)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -41,12 +51,19 @@ impl ArchRegistry {
 
     /// Registers every arch of the given manifests, parents before children whatever the order
     /// inside a manifest. Returns the registry and the specs that were refused.
-    pub fn from_manifests<'a>(manifests: impl IntoIterator<Item = &'a PluginManifest>) -> (Self, Vec<ArchError>) {
-        let mut pending: Vec<(PluginName, ArchSpec)> =
-            manifests.into_iter().flat_map(|m| m.archs.iter().map(|a| (m.name.clone(), a.clone()))).collect();
+    pub fn from_manifests<'a>(
+        manifests: impl IntoIterator<Item = &'a PluginManifest>,
+    ) -> (Self, Vec<ArchError>) {
+        let mut pending: Vec<(PluginName, ArchSpec)> = manifests
+            .into_iter()
+            .flat_map(|m| m.archs.iter().map(|a| (m.name.clone(), a.clone())))
+            .collect();
         pending.sort_by_key(|(_, a)| a.id.depth());
         let mut reg = Self::new();
-        let errors = pending.into_iter().filter_map(|(plugin, spec)| reg.register(&plugin, spec).err()).collect();
+        let errors = pending
+            .into_iter()
+            .filter_map(|(plugin, spec)| reg.register(&plugin, spec).err())
+            .collect();
         (reg, errors)
     }
 
@@ -57,16 +74,29 @@ impl ArchRegistry {
             return Err(ArchError::BadId { id: id.to_string() });
         }
         if let Some(e) = self.archs.get(&id) {
-            return Err(ArchError::Duplicate { id, first: e.plugin.clone() });
+            return Err(ArchError::Duplicate {
+                id,
+                first: e.plugin.clone(),
+            });
         }
         let implied = id.parent();
         if spec.parent != implied {
-            return Err(ArchError::ParentMismatch { id, declared: spec.parent, implied });
+            return Err(ArchError::ParentMismatch {
+                id,
+                declared: spec.parent,
+                implied,
+            });
         }
         if let Some(parent) = implied.filter(|p| !self.archs.contains_key(p)) {
             return Err(ArchError::UnknownParent { id, parent });
         }
-        self.archs.insert(id, ArchEntry { spec, plugin: plugin.clone() });
+        self.archs.insert(
+            id,
+            ArchEntry {
+                spec,
+                plugin: plugin.clone(),
+            },
+        );
         Ok(())
     }
 
@@ -88,14 +118,21 @@ impl ArchRegistry {
     }
     /// Direct children: `flux1` → `flux1.dev`, `flux1.schnell`, ….
     pub fn children<'a>(&'a self, id: &'a ArchId) -> impl Iterator<Item = &'a ArchId> + 'a {
-        self.archs.values().filter(move |e| e.spec.parent.as_ref() == Some(id)).map(|e| &e.spec.id)
+        self.archs
+            .values()
+            .filter(move |e| e.spec.parent.as_ref() == Some(id))
+            .map(|e| &e.spec.id)
     }
     /// The latent layout, inherited from the nearest ancestor that declares one.
     pub fn latent(&self, id: &ArchId) -> Option<LatentSpec> {
-        self.ancestors(id).iter().find_map(|a| self.archs.get(a).and_then(|e| e.spec.latent))
+        self.ancestors(id)
+            .iter()
+            .find_map(|a| self.archs.get(a).and_then(|e| e.spec.latent))
     }
     /// Display title, falling back to the id for unregistered archs.
     pub fn title(&self, id: &ArchId) -> String {
-        self.archs.get(id).map_or_else(|| id.to_string(), |e| e.spec.title.clone())
+        self.archs
+            .get(id)
+            .map_or_else(|| id.to_string(), |e| e.spec.title.clone())
     }
 }

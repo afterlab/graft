@@ -2,11 +2,12 @@
 //! into kind, architecture, prediction type, dtype, capabilities and, for files the prototype cannot
 //! run, an `unsupported` reason. Every answer names the rule that matched.
 
-use super::{
-    detect_adapter::detect_adapter, detect_control::detect_control, detect_text::detect_text_encoder, fingerprint::fingerprint, hint::FolderHint, Detected,
-    FileFormat, Header, TensorMeta,
-};
 use super::detect_plugin::PluginModelRule;
+use super::{
+    Detected, FileFormat, Header, TensorMeta, detect_adapter::detect_adapter,
+    detect_control::detect_control, detect_text::detect_text_encoder, fingerprint::fingerprint,
+    hint::FolderHint,
+};
 use crate::HeaderError;
 
 /// Bumped whenever a rule changes; a persisted index detected under an older version is re-detected
@@ -14,12 +15,23 @@ use crate::HeaderError;
 pub(crate) const DETECT_VERSION: u32 = 6;
 
 /// Optional key prefixes of the same tensor in different packagings (full checkpoint, bare model).
-const MODEL_PREFIXES: &[&str] = &["", "model.diffusion_model.", "diffusion_model.", "transformer."];
+const MODEL_PREFIXES: &[&str] = &[
+    "",
+    "model.diffusion_model.",
+    "diffusion_model.",
+    "transformer.",
+];
 const VAE_PREFIXES: &[&str] = &["", "first_stage_model.", "vae.", "autoencoder."];
 
 /// `name` under the first prefix that has it, with that prefix.
-pub(super) fn find<'a>(h: &'a Header, prefixes: &[&'static str], name: &str) -> Option<(&'static str, &'a TensorMeta)> {
-    prefixes.iter().find_map(|p| h.tensor(&format!("{p}{name}")).map(|t| (*p, t)))
+pub(super) fn find<'a>(
+    h: &'a Header,
+    prefixes: &[&'static str],
+    name: &str,
+) -> Option<(&'static str, &'a TensorMeta)> {
+    prefixes
+        .iter()
+        .find_map(|p| h.tensor(&format!("{p}{name}")).map(|t| (*p, t)))
 }
 
 /// Detection for a file whose header was read, or for formats that are never parsed.
@@ -28,8 +40,15 @@ pub fn detect(format: FileFormat, header: Option<&Header>, hint: &FolderHint) ->
 }
 
 /// [`detect`] with the rules plugins add; they are tried for files no built-in rule supports.
-pub(crate) fn detect_with(format: FileFormat, header: Option<&Header>, hint: &FolderHint, plugin_rules: &[PluginModelRule]) -> Detected {
-    let Some(h) = header else { return detect_unparsed(format, hint) };
+pub(crate) fn detect_with(
+    format: FileFormat,
+    header: Option<&Header>,
+    hint: &FolderHint,
+    plugin_rules: &[PluginModelRule],
+) -> Detected {
+    let Some(h) = header else {
+        return detect_unparsed(format, hint);
+    };
     let builtin = detect_control(h)
         .or_else(|| sdxl_checkpoint(h))
         .or_else(|| other_checkpoint(h))
@@ -41,7 +60,11 @@ pub(crate) fn detect_with(format: FileFormat, header: Option<&Header>, hint: &Fo
     // recognises and files a built-in rule names but lists unsupported (another family, a variant).
     let mut d = match builtin {
         Some(d) if d.unsupported.is_none() => d,
-        other => plugin_rules.iter().find_map(|r| r.apply(h)).or(other).unwrap_or_else(|| unrecognised(h, hint)),
+        other => plugin_rules
+            .iter()
+            .find_map(|r| r.apply(h))
+            .or(other)
+            .unwrap_or_else(|| unrecognised(h, hint)),
     };
     d.dtype = h.dominant_dtype();
     if d.subtype.is_none() {
@@ -69,10 +92,18 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
             }
         }
         FileFormat::Onnx => {
-            let d = Detected::new(kind.as_str(), "ONNX graph: kind from the folder (never parsed; run by onnxruntime)");
-            if kind == "annotator" { d } else { d.unsupported("ONNX file outside the annotators folder") }
+            let d = Detected::new(
+                kind.as_str(),
+                "ONNX graph: kind from the folder (never parsed; run by onnxruntime)",
+            );
+            if kind == "annotator" {
+                d
+            } else {
+                d.unsupported("ONNX file outside the annotators folder")
+            }
         }
-        _ => Detected::new(kind, "no header rule for this file type").unsupported("unrecognised file type"),
+        _ => Detected::new(kind, "no header rule for this file type")
+            .unsupported("unrecognised file type"),
     };
     d.subtype = hint.subtype.clone();
     d
@@ -80,7 +111,8 @@ fn detect_unparsed(format: FileFormat, hint: &FolderHint) -> Detected {
 
 fn unrecognised(h: &Header, hint: &FolderHint) -> Detected {
     let kind = hint.kind.clone().unwrap_or_else(|| "unknown".into());
-    Detected::new(kind, "no detection rule matched (kind from the folder)").unsupported(fingerprint(h))
+    Detected::new(kind, "no detection rule matched (kind from the folder)")
+        .unsupported(fingerprint(h))
 }
 
 /// SDXL base checkpoint: the second text encoder and a 2816-wide `label_emb` (the pooled-text +
@@ -91,15 +123,29 @@ fn sdxl_checkpoint(h: &Header) -> Option<Detected> {
     let width = label.and_then(|(_, t)| t.shape.get(1).copied());
     if !clip_g {
         return (width == Some(2816)).then(|| {
-            Detected::new("diffusion_model", "SDXL UNet: label_emb.0.0.weight has 2816 inputs")
-                .arch("sdxl")
-                .unsupported("SDXL UNet without text encoders and VAE (not a checkpoint)")
+            Detected::new(
+                "diffusion_model",
+                "SDXL UNet: label_emb.0.0.weight has 2816 inputs",
+            )
+            .arch("sdxl")
+            .unsupported("SDXL UNet without text encoders and VAE (not a checkpoint)")
         });
     }
     let (rule, d) = match width {
-        Some(2816) => ("SDXL checkpoint: conditioner.embedders.1 resblocks + label_emb (2816 inputs)", None),
-        Some(w) => ("SDXL-style checkpoint, label_emb is not the base width", Some(format!("SDXL refiner or variant (label_emb has {w} inputs)"))),
-        None => ("SDXL-style text encoders without a UNet", Some("no label_emb: not a full SDXL checkpoint".to_owned())),
+        Some(2816) => (
+            "SDXL checkpoint: conditioner.embedders.1 resblocks + label_emb (2816 inputs)",
+            None,
+        ),
+        Some(w) => (
+            "SDXL-style checkpoint, label_emb is not the base width",
+            Some(format!(
+                "SDXL refiner or variant (label_emb has {w} inputs)"
+            )),
+        ),
+        None => (
+            "SDXL-style text encoders without a UNet",
+            Some("no label_emb: not a full SDXL checkpoint".to_owned()),
+        ),
     };
     if let Some(why) = d {
         return Some(Detected::new("checkpoint", rule).unsupported(why));
@@ -135,23 +181,47 @@ fn prediction(h: &Header) -> (&'static str, &'static str) {
 /// Checkpoints of other families (SD 1.x/2.x with a `cond_stage_model`) are recognised so the reason
 /// names them; the file stays unsupported.
 fn other_checkpoint(h: &Header) -> Option<Detected> {
-    (h.has_prefix("model.diffusion_model.input_blocks.") && h.has_prefix("cond_stage_model."))
-        .then(|| Detected::new("checkpoint", "SD 1.x/2.x checkpoint: cond_stage_model + input_blocks").unsupported("SD 1.x/2.x checkpoint (the prototype runs SDXL)"))
+    (h.has_prefix("model.diffusion_model.input_blocks.") && h.has_prefix("cond_stage_model.")).then(
+        || {
+            Detected::new(
+                "checkpoint",
+                "SD 1.x/2.x checkpoint: cond_stage_model + input_blocks",
+            )
+            .unsupported("SD 1.x/2.x checkpoint (the prototype runs SDXL)")
+        },
+    )
 }
 
 /// FLUX.1 transformer (safetensors or GGUF): dev has the guidance embedder, schnell does not; the
 /// width of `img_in` separates fill (384) and the 128-wide control variants.
 fn flux_transformer(h: &Header) -> Option<Detected> {
     find(h, MODEL_PREFIXES, "double_blocks.0.img_attn.qkv.weight")?;
-    let in_width = find(h, MODEL_PREFIXES, "img_in.weight").and_then(|(_, t)| t.shape.get(1).copied());
+    let in_width =
+        find(h, MODEL_PREFIXES, "img_in.weight").and_then(|(_, t)| t.shape.get(1).copied());
     let guidance = find(h, MODEL_PREFIXES, "guidance_in.in_layer.weight").is_some();
     let d = match in_width {
-        Some(384) => Detected::new("diffusion_model", "FLUX.1 transformer: img_in.weight is 384 wide (fill)").arch("flux1.fill").unsupported("FLUX.1 Fill (no prototype loader)"),
-        Some(128) => Detected::new("diffusion_model", "FLUX.1 transformer: img_in.weight is 128 wide (depth/canny/kontext)")
-            .arch("flux1.depth")
-            .unsupported("FLUX.1 control variant with a 128-wide input (no prototype loader)"),
-        _ if guidance => Detected::new("diffusion_model", "FLUX.1 transformer: double_blocks + guidance_in (dev)").arch("flux1.dev"),
-        _ => Detected::new("diffusion_model", "FLUX.1 transformer: double_blocks, no guidance_in (schnell)").arch("flux1.schnell"),
+        Some(384) => Detected::new(
+            "diffusion_model",
+            "FLUX.1 transformer: img_in.weight is 384 wide (fill)",
+        )
+        .arch("flux1.fill")
+        .unsupported("FLUX.1 Fill (no prototype loader)"),
+        Some(128) => Detected::new(
+            "diffusion_model",
+            "FLUX.1 transformer: img_in.weight is 128 wide (depth/canny/kontext)",
+        )
+        .arch("flux1.depth")
+        .unsupported("FLUX.1 control variant with a 128-wide input (no prototype loader)"),
+        _ if guidance => Detected::new(
+            "diffusion_model",
+            "FLUX.1 transformer: double_blocks + guidance_in (dev)",
+        )
+        .arch("flux1.dev"),
+        _ => Detected::new(
+            "diffusion_model",
+            "FLUX.1 transformer: double_blocks, no guidance_in (schnell)",
+        )
+        .arch("flux1.schnell"),
     };
     Some(d)
 }
@@ -165,13 +235,25 @@ fn vae(h: &Header) -> Option<Detected> {
     let channels = conv.shape.get(1).copied().unwrap_or(0);
     let keys = EncoderKeys::of(h, p);
     let (arch, rule) = match (conv.shape.len(), channels) {
-        (4, 4) if conv.shape[0] == 512 => ("sdxl", "SD-family VAE: decoder.conv_in.weight [512, 4, 3, 3]"),
-        (4, 16) if conv.shape[0] == 512 => ("flux1", "FLUX autoencoder: decoder.conv_in.weight [512, 16, 3, 3]"),
+        (4, 4) if conv.shape[0] == 512 => (
+            "sdxl",
+            "SD-family VAE: decoder.conv_in.weight [512, 4, 3, 3]",
+        ),
+        (4, 16) if conv.shape[0] == 512 => (
+            "flux1",
+            "FLUX autoencoder: decoder.conv_in.weight [512, 16, 3, 3]",
+        ),
         _ => {
             return Some(
-                Detected::new("vae", format!("autoencoder: decoder.conv_in.weight {:?}", conv.shape))
-                    .unsupported(format!("autoencoder with {}-d convolutions and {channels} latent channels", conv.shape.len().saturating_sub(2))),
-            )
+                Detected::new(
+                    "vae",
+                    format!("autoencoder: decoder.conv_in.weight {:?}", conv.shape),
+                )
+                .unsupported(format!(
+                    "autoencoder with {}-d convolutions and {channels} latent channels",
+                    conv.shape.len().saturating_sub(2)
+                )),
+            );
         }
     };
     let mut d = Detected::new("vae", rule).arch(arch);
@@ -210,7 +292,9 @@ impl EncoderKeys {
     fn note(&self) -> &'static str {
         match (self.encoder, self.quant, self.post_quant) {
             (false, _, _) => "no encoder.* keys: decoder only",
-            (true, false, true) => "encoder.* and post_quant_conv.* without quant_conv.*: decoder only",
+            (true, false, true) => {
+                "encoder.* and post_quant_conv.* without quant_conv.*: decoder only"
+            }
             (true, true, _) => "encoder.* and quant_conv.*: can encode",
             (true, false, false) => "encoder.* and no quant convs: can encode",
         }

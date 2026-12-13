@@ -6,7 +6,10 @@
 //! UI that are not motion tokens (debounce, frame coalescing) also come from `graft-tokens`.
 
 use regex::Regex;
-use std::{fs, path::{Path, PathBuf}};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 struct Rule {
     name: &'static str,
@@ -15,14 +18,38 @@ struct Rule {
 }
 
 fn rules() -> Vec<Rule> {
-    let rule = |name, pattern: &str, ui_only| Rule { name, re: Regex::new(pattern).expect("valid pattern"), ui_only };
+    let rule = |name, pattern: &str, ui_only| Rule {
+        name,
+        re: Regex::new(pattern).expect("valid pattern"),
+        ui_only,
+    };
     vec![
         rule("hex colour", r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b", false),
-        rule("0x colour", r"\b0x[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b", false),
-        rule("colour constructor", r"\b(?:rgb|rgba|hsl|hsla)\s*\(\s*(?:0x|-?[0-9.])", false),
-        rule("alpha literal", r"\b(?:with_alpha|opacity)\(\s*(?:0\.0*[1-9]|[1-9])", true),
-        rule("token multiplier", r"(?:Size::\w+\)|\bsize\(\s*\w+\s*\))\s*\*\s*[0-9]", true),
-        rule("duration", r"\bDuration::(?:from_[a-z0-9_]+|new)\s*\(", true),
+        rule(
+            "0x colour",
+            r"\b0x[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b",
+            false,
+        ),
+        rule(
+            "colour constructor",
+            r"\b(?:rgb|rgba|hsl|hsla)\s*\(\s*(?:0x|-?[0-9.])",
+            false,
+        ),
+        rule(
+            "alpha literal",
+            r"\b(?:with_alpha|opacity)\(\s*(?:0\.0*[1-9]|[1-9])",
+            true,
+        ),
+        rule(
+            "token multiplier",
+            r"(?:Size::\w+\)|\bsize\(\s*\w+\s*\))\s*\*\s*[0-9]",
+            true,
+        ),
+        rule(
+            "duration",
+            r"\bDuration::(?:from_[a-z0-9_]+|new)\s*\(",
+            true,
+        ),
     ]
 }
 
@@ -63,17 +90,26 @@ pub fn check(root: &Path) -> anyhow::Result<()> {
                 if code.starts_with("//") {
                     continue;
                 }
-                let mut hits: Vec<&str> =
-                    rules.iter().filter(|r| (ui || !r.ui_only) && r.re.is_match(code)).map(|r| r.name).collect();
-                let nonzero = size.captures_iter(code).any(|c| {
-                    c[1].replace('_', "").parse::<f64>() != Ok(0.0)
-                });
+                let mut hits: Vec<&str> = rules
+                    .iter()
+                    .filter(|r| (ui || !r.ui_only) && r.re.is_match(code))
+                    .map(|r| r.name)
+                    .collect();
+                let nonzero = size
+                    .captures_iter(code)
+                    .any(|c| c[1].replace('_', "").parse::<f64>() != Ok(0.0));
                 if nonzero {
                     hits.push("numeric size");
                 }
                 if !hits.is_empty() {
                     let rel = path.strip_prefix(root).unwrap_or(&path);
-                    bad.push(format!("{}:{}: [{}] {}", rel.display(), i + 1, hits.join(", "), code.trim_end()));
+                    bad.push(format!(
+                        "{}:{}: [{}] {}",
+                        rel.display(),
+                        i + 1,
+                        hits.join(", "),
+                        code.trim_end()
+                    ));
                 }
             }
         }
@@ -82,6 +118,10 @@ pub fn check(root: &Path) -> anyhow::Result<()> {
         println!("tokens: no raw design literals in crates/graft-ui or crates/graft");
         Ok(())
     } else {
-        anyhow::bail!("raw design literals outside graft-tokens ({}):\n{}", bad.len(), bad.join("\n"))
+        anyhow::bail!(
+            "raw design literals outside graft-tokens ({}):\n{}",
+            bad.len(),
+            bad.join("\n")
+        )
     }
 }

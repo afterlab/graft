@@ -10,7 +10,10 @@
 mod view;
 
 use gpui_kit::*;
-use graft_core::{ApprovalDecision, ApprovalKind, ApprovalRequest, EngineEvent, EnvId, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState};
+use graft_core::{
+    ApprovalDecision, ApprovalKind, ApprovalRequest, EngineEvent, EnvId, SetupFailure, SetupPlan,
+    SetupProgress, StepKey, StepState,
+};
 use graft_tokens as tk;
 use std::{collections::BTreeMap, time::Instant};
 
@@ -67,7 +70,9 @@ pub struct SetupScreen {
 
 impl SetupScreen {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
-        let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_event(&event.0, cx));
+        let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
+            this.on_event(&event.0, cx)
+        });
         let mut tasks = Vec::new();
         let engine = bridge.read(cx).engine().cloned();
         if let Some(engine) = &engine {
@@ -123,10 +128,20 @@ impl SetupScreen {
     /// The status bar text while the screen is hidden: setup progress, or that setup is needed.
     pub fn status(&self) -> Option<(String, tk::ColorRole)> {
         match &self.stage {
-            Stage::Running => Some((format!("Python setup {:.0}%", self.fraction() * 100.0), tk::ColorRole::Accent)),
-            Stage::Failed(f) => Some((format!("Python setup failed: {}", f.title), tk::ColorRole::Error)),
-            Stage::Done if self.ready_note_until.is_some_and(|t| Instant::now() < t) => Some(("Python ready".into(), tk::ColorRole::Ok)),
-            Stage::Ready | Stage::Planning if !self.open && self.needs_setup_hint() => Some(("Set up Python".into(), tk::ColorRole::Warn)),
+            Stage::Running => Some((
+                format!("Python setup {:.0}%", self.fraction() * 100.0),
+                tk::ColorRole::Accent,
+            )),
+            Stage::Failed(f) => Some((
+                format!("Python setup failed: {}", f.title),
+                tk::ColorRole::Error,
+            )),
+            Stage::Done if self.ready_note_until.is_some_and(|t| Instant::now() < t) => {
+                Some(("Python ready".into(), tk::ColorRole::Ok))
+            }
+            Stage::Ready | Stage::Planning if !self.open && self.needs_setup_hint() => {
+                Some(("Set up Python".into(), tk::ColorRole::Warn))
+            }
             _ => None,
         }
     }
@@ -162,7 +177,9 @@ impl SetupScreen {
     /// The stage follows the new plan every time (Done when nothing is left to set up, else Ready), unless
     /// a setup is running: a plugin installed after an earlier setup needs its own.
     pub(crate) fn refresh_plan(&mut self, cx: &mut Context<Self>) {
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
         if self.stage == Stage::Running {
             return;
         }
@@ -173,7 +190,11 @@ impl SetupScreen {
             this.update(cx, |s, cx| {
                 if s.stage == Stage::Planning {
                     // A run still waiting for an environment is offered Set up even when the plan looks ready.
-                    s.stage = if plan.is_ready() && s.requests.is_empty() { Stage::Done } else { Stage::Ready };
+                    s.stage = if plan.is_ready() && s.requests.is_empty() {
+                        Stage::Done
+                    } else {
+                        Stage::Ready
+                    };
                 }
                 if s.stage == Stage::Ready {
                     // What an earlier setup did is not this plan's progress.
@@ -195,7 +216,9 @@ impl SetupScreen {
         if self.stage == Stage::Running {
             return;
         }
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
         for req in self.requests.drain(..) {
             engine.resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
         }
@@ -204,7 +227,9 @@ impl SetupScreen {
         self.started = Some(Instant::now());
         self.finished = None;
         self.last_line = None;
-        self.bridge.update(cx, |b, cx| b.note(Severity::Info, "setup", "Python setup started", cx));
+        self.bridge.update(cx, |b, cx| {
+            b.note(Severity::Info, "setup", "Python setup started", cx)
+        });
         cx.notify();
         self.ticker = Some(cx.spawn(async move |this, cx| {
             loop {
@@ -225,17 +250,33 @@ impl SetupScreen {
                         // The plan stays: every step it listed now shows done, with what it took.
                         s.stage = Stage::Done;
                         s.refresh_env_lines(cx);
-                        s.bridge.update(cx, |b, cx| b.note(Severity::Info, "setup", "Python setup finished", cx));
+                        s.bridge.update(cx, |b, cx| {
+                            b.note(Severity::Info, "setup", "Python setup finished", cx)
+                        });
                         if s.open && s.auto_opened {
                             s.close_after_success(cx);
                         }
                     }
                     Ok(Err(f)) => {
-                        s.bridge.update(cx, |b, cx| b.note(Severity::Error, "setup", format!("Python setup failed: {}", f.title), cx));
+                        s.bridge.update(cx, |b, cx| {
+                            b.note(
+                                Severity::Error,
+                                "setup",
+                                format!("Python setup failed: {}", f.title),
+                                cx,
+                            )
+                        });
                         s.stage = Stage::Failed(f);
                         s.open = true;
                     }
-                    Err(e) => s.stage = Stage::Failed(SetupFailure { kind: graft_core::FailureKind::Other, title: "Setup stopped".into(), hint: "Press Retry.".into(), detail: e.to_string() }),
+                    Err(e) => {
+                        s.stage = Stage::Failed(SetupFailure {
+                            kind: graft_core::FailureKind::Other,
+                            title: "Setup stopped".into(),
+                            hint: "Press Retry.".into(),
+                            detail: e.to_string(),
+                        })
+                    }
                 }
                 cx.notify();
             })
@@ -255,13 +296,26 @@ impl SetupScreen {
 
     /// One line per environment for Details: Python version, the PyTorch build once built, plugins.
     fn refresh_env_lines(&mut self, cx: &mut Context<Self>) {
-        let envs = self.bridge.read(cx).engine().map(|e| e.environments()).unwrap_or_default();
+        let envs = self
+            .bridge
+            .read(cx)
+            .engine()
+            .map(|e| e.environments())
+            .unwrap_or_default();
         self.env_lines = envs
             .iter()
             .map(|env| {
-                let torch = env.torch_index.as_deref().map(|t| format!(", PyTorch {}", graft_core::torch_set_label(t))).unwrap_or_default();
+                let torch = env
+                    .torch_index
+                    .as_deref()
+                    .map(|t| format!(", PyTorch {}", graft_core::torch_set_label(t)))
+                    .unwrap_or_default();
                 let plugins: Vec<&str> = env.plugins.iter().map(|p| p.name.as_str()).collect();
-                format!("Python {}{torch}: {}", env.python_version, plugins.join(", "))
+                format!(
+                    "Python {}{torch}: {}",
+                    env.python_version,
+                    plugins.join(", ")
+                )
             })
             .collect();
     }
@@ -269,7 +323,9 @@ impl SetupScreen {
     /// Opened by the app: show the finished screen a moment, close it, and leave a note in the status bar.
     fn close_after_success(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(tk::timing::SETUP_AUTO_CLOSE).await;
+            cx.background_executor()
+                .timer(tk::timing::SETUP_AUTO_CLOSE)
+                .await;
             let closed = this.update(cx, |s, cx| {
                 if !(s.open && s.auto_opened && s.stage == Stage::Done) {
                     return false;
@@ -298,21 +354,32 @@ impl SetupScreen {
 
     fn on_event(&mut self, event: &EngineEvent, cx: &mut Context<Self>) {
         match event {
-            EngineEvent::ApprovalRequested { req } if matches!(req.kind, ApprovalKind::SyncEnvironment { .. }) => {
-                let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+            EngineEvent::ApprovalRequested { req }
+                if matches!(req.kind, ApprovalKind::SyncEnvironment { .. }) =>
+            {
+                let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+                    return;
+                };
                 // A remembered approval may answer it at once: look again a moment later.
                 let id = req.id.clone();
                 cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(tk::timing::DEV_FEED_INTERVAL).await;
+                    cx.background_executor()
+                        .timer(tk::timing::DEV_FEED_INTERVAL)
+                        .await;
                     this.update(cx, |s, cx| {
-                        if let Some(req) = engine.pending_approvals().into_iter().find(|r| r.id == id) {
+                        if let Some(req) =
+                            engine.pending_approvals().into_iter().find(|r| r.id == id)
+                        {
                             if !s.requests.iter().any(|r| r.id == req.id) {
                                 s.requests.push(req);
                             }
                             if s.stage == Stage::Running {
                                 // Already setting up: the run may go ahead and wait for it.
                                 for req in s.requests.drain(..) {
-                                    engine.resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
+                                    engine.resolve_approval(
+                                        &req.id,
+                                        ApprovalDecision::Approved { remember: false },
+                                    );
                                 }
                             } else {
                                 s.show_auto(cx);
@@ -328,14 +395,25 @@ impl SetupScreen {
                 self.requests.retain(|r| r.id != *id);
                 cx.notify();
             }
-            EngineEvent::PluginsChanged if !matches!(self.stage, Stage::Running) => self.refresh_plan(cx),
+            EngineEvent::PluginsChanged if !matches!(self.stage, Stage::Running) => {
+                self.refresh_plan(cx)
+            }
             _ => {}
         }
     }
 
     fn on_progress(&mut self, p: SetupProgress, cx: &mut Context<Self>) {
         let key = (p.step, p.env.as_ref().map(|e: &EnvId| e.0.clone()));
-        self.progress.insert(key, StepView { state: p.state, done: p.done, total: p.total, exact: p.exact, current: p.current });
+        self.progress.insert(
+            key,
+            StepView {
+                state: p.state,
+                done: p.done,
+                total: p.total,
+                exact: p.exact,
+                current: p.current,
+            },
+        );
         cx.notify();
     }
 
@@ -349,24 +427,51 @@ impl SetupScreen {
     /// One step as shown: the planned size until progress arrives, then the sum over environments.
     pub(crate) fn step_view(&self, key: StepKey) -> StepView {
         let planned = self.plan.as_ref().and_then(|p| p.step(key));
-        let entries: Vec<&StepView> = self.progress.iter().filter(|((k, _), _)| *k == key).map(|(_, v)| v).collect();
-        let idle = if planned.is_some_and(|s| s.needed) { StepState::Waiting } else { StepState::Skipped };
+        let entries: Vec<&StepView> = self
+            .progress
+            .iter()
+            .filter(|((k, _), _)| *k == key)
+            .map(|(_, v)| v)
+            .collect();
+        let idle = if planned.is_some_and(|s| s.needed) {
+            StepState::Waiting
+        } else {
+            StepState::Skipped
+        };
         if entries.is_empty() {
             let total = planned.map_or(0, |s| s.bytes);
-            let state = if self.stage == Stage::Done { StepState::Done } else { idle };
-            return StepView { state, done: if state == StepState::Done { total } else { 0 }, total, exact: planned.is_none_or(|s| s.exact), current: None };
+            let state = if self.stage == Stage::Done {
+                StepState::Done
+            } else {
+                idle
+            };
+            return StepView {
+                state,
+                done: if state == StepState::Done { total } else { 0 },
+                total,
+                exact: planned.is_none_or(|s| s.exact),
+                current: None,
+            };
         }
         let per_env = matches!(key, StepKey::Torch | StepKey::Packages | StepKey::Install);
         let planned_envs = self.plan.as_ref().map_or(1, |p| p.envs.len().max(1));
         let envs_reported = entries.len();
         let any = |s: StepState| entries.iter().any(|v| v.state == s);
-        let all_finished = entries.iter().all(|v| matches!(v.state, StepState::Done | StepState::Skipped));
+        let all_finished = entries
+            .iter()
+            .all(|v| matches!(v.state, StepState::Done | StepState::Skipped));
         let state = if any(StepState::Failed) {
             StepState::Failed
         } else if any(StepState::Running) {
             StepState::Running
-        } else if all_finished && (!per_env || envs_reported >= planned_envs || self.stage == Stage::Done) {
-            if entries.iter().all(|v| v.state == StepState::Skipped) { StepState::Skipped } else { StepState::Done }
+        } else if all_finished
+            && (!per_env || envs_reported >= planned_envs || self.stage == Stage::Done)
+        {
+            if entries.iter().all(|v| v.state == StepState::Skipped) {
+                StepState::Skipped
+            } else {
+                StepState::Done
+            }
         } else if self.stage == Stage::Running && all_finished {
             StepState::Running
         } else {
@@ -374,10 +479,25 @@ impl SetupScreen {
         };
         let reported: u64 = entries.iter().map(|v| v.total).sum();
         // uv and Python report their real size; until then the planned estimate stands.
-        let total = if per_env || reported > 0 { reported } else { planned.map_or(0, |s| s.bytes) };
+        let total = if per_env || reported > 0 {
+            reported
+        } else {
+            planned.map_or(0, |s| s.bytes)
+        };
         let done: u64 = entries.iter().map(|v| v.done).sum();
-        let current = entries.iter().rev().find(|v| v.state == StepState::Running).or(entries.last()).and_then(|v| v.current.clone());
-        StepView { state, done, total, exact: entries.iter().all(|v| v.exact), current }
+        let current = entries
+            .iter()
+            .rev()
+            .find(|v| v.state == StepState::Running)
+            .or(entries.last())
+            .and_then(|v| v.current.clone());
+        StepView {
+            state,
+            done,
+            total,
+            exact: entries.iter().all(|v| v.exact),
+            current,
+        }
     }
 
     /// Share of all bytes done (steps without bytes count as one unit each).
@@ -398,7 +518,11 @@ impl SetupScreen {
                 }
             }
         }
-        if total == 0.0 { 0.0 } else { (done / total) as f32 }
+        if total == 0.0 {
+            0.0
+        } else {
+            (done / total) as f32
+        }
     }
 }
 

@@ -38,7 +38,17 @@ impl PluginCapabilities {
 
     /// One line per capability (the CLI and the approval card).
     pub fn lines(&self) -> Vec<String> {
-        self.capabilities.iter().map(|c| format!("{}{}: {}", if c.risky { "unsafe  " } else { "        " }, c.title, c.detail)).collect()
+        self.capabilities
+            .iter()
+            .map(|c| {
+                format!(
+                    "{}{}: {}",
+                    if c.risky { "unsafe  " } else { "        " },
+                    c.title,
+                    c.detail
+                )
+            })
+            .collect()
     }
 }
 
@@ -68,13 +78,33 @@ const RULES: &[Rule] = &[
         id: "network",
         title: "Network access from node code",
         note: "node code can send and fetch data over the network",
-        needles: &["import requests", "import httpx", "import aiohttp", "import urllib", "from urllib", "import socket", "http.client", "urlopen(", "import websocket", "import ftplib", "import smtplib"],
+        needles: &[
+            "import requests",
+            "import httpx",
+            "import aiohttp",
+            "import urllib",
+            "from urllib",
+            "import socket",
+            "http.client",
+            "urlopen(",
+            "import websocket",
+            "import ftplib",
+            "import smtplib",
+        ],
     },
     Rule {
         id: "subprocess",
         title: "Starts other programs",
         note: "node code can run commands with your permissions",
-        needles: &["import subprocess", "from subprocess", "os.system(", "os.popen(", "os.exec", "os.spawn", "pty.spawn"],
+        needles: &[
+            "import subprocess",
+            "from subprocess",
+            "os.system(",
+            "os.popen(",
+            "os.exec",
+            "os.spawn",
+            "pty.spawn",
+        ],
     },
     Rule {
         id: "native_code",
@@ -88,12 +118,17 @@ const MAX_FILES: usize = 4000;
 const MAX_FILE_BYTES: u64 = 2 << 20;
 
 fn python_files(root: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(root) else { return };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return;
+    };
     for entry in entries.flatten() {
         let Ok(ty) = entry.file_type() else { continue };
         let name = entry.file_name().to_string_lossy().into_owned();
         if ty.is_dir() {
-            if !matches!(name.as_str(), ".git" | "__pycache__" | ".venv" | "node_modules") {
+            if !matches!(
+                name.as_str(),
+                ".git" | "__pycache__" | ".venv" | "node_modules"
+            ) {
                 python_files(&entry.path(), out);
             }
         } else if ty.is_file() && name.ends_with(".py") && out.len() < MAX_FILES {
@@ -104,7 +139,8 @@ fn python_files(root: &Path, out: &mut Vec<PathBuf>) {
 
 /// True when the needle stands in code (not a line comment).
 fn in_code(line: &str, needle: &str) -> bool {
-    line.find(needle).is_some_and(|at| !line[..at].contains('#'))
+    line.find(needle)
+        .is_some_and(|at| !line[..at].contains('#'))
 }
 
 fn plural(n: usize, one: &str, many: &str) -> String {
@@ -116,13 +152,27 @@ pub(crate) fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCap
     let manifest = read_manifest(root).map_err(|e| format!("cannot read the manifest: {e}"))?;
     let mut capabilities = Vec::new();
 
-    let effects: Vec<String> = manifest.nodes.iter().filter(|n| n.effect.is_some()).map(|n| n.id.to_string()).collect();
+    let effects: Vec<String> = manifest
+        .nodes
+        .iter()
+        .filter(|n| n.effect.is_some())
+        .map(|n| n.id.to_string())
+        .collect();
     if !effects.is_empty() {
-        let kinds: std::collections::BTreeSet<String> = manifest.nodes.iter().filter_map(|n| n.effect.as_ref()).map(|e| e.kind.clone()).collect();
+        let kinds: std::collections::BTreeSet<String> = manifest
+            .nodes
+            .iter()
+            .filter_map(|n| n.effect.as_ref())
+            .map(|e| e.kind.clone())
+            .collect();
         capabilities.push(PluginCapability {
             id: "side_effect".into(),
             title: "Nodes that act outside Graft".into(),
-            detail: format!("{} ({}); each asks before it runs, and never runs from a cached result", plural(effects.len(), "node", "nodes"), kinds.into_iter().collect::<Vec<_>>().join(", ")),
+            detail: format!(
+                "{} ({}); each asks before it runs, and never runs from a cached result",
+                plural(effects.len(), "node", "nodes"),
+                kinds.into_iter().collect::<Vec<_>>().join(", ")
+            ),
             risky: true,
         });
     }
@@ -134,10 +184,19 @@ pub(crate) fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCap
         if std::fs::metadata(file).is_ok_and(|m| m.len() > MAX_FILE_BYTES) {
             continue;
         }
-        let Ok(text) = std::fs::read_to_string(file) else { continue };
-        let rel = file.strip_prefix(root).unwrap_or(file).display().to_string();
+        let Ok(text) = std::fs::read_to_string(file) else {
+            continue;
+        };
+        let rel = file
+            .strip_prefix(root)
+            .unwrap_or(file)
+            .display()
+            .to_string();
         for (i, rule) in RULES.iter().enumerate() {
-            if let Some(n) = text.lines().position(|l| rule.needles.iter().any(|needle| in_code(l, needle))) {
+            if let Some(n) = text
+                .lines()
+                .position(|l| rule.needles.iter().any(|needle| in_code(l, needle)))
+            {
                 hits[i].0 += 1;
                 if hits[i].1.len() < 2 {
                     hits[i].1.push(format!("{rel}:{}", n + 1));
@@ -147,8 +206,22 @@ pub(crate) fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCap
     }
     for (rule, (count, places)) in RULES.iter().zip(hits) {
         if count > 0 {
-            let more = if count > places.len() { format!(" and {} more", count - places.len()) } else { String::new() };
-            capabilities.push(PluginCapability { id: rule.id.into(), title: rule.title.into(), detail: format!("{}: {}{more} ({})", rule.note, places.join(", "), plural(count, "file", "files")), risky: true });
+            let more = if count > places.len() {
+                format!(" and {} more", count - places.len())
+            } else {
+                String::new()
+            };
+            capabilities.push(PluginCapability {
+                id: rule.id.into(),
+                title: rule.title.into(),
+                detail: format!(
+                    "{}: {}{more} ({})",
+                    rule.note,
+                    places.join(", "),
+                    plural(count, "file", "files")
+                ),
+                risky: true,
+            });
         }
     }
 
@@ -156,7 +229,12 @@ pub(crate) fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCap
         let deps = std::fs::read_to_string(root.join("pyproject.toml"))
             .ok()
             .and_then(|t| t.parse::<toml::Table>().ok())
-            .and_then(|t| t.get("project")?.get("dependencies")?.as_array().map(|a| a.len()))
+            .and_then(|t| {
+                t.get("project")?
+                    .get("dependencies")?
+                    .as_array()
+                    .map(|a| a.len())
+            })
             .map(|n| format!("{} listed, ", plural(n, "package", "packages")))
             .unwrap_or_default();
         capabilities.push(PluginCapability {
@@ -170,9 +248,18 @@ pub(crate) fn scan_plugin(root: &Path, commit: Option<&str>) -> Result<PluginCap
         capabilities.push(PluginCapability {
             id: "model_downloads".into(),
             title: "Offers model downloads".into(),
-            detail: format!("{}; each download shows its size, source and licence and asks first", plural(manifest.models.len(), "model", "models")),
+            detail: format!(
+                "{}; each download shows its size, source and licence and asks first",
+                plural(manifest.models.len(), "model", "models")
+            ),
             risky: false,
         });
     }
-    Ok(PluginCapabilities { name: manifest.name.to_string(), version: manifest.version.to_string(), commit: commit.map(str::to_owned), capabilities, files_read: files.len() })
+    Ok(PluginCapabilities {
+        name: manifest.name.to_string(),
+        version: manifest.version.to_string(),
+        commit: commit.map(str::to_owned),
+        capabilities,
+        files_read: files.len(),
+    })
 }

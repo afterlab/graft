@@ -3,8 +3,8 @@
 
 use super::LocalEngine;
 use crate::{
-    util::{io_err, lock, other, rfc3339_now, write_atomic},
     CoreError, DocId, Result,
+    util::{io_err, lock, other, rfc3339_now, write_atomic},
 };
 use graft_graph::GraphDoc;
 use serde::{Deserialize, Serialize};
@@ -62,12 +62,19 @@ impl LocalEngine {
                 format: FORMAT.into(),
                 doc: id.clone(),
                 title: entry.title(),
-                path: entry.session.path().cloned().or_else(|| entry.suggested_path.clone()),
+                path: entry
+                    .session
+                    .path()
+                    .cloned()
+                    .or_else(|| entry.suggested_path.clone()),
                 saved_at: rfc3339_now(),
                 graph: (*entry.session.snapshot()).clone(),
             };
             let path = self.recovery_path(id);
-            match serde_json::to_vec(&file).map_err(std::io::Error::other).and_then(|b| write_atomic(&path, &b)) {
+            match serde_json::to_vec(&file)
+                .map_err(std::io::Error::other)
+                .and_then(|b| write_atomic(&path, &b))
+            {
                 Ok(()) => {
                     entry.recovery_rev = Some(revision);
                     written += 1;
@@ -82,7 +89,9 @@ impl LocalEngine {
     /// Recovery files of earlier sessions (files of documents open now are left out).
     pub fn list_recovery(&self) -> Vec<RecoveryInfo> {
         let open: Vec<String> = lock(&self.docs).docs.keys().map(|d| d.0.clone()).collect();
-        let Ok(read) = fs::read_dir(self.recovery_dir()) else { return Vec::new() };
+        let Ok(read) = fs::read_dir(self.recovery_dir()) else {
+            return Vec::new();
+        };
         let mut out: Vec<RecoveryInfo> = read
             .flatten()
             .filter_map(|e| {
@@ -92,7 +101,13 @@ impl LocalEngine {
                     return None;
                 }
                 let file = read_file(&e.path()).ok()?;
-                Some(RecoveryInfo { id, title: file.title, path: file.path, saved_at: file.saved_at, bytes: e.metadata().map(|m| m.len()).unwrap_or(0) })
+                Some(RecoveryInfo {
+                    id,
+                    title: file.title,
+                    path: file.path,
+                    saved_at: file.saved_at,
+                    bytes: e.metadata().map(|m| m.len()).unwrap_or(0),
+                })
             })
             .collect();
         out.sort_by(|a, b| b.saved_at.cmp(&a.saved_at));
@@ -115,13 +130,18 @@ impl LocalEngine {
             return Err(other(format!("{id:?} is not a recovery id")));
         }
         let path = self.recovery_dir().join(format!("{id}.recovery.json"));
-        path.is_file().then_some(path).ok_or_else(|| CoreError::Other { message: format!("no recovery file {id}") })
+        path.is_file()
+            .then_some(path)
+            .ok_or_else(|| CoreError::Other {
+                message: format!("no recovery file {id}"),
+            })
     }
 }
 
 fn read_file(path: &std::path::Path) -> Result<RecoveryFile> {
     let text = fs::read_to_string(path).map_err(|e| io_err(path.display(), e))?;
-    let file: RecoveryFile = serde_json::from_str(&text).map_err(|e| other(format!("{}: {e}", path.display())))?;
+    let file: RecoveryFile =
+        serde_json::from_str(&text).map_err(|e| other(format!("{}: {e}", path.display())))?;
     if file.format != FORMAT {
         return Err(other(format!("{}: not a recovery file", path.display())));
     }

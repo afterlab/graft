@@ -42,8 +42,16 @@ impl Entry for Item {
 
 enum Node {
     /// `enabled` and `checked` are read when the menu opens (`Shell::menu_state`).
-    Action { name: SharedString, action: Box<dyn Action>, enabled: bool, checked: Option<bool> },
-    Submenu { name: SharedString, items: Vec<Item> },
+    Action {
+        name: SharedString,
+        action: Box<dyn Action>,
+        enabled: bool,
+        checked: Option<bool>,
+    },
+    Submenu {
+        name: SharedString,
+        items: Vec<Item>,
+    },
 }
 
 /// The menu that is open.
@@ -68,11 +76,27 @@ pub struct MenuBar {
 }
 
 impl MenuBar {
-    pub fn new(canvas: Entity<CanvasView>, start: Entity<StartScreen>, shell: WeakEntity<Shell>, cx: &mut Context<Self>) -> Self {
-        let mut bar = Self { nodes: Vec::new(), tops: Vec::new(), canvas, start, shell, open: None, bounds: Rc::default(), pointer: Point::default() };
+    pub fn new(
+        canvas: Entity<CanvasView>,
+        start: Entity<StartScreen>,
+        shell: WeakEntity<Shell>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut bar = Self {
+            nodes: Vec::new(),
+            tops: Vec::new(),
+            canvas,
+            start,
+            shell,
+            open: None,
+            bounds: Rc::default(),
+            pointer: Point::default(),
+        };
         // The shell is still being built: every row starts enabled until a menu opens.
         bar.rebuild(false, cx);
-        bar.bounds.borrow_mut().resize(bar.tops.len(), Bounds::default());
+        bar.bounds
+            .borrow_mut()
+            .resize(bar.tops.len(), Bounds::default());
         bar
     }
 
@@ -90,7 +114,13 @@ impl MenuBar {
         let Some(shell) = shell else { return };
         let shell = shell.read(cx);
         for node in &mut self.nodes {
-            if let Node::Action { action, enabled, checked, .. } = node {
+            if let Node::Action {
+                action,
+                enabled,
+                checked,
+                ..
+            } = node
+            {
                 (*enabled, *checked) = shell.menu_state(action.as_ref(), cx);
             }
         }
@@ -102,12 +132,20 @@ impl MenuBar {
             match item {
                 MenuItem::Separator => out.push(Item::Separator),
                 MenuItem::Action { name, action, .. } => {
-                    self.nodes.push(Node::Action { name, action, enabled: true, checked: None });
+                    self.nodes.push(Node::Action {
+                        name,
+                        action,
+                        enabled: true,
+                        checked: None,
+                    });
                     out.push(Item::Action(self.nodes.len() - 1));
                 }
                 MenuItem::Submenu(menu) => {
                     let items = self.add_items(menu.items);
-                    self.nodes.push(Node::Submenu { name: menu.name, items });
+                    self.nodes.push(Node::Submenu {
+                        name: menu.name,
+                        items,
+                    });
                     out.push(Item::Submenu(self.nodes.len() - 1));
                 }
                 MenuItem::SystemMenu(_) => {}
@@ -121,37 +159,85 @@ impl MenuBar {
         match item {
             Item::Separator => Spec::separator(),
             Item::Action(i) => {
-                let Node::Action { name, action, enabled, checked } = &self.nodes[i] else { return Spec::separator() };
+                let Node::Action {
+                    name,
+                    action,
+                    enabled,
+                    checked,
+                } = &self.nodes[i]
+                else {
+                    return Spec::separator();
+                };
                 let mark = Mark::Check(checked.unwrap_or(false));
-                Spec { label: name.to_string(), shortcut: action_shortcut(action.as_ref()), mark, submenu: false, separator: false, enabled: *enabled }
+                Spec {
+                    label: name.to_string(),
+                    shortcut: action_shortcut(action.as_ref()),
+                    mark,
+                    submenu: false,
+                    separator: false,
+                    enabled: *enabled,
+                }
             }
             Item::Submenu(i) => {
-                let Node::Submenu { name, .. } = &self.nodes[i] else { return Spec::separator() };
-                Spec { label: name.to_string(), shortcut: None, mark: Mark::None, submenu: true, separator: false, enabled: true }
+                let Node::Submenu { name, .. } = &self.nodes[i] else {
+                    return Spec::separator();
+                };
+                Spec {
+                    label: name.to_string(),
+                    shortcut: None,
+                    mark: Mark::None,
+                    submenu: true,
+                    separator: false,
+                    enabled: true,
+                }
             }
         }
     }
 
-    fn level(&self, items: Vec<Item>, at: Point<Pixels>, parent: Option<(&Level<Item>, usize)>, prefer_left: bool, window: menu::Size2) -> Level<Item> {
+    fn level(
+        &self,
+        items: Vec<Item>,
+        at: Point<Pixels>,
+        parent: Option<(&Level<Item>, usize)>,
+        prefer_left: bool,
+        window: menu::Size2,
+    ) -> Level<Item> {
         let specs: Vec<Spec> = items.iter().map(|i| self.spec(*i)).collect();
         menu::layout(items, &specs, at, parent, prefer_left, window)
     }
 
     /// Opens (or switches to) the menu at name `top`.
     fn open_top(&mut self, top: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(bounds) = self.bounds.borrow().get(top).copied() else { return };
+        let Some(bounds) = self.bounds.borrow().get(top).copied() else {
+            return;
+        };
         self.open_at(top, point(bounds.left(), bounds.bottom()), window, cx);
     }
 
     /// The Run button's dropdown: the Run menu under the button (`at`: its bottom-left corner; the
     /// menu moves left to stay in the window).
-    pub fn open_run_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(top) = self.tops.iter().position(|(name, _)| name.as_ref() == "Run") {
+    pub fn open_run_menu(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(top) = self
+            .tops
+            .iter()
+            .position(|(name, _)| name.as_ref() == "Run")
+        {
             self.open_at(top, at, window, cx);
         }
     }
 
-    fn open_at(&mut self, top: usize, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_at(
+        &mut self,
+        top: usize,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open = None;
         self.rebuild(true, cx);
         let focus = cx.focus_handle();
@@ -183,15 +269,38 @@ impl MenuBar {
     }
 
     /// Opens the submenu of row `row` of level `depth` beside it.
-    fn open_child(&mut self, depth: usize, row: usize, first: bool, window: &Window, cx: &mut Context<Self>) {
-        let Some(open) = self.open.as_ref() else { return };
-        let Some(item) = open.stack.levels.get(depth).and_then(|l| l.items.get(row)).copied() else { return };
+    fn open_child(
+        &mut self,
+        depth: usize,
+        row: usize,
+        first: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(open) = self.open.as_ref() else {
+            return;
+        };
+        let Some(item) = open
+            .stack
+            .levels
+            .get(depth)
+            .and_then(|l| l.items.get(row))
+            .copied()
+        else {
+            return;
+        };
         let items = self.items_of(item);
         if items.is_empty() {
             return;
         }
         let stack = &open.stack;
-        let child = self.level(items, stack.at, Some((&stack.levels[depth], row)), stack.prefer_left(depth), window.viewport_size());
+        let child = self.level(
+            items,
+            stack.at,
+            Some((&stack.levels[depth], row)),
+            stack.prefer_left(depth),
+            window.viewport_size(),
+        );
         if let Some(open) = self.open.as_mut() {
             open.stack.push_child(depth, row, child, first);
         }
@@ -200,12 +309,27 @@ impl MenuBar {
 
     /// A row was clicked or entered: a submenu row opens its submenu, an action runs.
     fn run_row(&mut self, depth: usize, row: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.open.as_ref().and_then(|o| o.stack.levels.get(depth)).and_then(|l| l.items.get(row)).copied() else { return };
+        let Some(item) = self
+            .open
+            .as_ref()
+            .and_then(|o| o.stack.levels.get(depth))
+            .and_then(|l| l.items.get(row))
+            .copied()
+        else {
+            return;
+        };
         match item {
             Item::Separator => {}
             Item::Submenu(_) => self.open_child(depth, row, true, window, cx),
             Item::Action(i) => {
-                let Node::Action { action, enabled: true, .. } = &self.nodes[i] else { return };
+                let Node::Action {
+                    action,
+                    enabled: true,
+                    ..
+                } = &self.nodes[i]
+                else {
+                    return;
+                };
                 let action = action.boxed_clone();
                 self.close(window, cx);
                 window.dispatch_action(action, cx);
@@ -214,7 +338,9 @@ impl MenuBar {
     }
 
     fn hover(&mut self, depth: usize, row: usize, pos: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(open) = self.open.as_mut() else { return };
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
         match open.stack.hover(depth, row, pos) {
             Hover::Same => {}
             Hover::Moved => cx.notify(),
@@ -231,11 +357,27 @@ impl MenuBar {
     }
 
     fn open_after_delay(&mut self, depth: usize, row: usize, cx: &mut Context<Self>) {
-        let Some(open) = self.open.as_ref() else { return };
-        let Some(item) = open.stack.levels.get(depth).and_then(|l| l.items.get(row)).copied() else { return };
+        let Some(open) = self.open.as_ref() else {
+            return;
+        };
+        let Some(item) = open
+            .stack
+            .levels
+            .get(depth)
+            .and_then(|l| l.items.get(row))
+            .copied()
+        else {
+            return;
+        };
         let items = self.items_of(item);
         let stack = &open.stack;
-        let child = self.level(items, stack.at, Some((&stack.levels[depth], row)), stack.prefer_left(depth), stack.window);
+        let child = self.level(
+            items,
+            stack.at,
+            Some((&stack.levels[depth], row)),
+            stack.prefer_left(depth),
+            stack.window,
+        );
         if let Some(open) = self.open.as_mut() {
             open.stack.push_child(depth, row, child, false);
         }
@@ -243,7 +385,9 @@ impl MenuBar {
     }
 
     fn key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(open) = self.open.as_mut() else { return false };
+        let Some(open) = self.open.as_mut() else {
+            return false;
+        };
         let depth = open.stack.levels.len() - 1;
         let top = open.top;
         match open.stack.nav(key) {
@@ -261,7 +405,13 @@ impl MenuBar {
         true
     }
 
-    fn level_element(&self, depth: usize, level: &Level<Item>, focus: &FocusHandle, cx: &mut Context<Self>) -> AnyElement {
+    fn level_element(
+        &self,
+        depth: usize,
+        level: &Level<Item>,
+        focus: &FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let specs: Vec<Spec> = level.items.iter().map(|i| self.spec(*i)).collect();
         let rows: Vec<AnyElement> = specs
             .iter()
@@ -270,15 +420,33 @@ impl MenuBar {
                 if spec.separator {
                     return menu::separator();
                 }
-                menu::row(ElementId::NamedInteger("bar-item".into(), (depth as u64) << 16 | i as u64), spec, level.highlight == Some(i))
-                    .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| this.hover(depth, i, e.position, cx)))
-                    .on_click(cx.listener(move |this, _, window, cx| this.run_row(depth, i, window, cx)))
-                    .into_any_element()
+                menu::row(
+                    ElementId::NamedInteger("bar-item".into(), (depth as u64) << 16 | i as u64),
+                    spec,
+                    level.highlight == Some(i),
+                )
+                .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, _, cx| {
+                    this.hover(depth, i, e.position, cx)
+                }))
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.run_row(depth, i, window, cx)),
+                )
+                .into_any_element()
             })
             .collect();
-        let body = menu::body(ElementId::NamedInteger("bar-menu".into(), depth as u64), level).children(rows).on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, window, cx| {
+        let body = menu::body(
+            ElementId::NamedInteger("bar-menu".into(), depth as u64),
+            level,
+        )
+        .children(rows)
+        .on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, window, cx| {
             let on_name = this.bounds.borrow().iter().any(|b| b.contains(&e.position));
-            if !on_name && !this.open.as_ref().is_some_and(|o| o.stack.contains(e.position)) {
+            if !on_name
+                && !this
+                    .open
+                    .as_ref()
+                    .is_some_and(|o| o.stack.contains(e.position))
+            {
                 this.close(window, cx);
             }
         }));
@@ -288,11 +456,12 @@ impl MenuBar {
                 // Escape is also bound to the shell's CloseOverlay, which would win over the key listener.
                 .on_action(cx.listener(|this, _: &CloseOverlay, window, cx| {
                     this.key("escape", window, cx);
-                })).on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
-                if this.key(e.keystroke.key.as_str(), window, cx) {
-                    cx.stop_propagation();
-                }
-            }))
+                }))
+                .on_key_down(cx.listener(|this, e: &KeyDownEvent, window, cx| {
+                    if this.key(e.keystroke.key.as_str(), window, cx) {
+                        cx.stop_propagation();
+                    }
+                }))
         } else {
             body
         };
@@ -303,41 +472,64 @@ impl MenuBar {
 impl Render for MenuBar {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let open_top = self.open.as_ref().map(|o| o.top);
-        let names: Vec<Stateful<Div>> = self.tops.iter().enumerate().map(|(i, (name, _))| {
-            let bounds = self.bounds.clone();
-            div()
-                .id(("menu-name", i))
-                .relative()
-                .h_full()
-                .px(px_space(Space::S))
-                .flex()
-                .items_center()
-                .rounded(px_radius(Radius::Small))
-                .cursor_pointer()
-                .type_role(TypeRole::Ui)
-                .text_color(theme::color(ColorRole::Foreground))
-                .when(open_top == Some(i), |d| d.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-                .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
-                .child(name.clone())
-                .child(canvas(move |b, _, _| bounds.borrow_mut()[i] = b, |_, _, _, _| {}).absolute().inset_0())
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if this.open.as_ref().is_some_and(|o| o.top == i) {
-                        this.close(window, cx);
-                    } else {
-                        this.open_top(i, window, cx);
-                    }
-                }))
-                .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, window, cx| {
-                    let moved = std::mem::replace(&mut this.pointer, e.position) != e.position;
-                    if moved && this.open.as_ref().is_some_and(|o| o.top != i) {
-                        this.open_top(i, window, cx);
-                    }
-                }))
-        }).collect();
+        let names: Vec<Stateful<Div>> = self
+            .tops
+            .iter()
+            .enumerate()
+            .map(|(i, (name, _))| {
+                let bounds = self.bounds.clone();
+                div()
+                    .id(("menu-name", i))
+                    .relative()
+                    .h_full()
+                    .px(px_space(Space::S))
+                    .flex()
+                    .items_center()
+                    .rounded(px_radius(Radius::Small))
+                    .cursor_pointer()
+                    .type_role(TypeRole::Ui)
+                    .text_color(theme::color(ColorRole::Foreground))
+                    .when(open_top == Some(i), |d| {
+                        d.bg(theme::hsla(tk::surface(3, tk::State::Hover)))
+                    })
+                    .hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
+                    .child(name.clone())
+                    .child(
+                        canvas(move |b, _, _| bounds.borrow_mut()[i] = b, |_, _, _, _| {})
+                            .absolute()
+                            .inset_0(),
+                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.open.as_ref().is_some_and(|o| o.top == i) {
+                            this.close(window, cx);
+                        } else {
+                            this.open_top(i, window, cx);
+                        }
+                    }))
+                    .on_mouse_move(cx.listener(move |this, e: &MouseMoveEvent, window, cx| {
+                        let moved = std::mem::replace(&mut this.pointer, e.position) != e.position;
+                        if moved && this.open.as_ref().is_some_and(|o| o.top != i) {
+                            this.open_top(i, window, cx);
+                        }
+                    }))
+            })
+            .collect();
         let levels: Vec<AnyElement> = match self.open.as_ref() {
-            Some(open) => open.stack.levels.iter().enumerate().map(|(d, l)| self.level_element(d, l, &open.stack.focus, cx)).collect(),
+            Some(open) => open
+                .stack
+                .levels
+                .iter()
+                .enumerate()
+                .map(|(d, l)| self.level_element(d, l, &open.stack.focus, cx))
+                .collect(),
             None => Vec::new(),
         };
-        div().h_full().flex().items_center().gap(px_space(Space::Xxs)).children(names).children(levels)
+        div()
+            .h_full()
+            .flex()
+            .items_center()
+            .gap(px_space(Space::Xxs))
+            .children(names)
+            .children(levels)
     }
 }

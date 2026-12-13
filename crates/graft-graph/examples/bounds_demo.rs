@@ -16,8 +16,12 @@ struct Specs(Vec<Arc<NodeSpec>>);
 
 impl SpecSource for Specs {
     fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
-        let NodeTypeRef::Plugin { plugin, name, .. } = ty else { return None };
-        (plugin.as_str() == PLUGIN).then(|| self.0.iter().find(|s| s.id == *name).cloned()).flatten()
+        let NodeTypeRef::Plugin { plugin, name, .. } = ty else {
+            return None;
+        };
+        (plugin.as_str() == PLUGIN)
+            .then(|| self.0.iter().find(|s| s.id == *name).cloned())
+            .flatten()
     }
     fn arch_parent(&self, arch: &ArchId) -> Option<ArchId> {
         arch.parent()
@@ -44,8 +48,17 @@ fn spec(id: &str, constraints: Value) -> Arc<NodeSpec> {
 
 fn show(d: &Diagnostic) {
     let at = d.node.as_ref().map(|n| n.to_string()).unwrap_or_default();
-    let fix = d.fix.as_ref().map_or_else(|| "no fix".to_owned(), |f| format!("fix {}", serde_json::to_string(&f.ops).unwrap_or_default()));
-    println!("   {:<7} {:<12} {:<10} {} ({fix})", format!("{:?}", d.severity).to_lowercase(), d.code, at, d.message);
+    let fix = d.fix.as_ref().map_or_else(
+        || "no fix".to_owned(),
+        |f| format!("fix {}", serde_json::to_string(&f.ops).unwrap_or_default()),
+    );
+    println!(
+        "   {:<7} {:<12} {:<10} {} ({fix})",
+        format!("{:?}", d.severity).to_lowercase(),
+        d.code,
+        at,
+        d.message
+    );
 }
 
 fn main() {
@@ -62,10 +75,15 @@ fn main() {
         "subgraphs": {},
     });
     let doc = GraphDoc::load(&text.to_string()).expect("document loads");
-    println!("Session::new over three constants out of range (Swapped min 1 max 0, MaxOnly max 0.25, Ordered 0..1):");
+    println!(
+        "Session::new over three constants out of range (Swapped min 1 max 0, MaxOnly max 0.25, Ordered 0..1):"
+    );
     let (_session, report) = Session::new(doc, Arc::new(specs), Arc::new(NoModels));
     for d in &report.diagnostics.0 {
         show(d);
     }
-    println!("opened without a panic; {} diagnostic(s)", report.diagnostics.0.len());
+    println!(
+        "opened without a panic; {} diagnostic(s)",
+        report.diagnostics.0.len()
+    );
 }

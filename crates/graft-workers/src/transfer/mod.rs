@@ -34,7 +34,11 @@ pub struct TensorBundle {
 impl TensorBundle {
     /// Offsets and total length of the bundle in the shared layout.
     pub fn layout(&self) -> Result<(Vec<TensorView>, u64), String> {
-        layout::plan(self.tensors.iter().map(|t| (t.name.as_str(), t.dtype.as_str(), t.shape.as_slice())))
+        layout::plan(
+            self.tensors
+                .iter()
+                .map(|t| (t.name.as_str(), t.dtype.as_str(), t.shape.as_slice())),
+        )
     }
 
     /// Bytes of tensor data, padding excluded.
@@ -59,7 +63,13 @@ impl TensorBundle {
     }
 
     /// The bundle bytes in order with zero padding, in pieces of at most `piece` bytes.
-    pub(crate) fn for_each_piece(&self, views: &[TensorView], total: u64, piece: usize, mut f: impl FnMut(&[u8], bool) -> Result<(), String>) -> Result<(), String> {
+    pub(crate) fn for_each_piece(
+        &self,
+        views: &[TensorView],
+        total: u64,
+        piece: usize,
+        mut f: impl FnMut(&[u8], bool) -> Result<(), String>,
+    ) -> Result<(), String> {
         let mut buf: Vec<u8> = Vec::with_capacity(piece.min(total as usize));
         let mut pos = 0u64;
         let mut feed = |bytes: &[u8], buf: &mut Vec<u8>| -> Result<(), String> {
@@ -89,14 +99,23 @@ impl TensorBundle {
     }
 
     /// Copy tensors out of bundle bytes after validating the views against their length.
-    pub(crate) fn from_bytes(views: &[TensorView], meta: serde_json::Value, bytes: &[u8]) -> Result<Self, String> {
+    pub(crate) fn from_bytes(
+        views: &[TensorView],
+        meta: serde_json::Value,
+        bytes: &[u8],
+    ) -> Result<Self, String> {
         layout::validate(views, bytes.len() as u64)?;
         let tensors = views
             .iter()
             .map(|v| {
                 let start = v.offset as usize;
                 let end = start + layout::tensor_bytes(&v.dtype, &v.shape)? as usize;
-                Ok(HostTensor { name: v.name.clone(), dtype: v.dtype.clone(), shape: v.shape.clone(), data: bytes[start..end].to_vec() })
+                Ok(HostTensor {
+                    name: v.name.clone(),
+                    dtype: v.dtype.clone(),
+                    shape: v.shape.clone(),
+                    data: bytes[start..end].to_vec(),
+                })
             })
             .collect::<Result<Vec<_>, String>>()?;
         Ok(Self { tensors, meta })

@@ -42,20 +42,36 @@ pub fn flow_body<'a>(
     prop: &str,
     subgraphs: &'a BTreeMap<SubgraphId, Subgraph>,
 ) -> Result<(SubgraphId, &'a Subgraph), String> {
-    let id = props.get(prop).and_then(Value::as_str).ok_or_else(|| format!("needs a subgraph in its `{prop}` prop"))?;
+    let id = props
+        .get(prop)
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("needs a subgraph in its `{prop}` prop"))?;
     let id = SubgraphId::new(id);
-    let sg = subgraphs.get(&id).ok_or_else(|| format!("its `{prop}` prop names {id}, which does not exist"))?;
+    let sg = subgraphs
+        .get(&id)
+        .ok_or_else(|| format!("its `{prop}` prop names {id}, which does not exist"))?;
     Ok((id, sg))
 }
 
 /// The `over` prop of a `Map` node: the body inputs mapped element-wise.
 pub fn map_over(props: &BTreeMap<String, Value>) -> Vec<PortName> {
-    props.get("over").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(PortName::new).collect()
+    props
+        .get("over")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(PortName::new)
+        .collect()
 }
 
 /// The per-instance spec of a flow node: its own ports (`count`, `cond`, `max_attempts`, `seed`,
 /// `attempts`) plus the ports its body interface implies. Errors are one sentence for `flow.interface`.
-pub fn flow_ports(spec: &NodeSpec, props: &BTreeMap<String, Value>, subgraphs: &BTreeMap<SubgraphId, Subgraph>) -> Result<NodeSpec, String> {
+pub fn flow_ports(
+    spec: &NodeSpec,
+    props: &BTreeMap<String, Value>,
+    subgraphs: &BTreeMap<SubgraphId, Subgraph>,
+) -> Result<NodeSpec, String> {
     let kind = FlowKind::of(spec).ok_or_else(|| format!("{} is not a known flow node", spec.id))?;
     let (_, body) = flow_body(props, kind.body_props()[0], subgraphs)?;
     let mut out = spec.clone();
@@ -66,22 +82,44 @@ pub fn flow_ports(spec: &NodeSpec, props: &BTreeMap<String, Value>, subgraphs: &
             if over.is_empty() {
                 return Err("a Map needs at least one body input in its `over` prop".into());
             }
-            if let Some(p) = over.iter().find(|p| !body.inputs.iter().any(|i| &i.name == *p)) {
-                return Err(format!("`over` names {p}, which is not an input of the body"));
+            if let Some(p) = over
+                .iter()
+                .find(|p| !body.inputs.iter().any(|i| &i.name == *p))
+            {
+                return Err(format!(
+                    "`over` names {p}, which is not an input of the body"
+                ));
             }
             for i in &body.inputs {
-                let ty = if over.contains(&i.name) { list_of(&i.ty) } else { i.ty.clone() };
+                let ty = if over.contains(&i.name) {
+                    list_of(&i.ty)
+                } else {
+                    i.ty.clone()
+                };
                 out.inputs.push(port(i, ty));
             }
-            out.outputs.extend(body.outputs.iter().map(|o| out_port(&o.name, list_of(&o.ty))));
+            out.outputs.extend(
+                body.outputs
+                    .iter()
+                    .map(|o| out_port(&o.name, list_of(&o.ty))),
+            );
         }
         FlowKind::Loop => {
-            out.inputs.extend(body.inputs.iter().filter(|i| !own(i.name.as_str())).map(|i| port(i, i.ty.clone())));
+            out.inputs.extend(
+                body.inputs
+                    .iter()
+                    .filter(|i| !own(i.name.as_str()))
+                    .map(|i| port(i, i.ty.clone())),
+            );
             for o in &body.outputs {
                 let ty = match o.name.as_str() {
                     n if n.starts_with("state_") => o.ty.clone(),
                     n if n.starts_with("collect_") => list_of(&o.ty),
-                    n => return Err(format!("Loop body output {n} must be named state_* or collect_*")),
+                    n => {
+                        return Err(format!(
+                            "Loop body output {n} must be named state_* or collect_*"
+                        ));
+                    }
                 };
                 out.outputs.push(out_port(&o.name, ty));
             }
@@ -89,28 +127,62 @@ pub fn flow_ports(spec: &NodeSpec, props: &BTreeMap<String, Value>, subgraphs: &
         FlowKind::If => {
             let (_, other) = flow_body(props, "else", subgraphs)?;
             let sig = |sg: &Subgraph| {
-                let ins: Vec<_> = sg.inputs.iter().map(|i| (i.name.clone(), i.ty.to_string())).collect();
-                let outs: Vec<_> = sg.outputs.iter().map(|o| (o.name.clone(), o.ty.to_string())).collect();
+                let ins: Vec<_> = sg
+                    .inputs
+                    .iter()
+                    .map(|i| (i.name.clone(), i.ty.to_string()))
+                    .collect();
+                let outs: Vec<_> = sg
+                    .outputs
+                    .iter()
+                    .map(|o| (o.name.clone(), o.ty.to_string()))
+                    .collect();
                 (ins, outs)
             };
             if sig(body) != sig(other) {
-                return Err("the `then` and `else` bodies must have the same inputs and outputs".into());
+                return Err(
+                    "the `then` and `else` bodies must have the same inputs and outputs".into(),
+                );
             }
-            out.inputs.extend(body.inputs.iter().filter(|i| !own(i.name.as_str())).map(|i| port(i, i.ty.clone())));
-            out.outputs.extend(body.outputs.iter().map(|o| out_port(&o.name, o.ty.clone())));
+            out.inputs.extend(
+                body.inputs
+                    .iter()
+                    .filter(|i| !own(i.name.as_str()))
+                    .map(|i| port(i, i.ty.clone())),
+            );
+            out.outputs
+                .extend(body.outputs.iter().map(|o| out_port(&o.name, o.ty.clone())));
         }
         FlowKind::Retry => {
-            let has = |name: &str, ty: &str| body.inputs.iter().any(|i| i.name.as_str() == name && i.ty.to_string() == ty);
+            let has = |name: &str, ty: &str| {
+                body.inputs
+                    .iter()
+                    .any(|i| i.name.as_str() == name && i.ty.to_string() == ty)
+            };
             if !has("attempt", "Int") || !has("seed", "Seed") {
                 return Err("a Retry body needs the inputs attempt: Int and seed: Seed".into());
             }
-            if !body.outputs.iter().any(|o| o.name.as_str() == "accept" && o.ty.to_string() == "Bool") {
+            if !body
+                .outputs
+                .iter()
+                .any(|o| o.name.as_str() == "accept" && o.ty.to_string() == "Bool")
+            {
                 return Err("a Retry body needs the output accept: Bool".into());
             }
             let carried = |n: &str| !matches!(n, "attempt" | "seed") && !own(n);
-            out.inputs.extend(body.inputs.iter().filter(|i| carried(i.name.as_str())).map(|i| port(i, i.ty.clone())));
+            out.inputs.extend(
+                body.inputs
+                    .iter()
+                    .filter(|i| carried(i.name.as_str()))
+                    .map(|i| port(i, i.ty.clone())),
+            );
             let own_outputs = std::mem::take(&mut out.outputs);
-            out.outputs.extend(body.outputs.iter().filter(|o| o.name.as_str() != "accept").map(|o| out_port(&o.name, o.ty.clone())));
+            out.outputs.extend(
+                body.outputs
+                    .iter()
+                    .filter(|o| o.name.as_str() != "accept")
+                    .map(|o| out_port(&o.name, o.ty.clone())),
+            );
             out.outputs.extend(own_outputs);
         }
     }
@@ -127,11 +199,18 @@ pub(crate) fn list_of(ty: &TypeExpr) -> TypeExpr {
 
 /// A node input port from an interface port (its default makes it optional).
 pub fn port(i: &InterfacePort, ty: TypeExpr) -> PortSpec {
-    serde_json::from_value(json!({"name": i.name, "ty": ty, "label": i.label, "default": i.default,
-        "optional": i.default.is_some(), "constraints": i.constraints, "widget": i.widget}))
+    serde_json::from_value(
+        json!({"name": i.name, "ty": ty, "label": i.label, "default": i.default,
+        "optional": i.default.is_some(), "constraints": i.constraints, "widget": i.widget}),
+    )
     .expect("an interface port is always a valid port spec")
 }
 
 fn out_port(name: &PortName, ty: TypeExpr) -> OutPortSpec {
-    OutPortSpec { name: name.clone(), ty, label: None, caps_from: None }
+    OutPortSpec {
+        name: name.clone(),
+        ty,
+        label: None,
+        caps_from: None,
+    }
 }

@@ -6,7 +6,10 @@
 use std::{io, ptr};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, INVALID_HANDLE_VALUE},
-    System::Memory::{CreateFileMappingW, FILE_MAP_ALL_ACCESS, MapViewOfFile, OpenFileMappingW, PAGE_READWRITE, UnmapViewOfFile},
+    System::Memory::{
+        CreateFileMappingW, FILE_MAP_ALL_ACCESS, MapViewOfFile, OpenFileMappingW, PAGE_READWRITE,
+        UnmapViewOfFile,
+    },
 };
 
 pub struct Map {
@@ -28,7 +31,16 @@ impl Map {
     pub fn create(name: &str, len: u64) -> io::Result<Self> {
         let wname = wide(name);
         // SAFETY: `wname` is NUL-terminated and outlives the call.
-        let handle = unsafe { CreateFileMappingW(INVALID_HANDLE_VALUE, ptr::null(), PAGE_READWRITE, (len >> 32) as u32, len as u32, wname.as_ptr()) };
+        let handle = unsafe {
+            CreateFileMappingW(
+                INVALID_HANDLE_VALUE,
+                ptr::null(),
+                PAGE_READWRITE,
+                (len >> 32) as u32,
+                len as u32,
+                wname.as_ptr(),
+            )
+        };
         if handle.is_null() {
             return Err(io::Error::last_os_error());
         }
@@ -36,7 +48,10 @@ impl Map {
         if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
             // SAFETY: `handle` was just returned and is not used again.
             unsafe { CloseHandle(handle) };
-            return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("segment {name} already exists")));
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("segment {name} already exists"),
+            ));
         }
         Self::view(handle, len as usize)
     }
@@ -60,7 +75,11 @@ impl Map {
             unsafe { CloseHandle(handle) };
             return Err(e);
         }
-        Ok(Self { handle, view: view.Value.cast(), len })
+        Ok(Self {
+            handle,
+            view: view.Value.cast(),
+            len,
+        })
     }
 
     pub fn as_slice(&self) -> &[u8] {
@@ -78,7 +97,11 @@ impl Drop for Map {
     fn drop(&mut self) {
         // SAFETY: the view and handle belong to this value and are released exactly once.
         unsafe {
-            UnmapViewOfFile(windows_sys::Win32::System::Memory::MEMORY_MAPPED_VIEW_ADDRESS { Value: self.view.cast() });
+            UnmapViewOfFile(
+                windows_sys::Win32::System::Memory::MEMORY_MAPPED_VIEW_ADDRESS {
+                    Value: self.view.cast(),
+                },
+            );
             CloseHandle(self.handle);
         }
     }

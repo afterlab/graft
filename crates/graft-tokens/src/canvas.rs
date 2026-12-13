@@ -61,7 +61,9 @@ pub const NODE_TINT_BODY: f32 = 0.07;
 pub const BYPASS_LABEL: u8 = 7;
 pub const BYPASS_TINT: f32 = 0.55;
 /// Menu names of the node colours `label1`..`label8`.
-pub const LABEL_NAMES: [&str; 8] = ["Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink"];
+pub const LABEL_NAMES: [&str; 8] = [
+    "Red", "Orange", "Yellow", "Green", "Teal", "Blue", "Purple", "Pink",
+];
 
 /// Minimap (`Size::MinimapWidth` × `Size::MinimapHeight`, bottom-right of the canvas): backdrop
 /// opacity over `SurfaceSunken`, uncoloured node blocks (`Muted`), frame fills (their label

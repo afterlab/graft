@@ -12,18 +12,26 @@ pub struct SharedRegistry {
 
 impl SharedRegistry {
     pub fn new(registry: NodeRegistry) -> Self {
-        Self { current: RwLock::new(Arc::new(registry)) }
+        Self {
+            current: RwLock::new(Arc::new(registry)),
+        }
     }
 
     /// The registry as it is now. A caller that needs a consistent view across several lookups
     /// keeps this snapshot instead of asking again.
     pub fn get(&self) -> Arc<NodeRegistry> {
-        self.current.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.current
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// Installs a new registry and returns the one it replaced.
     pub fn replace(&self, registry: NodeRegistry) -> Arc<NodeRegistry> {
-        std::mem::replace(&mut *self.current.write().unwrap_or_else(|e| e.into_inner()), Arc::new(registry))
+        std::mem::replace(
+            &mut *self.current.write().unwrap_or_else(|e| e.into_inner()),
+            Arc::new(registry),
+        )
     }
 }
 

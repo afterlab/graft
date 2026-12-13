@@ -20,20 +20,36 @@ fn platform() -> Platform {
 
 pub(crate) fn target(cx: &Ctx<'_>, n: &FNode) -> Result<ExecTarget, String> {
     let here = platform();
-    let mut impls: Vec<&ImplSpec> = n.spec.implementations.iter().filter(|s| s.platforms.is_empty() || s.platforms.contains(&here)).collect();
+    let mut impls: Vec<&ImplSpec> = n
+        .spec
+        .implementations
+        .iter()
+        .filter(|s| s.platforms.is_empty() || s.platforms.contains(&here))
+        .collect();
     impls.sort_by_key(|s| std::cmp::Reverse(s.priority));
     for s in impls {
         match s.worker {
-            WorkerKind::Rust => return Ok(ExecTarget::Rust { entry: s.entry.clone() }),
+            WorkerKind::Rust => {
+                return Ok(ExecTarget::Rust {
+                    entry: s.entry.clone(),
+                });
+            }
             WorkerKind::Python => {
                 if let Some(env) = cx.opts.environments.get(&n.plugin) {
-                    return Ok(ExecTarget::Worker { env: env.clone(), kind: WorkerKind::Python, entry: s.entry.clone() });
+                    return Ok(ExecTarget::Worker {
+                        env: env.clone(),
+                        kind: WorkerKind::Python,
+                        entry: s.entry.clone(),
+                    });
                 }
             }
             _ => {}
         }
     }
-    Err(format!("{} has no implementation that can run here (plugin {} has no environment for it)", n.spec.title, n.plugin))
+    Err(format!(
+        "{} has no implementation that can run here (plugin {} has no environment for it)",
+        n.spec.title, n.plugin
+    ))
 }
 
 /// Device and chain from the spec; the model files of the ports it declares as models (direct model
@@ -42,7 +58,11 @@ pub(crate) fn resources(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> Resolve
     let n = &flat.nodes[i];
     let r = &n.spec.resources;
     let mut models = BTreeSet::new();
-    for (_, v) in n.inputs.iter().filter(|(p, _)| r.models.iter().any(|m| m.as_str() == p.base())) {
+    for (_, v) in n
+        .inputs
+        .iter()
+        .filter(|(p, _)| r.models.iter().any(|m| m.as_str() == p.base()))
+    {
         match v {
             FIn::Const(value) => {
                 let m = serde_json::from_value::<ModelRef>(value.clone()).ok();
@@ -52,5 +72,11 @@ pub(crate) fn resources(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> Resolve
         }
     }
     let model_bytes = models.iter().filter_map(|m| t.sizes.get(m)).sum();
-    ResolvedResources { device: r.device, models: models.into_iter().collect(), model_bytes, vram_hint_mb: r.vram_hint_mb, chain: r.chain }
+    ResolvedResources {
+        device: r.device,
+        models: models.into_iter().collect(),
+        model_bytes,
+        vram_hint_mb: r.vram_hint_mb,
+        chain: r.chain,
+    }
 }

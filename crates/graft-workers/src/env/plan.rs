@@ -47,37 +47,80 @@ pub(crate) fn normalize(name: &str) -> String {
 pub(crate) fn locked_pins(lock: &Path) -> Result<Vec<Pin>, String> {
     let text = std::fs::read_to_string(lock).map_err(|e| format!("{}: {e}", lock.display()))?;
     let doc: toml::Table = toml::from_str(&text).map_err(|e| format!("{}: {e}", lock.display()))?;
-    let packages: Vec<&toml::Table> =
-        doc.get("package").and_then(|p| p.as_array()).map(|a| a.iter().filter_map(|p| p.as_table()).collect()).unwrap_or_default();
-    let name_of = |p: &toml::Table| p.get("name").and_then(|v| v.as_str()).map(normalize).unwrap_or_default();
-    let version_of = |p: &toml::Table| p.get("version").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+    let packages: Vec<&toml::Table> = doc
+        .get("package")
+        .and_then(|p| p.as_array())
+        .map(|a| a.iter().filter_map(|p| p.as_table()).collect())
+        .unwrap_or_default();
+    let name_of = |p: &toml::Table| {
+        p.get("name")
+            .and_then(|v| v.as_str())
+            .map(normalize)
+            .unwrap_or_default()
+    };
+    let version_of = |p: &toml::Table| {
+        p.get("version")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
     let mut by_name: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, p) in packages.iter().enumerate() {
         by_name.entry(name_of(p)).or_default().push(i);
     }
     let local = |p: &toml::Table| {
-        p.get("source").and_then(|s| s.as_table()).is_some_and(|s| ["editable", "virtual", "path", "directory"].iter().any(|k| s.contains_key(*k)))
+        p.get("source").and_then(|s| s.as_table()).is_some_and(|s| {
+            ["editable", "virtual", "path", "directory"]
+                .iter()
+                .any(|k| s.contains_key(*k))
+        })
     };
     let root = packages
         .iter()
-        .position(|p| p.get("source").and_then(|s| s.as_table()).is_some_and(|s| ["editable", "virtual"].iter().any(|k| s.get(*k).and_then(|v| v.as_str()) == Some("."))))
+        .position(|p| {
+            p.get("source").and_then(|s| s.as_table()).is_some_and(|s| {
+                ["editable", "virtual"]
+                    .iter()
+                    .any(|k| s.get(*k).and_then(|v| v.as_str()) == Some("."))
+            })
+        })
         .ok_or_else(|| format!("{}: no root project", lock.display()))?;
 
     let mut seen: BTreeSet<usize> = BTreeSet::new();
     let mut stack: Vec<(usize, Vec<String>)> = vec![(root, Vec::new())];
     while let Some((idx, extras)) = stack.pop() {
         let pkg = packages[idx];
-        let mut deps: Vec<&toml::Value> = pkg.get("dependencies").and_then(|d| d.as_array()).map(|a| a.iter().collect()).unwrap_or_default();
+        let mut deps: Vec<&toml::Value> = pkg
+            .get("dependencies")
+            .and_then(|d| d.as_array())
+            .map(|a| a.iter().collect())
+            .unwrap_or_default();
         if let Some(opt) = pkg.get("optional-dependencies").and_then(|o| o.as_table()) {
             for extra in &extras {
-                deps.extend(opt.get(extra).and_then(|d| d.as_array()).into_iter().flatten());
+                deps.extend(
+                    opt.get(extra)
+                        .and_then(|d| d.as_array())
+                        .into_iter()
+                        .flatten(),
+                );
             }
         }
         for dep in deps.into_iter().filter_map(|d| d.as_table()) {
-            let name = dep.get("name").and_then(|v| v.as_str()).map(normalize).unwrap_or_default();
+            let name = dep
+                .get("name")
+                .and_then(|v| v.as_str())
+                .map(normalize)
+                .unwrap_or_default();
             let want_version = dep.get("version").and_then(|v| v.as_str());
-            let dep_extras: Vec<String> =
-                dep.get("extra").and_then(|e| e.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+            let dep_extras: Vec<String> = dep
+                .get("extra")
+                .and_then(|e| e.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default();
             for &target in by_name.get(&name).into_iter().flatten() {
                 if want_version.is_some_and(|v| v != version_of(packages[target])) {
                     continue;
@@ -96,16 +139,30 @@ pub(crate) fn locked_pins(lock: &Path) -> Result<Vec<Pin>, String> {
             continue;
         }
         let source = pkg.get("source").and_then(|s| s.as_table());
-        let Some(registry) = source.and_then(|s| s.get("registry")).and_then(|r| r.as_str()) else {
+        let Some(registry) = source
+            .and_then(|s| s.get("registry"))
+            .and_then(|r| r.as_str())
+        else {
             continue; // git and URL sources come from the plugin's own [tool.uv.sources]
         };
         let name = name_of(pkg);
         let marker = (by_name.get(&name).map_or(0, Vec::len) > 1)
             .then(|| pkg.get("resolution-markers").and_then(|m| m.as_array()))
             .flatten()
-            .map(|ms| ms.iter().filter_map(|m| m.as_str()).map(|m| format!("({m})")).collect::<Vec<_>>().join(" or "))
+            .map(|ms| {
+                ms.iter()
+                    .filter_map(|m| m.as_str())
+                    .map(|m| format!("({m})"))
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            })
             .filter(|m| !m.is_empty());
-        let pin = Pin { name, version: version_of(pkg), marker, registry: Some(registry.to_string()) };
+        let pin = Pin {
+            name,
+            version: version_of(pkg),
+            marker,
+            registry: Some(registry.to_string()),
+        };
         if !pins.contains(&pin) {
             pins.push(pin);
         }
@@ -126,20 +183,28 @@ struct Draft {
 /// Group the Python-side plugins into environments (state `Missing`; the manager fills in what it
 /// knows from disk). Rust plugins (no `environment`) are skipped.
 pub(crate) fn group(plugins: &[(PluginManifest, PathBuf)], data_dir: &Path) -> Vec<EnvInfo> {
-    let mut sorted: Vec<&(PluginManifest, PathBuf)> = plugins.iter().filter(|(m, _)| m.environment.is_some()).collect();
+    let mut sorted: Vec<&(PluginManifest, PathBuf)> = plugins
+        .iter()
+        .filter(|(m, _)| m.environment.is_some())
+        .collect();
     // Graft's own plugins claim a group first, so a third-party plugin that clashes with them is
     // the one split off; the rest by name, so the plan is deterministic.
     sorted.sort_by_key(|(m, _)| (!m.name.as_str().starts_with("graft."), m.name.to_string()));
     let mut drafts: Vec<Draft> = Vec::new();
     for (manifest, root) in sorted {
-        let Some(spec) = &manifest.environment else { continue };
+        let Some(spec) = &manifest.environment else {
+            continue;
+        };
         let python = spec.python.clone().unwrap_or_else(|| "3.13".into());
         let lock = root.join(spec.lock.as_deref().unwrap_or("uv.lock"));
         let mut notes = Vec::new();
         let pins = match spec.kind {
             WorkerKind::Python => locked_pins(&lock).unwrap_or_else(|e| {
                 // Detail for the Log, not the setup screen: the build still works, unpinned.
-                tracing::info!("{}: lock not read ({e}); its packages are resolved unpinned", manifest.name);
+                tracing::info!(
+                    "{}: lock not read ({e}); its packages are resolved unpinned",
+                    manifest.name
+                );
                 Vec::new()
             }),
             _ => Vec::new(),
@@ -152,17 +217,35 @@ pub(crate) fn group(plugins: &[(PluginManifest, PathBuf)], data_dir: &Path) -> V
             manifest_hash: manifest.manifest_hash.clone(),
         };
         let same = |d: &Draft| d.kind == spec.kind && d.group == spec.group && d.python == python;
-        let clash = |d: &Draft| d.pins.iter().find_map(|a| pins.iter().find(|b| a.clashes(b)).map(|b| (a.clone(), b.clone())));
+        let clash = |d: &Draft| {
+            d.pins.iter().find_map(|a| {
+                pins.iter()
+                    .find(|b| a.clashes(b))
+                    .map(|b| (a.clone(), b.clone()))
+            })
+        };
         let target = drafts.iter().position(|d| same(d) && clash(d).is_none());
         if target.is_none()
-            && let Some((d, (theirs, ours))) = drafts.iter().filter(|d| same(d)).find_map(|d| clash(d).map(|c| (d, c)))
+            && let Some((d, (theirs, ours))) = drafts
+                .iter()
+                .filter(|d| same(d))
+                .find_map(|d| clash(d).map(|c| (d, c)))
         {
             notes.push(format!(
                 "{} has its own environment: it locks {} {} where group '{}' ({}) locks {}",
-                manifest.name, ours.name, ours.version, spec.group, d.plugins[0].name, theirs.version
+                manifest.name,
+                ours.name,
+                ours.version,
+                spec.group,
+                d.plugins[0].name,
+                theirs.version
             ));
         }
-        let indexes = spec.torch.as_ref().map(|t| t.indexes.clone()).unwrap_or_default();
+        let indexes = spec
+            .torch
+            .as_ref()
+            .map(|t| t.indexes.clone())
+            .unwrap_or_default();
         match target {
             Some(i) => {
                 let d = &mut drafts[i];
@@ -179,7 +262,15 @@ pub(crate) fn group(plugins: &[(PluginManifest, PathBuf)], data_dir: &Path) -> V
                 }
                 d.notes.extend(notes);
             }
-            None => drafts.push(Draft { kind: spec.kind, group: spec.group.clone(), python, plugins: vec![plugin], pins, torch_indexes: indexes, notes }),
+            None => drafts.push(Draft {
+                kind: spec.kind,
+                group: spec.group.clone(),
+                python,
+                plugins: vec![plugin],
+                pins,
+                torch_indexes: indexes,
+                notes,
+            }),
         }
     }
     drafts.into_iter().map(|d| finish(d, data_dir)).collect()

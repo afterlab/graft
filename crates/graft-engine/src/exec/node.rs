@@ -1,13 +1,13 @@
 //! One node of one instance: cache lookup (memory, then disk for `cache: disk` nodes) before its inputs
 //! are even read, then the effect checks (approval, ledger), execution, caching and output records.
 
-use super::{memory, regions, rust, store, worker, Fail, Instance, Outs};
+use super::{Fail, Instance, Outs, memory, regions, rust, store, worker};
 use crate::{
+    CacheMode,
     jobs::*,
     ledger::LedgerEntry,
     outputs,
-    value::{digest, hex, run_ident, Value},
-    CacheMode,
+    value::{Value, digest, hex, run_ident},
 };
 use graft_compile::{ExecTarget, PlanInput, PlanNode};
 use graft_types::*;
@@ -60,7 +60,9 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
             if n.spec.output_node && !memory::is_memory(n) {
                 outputs::record(&job, n, &path, &outs, true, inst.element());
             }
-            let ms = job.running_ms(&path).unwrap_or_else(|| t0.elapsed().as_millis() as u64);
+            let ms = job
+                .running_ms(&path)
+                .unwrap_or_else(|| t0.elapsed().as_millis() as u64);
             job.timing(&path, ms);
             job.set_node(&path, NodeRunState::Done { ms });
             memory::after_use(&inst, i, &outs);
@@ -69,7 +71,9 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         Err(f) => {
             match &f {
                 // An upstream failure: this node never ran.
-                Fail::Error { node: Some(origin), .. } if *origin != path => job.set_node(&path, NodeRunState::Skipped),
+                Fail::Error {
+                    node: Some(origin), ..
+                } if *origin != path => job.set_node(&path, NodeRunState::Skipped),
                 _ => job.fail(&path, &f),
             }
             Err(f)
@@ -80,34 +84,73 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
 /// The key under which a Save's files are remembered (`saved::SavedOutputs`): its path, the folder it
 /// writes into and its inputs' identities. Only keyless output nodes that write outside the session
 /// folder, on runs that use the cache.
-fn saved_key(job: &crate::exec::JobCtx, n: &PlanNode, path: &str, keyless: bool, inputs: &BTreeMap<PortName, Value>) -> Option<String> {
-    let save = n.spec.output_node && keyless && n.spec.effect.is_none() && !n.spec.id.starts_with("Preview") && !memory::is_memory(n);
+fn saved_key(
+    job: &crate::exec::JobCtx,
+    n: &PlanNode,
+    path: &str,
+    keyless: bool,
+    inputs: &BTreeMap<PortName, Value>,
+) -> Option<String> {
+    let save = n.spec.output_node
+        && keyless
+        && n.spec.effect.is_none()
+        && !n.spec.id.starts_with("Preview")
+        && !memory::is_memory(n);
     if !save || job.cache != CacheMode::Use {
         return None;
     }
     let dir = job.rt.config.outputs_dir.to_string_lossy();
-    Some(hex(&digest(&[b"saved", path.as_bytes(), dir.as_bytes(), &run_ident(&n.ty.to_string(), inputs, false)])))
+    Some(hex(&digest(&[
+        b"saved",
+        path.as_bytes(),
+        dir.as_bytes(),
+        &run_ident(&n.ty.to_string(), inputs, false),
+    ])))
 }
 
 /// Runs the node; `true` when an identical earlier run's saved files were reused instead.
-async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str, keyless: bool) -> Result<(Outs, bool), Fail> {
+async fn execute(
+    inst: &Arc<Instance>,
+    i: usize,
+    n: &PlanNode,
+    path: &str,
+    keyless: bool,
+) -> Result<(Outs, bool), Fail> {
     let job = &inst.job;
     inst.prime(n);
     if let ExecTarget::Region(r) = &n.exec {
-        job.set_node(path, NodeRunState::Running { step: 0, total: 0, activity: "region".into() });
-        return regions::run(inst, n, &inst.body.regions[*r], path).await.map(|o| (o, false));
+        job.set_node(
+            path,
+            NodeRunState::Running {
+                step: 0,
+                total: 0,
+                activity: "region".into(),
+            },
+        );
+        return regions::run(inst, n, &inst.body.regions[*r], path)
+            .await
+            .map(|o| (o, false));
     }
     let mut inputs = BTreeMap::new();
     for (port, pi) in &n.inputs {
-        let lazy_rust = matches!(pi, PlanInput::Lazy(_)) && matches!(n.exec, ExecTarget::Rust { .. });
+        let lazy_rust =
+            matches!(pi, PlanInput::Lazy(_)) && matches!(n.exec, ExecTarget::Rust { .. });
         if !lazy_rust {
             inputs.insert(port.clone(), inst.coerced(n, port, pi).await?);
         }
     }
-    let ident = run_ident(&n.ty.to_string(), &inputs, n.spec.cache == CachePolicy::None);
+    let ident = run_ident(
+        &n.ty.to_string(),
+        &inputs,
+        n.spec.cache == CachePolicy::None,
+    );
     let saved = saved_key(job, n, path, keyless, &inputs);
     if let Some(outs) = saved.as_ref().and_then(|k| job.rt.saved.get(k)) {
-        job.log("info", path, "an identical run already saved these files; not written again");
+        job.log(
+            "info",
+            path,
+            "an identical run already saved these files; not written again",
+        );
         return Ok((outs, true));
     }
     let idem = match (&n.effect, n.spec.effect.is_some()) {
@@ -120,34 +163,87 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str, keyle
             let inputs_ident = run_ident(&n.ty.to_string(), &inputs, false);
             let key = hex(&digest(&[base.as_bytes(), path.as_bytes(), &inputs_ident]));
             if let Some(done) = job.rt.ledger.get(&key) {
-                job.log("info", path, format!("effects ledger: {} already ran (job {}, {}); not repeated", key, done.job, done.at));
-                return Ok((done.outputs.iter().map(|(p, v)| (PortName::new(p), Value::constant(crate::value::typed_const(None, v)))).collect(), false));
+                job.log(
+                    "info",
+                    path,
+                    format!(
+                        "effects ledger: {} already ran (job {}, {}); not repeated",
+                        key, done.job, done.at
+                    ),
+                );
+                return Ok((
+                    done.outputs
+                        .iter()
+                        .map(|(p, v)| {
+                            (
+                                PortName::new(p),
+                                Value::constant(crate::value::typed_const(None, v)),
+                            )
+                        })
+                        .collect(),
+                    false,
+                ));
             }
             Some(key)
         }
     };
     let outs = match &n.exec {
-        ExecTarget::Rust { entry } if entry == graft_std::FREE_VRAM => memory::free_vram(inst, inputs, path).await?,
-        ExecTarget::Rust { entry } if entry == graft_std::UNLOAD_MODEL => memory::unload_model(inst, i, inputs, path).await?,
+        ExecTarget::Rust { entry } if entry == graft_std::FREE_VRAM => {
+            memory::free_vram(inst, inputs, path).await?
+        }
+        ExecTarget::Rust { entry } if entry == graft_std::UNLOAD_MODEL => {
+            memory::unload_model(inst, i, inputs, path).await?
+        }
         ExecTarget::Rust { entry } => rust::run(inst, n, entry, inputs, path, ident).await?,
         ExecTarget::Worker { env, entry, .. } => {
-            let call = worker::Call { env: EnvId(env.clone()), entry, inputs, path, ident, key: inst.key_of(n), idem: idem.clone(), depth: i as u32 };
+            let call = worker::Call {
+                env: EnvId(env.clone()),
+                entry,
+                inputs,
+                path,
+                ident,
+                key: inst.key_of(n),
+                idem: idem.clone(),
+                depth: i as u32,
+            };
             worker::run(inst, n, call).await?
         }
         ExecTarget::Region(_) => unreachable!("regions return above"),
     };
     if let Some(key) = idem {
-        let consts = outs.iter().filter_map(|(p, v)| Some((p.as_str().to_owned(), serde_json::to_value(v.as_const()?).ok()?))).collect();
-        let entry = LedgerEntry { key: key.clone(), job: job.id().0.clone(), node: path.to_owned(), at: fs_util::rfc3339_now(), outputs: consts };
+        let consts = outs
+            .iter()
+            .filter_map(|(p, v)| {
+                Some((
+                    p.as_str().to_owned(),
+                    serde_json::to_value(v.as_const()?).ok()?,
+                ))
+            })
+            .collect();
+        let entry = LedgerEntry {
+            key: key.clone(),
+            job: job.id().0.clone(),
+            node: path.to_owned(),
+            at: fs_util::rfc3339_now(),
+            outputs: consts,
+        };
         match job.rt.ledger.record(entry) {
             Ok(()) => job.log("info", path, format!("effects ledger: recorded {key}")),
-            Err(e) => job.log("error", path, format!("effects ledger: could not record {key}: {e}")),
+            Err(e) => job.log(
+                "error",
+                path,
+                format!("effects ledger: could not record {key}: {e}"),
+            ),
         }
     }
     if let Some(key) = saved
         && let Err(e) = job.rt.saved.put(key, &outs, &job.rt.config.temp_dir)
     {
-        job.log("warning", path, format!("could not remember the saved files: {e}"));
+        job.log(
+            "warning",
+            path,
+            format!("could not remember the saved files: {e}"),
+        );
     }
     Ok((outs, false))
 }

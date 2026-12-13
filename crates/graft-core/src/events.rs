@@ -9,22 +9,45 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum EngineEvent {
     /// Agent edits appear live in the editor through this event.
-    DocChanged { doc: DocId, revision: Revision, origin: Origin, label: Option<String>, changes: ChangeSet },
-    DocOpened { doc: DocId },
-    DocClosed { doc: DocId },
-    SelectionChanged { doc: DocId },
-    Run { run: RunEvent },
+    DocChanged {
+        doc: DocId,
+        revision: Revision,
+        origin: Origin,
+        label: Option<String>,
+        changes: ChangeSet,
+    },
+    DocOpened {
+        doc: DocId,
+    },
+    DocClosed {
+        doc: DocId,
+    },
+    SelectionChanged {
+        doc: DocId,
+    },
+    Run {
+        run: RunEvent,
+    },
     ModelsChanged,
     /// The memory picture changed (a worker reported, a model moved, a worker stopped): status bar
     /// VRAM / RAM and the resident-model card.
-    Memory { state: graft_engine::MemoryState },
+    Memory {
+        state: graft_engine::MemoryState,
+    },
     /// Plugins were reloaded, installed, updated or removed: node specs, categories and environments may differ.
     PluginsChanged,
     RecipesChanged,
     /// Progress of a declared model download (`download_models`).
-    ModelDownload { progress: graft_registry::download::DownloadProgress },
-    ApprovalRequested { req: ApprovalRequest },
-    ApprovalResolved { id: String, decision: ApprovalDecision },
+    ModelDownload {
+        progress: graft_registry::download::DownloadProgress,
+    },
+    ApprovalRequested {
+        req: ApprovalRequest,
+    },
+    ApprovalResolved {
+        id: String,
+        decision: ApprovalDecision,
+    },
 }
 
 impl EngineEvent {
@@ -33,9 +56,15 @@ impl EngineEvent {
     /// document and approval events are always delivered.
     pub(crate) fn is_progress(&self) -> bool {
         match self {
-            Self::Run { run } => matches!(run, RunEvent::NodeProgress { .. } | RunEvent::NodePreview { .. } | RunEvent::Log { .. }),
+            Self::Run { run } => matches!(
+                run,
+                RunEvent::NodeProgress { .. } | RunEvent::NodePreview { .. } | RunEvent::Log { .. }
+            ),
             Self::Memory { .. } => true,
-            Self::ModelDownload { progress } => progress.state == graft_registry::download::DownloadState::Downloading && progress.message.is_none(),
+            Self::ModelDownload { progress } => {
+                progress.state == graft_registry::download::DownloadState::Downloading
+                    && progress.message.is_none()
+            }
             _ => false,
         }
     }

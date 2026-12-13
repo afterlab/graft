@@ -1,8 +1,8 @@
 //! Building a [`NodeRegistry`]: discovery, manifest checks, version clashes, requirements.
 
 use super::{
-    builtin_impl_hash, impl_hash, lock_hash, plugin_dirs, read_manifest_checked, source_tree_hash, DisabledPlugin, LoadedPlugin,
-    NodeRegistry, PluginDiagnostic, Severity, SubgraphNode,
+    DisabledPlugin, LoadedPlugin, NodeRegistry, PluginDiagnostic, Severity, SubgraphNode,
+    builtin_impl_hash, impl_hash, lock_hash, plugin_dirs, read_manifest_checked, source_tree_hash,
 };
 use crate::RegistryError;
 use graft_types::*;
@@ -25,9 +25,19 @@ struct Candidate {
 }
 
 impl NodeRegistry {
-    pub fn load_with(builtin: Vec<PluginManifest>, roots: &[PathBuf], opts: &LoadOptions) -> Result<Self, RegistryError> {
+    pub fn load_with(
+        builtin: Vec<PluginManifest>,
+        roots: &[PathBuf],
+        opts: &LoadOptions,
+    ) -> Result<Self, RegistryError> {
         let mut reg = Self::default();
-        let mut cands: Vec<Candidate> = builtin.into_iter().map(|manifest| Candidate { manifest, root: None }).collect();
+        let mut cands: Vec<Candidate> = builtin
+            .into_iter()
+            .map(|manifest| Candidate {
+                manifest,
+                root: None,
+            })
+            .collect();
         for root in roots {
             for dir in plugin_dirs(root) {
                 match read_manifest_checked(&dir) {
@@ -35,7 +45,10 @@ impl NodeRegistry {
                         if !fresh {
                             reg.note(Severity::Warning, Some(&manifest.name), "manifest_hash does not match its nodes: the manifest is stale, rebuild it with the SDK".into());
                         }
-                        cands.push(Candidate { manifest, root: Some(dir) });
+                        cands.push(Candidate {
+                            manifest,
+                            root: Some(dir),
+                        });
                     }
                     Err(e) => reg.diagnostics.push(PluginDiagnostic {
                         severity: Severity::Error,
@@ -55,7 +68,12 @@ impl NodeRegistry {
     }
 
     fn note(&mut self, severity: Severity, plugin: Option<&PluginName>, message: String) {
-        self.diagnostics.push(PluginDiagnostic { severity, plugin: plugin.cloned(), root: None, message });
+        self.diagnostics.push(PluginDiagnostic {
+            severity,
+            plugin: plugin.cloned(),
+            root: None,
+            message,
+        });
     }
 
     /// Gives every note that names a plugin the folder of that plugin, so a list of installed
@@ -65,18 +83,33 @@ impl NodeRegistry {
             .plugins
             .iter()
             .filter_map(|(n, p)| Some((n.clone(), p.root.clone()?)))
-            .chain(self.disabled.iter().filter_map(|d| Some((d.name.clone(), d.root.clone()?))))
+            .chain(
+                self.disabled
+                    .iter()
+                    .filter_map(|d| Some((d.name.clone(), d.root.clone()?))),
+            )
             .collect();
         for d in &mut self.diagnostics {
-            if d.root.is_none() && let Some(name) = &d.plugin {
+            if d.root.is_none()
+                && let Some(name) = &d.plugin
+            {
                 d.root = roots.get(name).cloned();
             }
         }
     }
 
     fn disable(&mut self, c: Candidate, reason: String) {
-        self.note(Severity::Error, Some(&c.manifest.name), format!("disabled: {reason}"));
-        self.disabled.push(DisabledPlugin { name: c.manifest.name, version: c.manifest.version, root: c.root, reason });
+        self.note(
+            Severity::Error,
+            Some(&c.manifest.name),
+            format!("disabled: {reason}"),
+        );
+        self.disabled.push(DisabledPlugin {
+            name: c.manifest.name,
+            version: c.manifest.version,
+            root: c.root,
+            reason,
+        });
     }
 
     /// Per-manifest checks that need no other plugin.
@@ -85,10 +118,21 @@ impl NodeRegistry {
         for c in cands {
             let m = &c.manifest;
             let problem = if m.manifest_version != MANIFEST_VERSION {
-                Some(format!("manifest version {} (this build reads {MANIFEST_VERSION})", m.manifest_version))
+                Some(format!(
+                    "manifest version {} (this build reads {MANIFEST_VERSION})",
+                    m.manifest_version
+                ))
             } else if !is_plugin_name(m.name.as_str()) {
-                Some(format!("{:?} is not a dotted lower-case plugin name", m.name.as_str()))
-            } else { opts.sdk_version.as_ref().filter(|v| !m.sdk.matches(v)).map(|v| format!("needs SDK {}, this build speaks {v}", m.sdk)) };
+                Some(format!(
+                    "{:?} is not a dotted lower-case plugin name",
+                    m.name.as_str()
+                ))
+            } else {
+                opts.sdk_version
+                    .as_ref()
+                    .filter(|v| !m.sdk.matches(v))
+                    .map(|v| format!("needs SDK {}, this build speaks {v}", m.sdk))
+            };
             match problem {
                 Some(reason) => self.disable(c, reason),
                 None => ok.push(c),
@@ -103,12 +147,22 @@ impl NodeRegistry {
         for c in cands {
             match best.get(&c.manifest.name) {
                 Some(cur) if cur.manifest.version >= c.manifest.version => {
-                    let msg = format!("version {} is shadowed by {}", c.manifest.version, cur.manifest.version);
+                    let msg = format!(
+                        "version {} is shadowed by {}",
+                        c.manifest.version, cur.manifest.version
+                    );
                     self.note(Severity::Info, Some(&c.manifest.name), msg);
                 }
                 Some(_) => {
                     let old = best.insert(c.manifest.name.clone(), c).expect("present");
-                    self.note(Severity::Info, Some(&old.manifest.name), format!("version {} is shadowed by a newer one", old.manifest.version));
+                    self.note(
+                        Severity::Info,
+                        Some(&old.manifest.name),
+                        format!(
+                            "version {} is shadowed by a newer one",
+                            old.manifest.version
+                        ),
+                    );
                 }
                 None => {
                     best.insert(c.manifest.name.clone(), c);
@@ -122,8 +176,16 @@ impl NodeRegistry {
     /// disabled plugin takes its dependents with it).
     fn enforce_requirements(&mut self, active: &mut Vec<Candidate>) {
         loop {
-            let versions: BTreeMap<String, semver::Version> = active.iter().map(|c| (c.manifest.name.to_string(), c.manifest.version.clone())).collect();
-            let Some(pos) = active.iter().position(|c| unmet(&c.manifest, &versions).is_some()) else { return };
+            let versions: BTreeMap<String, semver::Version> = active
+                .iter()
+                .map(|c| (c.manifest.name.to_string(), c.manifest.version.clone()))
+                .collect();
+            let Some(pos) = active
+                .iter()
+                .position(|c| unmet(&c.manifest, &versions).is_some())
+            else {
+                return;
+            };
             let c = active.remove(pos);
             let reason = unmet(&c.manifest, &versions).unwrap_or_default();
             self.disable(c, reason);
@@ -134,7 +196,11 @@ impl NodeRegistry {
         let (archs, errors) = ArchRegistry::from_manifests(active.iter().map(|c| &c.manifest));
         self.archs = archs;
         for e in errors {
-            self.note(Severity::Warning, None, format!("architecture refused: {e}"));
+            self.note(
+                Severity::Warning,
+                None,
+                format!("architecture refused: {e}"),
+            );
         }
         for c in active {
             let impl_hash = match &c.root {
@@ -150,7 +216,14 @@ impl NodeRegistry {
             self.add_nodes(&c.manifest);
             self.add_subgraph_nodes(&c);
             let name = c.manifest.name.clone();
-            self.plugins.insert(name, LoadedPlugin { manifest: Arc::new(c.manifest), root: c.root, impl_hash });
+            self.plugins.insert(
+                name,
+                LoadedPlugin {
+                    manifest: Arc::new(c.manifest),
+                    root: c.root,
+                    impl_hash,
+                },
+            );
         }
         Ok(())
     }
@@ -172,13 +245,19 @@ impl NodeRegistry {
 
     fn add_nodes(&mut self, m: &PluginManifest) {
         for spec in &m.nodes {
-            let versions = self.nodes.entry((m.name.clone(), spec.id.clone())).or_default();
+            let versions = self
+                .nodes
+                .entry((m.name.clone(), spec.id.clone()))
+                .or_default();
             if versions.iter().any(|v| v.version == spec.version) {
                 self.diagnostics.push(PluginDiagnostic {
                     severity: Severity::Warning,
                     plugin: Some(m.name.clone()),
                     root: None,
-                    message: format!("node {}@{} is declared twice; the first declaration is used", spec.id, spec.version),
+                    message: format!(
+                        "node {}@{} is declared twice; the first declaration is used",
+                        spec.id, spec.version
+                    ),
                 });
                 continue;
             }
@@ -192,7 +271,10 @@ impl NodeRegistry {
                 });
                 spec.view = None;
             }
-            let versions = self.nodes.entry((m.name.clone(), spec.id.clone())).or_default();
+            let versions = self
+                .nodes
+                .entry((m.name.clone(), spec.id.clone()))
+                .or_default();
             versions.push(Arc::new(spec));
             versions.sort_by_key(|s| s.version);
         }
@@ -202,27 +284,56 @@ impl NodeRegistry {
         let m = &c.manifest;
         for s in &m.subgraph_nodes {
             let Some(root) = &c.root else {
-                self.note(Severity::Warning, Some(&m.name), format!("subgraph node {} needs a plugin folder", s.id));
+                self.note(
+                    Severity::Warning,
+                    Some(&m.name),
+                    format!("subgraph node {} needs a plugin folder", s.id),
+                );
                 continue;
             };
             let rel = Path::new(&s.file);
-            if rel.is_absolute() || rel.components().any(|c| matches!(c, Component::ParentDir | Component::Prefix(_))) {
-                self.note(Severity::Error, Some(&m.name), format!("subgraph node {}: file path {:?} leaves the plugin folder", s.id, s.file));
+            if rel.is_absolute()
+                || rel
+                    .components()
+                    .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)))
+            {
+                self.note(
+                    Severity::Error,
+                    Some(&m.name),
+                    format!(
+                        "subgraph node {}: file path {:?} leaves the plugin folder",
+                        s.id, s.file
+                    ),
+                );
                 continue;
             }
             let file = root.join(rel);
             if !file.is_file() {
-                self.note(Severity::Warning, Some(&m.name), format!("subgraph node {}: file {} is missing", s.id, s.file));
+                self.note(
+                    Severity::Warning,
+                    Some(&m.name),
+                    format!("subgraph node {}: file {} is missing", s.id, s.file),
+                );
                 continue;
             }
             let doc = match read_graph(&file) {
                 Ok(doc) => Arc::new(doc),
                 Err(e) => {
-                    self.note(Severity::Error, Some(&m.name), format!("subgraph node {}: {e}", s.id));
+                    self.note(
+                        Severity::Error,
+                        Some(&m.name),
+                        format!("subgraph node {}: {e}", s.id),
+                    );
                     continue;
                 }
             };
-            self.subgraph_nodes.push(SubgraphNode { plugin: m.name.clone(), id: s.id.clone(), version: s.version, file, doc });
+            self.subgraph_nodes.push(SubgraphNode {
+                plugin: m.name.clone(),
+                id: s.id.clone(),
+                version: s.version,
+                file,
+                doc,
+            });
         }
     }
 }
@@ -230,25 +341,44 @@ impl NodeRegistry {
 /// True when the plugin's `pyproject.toml` lists a dependency besides the SDK and worker runtime that every
 /// environment brings itself: only then does a missing lock file matter.
 fn has_own_dependencies(root: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(root.join("pyproject.toml")) else { return true };
-    let Ok(doc) = text.parse::<toml::Table>() else { return true };
-    let deps = doc.get("project").and_then(|p| p.get("dependencies")).and_then(|d| d.as_array());
-    deps.into_iter().flatten().filter_map(|d| d.as_str()).any(|req| {
-        let end = req.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))).unwrap_or(req.len());
-        !matches!(req[..end].to_ascii_lowercase().replace('_', "-").as_str(), "graft-sdk" | "graft-worker")
-    })
+    let Ok(text) = std::fs::read_to_string(root.join("pyproject.toml")) else {
+        return true;
+    };
+    let Ok(doc) = text.parse::<toml::Table>() else {
+        return true;
+    };
+    let deps = doc
+        .get("project")
+        .and_then(|p| p.get("dependencies"))
+        .and_then(|d| d.as_array());
+    deps.into_iter()
+        .flatten()
+        .filter_map(|d| d.as_str())
+        .any(|req| {
+            let end = req
+                .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+                .unwrap_or(req.len());
+            !matches!(
+                req[..end].to_ascii_lowercase().replace('_', "-").as_str(),
+                "graft-sdk" | "graft-worker"
+            )
+        })
 }
 
 /// Why a node's `view` cannot be drawn: it must name two of the node's outputs and, for the mode, one
 /// of its inputs.
 fn view_problem(spec: &graft_types::NodeSpec) -> Option<String> {
-    let graft_types::NodeView::Compare { a, b, mode_input, .. } = spec.view.as_ref()?;
+    let graft_types::NodeView::Compare {
+        a, b, mode_input, ..
+    } = spec.view.as_ref()?;
     let output = |p: &graft_types::PortName| spec.outputs.iter().any(|o| &o.name == p);
     if let Some(p) = [a, b].into_iter().find(|p| !output(p)) {
         return Some(format!("compare names {p}, which is not an output"));
     }
     match mode_input {
-        Some(m) if spec.input_port(m).is_none() => Some(format!("compare mode_input {m} is not an input")),
+        Some(m) if spec.input_port(m).is_none() => {
+            Some(format!("compare mode_input {m} is not an input"))
+        }
         _ => None,
     }
 }
@@ -259,7 +389,11 @@ fn unmet(m: &PluginManifest, active: &BTreeMap<String, semver::Version>) -> Opti
     for (dep, range) in &m.requires {
         let req = match semver::VersionReq::parse(range) {
             Ok(r) => r,
-            Err(e) => return Some(format!("requirement {dep} {range:?} is not a version range: {e}")),
+            Err(e) => {
+                return Some(format!(
+                    "requirement {dep} {range:?} is not a version range: {e}"
+                ));
+            }
         };
         match active.get(dep) {
             None => {
@@ -280,7 +414,9 @@ const MAX_GRAPH_BYTES: u64 = 16 << 20;
 fn read_graph(file: &Path) -> Result<graft_graph::GraphDoc, String> {
     let len = std::fs::metadata(file).map_err(|e| e.to_string())?.len();
     if len > MAX_GRAPH_BYTES {
-        return Err(format!("the graph file is {len} bytes, more than the {MAX_GRAPH_BYTES} allowed"));
+        return Err(format!(
+            "the graph file is {len} bytes, more than the {MAX_GRAPH_BYTES} allowed"
+        ));
     }
     let text = std::fs::read_to_string(file).map_err(|e| e.to_string())?;
     graft_graph::GraphDoc::load(&text).map_err(|e| e.to_string())
@@ -288,5 +424,11 @@ fn read_graph(file: &Path) -> Result<graft_graph::GraphDoc, String> {
 
 /// A dotted lower-case plugin name (`acme.tools`).
 pub fn is_plugin_name(s: &str) -> bool {
-    !s.is_empty() && s.split('.').all(|seg| seg.starts_with(|c: char| c.is_ascii_lowercase()) && seg.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'))
+    !s.is_empty()
+        && s.split('.').all(|seg| {
+            seg.starts_with(|c: char| c.is_ascii_lowercase())
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
 }

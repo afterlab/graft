@@ -28,7 +28,9 @@ pub fn check_const(ty: Option<&Type>, port: &PortSpec, value: &Value) -> Result<
         return if port.variadic.is_some() {
             Ok(())
         } else {
-            Err(invalid("a constant cannot be null; reset the input to use its default"))
+            Err(invalid(
+                "a constant cannot be null; reset the input to use its default",
+            ))
         };
     }
     let Some(ty) = ty else { return Ok(()) };
@@ -38,25 +40,53 @@ pub fn check_const(ty: Option<&Type>, port: &PortSpec, value: &Value) -> Result<
 fn check_typed(ty: &Type, port: &PortSpec, value: &Value) -> Result<(), ConstProblem> {
     match ty {
         Type::Int => {
-            let n = value.as_i64().map(|n| n as f64).or_else(|| value.as_f64().filter(|f| f.fract() == 0.0 && f.abs() < 9.0e15));
-            range(port, n.ok_or_else(|| invalid(format!("expected an integer, found {value}")))?)
+            let n = value.as_i64().map(|n| n as f64).or_else(|| {
+                value
+                    .as_f64()
+                    .filter(|f| f.fract() == 0.0 && f.abs() < 9.0e15)
+            });
+            range(
+                port,
+                n.ok_or_else(|| invalid(format!("expected an integer, found {value}")))?,
+            )
         }
-        Type::Float => range(port, value.as_f64().ok_or_else(|| invalid(format!("expected a number, found {value}")))?),
-        Type::Bool => value.is_boolean().then_some(()).ok_or_else(|| invalid(format!("expected true or false, found {value}"))),
+        Type::Float => range(
+            port,
+            value
+                .as_f64()
+                .ok_or_else(|| invalid(format!("expected a number, found {value}")))?,
+        ),
+        Type::Bool => value
+            .is_boolean()
+            .then_some(())
+            .ok_or_else(|| invalid(format!("expected true or false, found {value}"))),
         Type::String => string(port, value),
         Type::Seed => {
-            let s: SeedSpec =
-                serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected {{\"mode\", \"value\"}}: {e}")))?;
-            if s.value >= 1 << 53 { Err(invalid("a seed must be below 2^53")) } else { Ok(()) }
+            let s: SeedSpec = serde_json::from_value(value.clone())
+                .map_err(|e| invalid(format!("expected {{\"mode\", \"value\"}}: {e}")))?;
+            if s.value >= 1 << 53 {
+                Err(invalid("a seed must be below 2^53"))
+            } else {
+                Ok(())
+            }
         }
         Type::ModelFile(kind) | Type::ModelDir(kind) => {
-            let m: ModelRef = serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected a model reference: {e}")))?;
-            if FileRef::is_absolute_anywhere(&m.name) || m.name.split(['/', '\\']).any(|p| p == "..") {
+            let m: ModelRef = serde_json::from_value(value.clone())
+                .map_err(|e| invalid(format!("expected a model reference: {e}")))?;
+            if FileRef::is_absolute_anywhere(&m.name)
+                || m.name.split(['/', '\\']).any(|p| p == "..")
+            {
                 // Graph references are portable: a registry name (relative to a model root) or a hash, never a path.
-                return Err(invalid(format!("model reference {:?} is a path; use the model's name from the registry", m.name)));
+                return Err(invalid(format!(
+                    "model reference {:?} is a path; use the model's name from the registry",
+                    m.name
+                )));
             }
             if &m.kind != kind {
-                Err(invalid(format!("expected a {kind} model, found a {} model", m.kind)))
+                Err(invalid(format!(
+                    "expected a {kind} model, found a {} model",
+                    m.kind
+                )))
             } else if m.folder && matches!(ty, Type::ModelFile(_)) {
                 Err(invalid("expected a model file, found a model folder"))
             } else {
@@ -64,45 +94,71 @@ fn check_typed(ty: &Type, port: &PortSpec, value: &Value) -> Result<(), ConstPro
             }
         }
         Type::File(_) => {
-            let f: FileRef = serde_json::from_value(value.clone()).map_err(|e| invalid(format!("expected {{\"path\": …}}: {e}")))?;
-            if f.path.is_empty() { Err(invalid("the file path is empty")) } else { Ok(()) }
+            let f: FileRef = serde_json::from_value(value.clone())
+                .map_err(|e| invalid(format!("expected {{\"path\": …}}: {e}")))?;
+            if f.path.is_empty() {
+                Err(invalid("the file path is empty"))
+            } else {
+                Ok(())
+            }
         }
         Type::List(elem) => {
-            let items = value.as_array().ok_or_else(|| invalid(format!("expected a list, found {value}")))?;
+            let items = value
+                .as_array()
+                .ok_or_else(|| invalid(format!("expected a list, found {value}")))?;
             items.iter().try_for_each(|v| check_typed(elem, port, v))
         }
-        other => Err(invalid(format!("{other} has no constant form; connect a node instead"))),
+        other => Err(invalid(format!(
+            "{other} has no constant form; connect a node instead"
+        ))),
     }
 }
 
 fn range(port: &PortSpec, n: f64) -> Result<(), ConstProblem> {
     let c = &port.constraints;
     match (c.min, c.max) {
-        (Some(min), _) if n < min => Err(ConstProblem::Range(format!("{n} is below the minimum {min}"))),
-        (_, Some(max)) if n > max => Err(ConstProblem::Range(format!("{n} is above the maximum {max}"))),
+        (Some(min), _) if n < min => Err(ConstProblem::Range(format!(
+            "{n} is below the minimum {min}"
+        ))),
+        (_, Some(max)) if n > max => Err(ConstProblem::Range(format!(
+            "{n} is above the maximum {max}"
+        ))),
         _ => Ok(()),
     }
 }
 
 fn string(port: &PortSpec, value: &Value) -> Result<(), ConstProblem> {
-    let s = value.as_str().ok_or_else(|| invalid(format!("expected text, found {value}")))?;
+    let s = value
+        .as_str()
+        .ok_or_else(|| invalid(format!("expected text, found {value}")))?;
     let choices = &port.constraints.choices;
     let auto = s == "auto" && !port.arch_defaults.is_empty();
     if !choices.is_empty() && !auto && !choices.iter().any(|c| c == s) {
-        return Err(ConstProblem::Choice(format!("{s:?} is not one of {}", choices.join(", "))));
+        return Err(ConstProblem::Choice(format!(
+            "{s:?} is not one of {}",
+            choices.join(", ")
+        )));
     }
     if let Some(pattern) = &port.constraints.regex {
         // Bounded compile size keeps a hostile pattern from exhausting memory.
         let re = regex::RegexBuilder::new(pattern)
             .size_limit(1 << 20)
             .build()
-            .map_err(|e| invalid(format!("the port's pattern {pattern:?} is not a valid regular expression: {e}")))?;
+            .map_err(|e| {
+                invalid(format!(
+                    "the port's pattern {pattern:?} is not a valid regular expression: {e}"
+                ))
+            })?;
         if !re.is_match(s) {
-            return Err(invalid(format!("{s:?} does not match the pattern {pattern}")));
+            return Err(invalid(format!(
+                "{s:?} does not match the pattern {pattern}"
+            )));
         }
     }
     if matches!(port.widget, Some(WidgetHint::Color { .. })) {
-        let hex = s.strip_prefix('#').filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
+        let hex = s
+            .strip_prefix('#')
+            .filter(|h| h.bytes().all(|b| b.is_ascii_hexdigit()));
         if !matches!(hex.map(str::len), Some(6 | 8)) {
             return Err(invalid("expected #RRGGBB or #RRGGBBAA"));
         }

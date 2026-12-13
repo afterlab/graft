@@ -2,12 +2,7 @@
 //! (or a retried job) never repeats an effect. Persisted as JSON lines next to the cache.
 
 use serde::{Deserialize, Serialize};
-use std::{
-    collections::BTreeMap,
-    io::Write,
-    path::PathBuf,
-    sync::Mutex,
-};
+use std::{collections::BTreeMap, io::Write, path::PathBuf, sync::Mutex};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LedgerEntry {
@@ -34,7 +29,10 @@ impl EffectsLedger {
             .filter_map(|l| serde_json::from_str::<LedgerEntry>(l).ok())
             .map(|e| (e.key.clone(), e))
             .collect();
-        Self { path, entries: Mutex::new(entries) }
+        Self {
+            path,
+            entries: Mutex::new(entries),
+        }
     }
 
     pub fn get(&self, key: &str) -> Option<LedgerEntry> {
@@ -47,7 +45,10 @@ impl EffectsLedger {
         if let Some(dir) = self.path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&self.path)?;
+        let mut f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.path)?;
         writeln!(f, "{line}")?;
         g.insert(entry.key.clone(), entry);
         Ok(())

@@ -22,12 +22,20 @@ pub fn gib(bytes: u64) -> String {
 
 /// A size as the card shows it: GB from a gigabyte up, else MB.
 pub fn size_text(bytes: u64) -> String {
-    if bytes >= 1_000_000_000 { gib(bytes) } else { format!("{} MB", bytes / 1_000_000) }
+    if bytes >= 1_000_000_000 {
+        gib(bytes)
+    } else {
+        format!("{} MB", bytes / 1_000_000)
+    }
 }
 
 /// The ink a memory reading takes: calm, then a warning near full, then an error.
 pub fn pressure(used: u64, total: u64) -> tk::ColorRole {
-    let ratio = if total == 0 { 0.0 } else { used as f64 / total as f64 };
+    let ratio = if total == 0 {
+        0.0
+    } else {
+        used as f64 / total as f64
+    };
     if ratio >= 0.9 {
         tk::ColorRole::Error
     } else if ratio >= 0.75 {

@@ -13,7 +13,11 @@ fn item(name: &'static str, action: impl Action) -> MenuItem {
 }
 
 fn menu(name: &'static str, items: Vec<MenuItem>) -> Menu {
-    Menu { name: name.into(), items, disabled: false }
+    Menu {
+        name: name.into(),
+        items,
+        disabled: false,
+    }
 }
 
 pub fn install(cx: &mut App) {
@@ -28,15 +32,28 @@ fn open_recent(recent: &[Recent]) -> MenuItem {
         .map(|r| {
             let name = stem(r);
             let shared = recent.iter().filter(|o| stem(o) == name).count() > 1;
-            let folder = r.path.parent().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned());
+            let folder = r
+                .path
+                .parent()
+                .and_then(|p| p.file_name())
+                .map(|f| f.to_string_lossy().into_owned());
             let label = match folder.filter(|_| shared) {
                 Some(folder) => format!("{name} ({folder})"),
                 None => name,
             };
-            MenuItem::action(label, OpenRecent { path: r.path.clone() })
+            MenuItem::action(
+                label,
+                OpenRecent {
+                    path: r.path.clone(),
+                },
+            )
         })
         .collect::<Vec<_>>();
-    let items = if items.is_empty() { vec![item("No Recent Workflows", NoAction)] } else { items };
+    let items = if items.is_empty() {
+        vec![item("No Recent Workflows", NoAction)]
+    } else {
+        items
+    };
     MenuItem::submenu(menu("Open Recent", items))
 }
 
@@ -63,7 +80,10 @@ pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
                 sep(),
                 item("Import Workflow from PNG…", ImportWorkflowPng),
                 item("Export Workflow…", ExportWorkflow),
-                item("Export Workflow with Plugin Sources…", ExportWorkflowWithPlugins),
+                item(
+                    "Export Workflow with Plugin Sources…",
+                    ExportWorkflowWithPlugins,
+                ),
                 sep(),
                 item("Close Workflow", CloseWorkflow),
                 item("Quit", Quit),
@@ -85,7 +105,12 @@ pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
                 item("Add Node…", OpenPalette),
                 item("Find Node…", FindNode),
                 sep(),
-                item("Preferences…", ShowPreferences { page: Page::General }),
+                item(
+                    "Preferences…",
+                    ShowPreferences {
+                        page: Page::General,
+                    },
+                ),
             ],
         ),
         menu(
@@ -102,7 +127,11 @@ pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
                 sep(),
                 MenuItem::submenu(menu(
                     "Wire Style",
-                    vec![item("Spline", WireStyleSpline), item("Angled", WireStyleAngled), item("Straight", WireStyleStraight)],
+                    vec![
+                        item("Spline", WireStyleSpline),
+                        item("Angled", WireStyleAngled),
+                        item("Straight", WireStyleStraight),
+                    ],
                 )),
                 sep(),
                 item("Bottom Panel", ToggleBottomDock),
@@ -147,7 +176,12 @@ pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
                 item("Models…", ShowModels),
                 item("Plugins…", ShowPlugins),
                 item("Reload Plugins", ReloadPlugins),
-                item("Approvals…", ShowPreferences { page: Page::Approvals }),
+                item(
+                    "Approvals…",
+                    ShowPreferences {
+                        page: Page::Approvals,
+                    },
+                ),
                 item("Python Setup…", ShowSetup),
                 sep(),
                 item("Reset Layout", ResetLayout),
@@ -158,7 +192,10 @@ pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
             vec![
                 item("Keyboard Shortcuts…", ShowPreferences { page: Page::Keys }),
                 item("Documentation", OpenDocumentation),
-                item("Connect an AI Agent (MCP)…", ShowPreferences { page: Page::Agents }),
+                item(
+                    "Connect an AI Agent (MCP)…",
+                    ShowPreferences { page: Page::Agents },
+                ),
                 sep(),
                 item("Welcome", ShowStart),
                 item("About Graft", ShowAbout),

@@ -13,13 +13,25 @@ pub struct RunConsent {
 
 /// Rules 3 and 4 of the policy: a grant counts only when both the run and the request are from the
 /// user's own CLI invocation; everything else is denied with an explanation.
-pub(crate) fn headless_decision(req: &ApprovalRequest, consent: Option<&RunConsent>) -> ApprovalDecision {
+pub(crate) fn headless_decision(
+    req: &ApprovalRequest,
+    consent: Option<&RunConsent>,
+) -> ApprovalDecision {
     let mut why = match (&req.kind, &req.origin) {
         // An agent's requests follow one row of the user's settings.
-        (_, Origin::Mcp { .. }) => format!("{}: not approved. Agent requests follow \"Agent actions\" in Preferences > Approvals (Allow approves them; Ask asks in the Graft app)", req.summary),
+        (_, Origin::Mcp { .. }) => format!(
+            "{}: not approved. Agent requests follow \"Agent actions\" in Preferences > Approvals (Allow approves them; Ask asks in the Graft app)",
+            req.summary
+        ),
         // Building environments has its own command, and running it is the consent.
-        (crate::ApprovalKind::SyncEnvironment { .. }, _) => format!("{}: not approved. Build it with `graft env sync`, or set it up in the Graft app", req.summary),
-        _ => format!("{}: not approved. Approve it in the Graft app (\"remember\" keeps the answer)", req.summary),
+        (crate::ApprovalKind::SyncEnvironment { .. }, _) => format!(
+            "{}: not approved. Build it with `graft env sync`, or set it up in the Graft app",
+            req.summary
+        ),
+        _ => format!(
+            "{}: not approved. Approve it in the Graft app (\"remember\" keeps the answer)",
+            req.summary
+        ),
     };
     if let Some(c) = consent.filter(|c| c.grants.iter().any(|g| g.covers(&req.kind))) {
         if c.origin == Origin::Cli && req.origin == Origin::Cli {
@@ -30,7 +42,10 @@ pub(crate) fn headless_decision(req: &ApprovalRequest, consent: Option<&RunConse
             origin_name(&c.origin)
         ));
     } else if req.origin != Origin::Cli {
-        why.push_str(&format!(". A request from {} cannot grant itself consent", origin_name(&req.origin)));
+        why.push_str(&format!(
+            ". A request from {} cannot grant itself consent",
+            origin_name(&req.origin)
+        ));
     }
     ApprovalDecision::Denied { reason: Some(why) }
 }

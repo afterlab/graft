@@ -11,7 +11,10 @@
 use graft_engine::RunManifest;
 use graft_ui::viewer::{png_meta, sidecar_of};
 use serde_json::{Value, json};
-use std::{fs, path::{Path, PathBuf}};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 struct Variant {
     sampler: &'static str,
@@ -24,11 +27,51 @@ struct Variant {
 }
 
 const VARIANTS: [Variant; 5] = [
-    Variant { sampler: "euler", scheduler: "normal", steps: 28, cfg: 6.5, seed: 1_234_567, lora: None, plugin_version: "0.1.0" },
-    Variant { sampler: "dpmpp_2m", scheduler: "karras", steps: 28, cfg: 6.5, seed: 1_234_567, lora: None, plugin_version: "0.1.0" },
-    Variant { sampler: "dpmpp_2m_sde", scheduler: "karras", steps: 28, cfg: 6.5, seed: 1_234_567, lora: None, plugin_version: "0.1.0" },
-    Variant { sampler: "dpmpp_2m", scheduler: "karras", steps: 40, cfg: 7.5, seed: 1_234_567, lora: Some(("detail-lora.safetensors", 0.6)), plugin_version: "0.1.1" },
-    Variant { sampler: "euler", scheduler: "normal", steps: 28, cfg: 6.5, seed: 7_654_321, lora: None, plugin_version: "0.1.0" },
+    Variant {
+        sampler: "euler",
+        scheduler: "normal",
+        steps: 28,
+        cfg: 6.5,
+        seed: 1_234_567,
+        lora: None,
+        plugin_version: "0.1.0",
+    },
+    Variant {
+        sampler: "dpmpp_2m",
+        scheduler: "karras",
+        steps: 28,
+        cfg: 6.5,
+        seed: 1_234_567,
+        lora: None,
+        plugin_version: "0.1.0",
+    },
+    Variant {
+        sampler: "dpmpp_2m_sde",
+        scheduler: "karras",
+        steps: 28,
+        cfg: 6.5,
+        seed: 1_234_567,
+        lora: None,
+        plugin_version: "0.1.0",
+    },
+    Variant {
+        sampler: "dpmpp_2m",
+        scheduler: "karras",
+        steps: 40,
+        cfg: 7.5,
+        seed: 1_234_567,
+        lora: Some(("detail-lora.safetensors", 0.6)),
+        plugin_version: "0.1.1",
+    },
+    Variant {
+        sampler: "euler",
+        scheduler: "normal",
+        steps: 28,
+        cfg: 6.5,
+        seed: 7_654_321,
+        lora: None,
+        plugin_version: "0.1.0",
+    },
 ];
 
 /// A stable hex digest stand-in (placeholder hashes, not a cryptographic hash).
@@ -67,9 +110,13 @@ fn graph(v: &Variant, size: (u32, u32)) -> Value {
 }
 
 fn manifest(v: &Variant, graph: &Value, file: &str, job: &str, total_ms: u64) -> RunManifest {
-    let mut models = vec![json!({ "sha256": fake_hash("sdxl-base"), "name": "sdxl-base.safetensors", "kind": "checkpoint", "arch": "sdxl" })];
+    let mut models = vec![
+        json!({ "sha256": fake_hash("sdxl-base"), "name": "sdxl-base.safetensors", "kind": "checkpoint", "arch": "sdxl" }),
+    ];
     if let Some((name, _)) = v.lora {
-        models.push(json!({ "sha256": fake_hash(name), "name": name, "kind": "lora", "arch": "sdxl" }));
+        models.push(
+            json!({ "sha256": fake_hash(name), "name": name, "kind": "lora", "arch": "sdxl" }),
+        );
     }
     let value = json!({
         "format": "graft.manifest", "version": 1, "job": job, "created": "2026-12-12T10:00:00Z",
@@ -92,30 +139,63 @@ fn procedural(seed: u64, (w, h): (u32, u32)) -> Vec<u8> {
         for x in 0..w {
             let (u, v) = (x as f32 / w as f32, y as f32 / h as f32);
             let a = (u * 7.0 + phase).sin() + (v * 5.0 - phase).cos() + ((u + v) * 9.0).sin() * 0.5;
-            out.extend([(128.0 + 90.0 * a.sin()) as u8, (128.0 + 90.0 * (a + 2.1).sin()) as u8, (128.0 + 90.0 * (a + 4.2).sin()) as u8]);
+            out.extend([
+                (128.0 + 90.0 * a.sin()) as u8,
+                (128.0 + 90.0 * (a + 2.1).sin()) as u8,
+                (128.0 + 90.0 * (a + 4.2).sin()) as u8,
+            ]);
         }
     }
     out
 }
 
-fn write_output(dir: &Path, name: &str, size: (u32, u32), color: png::ColorType, pixels: &[u8], v: &Variant, job: &str) -> std::io::Result<()> {
+fn write_output(
+    dir: &Path,
+    name: &str,
+    size: (u32, u32),
+    color: png::ColorType,
+    pixels: &[u8],
+    v: &Variant,
+    job: &str,
+) -> std::io::Result<()> {
     let graph = graph(v, size);
     let m = manifest(v, &graph, name, job, 5200 + u64::from(v.steps) * 40);
     let text = serde_json::to_string_pretty(&m).expect("manifest serialises");
     let path = dir.join(name);
-    png_meta::write_png_with_meta(&path, size, color, pixels, &text, &serde_json::to_string(&graph).expect("graph serialises"))?;
+    png_meta::write_png_with_meta(
+        &path,
+        size,
+        color,
+        pixels,
+        &text,
+        &serde_json::to_string(&graph).expect("graph serialises"),
+    )?;
     fs::write(sidecar_of(&path), text)
 }
 
 fn main() -> std::io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let out = args.iter().position(|a| a == "--out").and_then(|i| args.get(i + 1)).map(PathBuf::from).unwrap_or_else(|| {
-        eprintln!("viewer_samples: --out DIR is required");
-        std::process::exit(2)
-    });
-    let bases: Vec<&String> = args.iter().enumerate().filter(|(i, a)| *a == "--base" && args.get(i + 1).is_some()).map(|(i, _)| &args[i + 1]).collect();
+    let out = args
+        .iter()
+        .position(|a| a == "--out")
+        .and_then(|i| args.get(i + 1))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            eprintln!("viewer_samples: --out DIR is required");
+            std::process::exit(2)
+        });
+    let bases: Vec<&String> = args
+        .iter()
+        .enumerate()
+        .filter(|(i, a)| *a == "--base" && args.get(i + 1).is_some())
+        .map(|(i, _)| &args[i + 1])
+        .collect();
     fs::create_dir_all(&out)?;
-    let count = if bases.is_empty() { VARIANTS.len() } else { bases.len().min(VARIANTS.len()) };
+    let count = if bases.is_empty() {
+        VARIANTS.len()
+    } else {
+        bases.len().min(VARIANTS.len())
+    };
     for (i, v) in VARIANTS.iter().take(count).enumerate() {
         let name = format!("harbour-{i:02}-{}-{}.png", v.sampler, v.scheduler);
         let (size, pixels) = match bases.get(i) {
@@ -125,7 +205,15 @@ fn main() -> std::io::Result<()> {
             }
             None => ((768, 512), procedural(v.seed + i as u64, (768, 512))),
         };
-        write_output(&out, &name, size, png::ColorType::Rgb, &pixels, v, &format!("j{:032x}", 0xa600 + i))?;
+        write_output(
+            &out,
+            &name,
+            size,
+            png::ColorType::Rgb,
+            &pixels,
+            v,
+            &format!("j{:032x}", 0xa600 + i),
+        )?;
         println!("wrote {name}");
     }
     // A picture with transparency (checkerboard under it in the viewer).
@@ -135,30 +223,68 @@ fn main() -> std::io::Result<()> {
         for x in 0..size.0 {
             let (dx, dy) = (x as f32 - 256.0, y as f32 - 160.0);
             let inside = (dx * dx / 40000.0 + dy * dy / 14400.0) < 1.0;
-            rgba.extend([230, (x * 255 / size.0) as u8, 90, if inside { 255 } else { 0 }]);
+            rgba.extend([
+                230,
+                (x * 255 / size.0) as u8,
+                90,
+                if inside { 255 } else { 0 },
+            ]);
         }
     }
-    write_output(&out, "badge-alpha.png", size, png::ColorType::Rgba, &rgba, &VARIANTS[0], "j000000000000000000000000000a6ff")?;
+    write_output(
+        &out,
+        "badge-alpha.png",
+        size,
+        png::ColorType::Rgba,
+        &rgba,
+        &VARIANTS[0],
+        "j000000000000000000000000000a6ff",
+    )?;
     // A PNG from elsewhere: no manifest of any kind.
     let plain = procedural(5, (640, 400));
     let file = fs::File::create(out.join("plain-no-manifest.png"))?;
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), 640, 400);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header().and_then(|mut w| w.write_image_data(&plain)).map_err(std::io::Error::other)?;
+    encoder
+        .write_header()
+        .and_then(|mut w| w.write_image_data(&plain))
+        .map_err(std::io::Error::other)?;
     // A WAV tone with a sidecar: an output type the app has no viewer for.
-    let samples: Vec<u8> = (0..16_000u32).flat_map(|n| (((n as f32 * 0.05).sin() * 8000.0) as i16).to_le_bytes()).collect();
+    let samples: Vec<u8> = (0..16_000u32)
+        .flat_map(|n| (((n as f32 * 0.05).sin() * 8000.0) as i16).to_le_bytes())
+        .collect();
     let mut wav = Vec::new();
     wav.extend(b"RIFF");
     wav.extend((36 + samples.len() as u32).to_le_bytes());
     wav.extend(b"WAVEfmt ");
-    wav.extend([16u32.to_le_bytes().as_slice(), &1u16.to_le_bytes(), &1u16.to_le_bytes(), &16_000u32.to_le_bytes(), &32_000u32.to_le_bytes(), &2u16.to_le_bytes(), &16u16.to_le_bytes()].concat());
+    wav.extend(
+        [
+            16u32.to_le_bytes().as_slice(),
+            &1u16.to_le_bytes(),
+            &1u16.to_le_bytes(),
+            &16_000u32.to_le_bytes(),
+            &32_000u32.to_le_bytes(),
+            &2u16.to_le_bytes(),
+            &16u16.to_le_bytes(),
+        ]
+        .concat(),
+    );
     wav.extend(b"data");
     wav.extend((samples.len() as u32).to_le_bytes());
     wav.extend(samples);
     fs::write(out.join("tone.wav"), wav)?;
-    let wav_manifest = manifest(&VARIANTS[0], &graph(&VARIANTS[0], (1, 1)), "tone.wav", "j000000000000000000000000000a6fe", 900);
-    fs::write(sidecar_of(&out.join("tone.wav")), serde_json::to_string_pretty(&wav_manifest).expect("manifest serialises"))?;
+    let wav_manifest = manifest(
+        &VARIANTS[0],
+        &graph(&VARIANTS[0], (1, 1)),
+        "tone.wav",
+        "j000000000000000000000000000a6fe",
+        900,
+    );
+    fs::write(
+        sidecar_of(&out.join("tone.wav")),
+        serde_json::to_string_pretty(&wav_manifest).expect("manifest serialises"),
+    )?;
     println!("wrote badge-alpha.png, plain-no-manifest.png, tone.wav");
     Ok(())
 }

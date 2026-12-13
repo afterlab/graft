@@ -7,7 +7,8 @@ use crate::{
     graph_io,
 };
 use graft_core::{
-    graph::Origin, ApprovalDecision, EngineApi, EngineEvent, GraphSource, JobId, JobSnapshot, JobStatus, NodeRunState, RunRequest, RunTargets,
+    ApprovalDecision, EngineApi, EngineEvent, GraphSource, JobId, JobSnapshot, JobStatus,
+    NodeRunState, RunRequest, RunTargets, graph::Origin,
 };
 use graft_engine::RunEvent;
 use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
@@ -42,14 +43,33 @@ pub async fn run(args: RunArgs) -> CliResult {
     // ports this command sets are left out, their values are not the file's.
     if let Ok(found) = session.api.validate(request.source.clone()).await {
         let overridden = |d: &&graft_core::graph::Diagnostic| {
-            request.set.iter().any(|(target, _)| d.node.as_ref().zip(d.port.as_ref()).is_some_and(|(n, p)| *target == format!("{}:{}", n.0, p.0)))
+            request.set.iter().any(|(target, _)| {
+                d.node
+                    .as_ref()
+                    .zip(d.port.as_ref())
+                    .is_some_and(|(n, p)| *target == format!("{}:{}", n.0, p.0))
+            })
         };
-        for d in found.0.iter().filter(|d| d.severity == graft_core::graph::Severity::Warning).filter(|d| !overridden(d)) {
+        for d in found
+            .0
+            .iter()
+            .filter(|d| d.severity == graft_core::graph::Severity::Warning)
+            .filter(|d| !overridden(d))
+        {
             eprintln!("{}", crate::diag::line(d));
         }
     }
     if !args.json {
-        eprintln!("{}", if session.local.is_some() { "running headless" } else if session.app { "attached to the running app" } else { "attached to a running headless engine" });
+        eprintln!(
+            "{}",
+            if session.local.is_some() {
+                "running headless"
+            } else if session.app {
+                "attached to the running app"
+            } else {
+                "attached to a running headless engine"
+            }
+        );
     }
     let outcome = follow(&session, request, &args).await;
     session.close().await;
@@ -69,7 +89,12 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
     let events = api.subscribe();
     let ids = api.run(request).await?;
     let mut pending: HashSet<JobId> = ids.iter().cloned().collect();
-    let mut printer = Printer { ids: ids.clone(), json: args.json, logs: args.logs, last_memory: None };
+    let mut printer = Printer {
+        ids: ids.clone(),
+        json: args.json,
+        logs: args.logs,
+        last_memory: None,
+    };
     let mut tick = tokio::time::interval(Duration::from_millis(1500));
     let mut interrupts = 0u32;
     while !pending.is_empty() {
@@ -109,10 +134,18 @@ async fn follow(session: &Session, request: RunRequest, args: &RunArgs) -> CliRe
 }
 
 fn finished(snap: &JobSnapshot) -> bool {
-    matches!(snap.status, JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled)
+    matches!(
+        snap.status,
+        JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled
+    )
 }
 
-async fn report(api: &Arc<dyn EngineApi>, ids: &[JobId], session: &Session, args: &RunArgs) -> CliResult {
+async fn report(
+    api: &Arc<dyn EngineApi>,
+    ids: &[JobId],
+    session: &Session,
+    args: &RunArgs,
+) -> CliResult {
     let (mut failed, mut cancelled) = (false, false);
     // Saved files by path; text results (Preview Text) by their text. Other previews live in the
     // session folder, which goes away with the command, so they are only in --json.
@@ -123,13 +156,19 @@ async fn report(api: &Arc<dyn EngineApi>, ids: &[JobId], session: &Session, args
             JobStatus::Failed => {
                 failed = true;
                 if let Some(err) = &snap.error {
-                    let at = err.node.as_deref().map(|n| format!(" at node {n}")).unwrap_or_default();
+                    let at = err
+                        .node
+                        .as_deref()
+                        .map(|n| format!(" at node {n}"))
+                        .unwrap_or_default();
                     eprintln!("job {} failed{at}: [{}] {}", id.0, err.kind, err.message);
                     if let Some(detail) = &err.detail {
                         eprintln!("  {detail}");
                     }
                     if err.fix.is_some() {
-                        eprintln!("  a one-click fix exists (e.g. a lower memory mode); the app offers it, or edit the graph's loader input");
+                        eprintln!(
+                            "  a one-click fix exists (e.g. a lower memory mode); the app offers it, or edit the graph's loader input"
+                        );
                     }
                 } else {
                     eprintln!("job {} failed", id.0);
@@ -140,7 +179,11 @@ async fn report(api: &Arc<dyn EngineApi>, ids: &[JobId], session: &Session, args
         }
         for out in &snap.outputs {
             match (out.kind, &out.text) {
-                (graft_core::OutputKind::Saved, _) => lines.push(copy_if_attached(&out.path, args, session)?.display().to_string()),
+                (graft_core::OutputKind::Saved, _) => lines.push(
+                    copy_if_attached(&out.path, args, session)?
+                        .display()
+                        .to_string(),
+                ),
                 (_, Some(text)) => lines.push(format!("{}: {text}", out.node)),
                 _ => {}
             }
@@ -162,10 +205,18 @@ async fn report(api: &Arc<dyn EngineApi>, ids: &[JobId], session: &Session, args
 }
 
 /// An attached run writes into the engine's own outputs folder; `--out` then copies the files.
-fn copy_if_attached(path: &Path, args: &RunArgs, session: &Session) -> CliResult<std::path::PathBuf> {
-    let (Some(out), None) = (&args.out, &session.local) else { return Ok(path.to_path_buf()) };
+fn copy_if_attached(
+    path: &Path,
+    args: &RunArgs,
+    session: &Session,
+) -> CliResult<std::path::PathBuf> {
+    let (Some(out), None) = (&args.out, &session.local) else {
+        return Ok(path.to_path_buf());
+    };
     std::fs::create_dir_all(out)?;
-    let name = path.file_name().ok_or_else(|| CliError::failed(format!("output {} has no file name", path.display())))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| CliError::failed(format!("output {} has no file name", path.display())))?;
     let target = out.join(name);
     std::fs::copy(path, &target)?;
     Ok(target)
@@ -175,22 +226,40 @@ fn copy_if_attached(path: &Path, args: &RunArgs, session: &Session) -> CliResult
 /// the app and downloads show sizes)
 fn memory_line(m: &graft_core::MemoryState) -> String {
     let gb = |b: u64| b as f64 / 1e9;
-    let mem = |u: &Option<graft_core::MemUse>| u.map_or_else(|| "n/a".to_owned(), |u| format!("{:.2} of {:.2} GB used", gb(u.used), gb(u.total)));
+    let mem = |u: &Option<graft_core::MemUse>| {
+        u.map_or_else(
+            || "n/a".to_owned(),
+            |u| format!("{:.2} of {:.2} GB used", gb(u.used), gb(u.total)),
+        )
+    };
     let models: Vec<String> = m
         .models
         .iter()
-        .map(|r| format!("{} ({}, {}{}{})", r.label, format!("{:?}", r.tier).to_lowercase(), graft_types::fs_util::size_label(r.bytes), if r.in_use { ", in use" } else { "" }, match r.residency {
-            graft_core::Residency::Auto => "",
-            graft_core::Residency::KeepLoaded => ", keep loaded",
-            graft_core::Residency::UnloadAfterUse => ", unload after use",
-        }))
+        .map(|r| {
+            format!(
+                "{} ({}, {}{}{})",
+                r.label,
+                format!("{:?}", r.tier).to_lowercase(),
+                graft_types::fs_util::size_label(r.bytes),
+                if r.in_use { ", in use" } else { "" },
+                match r.residency {
+                    graft_core::Residency::Auto => "",
+                    graft_core::Residency::KeepLoaded => ", keep loaded",
+                    graft_core::Residency::UnloadAfterUse => ", unload after use",
+                }
+            )
+        })
         .collect();
     format!(
         "memory: VRAM {}, RAM {}, pinned host {}; resident: {}",
         mem(&m.vram),
         mem(&m.ram),
         graft_types::fs_util::size_label(m.pinned_host_bytes),
-        if models.is_empty() { "none".to_owned() } else { models.join(", ") }
+        if models.is_empty() {
+            "none".to_owned()
+        } else {
+            models.join(", ")
+        }
     )
 }
 
@@ -206,7 +275,11 @@ struct Printer {
 impl Printer {
     fn tag(&self, job: &JobId) -> Option<String> {
         let idx = self.ids.iter().position(|j| j == job)?;
-        Some(if self.ids.len() > 1 { format!("[{}/{}] ", idx + 1, self.ids.len()) } else { String::new() })
+        Some(if self.ids.len() > 1 {
+            format!("[{}/{}] ", idx + 1, self.ids.len())
+        } else {
+            String::new()
+        })
     }
 
     fn event(&mut self, event: &EngineEvent) {
@@ -215,9 +288,17 @@ impl Printer {
         }
         match event {
             EngineEvent::Run { run } => self.run_event(run),
-            EngineEvent::ApprovalRequested { req } => eprintln!("approval requested: {}", req.summary),
-            EngineEvent::ApprovalResolved { decision: ApprovalDecision::Denied { reason }, .. } => {
-                eprintln!("approval denied: {}", reason.as_deref().unwrap_or("not approved"));
+            EngineEvent::ApprovalRequested { req } => {
+                eprintln!("approval requested: {}", req.summary)
+            }
+            EngineEvent::ApprovalResolved {
+                decision: ApprovalDecision::Denied { reason },
+                ..
+            } => {
+                eprintln!(
+                    "approval denied: {}",
+                    reason.as_deref().unwrap_or("not approved")
+                );
             }
             EngineEvent::Memory { state } if self.logs => {
                 let line = memory_line(state);
@@ -237,14 +318,22 @@ impl Printer {
                     eprintln!("{t}job {} started", job.0);
                 }
             }
-            RunEvent::Log { level, source, message } if self.logs => eprintln!("[{level}] {source}: {message}"),
+            RunEvent::Log {
+                level,
+                source,
+                message,
+            } if self.logs => eprintln!("[{level}] {source}: {message}"),
             RunEvent::WorkerState { env, state } if self.logs => eprintln!("worker {env}: {state}"),
             RunEvent::NodeState { job, node, state } => {
                 let Some(t) = self.tag(job) else { return };
                 match state {
                     NodeRunState::Cached => eprintln!("{t}{node}: cached"),
-                    NodeRunState::Running { activity, .. } if activity.is_empty() => eprintln!("{t}{node}: running"),
-                    NodeRunState::Running { activity, .. } => eprintln!("{t}{node}: running ({activity})"),
+                    NodeRunState::Running { activity, .. } if activity.is_empty() => {
+                        eprintln!("{t}{node}: running")
+                    }
+                    NodeRunState::Running { activity, .. } => {
+                        eprintln!("{t}{node}: running ({activity})")
+                    }
                     NodeRunState::Done { ms } => eprintln!("{t}{node}: done in {ms} ms"),
                     NodeRunState::Failed { message } => eprintln!("{t}{node}: failed: {message}"),
                     NodeRunState::Skipped => eprintln!("{t}{node}: skipped"),
@@ -283,7 +372,12 @@ impl Printer {
         if !self.json {
             return;
         }
-        let run = RunEvent::JobFinished { job: snap.job.clone(), status: snap.status, outputs: snap.outputs.clone(), error: snap.error.clone() };
+        let run = RunEvent::JobFinished {
+            job: snap.job.clone(),
+            status: snap.status,
+            outputs: snap.outputs.clone(),
+            error: snap.error.clone(),
+        };
         if let Ok(line) = serde_json::to_string(&EngineEvent::Run { run }) {
             println!("{line}");
         }

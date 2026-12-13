@@ -57,10 +57,14 @@ fn usage_error(message: &str) -> ! {
 fn parsed_arg<T>(name: &str, expected: &str, parse: impl Fn(&str) -> Option<T>) -> Option<T> {
     let args: Vec<String> = std::env::args().collect();
     let i = args.iter().position(|a| a == name)?;
-    let Some(raw) = args.get(i + 1) else { usage_error(&format!("{name} needs a value: {expected}")) };
+    let Some(raw) = args.get(i + 1) else {
+        usage_error(&format!("{name} needs a value: {expected}"))
+    };
     match parse(raw) {
         Some(value) => Some(value),
-        None => usage_error(&format!("{name} {raw:?} not understood: expected {expected}")),
+        None => usage_error(&format!(
+            "{name} {raw:?} not understood: expected {expected}"
+        )),
     }
 }
 
@@ -72,15 +76,37 @@ fn demo_feed() -> async_channel::Receiver<EngineEvent> {
     let (tx, rx) = async_channel::unbounded();
     std::thread::spawn(move || {
         let log = |level: &str, source: &str, message: &str| EngineEvent::Run {
-            run: RunEvent::Log { level: level.into(), source: source.into(), message: message.into() },
+            run: RunEvent::Log {
+                level: level.into(),
+                source: source.into(),
+                message: message.into(),
+            },
         };
         let feed = [
             log("info", "engine", "demo feed started"),
             EngineEvent::ModelsChanged,
-            EngineEvent::Run { run: RunEvent::WorkerState { env: "core".into(), state: "starting".into() } },
-            log("warn", "models", "a checkpoint folder holds a file of an unsupported family"),
-            EngineEvent::Run { run: RunEvent::WorkerState { env: "core".into(), state: "ready".into() } },
-            log("error", "run", "example error line: out of memory while loading the model"),
+            EngineEvent::Run {
+                run: RunEvent::WorkerState {
+                    env: "core".into(),
+                    state: "starting".into(),
+                },
+            },
+            log(
+                "warn",
+                "models",
+                "a checkpoint folder holds a file of an unsupported family",
+            ),
+            EngineEvent::Run {
+                run: RunEvent::WorkerState {
+                    env: "core".into(),
+                    state: "ready".into(),
+                },
+            },
+            log(
+                "error",
+                "run",
+                "example error line: out of memory while loading the model",
+            ),
         ];
         for event in feed {
             std::thread::sleep(graft_tokens::timing::DEV_FEED_INTERVAL);
@@ -104,8 +130,13 @@ fn demo_run_feed() -> async_channel::Receiver<EngineEvent> {
     std::thread::spawn(move || {
         let job = JobId::fresh();
         let send = |run: RunEvent| tx.send_blocking(EngineEvent::Run { run }).is_ok();
-        let state = |node: &str, state: NodeRunState| RunEvent::NodeState { job: job.clone(), node: node.into(), state };
-        let wait = |ticks: u32| std::thread::sleep(graft_tokens::timing::DEV_FEED_INTERVAL / 2 * ticks);
+        let state = |node: &str, state: NodeRunState| RunEvent::NodeState {
+            job: job.clone(),
+            node: node.into(),
+            state,
+        };
+        let wait =
+            |ticks: u32| std::thread::sleep(graft_tokens::timing::DEV_FEED_INTERVAL / 2 * ticks);
         wait(20);
         eprintln!("demo run: feed started");
         send(RunEvent::JobQueued { job: job.clone() });
@@ -114,31 +145,76 @@ fn demo_run_feed() -> async_channel::Receiver<EngineEvent> {
             send(state(n, NodeRunState::Queued));
         }
         wait(11);
-        send(state("src", NodeRunState::Running { step: 0, total: 1, activity: "source".into() }));
+        send(state(
+            "src",
+            NodeRunState::Running {
+                step: 0,
+                total: 1,
+                activity: "source".into(),
+            },
+        ));
         wait(4);
         send(state("src", NodeRunState::Done { ms: 312 }));
         send(state("srcsave", NodeRunState::Cached));
         let total = 200u32;
-        send(state("pp", NodeRunState::Running { step: 0, total, activity: "sampling".into() }));
+        send(state(
+            "pp",
+            NodeRunState::Running {
+                step: 0,
+                total,
+                activity: "sampling".into(),
+            },
+        ));
         for step in 1..=total {
-            send(RunEvent::NodeProgress { job: job.clone(), node: "pp".into(), step, total, activity: "sampling".into(), message: None });
+            send(RunEvent::NodeProgress {
+                job: job.clone(),
+                node: "pp".into(),
+                step,
+                total,
+                activity: "sampling".into(),
+                message: None,
+            });
             if step % 6 == 0 {
                 let side = 128u32;
                 let rgb: Vec<u8> = (0..side * side)
                     .flat_map(|i| {
-                        let (x, y) = ((i % side) as f32 / side as f32, (i / side) as f32 / side as f32);
+                        let (x, y) = (
+                            (i % side) as f32 / side as f32,
+                            (i / side) as f32 / side as f32,
+                        );
                         let k = step as f32 / total as f32;
-                        [((x * 255.0) * (1.0 - k) + 40.0 * k) as u8, ((y * 255.0) * k) as u8, (((x + y) * 127.0) * (0.4 + k)) as u8]
+                        [
+                            ((x * 255.0) * (1.0 - k) + 40.0 * k) as u8,
+                            ((y * 255.0) * k) as u8,
+                            (((x + y) * 127.0) * (0.4 + k)) as u8,
+                        ]
                     })
                     .collect();
-                send(RunEvent::NodePreview { job: job.clone(), node: "pp".into(), step, width: side, height: side, rgb });
+                send(RunEvent::NodePreview {
+                    job: job.clone(),
+                    node: "pp".into(),
+                    step,
+                    width: side,
+                    height: side,
+                    rgb,
+                });
             }
             wait(1);
         }
         send(state("pp", NodeRunState::Done { ms: 14_000 }));
         wait(33);
-        send(state("save", NodeRunState::Failed { message: "disk full while saving the image".into() }));
-        send(RunEvent::JobFinished { job: job.clone(), status: JobStatus::Failed, outputs: Vec::new(), error: None });
+        send(state(
+            "save",
+            NodeRunState::Failed {
+                message: "disk full while saving the image".into(),
+            },
+        ));
+        send(RunEvent::JobFinished {
+            job: job.clone(),
+            status: JobStatus::Failed,
+            outputs: Vec::new(),
+            error: None,
+        });
         loop {
             std::thread::park();
         }
@@ -172,11 +248,22 @@ fn canvas_options() -> graft_ui::canvas::CanvasOptions {
         extra_graphs: all_values("--also-graph"),
         manifests: all_values("--manifest"),
         plugins: all_values("--plugins"),
-        zoom: parsed_arg("--zoom", "a positive number such as 1.0", |z| z.parse::<f32>().ok().filter(|z| z.is_finite() && *z > 0.0)),
+        zoom: parsed_arg("--zoom", "a positive number such as 1.0", |z| {
+            z.parse::<f32>().ok().filter(|z| z.is_finite() && *z > 0.0)
+        }),
         center: arg_value("--center"),
-        widgets: parsed_arg("--widgets", "rem or kit", graft_ui::canvas::WidgetSet::parse).unwrap_or(defaults.widgets),
+        widgets: parsed_arg(
+            "--widgets",
+            "rem or kit",
+            graft_ui::canvas::WidgetSet::parse,
+        )
+        .unwrap_or(defaults.widgets),
         settings: None,
-        wire_style: parsed_arg("--wire-style", "spline, angled or straight", graft_ui::canvas::WireStyle::parse),
+        wire_style: parsed_arg(
+            "--wire-style",
+            "spline, angled or straight",
+            graft_ui::canvas::WireStyle::parse,
+        ),
         harness: graft_ui::canvas::Harness {
             fixture: has_flag("--fixture"),
             overlay: has_flag("--overlay"),
@@ -201,28 +288,59 @@ fn demo_agent(engine: std::sync::Arc<graft_core::LocalEngine>, spec: &str) {
         // SECS seconds, counted in the token interval the dev feeds use.
         let tick = graft_tokens::timing::DEV_FEED_INTERVAL;
         std::thread::sleep(tick * (secs * 1000 / tick.as_millis() as u64) as u32);
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
         rt.block_on(async {
             let docs = engine.list_documents().await.unwrap_or_default();
-            let Some(doc) = docs.get(tab).map(|d| d.doc.clone()) else { return };
+            let Some(doc) = docs.get(tab).map(|d| d.doc.clone()) else {
+                return;
+            };
             let saver: NodeTypeRef = "graft.diag@1.0/SavePng".parse().expect("a node type");
             let tx = Transaction {
                 label: Some("Agent: more steps and a second saver".into()),
                 coalesce: None,
                 ops: vec![
-                    EditOp::SetInput { scope: Scope::Root, to: InPortRef { node: NodeId::new("pp"), port: PortName::new("steps") }, value: serde_json::json!(160) },
+                    EditOp::SetInput {
+                        scope: Scope::Root,
+                        to: InPortRef {
+                            node: NodeId::new("pp"),
+                            port: PortName::new("steps"),
+                        },
+                        value: serde_json::json!(160),
+                    },
                     EditOp::AddNode {
                         scope: Scope::Root,
                         id: Some(NodeId::new("agent_save")),
                         ty: saver,
-                        inputs: [(PortName::new("image"), Input::Link { from: OutPortRef { node: NodeId::new("src"), port: PortName::new("image") } })].into(),
+                        inputs: [(
+                            PortName::new("image"),
+                            Input::Link {
+                                from: OutPortRef {
+                                    node: NodeId::new("src"),
+                                    port: PortName::new("image"),
+                                },
+                            },
+                        )]
+                        .into(),
                         pos: Some([860.0, 210.0]),
                         title: Some("Agent saver".into()),
                         props: Default::default(),
                     },
                 ],
             };
-            match engine.edit_graph(doc, tx, None, Origin::Mcp { client: "demo-agent".into() }).await {
+            match engine
+                .edit_graph(
+                    doc,
+                    tx,
+                    None,
+                    Origin::Mcp {
+                        client: "demo-agent".into(),
+                    },
+                )
+                .await
+            {
                 Ok(applied) => println!("demo agent edit applied, revision {}", applied.revision),
                 Err(e) => println!("demo agent edit refused: {e}"),
             }
@@ -233,7 +351,11 @@ fn demo_agent(engine: std::sync::Arc<graft_core::LocalEngine>, spec: &str) {
 /// `--outputs DIR`, `--viewer-drop FILE`, `--viewer-select N`: preset the output viewer (the folder it lists, a
 /// file delivered as if dropped on the window, the gallery position selected first).
 fn viewer_options() {
-    let (outputs, drop, select) = (arg_value("--outputs"), arg_value("--viewer-drop"), arg_value("--viewer-select"));
+    let (outputs, drop, select) = (
+        arg_value("--outputs"),
+        arg_value("--viewer-drop"),
+        arg_value("--viewer-select"),
+    );
     if outputs.is_none() && drop.is_none() && select.is_none() {
         return;
     }
@@ -261,7 +383,10 @@ fn main() {
             }
         }
         // The `[media]` paths reach the UI's players and probes too (workers get them from the engine).
-        graft_ui::media::ffmpeg::configure(graft_ui::media::MediaConfig { ffmpeg: config.media.ffmpeg.clone(), ffprobe: config.media.ffprobe.clone() });
+        graft_ui::media::ffmpeg::configure(graft_ui::media::MediaConfig {
+            ffmpeg: config.media.ffmpeg.clone(),
+            ffprobe: config.media.ffprobe.clone(),
+        });
         graft_core::LocalEngine::start(config, false).expect("engine start")
     });
     if let (Some(engine), Some(spec)) = (&engine, arg_value("--demo-agent")) {
@@ -271,10 +396,15 @@ fn main() {
         let (w, h) = s.split_once('x')?;
         Some((w.parse().ok()?, h.parse().ok()?))
     });
-    let events = (no_engine && has_flag("--demo-events")).then(demo_feed).or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed));
+    let events = (no_engine && has_flag("--demo-events"))
+        .then(demo_feed)
+        .or_else(|| (no_engine && has_flag("--demo-run")).then(demo_run_feed));
     graft_ui::run_with(graft_ui::Launch {
         engine,
-        open: all_values("--open").into_iter().map(PathBuf::from).collect(),
+        open: all_values("--open")
+            .into_iter()
+            .map(PathBuf::from)
+            .collect(),
         start_screen: has_flag("--start"),
         dev: graft_ui::dev::Presets {
             events,
@@ -285,7 +415,11 @@ fn main() {
                 run_on_start: has_flag("--run"),
                 export_to: arg_value("--export-bundle").map(PathBuf::from),
                 plugins_window: has_flag("--plugins-window").then(|| arg_value("--plugins-source")),
-                preferences: parsed_arg("--preferences", "a Preferences page, such as agents", graft_ui::prefs::Page::parse),
+                preferences: parsed_arg(
+                    "--preferences",
+                    "a Preferences page, such as agents",
+                    graft_ui::prefs::Page::parse,
+                ),
                 ..Default::default()
             },
         },

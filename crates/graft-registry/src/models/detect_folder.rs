@@ -5,12 +5,12 @@
 //! unless a weights file inside it is recognised: then only that file is listed (`scan`).
 
 use super::{
-    declared::{from_declaration, DeclaredEntry},
+    Detected, FolderSummary, Header,
+    declared::{DeclaredEntry, from_declaration},
     detect_plugin::PluginModelRule,
     header::{read_gguf_header, read_safetensors_header},
     hint::FolderHint,
-    walk::{is_weights, Candidate},
-    Detected, FolderSummary, Header,
+    walk::{Candidate, is_weights},
 };
 use std::path::Path;
 
@@ -19,8 +19,14 @@ const MAX_CONFIG: u64 = 4 << 20;
 /// Shards whose headers are read at most.
 const MAX_SHARDS: usize = 512;
 
-pub(super) fn detect_folder(c: &Candidate, hint: &FolderHint, rules: &[PluginModelRule], declared: &[DeclaredEntry]) -> (Detected, FolderSummary) {
-    let config = read_json(&c.path.join("config.json")).or_else(|| read_json(&c.path.join("model_index.json")));
+pub(super) fn detect_folder(
+    c: &Candidate,
+    hint: &FolderHint,
+    rules: &[PluginModelRule],
+    declared: &[DeclaredEntry],
+) -> (Detected, FolderSummary) {
+    let config = read_json(&c.path.join("config.json"))
+        .or_else(|| read_json(&c.path.join("model_index.json")));
     let rels: Vec<String> = c.files.iter().map(|f| f.rel.clone()).collect();
     let mut header = Header::default();
     let mut unreadable = 0usize;
@@ -30,15 +36,27 @@ pub(super) fn detect_folder(c: &Candidate, hint: &FolderHint, rules: &[PluginMod
         if shards as usize > MAX_SHARDS {
             continue;
         }
-        let path = f.rel.split('/').fold(c.path.clone(), |p, part| p.join(part));
-        let read = match Path::new(&f.rel).extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref() {
+        let path = f
+            .rel
+            .split('/')
+            .fold(c.path.clone(), |p, part| p.join(part));
+        let read = match Path::new(&f.rel)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref()
+        {
             Some("safetensors") => Some(read_safetensors_header(&path)),
             Some("gguf") => Some(read_gguf_header(&path)),
             _ => None,
         };
         match read {
             Some(Ok(h)) => {
-                let prefix = f.rel.rsplit_once('/').map(|(dir, _)| format!("{dir}/")).unwrap_or_default();
+                let prefix = f
+                    .rel
+                    .rsplit_once('/')
+                    .map(|(dir, _)| format!("{dir}/"))
+                    .unwrap_or_default();
                 for (name, meta) in h.tensors {
                     header.tensors.insert(format!("{prefix}{name}"), meta);
                 }
@@ -53,7 +71,12 @@ pub(super) fn detect_folder(c: &Candidate, hint: &FolderHint, rules: &[PluginMod
         .filter(|d| !d.contains('/'))
         .map(str::to_owned)
         .collect();
-    let summary = FolderSummary { files: c.files.len() as u32, shards, components, config: config.as_ref().and_then(config_label) };
+    let summary = FolderSummary {
+        files: c.files.len() as u32,
+        shards,
+        components,
+        config: config.as_ref().and_then(config_label),
+    };
     let name = c.name();
     let mut d = rules
         .iter()
@@ -62,11 +85,17 @@ pub(super) fn detect_folder(c: &Candidate, hint: &FolderHint, rules: &[PluginMod
         .unwrap_or_else(|| {
             let kind = hint.kind.clone().unwrap_or_else(|| "folder".into());
             let what = summary.config.clone().unwrap_or_else(|| "no config".into());
-            let why = format!("model folder ({what}, {} shards, {} tensors) that no plugin rule recognises", summary.shards, header.tensors.len());
+            let why = format!(
+                "model folder ({what}, {} shards, {} tensors) that no plugin rule recognises",
+                summary.shards,
+                header.tensors.len()
+            );
             Detected::new(kind, "model folder: kind from the folder").unsupported(why)
         });
     if unreadable > 0 && d.unsupported.is_none() {
-        d.unsupported = Some(format!("{unreadable} shard(s) cannot be read (an unfinished download?)"));
+        d.unsupported = Some(format!(
+            "{unreadable} shard(s) cannot be read (an unfinished download?)"
+        ));
     }
     d.dtype = header.dominant_dtype();
     if d.subtype.is_none() {
@@ -89,7 +118,10 @@ fn config_label(v: &serde_json::Value) -> Option<String> {
         return Some(class.to_owned());
     }
     let model_type = v.get("model_type").and_then(|m| m.as_str());
-    let arch = v.get("architectures").and_then(|a| a.get(0)).and_then(|a| a.as_str());
+    let arch = v
+        .get("architectures")
+        .and_then(|a| a.get(0))
+        .and_then(|a| a.as_str());
     match (model_type, arch) {
         (Some(m), Some(a)) => Some(format!("{m} · {a}")),
         (Some(m), None) => Some(m.to_owned()),

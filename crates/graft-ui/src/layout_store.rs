@@ -51,7 +51,9 @@ pub struct LayoutStore {
 impl LayoutStore {
     /// `<data_dir>/ui/layout.json`.
     pub fn in_data_dir(data_dir: &Path) -> Self {
-        Self { path: data_dir.join("ui").join("layout.json") }
+        Self {
+            path: data_dir.join("ui").join("layout.json"),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -70,7 +72,10 @@ impl LayoutStore {
             },
             Ok(_) => SavedLayouts::default(),
             Err(e) => {
-                tracing::warn!("ignoring unreadable layout file {}: {e}", self.path.display());
+                tracing::warn!(
+                    "ignoring unreadable layout file {}: {e}",
+                    self.path.display()
+                );
                 SavedLayouts::default()
             }
         }
@@ -81,7 +86,10 @@ impl LayoutStore {
         match unknown_panel(&state) {
             None => Some(state),
             Some(name) => {
-                tracing::warn!("{}: the {which} layout names an unknown panel {name:?}; using the default layout", self.path.display());
+                tracing::warn!(
+                    "{}: the {which} layout names an unknown panel {name:?}; using the default layout",
+                    self.path.display()
+                );
                 None
             }
         }
@@ -89,7 +97,10 @@ impl LayoutStore {
 
     /// Atomic, so a crash never leaves a half-written layout.
     pub fn save(&self, saved: &SavedLayouts) -> std::io::Result<()> {
-        graft_types::fs_util::write_atomic(&self.path, &serde_json::to_vec_pretty(saved).map_err(std::io::Error::other)?)
+        graft_types::fs_util::write_atomic(
+            &self.path,
+            &serde_json::to_vec_pretty(saved).map_err(std::io::Error::other)?,
+        )
     }
 
     pub fn reset(&self) {
@@ -111,10 +122,19 @@ fn unknown_in(panel: &PanelState) -> Option<String> {
 /// The first panel name in the layout that this app does not register, if any.
 pub fn unknown_panel(state: &DockAreaState) -> Option<String> {
     let docks = [&state.left_dock, &state.right_dock, &state.bottom_dock];
-    unknown_in(&state.center).or_else(|| docks.into_iter().flatten().find_map(|d| unknown_in(d.panel())))
+    unknown_in(&state.center).or_else(|| {
+        docks
+            .into_iter()
+            .flatten()
+            .find_map(|d| unknown_in(d.panel()))
+    })
 }
 
 /// The data directory: an explicit one (the engine's), else the one the configuration names.
 pub fn resolve_data_dir(explicit: Option<&Path>) -> PathBuf {
-    explicit.map(Path::to_path_buf).unwrap_or_else(|| graft_core::Config::load(Path::new(".")).unwrap_or_else(|_| graft_core::Config::defaults()).data_dir)
+    explicit.map(Path::to_path_buf).unwrap_or_else(|| {
+        graft_core::Config::load(Path::new("."))
+            .unwrap_or_else(|_| graft_core::Config::defaults())
+            .data_dir
+    })
 }

@@ -3,7 +3,7 @@
 //! implementation for their entries.
 
 use super::{input, node, output, with};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub const FREE_VRAM: &str = "std.free_vram";
 pub const UNLOAD_MODEL: &str = "std.unload_model";
@@ -29,7 +29,10 @@ pub(super) fn nodes() -> Vec<Value> {
          the log and the node's run info.",
         FREE_VRAM,
         vec![
-            with(input("value", "T"), json!({"link_only": true, "description": "Any value; passed on unchanged."})),
+            with(
+                input("value", "T"),
+                json!({"link_only": true, "description": "Any value; passed on unchanged."}),
+            ),
             with(
                 input("mode", "String"),
                 json!({
@@ -57,7 +60,10 @@ pub(super) fn nodes() -> Vec<Value> {
     free["type_params"] = json!([type_param("T")]);
 
     let handle = |name: &str, var: &str, label: &str| {
-        with(input(name, var), json!({"optional": true, "link_only": true, "label": label, "description": "A model handle to unload."}))
+        with(
+            input(name, var),
+            json!({"optional": true, "link_only": true, "label": label, "description": "A model handle to unload."}),
+        )
     };
     let unload = node(
         "UnloadModel",
@@ -67,7 +73,10 @@ pub(super) fn nodes() -> Vec<Value> {
          trigger on. Models kept loaded are unloaded too: this is an explicit request.",
         UNLOAD_MODEL,
         vec![
-            with(input("trigger", "T"), json!({"link_only": true, "description": "Passed on once the models are unloaded; orders what comes next."})),
+            with(
+                input("trigger", "T"),
+                json!({"link_only": true, "description": "Passed on once the models are unloaded; orders what comes next."}),
+            ),
             handle("model", "M", "Model"),
             handle("clip", "C", "CLIP"),
             handle("vae", "V", "VAE"),

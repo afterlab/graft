@@ -17,7 +17,11 @@ pub fn fingerprint(h: &Header) -> String {
     ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     let top: Vec<String> = ranked.into_iter().take(2).map(|(p, _)| p).collect();
     let dtype = h.dominant_dtype().unwrap_or_else(|| "no tensors".into());
-    format!("{} tensors, {dtype}; keys like {}", h.tensors.len(), top.join(", "))
+    format!(
+        "{} tensors, {dtype}; keys like {}",
+        h.tensors.len(),
+        top.join(", ")
+    )
 }
 
 /// `blocks.12.attn.3.weight` becomes `blocks.N.attn.N.weight`.

@@ -32,7 +32,8 @@ string_id!(
 fn is_ident(s: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&s.len())
         && s.starts_with(|c: char| c.is_ascii_lowercase())
-        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 /// Ids of nodes, reroutes, frames and subgraphs share one rule: `[a-z][a-z0-9_]{1,31}`.
@@ -59,15 +60,20 @@ impl PortName {
             Some((b, i)) => (b, Some(i)),
             None => (s, None),
         };
-        is_ident(base, 1, usize::MAX) && idx.is_none_or(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
+        is_ident(base, 1, usize::MAX)
+            && idx.is_none_or(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit()))
     }
     /// The spec port name: `values` for `values.2`.
     pub fn base(&self) -> &str {
-        self.as_str().split_once('.').map_or(self.as_str(), |(b, _)| b)
+        self.as_str()
+            .split_once('.')
+            .map_or(self.as_str(), |(b, _)| b)
     }
     /// `2` for `values.2`.
     pub fn variadic_index(&self) -> Option<u32> {
-        self.as_str().split_once('.').and_then(|(_, i)| i.parse().ok())
+        self.as_str()
+            .split_once('.')
+            .and_then(|(_, i)| i.parse().ok())
     }
 }
 
@@ -100,7 +106,9 @@ impl fmt::Display for NodeVersion {
 impl FromStr for NodeVersion {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        let (a, b) = s.split_once('.').ok_or_else(|| format!("bad version {s:?}"))?;
+        let (a, b) = s
+            .split_once('.')
+            .ok_or_else(|| format!("bad version {s:?}"))?;
         Ok(Self {
             major: a.parse().map_err(|_| format!("bad version {s:?}"))?,
             minor: b.parse().map_err(|_| format!("bad version {s:?}"))?,
@@ -113,14 +121,22 @@ string_serde!(NodeVersion, "NodeVersion");
 /// `<plugin>@<major>.<minor>/<Name>` or `@sub/<subgraph id>` for a local subgraph call.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum NodeTypeRef {
-    Plugin { plugin: PluginName, version: NodeVersion, name: String },
+    Plugin {
+        plugin: PluginName,
+        version: NodeVersion,
+        name: String,
+    },
     Subgraph(SubgraphId),
 }
 
 impl fmt::Display for NodeTypeRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Plugin { plugin, version, name } => write!(f, "{plugin}@{version}/{name}"),
+            Self::Plugin {
+                plugin,
+                version,
+                name,
+            } => write!(f, "{plugin}@{version}/{name}"),
             Self::Subgraph(id) => write!(f, "@sub/{id}"),
         }
     }
@@ -132,9 +148,17 @@ impl FromStr for NodeTypeRef {
         if let Some(id) = s.strip_prefix("@sub/") {
             return Ok(Self::Subgraph(SubgraphId::new(id)));
         }
-        let (head, name) = s.split_once('/').ok_or_else(|| format!("bad node type {s:?}"))?;
-        let (plugin, version) = head.split_once('@').ok_or_else(|| format!("bad node type {s:?}"))?;
-        Ok(Self::Plugin { plugin: PluginName::new(plugin), version: version.parse()?, name: name.to_owned() })
+        let (head, name) = s
+            .split_once('/')
+            .ok_or_else(|| format!("bad node type {s:?}"))?;
+        let (plugin, version) = head
+            .split_once('@')
+            .ok_or_else(|| format!("bad node type {s:?}"))?;
+        Ok(Self::Plugin {
+            plugin: PluginName::new(plugin),
+            version: version.parse()?,
+            name: name.to_owned(),
+        })
     }
 }
 string_serde!(NodeTypeRef, "NodeTypeRef");
@@ -163,8 +187,13 @@ macro_rules! port_ref_text {
         impl FromStr for $t {
             type Err = String;
             fn from_str(s: &str) -> Result<Self, String> {
-                let (n, p) = s.split_once(':').ok_or_else(|| format!("expected node:port, got {s:?}"))?;
-                Ok(Self { node: NodeId::new(n), port: PortName::new(p) })
+                let (n, p) = s
+                    .split_once(':')
+                    .ok_or_else(|| format!("expected node:port, got {s:?}"))?;
+                Ok(Self {
+                    node: NodeId::new(n),
+                    port: PortName::new(p),
+                })
             }
         }
         string_serde!($t, $n);

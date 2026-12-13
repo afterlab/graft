@@ -1,14 +1,20 @@
 //! Waiting for jobs: progress notifications, client cancellation and the approvals met on the way.
 
 use crate::{call::Call, reply::Reply};
-use graft_core::{ApprovalDecision, EngineEvent, EventStream, JobId, JobSnapshot, JobStatus, NodeRunState, graph::Origin};
+use graft_core::{
+    ApprovalDecision, EngineEvent, EventStream, JobId, JobSnapshot, JobStatus, NodeRunState,
+    graph::Origin,
+};
 use graft_engine::RunEvent;
 use serde_json::{Value, json};
 use std::{collections::HashMap, time::Duration};
 use tokio::time::{Instant, interval, sleep_until};
 
 pub fn is_terminal(s: JobStatus) -> bool {
-    matches!(s, JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled)
+    matches!(
+        s,
+        JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled
+    )
 }
 
 pub struct WaitOutcome {
@@ -45,7 +51,13 @@ const NODE_EVERY: Duration = Duration::from_millis(250);
 
 impl Progress {
     fn new() -> Self {
-        Self { fractions: HashMap::new(), jobs: HashMap::new(), last: None, sent_at: None, pending: None }
+        Self {
+            fractions: HashMap::new(),
+            jobs: HashMap::new(),
+            last: None,
+            sent_at: None,
+            pending: None,
+        }
     }
     /// Node counts grow while a job compiles. Reports the jobs a poll found ended before their
     /// event arrived.
@@ -66,18 +78,31 @@ impl Progress {
         }
         j.ended = true;
         if wants {
-            self.send(call, format!("job {}: {}", job.0, status_word(status))).await;
+            self.send(call, format!("job {}: {}", job.0, status_word(status)))
+                .await;
         }
     }
     fn set(&mut self, job: &JobId, node: String, frac: f64) {
         if !counted(&node) {
             return;
         }
-        let old = self.fractions.insert((job.clone(), node), frac).unwrap_or(0.0);
+        let old = self
+            .fractions
+            .insert((job.clone(), node), frac)
+            .unwrap_or(0.0);
         self.jobs.entry(job.clone()).or_default().sum += frac - old;
     }
     fn value(&self) -> f64 {
-        self.jobs.values().map(|j| if j.ended { (j.nodes + 1) as f64 } else { j.sum.min(j.nodes as f64) }).sum()
+        self.jobs
+            .values()
+            .map(|j| {
+                if j.ended {
+                    (j.nodes + 1) as f64
+                } else {
+                    j.sum.min(j.nodes as f64)
+                }
+            })
+            .sum()
     }
     fn total(&self) -> Option<f64> {
         let t: usize = self.jobs.values().map(|j| j.nodes + 1).sum();
@@ -117,7 +142,10 @@ fn counted(node: &str) -> bool {
 }
 
 fn status_word(s: JobStatus) -> String {
-    serde_json::to_value(s).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| format!("{s:?}").to_lowercase())
+    serde_json::to_value(s)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_else(|| format!("{s:?}").to_lowercase())
 }
 
 fn state_word(s: &NodeRunState) -> &'static str {
@@ -142,14 +170,21 @@ async fn poll(call: &Call<'_>, jobs: &[JobId]) -> Result<Vec<JobSnapshot>, Reply
 
 /// Waits until every job ended, `timeout` passed, or the client cancelled the request (which cancels
 /// the jobs). `events` must have been subscribed before the jobs were queued.
-pub async fn wait_for(call: &Call<'_>, events: EventStream, jobs: &[JobId], timeout: Option<Duration>) -> Result<WaitOutcome, Reply> {
+pub async fn wait_for(
+    call: &Call<'_>,
+    events: EventStream,
+    jobs: &[JobId],
+    timeout: Option<Duration>,
+) -> Result<WaitOutcome, Reply> {
     let mut snapshots = poll(call, jobs).await?;
     let mut progress = Progress::new();
     let wants = call.wants_progress();
     progress.sizes(call, &snapshots, wants).await;
     if wants {
         for s in snapshots.iter().filter(|s| !is_terminal(s.status)) {
-            progress.send(call, format!("job {}: {}", s.job.0, status_word(s.status))).await;
+            progress
+                .send(call, format!("job {}: {}", s.job.0, status_word(s.status)))
+                .await;
         }
     }
     let mut approvals = Vec::new();
@@ -187,12 +222,23 @@ pub async fn wait_for(call: &Call<'_>, events: EventStream, jobs: &[JobId], time
             progress.sizes(call, &snapshots, wants).await;
         }
     }
-    Ok(WaitOutcome { snapshots, approvals, timed_out })
+    Ok(WaitOutcome {
+        snapshots,
+        approvals,
+        timed_out,
+    })
 }
 
 /// Returns true when job state changed and should be re-read. `wants`: the client sent a progress
 /// token (otherwise nothing is formatted for it).
-async fn on_event(call: &Call<'_>, jobs: &[JobId], p: &mut Progress, approvals: &mut Vec<Value>, event: EngineEvent, wants: bool) -> bool {
+async fn on_event(
+    call: &Call<'_>,
+    jobs: &[JobId],
+    p: &mut Progress,
+    approvals: &mut Vec<Value>,
+    event: EngineEvent,
+    wants: bool,
+) -> bool {
     match event {
         EngineEvent::Run { run } => match run {
             RunEvent::JobStarted { job } if jobs.contains(&job) => {
@@ -201,11 +247,26 @@ async fn on_event(call: &Call<'_>, jobs: &[JobId], p: &mut Progress, approvals: 
                 }
                 true
             }
-            RunEvent::NodeProgress { job, node, step, total, activity, .. } if jobs.contains(&job) => {
-                let frac = if total == 0 { 0.0 } else { (f64::from(step) / f64::from(total)).min(1.0) };
+            RunEvent::NodeProgress {
+                job,
+                node,
+                step,
+                total,
+                activity,
+                ..
+            } if jobs.contains(&job) => {
+                let frac = if total == 0 {
+                    0.0
+                } else {
+                    (f64::from(step) / f64::from(total)).min(1.0)
+                };
                 p.set(&job, node.clone(), frac);
                 if wants {
-                    let what = if activity.is_empty() { "running" } else { activity.as_str() };
+                    let what = if activity.is_empty() {
+                        "running"
+                    } else {
+                        activity.as_str()
+                    };
                     p.node(call, format!("{node}: {what} {step}/{total}")).await;
                 }
                 false
@@ -215,7 +276,8 @@ async fn on_event(call: &Call<'_>, jobs: &[JobId], p: &mut Progress, approvals: 
                     p.set(&job, node.clone(), 1.0);
                 }
                 if wants && !matches!(state, NodeRunState::Queued) {
-                    p.node(call, format!("{node}: {}", state_word(&state))).await;
+                    p.node(call, format!("{node}: {}", state_word(&state)))
+                        .await;
                 }
                 false
             }
@@ -245,7 +307,9 @@ async fn on_event(call: &Call<'_>, jobs: &[JobId], p: &mut Progress, approvals: 
                 return false;
             }
             let note = match decision {
-                ApprovalDecision::Approved { remember } => json!({"state": "approved", "remembered": remember}),
+                ApprovalDecision::Approved { remember } => {
+                    json!({"state": "approved", "remembered": remember})
+                }
                 ApprovalDecision::Denied { reason } => json!({"state": "denied", "reason": reason}),
             };
             if let Some(a) = approvals.iter_mut().find(|a| a["id"] == id.as_str()) {

@@ -14,9 +14,9 @@ pub mod gitsrc;
 pub mod hub;
 pub mod local;
 pub mod models;
-pub mod plugin_roots;
 pub mod plugin_caps;
 pub mod plugin_git;
+pub mod plugin_roots;
 pub mod plugins;
 pub mod policy;
 pub mod remembered;
@@ -27,23 +27,29 @@ pub(crate) use agents::AgentsSection;
 pub use api::*;
 pub use approval_policy::{ApprovalMode, ApprovalRow, ApprovalsSection};
 pub use approvals::*;
-pub use bundle::{BundleReport, BUNDLE_DOC};
+pub use bundle::{BUNDLE_DOC, BundleReport};
 pub use config::*;
 pub use credentials::CredentialStore;
 pub use events::*;
 pub use local::*;
 pub use models::*;
-pub(crate) use plugin_roots::builtin_pack_roots;
 pub use plugin_caps::*;
 pub use plugin_git::*;
+pub(crate) use plugin_roots::builtin_pack_roots;
 pub use plugins::*;
 pub use policy::RunConsent;
 pub(crate) use policy::headless_decision;
 pub use remembered::subject_hash;
 
-pub use graft_engine::{CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState, OutputKind, OutputRecord, ResidentModel};
-pub use graft_protocol::{FreeMode, Residency, Tier};
-pub use graft_workers::{torch_set_label, uv_pin, EnvEvent, EnvId, EnvInfo, EnvState, FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState};
+pub use graft_engine::{
+    CacheMode, FreeReport, JobId, JobSnapshot, JobStatus, MemUse, MemoryState, NodeRunState,
+    OutputKind, OutputRecord, ResidentModel,
+};
 pub use graft_graph as graph;
+pub use graft_protocol::{FreeMode, Residency, Tier};
 pub use graft_registry::{ModelEntry, ModelQuery, NodeQuery, NodeSummary};
 pub use graft_types as types;
+pub use graft_workers::{
+    EnvEvent, EnvId, EnvInfo, EnvState, FailureKind, PlanStep, SetupFailure, SetupPlan,
+    SetupProgress, StepKey, StepState, torch_set_label, uv_pin,
+};

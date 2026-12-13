@@ -57,8 +57,21 @@ impl WorkerPool {
                 tracing::info!(target: "graft::worker", "removed {swept} shared-memory segment(s) left by hosts that no longer run");
             }
         });
-        let shared = Arc::new(Shared { config: config.clone(), envs: envs.clone(), lifecycle: Fanout::default(), logs: Fanout::default(), models: Fanout::default() });
-        Self { config, envs, shared, slots: Mutex::default(), shm_prefix: format!("{}{}", crate::shm::HOST_PREFIX, std::process::id()), seq: AtomicU64::new(0) }
+        let shared = Arc::new(Shared {
+            config: config.clone(),
+            envs: envs.clone(),
+            lifecycle: Fanout::default(),
+            logs: Fanout::default(),
+            models: Fanout::default(),
+        });
+        Self {
+            config,
+            envs,
+            shared,
+            slots: Mutex::default(),
+            shm_prefix: format!("{}{}", crate::shm::HOST_PREFIX, std::process::id()),
+            seq: AtomicU64::new(0),
+        }
     }
 
     fn slot(&self, env: &EnvId) -> Arc<Slot> {
@@ -74,25 +87,53 @@ impl WorkerPool {
         let slot = self.slot(env);
         let _gate = slot.gate.lock().await;
         if let Some(conn) = slot.live().filter(|c| c.touch()) {
-            return Ok(WorkerHandle { env: env.clone(), conn });
+            return Ok(WorkerHandle {
+                env: env.clone(),
+                conn,
+            });
         }
         let backoff = {
             let stats = lock(&slot.stats);
-            if stats.disabled || self.envs.info(env).is_some_and(|i| i.state == EnvState::Disabled) {
+            if stats.disabled
+                || self
+                    .envs
+                    .info(env)
+                    .is_some_and(|i| i.state == EnvState::Disabled)
+            {
                 return Err(WorkerError::Disabled);
             }
             stats.backoff()
         };
         if !backoff.is_zero() {
             tracing::info!(target: "graft::worker", env = %env, "restart backoff {backoff:?}");
-            self.shared.logs.send((env.clone(), format!("host: restarting after a crash in {:.1} s", backoff.as_secs_f64())));
+            self.shared.logs.send((
+                env.clone(),
+                format!(
+                    "host: restarting after a crash in {:.1} s",
+                    backoff.as_secs_f64()
+                ),
+            ));
             tokio::time::sleep(backoff).await;
         }
         let info = self.env_ready(env).await?;
-        let worker_id = format!("{}-{}", crate::shm::sanitize(&env.0), self.seq.fetch_add(1, Ordering::Relaxed) + 1);
-        let conn = startup::launch(startup::LaunchArgs { shared: &self.shared, stats: &slot.stats, info: &info, worker_id, shm_prefix: &self.shm_prefix }).await?;
+        let worker_id = format!(
+            "{}-{}",
+            crate::shm::sanitize(&env.0),
+            self.seq.fetch_add(1, Ordering::Relaxed) + 1
+        );
+        let conn = startup::launch(startup::LaunchArgs {
+            shared: &self.shared,
+            stats: &slot.stats,
+            info: &info,
+            worker_id,
+            shm_prefix: &self.shm_prefix,
+        })
+        .await?;
         *lock(&slot.current) = Some(conn.clone());
-        Ok(WorkerHandle { env: env.clone(), conn })
+        Ok(WorkerHandle {
+            env: env.clone(),
+            conn,
+        })
     }
 
     /// The environment as the next worker uses it. `EnvManager::ensure` runs every time: it is a
@@ -100,7 +141,9 @@ impl WorkerPool {
     /// never starts in a stale environment and never records an old lock hash.
     async fn env_ready(&self, env: &EnvId) -> Result<EnvInfo, WorkerError> {
         match self.envs.info(env) {
-            Some(info) if info.kind != graft_types::WorkerKind::Python => Err(WorkerError::Unsupported(info.kind)),
+            Some(info) if info.kind != graft_types::WorkerKind::Python => {
+                Err(WorkerError::Unsupported(info.kind))
+            }
             Some(_) => Ok(self.envs.ensure(env).await?),
             None => Err(crate::env::EnvError::Unknown(env.clone()).into()),
         }
@@ -115,10 +158,26 @@ impl WorkerPool {
                 let disabled = lock(&slot.stats).disabled;
                 match conn {
                     Some(c) => {
-                        let state = if disabled { WorkerLifecycle::Disabled } else { c.lifecycle() };
-                        Some(WorkerInfo { env: env.clone(), pid: Some(c.pid), state, hello: c.hello(), models: c.models() })
+                        let state = if disabled {
+                            WorkerLifecycle::Disabled
+                        } else {
+                            c.lifecycle()
+                        };
+                        Some(WorkerInfo {
+                            env: env.clone(),
+                            pid: Some(c.pid),
+                            state,
+                            hello: c.hello(),
+                            models: c.models(),
+                        })
                     }
-                    None if disabled => Some(WorkerInfo { env: env.clone(), pid: None, state: WorkerLifecycle::Disabled, hello: None, models: None }),
+                    None if disabled => Some(WorkerInfo {
+                        env: env.clone(),
+                        pid: None,
+                        state: WorkerLifecycle::Disabled,
+                        hello: None,
+                        models: None,
+                    }),
                     None => None,
                 }
             })
@@ -144,18 +203,27 @@ impl WorkerPool {
     /// The live worker of an environment, when one is running (never starts one).
     pub fn live(&self, env: &EnvId) -> Option<WorkerHandle> {
         let slot = lock(&self.slots).get(env).cloned()?;
-        slot.live().map(|conn| WorkerHandle { env: env.clone(), conn })
+        slot.live().map(|conn| WorkerHandle {
+            env: env.clone(),
+            conn,
+        })
     }
 
     /// Every environment with a live worker.
     pub fn live_envs(&self) -> Vec<EnvId> {
-        lock(&self.slots).iter().filter(|(_, s)| s.live().is_some()).map(|(e, _)| e.clone()).collect()
+        lock(&self.slots)
+            .iter()
+            .filter(|(_, s)| s.live().is_some())
+            .map(|(e, _)| e.clone())
+            .collect()
     }
 
     /// The last stderr lines of the environment's current (or last) worker; up to 200.
     pub fn stderr_tail(&self, env: &EnvId) -> Vec<String> {
         let slot = lock(&self.slots).get(env).cloned();
-        slot.and_then(|s| lock(&s.current).clone()).map(|c| c.stderr_tail(conn::STDERR_RING)).unwrap_or_default()
+        slot.and_then(|s| lock(&s.current).clone())
+            .map(|c| c.stderr_tail(conn::STDERR_RING))
+            .unwrap_or_default()
     }
 
     /// Cooperative `Shutdown`, then kill after the grace period.
@@ -173,7 +241,9 @@ impl WorkerPool {
         let slot = self.slot(env);
         *lock(&slot.stats) = CrashStats::default();
         self.envs.set_disabled(env, false);
-        self.shared.lifecycle.send((env.clone(), WorkerLifecycle::Stopped));
+        self.shared
+            .lifecycle
+            .send((env.clone(), WorkerLifecycle::Stopped));
     }
 
     /// Update an environment: stop its worker first (Windows keeps loaded files locked), then build.
@@ -233,7 +303,11 @@ impl WorkerHandle {
 
     /// Runs one task to its end. A worker that dies meanwhile yields `Failed` with kind
     /// `worker_crashed` (exit and last stderr lines), or `Cancelled` if a cancel was pending.
-    pub async fn execute(&self, req: Execute, events: mpsc::UnboundedSender<TaskEvent>) -> Result<TaskOutcome, WorkerError> {
+    pub async fn execute(
+        &self,
+        req: Execute,
+        events: mpsc::UnboundedSender<TaskEvent>,
+    ) -> Result<TaskOutcome, WorkerError> {
         self.conn.execute(req, events).await
     }
 
@@ -248,7 +322,10 @@ impl WorkerHandle {
 
     /// Resolves when the worker answers with a fresh `model_state` (or fails with its `req_error`).
     pub async fn model_cmd(&self, cmd: ModelCmd) -> Result<(), WorkerError> {
-        self.conn.request(|req| HostMsg::ModelCmd { req, cmd }).await.map(|_| ())
+        self.conn
+            .request(|req| HostMsg::ModelCmd { req, cmd })
+            .await
+            .map(|_| ())
     }
 
     /// The latest `model_state` the worker reported.
@@ -258,9 +335,18 @@ impl WorkerHandle {
 
     /// Ask for a fresh `model_state` (`query model_state`).
     pub async fn query_model_state(&self) -> Result<ModelState, WorkerError> {
-        match self.conn.request(|req| HostMsg::Query { req, what: QueryKind::ModelState }).await? {
+        match self
+            .conn
+            .request(|req| HostMsg::Query {
+                req,
+                what: QueryKind::ModelState,
+            })
+            .await?
+        {
             WorkerMsg::ModelState(state) => Ok(state),
-            other => Err(WorkerError::Protocol(format!("unexpected reply to query: {other:?}"))),
+            other => Err(WorkerError::Protocol(format!(
+                "unexpected reply to query: {other:?}"
+            ))),
         }
     }
 

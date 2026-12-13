@@ -32,13 +32,22 @@ impl Shell {
         if dirty.is_empty() {
             self.quit(cx);
         } else {
-            self.ask(Intent::Quit, dirty.into_iter().map(|(_, title)| title).collect(), window, cx);
+            self.ask(
+                Intent::Quit,
+                dirty.into_iter().map(|(_, title)| title).collect(),
+                window,
+                cx,
+            );
         }
     }
 
     /// The window manager asks to close the window: it closes now when nothing is unsaved, else the
     /// question is asked and the window stays.
-    pub(crate) fn window_should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn window_should_close(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if self.panels.graph().read(cx).dirty_workflows().is_empty() {
             self.write_layout(cx);
             return true;
@@ -49,15 +58,33 @@ impl Shell {
 
     /// Closing a workflow with unsaved changes was asked for (Ctrl+W, the tab's close button).
     pub(crate) fn ask_close(&mut self, uid: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let titles = self.panels.graph().read(cx).dirty_workflows().into_iter().filter(|(u, _)| *u == uid).map(|(_, t)| t).collect();
+        let titles = self
+            .panels
+            .graph()
+            .read(cx)
+            .dirty_workflows()
+            .into_iter()
+            .filter(|(u, _)| *u == uid)
+            .map(|(_, t)| t)
+            .collect();
         self.ask(Intent::Close(uid), titles, window, cx);
     }
 
-    fn ask(&mut self, intent: Intent, titles: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+    fn ask(
+        &mut self,
+        intent: Intent,
+        titles: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.unsaved.as_ref().is_some_and(|u| u.saving) {
             return;
         }
-        self.unsaved = Some(Unsaved { intent, titles, saving: false });
+        self.unsaved = Some(Unsaved {
+            intent,
+            titles,
+            saving: false,
+        });
         // The question takes the keyboard (Escape cancels it).
         window.focus(&self.focus, cx);
         cx.notify();
@@ -75,17 +102,26 @@ impl Shell {
     }
 
     fn unsaved_discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(intent) = self.unsaved.take().filter(|u| !u.saving).map(|u| u.intent) else { return };
+        let Some(intent) = self.unsaved.take().filter(|u| !u.saving).map(|u| u.intent) else {
+            return;
+        };
         self.carry_out(intent, window, cx);
     }
 
     fn unsaved_save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(u) = self.unsaved.as_mut().filter(|u| !u.saving) else { return };
+        let Some(u) = self.unsaved.as_mut().filter(|u| !u.saving) else {
+            return;
+        };
         u.saving = true;
         let intent = u.intent;
         let graph = self.panels.graph().clone();
         let uids: Vec<u64> = match intent {
-            Intent::Quit => graph.read(cx).dirty_workflows().into_iter().map(|(uid, _)| uid).collect(),
+            Intent::Quit => graph
+                .read(cx)
+                .dirty_workflows()
+                .into_iter()
+                .map(|(uid, _)| uid)
+                .collect(),
             Intent::Close(uid) => vec![uid],
         };
         cx.spawn_in(window, async move |this, cx| {
@@ -133,28 +169,73 @@ impl Shell {
         let n = u.titles.len();
         let first = u.titles.first().cloned().unwrap_or_default();
         let (heading, consequence, save) = match u.intent {
-            Intent::Close(_) => (format!("Save the changes to {first}?"), "Discard closes it without saving.", "Save"),
-            Intent::Quit if n == 1 => (format!("Save the changes to {first} before quitting?"), "Discard quits without saving.", "Save"),
-            Intent::Quit => (format!("{n} workflows have unsaved changes"), "Discard quits without saving them.", "Save All"),
+            Intent::Close(_) => (
+                format!("Save the changes to {first}?"),
+                "Discard closes it without saving.",
+                "Save",
+            ),
+            Intent::Quit if n == 1 => (
+                format!("Save the changes to {first} before quitting?"),
+                "Discard quits without saving.",
+                "Save",
+            ),
+            Intent::Quit => (
+                format!("{n} workflows have unsaved changes"),
+                "Discard quits without saving them.",
+                "Save All",
+            ),
         };
-        let line = |text: String, ink: tk::ColorRole| div().type_role(tk::TypeRole::Ui).text_color(theme::color(ink)).child(text);
-        let mut body = div().flex().flex_col().gap(theme::px_space(tk::Space::S)).child(div().type_role(tk::TypeRole::Title).child(heading));
+        let line = |text: String, ink: tk::ColorRole| {
+            div()
+                .type_role(tk::TypeRole::Ui)
+                .text_color(theme::color(ink))
+                .child(text)
+        };
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::S))
+            .child(div().type_role(tk::TypeRole::Title).child(heading));
         if n > 1 {
-            body = body.children(u.titles.iter().map(|t| line(t.clone(), tk::ColorRole::Foreground)));
+            body = body.children(
+                u.titles
+                    .iter()
+                    .map(|t| line(t.clone(), tk::ColorRole::Foreground)),
+            );
         }
         let live = !u.saving;
-        let status = if u.saving { "Saving…".to_owned() } else { consequence.to_owned() };
+        let status = if u.saving {
+            "Saving…".to_owned()
+        } else {
+            consequence.to_owned()
+        };
         let body = body.child(line(status, tk::ColorRole::Muted)).child(
             div()
                 .flex()
                 .justify_end()
                 .gap(theme::px_space(tk::Space::S))
                 .pt(theme::px_space(tk::Space::S))
-                .child(text_button("unsaved-cancel", "Cancel", false, live).on_click(cx.listener(|this, _, window, cx| {
-                    this.unsaved_cancel(window, cx);
-                })))
-                .child(text_button("unsaved-discard", "Discard", false, live).border_1().border_color(theme::color(tk::ColorRole::Border)).on_click(cx.listener(|this, _, window, cx| this.unsaved_discard(window, cx))))
-                .child(text_button("unsaved-save", save, true, live).border_1().border_color(theme::color(tk::ColorRole::Accent)).on_click(cx.listener(|this, _, window, cx| this.unsaved_save(window, cx)))),
+                .child(
+                    text_button("unsaved-cancel", "Cancel", false, live).on_click(cx.listener(
+                        |this, _, window, cx| {
+                            this.unsaved_cancel(window, cx);
+                        },
+                    )),
+                )
+                .child(
+                    text_button("unsaved-discard", "Discard", false, live)
+                        .border_1()
+                        .border_color(theme::color(tk::ColorRole::Border))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.unsaved_discard(window, cx)),
+                        ),
+                )
+                .child(
+                    text_button("unsaved-save", save, true, live)
+                        .border_1()
+                        .border_color(theme::color(tk::ColorRole::Accent))
+                        .on_click(cx.listener(|this, _, window, cx| this.unsaved_save(window, cx))),
+                ),
         );
         Some(modal("unsaved", 1.6, body))
     }

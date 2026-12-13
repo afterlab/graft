@@ -15,7 +15,10 @@ mod uv;
 pub mod uv_pin;
 
 pub use roots::{find_python_root, python_root_candidates};
-pub use setup::{FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState, torch_set_label};
+pub use setup::{
+    FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState,
+    torch_set_label,
+};
 pub use uv::UvLocator;
 
 use crate::fanout::Fanout;
@@ -23,16 +26,15 @@ use graft_types::{PluginManifest, WorkerKind};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
-    sync::{
-        Mutex,
-        atomic::AtomicUsize,
-    },
+    sync::{Mutex, atomic::AtomicUsize},
     time::Duration,
 };
 use tokio::sync::mpsc;
 use uv::{FileLock, Uv, UvFailure};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct EnvId(pub String);
 
 impl std::fmt::Display for EnvId {
@@ -86,7 +88,9 @@ pub enum EnvState {
     /// environment meanwhile (a re-plan finding it outdated or missing, a rebuild, a failed
     /// rebuild): only `EnvManager::set_disabled(env, false)` lifts it.
     Disabled,
-    Failed { message: String },
+    Failed {
+        message: String,
+    },
 }
 
 /// Progress of an environment build: a phase change (`line = None`) or one line of uv output.
@@ -167,8 +171,23 @@ const NET_ATTEMPTS: u32 = 4;
 
 impl EnvManager {
     pub fn new(uv: UvLocator, data_dir: PathBuf) -> Self {
-        let cache_dir = std::env::var_os("GRAFT_UV_CACHE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("uvc"));
-        Self { uv, python_root: default_python_root(), cache_dir, data_dir, approved: Mutex::default(), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default(), progress: Fanout::default(), setup_active: AtomicUsize::new(0), uv_fetch: tokio::sync::Mutex::new(()) }
+        let cache_dir = std::env::var_os("GRAFT_UV_CACHE_DIR")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| data_dir.join("uvc"));
+        Self {
+            uv,
+            python_root: default_python_root(),
+            cache_dir,
+            data_dir,
+            approved: Mutex::default(),
+            envs: Mutex::default(),
+            disabled: Mutex::default(),
+            events: Fanout::default(),
+            progress: Fanout::default(),
+            setup_active: AtomicUsize::new(0),
+            uv_fetch: tokio::sync::Mutex::new(()),
+        }
     }
 
     /// Lets the next build of `env` download (Python, wheels): the user approved that build. Builds
@@ -209,7 +228,8 @@ impl EnvManager {
             info.state = EnvState::Missing;
             return;
         };
-        let current = project::generate(info, &self.python_root, built.torch_index.as_deref()).map(|text| inputs_hash(&text));
+        let current = project::generate(info, &self.python_root, built.torch_index.as_deref())
+            .map(|text| inputs_hash(&text));
         if current.is_ok_and(|h| h == built.inputs_hash) {
             info.lock_hash = built.lock_hash;
             info.torch_index = built.torch_index;
@@ -229,7 +249,10 @@ impl EnvManager {
 
     /// The environment that serves a plugin.
     pub fn env_of(&self, plugin: &str) -> Option<EnvId> {
-        crate::lock(&self.envs).values().find(|e| e.plugins.iter().any(|p| p.name == plugin)).map(|e| e.id.clone())
+        crate::lock(&self.envs)
+            .values()
+            .find(|e| e.plugins.iter().any(|p| p.name == plugin))
+            .map(|e| e.id.clone())
     }
 
     /// Mark an environment disabled (three crashes in 60 s; the pool calls this), or re-enable it:
@@ -238,7 +261,11 @@ impl EnvManager {
         let mut envs = crate::lock(&self.envs);
         let changed = {
             let mut set = crate::lock(&self.disabled);
-            if disabled { set.insert(env.clone()) } else { set.remove(env) }
+            if disabled {
+                set.insert(env.clone())
+            } else {
+                set.remove(env)
+            }
         };
         if let Some(info) = envs.get_mut(env).filter(|_| changed) {
             if disabled {
@@ -253,7 +280,9 @@ impl EnvManager {
     /// `.venv`, so it reads Missing and the next setup builds it from scratch (uv's cache keeps that quick).
     /// Callers stop its worker first (`WorkerPool::stop`).
     pub fn reset(&self, env: &EnvId) -> std::io::Result<()> {
-        let Some(info) = self.info(env) else { return Ok(()) };
+        let Some(info) = self.info(env) else {
+            return Ok(());
+        };
         match std::fs::remove_file(info.dir.join(STATE_FILE)) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
             _ => {}
@@ -284,17 +313,22 @@ impl EnvManager {
     /// disabled through the build, a successful one or a failed one (only `set_disabled(env, false)`
     /// lifts that); a failure is still returned as the error.
     pub async fn ensure(&self, env: &EnvId) -> Result<EnvInfo, EnvError> {
-        let info = self.info(env).ok_or_else(|| EnvError::Unknown(env.clone()))?;
+        let info = self
+            .info(env)
+            .ok_or_else(|| EnvError::Unknown(env.clone()))?;
         if info.kind != WorkerKind::Python {
             return Err(EnvError::Unsupported(info.kind));
         }
         // The approval covers this one call, whatever it finds.
         let _used = UsedApproval(self, env);
-        let _guard = FileLock::acquire(self.data_dir.join("e").join(format!("{}.lock", env.0))).await?;
+        let _guard =
+            FileLock::acquire(self.data_dir.join("e").join(format!("{}.lock", env.0))).await?;
         let torch_index = project::choose_torch_index(&info.torch_indexes).await;
         let text = project::generate(&info, &self.python_root, torch_index.as_deref())?;
         let inputs_hash = inputs_hash(&text);
-        if let Some(built) = read_state(&info.dir).filter(|b| b.inputs_hash == inputs_hash && info.python.is_file()) {
+        if let Some(built) =
+            read_state(&info.dir).filter(|b| b.inputs_hash == inputs_hash && info.python.is_file())
+        {
             return Ok(self.update(env, |i| {
                 i.lock_hash = built.lock_hash;
                 i.torch_index = built.torch_index;
@@ -304,8 +338,15 @@ impl EnvManager {
         self.update(env, |i| i.state = EnvState::Syncing);
         match self.build(&info, &text, torch_index.as_deref()).await {
             Ok(lock_hash) => {
-                let built = BuiltState { inputs_hash, lock_hash: lock_hash.clone(), torch_index: torch_index.clone() };
-                std::fs::write(info.dir.join(STATE_FILE), serde_json::to_vec_pretty(&built).unwrap_or_default())?;
+                let built = BuiltState {
+                    inputs_hash,
+                    lock_hash: lock_hash.clone(),
+                    torch_index: torch_index.clone(),
+                };
+                std::fs::write(
+                    info.dir.join(STATE_FILE),
+                    serde_json::to_vec_pretty(&built).unwrap_or_default(),
+                )?;
                 self.phase(env, "ready");
                 Ok(self.update(env, |i| {
                     i.lock_hash = lock_hash;
@@ -315,16 +356,27 @@ impl EnvManager {
             }
             Err(e) => {
                 self.phase(env, "failed");
-                self.update(env, |i| i.state = EnvState::Failed { message: e.to_string() });
+                self.update(env, |i| {
+                    i.state = EnvState::Failed {
+                        message: e.to_string(),
+                    }
+                });
                 Err(e)
             }
         }
     }
 
-    async fn build(&self, info: &EnvInfo, project_text: &str, torch_index: Option<&str>) -> Result<String, EnvError> {
+    async fn build(
+        &self,
+        info: &EnvInfo,
+        project_text: &str,
+        torch_index: Option<&str>,
+    ) -> Result<String, EnvError> {
         let env = &info.id;
         let track = progress::Tracker::new(self, env.clone());
-        let result = self.build_steps(info, project_text, torch_index, &track).await;
+        let result = self
+            .build_steps(info, project_text, torch_index, &track)
+            .await;
         match &result {
             Ok(_) => track.finished(),
             Err(e) => track.failed(&self.to_failure(EnvError::Uv(e.to_string())).title),
@@ -332,11 +384,24 @@ impl EnvManager {
         result
     }
 
-    async fn build_steps(&self, info: &EnvInfo, project_text: &str, torch_index: Option<&str>, track: &progress::Tracker<'_>) -> Result<String, EnvError> {
+    async fn build_steps(
+        &self,
+        info: &EnvInfo,
+        project_text: &str,
+        torch_index: Option<&str>,
+        track: &progress::Tracker<'_>,
+    ) -> Result<String, EnvError> {
         let env = &info.id;
-        let uv = Uv { exe: self.uv_exe(env).await?, vars: self.uv_vars(env, &info.python_version) };
+        let uv = Uv {
+            exe: self.uv_exe(env).await?,
+            vars: self.uv_vars(env, &info.python_version),
+        };
         let on_line = |line: &str| {
-            self.events.send(EnvEvent { env: env.clone(), phase: "uv".into(), line: Some(line.to_string()) });
+            self.events.send(EnvEvent {
+                env: env.clone(),
+                phase: "uv".into(),
+                line: Some(line.to_string()),
+            });
             track.line(line);
         };
 
@@ -346,8 +411,23 @@ impl EnvManager {
             let _py = FileLock::acquire(self.data_dir.join("py.lock")).await?;
             std::fs::create_dir_all(self.data_dir.join("py"))?;
             // No shims on PATH, no Windows registry entry: the managed Python stays private to Graft.
-            let args = ["python", "install", "--no-bin", "--no-registry", &info.python_version];
-            self.run_retrying(&uv, &args, &self.data_dir, &on_line, track, info, "install Python").await?;
+            let args = [
+                "python",
+                "install",
+                "--no-bin",
+                "--no-registry",
+                &info.python_version,
+            ];
+            self.run_retrying(
+                &uv,
+                &args,
+                &self.data_dir,
+                &on_line,
+                track,
+                info,
+                "install Python",
+            )
+            .await?;
         }
         track.python_done();
 
@@ -360,13 +440,28 @@ impl EnvManager {
 
         self.phase(env, "lock");
         track.phase(progress::Phase::Lock);
-        self.run_retrying(&uv, &["lock"], &info.dir, &on_line, track, info, "lock").await?;
-        track.locked(&info.dir.join("uv.lock"), &info.dir, &info.python_version).await;
+        self.run_retrying(&uv, &["lock"], &info.dir, &on_line, track, info, "lock")
+            .await?;
+        track
+            .locked(&info.dir.join("uv.lock"), &info.dir, &info.python_version)
+            .await;
         self.phase(env, "sync");
         track.phase(progress::Phase::Sync);
-        self.run_retrying(&uv, &["sync", "--frozen"], &info.dir, &on_line, track, info, "sync").await?;
+        self.run_retrying(
+            &uv,
+            &["sync", "--frozen"],
+            &info.dir,
+            &on_line,
+            track,
+            info,
+            "sync",
+        )
+        .await?;
         if !info.python.is_file() {
-            return Err(EnvError::Uv(format!("uv sync finished but {} is missing", info.python.display())));
+            return Err(EnvError::Uv(format!(
+                "uv sync finished but {} is missing",
+                info.python.display()
+            )));
         }
         let lock = std::fs::read(info.dir.join("uv.lock"))?;
         Ok(blake3::hash(&lock).to_hex().to_string())
@@ -375,7 +470,16 @@ impl EnvManager {
     /// Run a uv step; when it fails on the network (and downloads are allowed) wait and run it
     /// again: uv keeps every package it finished in its cache, so the retry continues from there.
     #[allow(clippy::too_many_arguments)]
-    async fn run_retrying(&self, uv: &Uv, args: &[&str], cwd: &Path, on_line: &(dyn Fn(&str) + Sync), track: &progress::Tracker<'_>, info: &EnvInfo, step: &str) -> Result<(), EnvError> {
+    async fn run_retrying(
+        &self,
+        uv: &Uv,
+        args: &[&str],
+        cwd: &Path,
+        on_line: &(dyn Fn(&str) + Sync),
+        track: &progress::Tracker<'_>,
+        info: &EnvInfo,
+        step: &str,
+    ) -> Result<(), EnvError> {
         let mut attempt = 1;
         loop {
             match uv.run(args, cwd, on_line).await {
@@ -387,7 +491,11 @@ impl EnvManager {
                         return Err(err);
                     }
                     let wait = Duration::from_secs([5, 15, 30][(attempt as usize - 1).min(2)]);
-                    let note = format!("Connection lost during {step}; retrying in {} s (attempt {} of {NET_ATTEMPTS}). Finished downloads are kept.", wait.as_secs(), attempt + 1);
+                    let note = format!(
+                        "Connection lost during {step}; retrying in {} s (attempt {} of {NET_ATTEMPTS}). Finished downloads are kept.",
+                        wait.as_secs(),
+                        attempt + 1
+                    );
                     on_line(&note);
                     track.notice(&note);
                     tokio::time::sleep(wait).await;
@@ -399,16 +507,29 @@ impl EnvManager {
     }
 
     /// `uv lock` in a plugin's own folder (a new scaffold), with Graft's uv and managed Python.
-    pub async fn lock_plugin(&self, env: &EnvId, dir: &Path, python_version: &str) -> Result<(), EnvError> {
-        let uv = Uv { exe: self.uv_exe(env).await?, vars: self.uv_vars(env, python_version) };
-        uv.run(&["lock"], dir, &|_| {}).await.map_err(|f| EnvError::Uv(f.tail))
+    pub async fn lock_plugin(
+        &self,
+        env: &EnvId,
+        dir: &Path,
+        python_version: &str,
+    ) -> Result<(), EnvError> {
+        let uv = Uv {
+            exe: self.uv_exe(env).await?,
+            vars: self.uv_vars(env, python_version),
+        };
+        uv.run(&["lock"], dir, &|_| {})
+            .await
+            .map_err(|f| EnvError::Uv(f.tail))
     }
 
     fn uv_vars(&self, env: &EnvId, python_version: &str) -> Vec<(String, String)> {
         let path = |p: &Path| p.to_string_lossy().into_owned();
         let mut vars = vec![
             ("UV_CACHE_DIR".into(), path(&self.cache_dir)),
-            ("UV_PYTHON_INSTALL_DIR".into(), path(&self.data_dir.join("py"))),
+            (
+                "UV_PYTHON_INSTALL_DIR".into(),
+                path(&self.data_dir.join("py")),
+            ),
             ("UV_PYTHON_PREFERENCE".into(), "only-managed".into()),
             ("UV_PYTHON".into(), python_version.into()),
             ("UV_NO_CONFIG".into(), "1".into()),
@@ -421,7 +542,11 @@ impl EnvManager {
     }
 
     fn phase(&self, env: &EnvId, phase: &str) {
-        self.events.send(EnvEvent { env: env.clone(), phase: phase.into(), line: None });
+        self.events.send(EnvEvent {
+            env: env.clone(),
+            phase: phase.into(),
+            line: None,
+        });
     }
 
     /// Apply a state change from a build; a disabled environment stays `Disabled` (`keep_disabled`).
@@ -436,7 +561,9 @@ impl EnvManager {
 
 /// [`find_python_root`], else the first folder searched (an error then names it).
 fn default_python_root() -> PathBuf {
-    find_python_root().or_else(|| python_root_candidates().into_iter().next()).unwrap_or_else(|| PathBuf::from("python"))
+    find_python_root()
+        .or_else(|| python_root_candidates().into_iter().next())
+        .unwrap_or_else(|| PathBuf::from("python"))
 }
 
 /// blake3 of the generated project text: what `graft-env.json` records as `inputs_hash`.
@@ -459,11 +586,20 @@ fn write_if_changed(path: &Path, text: &str) -> std::io::Result<()> {
 /// conflict; network, disk and certificate trouble a [`SetupFailure`] the user can act on.
 fn classify(env: &EnvId, group: &str, step: &str, f: UvFailure, data_dir: &Path) -> EnvError {
     let t = f.tail.to_ascii_lowercase();
-    if t.contains("offline") || t.contains("network connectivity is disabled") || t.contains("network was disabled") {
-        return EnvError::DownloadRequired { env: env.clone(), step: step.into() };
+    if t.contains("offline")
+        || t.contains("network connectivity is disabled")
+        || t.contains("network was disabled")
+    {
+        return EnvError::DownloadRequired {
+            env: env.clone(),
+            step: step.into(),
+        };
     }
     if t.contains("no solution found") {
-        return EnvError::Conflict { group: group.into(), detail: f.tail };
+        return EnvError::Conflict {
+            group: group.into(),
+            detail: f.tail,
+        };
     }
     match failure::classify(failure::error_part(&f.tail)) {
         FailureKind::Other | FailureKind::Conflict => EnvError::Uv(f.tail),

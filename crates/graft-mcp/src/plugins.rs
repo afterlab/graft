@@ -6,7 +6,7 @@ use crate::{
     call::Call,
     reply::{Reply, ToolResult},
 };
-use graft_core::{graph::GraphDoc, AddPlugin, GraphSource, PluginSync};
+use graft_core::{AddPlugin, GraphSource, PluginSync, graph::GraphDoc};
 use serde::Deserialize;
 use serde_json::json;
 use std::path::PathBuf;
@@ -41,11 +41,15 @@ async fn workflow(c: &Call<'_>, a: Workflow) -> Result<GraphSource, Reply> {
         return Ok(GraphSource::Graph { graph });
     }
     if let Some(path) = a.path {
-        let text = std::fs::read_to_string(&path).map_err(|e| Reply::error(format!("{}: {e}", path.display())))?;
-        let graph = GraphDoc::load(&text).map_err(|e| Reply::error(format!("{}: {e}", path.display())))?;
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| Reply::error(format!("{}: {e}", path.display())))?;
+        let graph =
+            GraphDoc::load(&text).map_err(|e| Reply::error(format!("{}: {e}", path.display())))?;
         return Ok(GraphSource::Graph { graph });
     }
-    Ok(GraphSource::Doc { doc: c.doc(a.doc).await? })
+    Ok(GraphSource::Doc {
+        doc: c.doc(a.doc).await?,
+    })
 }
 
 pub async fn plugin_versions(c: &Call<'_>, a: Args) -> ToolResult {
@@ -62,9 +66,23 @@ pub async fn plugin_capabilities(c: &Call<'_>, a: Args) -> ToolResult {
         version: Option<String>,
     }
     let a: Q = parse("plugin_capabilities", a)?;
-    let resolved = c.engine.resolve_plugin(graft_core::ResolvePlugin { source: a.source.clone(), version: a.version }).await?;
-    let caps = c.engine.plugin_capabilities(graft_core::CapabilityRequest { source: a.source, commit: resolved.resolution.commit.clone() }).await?;
-    Ok(Reply::json(&json!({"resolved": resolved, "capabilities": caps})))
+    let resolved = c
+        .engine
+        .resolve_plugin(graft_core::ResolvePlugin {
+            source: a.source.clone(),
+            version: a.version,
+        })
+        .await?;
+    let caps = c
+        .engine
+        .plugin_capabilities(graft_core::CapabilityRequest {
+            source: a.source,
+            commit: resolved.resolution.commit.clone(),
+        })
+        .await?;
+    Ok(Reply::json(
+        &json!({"resolved": resolved, "capabilities": caps}),
+    ))
 }
 
 /// Unused plugin versions in the store; `apply: true` asks the user in the app before deleting.
@@ -86,7 +104,9 @@ pub async fn check_plugins(c: &Call<'_>, a: Args) -> ToolResult {
     let mut reply = Reply::json(&check);
     if !check.needs.is_empty() {
         // The commands that install what is missing, and why the others need the user.
-        reply.content.push(rmcp::model::ContentBlock::text(check.hint(None)));
+        reply
+            .content
+            .push(rmcp::model::ContentBlock::text(check.hint(None)));
     }
     Ok(reply)
 }
@@ -95,14 +115,35 @@ pub async fn check_plugins(c: &Call<'_>, a: Args) -> ToolResult {
 /// approval with repository, version and commit; an MCP request can never approve itself).
 pub async fn install_plugin(c: &Call<'_>, a: Args) -> ToolResult {
     let a: Install = parse("install_plugin", a)?;
-    let resolved = c.engine.resolve_plugin(graft_core::ResolvePlugin { source: a.source.clone(), version: a.version.clone() }).await?;
-    let req = AddPlugin { version: Some(resolved.resolution.requested.clone()), replace: a.replace, origin: c.origin(), ..AddPlugin::new(a.source) };
+    let resolved = c
+        .engine
+        .resolve_plugin(graft_core::ResolvePlugin {
+            source: a.source.clone(),
+            version: a.version.clone(),
+        })
+        .await?;
+    let req = AddPlugin {
+        version: Some(resolved.resolution.requested.clone()),
+        replace: a.replace,
+        origin: c.origin(),
+        ..AddPlugin::new(a.source)
+    };
     let action = c.engine.add_plugin(req).await?;
-    Ok(Reply::json(&json!({"resolved": resolved, "installed": action.plugin, "report": action.report})))
+    Ok(Reply::json(
+        &json!({"resolved": resolved, "installed": action.plugin, "report": action.report}),
+    ))
 }
 
 pub async fn sync_plugins(c: &Call<'_>, a: Args) -> ToolResult {
     let a: Workflow = parse("sync_plugins", a)?;
     let graph = workflow(c, a).await?;
-    Ok(Reply::json(&c.engine.sync_plugins(PluginSync { graph, approved: false, origin: c.origin() }).await?))
+    Ok(Reply::json(
+        &c.engine
+            .sync_plugins(PluginSync {
+                graph,
+                approved: false,
+                origin: c.origin(),
+            })
+            .await?,
+    ))
 }

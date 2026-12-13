@@ -15,12 +15,12 @@ mod rng;
 mod value;
 mod wildcard;
 
-pub use banks::{parse_bank, BankSource};
+pub use args::Args;
+pub use banks::{BankSource, parse_bank};
 pub use fold::StdFolder;
-pub use manifest::{flow_manifest, std_manifest};
 /// Entry ids of the memory nodes the engine runs itself (they talk to the worker pool).
 pub use manifest::memory::{FREE_VRAM, UNLOAD_MODEL};
+pub use manifest::{flow_manifest, std_manifest};
 pub use nodes::node;
-pub use args::Args;
 pub use value::{HandleId, NodeError, RValue, RunFn, RustCtx, RustNode, WantFn};
-pub use wildcard::{expand_wildcards, MAX_DEPTH};
+pub use wildcard::{MAX_DEPTH, expand_wildcards};

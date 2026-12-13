@@ -8,8 +8,19 @@ use std::fmt::Write;
 impl Plan {
     pub fn render(&self) -> String {
         let mut out = String::new();
-        let body = Body { nodes: self.nodes.clone(), regions: self.regions.clone(), outputs: self.outputs.clone() };
-        let _ = writeln!(out, "plan for graph {}: {} nodes, {} regions, {} outputs", self.graph_id, self.nodes.len(), self.regions.len(), self.outputs.len());
+        let body = Body {
+            nodes: self.nodes.clone(),
+            regions: self.regions.clone(),
+            outputs: self.outputs.clone(),
+        };
+        let _ = writeln!(
+            out,
+            "plan for graph {}: {} nodes, {} regions, {} outputs",
+            self.graph_id,
+            self.nodes.len(),
+            self.regions.len(),
+            self.outputs.len()
+        );
         body.render_into(&mut out, "  ");
         if !self.seeds.is_empty() {
             let seeds: Vec<String> = self.seeds.iter().map(|(p, s)| format!("{p}={s}")).collect();
@@ -35,34 +46,68 @@ impl Body {
                 None => format!("#{}.{}", o.node, o.port),
             })
             .collect();
-        let _ = writeln!(out, "{pad}outputs: {}", if outs.is_empty() { "none".to_owned() } else { outs.join(", ") });
+        let _ = writeln!(
+            out,
+            "{pad}outputs: {}",
+            if outs.is_empty() {
+                "none".to_owned()
+            } else {
+                outs.join(", ")
+            }
+        );
     }
 }
 
 /// The first 12 hex digits of a key, or `uncached`.
 pub fn short_key(n: &PlanNode) -> String {
-    n.key.map_or_else(|| "uncached".to_owned(), |k| k.to_string()[..12].to_owned())
+    n.key
+        .map_or_else(|| "uncached".to_owned(), |k| k.to_string()[..12].to_owned())
 }
 
 fn node(out: &mut String, pad: &str, i: usize, n: &PlanNode, regions: &[Region]) {
     let exec = match &n.exec {
         ExecTarget::Rust { entry } => format!("rust {entry}"),
         ExecTarget::Worker { env, entry, .. } => format!("worker[{env}] {entry}"),
-        ExecTarget::Region(r) => format!("region {r}: {}", regions.get(*r).map_or_else(String::new, |r| kind(&r.kind))),
+        ExecTarget::Region(r) => format!(
+            "region {r}: {}",
+            regions.get(*r).map_or_else(String::new, |r| kind(&r.kind))
+        ),
     };
-    let _ = writeln!(out, "{pad}#{i} {}  {}  [{exec}]  key {}", n.path, n.ty, short_key(n));
+    let _ = writeln!(
+        out,
+        "{pad}#{i} {}  {}  [{exec}]  key {}",
+        n.path,
+        n.ty,
+        short_key(n)
+    );
     for (port, v) in &n.inputs {
-        let coerce = n.coercions.get(port).map_or_else(String::new, |c| format!("  ({c:?})"));
+        let coerce = n
+            .coercions
+            .get(port)
+            .map_or_else(String::new, |c| format!("  ({c:?})"));
         let _ = writeln!(out, "{pad}     {port} = {}{coerce}", input(v));
     }
-    let outs: Vec<String> = n.output_types.iter().map(|(p, t)| format!("{p}: {t}")).collect();
+    let outs: Vec<String> = n
+        .output_types
+        .iter()
+        .map(|(p, t)| format!("{p}: {t}"))
+        .collect();
     let _ = writeln!(out, "{pad}     -> {}", outs.join(", "));
     let r = &n.resources;
     if !r.models.is_empty() || r.chain || r.vram_hint_mb.is_some() {
-        let models: Vec<&str> = r.models.iter().map(|m| &m.as_str()[..8.min(m.as_str().len())]).collect();
+        let models: Vec<&str> = r
+            .models
+            .iter()
+            .map(|m| &m.as_str()[..8.min(m.as_str().len())])
+            .collect();
         let gb = r.model_bytes as f64 / 1e9;
         let chain = if r.chain { ", chain" } else { "" };
-        let _ = writeln!(out, "{pad}     resources: {:?}{chain}, models [{}] {gb:.2} GB", r.device, models.join(", "));
+        let _ = writeln!(
+            out,
+            "{pad}     resources: {:?}{chain}, models [{}] {gb:.2} GB",
+            r.device,
+            models.join(", ")
+        );
     }
     if let Some(e) = &n.effect {
         let _ = writeln!(out, "{pad}     effect: idempotency {}", &e.0[..16]);
@@ -72,9 +117,25 @@ fn node(out: &mut String, pad: &str, i: usize, n: &PlanNode, regions: &[Region])
     {
         let inner = format!("{pad}   | ");
         if let RegionKind::If { otherwise, chosen } = &region.kind {
-            let _ = writeln!(out, "{pad}   then{}:", if *chosen == Some(false) { " (not taken)" } else { "" });
+            let _ = writeln!(
+                out,
+                "{pad}   then{}:",
+                if *chosen == Some(false) {
+                    " (not taken)"
+                } else {
+                    ""
+                }
+            );
             region.body.render_into(out, &inner);
-            let _ = writeln!(out, "{pad}   else{}:", if *chosen == Some(true) { " (not taken)" } else { "" });
+            let _ = writeln!(
+                out,
+                "{pad}   else{}:",
+                if *chosen == Some(true) {
+                    " (not taken)"
+                } else {
+                    ""
+                }
+            );
             otherwise.render_into(out, &inner);
         } else {
             region.body.render_into(out, &inner);
@@ -84,7 +145,13 @@ fn node(out: &mut String, pad: &str, i: usize, n: &PlanNode, regions: &[Region])
 
 fn kind(k: &RegionKind) -> String {
     match k {
-        RegionKind::Map { over } => format!("map over [{}]", over.iter().map(|p| p.as_str()).collect::<Vec<_>>().join(", ")),
+        RegionKind::Map { over } => format!(
+            "map over [{}]",
+            over.iter()
+                .map(|p| p.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         RegionKind::Loop => "loop".into(),
         RegionKind::If { chosen, .. } => match chosen {
             Some(c) => format!("if (constant {c})"),
@@ -108,5 +175,9 @@ fn constant(c: &ConstValue) -> String {
         ConstValue::ModelFile(m) => format!("model {:?} ({})", m.name, m.kind),
         other => serde_json::to_string(other).unwrap_or_default(),
     };
-    if text.chars().count() > 72 { format!("{}…", text.chars().take(72).collect::<String>()) } else { text }
+    if text.chars().count() > 72 {
+        format!("{}…", text.chars().take(72).collect::<String>())
+    } else {
+        text
+    }
 }

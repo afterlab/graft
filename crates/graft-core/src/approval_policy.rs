@@ -43,7 +43,12 @@ pub enum ApprovalRow {
 }
 
 impl ApprovalRow {
-    pub const ALL: [ApprovalRow; 4] = [Self::InstallPlugin, Self::Download, Self::SyncEnvironment, Self::AgentActions];
+    pub const ALL: [ApprovalRow; 4] = [
+        Self::InstallPlugin,
+        Self::Download,
+        Self::SyncEnvironment,
+        Self::AgentActions,
+    ];
 
     /// The config key.
     pub fn key(self) -> &'static str {

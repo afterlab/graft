@@ -4,11 +4,7 @@
 
 use super::ModelEntry;
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    io,
-    path::Path,
-};
+use std::{fs, io, path::Path};
 
 const FORMAT: &str = "graft.model-index";
 const VERSION: u32 = 1;
@@ -36,18 +32,37 @@ pub struct Loaded {
 
 /// A missing, unreadable or foreign index is an empty one: it is only a cache.
 pub fn load(path: &Path, detect_version: u32) -> Loaded {
-    let empty = Loaded { entries: Vec::new(), detection_current: true, plugin_rules: super::rules_fingerprint(&[]) };
-    let Ok(bytes) = fs::read(path) else { return empty };
+    let empty = Loaded {
+        entries: Vec::new(),
+        detection_current: true,
+        plugin_rules: super::rules_fingerprint(&[]),
+    };
+    let Ok(bytes) = fs::read(path) else {
+        return empty;
+    };
     match serde_json::from_slice::<IndexFile>(&bytes) {
-        Ok(f) if f.format == FORMAT && f.version == VERSION => {
-            Loaded { entries: f.entries, detection_current: f.detect_version == detect_version, plugin_rules: f.plugin_rules }
-        }
+        Ok(f) if f.format == FORMAT && f.version == VERSION => Loaded {
+            entries: f.entries,
+            detection_current: f.detect_version == detect_version,
+            plugin_rules: f.plugin_rules,
+        },
         _ => empty,
     }
 }
 
-pub fn save(path: &Path, entries: Vec<ModelEntry>, detect_version: u32, plugin_rules: String) -> io::Result<()> {
-    let file = IndexFile { format: FORMAT.into(), version: VERSION, detect_version, plugin_rules, entries };
+pub fn save(
+    path: &Path,
+    entries: Vec<ModelEntry>,
+    detect_version: u32,
+    plugin_rules: String,
+) -> io::Result<()> {
+    let file = IndexFile {
+        format: FORMAT.into(),
+        version: VERSION,
+        detect_version,
+        plugin_rules,
+        entries,
+    };
     let json = serde_json::to_vec_pretty(&file).map_err(io::Error::other)?;
     graft_types::fs_util::write_atomic_private(path, &json)
 }

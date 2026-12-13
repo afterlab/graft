@@ -8,7 +8,7 @@ use crate::{
 };
 use graft_core::{DocSource, EngineApi};
 use graft_graph::GraphDoc;
-use graft_ipc::{handover, IpcEngine, IpcServer, ServeOptions, Takeover};
+use graft_ipc::{IpcEngine, IpcServer, ServeOptions, Takeover, handover};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -23,10 +23,18 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
         .enable_all()
         .build()?;
     let takeover = rt
-        .block_on(handover::request(&config.data_dir, "graft app", HANDOVER_WAIT))
+        .block_on(handover::request(
+            &config.data_dir,
+            "graft app",
+            HANDOVER_WAIT,
+        ))
         .map_err(|e| CliError::failed(format!("cannot take over from the running engine: {e}")))?;
     let moved = match takeover {
-        Takeover::AppRunning if files.is_empty() => return Err(CliError::failed("Graft is already running for this data directory")),
+        Takeover::AppRunning if files.is_empty() => {
+            return Err(CliError::failed(
+                "Graft is already running for this data directory",
+            ));
+        }
         // A file manager's double-click while the app is open: the running app opens the files in tabs.
         Takeover::AppRunning => return rt.block_on(open_in_app(&config.data_dir, files)),
         Takeover::NoEngine => None,
@@ -37,15 +45,29 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
     let local = engine::local_only_app(config.clone())?;
     if let Some(report) = moved {
         rt.block_on(open_handed_over(&local, &report));
-        let _ = std::fs::remove_file(graft_ipc::endpoint::recovery_dir(&config.data_dir).join("handover.json"));
+        let _ = std::fs::remove_file(
+            graft_ipc::endpoint::recovery_dir(&config.data_dir).join("handover.json"),
+        );
     }
     let server = rt
         // The app counts the agents that attach and refuses them while Preferences > Agents says so.
-        .block_on(IpcServer::serve_with(local.clone(), config.data_dir.clone(), ServeOptions { agents: Some(local.agents()), ..ServeOptions::default() }))
+        .block_on(IpcServer::serve_with(
+            local.clone(),
+            config.data_dir.clone(),
+            ServeOptions {
+                agents: Some(local.agents()),
+                ..ServeOptions::default()
+            },
+        ))
         .map_err(|e| CliError::failed(format!("cannot serve the engine socket: {e}")))?;
     // The window runs on this thread (the platform requires it); the socket runs on `rt`.
     // With no file to open (and none handed over) the window opens on the start screen.
-    graft_ui::run_with(graft_ui::Launch { engine: Some(local.clone()), open: files, start_screen: true, ..Default::default() });
+    graft_ui::run_with(graft_ui::Launch {
+        engine: Some(local.clone()),
+        open: files,
+        start_screen: true,
+        ..Default::default()
+    });
     rt.block_on(async {
         server.shutdown().await;
         local.shutdown().await;
@@ -63,13 +85,23 @@ async fn open_in_app(data_dir: &Path, files: Vec<PathBuf>) -> CliResult {
     for file in files {
         // The app compares paths to find a file it has open already.
         let path = std::fs::canonicalize(&file).unwrap_or(file);
-        let png = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
-        let source = if png { DocSource::Png { path: path.clone() } } else { DocSource::Path { path: path.clone() } };
+        let png = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("png"));
+        let source = if png {
+            DocSource::Png { path: path.clone() }
+        } else {
+            DocSource::Path { path: path.clone() }
+        };
         if let Err(e) = app.open_document(source).await {
             failed.push(format!("{}: {e}", path.display()));
         }
     }
-    if failed.is_empty() { Ok(exit::OK) } else { Err(CliError::failed(failed.join("; "))) }
+    if failed.is_empty() {
+        Ok(exit::OK)
+    } else {
+        Err(CliError::failed(failed.join("; ")))
+    }
 }
 
 /// Opens the documents a headless engine handed over. One with unsaved changes comes back through the
@@ -89,7 +121,10 @@ async fn open_handed_over(engine: &graft_core::LocalEngine, report: &handover::H
             }
         }
         let source = match (&doc.recovery, &doc.path) {
-            (Some(copy), _) => std::fs::read_to_string(copy).ok().and_then(|t| GraphDoc::load(&t).ok()).map(|graph| DocSource::Json { graph }),
+            (Some(copy), _) => std::fs::read_to_string(copy)
+                .ok()
+                .and_then(|t| GraphDoc::load(&t).ok())
+                .map(|graph| DocSource::Json { graph }),
             (None, Some(path)) => Some(DocSource::Path { path: path.clone() }),
             (None, None) => None,
         };

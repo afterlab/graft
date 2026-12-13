@@ -5,8 +5,8 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::{PluginCapability, PluginInfo, PluginIssue, PluginOrigin};
 use graft_registry::Severity as Level;
-use graft_types::fs_util::size_label;
 use graft_tokens as tk;
+use graft_types::fs_util::size_label;
 
 use super::window::{PluginsWindow, Review};
 use crate::icons::{Icon, icon};
@@ -18,12 +18,19 @@ pub(super) fn short(c: &str) -> String {
 }
 
 pub(super) fn small(text: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
-    div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(ink)).child(text.into())
+    div()
+        .type_role(tk::TypeRole::UiSmall)
+        .text_color(theme::color(ink))
+        .child(text.into())
 }
 
 /// Whether a fetch URL is just the repository's own address (`https://github.com/o/r(.git)` for `github.com/o/r`).
 fn same_place(repo: &str, url: &str) -> bool {
-    let bare = url.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').trim_end_matches(".git");
+    let bare = url
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
     bare.eq_ignore_ascii_case(repo.trim_end_matches('/'))
 }
 
@@ -60,12 +67,22 @@ fn issue_line(issue: &PluginIssue) -> Div {
         .gap(theme::px_space(tk::Space::Xs))
         .type_role(tk::TypeRole::UiSmall)
         .child(icon(glyph, tk::Size::IconSmall, ink).mt(theme::px_space(tk::Space::Xxs)))
-        .child(div().flex_1().min_w_0().text_color(theme::color(ink)).child(issue.message.clone()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_color(theme::color(ink))
+                .child(issue.message.clone()),
+        )
 }
 
 /// Environment state and the node count of one plugin; a failed environment says why.
 fn facts_line(p: &PluginInfo) -> Div {
-    let nodes = format!("{} node type{}", p.nodes, if p.nodes == 1 { "" } else { "s" });
+    let nodes = format!(
+        "{} node type{}",
+        p.nodes,
+        if p.nodes == 1 { "" } else { "s" }
+    );
     let env = p.environment.as_ref();
     div()
         .flex()
@@ -84,13 +101,28 @@ fn facts_line(p: &PluginInfo) -> Div {
                         .flex()
                         .items_center()
                         .gap(theme::px_space(tk::Space::Xs))
-                        .child(div().text_color(theme::color(tk::ColorRole::Faint)).child("Environment"))
+                        .child(
+                            div()
+                                .text_color(theme::color(tk::ColorRole::Faint))
+                                .child("Environment"),
+                        )
                         .child(chip(e.state.clone(), environment_ink(&e.state)))
-                        .children(environment_note(&e.state).map(|n| div().text_color(theme::color(tk::ColorRole::Faint)).child(n)))
+                        .children(environment_note(&e.state).map(|n| {
+                            div()
+                                .text_color(theme::color(tk::ColorRole::Faint))
+                                .child(n)
+                        }))
                 }))
                 .child(nodes),
         )
-        .children(env.and_then(|e| e.message.clone().map(|m| small(format!("Environment build failed: {m}"), tk::ColorRole::Error))))
+        .children(env.and_then(|e| {
+            e.message.clone().map(|m| {
+                small(
+                    format!("Environment build failed: {m}"),
+                    tk::ColorRole::Error,
+                )
+            })
+        }))
 }
 
 /// One wording for everything Graft ships: the engine's own nodes and the packs that live next to it.
@@ -103,7 +135,11 @@ fn origin_chip(p: &PluginInfo) -> Div {
 }
 
 fn capability_row(c: &PluginCapability) -> Div {
-    let (glyph, ink) = if c.risky { (Icon::Warning, tk::ColorRole::Warn) } else { (Icon::Info, tk::ColorRole::Muted) };
+    let (glyph, ink) = if c.risky {
+        (Icon::Warning, tk::ColorRole::Warn)
+    } else {
+        (Icon::Info, tk::ColorRole::Muted)
+    };
     div()
         .flex()
         .items_start()
@@ -122,7 +158,14 @@ fn capability_row(c: &PluginCapability) -> Div {
                         .gap(theme::px_space(tk::Space::Xs))
                         .type_role(tk::TypeRole::UiSmallStrong)
                         .child(c.title.clone())
-                        .child(chip(if c.risky { "unsafe" } else { "asks before downloading" }, ink)),
+                        .child(chip(
+                            if c.risky {
+                                "unsafe"
+                            } else {
+                                "asks before downloading"
+                            },
+                            ink,
+                        )),
                 )
                 .child(small(c.detail.clone(), tk::ColorRole::Muted)),
         )
@@ -131,15 +174,32 @@ fn capability_row(c: &PluginCapability) -> Div {
 impl PluginsWindow {
     /// What the plugin can do, as read from its files, and what approving means.
     fn capability_block(&self) -> Div {
-        let mut block = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs)).child(div().type_role(tk::TypeRole::UiSmallStrong).child("Capabilities"));
+        let mut block = div()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::Xs))
+            .child(
+                div()
+                    .type_role(tk::TypeRole::UiSmallStrong)
+                    .child("Capabilities"),
+            );
         match &self.review {
-            None | Some(Review::Loading) => block.child(small("Reading what the plugin can do (nothing is run)…", tk::ColorRole::Muted)),
-            Some(Review::Failed(e)) => block.child(small(format!("Could not read the plugin's capabilities, so it cannot be installed: {e}"), tk::ColorRole::Error)),
+            None | Some(Review::Loading) => block.child(small(
+                "Reading what the plugin can do (nothing is run)…",
+                tk::ColorRole::Muted,
+            )),
+            Some(Review::Failed(e)) => block.child(small(
+                format!("Could not read the plugin's capabilities, so it cannot be installed: {e}"),
+                tk::ColorRole::Error,
+            )),
             Some(Review::Ready(caps)) => {
                 block = block.children(caps.capabilities.iter().map(capability_row));
                 let n = caps.capabilities.iter().filter(|c| c.risky).count();
                 if caps.capabilities.is_empty() {
-                    block = block.child(small("Nothing unusual found in its files.", tk::ColorRole::Muted));
+                    block = block.child(small(
+                        "Nothing unusual found in its files.",
+                        tk::ColorRole::Muted,
+                    ));
                 }
                 block.child(if n > 0 {
                     small(format!("{n} unsafe capabilit{}: installing approves {} by name. Graft still asks again where a single use needs it (a side-effect node, an environment build).", if n == 1 { "y" } else { "ies" }, if n == 1 { "it" } else { "them" }), tk::ColorRole::Warn)
@@ -154,15 +214,25 @@ impl PluginsWindow {
         let p = self.pending.clone()?;
         let r = &p.resolved;
         let title = match (&p.replaces, p.pin) {
-            (Some(name), _) if p.switch => format!("{name} is installed: switch it to this version?"),
+            (Some(name), _) if p.switch => {
+                format!("{name} is installed: switch it to this version?")
+            }
             (Some(name), true) => format!("Pin {name} at this version?"),
             (Some(name), false) => format!("Update {name} to this version?"),
             (None, _) => "Install this plugin?".to_owned(),
         };
         let risky = matches!(&self.review, Some(Review::Ready(c)) if c.needs_approval());
         let ready = matches!(&self.review, Some(Review::Ready(_)));
-        let verb = if risky { "Approve and install" } else { "Install" };
-        let label = if p.replaces.is_some() { format!("{verb} this version") } else { verb.to_owned() };
+        let verb = if risky {
+            "Approve and install"
+        } else {
+            "Install"
+        };
+        let label = if p.replaces.is_some() {
+            format!("{verb} this version")
+        } else {
+            verb.to_owned()
+        };
         let mut body = div()
             .flex()
             .flex_col()
@@ -210,19 +280,37 @@ impl PluginsWindow {
             .child(div().type_role(tk::TypeRole::Title).child(format!("Remove {n} unused version{}? It frees {}.", if n == 1 { "" } else { "s" }, size_label(plan.bytes))))
             .child(small(format!("{} version{} in use by the active plugins or your open workflows stay. Removed versions can be downloaded again.", plan.kept, if plan.kept == 1 { "" } else { "s" }), tk::ColorRole::Muted));
         for e in plan.entries.iter().take(8) {
-            body = body.child(key_value(short(&e.commit), format!("{}  {}", e.source, size_label(e.bytes))));
+            body = body.child(key_value(
+                short(&e.commit),
+                format!("{}  {}", e.source, size_label(e.bytes)),
+            ));
         }
         if n > 8 {
             body = body.child(small(format!("and {} more", n - 8), tk::ColorRole::Faint));
         }
-        Some(body.child(
-            div()
-                .flex()
-                .justify_end()
-                .gap(theme::px_space(tk::Space::Xs))
-                .child(text_button("plugins-gc-cancel", "Cancel", false, true).on_click(cx.listener(|this, _, _, cx| this.cancel_unused(cx))))
-                .child(text_button("plugins-gc-confirm", format!("Remove {}", size_label(plan.bytes)), true, !self.busy).border_1().border_color(theme::color(tk::ColorRole::Accent)).on_click(cx.listener(|this, _, _, cx| this.remove_unused(cx)))),
-        ))
+        Some(
+            body.child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(theme::px_space(tk::Space::Xs))
+                    .child(
+                        text_button("plugins-gc-cancel", "Cancel", false, true)
+                            .on_click(cx.listener(|this, _, _, cx| this.cancel_unused(cx))),
+                    )
+                    .child(
+                        text_button(
+                            "plugins-gc-confirm",
+                            format!("Remove {}", size_label(plan.bytes)),
+                            true,
+                            !self.busy,
+                        )
+                        .border_1()
+                        .border_color(theme::color(tk::ColorRole::Accent))
+                        .on_click(cx.listener(|this, _, _, cx| this.remove_unused(cx))),
+                    ),
+            ),
+        )
     }
 
     pub(super) fn installed_section(&mut self, cx: &mut Context<Self>) -> Div {
@@ -233,12 +321,24 @@ impl PluginsWindow {
             let removable = p.origin == PluginOrigin::User;
             let detail = match &src {
                 Some(s) => {
-                    let version = s.tag.clone().or(s.branch.clone()).unwrap_or_else(|| p.version.clone());
+                    let version = s
+                        .tag
+                        .clone()
+                        .or(s.branch.clone())
+                        .unwrap_or_else(|| p.version.clone());
                     // Version and commit first: a long source is what gets cut at the edge.
-                    let commit = s.commit.as_deref().map(|c| format!("commit {}  ", short(c))).unwrap_or_default();
+                    let commit = s
+                        .commit
+                        .as_deref()
+                        .map(|c| format!("commit {}  ", short(c)))
+                        .unwrap_or_default();
                     format!("{version}  {commit}{}", s.location)
                 }
-                None if p.origin == PluginOrigin::User => p.root.as_ref().map(|r| r.display().to_string()).unwrap_or_default(),
+                None if p.origin == PluginOrigin::User => p
+                    .root
+                    .as_ref()
+                    .map(|r| r.display().to_string())
+                    .unwrap_or_default(),
                 None => String::new(),
             };
             let (name_u, name_p, name_r) = (p.name.clone(), p.name.clone(), p.name.clone());
@@ -257,11 +357,24 @@ impl PluginsWindow {
                         .items_center()
                         .gap_x(theme::px_space(tk::Space::S))
                         .gap_y(theme::px_space(tk::Space::Xxs))
-                        .child(div().type_role(tk::TypeRole::UiSmallStrong).child(p.name.clone()))
-                        .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(p.version.clone()))
+                        .child(
+                            div()
+                                .type_role(tk::TypeRole::UiSmallStrong)
+                                .child(p.name.clone()),
+                        )
+                        .child(
+                            div()
+                                .type_role(tk::TypeRole::Value)
+                                .text_color(theme::color(tk::ColorRole::Muted))
+                                .child(p.version.clone()),
+                        )
                         .child(origin_chip(&p))
-                        .when(!p.active, |d| d.child(chip("not in use", tk::ColorRole::Error)))
-                        .when(src.as_ref().is_some_and(|s| s.pinned), |d| d.child(chip("pinned", tk::ColorRole::Warn))),
+                        .when(!p.active, |d| {
+                            d.child(chip("not in use", tk::ColorRole::Error))
+                        })
+                        .when(src.as_ref().is_some_and(|s| s.pinned), |d| {
+                            d.child(chip("pinned", tk::ColorRole::Warn))
+                        }),
                 )
                 .child(
                     div()
@@ -270,10 +383,27 @@ impl PluginsWindow {
                         .items_center()
                         .gap(theme::px_space(tk::Space::Xxs))
                         .when(git, |d| {
-                            d.child(text_button(("plugins-update", i), "Update", false, !self.busy).on_click(cx.listener(move |this, _, _, cx| this.update(name_u.clone(), cx))))
-                                .child(text_button(("plugins-pin", i), "Pin…", false, !self.busy).on_click(cx.listener(move |this, _, _, cx| this.pin(name_p.clone(), cx))))
+                            d.child(
+                                text_button(("plugins-update", i), "Update", false, !self.busy)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.update(name_u.clone(), cx)
+                                    })),
+                            )
+                            .child(
+                                text_button(("plugins-pin", i), "Pin…", false, !self.busy)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.pin(name_p.clone(), cx)
+                                    })),
+                            )
                         })
-                        .when(removable, |d| d.child(text_button(("plugins-remove", i), "Remove", false, !self.busy).on_click(cx.listener(move |this, _, _, cx| this.remove(name_r.clone(), cx))))),
+                        .when(removable, |d| {
+                            d.child(
+                                text_button(("plugins-remove", i), "Remove", false, !self.busy)
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.remove(name_r.clone(), cx)
+                                    })),
+                            )
+                        }),
                 );
             let broken = p.issues.iter().any(|i| i.severity == Level::Error);
             list = list.child(
@@ -284,9 +414,25 @@ impl PluginsWindow {
                     .pb(theme::px_space(tk::Space::Xs))
                     .border_b_1()
                     .border_color(theme::color(tk::ColorRole::Border))
-                    .when(broken, |d| d.border_1().border_color(theme::color(tk::ColorRole::Error)).rounded(theme::px_radius(tk::Radius::Medium)).p(theme::px_space(tk::Space::Xs)))
+                    .when(broken, |d| {
+                        d.border_1()
+                            .border_color(theme::color(tk::ColorRole::Error))
+                            .rounded(theme::px_radius(tk::Radius::Medium))
+                            .p(theme::px_space(tk::Space::Xs))
+                    })
                     .child(head)
-                    .when(!detail.is_empty(), |d| d.child(div().w_full().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(detail.clone())))
+                    .when(!detail.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .w_full()
+                                .overflow_hidden()
+                                .text_ellipsis()
+                                .whitespace_nowrap()
+                                .type_role(tk::TypeRole::Value)
+                                .text_color(theme::color(tk::ColorRole::Muted))
+                                .child(detail.clone()),
+                        )
+                    })
                     .child(facts_line(&p))
                     .children(p.issues.iter().map(issue_line)),
             );
@@ -295,8 +441,20 @@ impl PluginsWindow {
             .flex()
             .items_end()
             .gap(theme::px_space(tk::Space::S))
-            .child(div().flex_1().child(section_title(format!("Installed ({})", self.plugins.len()))))
-            .child(text_button("plugins-gc", "Remove unused versions…", false, !self.busy).on_click(cx.listener(|this, _, _, cx| this.unused_versions(cx))));
-        div().flex().flex_col().gap(theme::px_space(tk::Space::S)).child(header).child(list)
+            .child(
+                div()
+                    .flex_1()
+                    .child(section_title(format!("Installed ({})", self.plugins.len()))),
+            )
+            .child(
+                text_button("plugins-gc", "Remove unused versions…", false, !self.busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.unused_versions(cx))),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::px_space(tk::Space::S))
+            .child(header)
+            .child(list)
     }
 }

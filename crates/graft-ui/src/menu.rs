@@ -42,7 +42,14 @@ pub struct Spec {
 
 impl Spec {
     pub fn separator() -> Self {
-        Self { label: String::new(), shortcut: None, mark: Mark::None, submenu: false, separator: true, enabled: false }
+        Self {
+            label: String::new(),
+            shortcut: None,
+            mark: Mark::None,
+            submenu: false,
+            separator: true,
+            enabled: false,
+        }
     }
 }
 
@@ -64,7 +71,9 @@ pub struct Level<T> {
 impl<T: Entry> Level<T> {
     pub fn step(&mut self, d: isize) {
         let n = self.items.len() as isize;
-        let mut at = self.highlight.map_or(if d > 0 { -1 } else { 0 }, |h| h as isize);
+        let mut at = self
+            .highlight
+            .map_or(if d > 0 { -1 } else { 0 }, |h| h as isize);
         for _ in 0..n {
             at = (at + d).rem_euclid(n);
             if !self.items[at as usize].is_separator() {
@@ -95,12 +104,20 @@ pub fn overlap() -> Pixels {
 }
 
 fn row_height<T: Entry>(item: T) -> Pixels {
-    if item.is_separator() { px_size(Size::Hairline) + px_space(Space::Xxs) * 2.0 } else { px_size(Size::Control) }
+    if item.is_separator() {
+        px_size(Size::Hairline) + px_space(Space::Xxs) * 2.0
+    } else {
+        px_size(Size::Control)
+    }
 }
 
 /// Top of row `row` relative to the level's origin.
 fn row_top<T: Entry>(items: &[T], row: usize) -> Pixels {
-    border() + px_space(Space::Xxs) + items[..row].iter().fold(Pixels::ZERO, |y, c| y + row_height(*c))
+    border()
+        + px_space(Space::Xxs)
+        + items[..row]
+            .iter()
+            .fold(Pixels::ZERO, |y, c| y + row_height(*c))
 }
 
 fn content_height<T: Entry>(items: &[T]) -> Pixels {
@@ -115,16 +132,33 @@ fn level_width(specs: &[Spec]) -> Pixels {
         .iter()
         .filter(|s| !s.separator)
         .map(|s| {
-            let trail = s.shortcut.as_ref().map_or(0.0, |k| k.chars().count() as f32 * small + tk::space(Space::L)) + if s.submenu { tk::size(Size::IconSmall) } else { 0.0 };
+            let trail = s.shortcut.as_ref().map_or(0.0, |k| {
+                k.chars().count() as f32 * small + tk::space(Space::L)
+            }) + if s.submenu {
+                tk::size(Size::IconSmall)
+            } else {
+                0.0
+            };
             s.label.chars().count() as f32 * font + trail
         })
         .fold(0.0_f32, f32::max);
-    let fixed = 2.0 * tk::space(Space::MenuItemX) + tk::size(Size::Icon) + tk::space(Space::S) + 2.0 * tk::space(Space::Xxs) + 2.0;
+    let fixed = 2.0 * tk::space(Space::MenuItemX)
+        + tk::size(Size::Icon)
+        + tk::space(Space::S)
+        + 2.0 * tk::space(Space::Xxs)
+        + 2.0;
     px((widest + fixed).max(tk::size(Size::MenuMinWidth)))
 }
 
 /// A level for `items` (one `Spec` each): the root at `at`, or beside `parent`'s row.
-pub fn layout<T: Entry>(items: Vec<T>, specs: &[Spec], at: Point<Pixels>, parent: Option<(&Level<T>, usize)>, prefer_left: bool, window: Size2) -> Level<T> {
+pub fn layout<T: Entry>(
+    items: Vec<T>,
+    specs: &[Spec],
+    at: Point<Pixels>,
+    parent: Option<(&Level<T>, usize)>,
+    prefer_left: bool,
+    window: Size2,
+) -> Level<T> {
     let width = level_width(specs);
     let limit = window.height - margin() * 2.0;
     let height = content_height(&items).min(limit);
@@ -139,12 +173,23 @@ pub fn layout<T: Entry>(items: Vec<T>, specs: &[Spec], at: Point<Pixels>, parent
             let fits_right = right + width <= window.width - margin();
             let fits_left = left >= margin();
             // A cascade keeps its direction (a flipped parent opens its child leftwards too).
-            let x = if (prefer_left && fits_left) || !fits_right { left.max(margin()) } else { right };
+            let x = if (prefer_left && fits_left) || !fits_right {
+                left.max(margin())
+            } else {
+                right
+            };
             let top = p.origin.y + row_top(&p.items, row) - px_space(Space::Xxs) - border();
             point(x, top.clamp(margin(), max_y))
         }
     };
-    Level { items, highlight: None, origin, size, parent_row: parent.map_or(0, |(_, r)| r), scroll: ScrollHandle::new() }
+    Level {
+        items,
+        highlight: None,
+        origin,
+        size,
+        parent_row: parent.map_or(0, |(_, r)| r),
+        scroll: ScrollHandle::new(),
+    }
 }
 
 /// Whether `p` is inside the triangle `a`, `b`, `c`.
@@ -196,7 +241,15 @@ pub struct Stack<T> {
 
 impl<T: Entry> Stack<T> {
     pub fn new(at: Point<Pixels>, focus: FocusHandle, window: Size2) -> Self {
-        Self { at, levels: Vec::new(), focus, window, last: at, pending: None, seq: 0 }
+        Self {
+            at,
+            levels: Vec::new(),
+            focus,
+            window,
+            last: at,
+            pending: None,
+            seq: 0,
+        }
     }
 
     /// Whether a window point is inside any open level.
@@ -216,7 +269,9 @@ impl<T: Entry> Stack<T> {
         if last == pos {
             return Hover::Same;
         }
-        let Some(level) = self.levels.get(depth) else { return Hover::Same };
+        let Some(level) = self.levels.get(depth) else {
+            return Hover::Same;
+        };
         if level.items[row].is_separator() {
             return Hover::Same;
         }
@@ -226,7 +281,11 @@ impl<T: Entry> Stack<T> {
             }
             // Travelling towards the submenu: keep it while the pointer stays in the triangle.
             let r = child.rect();
-            let edge = if r.origin.x >= level.origin.x { r.origin.x } else { r.right() };
+            let edge = if r.origin.x >= level.origin.x {
+                r.origin.x
+            } else {
+                r.right()
+            };
             if in_triangle(pos, last, point(edge, r.origin.y), point(edge, r.bottom())) {
                 return Hover::Same;
             }
@@ -236,7 +295,11 @@ impl<T: Entry> Stack<T> {
         let opens = self.levels[depth].items[row].opens_submenu();
         self.pending = opens.then_some((depth, row));
         self.seq += 1;
-        if opens { Hover::Opens(self.seq) } else { Hover::Moved }
+        if opens {
+            Hover::Opens(self.seq)
+        } else {
+            Hover::Moved
+        }
     }
 
     /// The row whose submenu is due, if `seq` is still the latest hover.
@@ -283,9 +346,15 @@ impl<T: Entry> Stack<T> {
 }
 
 /// Runs `due` on the view after the submenu delay (for the hover `seq` that asked).
-pub fn after_delay<V: 'static>(cx: &mut Context<V>, seq: u64, due: impl Fn(&mut V, u64, &mut Context<V>) + 'static) {
+pub fn after_delay<V: 'static>(
+    cx: &mut Context<V>,
+    seq: u64,
+    due: impl Fn(&mut V, u64, &mut Context<V>) + 'static,
+) {
     cx.spawn(async move |this, cx| {
-        cx.background_executor().timer(tk::timing::SUBMENU_DELAY).await;
+        cx.background_executor()
+            .timer(tk::timing::SUBMENU_DELAY)
+            .await;
         this.update(cx, |view, cx| due(view, seq, cx)).ok();
     })
     .detach();
@@ -293,32 +362,58 @@ pub fn after_delay<V: 'static>(cx: &mut Context<V>, seq: u64, due: impl Fn(&mut 
 
 /// A separator row.
 pub fn separator() -> AnyElement {
-    let line = div().h(px_size(Size::Hairline)).bg(theme::color(ColorRole::Border));
-    div().py(px_space(Space::Xxs)).child(line).into_any_element()
+    let line = div()
+        .h(px_size(Size::Hairline))
+        .bg(theme::color(ColorRole::Border));
+    div()
+        .py(px_space(Space::Xxs))
+        .child(line)
+        .into_any_element()
 }
 
 /// A row: the reserved icon column, the label, then the shortcut or the submenu chevron. The host
 /// adds the pointer listeners.
 pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
     let lit = lit && spec.enabled;
-    let (ink, faint) = if spec.enabled { (ColorRole::Foreground, ColorRole::Muted) } else { (ColorRole::Muted, ColorRole::Faint) };
+    let (ink, faint) = if spec.enabled {
+        (ColorRole::Foreground, ColorRole::Muted)
+    } else {
+        (ColorRole::Muted, ColorRole::Faint)
+    };
     let side = px_size(Size::Icon);
-    let lead = div().size(side).flex_none().flex().items_center().justify_center();
+    let lead = div()
+        .size(side)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center();
     let lead = match spec.mark {
         Mark::None => lead,
-        Mark::Check(on) => lead.when(on, |d| d.child(icon(Icon::Check, Size::Icon, ColorRole::Foreground))),
+        Mark::Check(on) => lead.when(on, |d| {
+            d.child(icon(Icon::Check, Size::Icon, ColorRole::Foreground))
+        }),
         Mark::Swatch(label) => {
-            let swatch = div().size(px_size(Size::IconSmall)).rounded(px_radius(Radius::Full));
+            let swatch = div()
+                .size(px_size(Size::IconSmall))
+                .rounded(px_radius(Radius::Full));
             lead.child(match label {
                 Some(n) => swatch.bg(theme::color(ColorRole::Label(n))),
-                None => swatch.border_1().border_color(theme::color(ColorRole::Muted)),
+                None => swatch
+                    .border_1()
+                    .border_color(theme::color(ColorRole::Muted)),
             })
         }
     };
     let trail = if spec.submenu {
         Some(icon(Icon::CaretRight, Size::IconSmall, ColorRole::Muted).into_any_element())
     } else {
-        spec.shortcut.clone().map(|s| div().type_role(TypeRole::UiSmall).text_color(theme::color(faint)).child(s).into_any_element())
+        spec.shortcut.clone().map(|s| {
+            div()
+                .type_role(TypeRole::UiSmall)
+                .text_color(theme::color(faint))
+                .child(s)
+                .into_any_element()
+        })
     };
     div()
         .id(id)
@@ -331,7 +426,15 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         .when(spec.enabled, |d| d.cursor_pointer())
         .when(lit, |d| d.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
         .child(lead)
-        .child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).text_color(theme::color(ink)).child(spec.label.clone()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .type_role(TypeRole::Ui)
+                .text_color(theme::color(ink))
+                .child(spec.label.clone()),
+        )
         .children(trail)
 }
 
@@ -357,5 +460,12 @@ pub fn body<T>(id: ElementId, level: &Level<T>) -> Stateful<Div> {
 
 /// A level's frame placed at its origin above the rest of the window; deeper levels draw over it.
 pub fn place<T>(depth: usize, level: &Level<T>, body: impl IntoElement + 'static) -> AnyElement {
-    deferred(anchored().position(level.origin).snap_to_window_with_margin(margin()).child(body)).with_priority(1 + depth).into_any_element()
+    deferred(
+        anchored()
+            .position(level.origin)
+            .snap_to_window_with_margin(margin())
+            .child(body),
+    )
+    .with_priority(1 + depth)
+    .into_any_element()
 }

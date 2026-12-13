@@ -64,13 +64,19 @@ pub struct MediaSection {
 impl MediaSection {
     /// The variables a worker process gets: the configured path, else the host's own variable.
     pub fn worker_env(&self, host: impl Fn(&str) -> Option<OsString>) -> Vec<(String, String)> {
-        [("GRAFT_FFMPEG", &self.ffmpeg), ("GRAFT_FFPROBE", &self.ffprobe)]
-            .into_iter()
-            .filter_map(|(var, path)| {
-                let value = path.as_ref().map(|p| p.as_os_str().to_owned()).or_else(|| host(var).filter(|v| !v.is_empty()))?;
-                Some((var.to_owned(), value.to_string_lossy().into_owned()))
-            })
-            .collect()
+        [
+            ("GRAFT_FFMPEG", &self.ffmpeg),
+            ("GRAFT_FFPROBE", &self.ffprobe),
+        ]
+        .into_iter()
+        .filter_map(|(var, path)| {
+            let value = path
+                .as_ref()
+                .map(|p| p.as_os_str().to_owned())
+                .or_else(|| host(var).filter(|v| !v.is_empty()))?;
+            Some((var.to_owned(), value.to_string_lossy().into_owned()))
+        })
+        .collect()
     }
 }
 
@@ -101,7 +107,13 @@ pub struct WorkersSection {
 
 impl Default for WorkersSection {
     fn default() -> Self {
-        Self { idle_timeout: Duration::from_secs(600), memory_mode: "auto".into(), device_index: 0, ram_budget_mb: None, vram_budget_mb: None }
+        Self {
+            idle_timeout: Duration::from_secs(600),
+            memory_mode: "auto".into(),
+            device_index: 0,
+            ram_budget_mb: None,
+            vram_budget_mb: None,
+        }
     }
 }
 
@@ -115,7 +127,10 @@ pub struct CacheSection {
 
 impl Default for CacheSection {
     fn default() -> Self {
-        Self { disk_gb: 20, memory_entries: 2048 }
+        Self {
+            disk_gb: 20,
+            memory_entries: 2048,
+        }
     }
 }
 
@@ -153,14 +168,25 @@ pub struct Layers {
 
 impl Layers {
     pub fn discover(cwd: &Path) -> Self {
-        let env: BTreeMap<String, OsString> =
-            std::env::vars_os().filter_map(|(k, v)| k.into_string().ok().filter(|k| k.starts_with("GRAFT_")).map(|k| (k, v))).collect();
-        let user_file = directories::ProjectDirs::from("", "", "graft").map(|d| d.config_dir().join("config.toml"));
+        let env: BTreeMap<String, OsString> = std::env::vars_os()
+            .filter_map(|(k, v)| {
+                k.into_string()
+                    .ok()
+                    .filter(|k| k.starts_with("GRAFT_"))
+                    .map(|k| (k, v))
+            })
+            .collect();
+        let user_file = directories::ProjectDirs::from("", "", "graft")
+            .map(|d| d.config_dir().join("config.toml"));
         let dev_file = match env.get("GRAFT_DEV_CONFIG").filter(|v| !v.is_empty()) {
             Some(path) => Some(PathBuf::from(path)),
             None => Some(cwd.join(".graft-dev").join("config.toml")),
         };
-        Self { user_file, dev_file, env }
+        Self {
+            user_file,
+            dev_file,
+            env,
+        }
     }
 }
 
@@ -169,7 +195,14 @@ impl Config {
     pub fn defaults() -> Self {
         // Windows: the local (non-roaming) AppData, since environments, caches and outputs run to many GB.
         let data_dir = directories::ProjectDirs::from("", "", "graft")
-            .map(|d| (if cfg!(windows) { d.data_local_dir() } else { d.data_dir() }).to_path_buf())
+            .map(|d| {
+                (if cfg!(windows) {
+                    d.data_local_dir()
+                } else {
+                    d.data_dir()
+                })
+                .to_path_buf()
+            })
             .unwrap_or_else(|| std::env::temp_dir().join("graft"));
         Self {
             outputs_dir: data_dir.join("outputs"),
@@ -195,13 +228,23 @@ impl Config {
 
     /// Merges the layers; also returns one line per layer that took part (for logs and transcripts).
     pub fn load_from(layers: &Layers) -> Result<(Self, Vec<String>), String> {
-        let mut merged = toml::Value::try_from(Self::defaults()).map_err(|e| format!("defaults: {e}"))?;
+        let mut merged =
+            toml::Value::try_from(Self::defaults()).map_err(|e| format!("defaults: {e}"))?;
         let mut applied = vec!["built-in defaults".to_owned()];
-        for (label, file, required) in [("user config", &layers.user_file, false), ("development config", &layers.dev_file, layers.env.contains_key("GRAFT_DEV_CONFIG"))] {
+        for (label, file, required) in [
+            ("user config", &layers.user_file, false),
+            (
+                "development config",
+                &layers.dev_file,
+                layers.env.contains_key("GRAFT_DEV_CONFIG"),
+            ),
+        ] {
             let Some(path) = file else { continue };
             match std::fs::read_to_string(path) {
                 Ok(text) => {
-                    let layer: toml::Value = text.parse().map_err(|e| format!("{label} {}: {e}", path.display()))?;
+                    let layer: toml::Value = text
+                        .parse()
+                        .map_err(|e| format!("{label} {}: {e}", path.display()))?;
                     merge(&mut merged, layer);
                     applied.push(format!("{label} {}", path.display()));
                 }
@@ -209,14 +252,20 @@ impl Config {
                 Err(e) => return Err(format!("{label} {}: {e}", path.display())),
             }
         }
-        let mut config: Config = merged.try_into().map_err(|e| format!("configuration: {e}"))?;
+        let mut config: Config = merged
+            .try_into()
+            .map_err(|e| format!("configuration: {e}"))?;
         config.apply_env(&layers.env, &mut applied);
         Ok((config, applied))
     }
 
     fn apply_env(&mut self, env: &BTreeMap<String, OsString>, applied: &mut Vec<String>) {
         let non_empty = |name: &str| env.get(name).filter(|v| !v.is_empty());
-        let paths = |v: &OsString| std::env::split_paths(v).filter(|p| !p.as_os_str().is_empty()).collect::<Vec<_>>();
+        let paths = |v: &OsString| {
+            std::env::split_paths(v)
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect::<Vec<_>>()
+        };
         let mut used = Vec::new();
         if let Some(v) = non_empty("GRAFT_DATA_DIR") {
             self.data_dir = PathBuf::from(v);
@@ -239,7 +288,16 @@ impl Config {
             let old = std::mem::take(&mut self.models.roots);
             self.models.roots = paths(v)
                 .into_iter()
-                .map(|path| old.iter().find(|r| r.path == path).cloned().unwrap_or(ModelRoot { path, layout: Default::default(), read_only: true }))
+                .map(|path| {
+                    old.iter()
+                        .find(|r| r.path == path)
+                        .cloned()
+                        .unwrap_or(ModelRoot {
+                            path,
+                            layout: Default::default(),
+                            read_only: true,
+                        })
+                })
                 .collect();
             used.push("GRAFT_MODEL_DIRS");
         }
@@ -250,7 +308,10 @@ impl Config {
 
     /// Graft's own (writable) model folder: declared models are downloaded here.
     pub fn models_folder(&self) -> PathBuf {
-        self.models.download_dir.clone().unwrap_or_else(|| self.data_dir.join("models"))
+        self.models
+            .download_dir
+            .clone()
+            .unwrap_or_else(|| self.data_dir.join("models"))
     }
 
     /// The configured model roots plus Graft's own model folder (ComfyUI layout: `<kind>/…`).
@@ -258,14 +319,20 @@ impl Config {
         let mut roots = self.models.roots.clone();
         let own = self.models_folder();
         if !roots.iter().any(|r| r.path == own) {
-            roots.push(ModelRoot { path: own, layout: Default::default(), read_only: false });
+            roots.push(ModelRoot {
+                path: own,
+                layout: Default::default(),
+                read_only: false,
+            });
         }
         roots
     }
 
     /// The recipes folder (`recipes_dir`, else `<data>/recipes`).
     pub(crate) fn recipes_folder(&self) -> PathBuf {
-        self.recipes_dir.clone().unwrap_or_else(|| self.data_dir.join("recipes"))
+        self.recipes_dir
+            .clone()
+            .unwrap_or_else(|| self.data_dir.join("recipes"))
     }
 
     /// Graft's own wildcard folder (`<data>/wildcards`): bank files put there are found by name.

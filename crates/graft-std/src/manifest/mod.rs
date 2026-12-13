@@ -7,15 +7,28 @@ mod std_nodes;
 mod taxonomy;
 
 use graft_types::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 
 static STD: LazyLock<PluginManifest> = LazyLock::new(|| {
-    let nodes = std_nodes::nodes().into_iter().chain(memory::nodes()).collect();
-    manifest("graft.std", "Primitives, text, wildcards, math, lists and memory control", nodes)
+    let nodes = std_nodes::nodes()
+        .into_iter()
+        .chain(memory::nodes())
+        .collect();
+    manifest(
+        "graft.std",
+        "Primitives, text, wildcards, math, lists and memory control",
+        nodes,
+    )
 });
-static FLOW: LazyLock<PluginManifest> = LazyLock::new(|| manifest("graft.flow", "Control flow: Map, Loop, If, Retry", flow::nodes()));
+static FLOW: LazyLock<PluginManifest> = LazyLock::new(|| {
+    manifest(
+        "graft.flow",
+        "Control flow: Map, Loop, If, Retry",
+        flow::nodes(),
+    )
+});
 
 /// The `graft.std` manifest: Int, Float, String, Bool, Seed, StringTemplate, StringConcat, Wildcard,
 /// RandomChoice, Switch, Math, Compare, MakeList, ListIndex, ListLength, PreviewText, PreviewAny and the
@@ -32,7 +45,13 @@ pub fn flow_manifest() -> PluginManifest {
 
 fn manifest(name: &str, title: &str, mut nodes: Vec<Value>) -> PluginManifest {
     let category_labels = taxonomy::apply(&mut nodes);
-    let nodes: Vec<NodeSpec> = nodes.into_iter().map(|n| serde_json::from_value(n).unwrap_or_else(|e| panic!("{name}: invalid built-in node spec: {e}"))).collect();
+    let nodes: Vec<NodeSpec> = nodes
+        .into_iter()
+        .map(|n| {
+            serde_json::from_value(n)
+                .unwrap_or_else(|e| panic!("{name}: invalid built-in node spec: {e}"))
+        })
+        .collect();
     let manifest_hash = nodes_hash(&nodes);
     PluginManifest {
         manifest_version: MANIFEST_VERSION,
@@ -63,10 +82,16 @@ fn nodes_hash(nodes: &[NodeSpec]) -> String {
             Value::Object(m) => {
                 let mut keys: Vec<&String> = m.keys().collect();
                 keys.sort();
-                let items: Vec<String> = keys.into_iter().map(|k| format!("{}:{}", json!(k), canonical(&m[k]))).collect();
+                let items: Vec<String> = keys
+                    .into_iter()
+                    .map(|k| format!("{}:{}", json!(k), canonical(&m[k])))
+                    .collect();
                 format!("{{{}}}", items.join(","))
             }
-            Value::Array(a) => format!("[{}]", a.iter().map(canonical).collect::<Vec<_>>().join(",")),
+            Value::Array(a) => format!(
+                "[{}]",
+                a.iter().map(canonical).collect::<Vec<_>>().join(",")
+            ),
             v => v.to_string(),
         }
     }
@@ -77,7 +102,15 @@ fn nodes_hash(nodes: &[NodeSpec]) -> String {
 }
 
 /// A Rust node spec: pure, CPU, one Rust implementation.
-pub(super) fn node(id: &str, title: &str, category: &str, description: &str, entry: &str, inputs: Vec<Value>, outputs: Vec<Value>) -> Value {
+pub(super) fn node(
+    id: &str,
+    title: &str,
+    category: &str,
+    description: &str,
+    entry: &str,
+    inputs: Vec<Value>,
+    outputs: Vec<Value>,
+) -> Value {
     json!({
         "id": id, "version": "1.0", "title": title, "category": category, "description": description,
         "inputs": inputs, "outputs": outputs,
@@ -97,7 +130,9 @@ pub(super) fn output(name: &str, ty: &str) -> Value {
 
 /// `port` with extra keys merged in (`default`, `widget`, `constraints`, …).
 pub(super) fn with(mut port: Value, extra: Value) -> Value {
-    let (Some(p), Some(e)) = (port.as_object_mut(), extra.as_object()) else { panic!("ports are objects") };
+    let (Some(p), Some(e)) = (port.as_object_mut(), extra.as_object()) else {
+        panic!("ports are objects")
+    };
     p.extend(e.clone());
     port
 }

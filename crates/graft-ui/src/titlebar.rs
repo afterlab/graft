@@ -49,7 +49,10 @@ impl Shell {
     /// reported on yet counts).
     pub(crate) fn live_jobs(&self, cx: &App) -> usize {
         let board = self.bridge.read(cx).board();
-        self.jobs.iter().filter(|j| board.job(j).is_none_or(|r| r.live())).count()
+        self.jobs
+            .iter()
+            .filter(|j| board.job(j).is_none_or(|r| r.live()))
+            .count()
     }
 
     /// A menu bar row's state: whether its action would do anything now, and its check for a toggle.
@@ -80,17 +83,28 @@ impl Shell {
             .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
             .on_click(cx.listener(|this, _, _, cx| this.run_graph(cx)));
         // The dropdown opens after this click is handled (the menu bar reads the shell to grey its rows).
-        let chevron = icon_button("run-menu", Icon::CaretDown, false, true)
-            .on_click(cx.listener(|this, e: &ClickEvent, window, cx| {
+        let chevron = icon_button("run-menu", Icon::CaretDown, false, true).on_click(cx.listener(
+            |this, e: &ClickEvent, window, cx| {
                 let at = point(e.position().x, chrome::title_bar_height());
                 let bar = this.menu_bar.clone();
-                window.defer(cx, move |window, cx| bar.update(cx, |bar, cx| bar.open_run_menu(at, window, cx)));
-            }));
+                window.defer(cx, move |window, cx| {
+                    bar.update(cx, |bar, cx| bar.open_run_menu(at, window, cx))
+                });
+            },
+        ));
         chrome::bar(true)
             .h(chrome::title_bar_height())
             .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Foreground))
             .child(div().type_role(tk::TypeRole::Title).child("Graft"))
-            .child(div().h_full().flex_1().min_w_0().flex().items_center().child(self.menu_bar.clone()))
+            .child(
+                div()
+                    .h_full()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .child(self.menu_bar.clone()),
+            )
             .child(div().flex().items_center().child(button).child(chevron))
     }
 
@@ -114,7 +128,13 @@ impl Shell {
         );
         let tab = |i: usize, t: &WorkflowInfo| {
             let ghost = t.title.clone();
-            let dot = t.dirty.then(|| div().size(px(tk::dock::DIRTY_DOT)).flex_none().rounded(theme::px_radius(tk::Radius::Full)).bg(theme::color(tk::ColorRole::Foreground)));
+            let dot = t.dirty.then(|| {
+                div()
+                    .size(px(tk::dock::DIRTY_DOT))
+                    .flex_none()
+                    .rounded(theme::px_radius(tk::Radius::Full))
+                    .bg(theme::color(tk::ColorRole::Foreground))
+            });
             let close = div()
                 .id(("wf-close", i))
                 .flex_none()
@@ -134,9 +154,19 @@ impl Shell {
                     this.graph_do(cx, |c, cx| c.activate_workflow(i, cx));
                     this.focus_canvas(window, cx);
                 }))
-                .on_mouse_up(MouseButton::Middle, cx.listener(move |this, _, _, cx| this.graph_do(cx, |c, cx| c.close_workflow(i, cx))))
-                .on_drag(TabDrag { from: i }, move |_, _, _, cx| cx.new(|_| TabGhost(ghost.clone())))
-                .drag_over::<TabDrag>(|s, _, _, _| s.border_l_2().border_color(theme::color(tk::ColorRole::Accent)))
+                .on_mouse_up(
+                    MouseButton::Middle,
+                    cx.listener(move |this, _, _, cx| {
+                        this.graph_do(cx, |c, cx| c.close_workflow(i, cx))
+                    }),
+                )
+                .on_drag(TabDrag { from: i }, move |_, _, _, cx| {
+                    cx.new(|_| TabGhost(ghost.clone()))
+                })
+                .drag_over::<TabDrag>(|s, _, _, _| {
+                    s.border_l_2()
+                        .border_color(theme::color(tk::ColorRole::Accent))
+                })
                 .on_drop(cx.listener(move |this, d: &TabDrag, _, cx| {
                     let from = d.from;
                     this.graph_do(cx, |c, cx| c.move_workflow(from, i, cx));

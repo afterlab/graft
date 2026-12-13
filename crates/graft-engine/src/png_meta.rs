@@ -25,7 +25,9 @@ fn decode(path: &Path) -> io::Result<Decoded> {
     let mut dec = png::Decoder::new(BufReader::new(File::open(path)?));
     dec.set_transformations(png::Transformations::IDENTITY);
     let mut reader = dec.read_info().map_err(err)?;
-    let size = reader.output_buffer_size().ok_or_else(|| err("image too large"))?;
+    let size = reader
+        .output_buffer_size()
+        .ok_or_else(|| err("image too large"))?;
     if size > MAX_PIXELS_BYTES {
         return Err(err("image too large"));
     }
@@ -33,7 +35,10 @@ fn decode(path: &Path) -> io::Result<Decoded> {
     let frame = reader.next_frame(&mut pixels).map_err(err)?;
     pixels.truncate(frame.buffer_size());
     reader.finish().map_err(err)?;
-    Ok(Decoded { info: reader.info().clone(), pixels })
+    Ok(Decoded {
+        info: reader.info().clone(),
+        pixels,
+    })
 }
 
 /// Every text chunk of a PNG (tEXt, zTXt and iTXt; compressed text is inflated), by keyword.
@@ -94,7 +99,11 @@ pub fn embed(path: &Path, entries: &[(&str, &str)]) -> io::Result<()> {
             enc.set_trns(t.to_vec());
         }
         let mut w = enc.write_header().map_err(err)?;
-        for (k, v) in keep.iter().map(|(k, v)| (k.as_str(), v.as_str())).chain(entries.iter().copied()) {
+        for (k, v) in keep
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .chain(entries.iter().copied())
+        {
             let mut chunk = png::text_metadata::ITXtChunk::new(k, v);
             chunk.compress_text().map_err(err)?;
             w.write_text_chunk(&chunk).map_err(err)?;

@@ -19,7 +19,13 @@ pub(crate) struct SegmentPool {
 impl SegmentPool {
     /// Segment names start with `prefix` (`<shm_prefix>-<worker id>-h`).
     pub fn new(prefix: String) -> Self {
-        Self { prefix, seq: 0, free: BTreeMap::new(), created: 0, reused: 0 }
+        Self {
+            prefix,
+            seq: 0,
+            free: BTreeMap::new(),
+            created: 0,
+            reused: 0,
+        }
     }
 
     /// A segment of at least `len` bytes (its mapped length is `len`, its capacity the size class).
@@ -55,7 +61,12 @@ impl SegmentPool {
     }
 
     pub fn stats(&self) -> String {
-        format!("{} created, {} reused, {} pooled", self.created, self.reused, self.free.values().map(Vec::len).sum::<usize>())
+        format!(
+            "{} created, {} reused, {} pooled",
+            self.created,
+            self.reused,
+            self.free.values().map(Vec::len).sum::<usize>()
+        )
     }
 }
 

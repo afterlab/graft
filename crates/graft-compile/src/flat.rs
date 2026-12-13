@@ -157,7 +157,9 @@ impl Flat {
                 next[j].push(i);
             }
         }
-        let mut ready: BTreeSet<Idx> = (0..n).filter(|&i| self.nodes[i].alive && indegree[i] == 0).collect();
+        let mut ready: BTreeSet<Idx> = (0..n)
+            .filter(|&i| self.nodes[i].alive && indegree[i] == 0)
+            .collect();
         let mut order = Vec::new();
         while let Some(i) = ready.pop_first() {
             order.push(i);
@@ -173,7 +175,9 @@ impl Flat {
             Ok(order)
         } else {
             let done: BTreeSet<Idx> = order.into_iter().collect();
-            Err((0..n).filter(|i| self.nodes[*i].alive && !done.contains(i)).collect())
+            Err((0..n)
+                .filter(|i| self.nodes[*i].alive && !done.contains(i))
+                .collect())
         }
     }
 
@@ -203,5 +207,9 @@ impl Flat {
 
 /// `prefix/id`, or `id` at the root.
 pub(crate) fn join(prefix: &str, id: &str) -> String {
-    if prefix.is_empty() { id.to_owned() } else { format!("{prefix}/{id}") }
+    if prefix.is_empty() {
+        id.to_owned()
+    } else {
+        format!("{prefix}/{id}")
+    }
 }

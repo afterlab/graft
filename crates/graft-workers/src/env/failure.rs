@@ -50,14 +50,44 @@ impl std::error::Error for SetupFailure {}
 
 /// The proxy downloads go through, from the variables uv and Graft both honour.
 pub(crate) fn proxy_in_use() -> Option<(String, String)> {
-    ["ALL_PROXY", "all_proxy", "HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"]
-        .iter()
-        .find_map(|name| std::env::var(name).ok().filter(|v| !v.trim().is_empty()).map(|v| (name.to_string(), v)))
+    [
+        "ALL_PROXY",
+        "all_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+    ]
+    .iter()
+    .find_map(|name| {
+        std::env::var(name)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| (name.to_string(), v))
+    })
 }
 
-const DISK: [&str; 6] = ["no space left on device", "os error 28", "os error 112", "disk full", "not enough space", "there is not enough space"];
-const CERT: [&str; 5] = ["certificate", "unknownissuer", "invalid peer certificate", "tls handshake", "ssl error"];
-const TIMEOUT: [&str; 4] = ["timed out", "timeout", "deadline has elapsed", "os error 110"];
+const DISK: [&str; 6] = [
+    "no space left on device",
+    "os error 28",
+    "os error 112",
+    "disk full",
+    "not enough space",
+    "there is not enough space",
+];
+const CERT: [&str; 5] = [
+    "certificate",
+    "unknownissuer",
+    "invalid peer certificate",
+    "tls handshake",
+    "ssl error",
+];
+const TIMEOUT: [&str; 4] = [
+    "timed out",
+    "timeout",
+    "deadline has elapsed",
+    "os error 110",
+];
 const OFFLINE: [&str; 14] = [
     "dns error",
     "failed to lookup address",
@@ -99,7 +129,11 @@ pub fn classify(text: &str) -> FailureKind {
         FailureKind::Proxy
     } else if any(&CERT) {
         FailureKind::Certificate
-    } else if any(&OFFLINE) || any(&TIMEOUT) || t.contains("failed to fetch") || t.contains("failed to download") {
+    } else if any(&OFFLINE)
+        || any(&TIMEOUT)
+        || t.contains("failed to fetch")
+        || t.contains("failed to download")
+    {
         if proxy_in_use().is_some() {
             FailureKind::Proxy
         } else if any(&TIMEOUT) {
@@ -117,7 +151,11 @@ pub fn classify(text: &str) -> FailureKind {
 }
 
 /// The user-facing words for a failure of `kind`; `data_dir` is where the disk space is needed.
-pub fn failure(kind: FailureKind, detail: impl Into<String>, data_dir: &std::path::Path) -> SetupFailure {
+pub fn failure(
+    kind: FailureKind,
+    detail: impl Into<String>,
+    data_dir: &std::path::Path,
+) -> SetupFailure {
     let kept = "What was already downloaded is kept, so a retry continues from there.";
     let (title, hint) = match kind {
         FailureKind::Offline => ("No internet connection".to_string(), format!("Graft could not reach the download servers. Check the connection, then retry. {kept}")),
@@ -135,5 +173,10 @@ pub fn failure(kind: FailureKind, detail: impl Into<String>, data_dir: &std::pat
         FailureKind::Conflict => ("Plugin dependencies conflict".to_string(), "Two plugins need versions of a package that cannot be installed together. Update or remove one of them.".to_string()),
         FailureKind::Other => ("Setup failed".to_string(), "See the details below. A retry runs the failed step again.".to_string()),
     };
-    SetupFailure { kind, title, hint, detail: detail.into() }
+    SetupFailure {
+        kind,
+        title,
+        hint,
+        detail: detail.into(),
+    }
 }

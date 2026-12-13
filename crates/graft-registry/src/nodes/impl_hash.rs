@@ -25,7 +25,11 @@ pub(crate) fn source_tree_hash(root: &Path) -> Result<String, RegistryError> {
     let mut h = blake3::Hasher::new();
     let mut buf = vec![0u8; 1 << 20];
     for rel in files {
-        let key = rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+        let key = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
         let mut f = fs::File::open(root.join(&rel))?;
         h.update(&(key.len() as u64).to_le_bytes());
         h.update(key.as_bytes());
@@ -55,7 +59,10 @@ fn collect(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(), Regist
             if !SKIP_DIRS.contains(&name_str.as_ref()) {
                 collect(root, &path, out)?;
             }
-        } else if (ty.is_file() || ty.is_symlink()) && !name_str.ends_with(".pyc") && name_str != "uv.lock" {
+        } else if (ty.is_file() || ty.is_symlink())
+            && !name_str.ends_with(".pyc")
+            && name_str != "uv.lock"
+        {
             out.push(path);
         }
     }
@@ -65,10 +72,22 @@ fn collect(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<(), Regist
 /// Hash of the environment lockfile named by the manifest (`None` when it declares none).
 /// The path must stay inside the plugin: absolute paths and `..` are refused.
 pub fn lock_hash(root: &Path, manifest: &PluginManifest) -> Result<Option<String>, RegistryError> {
-    let Some(lock) = manifest.environment.as_ref().and_then(|e| e.lock.as_deref()) else { return Ok(None) };
+    let Some(lock) = manifest
+        .environment
+        .as_ref()
+        .and_then(|e| e.lock.as_deref())
+    else {
+        return Ok(None);
+    };
     let rel = Path::new(lock);
-    if rel.is_absolute() || rel.components().any(|c| matches!(c, Component::ParentDir | Component::Prefix(_))) {
-        return Err(RegistryError::Invalid(format!("environment lock path {lock:?} leaves the plugin folder")));
+    if rel.is_absolute()
+        || rel
+            .components()
+            .any(|c| matches!(c, Component::ParentDir | Component::Prefix(_)))
+    {
+        return Err(RegistryError::Invalid(format!(
+            "environment lock path {lock:?} leaves the plugin folder"
+        )));
     }
     let bytes = fs::read(root.join(rel))?;
     Ok(Some(blake3::hash(&bytes).to_hex().to_string()))
@@ -87,5 +106,9 @@ pub fn impl_hash(manifest: &PluginManifest, source: &str, lock: Option<&str>) ->
 /// Built-in Rust plugins have no source tree: the host binary is the implementation, so the hash
 /// follows the plugin version and its declared node contract.
 pub(crate) fn builtin_impl_hash(manifest: &PluginManifest) -> String {
-    impl_hash(manifest, &format!("builtin:{}", manifest.manifest_hash), None)
+    impl_hash(
+        manifest,
+        &format!("builtin:{}", manifest.manifest_hash),
+        None,
+    )
 }

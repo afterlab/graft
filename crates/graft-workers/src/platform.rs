@@ -41,7 +41,11 @@ pub(crate) fn venv_python(env_dir: &Path) -> PathBuf {
 }
 
 pub(crate) fn exe_name(base: &str) -> String {
-    if cfg!(windows) { format!("{base}.exe") } else { base.to_string() }
+    if cfg!(windows) {
+        format!("{base}.exe")
+    } else {
+        base.to_string()
+    }
 }
 
 /// Exit code (negative signal number on Unix, like Python) and a readable description.
@@ -93,7 +97,14 @@ pub(crate) fn prepare(cmd: &mut Command) {
         // functions (prctl, getppid, _exit); it captures a plain integer.
         unsafe {
             cmd.pre_exec(move || {
-                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong, 0, 0, 0) != 0 {
+                if libc::prctl(
+                    libc::PR_SET_PDEATHSIG,
+                    libc::SIGKILL as libc::c_ulong,
+                    0,
+                    0,
+                    0,
+                ) != 0
+                {
                     return Err(io::Error::last_os_error());
                 }
                 // The host died between fork and prctl: never outlive it.
@@ -131,8 +142,9 @@ pub(crate) fn adopt(child: &Child) -> io::Result<()> {
 mod windows_job {
     use std::{ffi::c_void, io, os::windows::io::AsRawHandle, process::Child, sync::OnceLock};
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
     };
 
     /// One job per host process, created on first use and never closed: the OS closes the handle
@@ -168,7 +180,13 @@ mod windows_job {
         let job = job()?;
         // SAFETY: `job` is a live job handle owned by this process; the child handle is valid while
         // `child` is borrowed.
-        let ok = unsafe { AssignProcessToJobObject(job as *mut c_void, child.as_raw_handle() as *mut c_void) };
-        if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(()) }
+        let ok = unsafe {
+            AssignProcessToJobObject(job as *mut c_void, child.as_raw_handle() as *mut c_void)
+        };
+        if ok == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
     }
 }

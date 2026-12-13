@@ -19,6 +19,6 @@ mod downloads;
 mod empty;
 
 pub use dialog::{models_dialog, picker_popover};
-pub use downloads::{downloads_card, DownloadBoard};
+pub use downloads::{DownloadBoard, downloads_card};
 pub use panel::{ModelsEvent, ModelsPanel};
 pub use view::arch_label;

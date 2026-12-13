@@ -1,25 +1,21 @@
 //! Plugin discovery and the node catalog. Lists and type-checks nodes without starting Python.
 
+mod code_hash;
 mod discover;
 mod impl_hash;
 mod load;
 mod search;
-mod code_hash;
 mod shared;
 
-pub use discover::{plugin_dirs, read_manifest, read_manifest_checked, MANIFEST_FILE};
-pub use impl_hash::{impl_hash, lock_hash};
-pub(crate) use impl_hash::{builtin_impl_hash, source_tree_hash};
 pub use code_hash::{pyproject_newer, python_code_hash};
-pub use load::{is_plugin_name, LoadOptions};
+pub use discover::{MANIFEST_FILE, plugin_dirs, read_manifest, read_manifest_checked};
+pub(crate) use impl_hash::{builtin_impl_hash, source_tree_hash};
+pub use impl_hash::{impl_hash, lock_hash};
+pub use load::{LoadOptions, is_plugin_name};
 pub use shared::SharedRegistry;
 
 use graft_types::*;
-use std::{
-    collections::BTreeMap,
-    path::PathBuf,
-    sync::Arc,
-};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 #[derive(Clone, Debug)]
 pub struct LoadedPlugin {
@@ -30,7 +26,18 @@ pub struct LoadedPlugin {
     pub impl_hash: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
     Info,
@@ -40,7 +47,9 @@ pub enum Severity {
 
 /// Something about the installed plugins the user should be able to see (UI diagnostics, `graft
 /// nodes`): a plugin that was disabled and why, a shadowed version, a stale manifest.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub struct PluginDiagnostic {
     pub severity: Severity,
     pub plugin: Option<PluginName>,
@@ -146,59 +155,108 @@ impl NodeRegistry {
     /// The model detection rules of every loaded plugin, in plugin name order (built-ins first).
     pub fn model_rules(&self) -> Vec<crate::models::PluginModelRule> {
         self.plugins()
-            .flat_map(|p| p.manifest.model_rules.iter().map(|spec| crate::models::PluginModelRule { plugin: p.manifest.name.clone(), spec: spec.clone() }))
+            .flat_map(|p| {
+                p.manifest
+                    .model_rules
+                    .iter()
+                    .map(|spec| crate::models::PluginModelRule {
+                        plugin: p.manifest.name.clone(),
+                        spec: spec.clone(),
+                    })
+            })
             .collect()
     }
 
     /// The models every loaded plugin declares for download (`PluginManifest.models`), plugin name order.
     pub fn declared_models(&self) -> Vec<(graft_types::PluginName, graft_types::DeclaredModel)> {
-        self.plugins().flat_map(|p| p.manifest.models.iter().map(|m| (p.manifest.name.clone(), m.clone()))).collect()
+        self.plugins()
+            .flat_map(|p| {
+                p.manifest
+                    .models
+                    .iter()
+                    .map(|m| (p.manifest.name.clone(), m.clone()))
+            })
+            .collect()
     }
 
     /// Same major, highest installed minor ≥ requested.
     pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
-        let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
-        self.versions(plugin, name).into_iter().filter(|s| s.version.major == version.major && s.version.minor >= version.minor).max_by_key(|s| s.version.minor)
+        let NodeTypeRef::Plugin {
+            plugin,
+            version,
+            name,
+        } = ty
+        else {
+            return None;
+        };
+        self.versions(plugin, name)
+            .into_iter()
+            .filter(|s| s.version.major == version.major && s.version.minor >= version.minor)
+            .max_by_key(|s| s.version.minor)
     }
 
     /// Every installed version of one node type, oldest first.
     pub fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
-        self.nodes.get(&(plugin.clone(), name.to_owned())).cloned().unwrap_or_default()
+        self.nodes
+            .get(&(plugin.clone(), name.to_owned()))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Every node's newest version, in plugin then name order.
     pub fn latest_nodes(&self) -> impl Iterator<Item = (&PluginName, &Arc<NodeSpec>)> {
-        self.nodes.iter().filter_map(|((p, _), v)| v.last().map(|s| (p, s)))
+        self.nodes
+            .iter()
+            .filter_map(|((p, _), v)| v.last().map(|s| (p, s)))
     }
 
     /// The node specs of every plugin subgraph node (`FaceDetailer`): what its document's interface implies, placed
     /// by the document's meta. `models` types the ports that read model files.
-    pub fn subgraph_specs(&self, models: &dyn graft_graph::ModelTypes) -> Vec<(PluginName, Arc<NodeSpec>)> {
+    pub fn subgraph_specs(
+        &self,
+        models: &dyn graft_graph::ModelTypes,
+    ) -> Vec<(PluginName, Arc<NodeSpec>)> {
         self.subgraph_nodes
             .iter()
             .filter_map(|s| {
-                let ty = NodeTypeRef::Plugin { plugin: s.plugin.clone(), version: s.version, name: s.id.clone() };
+                let ty = NodeTypeRef::Plugin {
+                    plugin: s.plugin.clone(),
+                    version: s.version,
+                    name: s.id.clone(),
+                };
                 graft_graph::resolve_spec(self, models, &ty).map(|spec| (s.plugin.clone(), spec))
             })
             .collect()
     }
 
     /// Every node a query matches, plugin subgraph nodes included; a type filter that does not parse is an error.
-    pub fn try_search(&self, q: &NodeQuery, models: &dyn graft_graph::ModelTypes) -> Result<Vec<NodeSummary>, RegistryError> {
+    pub fn try_search(
+        &self,
+        q: &NodeQuery,
+        models: &dyn graft_graph::ModelTypes,
+    ) -> Result<Vec<NodeSummary>, RegistryError> {
         search::run(self, q, models)
     }
 
     pub fn arch(&self, id: &ArchId) -> Option<&ArchSpec> {
         self.archs.get(id).map(|e| &e.spec)
     }
-
 }
 
 impl graft_graph::SpecSource for NodeRegistry {
     /// Exactly this version; see [`NodeRegistry::resolve`] for the compatible-minor rule.
     fn spec(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
-        let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
-        self.versions(plugin, name).into_iter().find(|s| s.version == *version)
+        let NodeTypeRef::Plugin {
+            plugin,
+            version,
+            name,
+        } = ty
+        else {
+            return None;
+        };
+        self.versions(plugin, name)
+            .into_iter()
+            .find(|s| s.version == *version)
     }
     fn arch_parent(&self, arch: &ArchId) -> Option<ArchId> {
         self.archs.parent(arch)
@@ -208,10 +266,22 @@ impl graft_graph::SpecSource for NodeRegistry {
     }
     /// Same major, highest installed minor ≥ requested (like [`NodeRegistry::resolve`]).
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<graft_graph::GraphDoc>> {
-        let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
+        let NodeTypeRef::Plugin {
+            plugin,
+            version,
+            name,
+        } = ty
+        else {
+            return None;
+        };
         self.subgraph_nodes
             .iter()
-            .filter(|s| &s.plugin == plugin && s.id == *name && s.version.major == version.major && s.version.minor >= version.minor)
+            .filter(|s| {
+                &s.plugin == plugin
+                    && s.id == *name
+                    && s.version.major == version.major
+                    && s.version.minor >= version.minor
+            })
             .max_by_key(|s| s.version.minor)
             .map(|s| s.doc.clone())
     }

@@ -64,7 +64,11 @@ fn normalize(doc: &mut GraphDoc) {
 
 impl Session {
     /// Runs declarative migrations and initial validation.
-    pub fn new(mut doc: GraphDoc, specs: Arc<dyn SpecSource>, models: Arc<dyn ModelTypes>) -> (Session, LoadReport) {
+    pub fn new(
+        mut doc: GraphDoc,
+        specs: Arc<dyn SpecSource>,
+        models: Arc<dyn ModelTypes>,
+    ) -> (Session, LoadReport) {
         let migrated = migrate_document(&mut doc, &*specs);
         let relaid = migrate_layout(&mut doc);
         let session = Session {
@@ -79,7 +83,11 @@ impl Session {
         };
         let mut diagnostics = session.validate();
         for (scope, id, from) in &migrated {
-            let now = session.doc.node(scope, id).map(|n| n.ty.to_string()).unwrap_or_default();
+            let now = session
+                .doc
+                .node(scope, id)
+                .map(|n| n.ty.to_string())
+                .unwrap_or_default();
             diagnostics.0.push(Diagnostic {
                 severity: Severity::Info,
                 code: "migration.applied".to_owned(),
@@ -93,7 +101,13 @@ impl Session {
                 download: None,
             });
         }
-        (session, LoadReport { migrated, diagnostics })
+        (
+            session,
+            LoadReport {
+                migrated,
+                diagnostics,
+            },
+        )
     }
 
     pub fn snapshot(&self) -> Arc<GraphDoc> {
@@ -128,14 +142,27 @@ impl Session {
             inverses.push(apply_op(&mut work, op)?);
         }
         let label = tx.label.clone().unwrap_or_else(|| describe(tx));
-        let inverse =
-            Transaction { ops: inverses.into_iter().rev().flatten().collect(), label: Some(format!("Undo {label}")), coalesce: None };
+        let inverse = Transaction {
+            ops: inverses.into_iter().rev().flatten().collect(),
+            label: Some(format!("Undo {label}")),
+            coalesce: None,
+        };
         normalize(&mut work.doc);
-        Ok(Outcome { doc: work.doc, resolved, inverse, id_map: work.id_map })
+        Ok(Outcome {
+            doc: work.doc,
+            resolved,
+            inverse,
+            id_map: work.id_map,
+        })
     }
 
     /// Makes `doc` the current snapshot and reports what changed and what became a problem.
-    fn install(&mut self, doc: GraphDoc, id_map: std::collections::BTreeMap<String, String>, inverse: Transaction) -> Applied {
+    fn install(
+        &mut self,
+        doc: GraphDoc,
+        id_map: std::collections::BTreeMap<String, String>,
+        inverse: Transaction,
+    ) -> Applied {
         let before = std::mem::replace(&mut self.doc, Arc::new(doc));
         self.revision += 1;
         let changes = changes::diff(&before, &self.doc, &*self.specs, &*self.models);
@@ -146,18 +173,36 @@ impl Session {
             && !changes.interface_changed);
         let diagnostics = if structural {
             let old = validate::validate(&before, &*self.specs, &*self.models).0;
-            self.validate().0.into_iter().filter(|d| d.severity >= Severity::Warning && !old.contains(d)).collect()
+            self.validate()
+                .0
+                .into_iter()
+                .filter(|d| d.severity >= Severity::Warning && !old.contains(d))
+                .collect()
         } else {
             Vec::new()
         };
         self.selection.prune(&self.doc);
-        Applied { revision: self.revision, inverse, id_map, changes, diagnostics }
+        Applied {
+            revision: self.revision,
+            inverse,
+            id_map,
+            changes,
+            diagnostics,
+        }
     }
 
     /// All-or-nothing. `base`: optimistic concurrency (MCP passes the revision it read).
-    pub fn apply(&mut self, tx: Transaction, origin: Origin, base: Option<Revision>) -> Result<Applied, EditError> {
+    pub fn apply(
+        &mut self,
+        tx: Transaction,
+        origin: Origin,
+        base: Option<Revision>,
+    ) -> Result<Applied, EditError> {
         if let Some(expected) = base.filter(|b| *b != self.revision) {
-            return Err(EditError::StaleRevision { expected, actual: self.revision });
+            return Err(EditError::StaleRevision {
+                expected,
+                actual: self.revision,
+            });
         }
         let out = self.run(&tx, false)?;
         if out.doc == *self.doc {
@@ -171,13 +216,24 @@ impl Session {
         }
         let selection_before = self.selection.clone();
         let mut recorded = out.resolved;
-        recorded.ops.retain(|op| !matches!(op, EditOp::SetViewport { .. }));
+        recorded
+            .ops
+            .retain(|op| !matches!(op, EditOp::SetViewport { .. }));
         let label = tx.label.clone().unwrap_or_else(|| describe(&recorded));
         let applied = self.install(out.doc, out.id_map, out.inverse.clone());
         if !out.inverse.ops.is_empty() {
             self.dirty = true;
             recorded.label = Some(label.clone());
-            self.history.record(HistoryEntry { tx: recorded, inverse: out.inverse, label, origin, selection_before }, tx.coalesce);
+            self.history.record(
+                HistoryEntry {
+                    tx: recorded,
+                    inverse: out.inverse,
+                    label,
+                    origin,
+                    selection_before,
+                },
+                tx.coalesce,
+            );
         }
         Ok(applied)
     }
@@ -241,7 +297,11 @@ impl Session {
     pub fn port_types(&self, scope: &Scope, node: &NodeId) -> ResolvedPorts {
         Typer::new(&self.doc, &*self.specs, &*self.models)
             .typing(scope, node)
-            .map(|t| ResolvedPorts { inputs: t.inputs.clone(), outputs: t.outputs.clone(), bindings: t.bindings.clone() })
+            .map(|t| ResolvedPorts {
+                inputs: t.inputs.clone(),
+                outputs: t.outputs.clone(),
+                bindings: t.bindings.clone(),
+            })
             .unwrap_or_default()
     }
 
@@ -250,7 +310,9 @@ impl Session {
         match Typer::new(&self.doc, &*self.specs, &*self.models).can_connect(scope, from, to) {
             Ok(c) => c,
             Err(EditError::Cycle { .. }) => Connectable::No(Mismatch::Cycle),
-            Err(e) => Connectable::No(Mismatch::Port { reason: e.to_string() }),
+            Err(e) => Connectable::No(Mismatch::Port {
+                reason: e.to_string(),
+            }),
         }
     }
 

@@ -42,23 +42,44 @@ pub(crate) struct Filter {
 }
 
 fn filter(label: &str, globs: &[&str]) -> Filter {
-    Filter { label: label.to_owned(), globs: globs.iter().map(|g| (*g).to_owned()).collect() }
+    Filter {
+        label: label.to_owned(),
+        globs: globs.iter().map(|g| (*g).to_owned()).collect(),
+    }
 }
 
 /// Graft workflows by every name that opens: `.graft` and the first releases' `.graft.json`.
 fn workflows() -> Filter {
-    let globs: Vec<String> = [docfile::SUFFIX, docfile::OLD_SUFFIX].iter().map(|s| format!("*{s}")).collect();
-    Filter { label: format!("Graft workflow ({})", globs.join(", ")), globs }
+    let globs: Vec<String> = [docfile::SUFFIX, docfile::OLD_SUFFIX]
+        .iter()
+        .map(|s| format!("*{s}"))
+        .collect();
+    Filter {
+        label: format!("Graft workflow ({})", globs.join(", ")),
+        globs,
+    }
 }
 
 /// The file types a loader of `kind` reads (`None`: any file).
 fn media_filter(kind: crate::media::MediaKind) -> Option<Filter> {
     use crate::media::MediaKind::*;
     Some(match kind {
-        Image | Mask => filter("Images (*.png, *.jpg, *.jpeg, *.webp)", &["*.png", "*.jpg", "*.jpeg", "*.webp"]),
-        Video => filter("Videos (*.mp4, *.webm, *.mkv, *.mov)", &["*.mp4", "*.m4v", "*.webm", "*.mkv", "*.mov"]),
-        Audio => filter("Audio (*.wav, *.flac, *.mp3, *.ogg)", &["*.wav", "*.flac", "*.mp3", "*.ogg", "*.opus"]),
-        Text | Json => filter("Text (*.txt, *.md, *.csv, *.json)", &["*.txt", "*.log", "*.md", "*.csv", "*.json"]),
+        Image | Mask => filter(
+            "Images (*.png, *.jpg, *.jpeg, *.webp)",
+            &["*.png", "*.jpg", "*.jpeg", "*.webp"],
+        ),
+        Video => filter(
+            "Videos (*.mp4, *.webm, *.mkv, *.mov)",
+            &["*.mp4", "*.m4v", "*.webm", "*.mkv", "*.mov"],
+        ),
+        Audio => filter(
+            "Audio (*.wav, *.flac, *.mp3, *.ogg)",
+            &["*.wav", "*.flac", "*.mp3", "*.ogg", "*.opus"],
+        ),
+        Text | Json => filter(
+            "Text (*.txt, *.md, *.csv, *.json)",
+            &["*.txt", "*.log", "*.md", "*.csv", "*.json"],
+        ),
         _ => return None,
     })
 }
@@ -72,7 +93,10 @@ impl Purpose {
         match self {
             Self::OpenWorkflow => vec![workflows(), bundle(), png(), all],
             // A workflow is always written as `.graft`, whatever older name it was opened by.
-            Self::SaveWorkflow => vec![filter(&format!("Graft workflow (*{})", docfile::SUFFIX), &[&format!("*{}", docfile::SUFFIX)])],
+            Self::SaveWorkflow => vec![filter(
+                &format!("Graft workflow (*{})", docfile::SUFFIX),
+                &[&format!("*{}", docfile::SUFFIX)],
+            )],
             Self::OpenPng => vec![png(), all],
             Self::SaveBundle => vec![bundle(), all],
             Self::OpenMedia(kind) => media_filter(kind).into_iter().chain([all]).collect(),
@@ -106,7 +130,12 @@ impl Purpose {
 /// Asks for files to open, starting in `dir`. Resolves `None` when the dialog was cancelled or could
 /// not be shown.
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(unused_variables))]
-pub(crate) fn open_files(purpose: Purpose, multiple: bool, dir: &Path, cx: &mut App) -> Task<Option<Vec<PathBuf>>> {
+pub(crate) fn open_files(
+    purpose: Purpose,
+    multiple: bool,
+    dir: &Path,
+    cx: &mut App,
+) -> Task<Option<Vec<PathBuf>>> {
     let (dir, window) = (dir.to_path_buf(), cx.active_window());
     cx.spawn(async move |cx| {
         #[cfg(any(target_os = "linux", windows))]
@@ -114,7 +143,12 @@ pub(crate) fn open_files(purpose: Purpose, multiple: bool, dir: &Path, cx: &mut 
             Ok(paths) => return paths,
             Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
         }
-        let options = PathPromptOptions { files: true, directories: false, multiple, prompt: None };
+        let options = PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple,
+            prompt: None,
+        };
         match cx.update(|cx| cx.prompt_for_paths(options)).await {
             Ok(Ok(paths)) => paths,
             Ok(Err(e)) => {
@@ -129,7 +163,12 @@ pub(crate) fn open_files(purpose: Purpose, multiple: bool, dir: &Path, cx: &mut 
 /// Asks where to save, starting in `dir` with `name` filled in. A name typed without an extension
 /// gets the purpose's (`.graft` for a workflow). Resolves `None` when cancelled.
 #[cfg_attr(not(any(target_os = "linux", windows)), allow(unused_variables))]
-pub(crate) fn save_file(purpose: Purpose, dir: &Path, name: &str, cx: &mut App) -> Task<Option<PathBuf>> {
+pub(crate) fn save_file(
+    purpose: Purpose,
+    dir: &Path,
+    name: &str,
+    cx: &mut App,
+) -> Task<Option<PathBuf>> {
     let (dir, name, window) = (dir.to_path_buf(), name.to_owned(), cx.active_window());
     cx.spawn(async move |cx| {
         #[cfg(any(target_os = "linux", windows))]
@@ -137,7 +176,10 @@ pub(crate) fn save_file(purpose: Purpose, dir: &Path, name: &str, cx: &mut App) 
             Ok(path) => return path.map(|p| with_extension(p, purpose)),
             Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
         }
-        match cx.update(|cx| cx.prompt_for_new_path(&dir, Some(&name))).await {
+        match cx
+            .update(|cx| cx.prompt_for_new_path(&dir, Some(&name)))
+            .await
+        {
             Ok(Ok(path)) => path.map(|p| with_extension(p, purpose)),
             Ok(Err(e)) => {
                 tracing::warn!("no file dialog: {e:#}");
@@ -149,5 +191,9 @@ pub(crate) fn save_file(purpose: Purpose, dir: &Path, name: &str, cx: &mut App) 
 }
 
 fn with_extension(path: PathBuf, purpose: Purpose) -> PathBuf {
-    if path.extension().is_some() { path } else { path.with_extension(purpose.extension()) }
+    if path.extension().is_some() {
+        path
+    } else {
+        path.with_extension(purpose.extension())
+    }
 }

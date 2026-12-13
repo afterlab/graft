@@ -8,18 +8,28 @@ use graft_types::{NodeSpec, NodeTypeRef, PortName};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(transparent)]
 pub struct DocId(pub String);
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DocSource {
-    Path { path: PathBuf },
-    New { title: String },
-    Json { graph: GraphDoc },
+    Path {
+        path: PathBuf,
+    },
+    New {
+        title: String,
+    },
+    Json {
+        graph: GraphDoc,
+    },
     /// Restore the graph embedded in a Graft PNG.
-    Png { path: PathBuf },
+    Png {
+        path: PathBuf,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
@@ -122,10 +132,21 @@ pub trait EngineApi: Send + Sync {
     async fn open_document(&self, src: DocSource) -> Result<DocId>;
     async fn save_document(&self, doc: DocId, path: Option<PathBuf>) -> Result<PathBuf>;
     async fn get_graph(&self, doc: DocId) -> Result<(Revision, GraphDoc)>;
-    async fn edit_graph(&self, doc: DocId, tx: Transaction, base: Option<Revision>, origin: Origin) -> Result<Applied>;
+    async fn edit_graph(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied>;
     /// Change the session selection (outside the document and outside undo). Agents use it to point
     /// the user at what they changed; every client sees `selection_changed`.
-    async fn set_selection(&self, doc: DocId, op: graft_graph::SelectOp, origin: Origin) -> Result<graft_graph::Selection>;
+    async fn set_selection(
+        &self,
+        doc: DocId,
+        op: graft_graph::SelectOp,
+        origin: Origin,
+    ) -> Result<graft_graph::Selection>;
     async fn undo(&self, doc: DocId, origin: Origin) -> Result<Option<Revision>>;
     async fn redo(&self, doc: DocId, origin: Origin) -> Result<Option<Revision>>;
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics>;
@@ -146,7 +167,13 @@ pub trait EngineApi: Send + Sync {
     /// The document the user is looking at (the MCP default target).
     async fn set_active_document(&self, doc: DocId) -> Result<()>;
     /// "Locate" for a `file.missing` input: points it at `file` (stored next to a saved document).
-    async fn locate_file(&self, doc: DocId, target: crate::FileTarget, file: PathBuf, origin: Origin) -> Result<Applied>;
+    async fn locate_file(
+        &self,
+        doc: DocId,
+        target: crate::FileTarget,
+        file: PathBuf,
+        origin: Origin,
+    ) -> Result<Applied>;
     /// "Export workflow": the document and every input file it names, as a `.zip` or a new folder.
     async fn export_workflow(&self, doc: DocId, target: PathBuf) -> Result<crate::BundleReport>;
     /// Opens a bundle (a `.zip` is unpacked into `dest` or a new folder next to it).
@@ -158,7 +185,10 @@ pub trait EngineApi: Send + Sync {
     async fn list_declared_models(&self) -> Result<Vec<crate::DeclaredModelInfo>>;
     /// Downloads declared models after the user's consent (size, source and licence shown first);
     /// waits until they are installed. Progress streams as `EngineEvent::ModelDownload`.
-    async fn download_models(&self, req: crate::ModelDownloadRequest) -> Result<crate::ModelDownloadReport>;
+    async fn download_models(
+        &self,
+        req: crate::ModelDownloadRequest,
+    ) -> Result<crate::ModelDownloadReport>;
     /// Stops a running download; what arrived is kept and the next download resumes it.
     async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool>;
 
@@ -185,35 +215,69 @@ pub trait EngineApi: Send + Sync {
     /// What a plugin at an exact commit can do (side-effect nodes, pickle loading, network, other programs,
     /// its environment, model downloads), read from its files. Fetches the commit into the plugin store when
     /// it is not there (nothing of it runs).
-    async fn plugin_capabilities(&self, req: crate::CapabilityRequest) -> Result<crate::PluginCapabilities>;
+    async fn plugin_capabilities(
+        &self,
+        req: crate::CapabilityRequest,
+    ) -> Result<crate::PluginCapabilities>;
     /// Plugin versions in the store that no plugins.lock entry and no open document uses. `apply: false` only
     /// lists them; `apply: true` deletes them (the app and the command line ask the user first; any other
     /// origin goes through the approval queue).
-    async fn plugin_gc(&self, apply: bool, origin: graft_graph::Origin) -> Result<crate::PluginGcReport>;
+    async fn plugin_gc(
+        &self,
+        apply: bool,
+        origin: graft_graph::Origin,
+    ) -> Result<crate::PluginGcReport>;
     /// The plugins a workflow records (`requires.plugins`) that are missing or installed differently.
     async fn check_plugins(&self, graph: GraphSource) -> Result<crate::PluginCheck>;
     /// Installs what `check_plugins` lists, exactly as recorded (asks first, see `AddPlugin.origin`).
     async fn sync_plugins(&self, req: crate::PluginSync) -> Result<crate::SyncReport>;
     /// `export_workflow` with options (vendor the plugin sources).
-    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: crate::ExportOptions) -> Result<crate::BundleReport>;
+    async fn export_workflow_with(
+        &self,
+        doc: DocId,
+        target: PathBuf,
+        opts: crate::ExportOptions,
+    ) -> Result<crate::BundleReport>;
 }
 
 /// A node type written in full (`graft.core@1.0/Sampler`) or by a unique short id (`Sampler`), as
 /// `graft nodes describe` and MCP `describe_node` take it.
-pub async fn resolve_node_type(api: &dyn EngineApi, text: &str) -> std::result::Result<NodeTypeRef, String> {
+pub async fn resolve_node_type(
+    api: &dyn EngineApi,
+    text: &str,
+) -> std::result::Result<NodeTypeRef, String> {
     if text.contains('/') {
         return text.parse();
     }
-    let q = NodeQuery { query: text.to_owned(), limit: Some(1000), ..NodeQuery::default() };
-    let found: Vec<String> = api.search_nodes(q).await.map_err(|e| e.to_string())?.into_iter().map(|n| n.ty).collect();
+    let q = NodeQuery {
+        query: text.to_owned(),
+        limit: Some(1000),
+        ..NodeQuery::default()
+    };
+    let found: Vec<String> = api
+        .search_nodes(q)
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|n| n.ty)
+        .collect();
     let id = |t: &String| t.rsplit('/').next().unwrap_or_default().to_owned();
     let mut same: Vec<&String> = found.iter().filter(|t| id(t) == text).collect();
     if same.is_empty() {
-        same = found.iter().filter(|t| id(t).eq_ignore_ascii_case(text)).collect();
+        same = found
+            .iter()
+            .filter(|t| id(t).eq_ignore_ascii_case(text))
+            .collect();
     }
     match same.as_slice() {
         [one] => one.parse(),
         [] => Err(format!("no node type is called {text:?}")),
-        many => Err(format!("{text:?} names several node types: {}", many.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))),
+        many => Err(format!(
+            "{text:?} names several node types: {}",
+            many.iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
     }
 }

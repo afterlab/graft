@@ -41,7 +41,9 @@ pub enum ModelStatus {
 }
 
 /// A model a plugin declares for download (`PluginManifest.models`).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 pub struct DeclaredModelRef {
     pub plugin: String,
     pub model: String,

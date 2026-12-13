@@ -40,7 +40,12 @@ pub struct AtLaunch {
 }
 
 impl AtLaunch {
-    pub(crate) fn before_open(&mut self, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+    pub(crate) fn before_open(
+        &mut self,
+        shell: &mut Shell,
+        window: &mut Window,
+        cx: &mut Context<Shell>,
+    ) {
         if let Some(page) = self.preferences.take() {
             shell.show_prefs(page, window, cx);
         }
@@ -52,7 +57,12 @@ impl AtLaunch {
         }
     }
 
-    pub(crate) fn after_open(&mut self, shell: &mut Shell, window: &mut Window, cx: &mut Context<Shell>) {
+    pub(crate) fn after_open(
+        &mut self,
+        shell: &mut Shell,
+        window: &mut Window,
+        cx: &mut Context<Shell>,
+    ) {
         if let Some(source) = self.plugins_window.take() {
             shell.preset_plugins(source, window, cx);
         }
@@ -65,7 +75,10 @@ impl AtLaunch {
                 Some(k) => (k.to_owned(), true),
                 None => (kind, false),
             };
-            let at = gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl));
+            let at = gpui_kit::point(
+                theme::px_size(tk::Size::PanelMinWidth),
+                theme::px_space(tk::Space::Xxl),
+            );
             shell.show_model_picker(&kind, None, folder, None, at, None, window, cx);
         }
     }

@@ -6,8 +6,8 @@ use crate::{
     reply::{Reply, ToolResult},
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use image::{ImageFormat, ImageReader, imageops::FilterType};
 use graft_core::{JobId, OutputRecord};
+use image::{ImageFormat, ImageReader, imageops::FilterType};
 use serde_json::{Map, Value, json};
 use std::{io::Cursor, path::Path};
 
@@ -21,16 +21,26 @@ const MAX_IMAGE_BLOCKS: usize = 8;
 fn thumbnail(path: &Path, max_side: u32) -> Result<Vec<u8>, String> {
     let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if len > MAX_THUMBNAIL_SOURCE_BYTES {
-        return Err(format!("file is {len} bytes, over the {MAX_THUMBNAIL_SOURCE_BYTES} byte thumbnail limit"));
+        return Err(format!(
+            "file is {len} bytes, over the {MAX_THUMBNAIL_SOURCE_BYTES} byte thumbnail limit"
+        ));
     }
-    let mut reader = ImageReader::open(path).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?;
+    let mut reader = ImageReader::open(path)
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(1 << 30);
     reader.limits(limits);
     let img = reader.decode().map_err(|e| e.to_string())?;
-    let img = if img.width().max(img.height()) > max_side { img.resize(max_side, max_side, FilterType::Triangle) } else { img };
+    let img = if img.width().max(img.height()) > max_side {
+        img.resize(max_side, max_side, FilterType::Triangle)
+    } else {
+        img
+    };
     let mut out = Cursor::new(Vec::new());
-    img.write_to(&mut out, ImageFormat::Png).map_err(|e| e.to_string())?;
+    img.write_to(&mut out, ImageFormat::Png)
+        .map_err(|e| e.to_string())?;
     Ok(out.into_inner())
 }
 
@@ -47,7 +57,11 @@ fn describe(o: &OutputRecord) -> Map<String, Value> {
     if let Some(t) = &o.text {
         m.insert("text".into(), json!(t));
     }
-    for (k, v) in [("width", o.width.map(Value::from)), ("height", o.height.map(Value::from)), ("duration_ms", o.duration_ms.map(Value::from))] {
+    for (k, v) in [
+        ("width", o.width.map(Value::from)),
+        ("height", o.height.map(Value::from)),
+        ("duration_ms", o.duration_ms.map(Value::from)),
+    ] {
         if let Some(v) = v {
             m.insert(k.into(), v);
         }
@@ -57,7 +71,12 @@ fn describe(o: &OutputRecord) -> Map<String, Value> {
 
 /// The outputs of a job as a JSON block (listing every output with its path) followed by one image
 /// block per previewable PNG output; each listing entry names its block in `image_block`.
-pub(crate) async fn outputs_reply(c: &Call<'_>, job: JobId, thumbnails: bool, max_side: u32) -> ToolResult {
+pub(crate) async fn outputs_reply(
+    c: &Call<'_>,
+    job: JobId,
+    thumbnails: bool,
+    max_side: u32,
+) -> ToolResult {
     let records = c.engine.outputs(job.clone()).await?;
     let max_side = max_side.clamp(16, 2048);
     let mut listing = Vec::with_capacity(records.len());
@@ -66,7 +85,12 @@ pub(crate) async fn outputs_reply(c: &Call<'_>, job: JobId, thumbnails: bool, ma
         let mut entry = describe(rec);
         if thumbnails && rec.mime == "image/png" {
             if images.len() >= MAX_IMAGE_BLOCKS {
-                entry.insert("thumbnail".into(), json!(format!("skipped: more than {MAX_IMAGE_BLOCKS} images, open the path")));
+                entry.insert(
+                    "thumbnail".into(),
+                    json!(format!(
+                        "skipped: more than {MAX_IMAGE_BLOCKS} images, open the path"
+                    )),
+                );
             } else {
                 let path = rec.path.clone();
                 match tokio::task::spawn_blocking(move || thumbnail(&path, max_side)).await {
@@ -83,7 +107,10 @@ pub(crate) async fn outputs_reply(c: &Call<'_>, job: JobId, thumbnails: bool, ma
                 }
             }
         } else if thumbnails && rec.mime.starts_with("image/") {
-            entry.insert("thumbnail".into(), json!("not provided for this image type; open the path"));
+            entry.insert(
+                "thumbnail".into(),
+                json!("not provided for this image type; open the path"),
+            );
         }
         listing.push(Value::Object(entry));
     }
@@ -96,5 +123,11 @@ pub(crate) async fn outputs_reply(c: &Call<'_>, job: JobId, thumbnails: bool, ma
 
 pub async fn get_outputs(c: &Call<'_>, a: Option<Map<String, Value>>) -> ToolResult {
     let a: args::GetOutputs = parse("get_outputs", a)?;
-    outputs_reply(c, JobId(a.job_id), a.thumbnails.unwrap_or(true), a.max_side.unwrap_or(DEFAULT_MAX_SIDE)).await
+    outputs_reply(
+        c,
+        JobId(a.job_id),
+        a.thumbnails.unwrap_or(true),
+        a.max_side.unwrap_or(DEFAULT_MAX_SIDE),
+    )
+    .await
 }

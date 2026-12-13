@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     io,
     path::{Path, PathBuf},
-    sync::{atomic::Ordering, Arc},
+    sync::{Arc, atomic::Ordering},
     time::Duration,
 };
 
@@ -65,24 +65,34 @@ pub async fn request(data_dir: &Path, client: &str, wait: Duration) -> io::Resul
     if !headless {
         return Ok(Takeover::AppRunning);
     }
-    write_frame_async(&mut tx, &ClientMsg::Handover).await.map_err(io::Error::other)?;
+    write_frame_async(&mut tx, &ClientMsg::Handover)
+        .await
+        .map_err(io::Error::other)?;
     let finished = tokio::time::timeout(wait, async {
         // The server answers with `handover` and then closes the connection.
         while let Ok(Some(_)) = read_frame_async::<_, ServerMsg>(&mut rx, MAX_FRAME).await {}
     })
     .await;
     if finished.is_err() {
-        return Err(io::Error::new(io::ErrorKind::TimedOut, "the headless engine did not hand over in time"));
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "the headless engine did not hand over in time",
+        ));
     }
     // The connection closes before the lock is released; wait for the lock itself.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     while lock::is_held(data_dir)? {
         if tokio::time::Instant::now() > deadline {
-            return Err(io::Error::new(io::ErrorKind::TimedOut, "the headless engine still holds the engine lock"));
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "the headless engine still holds the engine lock",
+            ));
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    Ok(Takeover::HandedOver(read_report(data_dir).unwrap_or_default()))
+    Ok(Takeover::HandedOver(
+        read_report(data_dir).unwrap_or_default(),
+    ))
 }
 
 /// Server side: starts the sequence once, on a headless server only.
@@ -117,11 +127,24 @@ pub(crate) fn release(shared: &Shared) {
 async fn wait_for_jobs(shared: &Shared) {
     let deadline = tokio::time::Instant::now() + shared.opts.handover_job_wait;
     loop {
-        let jobs: Vec<_> = shared.jobs.lock().expect("jobs lock").iter().cloned().collect();
+        let jobs: Vec<_> = shared
+            .jobs
+            .lock()
+            .expect("jobs lock")
+            .iter()
+            .cloned()
+            .collect();
         let mut running = Vec::new();
         for job in jobs {
             match shared.engine.job_status(job.clone()).await {
-                Ok(s) if matches!(s.status, JobStatus::Queued | JobStatus::Compiling | JobStatus::Running) => running.push(job),
+                Ok(s)
+                    if matches!(
+                        s.status,
+                        JobStatus::Queued | JobStatus::Compiling | JobStatus::Running
+                    ) =>
+                {
+                    running.push(job)
+                }
                 _ => {}
             }
         }
@@ -151,10 +174,18 @@ async fn save_documents(shared: &Shared) -> HandoverReport {
         if info.dirty || info.path.is_none() {
             recovery = write_recovery(shared, &dir, &info.doc).await;
         }
-        report.documents.push(HandoverDoc { id: info.doc.0.clone(), title: info.title, path: info.path, recovery });
+        report.documents.push(HandoverDoc {
+            id: info.doc.0.clone(),
+            title: info.title,
+            path: info.path,
+            recovery,
+        });
     }
     let saved = serde_json::to_vec_pretty(&report).unwrap_or_default();
-    if std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(manifest_path(&shared.data_dir), saved)).is_err() {
+    if std::fs::create_dir_all(&dir)
+        .and_then(|_| std::fs::write(manifest_path(&shared.data_dir), saved))
+        .is_err()
+    {
         tracing::warn!("handover: could not write the handover manifest");
     }
     report

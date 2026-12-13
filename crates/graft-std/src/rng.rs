@@ -3,8 +3,8 @@
 //! a stream.
 
 use rand_chacha::{
-    rand_core::{RngCore, SeedableRng},
     ChaCha8Rng,
+    rand_core::{RngCore, SeedableRng},
 };
 use sha2::{Digest, Sha256};
 

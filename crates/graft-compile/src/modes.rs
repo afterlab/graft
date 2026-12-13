@@ -37,31 +37,61 @@ pub(crate) fn drop_muted(flat: &mut Flat) {
 fn loses_too_much(flat: &Flat, i: Idx) -> bool {
     let n = &flat.nodes[i];
     let dead = |v: &FIn| matches!(v, FIn::Link(j, _) if !flat.nodes[*j].alive);
-    let links: Vec<&FIn> = n.inputs.values().filter(|v| matches!(v, FIn::Link(..))).collect();
+    let links: Vec<&FIn> = n
+        .inputs
+        .values()
+        .filter(|v| matches!(v, FIn::Link(..)))
+        .collect();
     if !links.is_empty() && links.iter().all(|v| dead(v)) {
         return true;
     }
-    n.spec.inputs.iter().filter(|p| !p.optional && p.default.is_none()).any(|p| {
-        let instances: Vec<&FIn> = n.inputs.iter().filter(|(k, _)| k.base() == p.name.as_str()).map(|(_, v)| v).collect();
-        let lost = instances.iter().any(|v| dead(v));
-        let left = instances.iter().filter(|v| !dead(v)).count() as u32;
-        lost && left < p.variadic.map_or(1, |v| v.min)
-    })
+    n.spec
+        .inputs
+        .iter()
+        .filter(|p| !p.optional && p.default.is_none())
+        .any(|p| {
+            let instances: Vec<&FIn> = n
+                .inputs
+                .iter()
+                .filter(|(k, _)| k.base() == p.name.as_str())
+                .map(|(_, v)| v)
+                .collect();
+            let lost = instances.iter().any(|v| dead(v));
+            let left = instances.iter().filter(|v| !dead(v)).count() as u32;
+            lost && left < p.variadic.map_or(1, |v| v.min)
+        })
 }
 
 /// Aliases each output of the bypassed node `i` to its first input (in spec order) whose type fits
 /// without mapping. An output that is read but has no such input is an error.
-pub(crate) fn bypass(diags: &mut Diags, flat: &mut Flat, t: &Typed, i: Idx, outputs: &[(PortName, Option<Type>)], read: &[PortName]) {
+pub(crate) fn bypass(
+    diags: &mut Diags,
+    flat: &mut Flat,
+    t: &Typed,
+    i: Idx,
+    outputs: &[(PortName, Option<Type>)],
+    read: &[PortName],
+) {
     let node = &flat.nodes[i];
     let mut ordered: Vec<(&PortName, &FIn)> = node.inputs.iter().collect();
-    let rank = |p: &PortName| node.spec.inputs.iter().position(|s| s.name.as_str() == p.base()).unwrap_or(usize::MAX);
+    let rank = |p: &PortName| {
+        node.spec
+            .inputs
+            .iter()
+            .position(|s| s.name.as_str() == p.base())
+            .unwrap_or(usize::MAX)
+    };
     ordered.sort_by_key(|(p, _)| (rank(p), p.variadic_index()));
     let mut found = Vec::new();
     for (out, ty) in outputs {
         let pick = ty.as_ref().and_then(|ty| {
             ordered.iter().find(|(_, v)| {
                 t.src_type(flat, v).is_some_and(|src| {
-                    let fits = assignable(&src, &TypeExpr::Concrete(ty.clone()), &mut Bindings::default());
+                    let fits = assignable(
+                        &src,
+                        &TypeExpr::Concrete(ty.clone()),
+                        &mut Bindings::default(),
+                    );
                     matches!(fits, Ok(c) if c != Coercion::ImplicitMap)
                 })
             })
@@ -69,10 +99,15 @@ pub(crate) fn bypass(diags: &mut Diags, flat: &mut Flat, t: &Typed, i: Idx, outp
         match pick {
             Some((_, v)) => found.push((out.clone(), (*v).clone())),
             None if read.contains(out) => {
-                let what = ty.as_ref().map_or_else(|| "an unresolved type".to_owned(), |t| t.to_string());
+                let what = ty
+                    .as_ref()
+                    .map_or_else(|| "an unresolved type".to_owned(), |t| t.to_string());
                 diags.error(
                     "type.mismatch",
-                    format!("{} is bypassed but has no input that can feed its output {out} ({what})", node.spec.title),
+                    format!(
+                        "{} is bypassed but has no input that can feed its output {out} ({what})",
+                        node.spec.title
+                    ),
                     &node.origin,
                     &node.path,
                     None,

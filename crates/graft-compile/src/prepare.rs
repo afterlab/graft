@@ -1,24 +1,42 @@
 //! Step 1 (document level): declarative migrations of older majors, interface overrides
 //! (`RunRequest.inputs`) and `node:port` overrides (`RunRequest.set`), applied to a working copy.
 
-use crate::diags::Diags;
 use crate::CompileOptions;
-use graft_graph::{check_const, migrate_document, GraphDoc, Input, Scope, Severity, SpecSource};
+use crate::diags::Diags;
+use graft_graph::{GraphDoc, Input, Scope, Severity, SpecSource, check_const, migrate_document};
 use graft_types::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-pub(crate) fn prepare(doc: &mut GraphDoc, specs: &dyn SpecSource, opts: &CompileOptions<'_>, diags: &mut Diags) {
+pub(crate) fn prepare(
+    doc: &mut GraphDoc,
+    specs: &dyn SpecSource,
+    opts: &CompileOptions<'_>,
+    diags: &mut Diags,
+) {
     for (scope, node, before) in migrate_document(doc, specs) {
         let msg = format!("{node} in {scope} was upgraded from {before}");
         diags.root(Severity::Info, "migration.applied", msg, None);
     }
     for (name, value) in &opts.inputs {
-        let Some(input) = doc.interface.inputs.iter().find(|i| &i.port.name == name).cloned() else {
-            diags.root(Severity::Error, "interface.bind", format!("the graph has no interface input {name}"), Some(name));
+        let Some(input) = doc
+            .interface
+            .inputs
+            .iter()
+            .find(|i| &i.port.name == name)
+            .cloned()
+        else {
+            diags.root(
+                Severity::Error,
+                "interface.bind",
+                format!("the graph has no interface input {name}"),
+                Some(name),
+            );
             continue;
         };
-        let port: PortSpec = serde_json::from_value(json!({"name": name, "ty": input.port.ty, "constraints": input.port.constraints,
-            "widget": input.port.widget}))
+        let port: PortSpec = serde_json::from_value(
+            json!({"name": name, "ty": input.port.ty, "constraints": input.port.constraints,
+            "widget": input.port.widget}),
+        )
         .expect("an interface port is always a valid port spec");
         // A bare number for a Seed input (`graft run --input seed=7`) is that seed, fixed.
         let fixed;
@@ -30,7 +48,12 @@ pub(crate) fn prepare(doc: &mut GraphDoc, specs: &dyn SpecSource, opts: &Compile
             _ => value,
         };
         if let Err(e) = check_const(input.port.ty.concrete(), &port, value) {
-            diags.root(Severity::Error, "type.mismatch", format!("interface input {name}: {e}"), Some(name));
+            diags.root(
+                Severity::Error,
+                "type.mismatch",
+                format!("interface input {name}: {e}"),
+                Some(name),
+            );
             continue;
         }
         for b in &input.bind {
@@ -45,8 +68,18 @@ pub(crate) fn prepare(doc: &mut GraphDoc, specs: &dyn SpecSource, opts: &Compile
 fn set(doc: &mut GraphDoc, to: &InPortRef, value: &Value, diags: &mut Diags) {
     match doc.node_mut(&Scope::Root, &to.node) {
         Some(node) => {
-            node.inputs.insert(to.port.clone(), Input::Const { value: value.clone() });
+            node.inputs.insert(
+                to.port.clone(),
+                Input::Const {
+                    value: value.clone(),
+                },
+            );
         }
-        None => diags.root(Severity::Error, "interface.bind", format!("{to} does not exist"), Some(&to.port)),
+        None => diags.root(
+            Severity::Error,
+            "interface.bind",
+            format!("{to} does not exist"),
+            Some(&to.port),
+        ),
     }
 }

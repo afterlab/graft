@@ -19,7 +19,16 @@ const RECONNECT_WINDOW: Duration = Duration::from_secs(60);
 pub async fn run(attach_only: bool, headless: bool) -> CliResult {
     let mode = Mode::from_flags(attach_only, headless);
     let session = engine::open(mode, true, CLIENT, engine::load_config()?).await?;
-    eprintln!("graft mcp: {}", if session.local.is_some() { "headless engine (an app that starts takes it over)" } else if session.app { "attached to the running app" } else { "attached to a running headless engine" });
+    eprintln!(
+        "graft mcp: {}",
+        if session.local.is_some() {
+            "headless engine (an app that starts takes it over)"
+        } else if session.app {
+            "attached to the running app"
+        } else {
+            "attached to a running headless engine"
+        }
+    );
     // The MCP client's name and version, for the app (its status bar and Preferences > Agents).
     let identity: Identity = Arc::default();
     let hook = {
@@ -35,15 +44,29 @@ pub async fn run(attach_only: bool, headless: bool) -> CliResult {
         (Some(local), Some(server)) => {
             let switch = SwitchEngine::new(session.api.clone());
             let mcp = GraftMcp::new(switch.clone(), false).with_client_hook(hook);
-            let watcher = tokio::spawn(follow_handover(local.clone(), server.clone(), switch, mcp.attached_flag(), session.config.data_dir.clone(), identity));
+            let watcher = tokio::spawn(follow_handover(
+                local.clone(),
+                server.clone(),
+                switch,
+                mcp.attached_flag(),
+                session.config.data_dir.clone(),
+                identity,
+            ));
             let result = mcp.serve_stdio().await;
             watcher.abort();
             result
         }
-        _ => GraftMcp::new(session.api.clone(), session.app).with_client_hook(hook).serve_stdio().await,
+        _ => {
+            GraftMcp::new(session.api.clone(), session.app)
+                .with_client_hook(hook)
+                .serve_stdio()
+                .await
+        }
     };
     close(session).await;
-    served.map(|()| exit::OK).map_err(|e| CliError::failed(e.message.to_string()))
+    served
+        .map(|()| exit::OK)
+        .map_err(|e| CliError::failed(e.message.to_string()))
 }
 
 async fn close(session: Session) {
@@ -60,7 +83,10 @@ async fn follow_handover(
     identity: Identity,
 ) {
     let report = server.handed_over().await;
-    tracing::info!("handover: {} document(s) moved to the app", report.documents.len());
+    tracing::info!(
+        "handover: {} document(s) moved to the app",
+        report.documents.len()
+    );
     let old = local.list_documents().await.unwrap_or_default();
     let deadline = tokio::time::Instant::now() + RECONNECT_WINDOW;
     let app = loop {
@@ -72,7 +98,9 @@ async fn follow_handover(
                 break Arc::new(engine);
             }
             _ if tokio::time::Instant::now() > deadline => {
-                eprintln!("graft mcp: the app did not take over in time; this session stays on the stopped engine");
+                eprintln!(
+                    "graft mcp: the app did not take over in time; this session stays on the stopped engine"
+                );
                 return;
             }
             _ => tokio::time::sleep(Duration::from_millis(300)).await,
@@ -93,7 +121,11 @@ fn aliases(old: &[DocInfo], new: &[DocInfo]) -> HashMap<DocId, DocId> {
     let mut map = HashMap::new();
     for o in old {
         let same = |i: usize, n: &DocInfo| !used[i] && n.title == o.title;
-        let found = new.iter().enumerate().position(|(i, n)| same(i, n) && n.path == o.path).or_else(|| new.iter().enumerate().position(|(i, n)| same(i, n)));
+        let found = new
+            .iter()
+            .enumerate()
+            .position(|(i, n)| same(i, n) && n.path == o.path)
+            .or_else(|| new.iter().enumerate().position(|(i, n)| same(i, n)));
         if let Some(i) = found {
             used[i] = true;
             map.insert(o.doc.clone(), new[i].doc.clone());

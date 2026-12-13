@@ -3,8 +3,8 @@
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 use graft_core::{
-    graph::Origin, AddPlugin, EngineApi, LocalEngine, PluginCapabilities, PluginGcReport, PluginInfo, PluginVersions, ResolvePlugin,
-    ResolvedPlugin,
+    AddPlugin, EngineApi, LocalEngine, PluginCapabilities, PluginGcReport, PluginInfo,
+    PluginVersions, ResolvePlugin, ResolvedPlugin, graph::Origin,
 };
 use graft_tokens as tk;
 use std::sync::Arc;
@@ -59,9 +59,29 @@ pub struct PluginsWindow {
 }
 
 impl PluginsWindow {
-    pub fn new(engine: Option<Arc<LocalEngine>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let url = cx.new(|cx| InputState::new(window, cx).placeholder("github.com/owner/repo, owner/repo, a URL or a git path (//folder, @version)"));
-        let mut this = Self { engine, focus: cx.focus_handle(), url, plugins: Vec::new(), versions: None, pin_for: None, pending: None, review: None, gc: None, status: None, busy: false };
+    pub fn new(
+        engine: Option<Arc<LocalEngine>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let url = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(
+                "github.com/owner/repo, owner/repo, a URL or a git path (//folder, @version)",
+            )
+        });
+        let mut this = Self {
+            engine,
+            focus: cx.focus_handle(),
+            url,
+            plugins: Vec::new(),
+            versions: None,
+            pin_for: None,
+            pending: None,
+            review: None,
+            gc: None,
+            status: None,
+            busy: false,
+        };
         this.refresh();
         this
     }
@@ -82,7 +102,12 @@ impl PluginsWindow {
         self.say(text, ink, cx);
     }
 
-    pub(super) fn say(&mut self, text: impl Into<String>, ink: tk::ColorRole, cx: &mut Context<Self>) {
+    pub(super) fn say(
+        &mut self,
+        text: impl Into<String>,
+        ink: tk::ColorRole,
+        cx: &mut Context<Self>,
+    ) {
         self.status = Some((text.into(), ink));
         self.busy = false;
         cx.notify();
@@ -95,7 +120,8 @@ impl PluginsWindow {
     /// A dev preset: the source typed into the field (the headless evidence compositor has no clipboard).
     #[cfg(feature = "dev")]
     pub fn preset_source(&mut self, source: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.url.update(cx, |s, cx| s.set_value(source.to_owned(), window, cx));
+        self.url
+            .update(cx, |s, cx| s.set_value(source.to_owned(), window, cx));
     }
 
     /// "Other version…": the tags and branches of the repository in the field.
@@ -121,24 +147,45 @@ impl PluginsWindow {
     }
 
     fn fetch_versions(&mut self, source: String, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine.clone() else { return };
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
         self.busy = true;
         self.pending = None;
-        self.status = Some((format!("Listing the versions of {source}…"), tk::ColorRole::Muted));
+        self.status = Some((
+            format!("Listing the versions of {source}…"),
+            tk::ColorRole::Muted,
+        ));
         cx.notify();
-        rt::call(cx, async move { engine.plugin_versions(source).await }, |this, result, cx| match result {
-            Ok(v) => {
-                let n = v.versions.tags.len();
-                this.versions = Some(v);
-                this.say(format!("{n} tag(s). Pick a version to see exactly what would be installed."), tk::ColorRole::Muted, cx);
-            }
-            Err(e) => this.say(format!("Could not list the versions: {e}"), tk::ColorRole::Error, cx),
-        });
+        rt::call(
+            cx,
+            async move { engine.plugin_versions(source).await },
+            |this, result, cx| match result {
+                Ok(v) => {
+                    let n = v.versions.tags.len();
+                    this.versions = Some(v);
+                    this.say(
+                        format!(
+                            "{n} tag(s). Pick a version to see exactly what would be installed."
+                        ),
+                        tk::ColorRole::Muted,
+                        cx,
+                    );
+                }
+                Err(e) => this.say(
+                    format!("Could not list the versions: {e}"),
+                    tk::ColorRole::Error,
+                    cx,
+                ),
+            },
+        );
     }
 
     /// A version was picked (a tag, a branch, `latest`): resolve it to a commit and show it.
     pub(super) fn choose(&mut self, version: String, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine.clone() else { return };
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
         let (source, replaces, pin) = match &self.pin_for {
             Some(name) => match self.git_source_of(name) {
                 Some(src) => (src, Some(name.clone()), true),
@@ -148,80 +195,178 @@ impl PluginsWindow {
         };
         self.busy = true;
         cx.notify();
-        let req = ResolvePlugin { source: source.clone(), version: Some(version) };
-        rt::call(cx, async move { engine.resolve_plugin(req).await }, move |this, result, cx| match result {
-            Ok(resolved) => {
-                // Another version of a plugin that is installed from this repository: Install switches it.
-                let installed = || this.plugins.iter().find(|p| p.source.as_ref().is_some_and(|s| s.store && s.location == resolved.source)).map(|p| p.name.clone());
-                let switch = replaces.is_none() && installed().is_some();
-                let replaces = replaces.or_else(installed);
-                this.pending = Some(Pending { resolved, source, replaces, pin, switch });
-                this.start_review(cx);
-                this.say("Check the repository, version, commit and capabilities, then Install.", tk::ColorRole::Muted, cx);
-            }
-            Err(e) => this.say(format!("Could not resolve that version: {e}"), tk::ColorRole::Error, cx),
-        });
+        let req = ResolvePlugin {
+            source: source.clone(),
+            version: Some(version),
+        };
+        rt::call(
+            cx,
+            async move { engine.resolve_plugin(req).await },
+            move |this, result, cx| match result {
+                Ok(resolved) => {
+                    // Another version of a plugin that is installed from this repository: Install switches it.
+                    let installed = || {
+                        this.plugins
+                            .iter()
+                            .find(|p| {
+                                p.source
+                                    .as_ref()
+                                    .is_some_and(|s| s.store && s.location == resolved.source)
+                            })
+                            .map(|p| p.name.clone())
+                    };
+                    let switch = replaces.is_none() && installed().is_some();
+                    let replaces = replaces.or_else(installed);
+                    this.pending = Some(Pending {
+                        resolved,
+                        source,
+                        replaces,
+                        pin,
+                        switch,
+                    });
+                    this.start_review(cx);
+                    this.say(
+                        "Check the repository, version, commit and capabilities, then Install.",
+                        tk::ColorRole::Muted,
+                        cx,
+                    );
+                }
+                Err(e) => this.say(
+                    format!("Could not resolve that version: {e}"),
+                    tk::ColorRole::Error,
+                    cx,
+                ),
+            },
+        );
     }
 
     /// The install argument of an installed git plugin (its URL plus folder, or its git path).
     pub(super) fn git_source_of(&self, name: &str) -> Option<String> {
-        let s = self.plugins.iter().find(|p| p.name == name)?.source.as_ref().filter(|s| s.store)?;
-        graft_core::gitsrc::GitSource::parse_with_url(&s.location, s.url.as_deref()).ok().map(|g| g.install_arg())
+        let s = self
+            .plugins
+            .iter()
+            .find(|p| p.name == name)?
+            .source
+            .as_ref()
+            .filter(|s| s.store)?;
+        graft_core::gitsrc::GitSource::parse_with_url(&s.location, s.url.as_deref())
+            .ok()
+            .map(|g| g.install_arg())
     }
 
     /// Update: the newest version the plugin's request allows, shown for confirmation.
     pub(super) fn update(&mut self, name: String, cx: &mut Context<Self>) {
-        let Some(s) = self.plugins.iter().find(|p| p.name == name).and_then(|p| p.source.clone()) else { return };
-        let target = match graft_core::update_target(s.pinned, s.branch.as_deref(), s.version.as_deref().unwrap_or("latest")) {
+        let Some(s) = self
+            .plugins
+            .iter()
+            .find(|p| p.name == name)
+            .and_then(|p| p.source.clone())
+        else {
+            return;
+        };
+        let target = match graft_core::update_target(
+            s.pinned,
+            s.branch.as_deref(),
+            s.version.as_deref().unwrap_or("latest"),
+        ) {
             Ok(t) => t,
             Err(e) => return self.say(format!("{name}: {e}"), tk::ColorRole::Warn, cx),
         };
-        let Some(source) = self.git_source_of(&name) else { return };
-        let Some(engine) = self.engine.clone() else { return };
+        let Some(source) = self.git_source_of(&name) else {
+            return;
+        };
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
         self.busy = true;
         cx.notify();
         let current = s.commit.clone().unwrap_or_default();
-        let req = ResolvePlugin { source: source.clone(), version: Some(target) };
-        rt::call(cx, async move { engine.resolve_plugin(req).await }, move |this, result, cx| match result {
-            Ok(resolved) if resolved.resolution.commit == current => {
-                this.say(format!("{name} is already at the newest version ({}).", resolved.resolution.label()), tk::ColorRole::Ok, cx)
-            }
-            Ok(resolved) => {
-                this.pending = Some(Pending { resolved, source, replaces: Some(name), pin: false, switch: false });
-                this.start_review(cx);
-                this.say("A newer version: check it and what it can do, then Install.", tk::ColorRole::Muted, cx);
-            }
-            Err(e) => this.say(format!("Could not check for updates: {e}"), tk::ColorRole::Error, cx),
-        });
+        let req = ResolvePlugin {
+            source: source.clone(),
+            version: Some(target),
+        };
+        rt::call(
+            cx,
+            async move { engine.resolve_plugin(req).await },
+            move |this, result, cx| match result {
+                Ok(resolved) if resolved.resolution.commit == current => this.say(
+                    format!(
+                        "{name} is already at the newest version ({}).",
+                        resolved.resolution.label()
+                    ),
+                    tk::ColorRole::Ok,
+                    cx,
+                ),
+                Ok(resolved) => {
+                    this.pending = Some(Pending {
+                        resolved,
+                        source,
+                        replaces: Some(name),
+                        pin: false,
+                        switch: false,
+                    });
+                    this.start_review(cx);
+                    this.say(
+                        "A newer version: check it and what it can do, then Install.",
+                        tk::ColorRole::Muted,
+                        cx,
+                    );
+                }
+                Err(e) => this.say(
+                    format!("Could not check for updates: {e}"),
+                    tk::ColorRole::Error,
+                    cx,
+                ),
+            },
+        );
     }
 
     /// Pin…: list the plugin's versions; the one picked is installed pinned.
     pub(super) fn pin(&mut self, name: String, cx: &mut Context<Self>) {
-        let Some(source) = self.git_source_of(&name) else { return };
+        let Some(source) = self.git_source_of(&name) else {
+            return;
+        };
         self.fetch_versions(source, cx);
         self.pin_for = Some(name);
     }
 
     pub(super) fn remove(&mut self, name: String, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine.clone() else { return };
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
         self.busy = true;
         cx.notify();
-        rt::call(cx, async move { engine.remove_plugin(name.clone()).await.map(|_| name) }, |this, result, cx| {
-            this.refresh();
-            match result {
+        rt::call(
+            cx,
+            async move { engine.remove_plugin(name.clone()).await.map(|_| name) },
+            |this, result, cx| {
+                this.refresh();
+                match result {
                 Ok(name) => this.say(format!("Removed {name} (its files stay in the plugin store for workflows that use that version; Remove unused versions frees them)."), tk::ColorRole::Ok, cx),
                 Err(e) => this.say(format!("Could not remove it: {e}"), tk::ColorRole::Error, cx),
             }
-        });
+            },
+        );
     }
 
     /// The user agreed in the confirmation box: install exactly the commit shown.
     pub(super) fn install(&mut self, cx: &mut Context<Self>) {
-        let Some(Review::Ready(_)) = self.review else { return };
-        let (Some(engine), Some(p)) = (self.engine.clone(), self.pending.take()) else { return };
+        let Some(Review::Ready(_)) = self.review else {
+            return;
+        };
+        let (Some(engine), Some(p)) = (self.engine.clone(), self.pending.take()) else {
+            return;
+        };
         self.review = None;
         self.busy = true;
-        self.status = Some((format!("Installing {} {}…", p.resolved.source, p.resolved.resolution.label()), tk::ColorRole::Muted));
+        self.status = Some((
+            format!(
+                "Installing {} {}…",
+                p.resolved.source,
+                p.resolved.resolution.label()
+            ),
+            tk::ColorRole::Muted,
+        ));
         cx.notify();
         let req = AddPlugin {
             version: Some(p.resolved.resolution.requested.clone()),
@@ -231,18 +376,29 @@ impl PluginsWindow {
             origin: Origin::Ui,
             ..AddPlugin::new(p.source.clone())
         };
-        rt::call(cx, async move { engine.add_plugin(req).await }, |this, result, cx| {
-            this.refresh();
-            this.versions = None;
-            this.pin_for = None;
-            match result {
-                Ok(action) => {
-                    let what = action.plugin.map(|p| format!("{} {}", p.name, p.version)).unwrap_or_else(|| "the plugin".into());
-                    this.say(format!("Installed {what}.{}", super::unloaded_note(&action.report)), tk::ColorRole::Ok, cx)
+        rt::call(
+            cx,
+            async move { engine.add_plugin(req).await },
+            |this, result, cx| {
+                this.refresh();
+                this.versions = None;
+                this.pin_for = None;
+                match result {
+                    Ok(action) => {
+                        let what = action
+                            .plugin
+                            .map(|p| format!("{} {}", p.name, p.version))
+                            .unwrap_or_else(|| "the plugin".into());
+                        this.say(
+                            format!("Installed {what}.{}", super::unloaded_note(&action.report)),
+                            tk::ColorRole::Ok,
+                            cx,
+                        )
+                    }
+                    Err(e) => this.say(format!("Not installed: {e}"), tk::ColorRole::Error, cx),
                 }
-                Err(e) => this.say(format!("Not installed: {e}"), tk::ColorRole::Error, cx),
-            }
-        });
+            },
+        );
     }
 
     pub(super) fn cancel_pending(&mut self, cx: &mut Context<Self>) {

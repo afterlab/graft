@@ -173,7 +173,9 @@ pub enum Input {
     Const { value: serde_json::Value },
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum NodeMode {
     #[default]
@@ -219,7 +221,11 @@ impl fmt::Display for Scope {
 impl FromStr for Scope {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        Ok(if s == "root" { Self::Root } else { Self::Subgraph(SubgraphId::new(s)) })
+        Ok(if s == "root" {
+            Self::Root
+        } else {
+            Self::Subgraph(SubgraphId::new(s))
+        })
     }
 }
 graft_types::string_serde!(Scope, "Scope");
@@ -333,7 +339,8 @@ pub(crate) fn is_node_color(s: &str) -> bool {
         None => {
             s.starts_with(|c: char| c.is_ascii_lowercase())
                 && s.len() <= 32
-                && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
         }
     }
 }
@@ -380,7 +387,11 @@ pub(crate) fn random_u32() -> u32 {
 
 /// `prefix` + 6 base32 characters drawn from `entropy`, retried until `taken` says the id is
 /// free. Pass a deterministic `entropy` for reproducible ids (demos, fixtures).
-pub(crate) fn fresh_id(prefix: &str, mut entropy: impl FnMut() -> u32, taken: impl Fn(&str) -> bool) -> String {
+pub(crate) fn fresh_id(
+    prefix: &str,
+    mut entropy: impl FnMut() -> u32,
+    taken: impl Fn(&str) -> bool,
+) -> String {
     loop {
         let bits = entropy();
         let mut id = String::with_capacity(prefix.len() + GENERATED_ID_CHARS);
@@ -399,7 +410,10 @@ impl GraphDoc {
             format: FORMAT_TAG.to_owned(),
             version: FORMAT_VERSION,
             id: uuid::Uuid::now_v7().to_string(),
-            meta: GraphMeta { title: title.into(), ..GraphMeta::default() },
+            meta: GraphMeta {
+                title: title.into(),
+                ..GraphMeta::default()
+            },
             requires: Requires::default(),
             nodes: NodeMap::new(),
             subgraphs: BTreeMap::new(),
@@ -472,22 +486,39 @@ impl GraphDoc {
         self.layout.0.entry(scope.layout_key()).or_default()
     }
     /// Every link of a scope as `(destination, source)`, in destination order.
-    pub fn links<'a>(&'a self, scope: &Scope) -> impl Iterator<Item = (InPortRef, &'a OutPortRef)> + 'a {
+    pub fn links<'a>(
+        &'a self,
+        scope: &Scope,
+    ) -> impl Iterator<Item = (InPortRef, &'a OutPortRef)> + 'a {
         self.scope_nodes(scope).into_iter().flat_map(|nodes| {
             nodes.iter().flat_map(|(id, n)| {
-                n.inputs.iter().filter_map(move |(port, input)| match input {
-                    Input::Link { from } => Some((InPortRef { node: id.clone(), port: port.clone() }, from)),
-                    Input::Const { .. } => None,
-                })
+                n.inputs
+                    .iter()
+                    .filter_map(move |(port, input)| match input {
+                        Input::Link { from } => Some((
+                            InPortRef {
+                                node: id.clone(),
+                                port: port.clone(),
+                            },
+                            from,
+                        )),
+                        Input::Const { .. } => None,
+                    })
             })
         })
     }
     /// The inputs fed by a node's outputs within its scope.
     pub fn consumers(&self, scope: &Scope, node: &NodeId) -> Vec<(InPortRef, PortName)> {
-        self.links(scope).filter(|(_, from)| &from.node == node).map(|(to, from)| (to, from.port.clone())).collect()
+        self.links(scope)
+            .filter(|(_, from)| &from.node == node)
+            .map(|(to, from)| (to, from.port.clone()))
+            .collect()
     }
     /// Local subgraph calls (`@sub/<id>`) of a scope: `(calling node, subgraph)`.
-    pub fn subgraph_calls<'a>(&'a self, scope: &Scope) -> impl Iterator<Item = (&'a NodeId, &'a SubgraphId)> + 'a {
+    pub fn subgraph_calls<'a>(
+        &'a self,
+        scope: &Scope,
+    ) -> impl Iterator<Item = (&'a NodeId, &'a SubgraphId)> + 'a {
         self.scope_nodes(scope).into_iter().flat_map(|nodes| {
             nodes.iter().filter_map(|(id, n)| match &n.ty {
                 NodeTypeRef::Subgraph(sg) => Some((id, sg)),
@@ -505,20 +536,28 @@ impl GraphDoc {
     /// [`Self::fresh_node_id`] with caller-supplied entropy (reproducible ids).
     pub fn fresh_node_id_with(&self, scope: &Scope, entropy: impl FnMut() -> u32) -> NodeId {
         let nodes = self.scope_nodes(scope);
-        NodeId::new(fresh_id("n_", entropy, |id| nodes.is_some_and(|n| n.contains_key(&NodeId::new(id)))))
+        NodeId::new(fresh_id("n_", entropy, |id| {
+            nodes.is_some_and(|n| n.contains_key(&NodeId::new(id)))
+        }))
     }
     /// A fresh `r_xxxxxx` reroute id, unique within the scope's layout.
     pub fn fresh_reroute_id(&self, scope: &Scope) -> RerouteId {
         let layout = self.scope_layout(scope);
-        RerouteId::new(fresh_id("r_", random_u32, |id| layout.is_some_and(|l| l.reroutes.contains_key(&RerouteId::new(id)))))
+        RerouteId::new(fresh_id("r_", random_u32, |id| {
+            layout.is_some_and(|l| l.reroutes.contains_key(&RerouteId::new(id)))
+        }))
     }
     /// A fresh `f_xxxxxx` frame id, unique within the scope's layout.
     pub fn fresh_frame_id(&self, scope: &Scope) -> FrameId {
         let layout = self.scope_layout(scope);
-        FrameId::new(fresh_id("f_", random_u32, |id| layout.is_some_and(|l| l.frames.contains_key(&FrameId::new(id)))))
+        FrameId::new(fresh_id("f_", random_u32, |id| {
+            layout.is_some_and(|l| l.frames.contains_key(&FrameId::new(id)))
+        }))
     }
     /// A fresh `sg_xxxxxx` subgraph id, unique in the document.
     pub fn fresh_subgraph_id(&self) -> SubgraphId {
-        SubgraphId::new(fresh_id("sg_", random_u32, |id| self.subgraphs.contains_key(&SubgraphId::new(id))))
+        SubgraphId::new(fresh_id("sg_", random_u32, |id| {
+            self.subgraphs.contains_key(&SubgraphId::new(id))
+        }))
     }
 }

@@ -30,7 +30,10 @@ pub struct GitSource {
 const SCHEMES: [&str; 4] = ["https://", "http://", "ssh://", "git://"];
 
 fn is_loopback(host: &str) -> bool {
-    let name = host.rsplit_once(':').filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit())).map_or(host, |(h, _)| h);
+    let name = host
+        .rsplit_once(':')
+        .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
+        .map_or(host, |(h, _)| h);
     name == "localhost" || name.starts_with("127.") || name == "[::1]"
 }
 
@@ -50,7 +53,10 @@ fn check(s: &str) -> Result<(), String> {
     if s.is_empty() {
         return Err("an empty plugin source".into());
     }
-    if s.starts_with('-') || s.chars().any(|c| c.is_whitespace() || c.is_control()) || s.contains("::") {
+    if s.starts_with('-')
+        || s.chars().any(|c| c.is_whitespace() || c.is_control())
+        || s.contains("::")
+    {
         return Err(format!("{s:?} is not a git path or URL"));
     }
     if s.split('/').any(|c| c == "..") {
@@ -63,7 +69,9 @@ fn check(s: &str) -> Result<(), String> {
 /// `git@host:owner/repo` keeps its user).
 pub fn split_version(s: &str) -> (&str, Option<&str>) {
     match (s.rfind('@'), s.rfind('/')) {
-        (Some(at), Some(slash)) if at > slash => (&s[..at], Some(&s[at + 1..]).filter(|v| !v.is_empty())),
+        (Some(at), Some(slash)) if at > slash => {
+            (&s[..at], Some(&s[at + 1..]).filter(|v| !v.is_empty()))
+        }
         _ => (s, None),
     }
 }
@@ -78,23 +86,40 @@ impl GitSource {
             if !repo.starts_with('/') && !looks_like_windows_path(repo) {
                 return Err(format!("{s:?}: a file:// URL needs an absolute path"));
             }
-            return Ok(Self { host: "file".into(), path: repo.trim_end_matches('/').to_owned(), subdir, url: format!("file://{}", repo.trim_end_matches('/')) });
+            return Ok(Self {
+                host: "file".into(),
+                path: repo.trim_end_matches('/').to_owned(),
+                subdir,
+                url: format!("file://{}", repo.trim_end_matches('/')),
+            });
         }
         for scheme in SCHEMES {
             if let Some(rest) = s.strip_prefix(scheme) {
                 let (repo, subdir) = split_subdir(rest);
-                let (authority, path) = repo.split_once('/').ok_or_else(|| format!("{s:?} names no repository"))?;
-                let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h).to_ascii_lowercase();
+                let (authority, path) = repo
+                    .split_once('/')
+                    .ok_or_else(|| format!("{s:?} names no repository"))?;
+                let host = authority
+                    .rsplit_once('@')
+                    .map_or(authority, |(_, h)| h)
+                    .to_ascii_lowercase();
                 let path = clean_path(path);
                 if host.is_empty() || path.is_empty() {
                     return Err(format!("{s:?} names no repository"));
                 }
                 let url = format!("{scheme}{repo}");
-                return Ok(Self { host, path, subdir, url: url.trim_end_matches('/').to_owned() });
+                return Ok(Self {
+                    host,
+                    path,
+                    subdir,
+                    url: url.trim_end_matches('/').to_owned(),
+                });
             }
         }
         if s.contains("://") {
-            return Err(format!("{s:?}: only https, http, ssh, git and file URLs are accepted"));
+            return Err(format!(
+                "{s:?}: only https, http, ssh, git and file URLs are accepted"
+            ));
         }
         // scp-like `user@host:path`.
         if let Some((user_host, path)) = s.split_once(':')
@@ -103,13 +128,24 @@ impl GitSource {
         {
             let (repo, subdir) = split_subdir(path);
             let (repo_url, path) = (format!("{user_host}:{repo}"), clean_path(repo));
-            return Ok(Self { host: host.to_ascii_lowercase(), path, subdir, url: repo_url });
+            return Ok(Self {
+                host: host.to_ascii_lowercase(),
+                path,
+                subdir,
+                url: repo_url,
+            });
         }
         // A git path: `host/path` or the GitHub shorthand `owner/repo`.
         let (repo, mut subdir) = split_subdir(s);
-        let parts: Vec<&str> = repo.trim_matches('/').split('/').filter(|p| !p.is_empty()).collect();
+        let parts: Vec<&str> = repo
+            .trim_matches('/')
+            .split('/')
+            .filter(|p| !p.is_empty())
+            .collect();
         if parts.len() < 2 {
-            return Err(format!("{s:?} is not a git path: use owner/repo, host/owner/repo or a URL"));
+            return Err(format!(
+                "{s:?} is not a git path: use owner/repo, host/owner/repo or a URL"
+            ));
         }
         let first = parts[0];
         let is_host = first.contains('.') || first.contains(':') || first == "localhost";
@@ -135,7 +171,12 @@ impl GitSource {
             return Err(format!("{s:?} names no repository"));
         }
         let url = default_url(&host, &path);
-        Ok(Self { host, path, subdir, url })
+        Ok(Self {
+            host,
+            path,
+            subdir,
+            url,
+        })
     }
 
     /// Parses a recorded source with the URL recorded beside it (lock entries, `requires.plugins`).
@@ -150,7 +191,11 @@ impl GitSource {
 
     /// The repository's identity: `host/path`, or the `file://` URL.
     pub(crate) fn repo_id(&self) -> String {
-        if self.host == "file" { self.url.clone() } else { format!("{}/{}", self.host, self.path) }
+        if self.host == "file" {
+            self.url.clone()
+        } else {
+            format!("{}/{}", self.host, self.path)
+        }
     }
 
     /// The plugin's identity: the repository's, plus `//subdir`.
@@ -163,7 +208,11 @@ impl GitSource {
 
     /// The URL to record next to the identity, when the identity alone does not give it.
     pub(crate) fn recorded_url(&self) -> Option<String> {
-        let implied = if self.host == "file" { self.url.clone() } else { default_url(&self.host, &self.path) };
+        let implied = if self.host == "file" {
+            self.url.clone()
+        } else {
+            default_url(&self.host, &self.path)
+        };
         (self.url != implied).then(|| self.url.clone())
     }
 
@@ -197,7 +246,10 @@ impl GitSource {
     /// The plugin folder inside a checked-out tree.
     pub fn plugin_root(&self, tree: &Path) -> PathBuf {
         match &self.subdir {
-            Some(sub) => sub.split('/').filter(|s| !s.is_empty()).fold(tree.to_path_buf(), |p, s| p.join(s)),
+            Some(sub) => sub
+                .split('/')
+                .filter(|s| !s.is_empty())
+                .fold(tree.to_path_buf(), |p, s| p.join(s)),
             None => tree.to_path_buf(),
         }
     }
@@ -223,7 +275,15 @@ fn split_subdir(s: &str) -> (&str, Option<String>) {
 }
 
 fn safe(s: &str) -> String {
-    s.chars().map(|c| if matches!(c, ':' | '\\' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c }).collect()
+    s.chars()
+        .map(|c| {
+            if matches!(c, ':' | '\\' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect()
 }
 
 /// A source written as a path on this computer: it starts with `/`, `.`, `~` or a drive letter. It is
@@ -248,7 +308,11 @@ pub(crate) fn from_user_input(s: &str) -> Result<(GitSource, Option<String>), St
     if let Some((repo, subdir)) = local_repo(src) {
         let abs = std::path::absolute(&repo).map_err(|e| format!("{src}: {e}"))?;
         let text = abs.to_string_lossy().replace('\\', "/");
-        let url = if text.starts_with('/') { format!("file://{text}") } else { format!("file:///{text}") };
+        let url = if text.starts_with('/') {
+            format!("file://{text}")
+        } else {
+            format!("file:///{text}")
+        };
         let url = match subdir {
             Some(sub) => format!("{url}//{sub}"),
             None => url,
@@ -258,7 +322,9 @@ pub(crate) fn from_user_input(s: &str) -> Result<(GitSource, Option<String>), St
     if is_local_path(src) {
         let (repo, _) = split_subdir(src);
         return Err(if Path::new(repo).is_dir() {
-            format!("{repo} is a folder but not a git repository: install a plugin folder with `graft plugin add <folder>` (no //)")
+            format!(
+                "{repo} is a folder but not a git repository: install a plugin folder with `graft plugin add <folder>` (no //)"
+            )
         } else {
             format!("no such folder: {repo}")
         });

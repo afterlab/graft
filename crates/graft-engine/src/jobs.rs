@@ -3,7 +3,9 @@
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::PathBuf};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(transparent)]
 pub struct JobId(pub String);
 
@@ -30,9 +32,17 @@ pub enum JobStatus {
 pub enum NodeRunState {
     Queued,
     Cached,
-    Running { step: u32, total: u32, activity: String },
-    Done { ms: u64 },
-    Failed { message: String },
+    Running {
+        step: u32,
+        total: u32,
+        activity: String,
+    },
+    Done {
+        ms: u64,
+    },
+    Failed {
+        message: String,
+    },
     /// Stopped by a cancel while it ran.
     Cancelled,
     /// Never ran: an upstream node failed, the job was cancelled first, or the run did not approve
@@ -111,16 +121,53 @@ pub enum OutputKind {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum RunEvent {
-    JobQueued { job: JobId },
-    JobStarted { job: JobId },
-    NodeState { job: JobId, node: String, state: NodeRunState },
-    NodeProgress { job: JobId, node: String, step: u32, total: u32, activity: String, message: Option<String> },
+    JobQueued {
+        job: JobId,
+    },
+    JobStarted {
+        job: JobId,
+    },
+    NodeState {
+        job: JobId,
+        node: String,
+        state: NodeRunState,
+    },
+    NodeProgress {
+        job: JobId,
+        node: String,
+        step: u32,
+        total: u32,
+        activity: String,
+        message: Option<String>,
+    },
     /// RGB8, ≤ 512 px side.
-    NodePreview { job: JobId, node: String, step: u32, width: u32, height: u32, rgb: Vec<u8> },
-    JobFinished { job: JobId, status: JobStatus, outputs: Vec<OutputRecord>, error: Option<ErrorSummary> },
+    NodePreview {
+        job: JobId,
+        node: String,
+        step: u32,
+        width: u32,
+        height: u32,
+        rgb: Vec<u8>,
+    },
+    JobFinished {
+        job: JobId,
+        status: JobStatus,
+        outputs: Vec<OutputRecord>,
+        error: Option<ErrorSummary>,
+    },
     /// An output node finished (cache hits included) with these files, before the job ends.
-    NodeOutputs { job: JobId, node: String, outputs: Vec<OutputRecord> },
-    WorkerState { env: String, state: String },
-    Log { level: String, source: String, message: String },
+    NodeOutputs {
+        job: JobId,
+        node: String,
+        outputs: Vec<OutputRecord>,
+    },
+    WorkerState {
+        env: String,
+        state: String,
+    },
+    Log {
+        level: String,
+        source: String,
+        message: String,
+    },
 }
-

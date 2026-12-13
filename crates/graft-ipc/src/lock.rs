@@ -27,10 +27,17 @@ pub enum Acquired {
 /// Takes the lock without waiting.
 pub fn try_acquire(data_dir: &Path, info: &LockInfo) -> io::Result<Acquired> {
     endpoint::prepare_dirs(data_dir)?;
-    let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(endpoint::lock_path(data_dir))?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(endpoint::lock_path(data_dir))?;
     match file.try_lock() {
         Ok(()) => {
-            write_private(&endpoint::info_path(data_dir), &serde_json::to_vec(info).map_err(io::Error::other)?)?;
+            write_private(
+                &endpoint::info_path(data_dir),
+                &serde_json::to_vec(info).map_err(io::Error::other)?,
+            )?;
             Ok(Acquired::Held(EngineLock { _file: file }))
         }
         Err(std::fs::TryLockError::WouldBlock) => Ok(Acquired::Busy(holder(data_dir))),
@@ -45,7 +52,10 @@ pub(crate) fn holder(data_dir: &Path) -> Option<LockInfo> {
 
 /// Whether any engine currently holds the lock.
 pub(crate) fn is_held(data_dir: &Path) -> io::Result<bool> {
-    let Ok(file) = std::fs::OpenOptions::new().write(true).open(endpoint::lock_path(data_dir)) else {
+    let Ok(file) = std::fs::OpenOptions::new()
+        .write(true)
+        .open(endpoint::lock_path(data_dir))
+    else {
         return Ok(false);
     };
     match file.try_lock() {
@@ -58,7 +68,12 @@ pub(crate) fn is_held(data_dir: &Path) -> io::Result<bool> {
 impl Acquired {
     pub(crate) fn describe_holder(info: &Option<LockInfo>) -> String {
         match info {
-            Some(i) => format!("{} engine (pid {}, started by {})", if i.headless { "a headless" } else { "an app" }, i.pid, i.client),
+            Some(i) => format!(
+                "{} engine (pid {}, started by {})",
+                if i.headless { "a headless" } else { "an app" },
+                i.pid,
+                i.client
+            ),
             None => "another engine".into(),
         }
     }

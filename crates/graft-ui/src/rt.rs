@@ -18,7 +18,9 @@ fn runtime() -> &'static tokio::runtime::Runtime {
 }
 
 /// Run `fut` off the UI thread; the answer arrives on the returned channel.
-pub fn spawn<T: Send + 'static>(fut: impl Future<Output = T> + Send + 'static) -> async_channel::Receiver<T> {
+pub fn spawn<T: Send + 'static>(
+    fut: impl Future<Output = T> + Send + 'static,
+) -> async_channel::Receiver<T> {
     let (tx, rx) = async_channel::bounded(1);
     runtime().spawn(async move {
         tx.send(fut.await).await.ok();

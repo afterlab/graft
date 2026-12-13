@@ -30,20 +30,29 @@ impl JsonSeedState {
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         let path = path.as_ref().to_owned();
         let store = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?,
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => Store::new(),
             Err(e) => return Err(e),
         };
-        Ok(Self { path: Some(path), inner: Mutex::new((store, BTreeMap::new())) })
+        Ok(Self {
+            path: Some(path),
+            inner: Mutex::new((store, BTreeMap::new())),
+        })
     }
 
     /// A store that lives only as long as this value (demos, one-shot runs).
     pub fn in_memory() -> Self {
-        Self { path: None, inner: Mutex::new((Store::new(), BTreeMap::new())) }
+        Self {
+            path: None,
+            inner: Mutex::new((Store::new(), BTreeMap::new())),
+        }
     }
 
     fn save(&self, store: &Store) -> io::Result<()> {
-        let Some(path) = &self.path else { return Ok(()) };
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
         graft_types::fs_util::write_atomic(path, &serde_json::to_vec_pretty(store)?)
     }
 }

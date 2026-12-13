@@ -9,10 +9,16 @@
 mod pyproto;
 mod tokens;
 
-use std::{fs, path::{Path, PathBuf}};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("workspace root").to_path_buf()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("workspace root")
+        .to_path_buf()
 }
 
 fn write_schema(name: &str, schema: schemars::Schema) -> anyhow::Result<()> {
@@ -34,9 +40,18 @@ fn schema(which: &str) -> anyhow::Result<()> {
         write_schema("worker.schema.json", graft_protocol::worker_schema())?;
     }
     if core {
-        write_schema("plugin-manifest.schema.json", schemars::schema_for!(graft_types::PluginManifest))?;
-        write_schema("graph.schema.json", schemars::schema_for!(graft_graph::GraphDoc))?;
-        write_schema("edit-transaction.schema.json", schemars::schema_for!(graft_graph::Transaction))?;
+        write_schema(
+            "plugin-manifest.schema.json",
+            schemars::schema_for!(graft_types::PluginManifest),
+        )?;
+        write_schema(
+            "graph.schema.json",
+            schemars::schema_for!(graft_graph::GraphDoc),
+        )?;
+        write_schema(
+            "edit-transaction.schema.json",
+            schemars::schema_for!(graft_graph::Transaction),
+        )?;
     }
     Ok(())
 }
@@ -44,7 +59,13 @@ fn schema(which: &str) -> anyhow::Result<()> {
 /// Parse a generated `graft-plugin.json` with the Rust types (SDK ↔ host agreement).
 fn check_manifest(path: &str) -> anyhow::Result<()> {
     let m: graft_types::PluginManifest = serde_json::from_str(&fs::read_to_string(path)?)?;
-    println!("{} {}: {} node(s), manifest_hash {}", m.name, m.version, m.nodes.len(), m.manifest_hash);
+    println!(
+        "{} {}: {} node(s), manifest_hash {}",
+        m.name,
+        m.version,
+        m.nodes.len(),
+        m.manifest_hash
+    );
     Ok(())
 }
 
@@ -52,8 +73,19 @@ fn check_manifest(path: &str) -> anyhow::Result<()> {
 /// and validation belong to `graft validate`).
 fn check_graph(path: &str) -> anyhow::Result<()> {
     let g = graft_graph::GraphDoc::from_json(&fs::read_to_string(path)?)?;
-    let links = g.nodes.values().flat_map(|n| n.inputs.values()).filter(|i| matches!(i, graft_graph::Input::Link { .. })).count();
-    println!("{}: {} nodes, {} links, {} interface inputs", g.meta.title, g.nodes.len(), links, g.interface.inputs.len());
+    let links = g
+        .nodes
+        .values()
+        .flat_map(|n| n.inputs.values())
+        .filter(|i| matches!(i, graft_graph::Input::Link { .. }))
+        .count();
+    println!(
+        "{}: {} nodes, {} links, {} interface inputs",
+        g.meta.title,
+        g.nodes.len(),
+        links,
+        g.interface.inputs.len()
+    );
     Ok(())
 }
 
@@ -61,7 +93,12 @@ const USAGE: &str = "usage: cargo xtask <schema [all|core|workers] | python-prot
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match args
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["-h" | "--help" | "help"] => {
             println!("{USAGE}");
             Ok(())

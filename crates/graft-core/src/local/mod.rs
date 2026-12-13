@@ -13,21 +13,21 @@ mod gitgc;
 mod gitplug;
 mod iface;
 mod install;
-mod requires;
 mod plugins;
-mod recipes;
-mod recovery;
-mod resolver;
 mod portable;
 mod prefs;
+mod recipes;
+mod recovery;
+mod requires;
+mod resolver;
 mod run;
 mod setup;
 
-pub use portable::{file_name, FileTarget};
+pub use portable::{FileTarget, file_name};
 
 use crate::{
-    credentials::CredentialStore, hub::EventHub, remembered::RememberedStore, util::lock, ApprovalRequest, CoreError, DocId, EngineEvent, EventStream, JobId,
-    RunConsent,
+    ApprovalRequest, CoreError, DocId, EngineEvent, EventStream, JobId, RunConsent,
+    credentials::CredentialStore, hub::EventHub, remembered::RememberedStore, util::lock,
 };
 use docs::DocTable;
 use graft_compile::JsonSeedState;
@@ -96,7 +96,12 @@ impl LocalEngine {
     /// (event forwarding, recovery autosave, recipe and model watchers). Safe to call from inside or
     /// outside a tokio runtime: the engine runs on a multi-thread runtime of its own.
     pub fn start(config: Config, headless: bool) -> crate::Result<Arc<Self>> {
-        for dir in [&config.data_dir, &config.outputs_dir, &config.models_folder(), &config.wildcards_folder()] {
+        for dir in [
+            &config.data_dir,
+            &config.outputs_dir,
+            &config.models_folder(),
+            &config.wildcards_folder(),
+        ] {
             std::fs::create_dir_all(dir).map_err(|e| crate::util::io_err(dir.display(), e))?;
         }
         let owned = tokio::runtime::Builder::new_multi_thread()
@@ -109,18 +114,35 @@ impl LocalEngine {
         let _enter = owned.enter();
 
         let nodes = Arc::new(SharedRegistry::new(load_nodes(&config)?));
-        let models = Arc::new(ModelRegistry::open(config.model_roots(), config.data_dir.join("model-index.json")).map_err(|e| crate::util::io_err("model index", e))?);
+        let models = Arc::new(
+            ModelRegistry::open(
+                config.model_roots(),
+                config.data_dir.join("model-index.json"),
+            )
+            .map_err(|e| crate::util::io_err("model index", e))?,
+        );
         // Plugins may add detection rules for the architectures they load and declare models they
         // download; set before the first scan.
         models.set_plugin_rules(nodes.get().model_rules());
         models.set_declared(nodes.get().declared_models());
         let mut rc = RuntimeConfig::new(&config.data_dir, config.outputs_dir.clone());
-        let pool = Arc::new(WorkerPool::new(workers_config(&config, &rc.temp_dir)?, Arc::new(EnvManager::new(UvLocator { explicit: config.uv.clone() }, config.data_dir.clone()))));
+        let pool = Arc::new(WorkerPool::new(
+            workers_config(&config, &rc.temp_dir)?,
+            Arc::new(EnvManager::new(
+                UvLocator {
+                    explicit: config.uv.clone(),
+                },
+                config.data_dir.clone(),
+            )),
+        ));
         rc.disk_cache_bytes = config.cache.disk_gb << 30;
         rc.memory_cache_entries = config.cache.memory_entries;
         rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
-        let seeds = Arc::new(JsonSeedState::open(config.data_dir.join("seed-state.json")).map_err(|e| crate::util::io_err("seed state", e))?);
+        let seeds = Arc::new(
+            JsonSeedState::open(config.data_dir.join("seed-state.json"))
+                .map_err(|e| crate::util::io_err("seed state", e))?,
+        );
         runtime.set_seed_state(seeds.clone());
 
         let hub = Arc::new(EventHub::default());
@@ -167,7 +189,10 @@ impl LocalEngine {
 
     /// Synchronous access for the UI's render path (drawing never awaits).
     pub fn with_session<R>(&self, doc: &DocId, f: impl FnOnce(&mut Session) -> R) -> Option<R> {
-        lock(&self.docs).docs.get_mut(doc).map(|entry| f(&mut entry.session))
+        lock(&self.docs)
+            .docs
+            .get_mut(doc)
+            .map(|entry| f(&mut entry.session))
     }
 
     /// The node registry as it is now (a plugin reload replaces it; ask again after `PluginsChanged`).
@@ -196,7 +221,10 @@ impl LocalEngine {
 
     /// Waits until a job has finished.
     pub async fn wait_job(&self, job: &JobId) -> crate::Result<graft_engine::JobSnapshot> {
-        self.runtime.wait(job).await.ok_or_else(|| CoreError::UnknownJob { job: job.clone() })
+        self.runtime
+            .wait(job)
+            .await
+            .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })
     }
 
     /// Rescans the model roots now (the watcher does it after changes) and starts hashing new files.
@@ -240,7 +268,11 @@ impl LocalEngine {
 
     /// Run events become `EngineEvent::Run`; a finished job drops its consent.
     fn spawn_event_forwarder(&self) {
-        let (mut rx, hub, consents) = (self.runtime.subscribe(), self.hub.clone(), self.consents.clone());
+        let (mut rx, hub, consents) = (
+            self.runtime.subscribe(),
+            self.hub.clone(),
+            self.consents.clone(),
+        );
         self.handle.spawn(async move {
             while let Some(event) = rx.recv().await {
                 if let RunEvent::JobFinished { job, .. } = &event {
@@ -296,13 +328,16 @@ impl LocalEngine {
     /// (Re)starts the watcher of the model folders.
     pub(crate) fn watch_models(&self) {
         let hub = self.hub.clone();
-        let watcher: Option<Box<dyn Any + Send>> = match self.models.watch(Duration::from_millis(500), move |_| hub.publish(EngineEvent::ModelsChanged)) {
-            Ok(w) => Some(Box::new(w)),
-            Err(e) => {
-                tracing::warn!("model folders are not watched: {e}");
-                None
-            }
-        };
+        let watcher: Option<Box<dyn Any + Send>> =
+            match self.models.watch(Duration::from_millis(500), move |_| {
+                hub.publish(EngineEvent::ModelsChanged)
+            }) {
+                Ok(w) => Some(Box::new(w)),
+                Err(e) => {
+                    tracing::warn!("model folders are not watched: {e}");
+                    None
+                }
+            };
         *lock(&self.model_watch) = watcher;
     }
 
@@ -342,10 +377,16 @@ impl Drop for LocalEngine {
 pub(crate) fn load_nodes(config: &Config) -> crate::Result<NodeRegistry> {
     let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
     let roots = config.plugin_roots();
-    let mut registry = NodeRegistry::load(builtin, &roots).map_err(|e| crate::util::other(format!("plugins: {e}")))?;
+    let mut registry = NodeRegistry::load(builtin, &roots)
+        .map_err(|e| crate::util::other(format!("plugins: {e}")))?;
     // The UI shows this note (registry diagnostics); the CLI refuses to start without the packs.
     if let Some(message) = config.missing_packs() {
-        registry.push_diagnostic(graft_registry::PluginDiagnostic { severity: graft_registry::Severity::Error, plugin: None, root: None, message });
+        registry.push_diagnostic(graft_registry::PluginDiagnostic {
+            severity: graft_registry::Severity::Error,
+            plugin: None,
+            root: None,
+            message,
+        });
     }
     Ok(registry)
 }
@@ -358,7 +399,11 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
         std::fs::create_dir_all(d).map_err(|e| crate::util::io_err(d.display(), e))?;
     }
     let text = |p: &std::path::Path| p.to_string_lossy().into_owned();
-    let mut wc = WorkersConfig::new(WorkerDirs { temp: text(temp), cache: text(&cache), outputs: text(&config.outputs_dir) });
+    let mut wc = WorkersConfig::new(WorkerDirs {
+        temp: text(temp),
+        cache: text(&cache),
+        outputs: text(&config.outputs_dir),
+    });
     wc.idle_timeout = config.workers.idle_timeout;
     wc.settings.memory_mode = config.workers.memory_mode.clone();
     wc.settings.device_index = config.workers.device_index;
@@ -367,4 +412,3 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
     *lock(&wc.live_env) = config.media.worker_env(|var| std::env::var_os(var));
     Ok(wc)
 }
-

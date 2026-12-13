@@ -5,17 +5,17 @@ use crate::{
     messages::*,
     token,
 };
-use interprocess::local_socket::{tokio::prelude::*, tokio::Stream};
 use graft_core::*;
 use graft_protocol::framing::{read_frame_async, write_frame_async};
+use interprocess::local_socket::{tokio::Stream, tokio::prelude::*};
 use serde::de::DeserializeOwned;
 use std::{
     collections::HashMap,
     io,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -69,31 +69,68 @@ pub(crate) type Conn = Arc<Stream>;
 
 /// Connects and authenticates. `Ok(None)` when nothing listens. A refused token is an error
 /// (`PermissionDenied`). `token` overrides the one in the token file (tests of the refusal path).
-pub(crate) async fn raw_handshake(data_dir: &Path, client: &str, token: Option<&str>) -> io::Result<Option<(Conn, bool)>> {
+pub(crate) async fn raw_handshake(
+    data_dir: &Path,
+    client: &str,
+    token: Option<&str>,
+) -> io::Result<Option<(Conn, bool)>> {
     let endpoint = crate::endpoint::endpoint(data_dir);
     check_endpoint_len(&endpoint)?;
     let stream = match Stream::connect(socket_name(&endpoint)?).await {
         Ok(s) => s,
-        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => return Ok(None),
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            return Ok(None);
+        }
         Err(e) => return Err(e),
     };
     let token = match token {
         Some(t) => t.to_string(),
-        None => token::read(data_dir)?
-            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "an engine listens but left no token file"))?,
+        None => token::read(data_dir)?.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "an engine listens but left no token file",
+            )
+        })?,
     };
     let stream = Arc::new(stream);
     let (mut rx, mut tx) = (&*stream, &*stream);
-    let hello = ClientMsg::Hello { protocol: IPC_PROTOCOL.into(), version: IPC_VERSION, token, client: client.into() };
-    write_frame_async(&mut tx, &hello).await.map_err(io::Error::other)?;
-    let welcome = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_frame_async::<_, ServerMsg>(&mut rx, MAX_FRAME)).await;
+    let hello = ClientMsg::Hello {
+        protocol: IPC_PROTOCOL.into(),
+        version: IPC_VERSION,
+        token,
+        client: client.into(),
+    };
+    write_frame_async(&mut tx, &hello)
+        .await
+        .map_err(io::Error::other)?;
+    let welcome = tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        read_frame_async::<_, ServerMsg>(&mut rx, MAX_FRAME),
+    )
+    .await;
     match welcome {
         Ok(Ok(Some(ServerMsg::Welcome { headless, .. }))) => Ok(Some((stream.clone(), headless))),
-        Ok(Ok(Some(ServerMsg::Refused { reason }))) => Err(io::Error::new(io::ErrorKind::PermissionDenied, reason)),
-        Ok(Ok(None)) => Err(io::Error::new(io::ErrorKind::PermissionDenied, "the engine closed the connection: wrong token or protocol")),
-        Ok(Ok(Some(_))) => Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected first message from the engine")),
+        Ok(Ok(Some(ServerMsg::Refused { reason }))) => {
+            Err(io::Error::new(io::ErrorKind::PermissionDenied, reason))
+        }
+        Ok(Ok(None)) => Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the engine closed the connection: wrong token or protocol",
+        )),
+        Ok(Ok(Some(_))) => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "unexpected first message from the engine",
+        )),
         Ok(Err(e)) => Err(io::Error::other(e)),
-        Err(_) => Err(io::Error::new(io::ErrorKind::TimedOut, "the engine did not answer the handshake")),
+        Err(_) => Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "the engine did not answer the handshake",
+        )),
     }
 }
 
@@ -104,12 +141,22 @@ impl IpcEngine {
     }
 
     /// Like [`connect`](Self::connect) with an explicit token instead of the one in the token file.
-    pub async fn connect_with_token(data_dir: &Path, client: &str, token: &str) -> io::Result<Option<Self>> {
+    pub async fn connect_with_token(
+        data_dir: &Path,
+        client: &str,
+        token: &str,
+    ) -> io::Result<Option<Self>> {
         Self::connect_with(data_dir, client, Some(token)).await
     }
 
-    async fn connect_with(data_dir: &Path, client: &str, token: Option<&str>) -> io::Result<Option<Self>> {
-        let Some((conn, headless)) = raw_handshake(data_dir, client, token).await? else { return Ok(None) };
+    async fn connect_with(
+        data_dir: &Path,
+        client: &str,
+        token: Option<&str>,
+    ) -> io::Result<Option<Self>> {
+        let Some((conn, headless)) = raw_handshake(data_dir, client, token).await? else {
+            return Ok(None);
+        };
         let (link, _) = watch::channel(Link::Reconnecting);
         let inner = Arc::new(Inner {
             data_dir: data_dir.to_path_buf(),
@@ -122,15 +169,24 @@ impl IpcEngine {
             identity: Mutex::new(None),
         });
         let supervisor = tokio::spawn(supervise(inner.clone(), conn, token.map(str::to_string)));
-        Ok(Some(Self { endpoint: crate::endpoint::endpoint(data_dir), headless, inner, supervisor }))
+        Ok(Some(Self {
+            endpoint: crate::endpoint::endpoint(data_dir),
+            headless,
+            inner,
+            supervisor,
+        }))
     }
 
     /// Names the MCP client this connection serves (`graft mcp`, after the client's `initialize`): the
     /// app shows it in its status bar and Preferences > Agents. Sent again after a reconnect.
     pub fn identify(&self, name: &str, version: &str) {
-        *self.inner.identity.lock().expect("identity") = Some((name.to_owned(), version.to_owned()));
+        *self.inner.identity.lock().expect("identity") =
+            Some((name.to_owned(), version.to_owned()));
         if let Link::Up(tx) = &*self.inner.link.borrow() {
-            let _ = tx.send(ClientMsg::Identify { name: name.to_owned(), version: version.to_owned() });
+            let _ = tx.send(ClientMsg::Identify {
+                name: name.to_owned(),
+                version: version.to_owned(),
+            });
         }
     }
 
@@ -138,12 +194,25 @@ impl IpcEngine {
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let tx = self.inner.wait_up().await?;
         let (reply, answer) = oneshot::channel();
-        self.inner.pending.lock().expect("pending").insert(id, reply);
+        self.inner
+            .pending
+            .lock()
+            .expect("pending")
+            .insert(id, reply);
         // A cancelled call (dropped future) must not leave its slot behind.
-        let _slot = PendingSlot { inner: &self.inner, id };
-        tx.send(ClientMsg::Request { id, call: Box::new(call) }).map_err(|_| lost())?;
+        let _slot = PendingSlot {
+            inner: &self.inner,
+            id,
+        };
+        tx.send(ClientMsg::Request {
+            id,
+            call: Box::new(call),
+        })
+        .map_err(|_| lost())?;
         let value = answer.await.map_err(|_| lost())??;
-        serde_json::from_value(value).map_err(|e| CoreError::Other { message: format!("decode: {e}") })
+        serde_json::from_value(value).map_err(|e| CoreError::Other {
+            message: format!("decode: {e}"),
+        })
     }
 }
 
@@ -159,7 +228,9 @@ impl Drop for PendingSlot<'_> {
 }
 
 fn lost() -> CoreError {
-    CoreError::Io { message: "the connection to the Graft engine was lost".into() }
+    CoreError::Io {
+        message: "the connection to the Graft engine was lost".into(),
+    }
 }
 
 impl Inner {
@@ -177,7 +248,9 @@ impl Inner {
                 }
             }
         };
-        tokio::time::timeout(RECONNECT_WINDOW, wait).await.unwrap_or_else(|_| Err(lost()))
+        tokio::time::timeout(RECONNECT_WINDOW, wait)
+            .await
+            .unwrap_or_else(|_| Err(lost()))
     }
 
     fn fail_pending(&self) {
@@ -187,7 +260,10 @@ impl Inner {
     }
 
     fn broadcast(&self, event: EngineEvent) {
-        self.subscribers.lock().expect("subscribers").retain(|s| s.try_send(event.clone()).is_ok());
+        self.subscribers
+            .lock()
+            .expect("subscribers")
+            .retain(|s| s.try_send(event.clone()).is_ok());
     }
 }
 
@@ -263,7 +339,9 @@ async fn run_connection(inner: &Arc<Inner>, stream: Conn) -> Duration {
                 inner.link.send_replace(Link::Reconnecting);
             }
             ServerMsg::Welcome { .. } => {}
-            ServerMsg::Refused { reason } => tracing::warn!("the Graft app closed this connection: {reason}"),
+            ServerMsg::Refused { reason } => {
+                tracing::warn!("the Graft app closed this connection: {reason}")
+            }
         }
     }
     writer.abort();
@@ -290,10 +368,27 @@ impl EngineApi for IpcEngine {
     async fn get_graph(&self, doc: DocId) -> Result<(graph::Revision, graph::GraphDoc)> {
         self.rpc(ApiCall::GetGraph { doc }).await
     }
-    async fn edit_graph(&self, doc: DocId, tx: graph::Transaction, base: Option<graph::Revision>, origin: graph::Origin) -> Result<graph::Applied> {
-        self.rpc(ApiCall::EditGraph { doc, tx, base, origin }).await
+    async fn edit_graph(
+        &self,
+        doc: DocId,
+        tx: graph::Transaction,
+        base: Option<graph::Revision>,
+        origin: graph::Origin,
+    ) -> Result<graph::Applied> {
+        self.rpc(ApiCall::EditGraph {
+            doc,
+            tx,
+            base,
+            origin,
+        })
+        .await
     }
-    async fn set_selection(&self, doc: DocId, op: graph::SelectOp, origin: graph::Origin) -> Result<graph::Selection> {
+    async fn set_selection(
+        &self,
+        doc: DocId,
+        op: graph::SelectOp,
+        origin: graph::Origin,
+    ) -> Result<graph::Selection> {
         self.rpc(ApiCall::SetSelection { doc, op, origin }).await
     }
     async fn undo(&self, doc: DocId, origin: graph::Origin) -> Result<Option<graph::Revision>> {
@@ -332,8 +427,20 @@ impl EngineApi for IpcEngine {
     async fn set_active_document(&self, doc: DocId) -> Result<()> {
         self.rpc(ApiCall::SetActiveDocument { doc }).await
     }
-    async fn locate_file(&self, doc: DocId, target: FileTarget, file: PathBuf, origin: graph::Origin) -> Result<graph::Applied> {
-        self.rpc(ApiCall::LocateFile { doc, target, file, origin }).await
+    async fn locate_file(
+        &self,
+        doc: DocId,
+        target: FileTarget,
+        file: PathBuf,
+        origin: graph::Origin,
+    ) -> Result<graph::Applied> {
+        self.rpc(ApiCall::LocateFile {
+            doc,
+            target,
+            file,
+            origin,
+        })
+        .await
     }
     async fn export_workflow(&self, doc: DocId, target: PathBuf) -> Result<BundleReport> {
         self.rpc(ApiCall::ExportWorkflow { doc, target }).await
@@ -359,11 +466,15 @@ impl EngineApi for IpcEngine {
     async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
         self.rpc(ApiCall::ListDeclaredModels).await
     }
-    async fn download_models(&self, req: graft_core::ModelDownloadRequest) -> Result<graft_core::ModelDownloadReport> {
+    async fn download_models(
+        &self,
+        req: graft_core::ModelDownloadRequest,
+    ) -> Result<graft_core::ModelDownloadReport> {
         self.rpc(ApiCall::DownloadModels { req }).await
     }
     async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
-        self.rpc(ApiCall::CancelModelDownload { plugin, model }).await
+        self.rpc(ApiCall::CancelModelDownload { plugin, model })
+            .await
     }
     async fn plugin_versions(&self, source: String) -> Result<PluginVersions> {
         self.rpc(ApiCall::PluginVersions { source }).await
@@ -371,10 +482,17 @@ impl EngineApi for IpcEngine {
     async fn resolve_plugin(&self, req: ResolvePlugin) -> Result<ResolvedPlugin> {
         self.rpc(ApiCall::ResolvePlugin { req }).await
     }
-    async fn plugin_capabilities(&self, req: graft_core::CapabilityRequest) -> Result<graft_core::PluginCapabilities> {
+    async fn plugin_capabilities(
+        &self,
+        req: graft_core::CapabilityRequest,
+    ) -> Result<graft_core::PluginCapabilities> {
         self.rpc(ApiCall::PluginCapabilities { req }).await
     }
-    async fn plugin_gc(&self, apply: bool, origin: graft_core::graph::Origin) -> Result<graft_core::PluginGcReport> {
+    async fn plugin_gc(
+        &self,
+        apply: bool,
+        origin: graft_core::graph::Origin,
+    ) -> Result<graft_core::PluginGcReport> {
         self.rpc(ApiCall::PluginGc { apply, origin }).await
     }
     async fn check_plugins(&self, graph: GraphSource) -> Result<PluginCheck> {
@@ -383,8 +501,14 @@ impl EngineApi for IpcEngine {
     async fn sync_plugins(&self, req: PluginSync) -> Result<SyncReport> {
         self.rpc(ApiCall::SyncPlugins { req }).await
     }
-    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: ExportOptions) -> Result<BundleReport> {
-        self.rpc(ApiCall::ExportWorkflowWith { doc, target, opts }).await
+    async fn export_workflow_with(
+        &self,
+        doc: DocId,
+        target: PathBuf,
+        opts: ExportOptions,
+    ) -> Result<BundleReport> {
+        self.rpc(ApiCall::ExportWorkflowWith { doc, target, opts })
+            .await
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();

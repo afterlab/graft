@@ -2,7 +2,7 @@
 //! labels match the ones every Python plugin declares in its `[tool.graft.category_labels]`, so the Add Node
 //! tree reads the same whichever plugin a node comes from.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// Category path (or segment) to display label, for the categories the built-in plugins use.
@@ -24,22 +24,61 @@ pub(super) const LABELS: &[(&str, &str)] = &[
 const KEYWORDS: &[(&str, &[&str])] = &[
     ("Int", &["PrimitiveInt", "integer", "number"]),
     ("Float", &["PrimitiveFloat", "decimal", "number"]),
-    ("String", &["PrimitiveString", "text value", "string constant"]),
-    ("Bool", &["PrimitiveBoolean", "boolean", "true false", "toggle"]),
+    (
+        "String",
+        &["PrimitiveString", "text value", "string constant"],
+    ),
+    (
+        "Bool",
+        &["PrimitiveBoolean", "boolean", "true false", "toggle"],
+    ),
     ("Seed", &["random seed", "noise seed", "seed generator"]),
-    ("StringTemplate", &["format string", "template", "prompt template", "f-string"]),
-    ("StringConcat", &["join", "concat", "StringConcatenate", "ConcatenateString", "concatenate string"]),
-    ("Wildcard", &["dynamic prompts", "wildcards", "random prompt", "bank"]),
+    (
+        "StringTemplate",
+        &["format string", "template", "prompt template", "f-string"],
+    ),
+    (
+        "StringConcat",
+        &[
+            "join",
+            "concat",
+            "StringConcatenate",
+            "ConcatenateString",
+            "concatenate string",
+        ],
+    ),
+    (
+        "Wildcard",
+        &["dynamic prompts", "wildcards", "random prompt", "bank"],
+    ),
     ("RandomChoice", &["random pick", "choose", "random line"]),
     ("Switch", &["select input", "if else", "ImpactSwitch"]),
-    ("Math", &["calculator", "add", "multiply", "SimpleMath", "expression"]),
-    ("Compare", &["equals", "greater than", "less than", "compare values"]),
+    (
+        "Math",
+        &["calculator", "add", "multiply", "SimpleMath", "expression"],
+    ),
+    (
+        "Compare",
+        &["equals", "greater than", "less than", "compare values"],
+    ),
     ("MakeList", &["list", "array", "collect"]),
     ("ListIndex", &["get item", "list item", "index"]),
     ("ListLength", &["count", "length", "size"]),
     ("PreviewText", &["ShowText", "show text", "display text"]),
-    ("PreviewAny", &["PreviewAny", "show anything", "debug", "inspect value"]),
-    ("FreeVRAM", &["free memory", "clear vram", "empty cache", "unload models", "FreeMemory"]),
+    (
+        "PreviewAny",
+        &["PreviewAny", "show anything", "debug", "inspect value"],
+    ),
+    (
+        "FreeVRAM",
+        &[
+            "free memory",
+            "clear vram",
+            "empty cache",
+            "unload models",
+            "FreeMemory",
+        ],
+    ),
     ("UnloadModel", &["unload", "free model", "drop model"]),
     ("Map", &["for each", "iterate", "loop over list"]),
     ("Loop", &["repeat", "for loop", "iterate"]),
@@ -51,7 +90,9 @@ const KEYWORDS: &[(&str, &[&str])] = &[
 pub(super) fn labels_for(nodes: &[Value]) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for n in nodes {
-        let Some(cat) = n["category"].as_str() else { continue };
+        let Some(cat) = n["category"].as_str() else {
+            continue;
+        };
         let parts: Vec<&str> = cat.split('/').filter(|s| !s.is_empty()).collect();
         for i in 1..=parts.len() {
             let path = parts[..i].join("/");
@@ -74,7 +115,10 @@ pub(super) fn apply(nodes: &mut [Value]) -> BTreeMap<String, String> {
         let parts: Vec<&str> = cat.split('/').filter(|s| !s.is_empty()).collect();
         let own: BTreeMap<&String, &String> = table
             .iter()
-            .filter(|(k, _)| (1..=parts.len()).any(|i| parts[..i].join("/") == **k) || parts.contains(&k.as_str()))
+            .filter(|(k, _)| {
+                (1..=parts.len()).any(|i| parts[..i].join("/") == **k)
+                    || parts.contains(&k.as_str())
+            })
             .collect();
         if !own.is_empty() {
             n["category_labels"] = json!(own);

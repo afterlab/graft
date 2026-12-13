@@ -4,14 +4,18 @@
 
 use crate::check::Typed;
 use crate::flat::{FIn, Facts, Flat, Idx};
-use crate::hash::{body_digest, idempotency, node_key, region_key, KeyIn};
+use crate::hash::{KeyIn, body_digest, idempotency, node_key, region_key};
 use crate::interp::interpret;
 use crate::maps::Groups;
 use crate::prune::Tgt;
-use crate::{canonical, canonical_const, pipeline, place, Body, CacheKey, Ctx, ExecTarget, Exhausted, NodePath, PlanInput, PlanNode, PlanNodeIdx, PlanOutput, Region, RegionKind, ResolvedResources, State};
-use graft_graph::{flow::map_over, flow_body, FlowKind, Severity};
+use crate::{
+    Body, CacheKey, Ctx, ExecTarget, Exhausted, NodePath, PlanInput, PlanNode, PlanNodeIdx,
+    PlanOutput, Region, RegionKind, ResolvedResources, State, canonical, canonical_const, pipeline,
+    place,
+};
+use graft_graph::{FlowKind, Severity, flow::map_over, flow_body};
 use graft_types::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -53,7 +57,14 @@ struct Level<'b, 'a> {
     ext: Option<Ext>,
 }
 
-pub(crate) fn build(cx: &Ctx<'_>, st: &mut State, flat: &Flat, t: &Typed, g: &Groups, tgts: &[Tgt]) -> Built {
+pub(crate) fn build(
+    cx: &Ctx<'_>,
+    st: &mut State,
+    flat: &Flat,
+    t: &Typed,
+    g: &Groups,
+    tgts: &[Tgt],
+) -> Built {
     let mut exported = BTreeSet::new();
     for (i, n) in flat.nodes.iter().enumerate().filter(|(_, n)| n.alive) {
         for v in n.inputs.values() {
@@ -97,7 +108,12 @@ enum Unit {
 fn units(flat: &Flat, t: &Typed, g: &Groups) -> Vec<Unit> {
     let unit = |i: Idx| g.of[i].map_or(Unit::Node(i), Unit::Group);
     let pos: BTreeMap<Idx, usize> = t.order.iter().enumerate().map(|(p, &i)| (i, p)).collect();
-    let alive: Vec<Idx> = t.order.iter().copied().filter(|&i| flat.nodes[i].alive).collect();
+    let alive: Vec<Idx> = t
+        .order
+        .iter()
+        .copied()
+        .filter(|&i| flat.nodes[i].alive)
+        .collect();
     let mut first: BTreeMap<Unit, usize> = BTreeMap::new();
     let mut deps: BTreeMap<Unit, BTreeSet<Unit>> = BTreeMap::new();
     for &i in &alive {
@@ -109,7 +125,11 @@ fn units(flat: &Flat, t: &Typed, g: &Groups) -> Vec<Unit> {
     let mut done = BTreeSet::new();
     let mut order = Vec::new();
     while order.len() < deps.len() {
-        let next = deps.iter().filter(|(u, d)| !done.contains(*u) && d.iter().all(|x| done.contains(x))).min_by_key(|(u, _)| first[*u]).map(|(u, _)| *u);
+        let next = deps
+            .iter()
+            .filter(|(u, d)| !done.contains(*u) && d.iter().all(|x| done.contains(x)))
+            .min_by_key(|(u, _)| first[*u])
+            .map(|(u, _)| *u);
         let Some(u) = next else { break };
         done.insert(u);
         order.push(u);
@@ -119,10 +139,23 @@ fn units(flat: &Flat, t: &Typed, g: &Groups) -> Vec<Unit> {
 
 impl<'b, 'a> Level<'b, 'a> {
     fn new(cx: &'b Ctx<'a>, flat: &'b Flat, t: &'b Typed, ext: Option<Ext>) -> Self {
-        Self { cx, flat, t, built: Built::default(), loc: BTreeMap::new(), ext }
+        Self {
+            cx,
+            flat,
+            t,
+            built: Built::default(),
+            loc: BTreeMap::new(),
+            ext,
+        }
     }
 
-    fn push(&mut self, node: PlanNode, hash: CacheKey, cacheable: bool, outs: impl IntoIterator<Item = ((Idx, PortName), PortName)>) -> PlanNodeIdx {
+    fn push(
+        &mut self,
+        node: PlanNode,
+        hash: CacheKey,
+        cacheable: bool,
+        outs: impl IntoIterator<Item = ((Idx, PortName), PortName)>,
+    ) -> PlanNodeIdx {
         let idx = self.built.body.nodes.len();
         self.built.body.nodes.push(node);
         self.built.hashes.push(hash);
@@ -138,7 +171,14 @@ impl<'b, 'a> Level<'b, 'a> {
         if let FIn::Link(j, p) = v
             && let Some((n, port)) = self.loc.get(&(*j, p.clone()))
         {
-            return (PlanInput::Link { node: *n, port: port.clone() }, KeyIn::Link(self.built.hashes[*n], port.clone()), self.built.cacheable[*n]);
+            return (
+                PlanInput::Link {
+                    node: *n,
+                    port: port.clone(),
+                },
+                KeyIn::Link(self.built.hashes[*n], port.clone()),
+                self.built.cacheable[*n],
+            );
         }
         if let Some(ext) = &mut self.ext {
             let name = match ext.params.iter().find(|(_, f, m)| f == v && *m == mapped) {
@@ -149,24 +189,47 @@ impl<'b, 'a> Level<'b, 'a> {
                     n
                 }
             };
-            return (PlanInput::RegionParam(name.clone()), KeyIn::Param(name), true);
+            return (
+                PlanInput::RegionParam(name.clone()),
+                KeyIn::Param(name),
+                true,
+            );
         }
         match v {
-            FIn::Param(n) => (PlanInput::RegionParam(n.clone()), KeyIn::Param(n.clone()), true),
+            FIn::Param(n) => (
+                PlanInput::RegionParam(n.clone()),
+                KeyIn::Param(n.clone()),
+                true,
+            ),
             // Unreachable: every link source is placed before its consumers.
-            _ => (PlanInput::Const(ConstValue::Null), KeyIn::Const(canonical(&Value::Null)), false),
+            _ => (
+                PlanInput::Const(ConstValue::Null),
+                KeyIn::Const(canonical(&Value::Null)),
+                false,
+            ),
         }
     }
 
     /// A constant for the plan (typed) and for the key (model files by content hash only, so a renamed
     /// file keeps the cache warm).
-    fn constant(&self, ty: Option<&Type>, v: &Value, models: &mut Vec<Sha256>) -> (PlanInput, KeyIn) {
+    fn constant(
+        &self,
+        ty: Option<&Type>,
+        v: &Value,
+        models: &mut Vec<Sha256>,
+    ) -> (PlanInput, KeyIn) {
         let typed = interpret(ty, v);
         let bytes = match &typed {
             ConstValue::ModelFile(m) => {
-                let sha = self.cx.model(m).map(|r| r.sha256).or_else(|| m.sha256.clone());
+                let sha = self
+                    .cx
+                    .model(m)
+                    .map(|r| r.sha256)
+                    .or_else(|| m.sha256.clone());
                 models.extend(sha.clone());
-                canonical(&json!({"kind": m.kind, "sha256": sha.map_or_else(|| format!("name:{}", m.name), |s| s.to_string())}))
+                canonical(
+                    &json!({"kind": m.kind, "sha256": sha.map_or_else(|| format!("name:{}", m.name), |s| s.to_string())}),
+                )
             }
             other => {
                 let hashed = with_file_hashes(self.cx, other.clone());
@@ -179,15 +242,39 @@ impl<'b, 'a> Level<'b, 'a> {
 
     /// Every input the node reads (spec defaults included) for the plan and for the key.
     #[allow(clippy::type_complexity)]
-    fn inputs(&mut self, i: Idx) -> (BTreeMap<PortName, PlanInput>, BTreeMap<PortName, KeyIn>, BTreeMap<PortName, Coercion>, Vec<Sha256>, bool) {
+    fn inputs(
+        &mut self,
+        i: Idx,
+    ) -> (
+        BTreeMap<PortName, PlanInput>,
+        BTreeMap<PortName, KeyIn>,
+        BTreeMap<PortName, Coercion>,
+        Vec<Sha256>,
+        bool,
+    ) {
         let (flat, t) = (self.flat, self.t);
         let n = &flat.nodes[i];
         let typing = t.typing[i].as_ref();
-        let mut all: Vec<(PortName, FIn)> = n.inputs.iter().map(|(p, v)| (p.clone(), v.clone())).collect();
-        for p in n.spec.inputs.iter().filter(|p| p.variadic.is_none() && !n.inputs.contains_key(&p.name)) {
+        let mut all: Vec<(PortName, FIn)> = n
+            .inputs
+            .iter()
+            .map(|(p, v)| (p.clone(), v.clone()))
+            .collect();
+        for p in n
+            .spec
+            .inputs
+            .iter()
+            .filter(|p| p.variadic.is_none() && !n.inputs.contains_key(&p.name))
+        {
             all.extend(p.default.clone().map(|d| (p.name.clone(), FIn::Const(d))));
         }
-        let (mut ins, mut keys, mut coercions, mut models, mut ok) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), Vec::new(), true);
+        let (mut ins, mut keys, mut coercions, mut models, mut ok) = (
+            BTreeMap::new(),
+            BTreeMap::new(),
+            BTreeMap::new(),
+            Vec::new(),
+            true,
+        );
         for (port, v) in all {
             let link = typing.and_then(|ty| ty.links.get(&port));
             let mapped = matches!(link, Some(Ok(Coercion::ImplicitMap)));
@@ -205,7 +292,14 @@ impl<'b, 'a> Level<'b, 'a> {
                 coercions.insert(port.clone(), *c);
             }
             let lazy = n.spec.input_port(&port).is_some_and(|p| p.lazy);
-            ins.insert(port.clone(), if lazy { PlanInput::Lazy(Box::new(pi)) } else { pi });
+            ins.insert(
+                port.clone(),
+                if lazy {
+                    PlanInput::Lazy(Box::new(pi))
+                } else {
+                    pi
+                },
+            );
             keys.insert(port, ki);
         }
         (ins, keys, coercions, models, ok)
@@ -216,7 +310,13 @@ impl<'b, 'a> Level<'b, 'a> {
         match self.cx.opts.impl_hashes.get(&n.plugin) {
             Some(h) => h.clone(),
             None => {
-                st.diags.error("node.unknown", format!("plugin {} is not loaded (no implementation hash)", n.plugin), &n.origin, &n.path, None);
+                st.diags.error(
+                    "node.unknown",
+                    format!("plugin {} is not loaded (no implementation hash)", n.plugin),
+                    &n.origin,
+                    &n.path,
+                    None,
+                );
                 String::new()
             }
         }
@@ -246,13 +346,23 @@ impl<'b, 'a> Level<'b, 'a> {
         let hash = node_key(&n.ty.to_string(), &self.impl_hash(st, i), &keys, &models);
         let cacheable = ok && n.spec.cache != CachePolicy::None && n.spec.effect.is_none();
         let exec = place::target(self.cx, n).unwrap_or_else(|why| {
-            st.diags.error("node.unavailable", why, &n.origin, &n.path, None);
-            ExecTarget::Rust { entry: String::new() }
+            st.diags
+                .error("node.unavailable", why, &n.origin, &n.path, None);
+            ExecTarget::Rust {
+                entry: String::new(),
+            }
         });
-        let effect = n.spec.effect.as_ref().map(|_| idempotency(&self.cx.doc.id, &n.path, &hash));
+        let effect = n
+            .spec
+            .effect
+            .as_ref()
+            .map(|_| idempotency(&self.cx.doc.id, &n.path, &hash));
         self.built.effects |= effect.is_some();
         let output_types = self.out_types(i);
-        let outs: Vec<_> = output_types.keys().map(|p| ((i, p.clone()), p.clone())).collect();
+        let outs: Vec<_> = output_types
+            .keys()
+            .map(|p| ((i, p.clone()), p.clone()))
+            .collect();
         let node = PlanNode {
             path: n.path.clone(),
             ty: n.ty.clone(),
@@ -285,7 +395,11 @@ impl<'b, 'a> Level<'b, 'a> {
                 }
                 let name = PortName::new(format!("out{}", outputs.len()));
                 let (bn, bp) = inner.loc[&(m, p.clone())].clone();
-                outputs.push(PlanOutput { node: bn, port: bp, name: Some(name.clone()) });
+                outputs.push(PlanOutput {
+                    node: bn,
+                    port: bp,
+                    name: Some(name.clone()),
+                });
                 out_types.insert(name.clone(), ty.clone());
                 loc.push(((m, p.clone()), name));
             }
@@ -295,7 +409,8 @@ impl<'b, 'a> Level<'b, 'a> {
         let safe = inner.built.keyable();
         self.built.effects |= inner.built.effects;
         let Built { body, hashes, .. } = inner.built;
-        let (mut bindings, mut keys, mut over, mut ok) = (BTreeMap::new(), BTreeMap::new(), Vec::new(), safe);
+        let (mut bindings, mut keys, mut over, mut ok) =
+            (BTreeMap::new(), BTreeMap::new(), Vec::new(), safe);
         for (name, v, mapped) in &params {
             let (pi, ki, c) = self.translate(v, false);
             ok &= c;
@@ -306,15 +421,29 @@ impl<'b, 'a> Level<'b, 'a> {
             }
         }
         let digest = body_digest(&hashes, &outs_of(&body));
-        let hash = region_key("graft.flow/implicit-map", "", &json!({ "over": over }), &[digest], &keys);
+        let hash = region_key(
+            "graft.flow/implicit-map",
+            "",
+            &json!({ "over": over }),
+            &[digest],
+            &keys,
+        );
         let first = &self.flat.nodes[members[0]];
         let path = NodePath(format!("{}[map]", first.path));
         let spec = map_spec(&params, &out_types, |v| self.t.src_type(self.flat, v));
         let r = self.built.body.regions.len();
-        self.built.body.regions.push(Region { kind: RegionKind::Map { over }, body, bindings: bindings.clone() });
+        self.built.body.regions.push(Region {
+            kind: RegionKind::Map { over },
+            body,
+            bindings: bindings.clone(),
+        });
         let node = PlanNode {
             path,
-            ty: NodeTypeRef::Plugin { plugin: PluginName::new("graft.flow"), version: NodeVersion { major: 1, minor: 0 }, name: "Map".into() },
+            ty: NodeTypeRef::Plugin {
+                plugin: PluginName::new("graft.flow"),
+                version: NodeVersion { major: 1, minor: 0 },
+                name: "Map".into(),
+            },
             spec: Arc::new(spec),
             inputs: bindings,
             coercions: BTreeMap::new(),
@@ -337,9 +466,18 @@ impl<'b, 'a> Level<'b, 'a> {
             crate::flat::DocRef::User => cx.doc.clone(),
             crate::flat::DocRef::Plugin(d) => d.clone(),
         };
-        let chosen = (kind == FlowKind::If).then(|| flat.constant(i, &PortName::new("cond")).and_then(Value::as_bool)).flatten();
+        let chosen = (kind == FlowKind::If)
+            .then(|| {
+                flat.constant(i, &PortName::new("cond"))
+                    .and_then(Value::as_bool)
+            })
+            .flatten();
         // What the outer graph knows about each bound value (capabilities, model files), per parameter.
-        let facts: BTreeMap<PortName, Facts> = n.inputs.iter().filter_map(|(p, v)| Some((p.clone(), self.t.facts(cx, flat, v)?))).collect();
+        let facts: BTreeMap<PortName, Facts> = n
+            .inputs
+            .iter()
+            .filter_map(|(p, v)| Some((p.clone(), self.t.facts(cx, flat, v)?)))
+            .collect();
         let mut compiled = Vec::new();
         for prop in kind.body_props() {
             let wanted = match (chosen, *prop) {
@@ -347,17 +485,35 @@ impl<'b, 'a> Level<'b, 'a> {
                 (Some(c), "else") => !c,
                 _ => true,
             };
-            let Ok((sg, sub)) = flow_body(&n.props, prop, &doc.subgraphs) else { continue };
-            let path = if kind == FlowKind::If { format!("{}/{prop}", n.path) } else { n.path.0.clone() };
-            let built = if wanted { pipeline::body(cx, st, &info, &sg, &path, facts.clone()) } else { Built::default() };
+            let Ok((sg, sub)) = flow_body(&n.props, prop, &doc.subgraphs) else {
+                continue;
+            };
+            let path = if kind == FlowKind::If {
+                format!("{}/{prop}", n.path)
+            } else {
+                n.path.0.clone()
+            };
+            let built = if wanted {
+                pipeline::body(cx, st, &info, &sg, &path, facts.clone())
+            } else {
+                Built::default()
+            };
             let params: Vec<PortName> = sub.inputs.iter().map(|p| p.name.clone()).collect();
             compiled.push((built, params));
         }
         let (inputs, keys, coercions, _, ok) = self.inputs(i);
-        let carried = |p: &PortName| !(kind == FlowKind::Retry && matches!(p.as_str(), "attempt" | "seed"));
+        let carried =
+            |p: &PortName| !(kind == FlowKind::Retry && matches!(p.as_str(), "attempt" | "seed"));
         let params = compiled.first().map(|(_, p)| p.clone()).unwrap_or_default();
-        let bindings = inputs.iter().filter(|(p, _)| params.contains(p) && carried(p)).map(|(p, v)| (p.clone(), v.clone())).collect();
-        let digests: Vec<CacheKey> = compiled.iter().map(|(b, _)| body_digest(&b.hashes, &outs_of(&b.body))).collect();
+        let bindings = inputs
+            .iter()
+            .filter(|(p, _)| params.contains(p) && carried(p))
+            .map(|(p, v)| (p.clone(), v.clone()))
+            .collect();
+        let digests: Vec<CacheKey> = compiled
+            .iter()
+            .map(|(b, _)| body_digest(&b.hashes, &outs_of(&b.body)))
+            .collect();
         let safe = compiled.iter().all(|(b, _)| b.keyable());
         self.built.effects |= compiled.iter().any(|(b, _)| b.effects);
         let mut bodies = compiled.into_iter().map(|(b, _)| b.body);
@@ -365,22 +521,51 @@ impl<'b, 'a> Level<'b, 'a> {
         let (region_kind, settings) = match kind {
             FlowKind::Map => {
                 let over = map_over(&n.props);
-                (RegionKind::Map { over: over.clone() }, json!({ "over": over }))
+                (
+                    RegionKind::Map { over: over.clone() },
+                    json!({ "over": over }),
+                )
             }
             FlowKind::Loop => (RegionKind::Loop, json!({})),
-            FlowKind::If => (RegionKind::If { otherwise: Box::new(bodies.next().unwrap_or_default()), chosen }, json!({ "chosen": chosen })),
+            FlowKind::If => (
+                RegionKind::If {
+                    otherwise: Box::new(bodies.next().unwrap_or_default()),
+                    chosen,
+                },
+                json!({ "chosen": chosen }),
+            ),
             FlowKind::Retry => {
                 let last = n.props.get("on_exhausted").and_then(Value::as_str) == Some("last");
-                let on_exhausted = if last { Exhausted::Last } else { Exhausted::Fail };
-                (RegionKind::Retry { on_exhausted }, json!({ "on_exhausted": if last { "last" } else { "fail" } }))
+                let on_exhausted = if last {
+                    Exhausted::Last
+                } else {
+                    Exhausted::Fail
+                };
+                (
+                    RegionKind::Retry { on_exhausted },
+                    json!({ "on_exhausted": if last { "last" } else { "fail" } }),
+                )
             }
         };
-        let hash = region_key(&n.ty.to_string(), &self.impl_hash(st, i), &settings, &digests, &keys);
+        let hash = region_key(
+            &n.ty.to_string(),
+            &self.impl_hash(st, i),
+            &settings,
+            &digests,
+            &keys,
+        );
         let cacheable = ok && safe && n.spec.cache != CachePolicy::None;
         let r = self.built.body.regions.len();
-        self.built.body.regions.push(Region { kind: region_kind, body: then, bindings });
+        self.built.body.regions.push(Region {
+            kind: region_kind,
+            body: then,
+            bindings,
+        });
         let output_types = self.out_types(i);
-        let outs: Vec<_> = output_types.keys().map(|p| ((i, p.clone()), p.clone())).collect();
+        let outs: Vec<_> = output_types
+            .keys()
+            .map(|p| ((i, p.clone()), p.clone()))
+            .collect();
         let node = PlanNode {
             path: n.path.clone(),
             ty: n.ty.clone(),
@@ -402,7 +587,11 @@ impl<'b, 'a> Level<'b, 'a> {
                 Tgt::Node(i) if self.flat.nodes[*i].alive => {
                     for p in self.t.outs[*i].keys() {
                         if let Some((node, port)) = self.loc.get(&(*i, p.clone())) {
-                            self.built.body.outputs.push(PlanOutput { node: *node, port: port.clone(), name: None });
+                            self.built.body.outputs.push(PlanOutput {
+                                node: *node,
+                                port: port.clone(),
+                                name: None,
+                            });
                         }
                     }
                 }
@@ -410,12 +599,19 @@ impl<'b, 'a> Level<'b, 'a> {
                 Tgt::Out { name, src } => match self.flat.chase(src) {
                     FIn::Link(j, p) if self.loc.contains_key(&(j, p.clone())) => {
                         let (node, port) = self.loc[&(j, p)].clone();
-                        self.built.body.outputs.push(PlanOutput { node, port, name: name.clone() });
+                        self.built.body.outputs.push(PlanOutput {
+                            node,
+                            port,
+                            name: name.clone(),
+                        });
                     }
                     _ => {
                         let what = name.as_ref().map_or("an output", |n| n.as_str());
-                        let msg = format!("{what} is not produced by a node (it is a constant or a parameter passed through)");
-                        st.diags.root(Severity::Info, "interface.bind", msg, name.as_ref());
+                        let msg = format!(
+                            "{what} is not produced by a node (it is a constant or a parameter passed through)"
+                        );
+                        st.diags
+                            .root(Severity::Info, "interface.bind", msg, name.as_ref());
                     }
                 },
             }
@@ -426,13 +622,20 @@ impl<'b, 'a> Level<'b, 'a> {
     fn chain_split(&self, st: &mut State) {
         let nodes = &self.built.body.nodes;
         for n in nodes.iter().filter(|n| n.resources.chain) {
-            let ExecTarget::Worker { env, .. } = &n.exec else { continue };
+            let ExecTarget::Worker { env, .. } = &n.exec else {
+                continue;
+            };
             for v in n.inputs.values() {
-                let PlanInput::Link { node, .. } = v else { continue };
+                let PlanInput::Link { node, .. } = v else {
+                    continue;
+                };
                 if let ExecTarget::Worker { env: other, .. } = &nodes[*node].exec
                     && other != env
                 {
-                    let msg = format!("{} runs in {env} but reads {} from {other}: the value is copied through shared memory", n.path, nodes[*node].path);
+                    let msg = format!(
+                        "{} runs in {env} but reads {} from {other}: the value is copied through shared memory",
+                        n.path, nodes[*node].path
+                    );
                     st.diags.root(Severity::Warning, "chain.split", msg, None);
                 }
             }
@@ -449,20 +652,37 @@ fn with_file_hashes(cx: &Ctx<'_>, v: ConstValue) -> ConstValue {
             }
             ConstValue::File(f)
         }
-        ConstValue::List(items) => ConstValue::List(items.into_iter().map(|i| with_file_hashes(cx, i)).collect()),
+        ConstValue::List(items) => {
+            ConstValue::List(items.into_iter().map(|i| with_file_hashes(cx, i)).collect())
+        }
         other => other,
     }
 }
 
 fn outs_of(body: &Body) -> Vec<(Option<PortName>, usize, PortName)> {
-    body.outputs.iter().map(|o| (o.name.clone(), o.node, o.port.clone())).collect()
+    body.outputs
+        .iter()
+        .map(|o| (o.name.clone(), o.node, o.port.clone()))
+        .collect()
 }
 
 /// The spec shown for a lifted implicit map: its parameters and outputs.
-fn map_spec(params: &[(PortName, FIn, bool)], outs: &BTreeMap<PortName, Type>, ty: impl Fn(&FIn) -> Option<Type>) -> NodeSpec {
-    let inputs: Vec<Value> = params.iter().filter_map(|(n, v, _)| Some(json!({"name": n, "ty": ty(v)?}))).collect();
-    let outputs: Vec<Value> = outs.iter().map(|(n, t)| json!({"name": n, "ty": t})).collect();
-    serde_json::from_value(json!({"id": "Map", "version": "1.0", "title": "Implicit map", "category": "flow",
-        "inputs": inputs, "outputs": outputs, "implementations": []}))
+fn map_spec(
+    params: &[(PortName, FIn, bool)],
+    outs: &BTreeMap<PortName, Type>,
+    ty: impl Fn(&FIn) -> Option<Type>,
+) -> NodeSpec {
+    let inputs: Vec<Value> = params
+        .iter()
+        .filter_map(|(n, v, _)| Some(json!({"name": n, "ty": ty(v)?})))
+        .collect();
+    let outputs: Vec<Value> = outs
+        .iter()
+        .map(|(n, t)| json!({"name": n, "ty": t}))
+        .collect();
+    serde_json::from_value(
+        json!({"id": "Map", "version": "1.0", "title": "Implicit map", "category": "flow",
+        "inputs": inputs, "outputs": outputs, "implementations": []}),
+    )
     .expect("a lifted map is always a valid node spec")
 }

@@ -66,7 +66,8 @@ fn encode(v: &serde_json::Value, out: &mut Vec<u8>) {
             items.iter().for_each(|i| encode(i, out));
         }
         V::Object(map) => {
-            let mut entries: Vec<(String, &serde_json::Value)> = map.iter().map(|(k, v)| (k.nfc().collect(), v)).collect();
+            let mut entries: Vec<(String, &serde_json::Value)> =
+                map.iter().map(|(k, v)| (k.nfc().collect(), v)).collect();
             entries.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
             header(entries.len(), [0x80, 0xde, 0xdf], 15, out);
             for (k, v) in entries {

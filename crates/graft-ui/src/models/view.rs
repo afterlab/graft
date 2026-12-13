@@ -11,7 +11,10 @@ pub struct Badge {
 
 impl Badge {
     fn new(text: impl Into<String>, ink: tk::ColorRole) -> Self {
-        Self { text: text.into(), ink }
+        Self {
+            text: text.into(),
+            ink,
+        }
     }
 }
 
@@ -91,14 +94,23 @@ impl Row {
             badges.push(Badge::new(arch.clone(), tk::ColorRole::Accent));
         }
         // A subtype that only repeats the architecture ("SDXL" on an SDXL ControlNet) says nothing more.
-        if let Some(sub) = d.subtype.as_deref().map(crate::display::words).filter(|s| arch.as_ref().is_none_or(|a| !a.eq_ignore_ascii_case(s))) {
+        if let Some(sub) = d
+            .subtype
+            .as_deref()
+            .map(crate::display::words)
+            .filter(|s| arch.as_ref().is_none_or(|a| !a.eq_ignore_ascii_case(s)))
+        {
             badges.push(Badge::new(sub, tk::ColorRole::Muted));
         }
         if let Some(p) = &d.prediction {
             badges.push(Badge::new(prediction_label(p), tk::ColorRole::Ok));
         }
         if let Some(dtype) = &d.dtype {
-            let text = if entry.format == FileFormat::Gguf { format!("GGUF {dtype}") } else { dtype.clone() };
+            let text = if entry.format == FileFormat::Gguf {
+                format!("GGUF {dtype}")
+            } else {
+                dtype.clone()
+            };
             badges.push(Badge::new(text, tk::ColorRole::Muted));
         } else if entry.format == FileFormat::Gguf {
             badges.push(Badge::new("GGUF", tk::ColorRole::Muted));
@@ -114,7 +126,10 @@ impl Row {
             badges.push(Badge::new("pickle", tk::ColorRole::Muted));
         }
         if let Some(f) = &entry.folder {
-            badges.push(Badge::new(format!("folder · {} files", f.files), tk::ColorRole::Muted));
+            badges.push(Badge::new(
+                format!("folder · {} files", f.files),
+                tk::ColorRole::Muted,
+            ));
         }
         let (folder, leaf) = title_and_folder(&entry.name);
         let kind = d.kind.to_string();
@@ -122,11 +137,25 @@ impl Row {
             "{} {} {} {}",
             entry.name,
             kind,
-            d.arch.as_ref().map(|a| arch_label(a.as_str())).unwrap_or_default(),
-            badges.iter().map(|b| b.text.as_str()).collect::<Vec<_>>().join(" ")
+            d.arch
+                .as_ref()
+                .map(|a| arch_label(a.as_str()))
+                .unwrap_or_default(),
+            badges
+                .iter()
+                .map(|b| b.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
         )
         .to_lowercase();
-        Self { kind, folder, leaf, badges, search, entry }
+        Self {
+            kind,
+            folder,
+            leaf,
+            badges,
+            search,
+            entry,
+        }
     }
 
     pub fn unsupported(&self) -> bool {
@@ -157,13 +186,20 @@ impl Row {
 }
 
 /// File names that say nothing about the model (diffusers and Hugging Face folders all use them).
-const GENERIC_STEMS: [&str; 4] = ["model", "diffusion_pytorch_model", "pytorch_model", "ip_adapter"];
+const GENERIC_STEMS: [&str; 4] = [
+    "model",
+    "diffusion_pytorch_model",
+    "pytorch_model",
+    "ip_adapter",
+];
 
 /// The row's title and the folder line under it, from the root-relative name. A file with a generic
 /// name is titled by its folder ("controlnet/sdxl-union/diffusion_pytorch_model.safetensors" reads
 /// "sdxl-union", with "controlnet/sdxl-union · diffusion_pytorch_model.safetensors" under it).
 fn title_and_folder(name: &str) -> (String, String) {
-    let Some((folder, leaf)) = name.rsplit_once('/') else { return (String::new(), name.to_owned()) };
+    let Some((folder, leaf)) = name.rsplit_once('/') else {
+        return (String::new(), name.to_owned());
+    };
     let stem = leaf.split('.').next().unwrap_or(leaf).to_ascii_lowercase();
     let parent = folder.rsplit('/').next().unwrap_or(folder);
     if GENERIC_STEMS.contains(&stem.as_str()) && !parent.is_empty() {

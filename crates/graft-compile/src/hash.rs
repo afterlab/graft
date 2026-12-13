@@ -1,7 +1,7 @@
 //! Cache-key computation (`docs/contracts/core-api.md` §6) over the canonical encoding in `key.rs`.
 //! Every field is self-delimiting (msgpack strings, tagged inputs), so distinct inputs never collide.
 
-use crate::{canonical, CacheKey, IdempotencyKey, NodePath, CACHE_KEY_TAG};
+use crate::{CACHE_KEY_TAG, CacheKey, IdempotencyKey, NodePath, canonical};
 use graft_types::{PortName, Sha256};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -43,7 +43,12 @@ fn inputs(h: &mut blake3::Hasher, inputs: &BTreeMap<PortName, KeyIn>) {
 }
 
 /// `blake3("graft.ck.1" ‖ type id ‖ impl hash ‖ inputs in name order ‖ model file hashes)`.
-pub(crate) fn node_key(type_id: &str, impl_hash: &str, ins: &BTreeMap<PortName, KeyIn>, models: &[Sha256]) -> CacheKey {
+pub(crate) fn node_key(
+    type_id: &str,
+    impl_hash: &str,
+    ins: &BTreeMap<PortName, KeyIn>,
+    models: &[Sha256],
+) -> CacheKey {
     let mut h = blake3::Hasher::new();
     h.update(CACHE_KEY_TAG);
     text(&mut h, type_id);
@@ -57,7 +62,13 @@ pub(crate) fn node_key(type_id: &str, impl_hash: &str, ins: &BTreeMap<PortName, 
 }
 
 /// A region node: its kind and settings, the digest of each body, and its outer inputs.
-pub(crate) fn region_key(type_id: &str, impl_hash: &str, settings: &Value, bodies: &[CacheKey], ins: &BTreeMap<PortName, KeyIn>) -> CacheKey {
+pub(crate) fn region_key(
+    type_id: &str,
+    impl_hash: &str,
+    settings: &Value,
+    bodies: &[CacheKey],
+    ins: &BTreeMap<PortName, KeyIn>,
+) -> CacheKey {
     let mut h = blake3::Hasher::new();
     h.update(CACHE_KEY_TAG);
     text(&mut h, "region");
@@ -72,7 +83,10 @@ pub(crate) fn region_key(type_id: &str, impl_hash: &str, settings: &Value, bodie
 }
 
 /// The digest of a body: its node hashes in order and the outputs it hands back.
-pub(crate) fn body_digest(hashes: &[CacheKey], outputs: &[(Option<PortName>, usize, PortName)]) -> CacheKey {
+pub(crate) fn body_digest(
+    hashes: &[CacheKey],
+    outputs: &[(Option<PortName>, usize, PortName)],
+) -> CacheKey {
     let mut h = blake3::Hasher::new();
     h.update(b"graft.body.1");
     for k in hashes {

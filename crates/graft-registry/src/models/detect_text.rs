@@ -1,8 +1,12 @@
 //! Text encoder rules: CLIP-L and T5-XXL (safetensors and GGUF).
 
-use super::{detect::find, Detected, Header};
+use super::{Detected, Header, detect::find};
 
-const TEXT_PREFIXES: &[&str] = &["", "text_encoders.clip_l.transformer.", "text_encoders.t5xxl.transformer."];
+const TEXT_PREFIXES: &[&str] = &[
+    "",
+    "text_encoders.clip_l.transformer.",
+    "text_encoders.t5xxl.transformer.",
+];
 
 pub(super) fn detect_text_encoder(h: &Header) -> Option<Detected> {
     clip(h).or_else(|| t5(h)).or_else(|| t5_gguf(h))
@@ -10,23 +14,35 @@ pub(super) fn detect_text_encoder(h: &Header) -> Option<Detected> {
 
 /// CLIP text transformer (`text_model.encoder.layers.*`): hidden size 768 is CLIP-L.
 fn clip(h: &Header) -> Option<Detected> {
-    let (_, emb) = find(h, TEXT_PREFIXES, "text_model.embeddings.token_embedding.weight")?;
+    let (_, emb) = find(
+        h,
+        TEXT_PREFIXES,
+        "text_model.embeddings.token_embedding.weight",
+    )?;
     h.has_prefix("text_model.encoder.layers.").then_some(())?;
     let hidden = emb.shape.get(1).copied().unwrap_or(0);
-    let mut d = Detected::new("text_encoder", format!("CLIP text model: text_model.encoder.layers, hidden size {hidden}"));
+    let mut d = Detected::new(
+        "text_encoder",
+        format!("CLIP text model: text_model.encoder.layers, hidden size {hidden}"),
+    );
     if hidden == 768 {
         d.subtype = Some("clip_l".into());
         Some(d)
     } else {
         d.subtype = Some(if hidden == 1280 { "clip_g" } else { "clip" }.into());
-        Some(d.unsupported(format!("CLIP text model with hidden size {hidden} (the prototype uses CLIP-L)")))
+        Some(d.unsupported(format!(
+            "CLIP text model with hidden size {hidden} (the prototype uses CLIP-L)"
+        )))
     }
 }
 
 /// T5 encoder in transformers naming; `d_model` 4096 is the XXL encoder FLUX uses.
 fn t5(h: &Header) -> Option<Detected> {
     let q = h.tensor("encoder.block.0.layer.0.SelfAttention.q.weight")?;
-    Some(t5_result(q.shape.first().copied().unwrap_or(0), "T5 encoder: encoder.block.0.layer.0.SelfAttention.q.weight"))
+    Some(t5_result(
+        q.shape.first().copied().unwrap_or(0),
+        "T5 encoder: encoder.block.0.layer.0.SelfAttention.q.weight",
+    ))
 }
 
 /// T5 encoder in GGUF (llama.cpp naming): architecture `t5` or `t5encoder`.
@@ -35,8 +51,14 @@ fn t5_gguf(h: &Header) -> Option<Detected> {
     if !matches!(arch, "t5" | "t5encoder") {
         return None;
     }
-    let width = h.tensor("enc.blk.0.attn_q.weight").and_then(|t| t.shape.first().copied()).unwrap_or(0);
-    Some(t5_result(width, &format!("T5 encoder: GGUF architecture {arch}")))
+    let width = h
+        .tensor("enc.blk.0.attn_q.weight")
+        .and_then(|t| t.shape.first().copied())
+        .unwrap_or(0);
+    Some(t5_result(
+        width,
+        &format!("T5 encoder: GGUF architecture {arch}"),
+    ))
 }
 
 fn t5_result(d_model: u64, rule: &str) -> Detected {
@@ -46,6 +68,8 @@ fn t5_result(d_model: u64, rule: &str) -> Detected {
         d
     } else {
         d.subtype = Some("t5".into());
-        d.unsupported(format!("T5 encoder with d_model {d_model} (the prototype uses T5-XXL)"))
+        d.unsupported(format!(
+            "T5 encoder with d_model {d_model} (the prototype uses T5-XXL)"
+        ))
     }
 }

@@ -13,13 +13,29 @@ pub fn alert(_message: &str) {}
 #[cfg(windows)]
 pub fn alert(message: &str) {
     unsafe extern "system" {
-        fn MessageBoxW(window: *mut core::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+        fn MessageBoxW(
+            window: *mut core::ffi::c_void,
+            text: *const u16,
+            caption: *const u16,
+            kind: u32,
+        ) -> i32;
     }
     const MB_OK_ICONERROR: u32 = 0x0000_0010;
-    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let wide = |s: &str| {
+        s.encode_utf16()
+            .chain(std::iter::once(0))
+            .collect::<Vec<u16>>()
+    };
     let (text, caption) = (wide(message), wide("Graft"));
     // SAFETY: both strings are NUL-terminated and outlive the call; no owner window.
-    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), MB_OK_ICONERROR) };
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            caption.as_ptr(),
+            MB_OK_ICONERROR,
+        )
+    };
 }
 
 #[cfg(windows)]
@@ -42,7 +58,11 @@ pub fn attach() {
         if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
             return; // no parent console (double-click, or redirected): keep the inherited handles
         }
-        for (which, name, write) in [(STD_INPUT, "CONIN$", false), (STD_OUTPUT, "CONOUT$", true), (STD_ERROR, "CONOUT$", true)] {
+        for (which, name, write) in [
+            (STD_INPUT, "CONIN$", false),
+            (STD_OUTPUT, "CONOUT$", true),
+            (STD_ERROR, "CONOUT$", true),
+        ] {
             let current = GetStdHandle(which);
             if !current.is_null() && current as isize != -1 {
                 continue; // redirected to a file or pipe by the shell

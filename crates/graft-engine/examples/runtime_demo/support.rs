@@ -2,13 +2,15 @@
 //! below, the core pack and the diagnostic worker plugin), a worker pool on the CPU, a runtime, the
 //! compile closure each job carries, and a printer for run events.
 
-use graft_compile::{compile, CompileOptions, InputDir, JsonSeedState, ModelResolver, ResolvedModel, Targets};
+use graft_compile::{
+    CompileOptions, InputDir, JsonSeedState, ModelResolver, ResolvedModel, Targets, compile,
+};
 use graft_engine::*;
 use graft_graph::{GraphDoc, LoadReport, ModelTypes, Session, SpecSource};
+use graft_protocol::WorkerDirs;
 use graft_registry::{ModelRegistry, NodeRegistry};
 use graft_std::{Args, BankSource, NodeError, RValue, RustCtx, RustNode, StdFolder};
 use graft_types::*;
-use graft_protocol::WorkerDirs;
 use graft_workers::{EnvManager, UvLocator, WorkerPool, WorkersConfig};
 use serde_json::json;
 use std::{
@@ -28,16 +30,24 @@ pub fn say(text: impl AsRef<str>) {
 }
 
 pub fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("repository root")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .expect("repository root")
 }
 
 /// `GRAFT_DATA_DIR` (per lane) or a temp folder; environments are built under it.
 pub fn data_dir() -> PathBuf {
-    std::env::var_os("GRAFT_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("graft-runtime-demo"))
+    std::env::var_os("GRAFT_DATA_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("graft-runtime-demo"))
 }
 
 pub fn outputs_dir() -> PathBuf {
-    std::env::var_os("GRAFT_OUTPUT_DIR").map(PathBuf::from).unwrap_or_else(|| data_dir().join("outputs")).join("runtime_demo")
+    std::env::var_os("GRAFT_OUTPUT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| data_dir().join("outputs"))
+        .join("runtime_demo")
 }
 
 /// Where this demo keeps its runtime state (cache, ledger, session temp, notifications).
@@ -76,7 +86,14 @@ fn text_of(v: Option<&RValue>) -> String {
     match v {
         Some(RValue::Const(ConstValue::String(s))) => s.clone(),
         Some(RValue::Const(c)) => serde_json::to_string(c).unwrap_or_default(),
-        Some(RValue::List(items)) => format!("[{}]", items.iter().map(|i| text_of(Some(i))).collect::<Vec<_>>().join(", ")),
+        Some(RValue::List(items)) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(|i| text_of(Some(i)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         Some(RValue::Handle { ty, .. }) => format!("<{ty} in a worker>"),
         None => "<nothing>".into(),
     }
@@ -93,30 +110,82 @@ pub fn diag_effect_dir() -> PathBuf {
 
 fn notify(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
     let text = text_of(inputs.0.get(&PortName::new("text")));
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(notify_log())?;
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(notify_log())?;
     writeln!(f, "{} {text}", ctx.node_path)?;
-    say(format!("EFFECT  {} sent a notification: {text}", ctx.node_path));
-    Ok([(PortName::new("receipt"), RValue::string(format!("sent {}", text.chars().take(16).collect::<String>())))].into())
+    say(format!(
+        "EFFECT  {} sent a notification: {text}",
+        ctx.node_path
+    ));
+    Ok([(
+        PortName::new("receipt"),
+        RValue::string(format!(
+            "sent {}",
+            text.chars().take(16).collect::<String>()
+        )),
+    )]
+    .into())
 }
 
 fn memory(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-    say(format!("RUST    {} memory_mode = {}", ctx.node_path, text_of(inputs.0.get(&PortName::new("memory_mode")))));
-    let steps = inputs.0.get(&PortName::new("steps")).cloned().unwrap_or(RValue::Const(ConstValue::Int(0)));
+    say(format!(
+        "RUST    {} memory_mode = {}",
+        ctx.node_path,
+        text_of(inputs.0.get(&PortName::new("memory_mode")))
+    ));
+    let steps = inputs
+        .0
+        .get(&PortName::new("steps"))
+        .cloned()
+        .unwrap_or(RValue::Const(ConstValue::Int(0)));
     Ok([(PortName::new("steps"), steps)].into())
 }
 
 fn show(ctx: &RustCtx<'_>, inputs: &Args<'_>) -> Result<BTreeMap<PortName, RValue>, NodeError> {
-    say(format!("SHOW    {} = {}", ctx.node_path, text_of(inputs.0.get(&PortName::new("value")))));
+    say(format!(
+        "SHOW    {} = {}",
+        ctx.node_path,
+        text_of(inputs.0.get(&PortName::new("value")))
+    ));
     Ok(BTreeMap::new())
 }
 
 static DEMO_NODES: LazyLock<Vec<(&'static str, RustNode)>> = LazyLock::new(|| {
     let m = demo_manifest();
-    let spec = |id: &str| m.nodes.iter().find(|n| n.id == id).expect("demo node").clone();
+    let spec = |id: &str| {
+        m.nodes
+            .iter()
+            .find(|n| n.id == id)
+            .expect("demo node")
+            .clone()
+    };
     vec![
-        ("demo.notify", RustNode { spec: spec("Notify"), run: notify, want: None }),
-        ("demo.memory", RustNode { spec: spec("MemorySettings"), run: memory, want: None }),
-        ("demo.show", RustNode { spec: spec("ShowText"), run: show, want: None }),
+        (
+            "demo.notify",
+            RustNode {
+                spec: spec("Notify"),
+                run: notify,
+                want: None,
+            },
+        ),
+        (
+            "demo.memory",
+            RustNode {
+                spec: spec("MemorySettings"),
+                run: memory,
+                want: None,
+            },
+        ),
+        (
+            "demo.show",
+            RustNode {
+                spec: spec("ShowText"),
+                run: show,
+                want: None,
+            },
+        ),
     ]
 });
 
@@ -151,7 +220,10 @@ impl SpecSource for Specs {
         self.registry.arch_parent(arch)
     }
     fn versions(&self, plugin: &PluginName, name: &str) -> Vec<Arc<NodeSpec>> {
-        SpecSource::versions(&self.registry, plugin, name).into_iter().map(|s| disk_cached(plugin, s)).collect()
+        SpecSource::versions(&self.registry, plugin, name)
+            .into_iter()
+            .map(|s| disk_cached(plugin, s))
+            .collect()
     }
     fn subgraph_node(&self, ty: &NodeTypeRef) -> Option<Arc<GraphDoc>> {
         self.registry.subgraph_node(ty)
@@ -175,8 +247,15 @@ impl ModelTypes for NoModels {
 
 fn registry() -> NodeRegistry {
     let root = repo_root();
-    let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest(), demo_manifest()];
-    let roots = [root.join("python/plugins/graft-core-nodes"), root.join("python/graft-worker/plugins/graft-diag")];
+    let builtin = vec![
+        graft_std::std_manifest(),
+        graft_std::flow_manifest(),
+        demo_manifest(),
+    ];
+    let roots = [
+        root.join("python/plugins/graft-core-nodes"),
+        root.join("python/graft-worker/plugins/graft-diag"),
+    ];
     NodeRegistry::load(builtin, &roots).expect("plugin roots are readable")
 }
 
@@ -202,12 +281,21 @@ impl Demo {
             std::fs::create_dir_all(&d).expect("worker dir");
             d.to_string_lossy().into_owned()
         };
-        let mut wc = WorkersConfig::new(WorkerDirs { temp: worker_dir("temp"), cache: worker_dir("cache"), outputs: worker_dir("outputs") });
+        let mut wc = WorkersConfig::new(WorkerDirs {
+            temp: worker_dir("temp"),
+            cache: worker_dir("cache"),
+            outputs: worker_dir("outputs"),
+        });
         wc.settings.ram_budget_bytes = opts.ram_budget_mb.map(|mb| mb << 20);
         let envs = Arc::new(EnvManager::new(UvLocator::from_env(), data));
         let pool = Arc::new(WorkerPool::new(wc, envs));
-        let specs = Arc::new(Specs { registry: registry() });
-        let models = Arc::new(ModelRegistry::open(Vec::new(), demo_dir().join("model-index.json")).expect("model registry"));
+        let specs = Arc::new(Specs {
+            registry: registry(),
+        });
+        let models = Arc::new(
+            ModelRegistry::open(Vec::new(), demo_dir().join("model-index.json"))
+                .expect("model registry"),
+        );
         let mut cfg = RuntimeConfig::new(&demo_dir(), outputs_dir());
         cfg.run_order = opts.run_order;
         let rt = Runtime::new(cfg, Arc::new(specs.registry.clone()), models, pool);
@@ -221,7 +309,12 @@ impl Demo {
         let seeds = Arc::new(JsonSeedState::in_memory());
         rt.set_seed_state(seeds.clone());
         let printer = print_events(&rt);
-        Self { rt, specs, seeds, printer }
+        Self {
+            rt,
+            specs,
+            seeds,
+            printer,
+        }
     }
 
     pub fn job(&self, doc: &GraphDoc, cache: CacheMode) -> JobSpec {
@@ -284,11 +377,26 @@ impl Demo {
 
 pub fn summary(rt: &Runtime, s: &JobSnapshot) {
     let m = rt.manifest(&s.job);
-    let cache = m.as_ref().map(|m| format!("cache hits {} misses {}", m.cache.hits, m.cache.misses)).unwrap_or_default();
+    let cache = m
+        .as_ref()
+        .map(|m| format!("cache hits {} misses {}", m.cache.hits, m.cache.misses))
+        .unwrap_or_default();
     say(format!("RESULT  job {} {:?}; {cache}", s.job.0, s.status));
     if let Some(e) = &s.error {
-        say(format!("        error kind={} node={:?}: {}", e.kind, e.node, e.message));
-        for l in e.detail.iter().flat_map(|d| d.lines()).rev().take(6).collect::<Vec<_>>().into_iter().rev() {
+        say(format!(
+            "        error kind={} node={:?}: {}",
+            e.kind, e.node, e.message
+        ));
+        for l in e
+            .detail
+            .iter()
+            .flat_map(|d| d.lines())
+            .rev()
+            .take(6)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
             say(format!("        | {l}"));
         }
     }
@@ -297,7 +405,17 @@ pub fn summary(rt: &Runtime, s: &JobSnapshot) {
     }
     for o in &s.outputs {
         let sha = file_sha(&o.path);
-        say(format!("        output {} {}:{} {} {} bytes {}x{} sha256 {}", o.node, o.port, o.index, o.path.file_name().unwrap_or_default().to_string_lossy(), o.bytes, o.width.unwrap_or(0), o.height.unwrap_or(0), &sha[..16]));
+        say(format!(
+            "        output {} {}:{} {} {} bytes {}x{} sha256 {}",
+            o.node,
+            o.port,
+            o.index,
+            o.path.file_name().unwrap_or_default().to_string_lossy(),
+            o.bytes,
+            o.width.unwrap_or(0),
+            o.height.unwrap_or(0),
+            &sha[..16]
+        ));
     }
 }
 
@@ -305,14 +423,25 @@ pub fn state_text(s: &NodeRunState) -> String {
     match s {
         NodeRunState::Done { ms } => format!("done {ms} ms"),
         NodeRunState::Failed { message } => format!("failed: {message}"),
-        NodeRunState::Running { step, total, activity } => format!("running {activity} {step}/{total}"),
+        NodeRunState::Running {
+            step,
+            total,
+            activity,
+        } => format!("running {activity} {step}/{total}"),
         other => format!("{other:?}").to_lowercase(),
     }
 }
 
 pub fn file_sha(path: &Path) -> String {
     use sha2::Digest;
-    std::fs::read(path).map(|b| sha2::Sha256::digest(&b).iter().map(|x| format!("{x:02x}")).collect()).unwrap_or_else(|_| "-".repeat(64))
+    std::fs::read(path)
+        .map(|b| {
+            sha2::Sha256::digest(&b)
+                .iter()
+                .map(|x| format!("{x:02x}"))
+                .collect()
+        })
+        .unwrap_or_else(|_| "-".repeat(64))
 }
 
 fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
@@ -323,18 +452,56 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
             match ev {
                 RunEvent::JobQueued { job } => say(format!("event   job_queued {}", job.0)),
                 RunEvent::JobStarted { job } => say(format!("event   job_started {}", job.0)),
-                RunEvent::JobFinished { job, status, outputs, error } => {
-                    say(format!("event   job_finished {} {status:?} outputs={} error={:?}", job.0, outputs.len(), error.map(|e| e.message)))
+                RunEvent::JobFinished {
+                    job,
+                    status,
+                    outputs,
+                    error,
+                } => say(format!(
+                    "event   job_finished {} {status:?} outputs={} error={:?}",
+                    job.0,
+                    outputs.len(),
+                    error.map(|e| e.message)
+                )),
+                RunEvent::NodeState { node, state, .. } => {
+                    say(format!("event   node {node}: {}", state_text(&state)))
                 }
-                RunEvent::NodeState { node, state, .. } => say(format!("event   node {node}: {}", state_text(&state))),
-                RunEvent::NodeProgress { node, step, total, activity, .. } if step == total || step % 10 == 0 => say(format!("event   progress {node} {activity} {step}/{total}")),
+                RunEvent::NodeProgress {
+                    node,
+                    step,
+                    total,
+                    activity,
+                    ..
+                } if step == total || step % 10 == 0 => {
+                    say(format!("event   progress {node} {activity} {step}/{total}"))
+                }
                 RunEvent::NodeProgress { .. } => {}
-                RunEvent::NodePreview { node, step, width, height, .. } => say(format!("event   preview {node} step {step} {width}x{height}")),
-                RunEvent::WorkerState { env, state } => say(format!("event   worker {env}: {state}")),
-                RunEvent::NodeOutputs { node, outputs, .. } => say(format!("event   node_outputs {node}: {} file(s)", outputs.len())),
-                RunEvent::Log { level, source, message } => {
+                RunEvent::NodePreview {
+                    node,
+                    step,
+                    width,
+                    height,
+                    ..
+                } => say(format!(
+                    "event   preview {node} step {step} {width}x{height}"
+                )),
+                RunEvent::WorkerState { env, state } => {
+                    say(format!("event   worker {env}: {state}"))
+                }
+                RunEvent::NodeOutputs { node, outputs, .. } => say(format!(
+                    "event   node_outputs {node}: {} file(s)",
+                    outputs.len()
+                )),
+                RunEvent::Log {
+                    level,
+                    source,
+                    message,
+                } => {
                     if source.starts_with("worker:") && level == "info" {
-                        say(format!("log     {source} | {}", message.chars().take(120).collect::<String>()));
+                        say(format!(
+                            "log     {source} | {}",
+                            message.chars().take(120).collect::<String>()
+                        ));
                     } else {
                         say(format!("log     {level} {source}: {message}"));
                     }

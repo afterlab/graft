@@ -11,7 +11,9 @@ pub struct Fanout<T: Clone> {
 
 impl<T: Clone> Default for Fanout<T> {
     fn default() -> Self {
-        Self { subs: Mutex::new(Vec::new()) }
+        Self {
+            subs: Mutex::new(Vec::new()),
+        }
     }
 }
 

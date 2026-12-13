@@ -36,10 +36,17 @@ pub struct ValueDesc {
 #[serde(tag = "repr", rename_all = "snake_case")]
 pub enum ValueRepr {
     /// Int/Float/String/Bool/resolved Seed/ModelRef(+host path)/FileRef/small lists, as JSON.
-    Inline { value: serde_json::Value },
+    Inline {
+        value: serde_json::Value,
+    },
     /// Lives in a worker. With a descriptor (models, clips, VAEs, upscalers) any worker of the same
     /// environment can rebuild it, so it survives restarts and moves between workers without bytes.
-    Resident { id: ValueId, worker: String, #[serde(default)] descriptor: Option<Descriptor> },
+    Resident {
+        id: ValueId,
+        worker: String,
+        #[serde(default)]
+        descriptor: Option<Descriptor>,
+    },
     Shm(ShmRef),
     /// A tensor bundle sent as `chunk` frames of this stream (the stream id is the `req` of the export
     /// or import). The concatenated chunks are the bundle bytes laid out as described by `tensors`.
@@ -68,7 +75,9 @@ pub enum ValueRepr {
         data: Vec<u8>,
     },
     /// `List<T>` of descriptors.
-    List { items: Vec<ValueDesc> },
+    List {
+        items: Vec<ValueDesc>,
+    },
 }
 
 /// A tensor bundle in a shared-memory segment. The creator keeps the segment alive until the
@@ -112,10 +121,30 @@ pub enum TransferMode {
 pub enum ValueMeta {
     #[default]
     None,
-    Image { batch: u32, height: u32, width: u32, channels: u32 },
-    Mask { batch: u32, height: u32, width: u32 },
-    Latent { arch: ArchId, batch: u32, channels: u32, height: u32, width: u32, noise_mask: bool },
-    Conditioning { arch: ArchId, entries: u32, tokens: u32 },
+    Image {
+        batch: u32,
+        height: u32,
+        width: u32,
+        channels: u32,
+    },
+    Mask {
+        batch: u32,
+        height: u32,
+        width: u32,
+    },
+    Latent {
+        arch: ArchId,
+        batch: u32,
+        channels: u32,
+        height: u32,
+        width: u32,
+        noise_mask: bool,
+    },
+    Conditioning {
+        arch: ArchId,
+        entries: u32,
+        tokens: u32,
+    },
     Model {
         arch: ArchId,
         name: String,
@@ -126,9 +155,27 @@ pub enum ValueMeta {
         prediction: Option<String>,
     },
     /// `can_encode = false` for decoder-only VAEs.
-    Vae { arch: ArchId, can_encode: bool },
-    Audio { sample_rate: u32, channels: u32, samples: u64 },
-    Video { fps: f32, frames: u64, width: u32, height: u32, audio: bool },
-    Opaque { kind: OpaqueKind, summary: String },
-    Other { value: serde_json::Value },
+    Vae {
+        arch: ArchId,
+        can_encode: bool,
+    },
+    Audio {
+        sample_rate: u32,
+        channels: u32,
+        samples: u64,
+    },
+    Video {
+        fps: f32,
+        frames: u64,
+        width: u32,
+        height: u32,
+        audio: bool,
+    },
+    Opaque {
+        kind: OpaqueKind,
+        summary: String,
+    },
+    Other {
+        value: serde_json::Value,
+    },
 }

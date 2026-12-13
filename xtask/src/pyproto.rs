@@ -3,13 +3,16 @@
 //! reads the schema they emit, never a hand-kept copy. The runtime helpers are the fixed template
 //! `pyproto_runtime.py`; everything else comes from the schema.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::{Map, Value};
 use std::{collections::BTreeMap, fmt::Write as _, fs, path::Path};
 
 const OUT: &str = "python/graft-worker/src/graft_worker/_protocol.py";
 const RUNTIME: &str = include_str!("pyproto_runtime.py");
-const KEYWORDS: &[&str] = &["from", "import", "class", "def", "type", "in", "is", "not", "pass", "return", "global", "lambda"];
+const KEYWORDS: &[&str] = &[
+    "from", "import", "class", "def", "type", "in", "is", "not", "pass", "return", "global",
+    "lambda",
+];
 
 /// A schema type reduced to what the wire needs.
 #[derive(Clone, Debug)]
@@ -64,7 +67,9 @@ struct Gen<'a> {
 }
 
 fn pascal(s: &str) -> String {
-    s.split('_').map(|w| w[..1].to_uppercase() + &w[1..]).collect()
+    s.split('_')
+        .map(|w| w[..1].to_uppercase() + &w[1..])
+        .collect()
 }
 
 fn def_name(r: &str) -> &str {
@@ -120,9 +125,14 @@ fn parse_ty(v: &Value) -> Result<Ty> {
             "string" => Ty::Str,
             "array" => match v.get("prefixItems").and_then(Value::as_array) {
                 Some(items) => Ty::Tuple(items.iter().map(parse_ty).collect::<Result<_>>()?),
-                None => Ty::List(Box::new(parse_ty(v.get("items").context("array without items")?)?)),
+                None => Ty::List(Box::new(parse_ty(
+                    v.get("items").context("array without items")?,
+                )?)),
             },
-            "object" => Ty::Map(Box::new(parse_ty(v.get("additionalProperties").context("object without additionalProperties")?)?)),
+            "object" => Ty::Map(Box::new(parse_ty(
+                v.get("additionalProperties")
+                    .context("object without additionalProperties")?,
+            )?)),
             other => bail!("unsupported type {other}"),
         }),
         // no type: free-form JSON (serde_json::Value, Descriptor)
@@ -144,7 +154,13 @@ impl Gen<'_> {
             Ty::Any => "Any".into(),
             Ty::Bytes => "bytes".into(),
             Ty::List(i) => format!("list[{}]", self.py_type(i)),
-            Ty::Tuple(ts) => format!("tuple[{}]", ts.iter().map(|t| self.py_type(t)).collect::<Vec<_>>().join(", ")),
+            Ty::Tuple(ts) => format!(
+                "tuple[{}]",
+                ts.iter()
+                    .map(|t| self.py_type(t))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             Ty::Map(i) => format!("dict[str, {}]", self.py_type(i)),
             Ty::Opt(i) => format!("{} | None", self.py_type(i)),
             Ty::Ref(n) if self.kind(n) == Kind::Any => "Any".into(),
@@ -162,7 +178,13 @@ impl Gen<'_> {
             Ty::Any => "_id".into(),
             Ty::Bytes => "_bytes".into(),
             Ty::List(i) => format!("_list({})", self.dec(i)),
-            Ty::Tuple(ts) => format!("_tuple({})", ts.iter().map(|t| self.dec(t)).collect::<Vec<_>>().join(", ")),
+            Ty::Tuple(ts) => format!(
+                "_tuple({})",
+                ts.iter()
+                    .map(|t| self.dec(t))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             Ty::Map(i) => format!("_map({})", self.dec(i)),
             Ty::Opt(i) => format!("_opt({})", self.dec(i)),
             Ty::Ref(n) => match self.kind(n) {
@@ -182,7 +204,15 @@ impl Gen<'_> {
             Ty::Opt(i) => self.enc(i).map(|e| format!("_eopt({e})")),
             Ty::Tuple(ts) => {
                 let encs: Vec<Option<String>> = ts.iter().map(|t| self.enc(t)).collect();
-                encs.iter().any(Option::is_some).then(|| format!("_etuple({})", encs.into_iter().map(|e| e.unwrap_or_else(|| "_id".into())).collect::<Vec<_>>().join(", ")))
+                encs.iter().any(Option::is_some).then(|| {
+                    format!(
+                        "_etuple({})",
+                        encs.into_iter()
+                            .map(|e| e.unwrap_or_else(|| "_id".into()))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                })
             }
             Ty::Ref(n) => match self.kind(n) {
                 Kind::Any | Kind::Enum => None,
@@ -194,7 +224,10 @@ impl Gen<'_> {
 
     /// Python source for a schema default of a field of type `t`; callables build fresh values.
     fn default_src(&self, t: &Ty, d: &Value) -> String {
-        let scalar = matches!(d, Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_));
+        let scalar = matches!(
+            d,
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)
+        );
         if scalar {
             return match d {
                 Value::Null => "None".into(),
@@ -207,7 +240,12 @@ impl Gen<'_> {
         format!("lambda: {}({lit})", self.dec(t))
     }
 
-    fn parse_fields(&self, props: &Map<String, Value>, required: &[&str], skip: &str) -> Result<Vec<Field>> {
+    fn parse_fields(
+        &self,
+        props: &Map<String, Value>,
+        required: &[&str],
+        skip: &str,
+    ) -> Result<Vec<Field>> {
         let mut out = vec![];
         for (name, p) in props {
             if name == skip {
@@ -218,13 +256,19 @@ impl Gen<'_> {
             }
             let ty = parse_ty(p)?;
             let required = required.contains(&name.as_str());
-            let default = p.get("default").cloned().or_else(|| (!required).then_some(Value::Null));
+            let default = p
+                .get("default")
+                .cloned()
+                .or_else(|| (!required).then_some(Value::Null));
             out.push(Field {
                 name: name.clone(),
                 ty,
                 required,
                 default,
-                doc: p.get("description").and_then(Value::as_str).map(str::to_string),
+                doc: p
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .map(str::to_string),
             });
         }
         Ok(out)
@@ -232,11 +276,21 @@ impl Gen<'_> {
 
     fn struct_class(&self, name: &str, v: &Value, skip: &str) -> Result<Class> {
         let empty = Map::new();
-        let props = v.get("properties").and_then(Value::as_object).unwrap_or(&empty);
-        let required: Vec<&str> = v.get("required").and_then(Value::as_array).map(|r| r.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+        let props = v
+            .get("properties")
+            .and_then(Value::as_object)
+            .unwrap_or(&empty);
+        let required: Vec<&str> = v
+            .get("required")
+            .and_then(Value::as_array)
+            .map(|r| r.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
         Ok(Class {
             name: name.to_string(),
-            doc: v.get("description").and_then(Value::as_str).map(str::to_string),
+            doc: v
+                .get("description")
+                .and_then(Value::as_str)
+                .map(str::to_string),
             fields: self.parse_fields(props, &required, skip)?,
         })
     }
@@ -246,10 +300,17 @@ impl Gen<'_> {
         let mut key = None::<String>;
         let mut variants = vec![];
         for var in v["oneOf"].as_array().context("oneOf")? {
-            let props = var.get("properties").and_then(Value::as_object).context("variant without properties")?;
+            let props = var
+                .get("properties")
+                .and_then(Value::as_object)
+                .context("variant without properties")?;
             let (k, tag) = props
                 .iter()
-                .find_map(|(k, p)| p.get("const").and_then(Value::as_str).map(|t| (k.clone(), t.to_string())))
+                .find_map(|(k, p)| {
+                    p.get("const")
+                        .and_then(Value::as_str)
+                        .map(|t| (k.clone(), t.to_string()))
+                })
                 .with_context(|| format!("{name}: variant without a const tag"))?;
             if *key.get_or_insert(k.clone()) != k {
                 bail!("{name}: variants use different tag keys");
@@ -266,7 +327,11 @@ impl Gen<'_> {
             };
             variants.push((tag, class));
         }
-        self.unions.push(Union { name: name.to_string(), key: key.context("empty union")?, variants });
+        self.unions.push(Union {
+            name: name.to_string(),
+            key: key.context("empty union")?,
+            variants,
+        });
         Ok(())
     }
 }
@@ -278,9 +343,17 @@ fn doc_comment(out: &mut String, indent: &str, text: &str) {
 }
 
 fn emit_class(g: &Gen, c: &Class, out: &mut String) {
-    let _ = writeln!(out, "\n\n@dataclass(kw_only=True, slots=True)\nclass {}:", c.name);
+    let _ = writeln!(
+        out,
+        "\n\n@dataclass(kw_only=True, slots=True)\nclass {}:",
+        c.name
+    );
     if let Some(d) = &c.doc {
-        let _ = writeln!(out, "    \"\"\"{}\"\"\"\n", d.replace("\"\"\"", "'''").replace('\n', "\n    "));
+        let _ = writeln!(
+            out,
+            "    \"\"\"{}\"\"\"\n",
+            d.replace("\"\"\"", "'''").replace('\n', "\n    ")
+        );
     }
     if c.fields.is_empty() {
         out.push_str("    pass\n");
@@ -305,7 +378,11 @@ fn emit_class(g: &Gen, c: &Class, out: &mut String) {
             (false, None) => unreachable!("optional fields always carry a default"),
         }
     }
-    let _ = writeln!(out, "\n    @classmethod\n    def from_wire(cls, d: Any) -> {}:\n        d = _map_of(d)", c.name);
+    let _ = writeln!(
+        out,
+        "\n    @classmethod\n    def from_wire(cls, d: Any) -> {}:\n        d = _map_of(d)",
+        c.name
+    );
     if c.fields.is_empty() {
         out.push_str("        return cls()\n");
     } else {
@@ -313,10 +390,20 @@ fn emit_class(g: &Gen, c: &Class, out: &mut String) {
         for f in &c.fields {
             let dec = g.dec(&f.ty);
             if f.required {
-                let _ = writeln!(out, "            {n}=_field(d, \"{n}\", {dec}, \"{}\"),", c.name, n = f.name);
+                let _ = writeln!(
+                    out,
+                    "            {n}=_field(d, \"{n}\", {dec}, \"{}\"),",
+                    c.name,
+                    n = f.name
+                );
             } else {
                 let src = g.default_src(&f.ty, f.default.as_ref().expect("default"));
-                let _ = writeln!(out, "            {n}=_field_or(d, \"{n}\", {dec}, \"{}\", {src}),", c.name, n = f.name);
+                let _ = writeln!(
+                    out,
+                    "            {n}=_field_or(d, \"{n}\", {dec}, \"{}\", {src}),",
+                    c.name,
+                    n = f.name
+                );
             }
         }
         out.push_str("        )\n");
@@ -339,8 +426,16 @@ fn emit_class(g: &Gen, c: &Class, out: &mut String) {
 
 /// Render the Python module for `schema` (the full `GraftWorkerProtocol` schema).
 pub fn render(schema: &Value) -> Result<String> {
-    let defs = schema.get("$defs").and_then(Value::as_object).context("schema without $defs")?;
-    let mut g = Gen { defs, kinds: BTreeMap::new(), classes: vec![], unions: vec![] };
+    let defs = schema
+        .get("$defs")
+        .and_then(Value::as_object)
+        .context("schema without $defs")?;
+    let mut g = Gen {
+        defs,
+        kinds: BTreeMap::new(),
+        classes: vec![],
+        unions: vec![],
+    };
     for (n, v) in defs {
         g.kinds.insert(n.clone(), classify(v));
     }
@@ -352,7 +447,16 @@ pub fn render(schema: &Value) -> Result<String> {
                 g.classes.push(c);
             }
             Kind::Union => g.collect_union(n, v)?,
-            Kind::Enum => enums.push((n.clone(), v["enum"].as_array().context("enum")?.iter().filter_map(Value::as_str).map(str::to_string).collect::<Vec<_>>())),
+            Kind::Enum => enums.push((
+                n.clone(),
+                v["enum"]
+                    .as_array()
+                    .context("enum")?
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect::<Vec<_>>(),
+            )),
             Kind::Any => {}
         }
     }
@@ -370,11 +474,22 @@ pub fn render(schema: &Value) -> Result<String> {
     out.push_str("`UnknownVariant`.\n\"\"\"\n\n");
     out.push_str("from __future__ import annotations\n\nimport json as _json\n");
     out.push_str(RUNTIME);
-    let _ = writeln!(out, "\n\nPROTOCOL = {:?}\nPROTOCOL_VERSION = ({}, {})\nDEFAULT_MAX_FRAME = {}", graft_protocol::PROTOCOL_ID, graft_protocol::PROTOCOL_VERSION.0, graft_protocol::PROTOCOL_VERSION.1, graft_protocol::DEFAULT_MAX_FRAME);
+    let _ = writeln!(
+        out,
+        "\n\nPROTOCOL = {:?}\nPROTOCOL_VERSION = ({}, {})\nDEFAULT_MAX_FRAME = {}",
+        graft_protocol::PROTOCOL_ID,
+        graft_protocol::PROTOCOL_VERSION.0,
+        graft_protocol::PROTOCOL_VERSION.1,
+        graft_protocol::DEFAULT_MAX_FRAME
+    );
 
     out.push_str("\n\n# ---- enums (wire strings) ----\n");
     for (n, vals) in &enums {
-        let lits = vals.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>().join(", ");
+        let lits = vals
+            .iter()
+            .map(|v| format!("{v:?}"))
+            .collect::<Vec<_>>()
+            .join(", ");
         let upper = n.chars().fold(String::new(), |mut s, c| {
             if c.is_uppercase() && !s.is_empty() {
                 s.push('_');
@@ -382,13 +497,23 @@ pub fn render(schema: &Value) -> Result<String> {
             s.push(c.to_ascii_uppercase());
             s
         });
-        let fallback = if vals.iter().any(|v| v == "unknown") { "\"unknown\"" } else { "None" };
-        let _ = writeln!(out, "\n{n} = Literal[{lits}]\n{upper}_VALUES: tuple[str, ...] = ({lits},)\n_dec_{n} = _enum({n:?}, {upper}_VALUES, {fallback})");
+        let fallback = if vals.iter().any(|v| v == "unknown") {
+            "\"unknown\""
+        } else {
+            "None"
+        };
+        let _ = writeln!(
+            out,
+            "\n{n} = Literal[{lits}]\n{upper}_VALUES: tuple[str, ...] = ({lits},)\n_dec_{n} = _enum({n:?}, {upper}_VALUES, {fallback})"
+        );
     }
 
     out.push_str("\n\n# ---- structs ----");
     let defs_names: std::collections::BTreeSet<&str> = defs.keys().map(String::as_str).collect();
-    let (plain, inline): (Vec<&Class>, Vec<&Class>) = g.classes.iter().partition(|c| defs_names.contains(c.name.as_str()));
+    let (plain, inline): (Vec<&Class>, Vec<&Class>) = g
+        .classes
+        .iter()
+        .partition(|c| defs_names.contains(c.name.as_str()));
     for c in &plain {
         emit_class(&g, c, &mut out);
     }
@@ -399,18 +524,42 @@ pub fn render(schema: &Value) -> Result<String> {
 
     out.push_str("\n\n# ---- unions (internally tagged) ----\n");
     for u in &g.unions {
-        let members = u.variants.iter().map(|v| v.1.as_str()).collect::<Vec<_>>().join(" | ");
+        let members = u
+            .variants
+            .iter()
+            .map(|v| v.1.as_str())
+            .collect::<Vec<_>>()
+            .join(" | ");
         let _ = writeln!(out, "\n{} = {members}", u.name);
-        let _ = writeln!(out, "_dec_{n} = _union_dec({n:?}, {k:?}, {{", n = u.name, k = u.key);
+        let _ = writeln!(
+            out,
+            "_dec_{n} = _union_dec({n:?}, {k:?}, {{",
+            n = u.name,
+            k = u.key
+        );
         for (tag, class) in &u.variants {
             let _ = writeln!(out, "    {tag:?}: {class}.from_wire,");
         }
-        let _ = writeln!(out, "}})\n_enc_{n} = _union_enc({n:?}, {k:?}, {{", n = u.name, k = u.key);
+        let _ = writeln!(
+            out,
+            "}})\n_enc_{n} = _union_enc({n:?}, {k:?}, {{",
+            n = u.name,
+            k = u.key
+        );
         for (tag, class) in &u.variants {
             let _ = writeln!(out, "    {class}: {tag:?},");
         }
         out.push_str("})\n");
-        let _ = writeln!(out, "_TAGS_{n} = {{{}}}", u.variants.iter().map(|(t, c)| format!("{c}: {t:?}")).collect::<Vec<_>>().join(", "), n = u.name);
+        let _ = writeln!(
+            out,
+            "_TAGS_{n} = {{{}}}",
+            u.variants
+                .iter()
+                .map(|(t, c)| format!("{c}: {t:?}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            n = u.name
+        );
     }
 
     out.push_str(

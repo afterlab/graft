@@ -3,10 +3,16 @@
 //! finished run manifest (outputs, timings) and the graph as its `graft.manifest` / `graft.graph`
 //! chunks, replacing the provisional manifest core `SaveImage` wrote while the job was still running.
 
-use crate::{exec::{JobCtx, Outs}, jobs::*, manifest::*, png_meta, value::{Val, Value}};
+use crate::{
+    exec::{JobCtx, Outs},
+    jobs::*,
+    manifest::*,
+    png_meta,
+    value::{Val, Value},
+};
 use graft_compile::PlanNode;
 use graft_protocol::ValueRepr;
-use graft_types::{fs_util::sha256_file, ConstValue, Type, TypeExpr};
+use graft_types::{ConstValue, Type, TypeExpr, fs_util::sha256_file};
 use serde_json::Value as Json;
 use std::path::{Path, PathBuf};
 
@@ -43,14 +49,21 @@ fn by_extension(pattern: &str, path: &Path) -> Option<&'static str> {
         "mp3" => "audio/mpeg",
         _ => return None,
     };
-    (family == "*" || known.strip_prefix(family).is_some_and(|rest| rest.starts_with('/'))).then_some(known)
+    (family == "*"
+        || known
+            .strip_prefix(family)
+            .is_some_and(|rest| rest.starts_with('/')))
+    .then_some(known)
 }
 
 /// The concrete mime of an output file: the producer's `FileValue.meta.mime`, then a concrete type (the
 /// value's own, then the port's), then the type the extension names inside the declared pattern
 /// (`File<image/*>` + `.png` → `image/png`), else `application/octet-stream`.
 fn file_mime(meta: &Json, own: Option<&str>, declared: Option<&str>, path: &Path) -> String {
-    let pattern = || own.filter(|m| m.contains('*')).or(declared.filter(|m| m.contains('*')));
+    let pattern = || {
+        own.filter(|m| m.contains('*'))
+            .or(declared.filter(|m| m.contains('*')))
+    };
     meta.get("mime")
         .and_then(Json::as_str)
         .or_else(|| own.and_then(concrete))
@@ -79,14 +92,22 @@ fn files(v: &Value, declared: Option<&str>, out: &mut Vec<Found>) {
                 };
                 let path = PathBuf::from(path);
                 let mime = file_mime(meta, own, declared, &path);
-                out.push(Found { path, mime, meta: meta.clone() });
+                out.push(Found {
+                    path,
+                    mime,
+                    meta: meta.clone(),
+                });
             }
         }
         // A Rust node's file (PreviewText, PreviewAny): typed by the port.
         Val::Const(ConstValue::File(f)) => {
             let path = PathBuf::from(&f.path);
             let mime = file_mime(&Json::Null, None, declared, &path);
-            out.push(Found { path, mime, meta: Json::Null });
+            out.push(Found {
+                path,
+                mime,
+                meta: Json::Null,
+            });
         }
         Val::List(items) => items.iter().for_each(|i| files(i, declared, out)),
         _ => {}
@@ -94,19 +115,33 @@ fn files(v: &Value, declared: Option<&str>, out: &mut Vec<Found>) {
 }
 
 fn meta_u32(meta: &Json, key: &str) -> Option<u32> {
-    meta.get(key).and_then(Json::as_u64).and_then(|n| u32::try_from(n).ok())
+    meta.get(key)
+        .and_then(Json::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
 }
 
 /// Records the files of an output node and announces them (`node_outputs`) at once, so inline previews
 /// update before the job ends; `fresh` is false for a cache hit (the file exists already). `element` is
 /// the index of the list element (map, loop iteration) the node ran for, `None` outside regions.
-pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh: bool, element: Option<u64>) {
+pub(crate) fn record(
+    job: &JobCtx,
+    n: &PlanNode,
+    node: &str,
+    outs: &Outs,
+    fresh: bool,
+    element: Option<u64>,
+) {
     let mut recorded = Vec::new();
     for (port, v) in outs {
-        let ty = n.spec.outputs.iter().find(|o| &o.name == port).and_then(|o| match &o.ty {
-            TypeExpr::Concrete(t) => Some(t.clone()),
-            _ => None,
-        });
+        let ty = n
+            .spec
+            .outputs
+            .iter()
+            .find(|o| &o.name == port)
+            .and_then(|o| match &o.ty {
+                TypeExpr::Concrete(t) => Some(t.clone()),
+                _ => None,
+            });
         let declared = declared_mime(ty.as_ref());
         let mut found = Vec::new();
         files(v, declared.as_deref(), &mut found);
@@ -118,12 +153,20 @@ pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh:
             let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
             let (width, height) = match (meta_u32(&meta, "width"), meta_u32(&meta, "height")) {
                 (Some(w), Some(h)) => (Some(w), Some(h)),
-                _ if mime == "image/png" => png_meta::dimensions(&path).map_or((None, None), |(w, h)| (Some(w), Some(h))),
+                _ if mime == "image/png" => {
+                    png_meta::dimensions(&path).map_or((None, None), |(w, h)| (Some(w), Some(h)))
+                }
                 _ => (None, None),
             };
             let duration_ms = meta.get("duration_ms").and_then(Json::as_u64);
-            let kind = if path.starts_with(&job.rt.config.temp_dir) { OutputKind::Preview } else { OutputKind::Saved };
-            let text = (mime == "text/plain" && bytes <= TEXT_INLINE).then(|| std::fs::read_to_string(&path).ok()).flatten();
+            let kind = if path.starts_with(&job.rt.config.temp_dir) {
+                OutputKind::Preview
+            } else {
+                OutputKind::Saved
+            };
+            let text = (mime == "text/plain" && bytes <= TEXT_INLINE)
+                .then(|| std::fs::read_to_string(&path).ok())
+                .flatten();
             let rec = OutputRecord {
                 job: job.id().clone(),
                 node: node.to_owned(),
@@ -145,14 +188,31 @@ pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh:
         }
     }
     if !recorded.is_empty() {
-        job.emit(RunEvent::NodeOutputs { job: job.id().clone(), node: node.to_owned(), outputs: recorded });
+        job.emit(RunEvent::NodeOutputs {
+            job: job.id().clone(),
+            node: node.to_owned(),
+            outputs: recorded,
+        });
     }
 }
 
 /// Writes the finished manifest and the graph into a PNG output (pixels unchanged, chunks replaced).
 fn embed(job: &JobCtx, rec: &OutputRecord, manifest: &str) {
-    if let Err(e) = png_meta::embed(&rec.path, &[(PNG_KEY_MANIFEST, manifest), (PNG_KEY_GRAPH, &job.graph_json)]) {
-        job.log("warning", &rec.node, format!("could not embed the manifest into {}: {e}", rec.path.display()));
+    if let Err(e) = png_meta::embed(
+        &rec.path,
+        &[
+            (PNG_KEY_MANIFEST, manifest),
+            (PNG_KEY_GRAPH, &job.graph_json),
+        ],
+    ) {
+        job.log(
+            "warning",
+            &rec.node,
+            format!(
+                "could not embed the manifest into {}: {e}",
+                rec.path.display()
+            ),
+        );
     }
 }
 
@@ -167,9 +227,23 @@ pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
     let embeds = |rec: &OutputRecord, fresh: bool| fresh && rec.mime == "image/png";
     let first = m.outputs.len();
     for (rec, fresh) in &outs {
-        let sha256 = if embeds(rec, *fresh) { String::new() } else { sha256_file(&rec.path, None).unwrap_or_default() };
-        let file = rec.path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
-        m.outputs.push(OutputEntry { node: rec.node.clone(), port: rec.port.clone(), index: rec.index, file, sha256 });
+        let sha256 = if embeds(rec, *fresh) {
+            String::new()
+        } else {
+            sha256_file(&rec.path, None).unwrap_or_default()
+        };
+        let file = rec
+            .path
+            .file_name()
+            .map(|f| f.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        m.outputs.push(OutputEntry {
+            node: rec.node.clone(),
+            port: rec.port.clone(),
+            index: rec.index,
+            file,
+            sha256,
+        });
     }
     if outs.iter().any(|(rec, fresh)| embeds(rec, *fresh)) {
         let manifest = serde_json::to_string(&m).unwrap_or_default();
@@ -182,8 +256,17 @@ pub(crate) fn finish(job: &JobCtx) -> Vec<OutputRecord> {
         }
     }
     for (rec, fresh) in &outs {
-        if *fresh && let Err(e) = std::fs::write(&rec.manifest, serde_json::to_vec_pretty(&m).unwrap_or_default()) {
-            job.log("warning", &rec.node, format!("could not write {}: {e}", rec.manifest.display()));
+        if *fresh
+            && let Err(e) = std::fs::write(
+                &rec.manifest,
+                serde_json::to_vec_pretty(&m).unwrap_or_default(),
+            )
+        {
+            job.log(
+                "warning",
+                &rec.node,
+                format!("could not write {}: {e}", rec.manifest.display()),
+            );
         }
     }
     *crate::lock(&job.manifest) = m;

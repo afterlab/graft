@@ -2,7 +2,7 @@
 //! other clients up. A subscriber more than [`BACKLOG`] events behind misses progress events (the
 //! next one replaces them) but never a job, node-state, document or approval event.
 
-use crate::{util::lock, EngineEvent, EventStream};
+use crate::{EngineEvent, EventStream, util::lock};
 use std::sync::Mutex;
 
 pub(crate) const BACKLOG: usize = 8192;
@@ -21,7 +21,10 @@ pub(crate) struct EventHub {
 impl EventHub {
     pub fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();
-        lock(&self.subscribers).push(Subscriber { tx, shedding: false });
+        lock(&self.subscribers).push(Subscriber {
+            tx,
+            shedding: false,
+        });
         rx
     }
 
@@ -40,5 +43,4 @@ impl EventHub {
             s.tx.try_send(event.clone()).is_ok()
         });
     }
-
 }

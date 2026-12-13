@@ -6,8 +6,8 @@
 
 use gpui_kit::*;
 use graft_registry::download::{DownloadProgress, DownloadState};
-use graft_types::fs_util::size_label;
 use graft_tokens as tk;
+use graft_types::fs_util::size_label;
 
 use crate::bridge::EngineBridge;
 use crate::theme::{self, StyledExt};
@@ -34,10 +34,23 @@ pub struct DownloadBoard {
 
 impl DownloadBoard {
     fn item(&mut self, plugin: &str, model: &str) -> &mut DownloadItem {
-        if let Some(i) = self.items.iter().position(|i| i.plugin == plugin && i.model == model) {
+        if let Some(i) = self
+            .items
+            .iter()
+            .position(|i| i.plugin == plugin && i.model == model)
+        {
             return &mut self.items[i];
         }
-        self.items.push(DownloadItem { plugin: plugin.into(), model: model.into(), title: model.into(), progress: None, message: None, failed: false, finished: false, waiting: true });
+        self.items.push(DownloadItem {
+            plugin: plugin.into(),
+            model: model.into(),
+            title: model.into(),
+            progress: None,
+            message: None,
+            failed: false,
+            finished: false,
+            waiting: true,
+        });
         self.items.last_mut().expect("just pushed")
     }
 
@@ -86,20 +99,32 @@ impl DownloadBoard {
     }
 
     pub fn dismiss(&mut self, plugin: &str, model: &str) {
-        self.items.retain(|i| !(i.plugin == plugin && i.model == model));
+        self.items
+            .retain(|i| !(i.plugin == plugin && i.model == model));
     }
 
     pub fn is_running(&self, plugin: &str, model: &str) -> bool {
-        self.items.iter().any(|i| i.plugin == plugin && i.model == model && !i.failed && !i.finished)
+        self.items
+            .iter()
+            .any(|i| i.plugin == plugin && i.model == model && !i.failed && !i.finished)
     }
 }
 
 /// The card listing the downloads on the board, or nothing when there are none to show. `models_open`:
 /// the Models window or a model picker is open; when neither is, only downloads still running show, so
 /// the card closes with the window (finished and failed ones are in the Log).
-pub fn downloads_card(bridge: &Entity<EngineBridge>, models_open: bool, cx: &App) -> Option<AnyElement> {
+pub fn downloads_card(
+    bridge: &Entity<EngineBridge>,
+    models_open: bool,
+    cx: &App,
+) -> Option<AnyElement> {
     let board = bridge.read(cx).downloads();
-    let shown: Vec<(usize, &DownloadItem)> = board.items.iter().enumerate().filter(|(_, i)| models_open || !(i.finished || i.failed)).collect();
+    let shown: Vec<(usize, &DownloadItem)> = board
+        .items
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| models_open || !(i.finished || i.failed))
+        .collect();
     if shown.is_empty() {
         return None;
     }
@@ -126,15 +151,25 @@ pub fn downloads_card(bridge: &Entity<EngineBridge>, models_open: bool, cx: &App
             .occlude()
             .type_role(tk::TypeRole::Ui)
             .text_color(theme::color(tk::ColorRole::Foreground))
-            .child(div().type_role(tk::TypeRole::Title).child("Model downloads"))
+            .child(
+                div()
+                    .type_role(tk::TypeRole::Title)
+                    .child("Model downloads"),
+            )
             .child(list)
             .into_any_element(),
     )
 }
 
 fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> Div {
-    let (done, total, rate) = item.progress.as_ref().map_or((0, 0, 0), |p| (p.done_bytes, p.total_bytes, p.bytes_per_sec));
-    let fraction = if total > 0 { done as f32 / total as f32 } else { 0.0 };
+    let (done, total, rate) = item.progress.as_ref().map_or((0, 0, 0), |p| {
+        (p.done_bytes, p.total_bytes, p.bytes_per_sec)
+    });
+    let fraction = if total > 0 {
+        done as f32 / total as f32
+    } else {
+        0.0
+    };
     let state = match (&item.progress, item.waiting, item.failed, item.finished) {
         (_, true, _, _) => "Waiting".to_owned(),
         (_, _, true, _) => "Stopped".to_owned(),
@@ -149,23 +184,56 @@ fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> D
         },
         (None, ..) => "Starting".to_owned(),
     };
-    let file = item.progress.as_ref().and_then(|p| p.file.clone()).unwrap_or_default();
-    let sizes = if total > 0 { format!("{} of {}{}", size_label(done), size_label(total), if rate > 0 && !item.finished && !item.failed { format!(" · {}/s", size_label(rate)) } else { String::new() }) } else { String::new() };
-    let ink = if item.failed { tk::ColorRole::Error } else if item.finished { tk::ColorRole::Ok } else { tk::ColorRole::Accent };
+    let file = item
+        .progress
+        .as_ref()
+        .and_then(|p| p.file.clone())
+        .unwrap_or_default();
+    let sizes = if total > 0 {
+        format!(
+            "{} of {}{}",
+            size_label(done),
+            size_label(total),
+            if rate > 0 && !item.finished && !item.failed {
+                format!(" · {}/s", size_label(rate))
+            } else {
+                String::new()
+            }
+        )
+    } else {
+        String::new()
+    };
+    let ink = if item.failed {
+        tk::ColorRole::Error
+    } else if item.finished {
+        tk::ColorRole::Ok
+    } else {
+        tk::ColorRole::Accent
+    };
     let (plugin, model) = (item.plugin.clone(), item.model.clone());
     let action = if item.failed {
         let b = bridge.clone();
-        text_button(("download-retry", ix), "Retry".to_owned(), false, true).on_click(move |_, _, cx| b.update(cx, |b, cx| b.download_model_clicked(&plugin, &model, cx)))
+        text_button(("download-retry", ix), "Retry".to_owned(), false, true).on_click(
+            move |_, _, cx| b.update(cx, |b, cx| b.download_model_clicked(&plugin, &model, cx)),
+        )
     } else if item.finished {
         let b = bridge.clone();
-        text_button(("download-dismiss", ix), "Dismiss".to_owned(), false, true).on_click(move |_, _, cx| b.update(cx, |b, cx| b.dismiss_download(&plugin, &model, cx)))
+        text_button(("download-dismiss", ix), "Dismiss".to_owned(), false, true)
+            .on_click(move |_, _, cx| b.update(cx, |b, cx| b.dismiss_download(&plugin, &model, cx)))
     } else {
         let b = bridge.clone();
-        text_button(("download-cancel", ix), "Cancel".to_owned(), false, !item.waiting).on_click(move |_, _, cx| b.update(cx, |b, cx| b.cancel_download(&plugin, &model, cx)))
+        text_button(
+            ("download-cancel", ix),
+            "Cancel".to_owned(),
+            false,
+            !item.waiting,
+        )
+        .on_click(move |_, _, cx| b.update(cx, |b, cx| b.cancel_download(&plugin, &model, cx)))
     };
     let dismiss = item.failed.then(|| {
         let (b, plugin, model) = (bridge.clone(), item.plugin.clone(), item.model.clone());
-        text_button(("download-close", ix), "Dismiss".to_owned(), false, true).on_click(move |_, _, cx| b.update(cx, |b, cx| b.dismiss_download(&plugin, &model, cx)))
+        text_button(("download-close", ix), "Dismiss".to_owned(), false, true)
+            .on_click(move |_, _, cx| b.update(cx, |b, cx| b.dismiss_download(&plugin, &model, cx)))
     });
     div()
         .flex()
@@ -176,8 +244,23 @@ fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> D
                 .flex()
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
-                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::UiSmallStrong).child(item.title.clone()))
-                .child(div().flex_none().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(state)),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .type_role(tk::TypeRole::UiSmallStrong)
+                        .child(item.title.clone()),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .type_role(tk::TypeRole::UiSmall)
+                        .text_color(theme::color(tk::ColorRole::Muted))
+                        .child(state),
+                ),
         )
         .child(progress_bar(fraction, ink))
         .child(
@@ -186,11 +269,38 @@ fn item_view(ix: usize, item: &DownloadItem, bridge: &Entity<EngineBridge>) -> D
                 .gap(theme::px_space(tk::Space::S))
                 .type_role(tk::TypeRole::UiSmall)
                 .text_color(theme::color(tk::ColorRole::Muted))
-                .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(file))
-                .child(div().flex_none().type_role(tk::TypeRole::Value).child(sizes)),
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .child(file),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .type_role(tk::TypeRole::Value)
+                        .child(sizes),
+                ),
         )
         .children(item.message.clone().map(|m| {
-            div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(if item.failed { tk::ColorRole::Error } else { tk::ColorRole::Faint })).child(m)
+            div()
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(if item.failed {
+                    tk::ColorRole::Error
+                } else {
+                    tk::ColorRole::Faint
+                }))
+                .child(m)
         }))
-        .child(div().flex().justify_end().gap(theme::px_space(tk::Space::S)).children(dismiss).child(action))
+        .child(
+            div()
+                .flex()
+                .justify_end()
+                .gap(theme::px_space(tk::Space::S))
+                .children(dismiss)
+                .child(action),
+        )
 }

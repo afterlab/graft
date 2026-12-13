@@ -3,10 +3,14 @@
 //! here rather than in `graft_std` because they talk to the worker pool.
 
 use super::{BodyData, Fail, Instance, Outs};
-use crate::{jobs::NodeRunState, memory::describe, value::{Val, Value}};
-use graft_types::fs_util::size_label;
+use crate::{
+    jobs::NodeRunState,
+    memory::describe,
+    value::{Val, Value},
+};
 use graft_compile::{PlanInput, PlanNode};
 use graft_protocol::{FreeMode, ValueRepr};
+use graft_types::fs_util::size_label;
 use graft_types::{ConstValue, PortName, Type};
 use serde_json::json;
 use std::{
@@ -37,39 +41,71 @@ fn number(inputs: &BTreeMap<PortName, Value>, port: &str) -> Option<f64> {
 /// The value of `port` passed on as the output of the same name.
 fn pass(inputs: &BTreeMap<PortName, Value>, port: &str, path: &str) -> Result<Outs, Fail> {
     let p = PortName::new(port);
-    let v = inputs.get(&p).cloned().ok_or_else(|| Fail::error(path, "invalid_input", format!("{port} is not connected")))?;
+    let v = inputs
+        .get(&p)
+        .cloned()
+        .ok_or_else(|| Fail::error(path, "invalid_input", format!("{port} is not connected")))?;
     Ok(BTreeMap::from([(p, v)]))
 }
 
-pub(crate) async fn free_vram(inst: &Arc<Instance>, inputs: BTreeMap<PortName, Value>, path: &str) -> Result<Outs, Fail> {
+pub(crate) async fn free_vram(
+    inst: &Arc<Instance>,
+    inputs: BTreeMap<PortName, Value>,
+    path: &str,
+) -> Result<Outs, Fail> {
     let job = inst.job.clone();
     let mode = match text(&inputs, "mode", "offload") {
         "offload" => FreeMode::Offload,
         "unload" => FreeMode::Unload,
         "trim" => FreeMode::Trim,
-        other => return Err(Fail::error(path, "invalid_input", format!("mode must be offload, unload or trim, got {other}"))),
+        other => {
+            return Err(Fail::error(
+                path,
+                "invalid_input",
+                format!("mode must be offload, unload or trim, got {other}"),
+            ));
+        }
     };
-    let target = (mode == FreeMode::Trim).then(|| (number(&inputs, "target_free_gb").unwrap_or(8.0).max(0.0) * (1u64 << 30) as f64) as u64);
-    job.set_node(path, NodeRunState::Running { step: 0, total: 1, activity: "free_vram".into() });
+    let target = (mode == FreeMode::Trim).then(|| {
+        (number(&inputs, "target_free_gb").unwrap_or(8.0).max(0.0) * (1u64 << 30) as f64) as u64
+    });
+    job.set_node(
+        path,
+        NodeRunState::Running {
+            step: 0,
+            total: 1,
+            activity: "free_vram".into(),
+        },
+    );
     // Wait for the GPU: no worker task holds the card while its models move.
     let _gpu = tokio::select! {
         p = job.rt.gpu.clone().acquire_owned() => p.ok(),
         () = job.state.cancel.wait() => return Err(Fail::Cancelled),
     };
-    let report = job.rt.free_vram(mode, target).await.map_err(|e| Fail::error(path, "internal", format!("Free VRAM failed: {e}")))?;
+    let report = job
+        .rt
+        .free_vram(mode, target)
+        .await
+        .map_err(|e| Fail::error(path, "internal", format!("Free VRAM failed: {e}")))?;
     let _ = job.rt.mem_tx.send(job.rt.memory_state());
     let mode_name = match mode {
         FreeMode::Offload => "offload to CPU",
         FreeMode::Unload => "unload completely",
         FreeMode::Trim => "trim",
     };
-    let moved = if report.moved.is_empty() { "nothing to move".to_owned() } else { report.moved.join(", ") };
+    let moved = if report.moved.is_empty() {
+        "nothing to move".to_owned()
+    } else {
+        report.moved.join(", ")
+    };
     job.log(
         "info",
         path,
         format!(
             "Free VRAM ({mode_name}{}): freed {}; VRAM before {}, after {}; {moved}",
-            target.map(|t| format!(" to {} free", size_label(t))).unwrap_or_default(),
+            target
+                .map(|t| format!(" to {} free", size_label(t)))
+                .unwrap_or_default(),
             size_label(report.freed_bytes),
             describe(report.before),
             describe(report.after),
@@ -99,7 +135,9 @@ fn links(n: &PlanNode) -> impl Iterator<Item = (&PortName, usize, &PortName)> {
             _ => None,
         }
     }
-    n.inputs.iter().filter_map(|(p, pi)| link(pi).map(|(node, port)| (p, node, port)))
+    n.inputs
+        .iter()
+        .filter_map(|(p, pi)| link(pi).map(|(node, port)| (p, node, port)))
 }
 
 /// Values that carry a model handle on (a LoRA loader's output does): followed to the last consumer.
@@ -118,7 +156,10 @@ const HANDLE_PORTS: [&str; 4] = ["model", "clip", "vae", "other"];
 /// it) are left out.
 pub(crate) fn consumers(body: &BodyData, me: usize) -> Vec<usize> {
     let n = &body.nodes[me];
-    let frontier = links(n).filter(|(p, _, _)| HANDLE_PORTS.contains(&p.base())).map(|(_, node, port)| (node, port.clone())).collect();
+    let frontier = links(n)
+        .filter(|(p, _, _)| HANDLE_PORTS.contains(&p.base()))
+        .map(|(_, node, port)| (node, port.clone()))
+        .collect();
     followers(body, frontier, Some(me))
 }
 
@@ -126,28 +167,45 @@ pub(crate) fn consumers(body: &BodyData, me: usize) -> Vec<usize> {
 /// pass a model on).
 fn users(body: &BodyData, loader: usize) -> Vec<usize> {
     let n = &body.nodes[loader];
-    let frontier = n.output_types.iter().filter(|(_, ty)| carries_model(ty)).map(|(p, _)| (loader, p.clone())).collect();
+    let frontier = n
+        .output_types
+        .iter()
+        .filter(|(_, ty)| carries_model(ty))
+        .map(|(p, _)| (loader, p.clone()))
+        .collect();
     followers(body, frontier, None)
 }
 
 /// Readers of the `frontier` outputs and, through model-carrying outputs, their readers; with `skip`,
 /// nodes downstream of that node are left out. Plan nodes are in dependency order, so one forward pass
 /// sees producers first.
-fn followers(body: &BodyData, mut frontier: HashSet<(usize, PortName)>, skip: Option<usize>) -> Vec<usize> {
+fn followers(
+    body: &BodyData,
+    mut frontier: HashSet<(usize, PortName)>,
+    skip: Option<usize>,
+) -> Vec<usize> {
     let mut down: HashSet<usize> = skip.into_iter().collect();
     let mut found = BTreeSet::new();
     for (j, other) in body.nodes.iter().enumerate() {
         if Some(j) == skip {
             continue;
         }
-        let reads: Vec<(usize, PortName)> = links(other).map(|(_, node, port)| (node, port.clone())).collect();
+        let reads: Vec<(usize, PortName)> = links(other)
+            .map(|(_, node, port)| (node, port.clone()))
+            .collect();
         if reads.iter().any(|(node, _)| down.contains(node)) {
             down.insert(j);
             continue;
         }
         if reads.iter().any(|r| frontier.contains(r)) {
             found.insert(j);
-            frontier.extend(other.output_types.iter().filter(|(_, ty)| carries_model(ty)).map(|(p, _)| (j, p.clone())));
+            frontier.extend(
+                other
+                    .output_types
+                    .iter()
+                    .filter(|(_, ty)| carries_model(ty))
+                    .map(|(p, _)| (j, p.clone())),
+            );
         }
     }
     found.into_iter().collect()
@@ -175,7 +233,15 @@ pub(crate) fn after_use(inst: &Arc<Instance>, i: usize, outs: &Arc<Outs>) {
         let _ = futures::future::join_all(users.iter().map(|&j| inst.node(j))).await;
         let job = inst.job.clone();
         // All at once, so the commands reach the worker before tasks queued meanwhile.
-        let results = futures::future::join_all(models.iter().map(|(env, key, _)| { let job = &job; async move { job.rt.unload_model(&graft_workers::EnvId(env.clone()), key).await } })).await;
+        let results = futures::future::join_all(models.iter().map(|(env, key, _)| {
+            let job = &job;
+            async move {
+                job.rt
+                    .unload_model(&graft_workers::EnvId(env.clone()), key)
+                    .await
+            }
+        }))
+        .await;
         for ((_, _, label), result) in models.iter().zip(results) {
             match result {
                 Ok(true) => job.log("info", &path, format!("residency unload_after_use: unloaded {label} after the {} node(s) that used it", users.len())),
@@ -191,7 +257,10 @@ pub(crate) fn after_use(inst: &Arc<Instance>, i: usize, outs: &Arc<Outs>) {
 fn handles(v: &Value, out: &mut Vec<(String, String, String)>) {
     match &v.v {
         Val::Worker { env, desc } => {
-            if let ValueRepr::Resident { descriptor: Some(d), .. } = &desc.repr
+            if let ValueRepr::Resident {
+                descriptor: Some(d),
+                ..
+            } = &desc.repr
                 && let Some(key) = d.0.get("key").and_then(|k| k.as_str())
             {
                 let label = d.0.get("name").and_then(|k| k.as_str()).unwrap_or(key);
@@ -203,7 +272,12 @@ fn handles(v: &Value, out: &mut Vec<(String, String, String)>) {
     }
 }
 
-pub(crate) async fn unload_model(inst: &Arc<Instance>, me: usize, inputs: BTreeMap<PortName, Value>, path: &str) -> Result<Outs, Fail> {
+pub(crate) async fn unload_model(
+    inst: &Arc<Instance>,
+    me: usize,
+    inputs: BTreeMap<PortName, Value>,
+    path: &str,
+) -> Result<Outs, Fail> {
     let job = inst.job.clone();
     let mut models = Vec::new();
     for port in HANDLE_PORTS {
@@ -214,10 +288,24 @@ pub(crate) async fn unload_model(inst: &Arc<Instance>, me: usize, inputs: BTreeM
     models.sort();
     models.dedup();
     let waiting = consumers(&inst.body, me);
-    job.set_node(path, NodeRunState::Running { step: 0, total: 1, activity: "waiting".into() });
+    job.set_node(
+        path,
+        NodeRunState::Running {
+            step: 0,
+            total: 1,
+            activity: "waiting".into(),
+        },
+    );
     if !waiting.is_empty() {
-        let names: Vec<String> = waiting.iter().map(|&j| inst.display(&inst.body.nodes[j].path.0)).collect();
-        job.log("debug", path, format!("Unload Model waits for {}", names.join(", ")));
+        let names: Vec<String> = waiting
+            .iter()
+            .map(|&j| inst.display(&inst.body.nodes[j].path.0))
+            .collect();
+        job.log(
+            "debug",
+            path,
+            format!("Unload Model waits for {}", names.join(", ")),
+        );
         // Their own failures are theirs; the models go once they have ended either way.
         let _ = futures::future::join_all(waiting.iter().map(|&j| inst.node(j))).await;
     }
@@ -225,18 +313,41 @@ pub(crate) async fn unload_model(inst: &Arc<Instance>, me: usize, inputs: BTreeM
         return Err(Fail::Cancelled);
     }
     let mut done = Vec::new();
-    let results = futures::future::join_all(models.iter().map(|(env, key, _)| { let job = &job; async move { job.rt.unload_model(&graft_workers::EnvId(env.clone()), key).await } })).await;
+    let results = futures::future::join_all(models.iter().map(|(env, key, _)| {
+        let job = &job;
+        async move {
+            job.rt
+                .unload_model(&graft_workers::EnvId(env.clone()), key)
+                .await
+        }
+    }))
+    .await;
     for ((_, _, label), result) in models.iter().zip(results) {
         match result {
             Ok(true) => done.push(label.clone()),
-            Ok(false) => job.log("info", path, format!("{label} is not loaded (its worker is not running)")),
+            Ok(false) => job.log(
+                "info",
+                path,
+                format!("{label} is not loaded (its worker is not running)"),
+            ),
             Err(e) => job.log("warning", path, format!("could not unload {label}: {e}")),
         }
     }
     let state = job.rt.memory_state();
     let _ = job.rt.mem_tx.send(state.clone());
-    let summary = if done.is_empty() { "nothing was loaded".to_owned() } else { done.join(", ") };
-    job.log("info", path, format!("Unload Model: unloaded {summary}; VRAM {}", describe(state.vram)));
+    let summary = if done.is_empty() {
+        "nothing was loaded".to_owned()
+    } else {
+        done.join(", ")
+    };
+    job.log(
+        "info",
+        path,
+        format!(
+            "Unload Model: unloaded {summary}; VRAM {}",
+            describe(state.vram)
+        ),
+    );
     job.node_info(path, json!({"kind": "unload_model", "unloaded": done, "vram_free_bytes": state.vram.map(|m| m.free())}));
     pass(&inputs, "trigger", path)
 }

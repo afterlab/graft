@@ -21,70 +21,178 @@ pub(crate) const AGENTS_OFF: &str = "the Graft app does not let agents attach: t
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum ClientMsg {
-    Hello { protocol: String, version: (u16, u16), token: String, client: String },
-    Request { id: u64, call: Box<ApiCall> },
+    Hello {
+        protocol: String,
+        version: (u16, u16),
+        token: String,
+        client: String,
+    },
+    Request {
+        id: u64,
+        call: Box<ApiCall>,
+    },
     Subscribe,
     /// Sent by a starting GUI to a headless engine holding the lock.
     Handover,
     /// `graft mcp` names the MCP client it serves once that client initialized (the app shows it).
-    Identify { name: String, version: String },
+    Identify {
+        name: String,
+        version: String,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum ServerMsg {
-    Welcome { version: (u16, u16), headless: bool },
-    Response { id: u64, result: Result<serde_json::Value, CoreError> },
-    Event { event: EngineEvent },
+    Welcome {
+        version: (u16, u16),
+        headless: bool,
+    },
+    Response {
+        id: u64,
+        result: Result<serde_json::Value, CoreError>,
+    },
+    Event {
+        event: EngineEvent,
+    },
     /// The server is handing over to a GUI; reconnect after it closes.
-    Handover { reconnect_after_ms: u32 },
+    Handover {
+        reconnect_after_ms: u32,
+    },
     /// Instead of `welcome`: this client may not attach (agents are switched off in the app). The
     /// connection closes.
-    Refused { reason: String },
+    Refused {
+        reason: String,
+    },
 }
 
 /// One variant per `EngineApi` method.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub(crate) enum ApiCall {
-    SearchNodes { q: NodeQuery },
-    DescribeNode { ty: types::NodeTypeRef },
+    SearchNodes {
+        q: NodeQuery,
+    },
+    DescribeNode {
+        ty: types::NodeTypeRef,
+    },
     ListDocuments,
-    OpenDocument { src: DocSource },
-    SaveDocument { doc: DocId, path: Option<PathBuf> },
-    GetGraph { doc: DocId },
-    EditGraph { doc: DocId, tx: graph::Transaction, base: Option<graph::Revision>, origin: graph::Origin },
-    SetSelection { doc: DocId, op: graph::SelectOp, origin: graph::Origin },
-    Undo { doc: DocId, origin: graph::Origin },
-    Redo { doc: DocId, origin: graph::Origin },
-    Validate { src: GraphSource },
-    Run { req: RunRequest },
-    Cancel { job: JobId },
-    JobStatus { job: JobId },
-    Outputs { job: JobId },
-    ListModels { q: ModelQuery },
+    OpenDocument {
+        src: DocSource,
+    },
+    SaveDocument {
+        doc: DocId,
+        path: Option<PathBuf>,
+    },
+    GetGraph {
+        doc: DocId,
+    },
+    EditGraph {
+        doc: DocId,
+        tx: graph::Transaction,
+        base: Option<graph::Revision>,
+        origin: graph::Origin,
+    },
+    SetSelection {
+        doc: DocId,
+        op: graph::SelectOp,
+        origin: graph::Origin,
+    },
+    Undo {
+        doc: DocId,
+        origin: graph::Origin,
+    },
+    Redo {
+        doc: DocId,
+        origin: graph::Origin,
+    },
+    Validate {
+        src: GraphSource,
+    },
+    Run {
+        req: RunRequest,
+    },
+    Cancel {
+        job: JobId,
+    },
+    JobStatus {
+        job: JobId,
+    },
+    Outputs {
+        job: JobId,
+    },
+    ListModels {
+        q: ModelQuery,
+    },
     ListRecipes,
-    RequestApproval { req: ApprovalRequest },
-    CloseDocument { doc: DocId },
-    SetActiveDocument { doc: DocId },
-    LocateFile { doc: DocId, target: FileTarget, file: PathBuf, origin: graph::Origin },
-    ExportWorkflow { doc: DocId, target: PathBuf },
-    ImportWorkflow { bundle: PathBuf, dest: Option<PathBuf> },
+    RequestApproval {
+        req: ApprovalRequest,
+    },
+    CloseDocument {
+        doc: DocId,
+    },
+    SetActiveDocument {
+        doc: DocId,
+    },
+    LocateFile {
+        doc: DocId,
+        target: FileTarget,
+        file: PathBuf,
+        origin: graph::Origin,
+    },
+    ExportWorkflow {
+        doc: DocId,
+        target: PathBuf,
+    },
+    ImportWorkflow {
+        bundle: PathBuf,
+        dest: Option<PathBuf>,
+    },
     ListPlugins,
-    ReloadPlugins { opts: ReloadOptions },
-    AddPlugin { req: AddPlugin },
-    UpdatePlugin { name: String },
-    RemovePlugin { name: String },
+    ReloadPlugins {
+        opts: ReloadOptions,
+    },
+    AddPlugin {
+        req: AddPlugin,
+    },
+    UpdatePlugin {
+        name: String,
+    },
+    RemovePlugin {
+        name: String,
+    },
     ListDeclaredModels,
-    DownloadModels { req: graft_core::ModelDownloadRequest },
-    CancelModelDownload { plugin: String, model: String },
-    PluginVersions { source: String },
-    ResolvePlugin { req: ResolvePlugin },
-    PluginCapabilities { req: graft_core::CapabilityRequest },
-    PluginGc { apply: bool, origin: graft_core::graph::Origin },
-    CheckPlugins { graph: GraphSource },
-    SyncPlugins { req: PluginSync },
-    ExportWorkflowWith { doc: DocId, target: PathBuf, opts: ExportOptions },
+    DownloadModels {
+        req: graft_core::ModelDownloadRequest,
+    },
+    CancelModelDownload {
+        plugin: String,
+        model: String,
+    },
+    PluginVersions {
+        source: String,
+    },
+    ResolvePlugin {
+        req: ResolvePlugin,
+    },
+    PluginCapabilities {
+        req: graft_core::CapabilityRequest,
+    },
+    PluginGc {
+        apply: bool,
+        origin: graft_core::graph::Origin,
+    },
+    CheckPlugins {
+        graph: GraphSource,
+    },
+    SyncPlugins {
+        req: PluginSync,
+    },
+    ExportWorkflowWith {
+        doc: DocId,
+        target: PathBuf,
+        opts: ExportOptions,
+    },
 }
 
 impl ApiCall {
@@ -134,11 +242,16 @@ impl ApiCall {
 }
 
 fn value<T: Serialize>(v: T) -> Result<serde_json::Value> {
-    serde_json::to_value(v).map_err(|e| CoreError::Other { message: format!("encode: {e}") })
+    serde_json::to_value(v).map_err(|e| CoreError::Other {
+        message: format!("encode: {e}"),
+    })
 }
 
 /// Runs one call on an engine; the server's whole dispatch.
-pub(crate) async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_json::Value> {
+pub(crate) async fn call_engine(
+    engine: &dyn EngineApi,
+    call: ApiCall,
+) -> Result<serde_json::Value> {
     match call {
         ApiCall::SearchNodes { q } => value(engine.search_nodes(q).await?),
         ApiCall::DescribeNode { ty } => value(engine.describe_node(ty).await?),
@@ -146,8 +259,15 @@ pub(crate) async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result
         ApiCall::OpenDocument { src } => value(engine.open_document(src).await?),
         ApiCall::SaveDocument { doc, path } => value(engine.save_document(doc, path).await?),
         ApiCall::GetGraph { doc } => value(engine.get_graph(doc).await?),
-        ApiCall::EditGraph { doc, tx, base, origin } => value(engine.edit_graph(doc, tx, base, origin).await?),
-        ApiCall::SetSelection { doc, op, origin } => value(engine.set_selection(doc, op, origin).await?),
+        ApiCall::EditGraph {
+            doc,
+            tx,
+            base,
+            origin,
+        } => value(engine.edit_graph(doc, tx, base, origin).await?),
+        ApiCall::SetSelection { doc, op, origin } => {
+            value(engine.set_selection(doc, op, origin).await?)
+        }
         ApiCall::Undo { doc, origin } => value(engine.undo(doc, origin).await?),
         ApiCall::Redo { doc, origin } => value(engine.redo(doc, origin).await?),
         ApiCall::Validate { src } => value(engine.validate(src).await?),
@@ -160,9 +280,18 @@ pub(crate) async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result
         ApiCall::RequestApproval { req } => value(engine.request_approval(req).await?),
         ApiCall::CloseDocument { doc } => value(engine.close_document(doc).await?),
         ApiCall::SetActiveDocument { doc } => value(engine.set_active_document(doc).await?),
-        ApiCall::LocateFile { doc, target, file, origin } => value(engine.locate_file(doc, target, file, origin).await?),
-        ApiCall::ExportWorkflow { doc, target } => value(engine.export_workflow(doc, target).await?),
-        ApiCall::ImportWorkflow { bundle, dest } => value(engine.import_workflow(bundle, dest).await?),
+        ApiCall::LocateFile {
+            doc,
+            target,
+            file,
+            origin,
+        } => value(engine.locate_file(doc, target, file, origin).await?),
+        ApiCall::ExportWorkflow { doc, target } => {
+            value(engine.export_workflow(doc, target).await?)
+        }
+        ApiCall::ImportWorkflow { bundle, dest } => {
+            value(engine.import_workflow(bundle, dest).await?)
+        }
         ApiCall::ListPlugins => value(engine.list_plugins().await?),
         ApiCall::ReloadPlugins { opts } => value(engine.reload_plugins(opts).await?),
         ApiCall::AddPlugin { req } => value(engine.add_plugin(req).await?),
@@ -170,13 +299,17 @@ pub(crate) async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result
         ApiCall::RemovePlugin { name } => value(engine.remove_plugin(name).await?),
         ApiCall::ListDeclaredModels => value(engine.list_declared_models().await?),
         ApiCall::DownloadModels { req } => value(engine.download_models(req).await?),
-        ApiCall::CancelModelDownload { plugin, model } => value(engine.cancel_model_download(plugin, model).await?),
+        ApiCall::CancelModelDownload { plugin, model } => {
+            value(engine.cancel_model_download(plugin, model).await?)
+        }
         ApiCall::PluginVersions { source } => value(engine.plugin_versions(source).await?),
         ApiCall::ResolvePlugin { req } => value(engine.resolve_plugin(req).await?),
         ApiCall::PluginCapabilities { req } => value(engine.plugin_capabilities(req).await?),
         ApiCall::PluginGc { apply, origin } => value(engine.plugin_gc(apply, origin).await?),
         ApiCall::CheckPlugins { graph } => value(engine.check_plugins(graph).await?),
         ApiCall::SyncPlugins { req } => value(engine.sync_plugins(req).await?),
-        ApiCall::ExportWorkflowWith { doc, target, opts } => value(engine.export_workflow_with(doc, target, opts).await?),
+        ApiCall::ExportWorkflowWith { doc, target, opts } => {
+            value(engine.export_workflow_with(doc, target, opts).await?)
+        }
     }
 }

@@ -50,7 +50,10 @@ pub struct Resolution {
 impl Resolution {
     /// The version to show and record: the tag, else the branch, else the short commit.
     pub fn label(&self) -> String {
-        self.tag.clone().or_else(|| self.branch.clone()).unwrap_or_else(|| self.commit.chars().take(12).collect())
+        self.tag
+            .clone()
+            .or_else(|| self.branch.clone())
+            .unwrap_or_else(|| self.commit.chars().take(12).collect())
     }
 }
 
@@ -81,21 +84,35 @@ pub(crate) fn parse_ls_remote(text: &str) -> RemoteVersions {
             }
             continue;
         }
-        let Some((commit, name)) = line.split_once('\t') else { continue };
+        let Some((commit, name)) = line.split_once('\t') else {
+            continue;
+        };
         let (commit, name) = (commit.trim().to_owned(), name.trim());
         if name == "HEAD" {
             out.head = Some(commit);
         } else if let Some(branch) = name.strip_prefix("refs/heads/") {
-            out.branches.push(RemoteRef { name: branch.to_owned(), kind: RefKind::Branch, commit });
+            out.branches.push(RemoteRef {
+                name: branch.to_owned(),
+                kind: RefKind::Branch,
+                commit,
+            });
         } else if let Some(tag) = name.strip_prefix("refs/tags/") {
             // An annotated tag is listed twice; its peeled line (`^{}`) names the commit.
             if let Some(peeled) = tag.strip_suffix("^{}") {
                 match tags.iter_mut().find(|t| t.name == peeled) {
                     Some(t) => t.commit = commit,
-                    None => tags.push(RemoteRef { name: peeled.to_owned(), kind: RefKind::Tag, commit }),
+                    None => tags.push(RemoteRef {
+                        name: peeled.to_owned(),
+                        kind: RefKind::Tag,
+                        commit,
+                    }),
                 }
             } else if !tags.iter().any(|t| t.name == tag) {
-                tags.push(RemoteRef { name: tag.to_owned(), kind: RefKind::Tag, commit });
+                tags.push(RemoteRef {
+                    name: tag.to_owned(),
+                    kind: RefKind::Tag,
+                    commit,
+                });
             }
         }
     }
@@ -112,15 +129,24 @@ pub(crate) fn parse_ls_remote(text: &str) -> RemoteVersions {
 
 /// Lists a remote's tags and branches (`git ls-remote`; no repository is created).
 pub fn list(url: &str) -> Result<RemoteVersions, String> {
-    let text = super::git::run(&["ls-remote", "--symref", url], None, super::git::list_timeout())?;
+    let text = super::git::run(
+        &["ls-remote", "--symref", url],
+        None,
+        super::git::list_timeout(),
+    )?;
     Ok(parse_ls_remote(&text))
 }
 
 /// The newest release tag (no pre-release), else the newest pre-release.
-fn newest<'a>(tags: impl Iterator<Item = &'a RemoteRef>, matches: impl Fn(&semver::Version) -> bool) -> Option<&'a RemoteRef> {
+fn newest<'a>(
+    tags: impl Iterator<Item = &'a RemoteRef>,
+    matches: impl Fn(&semver::Version) -> bool,
+) -> Option<&'a RemoteRef> {
     let mut best: Option<(&RemoteRef, semver::Version)> = None;
     for t in tags {
-        let Some(v) = tag_semver(&t.name).filter(|v| matches(v)) else { continue };
+        let Some(v) = tag_semver(&t.name).filter(|v| matches(v)) else {
+            continue;
+        };
         let better = match &best {
             None => true,
             Some((_, b)) => (v.pre.is_empty(), &v) > (b.pre.is_empty(), b),
@@ -142,15 +168,26 @@ pub enum Resolved {
 
 /// Resolves `requested` against the remote's refs.
 pub fn resolve(remote: &RemoteVersions, requested: Option<&str>) -> Result<Resolved, String> {
-    let req = requested.map(str::trim).filter(|r| !r.is_empty()).unwrap_or("latest");
+    let req = requested
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .unwrap_or("latest");
     let done = |tag: Option<&RemoteRef>, branch: Option<&RemoteRef>, commit: &str| {
-        Resolved::Done(Resolution { requested: req.to_owned(), tag: tag.map(|t| t.name.clone()), branch: branch.map(|b| b.name.clone()), commit: commit.to_owned() })
+        Resolved::Done(Resolution {
+            requested: req.to_owned(),
+            tag: tag.map(|t| t.name.clone()),
+            branch: branch.map(|b| b.name.clone()),
+            commit: commit.to_owned(),
+        })
     };
     if req == "latest" {
         if let Some(t) = newest(remote.tags.iter(), |_| true) {
             return Ok(done(Some(t), None, &t.commit));
         }
-        let branch = remote.default_branch.as_ref().and_then(|b| remote.branches.iter().find(|r| &r.name == b));
+        let branch = remote
+            .default_branch
+            .as_ref()
+            .and_then(|b| remote.branches.iter().find(|r| &r.name == b));
         return match (branch, &remote.head) {
             (Some(b), _) => Ok(done(None, Some(b), &b.commit)),
             (None, Some(head)) => Ok(done(None, None, head)),
@@ -163,13 +200,24 @@ pub fn resolve(remote: &RemoteVersions, requested: Option<&str>) -> Result<Resol
     // `v1`, `v1.2`: the newest tag of that major (and minor).
     let digits = req.strip_prefix('v').unwrap_or(req);
     let parts: Vec<&str> = digits.split('.').collect();
-    if (1..=2).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
-        let major: u64 = parts[0].parse().map_err(|_| format!("{req:?} is not a version"))?;
+    if (1..=2).contains(&parts.len())
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
+    {
+        let major: u64 = parts[0]
+            .parse()
+            .map_err(|_| format!("{req:?} is not a version"))?;
         let minor: Option<u64> = parts.get(1).and_then(|m| m.parse().ok());
-        if let Some(t) = newest(remote.tags.iter(), |v| v.major == major && minor.is_none_or(|m| v.minor == m)) {
+        if let Some(t) = newest(remote.tags.iter(), |v| {
+            v.major == major && minor.is_none_or(|m| v.minor == m)
+        }) {
             return Ok(done(Some(t), None, &t.commit));
         }
-        return Err(format!("no tag matches {req} (tags: {})", tag_names(remote)));
+        return Err(format!(
+            "no tag matches {req} (tags: {})",
+            tag_names(remote)
+        ));
     }
     if let Some(b) = remote.branches.iter().find(|b| b.name == req) {
         return Ok(done(None, Some(b), &b.commit));
@@ -181,12 +229,21 @@ pub fn resolve(remote: &RemoteVersions, requested: Option<&str>) -> Result<Resol
         }
         return Ok(Resolved::Commit(lower));
     }
-    Err(format!("{req:?} is neither a tag, a branch nor a commit of this repository (tags: {})", tag_names(remote)))
+    Err(format!(
+        "{req:?} is neither a tag, a branch nor a commit of this repository (tags: {})",
+        tag_names(remote)
+    ))
 }
 
 fn tag_names(remote: &RemoteVersions) -> String {
     if remote.tags.is_empty() {
         return "none".into();
     }
-    remote.tags.iter().take(8).map(|t| t.name.as_str()).collect::<Vec<_>>().join(", ")
+    remote
+        .tags
+        .iter()
+        .take(8)
+        .map(|t| t.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
 }

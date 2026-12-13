@@ -22,7 +22,9 @@ pub(crate) fn preset_export_target(path: PathBuf) {
 }
 
 fn extension(path: &Path) -> String {
-    path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
+    path.extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
 }
 
 impl Shell {
@@ -62,8 +64,14 @@ impl Shell {
 
     /// A folder beside the bundle for its unpacked files: the bundle's name, then `-2`, `-3`, ...
     fn bundle_dest(zip: &Path) -> PathBuf {
-        let name = zip.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "workflow".into());
-        let stem = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".ZIP")).unwrap_or(&name);
+        let name = zip
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "workflow".into());
+        let stem = name
+            .strip_suffix(".zip")
+            .or_else(|| name.strip_suffix(".ZIP"))
+            .unwrap_or(&name);
         let stem = stem.strip_suffix(".graft").unwrap_or(stem).to_owned();
         let parent = zip.parent().unwrap_or(Path::new("."));
         let mut dest = parent.join(&stem);
@@ -106,7 +114,8 @@ impl Shell {
             if let Some(paths) = chosen.await
                 && let Some(path) = paths.into_iter().next()
             {
-                this.update(cx, |shell, cx| shell.import_png(&path, cx)).ok();
+                this.update(cx, |shell, cx| shell.import_png(&path, cx))
+                    .ok();
             }
         })
         .detach();
@@ -114,7 +123,10 @@ impl Shell {
 
     /// The graph a Graft PNG carries opens as a new workflow.
     pub(crate) fn import_png(&mut self, path: &Path, cx: &mut Context<Self>) {
-        let graph = read_png_meta(path).map_err(|e| e.to_string()).and_then(|m| m.graph.ok_or_else(|| "it carries no workflow".to_owned())).and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()));
+        let graph = read_png_meta(path)
+            .map_err(|e| e.to_string())
+            .and_then(|m| m.graph.ok_or_else(|| "it carries no workflow".to_owned()))
+            .and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()));
         match graph {
             Ok(doc) => self.graph_do(cx, |c, cx| c.open_workflow(doc, None, cx)),
             Err(e) => self.tell(format!("Could not import {}: {e}", path.display()), cx),
@@ -123,12 +135,21 @@ impl Shell {
 
     /// Files dropped on the window: graphs and PNGs with a workflow open tabs, the rest goes to the
     /// output viewer.
-    pub(crate) fn drop_paths(&mut self, paths: &[PathBuf], window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn drop_paths(
+        &mut self,
+        paths: &[PathBuf],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut rest = Vec::new();
         for path in paths {
             let ext = extension(path);
             let has_graph = ext == "png" && read_png_meta(path).is_ok_and(|m| m.graph.is_some());
-            if has_graph || ext == "zip" || graft_types::docfile::is_workflow_file(path) || ext == "json" {
+            if has_graph
+                || ext == "zip"
+                || graft_types::docfile::is_workflow_file(path)
+                || ext == "json"
+            {
                 self.open_any(path.clone(), cx);
             } else {
                 rest.push(path.clone());
@@ -156,7 +177,9 @@ impl Shell {
         let graph = (*self.panels.graph().read(cx).active_graph()).clone();
         let name = format!("{}.zip", self.panels.graph().read(cx).workflow_title());
         let dir = self.panels.graph().read(cx).workflow_dir();
-        let chosen = preset.is_none().then(|| file_dialog::save_file(Purpose::SaveBundle, &dir, &name, cx));
+        let chosen = preset
+            .is_none()
+            .then(|| file_dialog::save_file(Purpose::SaveBundle, &dir, &name, cx));
         cx.spawn(async move |this, cx| {
             let target = match (preset, chosen) {
                 (Some(target), _) => target,
@@ -168,7 +191,15 @@ impl Shell {
             };
             let done = rt::spawn(async move {
                 let doc = engine.open_document(DocSource::Json { graph }).await?;
-                let report = engine.export_workflow_with(doc.clone(), target.clone(), graft_core::ExportOptions { vendor_plugins: vendor }).await;
+                let report = engine
+                    .export_workflow_with(
+                        doc.clone(),
+                        target.clone(),
+                        graft_core::ExportOptions {
+                            vendor_plugins: vendor,
+                        },
+                    )
+                    .await;
                 engine.close_document(&doc).ok();
                 report.map(|_| target)
             });
@@ -195,7 +226,10 @@ impl Shell {
             return;
         }
         // The workflow on screen claims the jobs this Run starts (their events show on its tab).
-        let ticket = self.panels.graph().update(cx, |canvas, _| canvas.begin_run());
+        let ticket = self
+            .panels
+            .graph()
+            .update(cx, |canvas, _| canvas.begin_run());
         self.blocked = None;
         let title = ticket.title;
         let req = RunRequest {
@@ -209,37 +243,54 @@ impl Shell {
             cache: Default::default(),
             origin: Origin::Ui,
         };
-        rt::call(cx, async move { engine.run(req).await }, move |this, result, cx| match result {
-            Ok(jobs) => {
-                this.panels.graph().update(cx, |canvas, _| canvas.run_accepted(&jobs));
-                this.bridge.update(cx, |b, cx| b.name_jobs(&jobs, &title, cx));
-                // Queue Another Run adds to the jobs Cancel Run stops; finished ones are dropped.
-                let board = this.bridge.read(cx).board();
-                this.jobs.retain(|j| board.job(j).is_none_or(|r| r.live()));
-                this.jobs.extend(jobs);
-            }
-            Err(e) => {
-                this.panels.graph().update(cx, |canvas, _| canvas.run_refused());
-                let block = match &e {
-                    CoreError::Invalid { diagnostics } => this.panels.graph().update(cx, |canvas, cx| canvas.run_blocked(diagnostics, cx)),
-                    _ => None,
-                };
-                match block {
-                    // A needed node lacks an input (or has another error): one status line, the details in the Log.
-                    Some(block) => {
-                        this.bridge.update(cx, |b, cx| {
-                            b.note(Severity::Error, "run", format!("Not run: {}", block.text), cx);
-                            for line in &block.details {
-                                b.note(Severity::Info, "run", line.clone(), cx);
-                            }
-                        });
-                        this.blocked = Some(block);
-                        cx.notify();
-                    }
-                    None => this.tell(format!("Not run: {e}"), cx),
+        rt::call(
+            cx,
+            async move { engine.run(req).await },
+            move |this, result, cx| match result {
+                Ok(jobs) => {
+                    this.panels
+                        .graph()
+                        .update(cx, |canvas, _| canvas.run_accepted(&jobs));
+                    this.bridge
+                        .update(cx, |b, cx| b.name_jobs(&jobs, &title, cx));
+                    // Queue Another Run adds to the jobs Cancel Run stops; finished ones are dropped.
+                    let board = this.bridge.read(cx).board();
+                    this.jobs.retain(|j| board.job(j).is_none_or(|r| r.live()));
+                    this.jobs.extend(jobs);
                 }
-            }
-        });
+                Err(e) => {
+                    this.panels
+                        .graph()
+                        .update(cx, |canvas, _| canvas.run_refused());
+                    let block = match &e {
+                        CoreError::Invalid { diagnostics } => this
+                            .panels
+                            .graph()
+                            .update(cx, |canvas, cx| canvas.run_blocked(diagnostics, cx)),
+                        _ => None,
+                    };
+                    match block {
+                        // A needed node lacks an input (or has another error): one status line, the details in the Log.
+                        Some(block) => {
+                            this.bridge.update(cx, |b, cx| {
+                                b.note(
+                                    Severity::Error,
+                                    "run",
+                                    format!("Not run: {}", block.text),
+                                    cx,
+                                );
+                                for line in &block.details {
+                                    b.note(Severity::Info, "run", line.clone(), cx);
+                                }
+                            });
+                            this.blocked = Some(block);
+                            cx.notify();
+                        }
+                        None => this.tell(format!("Not run: {e}"), cx),
+                    }
+                }
+            },
+        );
     }
 
     /// Graph > Validate: the checks Run makes (types, links, models, files), without running. Errors take the
@@ -250,48 +301,83 @@ impl Shell {
             return;
         };
         let source = self.panels.graph().read(cx).validate_source();
-        rt::call(cx, async move { engine.validate(source).await }, |this, result, cx| {
-            let diagnostics = match result {
-                Ok(d) => d,
-                Err(CoreError::Invalid { diagnostics }) => diagnostics,
-                Err(e) => return this.tell(format!("Could not validate: {e}"), cx),
-            };
-            let block = this.panels.graph().update(cx, |canvas, cx| canvas.run_blocked(&diagnostics, cx));
-            let canvas = this.panels.graph().read(cx);
-            let warnings: Vec<String> = diagnostics.0.iter().filter(|d| d.severity == graft_graph::Severity::Warning).map(|d| canvas.diagnostic_line(d).1).collect();
-            this.bridge.update(cx, |b, cx| {
-                if let Some(block) = &block {
-                    b.note(Severity::Error, "validate", format!("Validate: {}", block.text), cx);
-                    for line in &block.details {
-                        b.note(Severity::Info, "validate", line.clone(), cx);
+        rt::call(
+            cx,
+            async move { engine.validate(source).await },
+            |this, result, cx| {
+                let diagnostics = match result {
+                    Ok(d) => d,
+                    Err(CoreError::Invalid { diagnostics }) => diagnostics,
+                    Err(e) => return this.tell(format!("Could not validate: {e}"), cx),
+                };
+                let block = this
+                    .panels
+                    .graph()
+                    .update(cx, |canvas, cx| canvas.run_blocked(&diagnostics, cx));
+                let canvas = this.panels.graph().read(cx);
+                let warnings: Vec<String> = diagnostics
+                    .0
+                    .iter()
+                    .filter(|d| d.severity == graft_graph::Severity::Warning)
+                    .map(|d| canvas.diagnostic_line(d).1)
+                    .collect();
+                this.bridge.update(cx, |b, cx| {
+                    if let Some(block) = &block {
+                        b.note(
+                            Severity::Error,
+                            "validate",
+                            format!("Validate: {}", block.text),
+                            cx,
+                        );
+                        for line in &block.details {
+                            b.note(Severity::Info, "validate", line.clone(), cx);
+                        }
                     }
+                    for line in &warnings {
+                        b.note(Severity::Warn, "validate", line.clone(), cx);
+                    }
+                });
+                this.blocked = block;
+                let warnings = warnings.len();
+                if this.blocked.is_none() {
+                    let plural = if warnings == 1 { "" } else { "s" };
+                    this.tell(
+                        if warnings == 0 {
+                            "Validate: no problems found.".to_owned()
+                        } else {
+                            format!(
+                                "Validate: no errors, {warnings} warning{plural} (see the Log)."
+                            )
+                        },
+                        cx,
+                    );
                 }
-                for line in &warnings {
-                    b.note(Severity::Warn, "validate", line.clone(), cx);
-                }
-            });
-            this.blocked = block;
-            let warnings = warnings.len();
-            if this.blocked.is_none() {
-                let plural = if warnings == 1 { "" } else { "s" };
-                this.tell(if warnings == 0 { "Validate: no problems found.".to_owned() } else { format!("Validate: no errors, {warnings} warning{plural} (see the Log).") }, cx);
-            }
-            cx.notify();
-        });
+                cx.notify();
+            },
+        );
     }
 
     /// Stops the jobs the Run button started that are still queued or running.
     pub(crate) fn cancel_run(&mut self, cx: &mut Context<Self>) {
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
         let board = self.bridge.read(cx).board();
-        let live: Vec<_> = std::mem::take(&mut self.jobs).into_iter().filter(|j| board.job(j).is_none_or(|r| r.live())).collect();
+        let live: Vec<_> = std::mem::take(&mut self.jobs)
+            .into_iter()
+            .filter(|j| board.job(j).is_none_or(|r| r.live()))
+            .collect();
         for job in live {
             let engine = engine.clone();
-            rt::call(cx, async move { engine.cancel(job).await }, |this, result, cx| {
-                if let Err(e) = result {
-                    this.tell(format!("Could not cancel: {e}"), cx);
-                }
-            });
+            rt::call(
+                cx,
+                async move { engine.cancel(job).await },
+                |this, result, cx| {
+                    if let Err(e) = result {
+                        this.tell(format!("Could not cancel: {e}"), cx);
+                    }
+                },
+            );
         }
     }
 }

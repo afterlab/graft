@@ -14,9 +14,12 @@ use graft_compile::*;
 use graft_graph::{GraphDoc, Input, Scope, Session};
 use graft_std::{BankSource, StdFolder};
 use graft_types::*;
-use serde_json::{json, Value};
-use std::{collections::{BTreeMap, BTreeSet}, path::PathBuf};
-use support::{contract_example, graph, Models, Specs};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
+use support::{Models, Specs, contract_example, graph};
 
 struct Env {
     specs: Specs,
@@ -27,7 +30,12 @@ struct Env {
 }
 
 impl Env {
-    fn compile(&self, doc: &GraphDoc, inputs: &[(&str, Value)], run_index: u32) -> Result<Plan, graft_graph::Diagnostics> {
+    fn compile(
+        &self,
+        doc: &GraphDoc,
+        inputs: &[(&str, Value)],
+        run_index: u32,
+    ) -> Result<Plan, graft_graph::Diagnostics> {
         self.compile_with(doc, inputs, run_index, Targets::AllOutputs, Vec::new())
     }
     fn compile_with(
@@ -40,13 +48,21 @@ impl Env {
     ) -> Result<Plan, graft_graph::Diagnostics> {
         let opts = CompileOptions {
             targets,
-            inputs: inputs.iter().map(|(k, v)| (PortName::new(*k), v.clone())).collect(),
+            inputs: inputs
+                .iter()
+                .map(|(k, v)| (PortName::new(*k), v.clone()))
+                .collect(),
             set,
             seeds: &self.seeds,
             run_index,
             models: &Models,
             files: &self.files,
-            folder: &StdFolder::new(BankSource::new(vec![PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/fixtures/banks")]).with_document(&doc.banks)),
+            folder: &StdFolder::new(
+                BankSource::new(vec![
+                    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("examples/fixtures/banks"),
+                ])
+                .with_document(&doc.banks),
+            ),
             impl_hashes: &self.hashes,
             environments: &self.envs,
         };
@@ -55,7 +71,13 @@ impl Env {
     fn plan(&self, doc: &GraphDoc, inputs: &[(&str, Value)]) -> Plan {
         self.compile(doc, inputs, 0).unwrap_or_else(|d| {
             for x in &d.0 {
-                println!("   {:?} {} {}: {}", x.severity, x.code, x.node.as_ref().map_or("", |n| n.as_str()), x.message);
+                println!(
+                    "   {:?} {} {}: {}",
+                    x.severity,
+                    x.code,
+                    x.node.as_ref().map_or("", |n| n.as_str()),
+                    x.message
+                );
             }
             panic!("compile failed")
         })
@@ -63,20 +85,37 @@ impl Env {
 }
 
 fn set(doc: &mut GraphDoc, node: &str, port: &str, value: Value) {
-    let n = doc.node_mut(&Scope::Root, &NodeId::new(node)).expect("node exists");
+    let n = doc
+        .node_mut(&Scope::Root, &NodeId::new(node))
+        .expect("node exists");
     n.inputs.insert(PortName::new(port), Input::Const { value });
 }
 
 fn link(doc: &mut GraphDoc, node: &str, port: &str, from: &str) {
-    let n = doc.node_mut(&Scope::Root, &NodeId::new(node)).expect("node exists");
-    n.inputs.insert(PortName::new(port), Input::Link { from: from.parse().expect("node:port") });
+    let n = doc
+        .node_mut(&Scope::Root, &NodeId::new(node))
+        .expect("node exists");
+    n.inputs.insert(
+        PortName::new(port),
+        Input::Link {
+            from: from.parse().expect("node:port"),
+        },
+    );
 }
 
 /// Every key of a plan by node path, region bodies included (marked with the region node's path).
 fn keys(plan: &Plan) -> BTreeMap<String, String> {
-    fn walk(nodes: &[PlanNode], regions: &[Region], inside: &str, out: &mut BTreeMap<String, String>) {
+    fn walk(
+        nodes: &[PlanNode],
+        regions: &[Region],
+        inside: &str,
+        out: &mut BTreeMap<String, String>,
+    ) {
         for n in nodes {
-            out.insert(format!("{inside}{}", n.path), n.key.map_or_else(|| "uncached".into(), |k| k.to_string()));
+            out.insert(
+                format!("{inside}{}", n.path),
+                n.key.map_or_else(|| "uncached".into(), |k| k.to_string()),
+            );
             if let ExecTarget::Region(r) = &n.exec {
                 let r = &regions[*r];
                 let within = format!("{inside}{} :: ", n.path);
@@ -94,12 +133,20 @@ fn keys(plan: &Plan) -> BTreeMap<String, String> {
 
 /// Top-level plan nodes reading (transitively) from the nodes whose path starts with `from`.
 fn downstream(plan: &Plan, from: &str) -> BTreeSet<String> {
-    let mut hit: BTreeSet<usize> = plan.nodes.iter().enumerate().filter(|(_, n)| n.path.0 == from).map(|(i, _)| i).collect();
+    let mut hit: BTreeSet<usize> = plan
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.path.0 == from)
+        .map(|(i, _)| i)
+        .collect();
     for (i, n) in plan.nodes.iter().enumerate() {
         let reads = |v: &PlanInput| -> bool {
             match v {
                 PlanInput::Link { node, .. } => hit.contains(node),
-                PlanInput::Lazy(inner) => matches!(**inner, PlanInput::Link { node, .. } if hit.contains(&node)),
+                PlanInput::Lazy(inner) => {
+                    matches!(**inner, PlanInput::Link { node, .. } if hit.contains(&node))
+                }
                 _ => false,
             }
         };
@@ -107,32 +154,61 @@ fn downstream(plan: &Plan, from: &str) -> BTreeSet<String> {
             hit.insert(i);
         }
     }
-    hit.into_iter().map(|i| plan.nodes[i].path.0.clone()).collect()
+    hit.into_iter()
+        .map(|i| plan.nodes[i].path.0.clone())
+        .collect()
 }
 
 fn compare(label: &str, before: &Plan, after: &Plan, edited: &str) {
     let (a, b) = (keys(before), keys(after));
-    let changed: BTreeSet<String> = a.iter().filter(|(p, k)| b.get(*p) != Some(k)).map(|(p, _)| p.clone()).collect();
+    let changed: BTreeSet<String> = a
+        .iter()
+        .filter(|(p, k)| b.get(*p) != Some(k))
+        .map(|(p, _)| p.clone())
+        .collect();
     println!("   {label}: {} of {} keys changed", changed.len(), a.len());
     for (path, k) in &a {
-        let mark = if changed.contains(path) { "CHANGED" } else { "same" };
+        let mark = if changed.contains(path) {
+            "CHANGED"
+        } else {
+            "same"
+        };
         let after = b.get(path).map_or("-", |s| &s[..12.min(s.len())]);
-        println!("     {path:<44} {:<12} -> {after:<12} {mark}", &k[..12.min(k.len())]);
+        println!(
+            "     {path:<44} {:<12} -> {after:<12} {mark}",
+            &k[..12.min(k.len())]
+        );
     }
     if !edited.is_empty() {
-        let top: BTreeSet<String> = changed.iter().filter(|p| !p.contains(" :: ")).cloned().collect();
+        let top: BTreeSet<String> = changed
+            .iter()
+            .filter(|p| !p.contains(" :: "))
+            .cloned()
+            .collect();
         let expected = downstream(before, edited);
-        println!("   changed top-level nodes == {edited} and everything downstream of it in the plan: {}", top == expected);
-        println!("   region-body keys changed: {}", changed.iter().filter(|p| p.contains(" :: ")).count());
+        println!(
+            "   changed top-level nodes == {edited} and everything downstream of it in the plan: {}",
+            top == expected
+        );
+        println!(
+            "   region-body keys changed: {}",
+            changed.iter().filter(|p| p.contains(" :: ")).count()
+        );
     }
 }
 
 fn find<'a>(plan: &'a Plan, path: &str) -> &'a PlanNode {
-    plan.nodes.iter().find(|n| n.path.0 == path).expect("node in plan")
+    plan.nodes
+        .iter()
+        .find(|n| n.path.0 == path)
+        .expect("node in plan")
 }
 
 fn resolved_input(plan: &Plan, node: &str, port: &str) -> String {
-    let n = plan.resolved.node(&Scope::Root, &NodeId::new(node)).expect("node");
+    let n = plan
+        .resolved
+        .node(&Scope::Root, &NodeId::new(node))
+        .expect("node");
     match n.inputs.get(&PortName::new(port)) {
         Some(Input::Const { value }) => value.to_string(),
         Some(Input::Link { from }) => format!("link {from}"),
@@ -148,13 +224,19 @@ fn section(title: &str) {
 fn key_table(plan: &Plan) {
     fn walk(nodes: &[PlanNode], regions: &[Region], pad: &str) {
         for n in nodes {
-            let effect = n.effect.as_ref().map_or(String::new(), |e| format!("  effect, idempotency {}", &e.0[..16]));
+            let effect = n.effect.as_ref().map_or(String::new(), |e| {
+                format!("  effect, idempotency {}", &e.0[..16])
+            });
             println!("   {pad}{:<32} key {:<12}{effect}", n.path.0, short_key(n));
             if let ExecTarget::Region(r) = &n.exec {
                 let r = &regions[*r];
                 walk(&r.body.nodes, &r.body.regions, &format!("{pad}| "));
                 if let RegionKind::If { otherwise, .. } = &r.kind {
-                    walk(&otherwise.nodes, &otherwise.regions, &format!("{pad}| else "));
+                    walk(
+                        &otherwise.nodes,
+                        &otherwise.regions,
+                        &format!("{pad}| else "),
+                    );
                 }
             }
         }
@@ -165,20 +247,37 @@ fn key_table(plan: &Plan) {
 fn diagnostics(r: Result<Plan, graft_graph::Diagnostics>) {
     match r {
         Ok(_) => println!("   unexpectedly compiled"),
-        Err(d) => d.0.iter().for_each(|x| println!("   {:?} {} at {}: {}", x.severity, x.code, x.node.as_ref().map_or("-", |n| n.as_str()), x.message)),
+        Err(d) => d.0.iter().for_each(|x| {
+            println!(
+                "   {:?} {} at {}: {}",
+                x.severity,
+                x.code,
+                x.node.as_ref().map_or("-", |n| n.as_str()),
+                x.message
+            )
+        }),
     }
 }
 
 fn plugins_arg() -> Option<std::path::PathBuf> {
     let args: Vec<String> = std::env::args().collect();
-    args.iter().position(|a| a == "--plugins").and_then(|i| args.get(i + 1)).map(Into::into)
+    args.iter()
+        .position(|a| a == "--plugins")
+        .and_then(|i| args.get(i + 1))
+        .map(Into::into)
 }
 
 fn main() {
     let specs = Specs::load(plugins_arg());
     let inputs = std::env::temp_dir().join(format!("graft-compile-demo-{}", std::process::id()));
     std::fs::create_dir_all(&inputs).expect("temporary input folder");
-    let env = Env { hashes: specs.impl_hashes(), envs: specs.environments(), seeds: JsonSeedState::in_memory(), files: InputDir::new(&inputs), specs };
+    let env = Env {
+        hashes: specs.impl_hashes(),
+        envs: specs.environments(),
+        seeds: JsonSeedState::in_memory(),
+        files: InputDir::new(&inputs),
+        specs,
+    };
 
     section("node specs: the generated plugin manifests");
     for ty in env.specs.node_table() {
@@ -203,106 +302,284 @@ fn main() {
     section("3. TextEncodeFlux.max_length = auto");
     let show = |label: &str, p: &Plan| {
         let n = find(p, "n_fpos");
-        let v = n.inputs.get(&PortName::new("max_length")).map(|v| format!("{v:?}")).unwrap_or_default();
-        let model = find(p, "n_unet").output_types.values().next().map(|t| t.to_string()).unwrap_or_default();
-        println!("   {label:<32} transformer {model:<20} plan max_length {v:<28} resolved doc {}", resolved_input(p, "n_fpos", "max_length"));
+        let v = n
+            .inputs
+            .get(&PortName::new("max_length"))
+            .map(|v| format!("{v:?}"))
+            .unwrap_or_default();
+        let model = find(p, "n_unet")
+            .output_types
+            .values()
+            .next()
+            .map(|t| t.to_string())
+            .unwrap_or_default();
+        println!(
+            "   {label:<32} transformer {model:<20} plan max_length {v:<28} resolved doc {}",
+            resolved_input(p, "n_fpos", "max_length")
+        );
     };
     show("dev transformer", &p2);
     let mut schnell = flux.clone();
-    set(&mut schnell, "n_unet", "file", json!({"name": "flux-schnell-transformer.safetensors", "kind": "diffusion_model", "arch": "flux1.schnell"}));
+    set(
+        &mut schnell,
+        "n_unet",
+        "file",
+        json!({"name": "flux-schnell-transformer.safetensors", "kind": "diffusion_model", "arch": "flux1.schnell"}),
+    );
     show("schnell transformer", &env.plan(&schnell, &[]));
     let mut explicit = schnell.clone();
     set(&mut explicit, "n_fpos", "max_length", json!("512"));
     show("schnell, explicit 512 wins", &env.plan(&explicit, &[]));
 
-    section("4. cache keys: moving a node changes none, editing a constant changes only what is downstream");
+    section(
+        "4. cache keys: moving a node changes none, editing a constant changes only what is downstream",
+    );
     let mut moved = sdxl.clone();
-    if let Some(l) = moved.layout.0.get_mut("root").and_then(|s| s.nodes.get_mut(&NodeId::new("n_base"))) {
+    if let Some(l) = moved
+        .layout
+        .0
+        .get_mut("root")
+        .and_then(|s| s.nodes.get_mut(&NodeId::new("n_base")))
+    {
         l.pos = [5000.0, -3000.0];
     }
     if let Some(n) = moved.node_mut(&Scope::Root, &NodeId::new("n_hires")) {
         n.title = Some("Renamed hires pass".into());
     }
-    compare("sdxl, n_base moved and n_hires retitled", &p1, &env.plan(&moved, &fixed), "");
+    compare(
+        "sdxl, n_base moved and n_hires retitled",
+        &p1,
+        &env.plan(&moved, &fixed),
+        "",
+    );
     let mut edited = sdxl.clone();
     set(&mut edited, "n_hires", "steps", json!(24));
-    compare("sdxl, n_hires.steps 20 -> 24", &p1, &env.plan(&edited, &fixed), "n_hires");
+    compare(
+        "sdxl, n_hires.steps 20 -> 24",
+        &p1,
+        &env.plan(&edited, &fixed),
+        "n_hires",
+    );
     let mut fedit = flux.clone();
     set(&mut fedit, "n_fpos", "guidance", json!(4.0));
-    compare("flux, n_fpos.guidance 3.5 -> 4.0", &p2, &env.plan(&fedit, &[]), "n_fpos");
+    compare(
+        "flux, n_fpos.guidance 3.5 -> 4.0",
+        &p2,
+        &env.plan(&fedit, &[]),
+        "n_fpos",
+    );
 
     section("5. capability check: a decoder-only VAE where the face detailer encodes");
     let mut bad = sdxl.clone();
     link(&mut bad, "n_face", "vae", "n_vae:vae");
     match env.compile(&bad, &fixed, 0) {
         Ok(_) => println!("   unexpectedly compiled"),
-        Err(d) => d.0.iter().for_each(|x| println!("   {:?} {} at {}: {}", x.severity, x.code, x.node.as_ref().map_or("-", |n| n.as_str()), x.message)),
+        Err(d) => d.0.iter().for_each(|x| {
+            println!(
+                "   {:?} {} at {}: {}",
+                x.severity,
+                x.code,
+                x.node.as_ref().map_or("-", |n| n.as_str()),
+                x.message
+            )
+        }),
     }
     let mut missing = flux.clone();
-    set(&mut missing, "n_ae", "vae", json!({"name": "missing-autoencoder.safetensors", "kind": "vae", "arch": "flux1"}));
+    set(
+        &mut missing,
+        "n_ae",
+        "vae",
+        json!({"name": "missing-autoencoder.safetensors", "kind": "vae", "arch": "flux1"}),
+    );
     match env.compile(&missing, &[], 0) {
         Ok(_) => println!("   unexpectedly compiled"),
-        Err(d) => d.0.iter().for_each(|x| println!("   {:?} {} at {}: {}", x.severity, x.code, x.node.as_ref().map_or("-", |n| n.as_str()), x.message)),
+        Err(d) => d.0.iter().for_each(|x| {
+            println!(
+                "   {:?} {} at {}: {}",
+                x.severity,
+                x.code,
+                x.node.as_ref().map_or("-", |n| n.as_str()),
+                x.message
+            )
+        }),
     }
 
-    section("6. regions: implicit map fusion, Map, Loop, If (constant), Retry, lazy Switch, muted and bypassed nodes");
+    section(
+        "6. regions: implicit map fusion, Map, Loop, If (constant), Retry, lazy Switch, muted and bypassed nodes",
+    );
     let regions = graph("regions.graft");
     let rp = env.plan(&regions, &[]);
     print!("{}", rp.render());
     let in_plan = keys(&rp);
-    let gone: Vec<&str> =
-        regions.nodes.keys().map(|id| id.as_str()).filter(|id| !in_plan.keys().any(|p| p == id || p.ends_with(&format!(":: {id}")))).collect();
-    println!("   document nodes not in the plan (folded, bypassed, muted, pruned): {}", gone.join(", "));
+    let gone: Vec<&str> = regions
+        .nodes
+        .keys()
+        .map(|id| id.as_str())
+        .filter(|id| {
+            !in_plan
+                .keys()
+                .any(|p| p == id || p.ends_with(&format!(":: {id}")))
+        })
+        .collect();
+    println!(
+        "   document nodes not in the plan (folded, bypassed, muted, pruned): {}",
+        gone.join(", ")
+    );
 
-    section("7. seeds: increment advances per committed run and per run_index; random changes keys");
+    section(
+        "7. seeds: increment advances per committed run and per run_index; random changes keys",
+    );
     for round in 0..3 {
         let p = env.compile(&flux, &[], 0).expect("compiles");
-        println!("   run {round}: seeds {:?}  n_fsamp key {}", p.seeds, short_key(find(&p, "n_fsamp")));
+        println!(
+            "   run {round}: seeds {:?}  n_fsamp key {}",
+            p.seeds,
+            short_key(find(&p, "n_fsamp"))
+        );
         env.seeds.commit(&p.graph_id, &p.seeds);
     }
     let ahead = env.compile(&flux, &[], 2).expect("compiles");
     println!("   run_index 2 without a commit: seeds {:?}", ahead.seeds);
     let (r1, r2) = (env.plan(&sdxl, &[]), env.plan(&sdxl, &[]));
-    println!("   sdxl random seed, two compiles: {:?} vs {:?}", r1.seeds, r2.seeds);
-    println!("   n_base keys differ: {}", find(&r1, "n_base").key != find(&r2, "n_base").key);
-    println!("   resolved doc n_seed.seed: {} (fixed, reproduces the run)", resolved_input(&r1, "n_seed", "seed"));
+    println!(
+        "   sdxl random seed, two compiles: {:?} vs {:?}",
+        r1.seeds, r2.seeds
+    );
+    println!(
+        "   n_base keys differ: {}",
+        find(&r1, "n_base").key != find(&r2, "n_base").key
+    );
+    println!(
+        "   resolved doc n_seed.seed: {} (fixed, reproduces the run)",
+        resolved_input(&r1, "n_seed", "seed")
+    );
 
     section("8. targets and overrides");
     let summary = |label: &str, p: &Plan| {
-        let outs: Vec<String> = p.outputs.iter().map(|o| format!("{}{}.{}", o.name.as_ref().map_or(String::new(), |n| format!("{n} <- ")), p.nodes[o.node].path, o.port)).collect();
-        println!("   {label}: {} nodes, last {}, outputs [{}]", p.nodes.len(), p.nodes.last().map_or("-", |n| n.path.0.as_str()), outs.join(", "));
+        let outs: Vec<String> = p
+            .outputs
+            .iter()
+            .map(|o| {
+                format!(
+                    "{}{}.{}",
+                    o.name
+                        .as_ref()
+                        .map_or(String::new(), |n| format!("{n} <- ")),
+                    p.nodes[o.node].path,
+                    o.port
+                )
+            })
+            .collect();
+        println!(
+            "   {label}: {} nodes, last {}, outputs [{}]",
+            p.nodes.len(),
+            p.nodes.last().map_or("-", |n| n.path.0.as_str()),
+            outs.join(", ")
+        );
     };
     summary("all output nodes", &p1);
-    let iface = env.compile_with(&sdxl, &fixed, 0, Targets::Interface, Vec::new()).expect("compiles");
+    let iface = env
+        .compile_with(&sdxl, &fixed, 0, Targets::Interface, Vec::new())
+        .expect("compiles");
     summary("interface outputs (SaveImage pruned)", &iface);
-    let upto = env.compile_with(&sdxl, &fixed, 0, Targets::Nodes(vec![NodePath("n_decode".into())]), Vec::new()).expect("compiles");
+    let upto = env
+        .compile_with(
+            &sdxl,
+            &fixed,
+            0,
+            Targets::Nodes(vec![NodePath("n_decode".into())]),
+            Vec::new(),
+        )
+        .expect("compiles");
     summary("target n_decode only", &upto);
-    let style = [("seed", json!({"mode": "fixed", "value": 42})), ("look_strength", json!(1.2))];
-    let over = env.compile_with(&sdxl, &style, 0, Targets::AllOutputs, vec![("n_base:cfg".parse().expect("ref"), json!(7.5))]).expect("compiles");
-    let show = |p: &Plan, node: &str, port: &str| format!("{:?}", find(p, node).inputs.get(&PortName::new(port)).expect("input"));
-    println!("   interface look_strength=1.2 -> n_lora_b.strength_model {}; --set n_base:cfg=7.5 -> {}", show(&over, "n_lora_b", "strength_model"), show(&over, "n_base", "cfg"));
-    println!("   resolved doc: n_lora_b.strength_model {}, n_base.cfg {}", resolved_input(&over, "n_lora_b", "strength_model"), resolved_input(&over, "n_base", "cfg"));
-    match env.compile_with(&sdxl, &[("nope", json!(1)), ("look_strength", json!("loud"))], 0, Targets::AllOutputs, Vec::new()) {
+    let style = [
+        ("seed", json!({"mode": "fixed", "value": 42})),
+        ("look_strength", json!(1.2)),
+    ];
+    let over = env
+        .compile_with(
+            &sdxl,
+            &style,
+            0,
+            Targets::AllOutputs,
+            vec![("n_base:cfg".parse().expect("ref"), json!(7.5))],
+        )
+        .expect("compiles");
+    let show = |p: &Plan, node: &str, port: &str| {
+        format!(
+            "{:?}",
+            find(p, node)
+                .inputs
+                .get(&PortName::new(port))
+                .expect("input")
+        )
+    };
+    println!(
+        "   interface look_strength=1.2 -> n_lora_b.strength_model {}; --set n_base:cfg=7.5 -> {}",
+        show(&over, "n_lora_b", "strength_model"),
+        show(&over, "n_base", "cfg")
+    );
+    println!(
+        "   resolved doc: n_lora_b.strength_model {}, n_base.cfg {}",
+        resolved_input(&over, "n_lora_b", "strength_model"),
+        resolved_input(&over, "n_base", "cfg")
+    );
+    match env.compile_with(
+        &sdxl,
+        &[("nope", json!(1)), ("look_strength", json!("loud"))],
+        0,
+        Targets::AllOutputs,
+        Vec::new(),
+    ) {
         Ok(_) => println!("   unexpectedly compiled"),
-        Err(d) => d.0.iter().for_each(|x| println!("   {:?} {}: {}", x.severity, x.code, x.message)),
+        Err(d) => {
+            d.0.iter()
+                .for_each(|x| println!("   {:?} {}: {}", x.severity, x.code, x.message))
+        }
     }
-    section("9. side effects: no key for effect and cache: none nodes, their readers and the regions holding them");
+    section(
+        "9. side effects: no key for effect and cache: none nodes, their readers and the regions holding them",
+    );
     let fx = env.plan(&graph("effects.graft"), &[]);
     key_table(&fx);
     let again = env.plan(&graph("effects.graft"), &[]);
-    let same: Vec<&str> = fx.nodes.iter().zip(&again.nodes).filter(|(a, b)| a.effect.is_some() && a.effect == b.effect).map(|(a, _)| a.path.0.as_str()).collect();
-    println!("   idempotency keys stable across compiles: {}", same.join(", "));
+    let same: Vec<&str> = fx
+        .nodes
+        .iter()
+        .zip(&again.nodes)
+        .filter(|(a, b)| a.effect.is_some() && a.effect == b.effect)
+        .map(|(a, _)| a.path.0.as_str())
+        .collect();
+    println!(
+        "   idempotency keys stable across compiles: {}",
+        same.join(", ")
+    );
 
     section("10. explicit Map body reading model handles through parameters");
     let vm = graph("vae_map.graft");
     let vp = env.plan(&vm, &[]);
     let refine = find(&vp, "n_refine");
-    let ExecTarget::Region(r) = &refine.exec else { panic!("n_refine is a region") };
+    let ExecTarget::Region(r) = &refine.exec else {
+        panic!("n_refine is a region")
+    };
     for n in &vp.regions[*r].body.nodes {
-        let models: Vec<&str> = n.resources.models.iter().map(|m| &m.as_str()[..8]).collect();
-        println!("   {:<16} resources.models [{}] model_bytes {:.2} GB", n.path.0, models.join(", "), n.resources.model_bytes as f64 / 1e9);
+        let models: Vec<&str> = n
+            .resources
+            .models
+            .iter()
+            .map(|m| &m.as_str()[..8])
+            .collect();
+        println!(
+            "   {:<16} resources.models [{}] model_bytes {:.2} GB",
+            n.path.0,
+            models.join(", "),
+            n.resources.model_bytes as f64 / 1e9
+        );
     }
-    println!("   n_refine key {} (outer inputs and body digest)", short_key(refine));
+    println!(
+        "   n_refine key {} (outer inputs and body digest)",
+        short_key(refine)
+    );
     let mut decoder_only = vm.clone();
     link(&mut decoder_only, "n_refine", "vae", "n_vae:vae");
     println!("   n_refine.vae <- n_vae (decoder-only VAE file):");
@@ -312,31 +589,77 @@ fn main() {
     let doc = graph("input_file.graft");
     std::fs::write(&photo, b"first version of the input image").expect("write input");
     let a = env.plan(&doc, &[]);
-    println!("   n_load.file in the plan: {:?}", find(&a, "n_load").inputs.get(&PortName::new("file")).expect("file input"));
+    println!(
+        "   n_load.file in the plan: {:?}",
+        find(&a, "n_load")
+            .inputs
+            .get(&PortName::new("file"))
+            .expect("file input")
+    );
     let b = env.plan(&doc, &[]);
-    println!("   same file, compiled again: n_load key {} -> {}", short_key(find(&a, "n_load")), short_key(find(&b, "n_load")));
+    println!(
+        "   same file, compiled again: n_load key {} -> {}",
+        short_key(find(&a, "n_load")),
+        short_key(find(&b, "n_load"))
+    );
     std::fs::write(&photo, b"edited input image, same path").expect("write input");
-    compare("input-photo.png edited in place", &a, &env.plan(&doc, &[]), "n_load");
+    compare(
+        "input-photo.png edited in place",
+        &a,
+        &env.plan(&doc, &[]),
+        "n_load",
+    );
     std::fs::remove_file(&photo).expect("remove input");
     println!("   input-photo.png removed:");
     diagnostics(env.compile(&doc, &[], 0));
     let _ = std::fs::remove_dir(&inputs);
-    section("12. editor typing (Session::validate, port_types): flow nodes and plugin subgraph nodes");
-    let shared: std::sync::Arc<dyn graft_graph::SpecSource> = std::sync::Arc::new(Specs::load(plugins_arg()));
+    section(
+        "12. editor typing (Session::validate, port_types): flow nodes and plugin subgraph nodes",
+    );
+    let shared: std::sync::Arc<dyn graft_graph::SpecSource> =
+        std::sync::Arc::new(Specs::load(plugins_arg()));
     for (name, doc, nodes) in [
         ("sdxl-vpred-full", sdxl.clone(), &["n_face"][..]),
-        ("regions", graph("regions.graft"), &["n_map", "n_loop", "n_if", "n_retry"][..]),
+        (
+            "regions",
+            graph("regions.graft"),
+            &["n_map", "n_loop", "n_if", "n_retry"][..],
+        ),
         ("vae_map", graph("vae_map.graft"), &["n_refine"][..]),
     ] {
         let (session, _) = Session::new(doc, shared.clone(), std::sync::Arc::new(Models));
         let diags = session.validate();
-        let shown: Vec<String> = diags.0.iter().filter(|d| d.severity != graft_graph::Severity::Info).map(|d| format!("{:?} {} {}: {}", d.severity, d.code, d.node.as_ref().map_or("-", |n| n.as_str()), d.message)).collect();
+        let shown: Vec<String> = diags
+            .0
+            .iter()
+            .filter(|d| d.severity != graft_graph::Severity::Info)
+            .map(|d| {
+                format!(
+                    "{:?} {} {}: {}",
+                    d.severity,
+                    d.code,
+                    d.node.as_ref().map_or("-", |n| n.as_str()),
+                    d.message
+                )
+            })
+            .collect();
         println!("   {name}: {} warnings or errors", shown.len());
         shown.iter().for_each(|s| println!("     {s}"));
         for id in nodes {
             let ports = session.port_types(&Scope::Root, &NodeId::new(*id));
-            let fmt = |ps: &[(PortName, Option<Type>)]| ps.iter().map(|(p, t)| format!("{p}: {}", t.as_ref().map_or("?".into(), |t| t.to_string()))).collect::<Vec<_>>().join(", ");
-            println!("     {id} ports: in [{}] out [{}]", fmt(&ports.inputs), fmt(&ports.outputs));
+            let fmt = |ps: &[(PortName, Option<Type>)]| {
+                ps.iter()
+                    .map(|(p, t)| {
+                        format!("{p}: {}", t.as_ref().map_or("?".into(), |t| t.to_string()))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            println!(
+                "     {id} ports: in [{}] out [{}]",
+                fmt(&ports.inputs),
+                fmt(&ports.outputs)
+            );
         }
     }
     let mut wrong = sdxl.clone();
@@ -345,9 +668,25 @@ fn main() {
     if let Some(n) = bad_over.node_mut(&Scope::Root, &NodeId::new("n_map")) {
         n.props.insert("over".into(), json!(["prompt"]));
     }
-    for (label, doc) in [("sdxl, n_face.image <- n_ckpt:vae", wrong), ("regions, n_map over [prompt]", bad_over)] {
+    for (label, doc) in [
+        ("sdxl, n_face.image <- n_ckpt:vae", wrong),
+        ("regions, n_map over [prompt]", bad_over),
+    ] {
         let (session, _) = Session::new(doc, shared.clone(), std::sync::Arc::new(Models));
         println!("   {label}:");
-        session.validate().0.iter().filter(|d| d.severity == graft_graph::Severity::Error).for_each(|d| println!("     {:?} {} {}: {}", d.severity, d.code, d.node.as_ref().map_or("-", |n| n.as_str()), d.message));
+        session
+            .validate()
+            .0
+            .iter()
+            .filter(|d| d.severity == graft_graph::Severity::Error)
+            .for_each(|d| {
+                println!(
+                    "     {:?} {} {}: {}",
+                    d.severity,
+                    d.code,
+                    d.node.as_ref().map_or("-", |n| n.as_str()),
+                    d.message
+                )
+            });
     }
 }

@@ -214,7 +214,11 @@ pub struct NodeSpec {
     pub comfy: Option<ComfyAlias>,
     /// Output nodes: a compare view over two outputs; absent = one viewer per output file. An
     /// unknown view kind reads as absent.
-    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "lenient_view")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient_view"
+    )]
     pub view: Option<NodeView>,
     /// Display labels for this node's category path or its segments (`"utils/memory": "Memory"`,
     /// `"io": "I/O"`); the app title-cases whatever has no label here.
@@ -231,7 +235,10 @@ impl NodeSpec {
     /// (`"loaders/flux"`) first, then the last segment (`"flux"`).
     pub fn category_label(&self, path: &str) -> Option<&str> {
         let last = path.rsplit('/').next().unwrap_or(path);
-        self.category_labels.get(path).or_else(|| self.category_labels.get(last)).map(String::as_str)
+        self.category_labels
+            .get(path)
+            .or_else(|| self.category_labels.get(last))
+            .map(String::as_str)
     }
 }
 
@@ -358,7 +365,10 @@ pub enum PortsFrom {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum WidgetHint {
-    Slider { #[serde(default)] log: bool },
+    Slider {
+        #[serde(default)]
+        log: bool,
+    },
     Number {},
     Text {},
     Prompt {},
@@ -366,21 +376,40 @@ pub enum WidgetHint {
     Toggle {},
     Seed {},
     /// On a `String` port: `#RRGGBB` or `#RRGGBBAA`.
-    Color { #[serde(default)] alpha: bool },
+    Color {
+        #[serde(default)]
+        alpha: bool,
+    },
     Image {},
     /// On a `File<image/png>` port: the painted mask is saved as a PNG next to the document.
-    MaskPainter { #[serde(default)] image_port: Option<PortName> },
+    MaskPainter {
+        #[serde(default)]
+        image_port: Option<PortName>,
+    },
     /// On a `String` port: JSON `{"master": [[x,y],…], "r": …}` control points in 0..1.
-    Curve { #[serde(default)] channels: CurveChannels },
-    File { #[serde(default)] extensions: Vec<String> },
-    Model { kind: ModelKind, #[serde(default)] arch: Option<ArchId> },
+    Curve {
+        #[serde(default)]
+        channels: CurveChannels,
+    },
+    File {
+        #[serde(default)]
+        extensions: Vec<String>,
+    },
+    Model {
+        kind: ModelKind,
+        #[serde(default)]
+        arch: Option<ArchId>,
+    },
     /// On `File<video/*>`: pick / drop, poster, inline player; a frame-range overlay from sibling
     /// `start_frame` / `frame_count` / `every_nth` inputs when present.
     Video {},
     /// On `File<audio/*>`: pick / drop, waveform, play / pause / scrub, duration.
     Audio {},
     /// On `File<text/*>`: pick / drop, scrollable monospace preview of the first 200 lines.
-    TextFile { #[serde(default)] extensions: Vec<String> },
+    TextFile {
+        #[serde(default)]
+        extensions: Vec<String>,
+    },
 }
 
 impl WidgetHint {
@@ -395,13 +424,20 @@ impl WidgetHint {
             Type::String => Self::Text {},
             Type::Bool => Self::Toggle {},
             Type::Seed => Self::Seed {},
-            Type::ModelFile(kind) | Type::ModelDir(kind) => Self::Model { kind: kind.clone(), arch: None },
+            Type::ModelFile(kind) | Type::ModelDir(kind) => Self::Model {
+                kind: kind.clone(),
+                arch: None,
+            },
             Type::File(mime) => match mime.as_str().split('/').next().unwrap_or_default() {
                 "image" => Self::Image {},
                 "video" => Self::Video {},
                 "audio" => Self::Audio {},
-                "text" => Self::TextFile { extensions: Vec::new() },
-                _ => Self::File { extensions: Vec::new() },
+                "text" => Self::TextFile {
+                    extensions: Vec::new(),
+                },
+                _ => Self::File {
+                    extensions: Vec::new(),
+                },
             },
             _ => return None,
         })
@@ -491,7 +527,9 @@ pub struct ResourceSpec {
     pub chain: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Device {
     Gpu,
@@ -500,7 +538,9 @@ pub enum Device {
     Any,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum CachePolicy {
     #[default]
@@ -529,12 +569,28 @@ pub struct Migration {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum MigrationOp {
-    RenameInput { from: PortName, to: PortName },
-    RenameOutput { from: PortName, to: PortName },
-    RemoveInput { name: PortName },
-    AddInput { name: PortName, value: serde_json::Value },
-    MapValue { input: PortName, map: BTreeMap<String, serde_json::Value> },
-    Retype { to: String },
+    RenameInput {
+        from: PortName,
+        to: PortName,
+    },
+    RenameOutput {
+        from: PortName,
+        to: PortName,
+    },
+    RemoveInput {
+        name: PortName,
+    },
+    AddInput {
+        name: PortName,
+        value: serde_json::Value,
+    },
+    MapValue {
+        input: PortName,
+        map: BTreeMap<String, serde_json::Value>,
+    },
+    Retype {
+        to: String,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

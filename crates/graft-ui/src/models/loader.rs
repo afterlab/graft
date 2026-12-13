@@ -69,20 +69,44 @@ impl LoaderRequest {
             folder: entry.is_folder(),
             sources: Vec::new(),
         };
-        Some(Self { node_type: node_type.to_owned(), input, model, label: format!("Add loader for {}", entry.name) })
+        Some(Self {
+            node_type: node_type.to_owned(),
+            input,
+            model,
+            label: format!("Add loader for {}", entry.name),
+        })
     }
 
     /// The transaction that adds the loader at `at` (graph units) in `scope`.
-    pub fn transaction(&self, scope: Scope, id: Option<NodeId>, at: [f32; 2]) -> Result<Transaction, String> {
+    pub fn transaction(
+        &self,
+        scope: Scope,
+        id: Option<NodeId>,
+        at: [f32; 2],
+    ) -> Result<Transaction, String> {
         let ty: NodeTypeRef = self.node_type.parse()?;
         let mut inputs = std::collections::BTreeMap::new();
         inputs.insert(PortName::new(self.input), self.value()?);
-        let op = EditOp::AddNode { scope, id, ty, inputs, pos: Some(at), title: None, props: Default::default() };
-        Ok(Transaction { ops: vec![op], label: Some(self.label.clone()), coalesce: None })
+        let op = EditOp::AddNode {
+            scope,
+            id,
+            ty,
+            inputs,
+            pos: Some(at),
+            title: None,
+            props: Default::default(),
+        };
+        Ok(Transaction {
+            ops: vec![op],
+            label: Some(self.label.clone()),
+            coalesce: None,
+        })
     }
 
     fn value(&self) -> Result<Input, String> {
-        Ok(Input::Const { value: serde_json::to_value(&self.model).map_err(|e| e.to_string())? })
+        Ok(Input::Const {
+            value: serde_json::to_value(&self.model).map_err(|e| e.to_string())?,
+        })
     }
 }
 

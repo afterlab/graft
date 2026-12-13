@@ -15,7 +15,7 @@ use std::{
     collections::BTreeSet,
     sync::{Arc, Mutex},
 };
-use tokio::sync::{oneshot, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
 
 /// How the run queue orders tasks. `Fifo` exists to show what the scoring saves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -96,11 +96,17 @@ impl Drop for Lease {
 
 /// A `model_state` entry with exactly this key in the `gpu` or `cpu` tier.
 fn resident(state: Option<&ModelState>, key: &str) -> bool {
-    state.is_some_and(|s| s.entries.iter().any(|e| e.key == key && matches!(e.tier, Tier::Gpu | Tier::Cpu)))
+    state.is_some_and(|s| {
+        s.entries
+            .iter()
+            .any(|e| e.key == key && matches!(e.tier, Tier::Gpu | Tier::Cpu))
+    })
 }
 
 fn key_of(d: &Descriptor) -> Option<&str> {
-    d.0.get("key").and_then(|k| k.as_str()).filter(|k| !k.is_empty())
+    d.0.get("key")
+        .and_then(|k| k.as_str())
+        .filter(|k| !k.is_empty())
 }
 
 /// Whether every model a task reads through a handle is resident. Model file hashes are not compared:
@@ -115,8 +121,22 @@ fn set_text(models: &[String]) -> String {
 }
 
 impl Scheduler {
-    pub fn new(env: EnvId, order: RunOrder, cpu_budget: Option<u64>, gpu: Arc<Semaphore>, log: LogFn) -> Arc<Self> {
-        Arc::new(Self { env, order, cpu_budget, gpu, log, handle: Mutex::default(), state: Mutex::default() })
+    pub fn new(
+        env: EnvId,
+        order: RunOrder,
+        cpu_budget: Option<u64>,
+        gpu: Arc<Semaphore>,
+        log: LogFn,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            env,
+            order,
+            cpu_budget,
+            gpu,
+            log,
+            handle: Mutex::default(),
+            state: Mutex::default(),
+        })
     }
 
     /// The worker currently serving this environment (for residency, prefetch and trim).
@@ -125,7 +145,9 @@ impl Scheduler {
     }
 
     fn model_state(&self) -> Option<ModelState> {
-        crate::lock(&self.handle).as_ref().and_then(WorkerHandle::model_state)
+        crate::lock(&self.handle)
+            .as_ref()
+            .and_then(WorkerHandle::model_state)
     }
 
     /// Waits for this task's turn. Dropping the future (cancel) removes it from the queue.
@@ -133,7 +155,15 @@ impl Scheduler {
         let (tx, rx) = oneshot::channel();
         let gpu = info.gpu;
         let path = info.path.clone();
-        let trim = (info.model_bytes, info.vram_hint_mb, info.descriptors.iter().filter_map(key_of).map(str::to_owned).collect());
+        let trim = (
+            info.model_bytes,
+            info.vram_hint_mb,
+            info.descriptors
+                .iter()
+                .filter_map(key_of)
+                .map(str::to_owned)
+                .collect(),
+        );
         let seq = {
             let mut st = crate::lock(&self.state);
             st.seq += 1;
@@ -142,10 +172,22 @@ impl Scheduler {
             seq
         };
         self.kick();
-        let mut guard = Unqueue { sched: self.clone(), seq, done: false };
+        let mut guard = Unqueue {
+            sched: self.clone(),
+            seq,
+            done: false,
+        };
         let _ = rx.await;
-        let permit = if gpu { self.gpu.clone().acquire_owned().await.ok() } else { None };
-        let lease = Lease { sched: self.clone(), path, _gpu: permit };
+        let permit = if gpu {
+            self.gpu.clone().acquire_owned().await.ok()
+        } else {
+            None
+        };
+        let lease = Lease {
+            sched: self.clone(),
+            path,
+            _gpu: permit,
+        };
         guard.done = true;
         if gpu {
             self.trim_vram(trim).await;
@@ -171,14 +213,30 @@ impl Scheduler {
         });
     }
 
-    fn score(&self, st: &State, w: &Waiting, ms: Option<&ModelState>) -> (bool, bool, bool, u32, i32, Reverse<u64>) {
+    fn score(
+        &self,
+        st: &State,
+        w: &Waiting,
+        ms: Option<&ModelState>,
+    ) -> (bool, bool, bool, u32, i32, Reverse<u64>) {
         if self.order == RunOrder::Fifo {
             return (false, false, false, 0, w.info.priority, Reverse(w.seq));
         }
         let i = &w.info;
-        let chain = i.chain && st.last_done.as_ref().is_some_and(|d| i.producers.contains(d));
+        let chain = i.chain
+            && st
+                .last_done
+                .as_ref()
+                .is_some_and(|d| i.producers.contains(d));
         let same = !i.models.is_empty() && i.models == st.current;
-        (chain, all_resident(i, ms), same, i.depth, i.priority, Reverse(w.seq))
+        (
+            chain,
+            all_resident(i, ms),
+            same,
+            i.depth,
+            i.priority,
+            Reverse(w.seq),
+        )
     }
 
     fn pick(self: &Arc<Self>) {
@@ -191,7 +249,11 @@ impl Scheduler {
                 return;
             }
             st.queue.retain(|w| !w.tx.is_closed());
-            let Some(best) = (0..st.queue.len()).max_by_key(|&k| self.score(&st, &st.queue[k], ms.as_ref())) else { return };
+            let Some(best) =
+                (0..st.queue.len()).max_by_key(|&k| self.score(&st, &st.queue[k], ms.as_ref()))
+            else {
+                return;
+            };
             let w = st.queue.swap_remove(best);
             st.busy = true;
             let models = w.info.models.clone();
@@ -200,11 +262,29 @@ impl Scheduler {
                     st.swaps += 1;
                     st.prefetched.clear();
                     st.declined.clear();
-                    (self.log)("debug", format!("env {}: model set swap #{}: {} -> {} (for {})", self.env, st.swaps, set_text(&st.current), set_text(&models), w.info.path));
+                    (self.log)(
+                        "debug",
+                        format!(
+                            "env {}: model set swap #{}: {} -> {} (for {})",
+                            self.env,
+                            st.swaps,
+                            set_text(&st.current),
+                            set_text(&models),
+                            w.info.path
+                        ),
+                    );
                 }
                 st.current = models.clone();
             }
-            (self.log)("debug", format!("env {}: run {} models {}", self.env, w.info.path, set_text(&w.info.models)));
+            (self.log)(
+                "debug",
+                format!(
+                    "env {}: run {} models {}",
+                    self.env,
+                    w.info.path,
+                    set_text(&w.info.models)
+                ),
+            );
             // The next distinct model set the queue will want: warm it into CPU RAM.
             let next = st
                 .queue
@@ -218,14 +298,28 @@ impl Scheduler {
                         for d in missing {
                             let key = key_of(&d).unwrap_or_default().to_owned();
                             if st.prefetched.insert(key.clone()) {
-                                (self.log)("info", format!("env {}: prefetch {key} to cpu while {} runs", self.env, w.info.path));
+                                (self.log)(
+                                    "info",
+                                    format!(
+                                        "env {}: prefetch {key} to cpu while {} runs",
+                                        self.env, w.info.path
+                                    ),
+                                );
                                 prefetch.push(d);
                             }
                         }
                     }
                     Err(why) => {
                         if st.declined.insert(set.clone()) {
-                            (self.log)("info", format!("env {}: no prefetch of {} while {} runs: {why}", self.env, set_text(&set), w.info.path));
+                            (self.log)(
+                                "info",
+                                format!(
+                                    "env {}: no prefetch of {} while {} runs: {why}",
+                                    self.env,
+                                    set_text(&set),
+                                    w.info.path
+                                ),
+                            );
                         }
                     }
                 }
@@ -243,7 +337,13 @@ impl Scheduler {
             let log = self.log.clone();
             tokio::spawn(async move {
                 for d in prefetch {
-                    if let Err(e) = h.model_cmd(ModelCmd::Prefetch { descriptor: d, tier: Tier::Cpu }).await {
+                    if let Err(e) = h
+                        .model_cmd(ModelCmd::Prefetch {
+                            descriptor: d,
+                            tier: Tier::Cpu,
+                        })
+                        .await
+                    {
                         log("warning", format!("prefetch failed: {e}"));
                     }
                 }
@@ -256,36 +356,73 @@ impl Scheduler {
     /// could push out the set the running task is about to use (and the swap it saves comes back as two
     /// reloads). Sizes come from `model_state` (an entry in the `mmap` tier still has its bytes), else
     /// from the descriptor's `bytes`; an unknown size declines.
-    fn prefetch_room(&self, ms: Option<&ModelState>, wanted: &[Descriptor]) -> Result<Vec<Descriptor>, String> {
+    fn prefetch_room(
+        &self,
+        ms: Option<&ModelState>,
+        wanted: &[Descriptor],
+    ) -> Result<Vec<Descriptor>, String> {
         let ms = ms.ok_or("the worker has not reported model_state yet")?;
-        let missing: Vec<Descriptor> = wanted.iter().filter(|d| key_of(d).is_some_and(|k| !resident(Some(ms), k))).cloned().collect();
+        let missing: Vec<Descriptor> = wanted
+            .iter()
+            .filter(|d| key_of(d).is_some_and(|k| !resident(Some(ms), k)))
+            .cloned()
+            .collect();
         let mut need = 0;
         for d in &missing {
             let key = key_of(d).unwrap_or_default();
             let known = ms.entries.iter().find(|e| e.key == key).map(|e| e.bytes);
-            need += known.or_else(|| d.0.get("bytes").and_then(|b| b.as_u64())).ok_or_else(|| format!("the size of {key} is unknown"))?;
+            need += known
+                .or_else(|| d.0.get("bytes").and_then(|b| b.as_u64()))
+                .ok_or_else(|| format!("the size of {key} is unknown"))?;
         }
-        let used: u64 = ms.entries.iter().filter(|e| e.tier == Tier::Cpu).map(|e| e.bytes).sum();
+        let used: u64 = ms
+            .entries
+            .iter()
+            .filter(|e| e.tier == Tier::Cpu)
+            .map(|e| e.bytes)
+            .sum();
         let free = match self.cpu_budget {
             Some(budget) => budget.saturating_sub(used),
             None => ms.ram.free,
         };
         if need > free {
-            let cap = self.cpu_budget.map_or_else(|| "free RAM".to_owned(), |b| format!("its {} budget", size_label(b)));
-            return Err(format!("it needs {} and the cpu tier has {} free ({} in use, {cap}); a prefetch never evicts", size_label(need), size_label(free), size_label(used)));
+            let cap = self.cpu_budget.map_or_else(
+                || "free RAM".to_owned(),
+                |b| format!("its {} budget", size_label(b)),
+            );
+            return Err(format!(
+                "it needs {} and the cpu tier has {} free ({} in use, {cap}); a prefetch never evicts",
+                size_label(need),
+                size_label(free),
+                size_label(used)
+            ));
         }
         Ok(missing)
     }
 
     /// Before a GPU task: free VRAM when the estimate (models not resident + activation hint) does not fit.
     async fn trim_vram(&self, (model_bytes, hint_mb, keys): (u64, Option<u32>, Vec<String>)) {
-        let Some(h) = crate::lock(&self.handle).clone() else { return };
+        let Some(h) = crate::lock(&self.handle).clone() else {
+            return;
+        };
         let Some(ms) = h.model_state() else { return };
         let Some(vram) = &ms.vram else { return };
-        let missing = if !keys.is_empty() && keys.iter().all(|k| resident(Some(&ms), k)) { 0 } else { model_bytes };
+        let missing = if !keys.is_empty() && keys.iter().all(|k| resident(Some(&ms), k)) {
+            0
+        } else {
+            model_bytes
+        };
         let need = missing + u64::from(hint_mb.unwrap_or(0)) * (1 << 20);
         if need > vram.free {
-            (self.log)("info", format!("env {}: trim_vram to {} free (estimate exceeds {} free)", self.env, size_label(need), size_label(vram.free)));
+            (self.log)(
+                "info",
+                format!(
+                    "env {}: trim_vram to {} free (estimate exceeds {} free)",
+                    self.env,
+                    size_label(need),
+                    size_label(vram.free)
+                ),
+            );
             if let Err(e) = h.model_cmd(ModelCmd::TrimVram { target_free: need }).await {
                 (self.log)("warning", format!("trim_vram failed: {e}"));
             }

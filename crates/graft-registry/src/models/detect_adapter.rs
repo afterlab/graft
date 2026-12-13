@@ -38,8 +38,10 @@ fn scan(h: &Header) -> Scan {
         s.xlabs |= k.contains(".processor.") && k.contains("_lora");
         s.kohya_unet |= k.starts_with("lora_unet_");
         s.te2 |= k.starts_with("lora_te2_");
-        s.flux_kohya |= k.starts_with("lora_unet_double_blocks_") || k.starts_with("lora_unet_single_blocks_");
-        s.flux_diffusers |= k.starts_with("transformer.transformer_blocks.") || k.starts_with("transformer.single_transformer_blocks.");
+        s.flux_kohya |=
+            k.starts_with("lora_unet_double_blocks_") || k.starts_with("lora_unet_single_blocks_");
+        s.flux_diffusers |= k.starts_with("transformer.transformer_blocks.")
+            || k.starts_with("transformer.single_transformer_blocks.");
     }
     s
 }
@@ -76,7 +78,9 @@ pub(super) fn detect_adapter(h: &Header) -> Option<Detected> {
     d.adapter = Some(adapter.into());
     d.arch = arch.map(graft_types::ArchId::new);
     if d.arch.is_none() {
-        d.unsupported = Some(format!("LoRA for an architecture the prototype does not run ({why})"));
+        d.unsupported = Some(format!(
+            "LoRA for an architecture the prototype does not run ({why})"
+        ));
     }
     Some(d)
 }

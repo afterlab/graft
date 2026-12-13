@@ -32,8 +32,20 @@ pub(crate) struct Work<'a> {
 }
 
 impl<'a> Work<'a> {
-    pub fn new(doc: GraphDoc, specs: &'a dyn SpecSource, models: &'a dyn ModelTypes, trusted: bool) -> Self {
-        Self { doc, specs, models, trusted, index: 0, id_map: BTreeMap::new() }
+    pub fn new(
+        doc: GraphDoc,
+        specs: &'a dyn SpecSource,
+        models: &'a dyn ModelTypes,
+        trusted: bool,
+    ) -> Self {
+        Self {
+            doc,
+            specs,
+            models,
+            trusted,
+            index: 0,
+            id_map: BTreeMap::new(),
+        }
     }
 
     pub(crate) fn typer(&self) -> Typer<'_> {
@@ -41,21 +53,40 @@ impl<'a> Work<'a> {
     }
 
     pub fn bad(&self, reason: impl Into<String>) -> EditError {
-        EditError::InvalidOp { index: self.index, reason: reason.into() }
+        EditError::InvalidOp {
+            index: self.index,
+            reason: reason.into(),
+        }
     }
 
     pub(crate) fn scope_ok(&self, scope: &Scope) -> Result<(), EditError> {
-        if self.doc.has_scope(scope) { Ok(()) } else { Err(EditError::UnknownScope { scope: scope.clone() }) }
+        if self.doc.has_scope(scope) {
+            Ok(())
+        } else {
+            Err(EditError::UnknownScope {
+                scope: scope.clone(),
+            })
+        }
     }
 
     pub fn node(&self, scope: &Scope, id: &NodeId) -> Result<&Node, EditError> {
         self.scope_ok(scope)?;
-        self.doc.node(scope, id).ok_or_else(|| EditError::UnknownNode { scope: scope.clone(), id: id.clone() })
+        self.doc
+            .node(scope, id)
+            .ok_or_else(|| EditError::UnknownNode {
+                scope: scope.clone(),
+                id: id.clone(),
+            })
     }
 
     pub fn node_mut(&mut self, scope: &Scope, id: &NodeId) -> Result<&mut Node, EditError> {
         self.scope_ok(scope)?;
-        self.doc.node_mut(scope, id).ok_or_else(|| EditError::UnknownNode { scope: scope.clone(), id: id.clone() })
+        self.doc
+            .node_mut(scope, id)
+            .ok_or_else(|| EditError::UnknownNode {
+                scope: scope.clone(),
+                id: id.clone(),
+            })
     }
 
     /// Refuses an edit that would move or delete a locked node. Replays (undo, redo) are trusted: they
@@ -65,8 +96,15 @@ impl<'a> Work<'a> {
             return Ok(());
         }
         let layout = self.doc.scope_layout(scope);
-        match ids.iter().find(|id| layout.and_then(|l| l.nodes.get(*id)).is_some_and(|l| l.locked)) {
-            Some(id) => Err(EditError::Locked { scope: scope.clone(), id: id.clone() }),
+        match ids.iter().find(|id| {
+            layout
+                .and_then(|l| l.nodes.get(*id))
+                .is_some_and(|l| l.locked)
+        }) {
+            Some(id) => Err(EditError::Locked {
+                scope: scope.clone(),
+                id: id.clone(),
+            }),
             None => Ok(()),
         }
     }
@@ -80,7 +118,10 @@ impl<'a> Work<'a> {
     /// The scopes (and optionally the interface) as they are now, for an inverse.
     pub fn snapshot(&self, scopes: &[Scope], with_interface: bool) -> EditOp {
         EditOp::Restore {
-            scopes: scopes.iter().map(|s| snapshot_scope(&self.doc, s)).collect(),
+            scopes: scopes
+                .iter()
+                .map(|s| snapshot_scope(&self.doc, s))
+                .collect(),
             interface: with_interface.then(|| self.doc.interface.clone()),
         }
     }
@@ -99,7 +140,10 @@ fn snapshot_scope(doc: &GraphDoc, scope: &Scope) -> ScopeSnapshot {
             }),
         },
     });
-    ScopeSnapshot { scope: scope.clone(), state }
+    ScopeSnapshot {
+        scope: scope.clone(),
+        state,
+    }
 }
 
 /// Puts scopes back as snapshotted; returns the snapshot of what they were (so it inverts itself).
@@ -114,13 +158,22 @@ fn restore(w: &mut Work, scopes: &[ScopeSnapshot], interface: &Option<Interface>
                 w.doc.layout.0.remove(&key);
             }
             (scope, Some(state)) => {
-                let nodes: NodeMap = state.nodes.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                let nodes: NodeMap = state
+                    .nodes
+                    .iter()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect();
                 match (scope, &state.header) {
                     (Scope::Root, _) => w.doc.nodes = nodes,
                     (Scope::Subgraph(id), Some(h)) => {
                         w.doc.subgraphs.insert(
                             id.clone(),
-                            Subgraph { title: h.title.clone(), inputs: h.inputs.clone(), outputs: h.outputs.clone(), nodes },
+                            Subgraph {
+                                title: h.title.clone(),
+                                inputs: h.inputs.clone(),
+                                outputs: h.outputs.clone(),
+                                nodes,
+                            },
                         );
                     }
                     (Scope::Subgraph(id), None) => {
@@ -144,13 +197,31 @@ fn restore(w: &mut Work, scopes: &[ScopeSnapshot], interface: &Option<Interface>
 pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditError> {
     use EditOp as E;
     match op {
-        E::AddNode { scope, id, ty, inputs, pos, title, props } => nodes::add_node(w, scope, id, ty, inputs, *pos, title, props),
-        E::RemoveNodes { scope, ids, reconnect } => nodes::remove_nodes(w, scope, ids, *reconnect),
+        E::AddNode {
+            scope,
+            id,
+            ty,
+            inputs,
+            pos,
+            title,
+            props,
+        } => nodes::add_node(w, scope, id, ty, inputs, *pos, title, props),
+        E::RemoveNodes {
+            scope,
+            ids,
+            reconnect,
+        } => nodes::remove_nodes(w, scope, ids, *reconnect),
         E::Connect { scope, from, to } => links::connect(w, scope, from, to),
         E::Disconnect { scope, to } => links::disconnect(w, scope, to),
         E::SetInput { scope, to, value } => links::set_input(w, scope, to, value),
         E::ResetInput { scope, to } => links::reset_input(w, scope, to),
-        E::InsertOnLink { scope, link, id, ty, pos } => nodes::insert_on_link(w, scope, link, id, ty, *pos),
+        E::InsertOnLink {
+            scope,
+            link,
+            id,
+            ty,
+            pos,
+        } => nodes::insert_on_link(w, scope, link, id, ty, *pos),
         E::SetNodeMode { scope, ids, mode } => nodes::set_mode(w, scope, ids, *mode),
         E::SetNodeTitle { scope, id, title } => nodes::set_title(w, scope, id, title),
         E::SetNodeProps { scope, id, props } => nodes::set_props(w, scope, id, props),
@@ -169,19 +240,37 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
         E::AddFrame { scope, id, frame } => layout::add_frame(w, scope, id, frame),
         E::UpdateFrame { scope, id, frame } => layout::update_frame(w, scope, id, frame),
         E::RemoveFrames { scope, ids } => layout::remove_frames(w, scope, ids),
-        E::SetMeta { meta } => Ok(vec![E::SetMeta { meta: std::mem::replace(&mut w.doc.meta, meta.clone()) }]),
+        E::SetMeta { meta } => Ok(vec![E::SetMeta {
+            meta: std::mem::replace(&mut w.doc.meta, meta.clone()),
+        }]),
         E::SetViewport { scope, viewport } => layout::set_viewport(w, scope, *viewport),
-        E::SetRequires { plugins } => Ok(vec![E::SetRequires { plugins: std::mem::replace(&mut w.doc.requires.plugins, plugins.clone()) }]),
+        E::SetRequires { plugins } => Ok(vec![E::SetRequires {
+            plugins: std::mem::replace(&mut w.doc.requires.plugins, plugins.clone()),
+        }]),
         E::SetBank { name, bank } => interface::set_bank(w, name, bank),
         E::ExposeInput { input } => interface::expose_input(w, input),
         E::UnexposeInput { name } => interface::unexpose_input(w, name),
         E::ExposeOutput { output } => interface::expose_output(w, output),
         E::UnexposeOutput { name } => interface::unexpose_output(w, name),
-        E::CollapseToSubgraph { scope, ids, subgraph, call, title } => group::collapse(w, scope, ids, subgraph, call, title),
+        E::CollapseToSubgraph {
+            scope,
+            ids,
+            subgraph,
+            call,
+            title,
+        } => group::collapse(w, scope, ids, subgraph, call, title),
         E::ExpandSubgraphCall { scope, id, ids } => group::expand(w, scope, id, ids),
-        E::SetSubgraphInterface { id, inputs, outputs } => subgraph::set_interface(w, id, inputs, outputs),
+        E::SetSubgraphInterface {
+            id,
+            inputs,
+            outputs,
+        } => subgraph::set_interface(w, id, inputs, outputs),
         E::RemoveSubgraph { id } => subgraph::remove(w, id),
-        E::Paste { scope, fragment, at } => {
+        E::Paste {
+            scope,
+            fragment,
+            at,
+        } => {
             let inverse = paste::paste(w, scope, fragment, *at)?;
             *at = None; // the resolved fragment already carries its final coordinates
             Ok(inverse)

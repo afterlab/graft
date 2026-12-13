@@ -50,12 +50,17 @@ const TERMS: &[(&str, &str)] = &[
 
 fn term(word: &str) -> Option<&'static str> {
     let lower = word.to_ascii_lowercase();
-    TERMS.iter().find(|(id, _)| *id == lower).map(|(_, shown)| *shown)
+    TERMS
+        .iter()
+        .find(|(id, _)| *id == lower)
+        .map(|(_, shown)| *shown)
 }
 
 fn capitalise(word: &str) -> String {
     let mut chars = word.chars();
-    chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
 }
 
 /// One word of an id: a known term, else capitalised.
@@ -69,7 +74,16 @@ pub fn words(id: &str) -> String {
     if let Some(shown) = term(id) {
         return shown.to_owned();
     }
-    id.split(['_', ' ', '.']).filter(|w| !w.is_empty()).map(|w| term(w).map_or_else(|| w.split('-').map(word).collect::<Vec<_>>().join("-"), str::to_owned)).collect::<Vec<_>>().join(" ")
+    id.split(['_', ' ', '.'])
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            term(w).map_or_else(
+                || w.split('-').map(word).collect::<Vec<_>>().join("-"),
+                str::to_owned,
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// A port as the UI names it: the manifest's own label when it gives one, else the title-cased id. A label
@@ -83,16 +97,29 @@ pub fn port(id: &str, explicit: Option<&str>) -> String {
 }
 
 /// Words a title keeps in lowercase unless they come first.
-const SMALL: &[&str] = &["a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "of", "on", "or", "per", "the", "to", "vs", "with"];
+const SMALL: &[&str] = &[
+    "a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "of", "on", "or", "per",
+    "the", "to", "vs", "with",
+];
 
 /// A node title in Title Case ("Text encode (SDXL)" reads "Text Encode (SDXL)"), with the terms table;
 /// a word that already has a capital ("LoRA", "KSampler") is kept as written.
 pub fn title(text: &str) -> String {
     let mut out: Vec<String> = Vec::new();
     for (i, token) in text.split(' ').enumerate() {
-        let start = token.find(|c: char| c.is_alphanumeric()).unwrap_or(token.len());
-        let end = token.rfind(|c: char| c.is_alphanumeric()).map_or(start, |e| e + token[e..].chars().next().map_or(1, char::len_utf8));
-        let (head, core, tail) = (&token[..start], &token[start..end.max(start)], &token[end.max(start)..]);
+        let start = token
+            .find(|c: char| c.is_alphanumeric())
+            .unwrap_or(token.len());
+        let end = token
+            .rfind(|c: char| c.is_alphanumeric())
+            .map_or(start, |e| {
+                e + token[e..].chars().next().map_or(1, char::len_utf8)
+            });
+        let (head, core, tail) = (
+            &token[..start],
+            &token[start..end.max(start)],
+            &token[end.max(start)..],
+        );
         let shown = if core.chars().any(char::is_uppercase) {
             core.to_owned()
         } else if let Some(t) = term(core) {
@@ -100,7 +127,10 @@ pub fn title(text: &str) -> String {
         } else if i > 0 && SMALL.contains(&core) {
             core.to_owned()
         } else {
-            core.split('-').map(|w| term(w).map_or_else(|| capitalise(w), str::to_owned)).collect::<Vec<_>>().join("-")
+            core.split('-')
+                .map(|w| term(w).map_or_else(|| capitalise(w), str::to_owned))
+                .collect::<Vec<_>>()
+                .join("-")
         };
         out.push(format!("{head}{shown}{tail}"));
     }
@@ -113,7 +143,9 @@ pub fn type_name(ty: &graft_types::TypeExpr, choices: bool) -> String {
     use graft_types::TypeExpr;
     match ty {
         TypeExpr::Concrete(t) => concrete_type(t, choices),
-        TypeExpr::ArchVar { ctor, .. } => concrete_type(&ctor.apply(graft_types::ArchId::new("any")), false),
+        TypeExpr::ArchVar { ctor, .. } => {
+            concrete_type(&ctor.apply(graft_types::ArchId::new("any")), false)
+        }
         TypeExpr::Var(_) => "Any".to_owned(),
         TypeExpr::List(e) => format!("List of {}", type_name(e, false)),
     }
@@ -132,7 +164,9 @@ fn concrete_type(t: &graft_types::Type, choices: bool) -> String {
         Type::List(t) => format!("List of {}", concrete_type(t, false)),
         Type::Opaque(k) => words(k.as_str().rsplit('.').next().unwrap_or(k.as_str())),
         Type::File(m) => match m.as_str().split('/').next() {
-            Some(top @ ("image" | "video" | "audio" | "text")) => format!("{} File", capitalise(top)),
+            Some(top @ ("image" | "video" | "audio" | "text")) => {
+                format!("{} File", capitalise(top))
+            }
             _ => "File".to_owned(),
         },
         Type::ModelFile(k) => words(k.as_str()),
@@ -147,7 +181,16 @@ fn concrete_type(t: &graft_types::Type, choices: bool) -> String {
 /// A description with the snake_case port ids it names (`every_nth`, `has_audio`) written as their labels;
 /// plain words that happen to be port names ("audio", "image") stay as written.
 pub fn prose(text: &str, ports: &[(String, Option<String>)]) -> String {
-    replace_words(text, |w| w.contains('_').then(|| ports.iter().find(|(id, _)| id == w).map(|(id, label)| port(id, label.as_deref()))).flatten())
+    replace_words(text, |w| {
+        w.contains('_')
+            .then(|| {
+                ports
+                    .iter()
+                    .find(|(id, _)| id == w)
+                    .map(|(id, label)| port(id, label.as_deref()))
+            })
+            .flatten()
+    })
 }
 
 /// One segment of a category path.
@@ -161,13 +204,24 @@ pub fn category_segment(segment: &str) -> String {
 pub fn category_of(spec: &graft_types::NodeSpec) -> String {
     let mut prefix = String::new();
     let mut shown: Vec<String> = Vec::new();
-    for seg in spec.category.split(['>', '/']).map(str::trim).filter(|s| !s.is_empty()) {
+    for seg in spec
+        .category
+        .split(['>', '/'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         if !prefix.is_empty() {
             prefix.push('/');
         }
         prefix.push_str(seg);
-        let label = spec.category_label(&prefix).map(str::to_owned).unwrap_or_else(|| category_segment(seg));
-        if !shown.last().is_some_and(|parent| repeats_end(parent, &label)) {
+        let label = spec
+            .category_label(&prefix)
+            .map(str::to_owned)
+            .unwrap_or_else(|| category_segment(seg));
+        if !shown
+            .last()
+            .is_some_and(|parent| repeats_end(parent, &label))
+        {
             shown.push(label);
         }
     }
@@ -177,14 +231,26 @@ pub fn category_of(spec: &graft_types::NodeSpec) -> String {
 /// Whether `label` is the last whole word or words of `parent` (case aside).
 fn repeats_end(parent: &str, label: &str) -> bool {
     let (parent, label) = (parent.to_lowercase(), label.to_lowercase());
-    parent.strip_suffix(&label).is_some_and(|head| head.is_empty() || head.ends_with(' '))
+    parent
+        .strip_suffix(&label)
+        .is_some_and(|head| head.is_empty() || head.ends_with(' '))
 }
 
 /// A diagnostic message with the port ids it names written as display labels (`source needs a value or a
 /// link` reads "Source needs a value or a link") and the node ids as node titles (`n_ckpt` reads "Load
 /// Checkpoint"). Only whole words that are a port of the node or a node of the scope change.
-pub fn message(text: &str, ports: &[(String, Option<String>)], nodes: &dyn Fn(&str) -> Option<String>) -> String {
-    replace_words(text, |w| ports.iter().find(|(id, _)| id == w).map(|(id, label)| port(id, label.as_deref())).or_else(|| nodes(w)))
+pub fn message(
+    text: &str,
+    ports: &[(String, Option<String>)],
+    nodes: &dyn Fn(&str) -> Option<String>,
+) -> String {
+    replace_words(text, |w| {
+        ports
+            .iter()
+            .find(|(id, _)| id == w)
+            .map(|(id, label)| port(id, label.as_deref()))
+            .or_else(|| nodes(w))
+    })
 }
 
 /// `text` with every whole word (a run of letters, digits, `_` and `-`) that `shown` names replaced by
@@ -194,7 +260,11 @@ fn replace_words(text: &str, shown: impl Fn(&str) -> Option<String>) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
-        let len = if word(c) { rest.find(|c: char| !word(c)).unwrap_or(rest.len()) } else { c.len_utf8() };
+        let len = if word(c) {
+            rest.find(|c: char| !word(c)).unwrap_or(rest.len())
+        } else {
+            c.len_utf8()
+        };
         let (token, tail) = rest.split_at(len);
         match shown(token).filter(|_| word(c)) {
             Some(label) => out.push_str(&label),

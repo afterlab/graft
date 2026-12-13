@@ -15,7 +15,11 @@ pub fn line(d: &Diagnostic) -> String {
             at.push_str(&format!(".{}", port.0));
         }
     }
-    let hint = d.hint.as_ref().map(|h| format!(" (hint: {h})")).unwrap_or_default();
+    let hint = d
+        .hint
+        .as_ref()
+        .map(|h| format!(" (hint: {h})"))
+        .unwrap_or_default();
     format!("{level}[{}]{at}: {}{hint}", d.code, d.message)
 }
 

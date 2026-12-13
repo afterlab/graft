@@ -1,8 +1,12 @@
 //! Worker nodes: wait for the worker in its run queue, describe the inputs, execute, forward progress,
 //! previews and logs, and retry once after an out-of-memory failure in `auto` memory mode.
 
-use super::{convert, Fail, Instance, JobCtx, Outs};
-use crate::{jobs::*, sched::TaskInfo, value::{sub_ident, Ident, Val, Value}};
+use super::{Fail, Instance, JobCtx, Outs, convert};
+use crate::{
+    jobs::*,
+    sched::TaskInfo,
+    value::{Ident, Val, Value, sub_ident},
+};
 use graft_compile::{CacheKey, PlanInput, PlanNode};
 use graft_graph::{EditOp, Scope, Transaction};
 use graft_protocol::*;
@@ -26,14 +30,28 @@ pub(crate) struct Call<'a> {
 /// The model set of a task: model file hashes the compiler resolved, plus the descriptor keys of the
 /// model handles it reads (fake or real loaders alike).
 fn task_info(inst: &Instance, n: &PlanNode, call: &Call<'_>) -> TaskInfo {
-    let mut models: Vec<String> = n.resources.models.iter().map(|m| m.as_str().to_owned()).collect();
+    let mut models: Vec<String> = n
+        .resources
+        .models
+        .iter()
+        .map(|m| m.as_str().to_owned())
+        .collect();
     let mut descriptors = Vec::new();
     for (port, v) in &call.inputs {
-        if !n.spec.resources.models.iter().any(|m| m.as_str() == port.base()) {
+        if !n
+            .spec
+            .resources
+            .models
+            .iter()
+            .any(|m| m.as_str() == port.base())
+        {
             continue;
         }
         if let Val::Worker { desc, .. } = &v.v
-            && let ValueRepr::Resident { descriptor: Some(d), .. } = &desc.repr
+            && let ValueRepr::Resident {
+                descriptor: Some(d),
+                ..
+            } = &desc.repr
             && let Some(key) = d.0.get("key").and_then(|k| k.as_str())
         {
             models.push(key.to_owned());
@@ -81,7 +99,10 @@ fn has_memory_mode(n: &PlanNode) -> bool {
 /// The memory mode the task runs in: its own `memory_mode` input, else that of the loader feeding it
 /// (a constant), else the worker setting.
 fn memory_mode(inst: &Instance, n: &PlanNode, inputs: &BTreeMap<PortName, Value>) -> String {
-    if let Some(ConstValue::String(s)) = inputs.get(&PortName::new(MEMORY_MODE)).and_then(Value::as_const) {
+    if let Some(ConstValue::String(s)) = inputs
+        .get(&PortName::new(MEMORY_MODE))
+        .and_then(Value::as_const)
+    {
         return s.clone();
     }
     let loader = with_producers(inst, n).skip(1).find(|p| has_memory_mode(p));
@@ -100,16 +121,32 @@ fn oom_fix(inst: &Instance, n: &PlanNode) -> Option<Transaction> {
     let target = with_producers(inst, n).find(|c| !c.path.0.contains('/') && has_memory_mode(c))?;
     let next = match target.inputs.get(&port) {
         Some(PlanInput::Const(ConstValue::String(m))) if m == "sequential_offload" => return None,
-        Some(PlanInput::Const(ConstValue::String(m))) if m == "model_offload" => "sequential_offload",
+        Some(PlanInput::Const(ConstValue::String(m))) if m == "model_offload" => {
+            "sequential_offload"
+        }
         _ => "model_offload",
     };
-    let to = InPortRef { node: NodeId::new(&target.path.0), port };
+    let to = InPortRef {
+        node: NodeId::new(&target.path.0),
+        port,
+    };
     let label = Some(format!("Set {} memory mode to {next}", target.spec.title));
-    Some(Transaction { ops: vec![EditOp::SetInput { scope: Scope::Root, to, value: serde_json::json!(next) }], label, coalesce: None })
+    Some(Transaction {
+        ops: vec![EditOp::SetInput {
+            scope: Scope::Root,
+            to,
+            value: serde_json::json!(next),
+        }],
+        label,
+        coalesce: None,
+    })
 }
 
 fn kind_name(k: ErrorKind) -> String {
-    serde_json::to_value(k).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| "internal".into())
+    serde_json::to_value(k)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_else(|| "internal".into())
 }
 
 fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
@@ -118,9 +155,31 @@ fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
     }
     let job = &inst.job;
     let cfg = &job.rt.config;
-    let dir = if n.spec.id.starts_with("Preview") { job.temp_dir() } else { cfg.outputs_dir.clone() };
-    let safe: String = path.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
-    let short = job.id().0.chars().rev().take(8).collect::<String>().chars().rev().collect::<String>();
+    let dir = if n.spec.id.starts_with("Preview") {
+        job.temp_dir()
+    } else {
+        cfg.outputs_dir.clone()
+    };
+    let safe: String = path
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let short = job
+        .id()
+        .0
+        .chars()
+        .rev()
+        .take(8)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect::<String>();
     Some(SinkCtx {
         manifest_json: serde_json::to_string(&*crate::lock(&job.manifest)).unwrap_or_default(),
         graph_json: job.graph_json.clone(),
@@ -129,14 +188,34 @@ fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
     })
 }
 
-fn forward(inst: Arc<Instance>, path: String, mut rx: mpsc::UnboundedReceiver<TaskEvent>) -> tokio::task::JoinHandle<()> {
+fn forward(
+    inst: Arc<Instance>,
+    path: String,
+    mut rx: mpsc::UnboundedReceiver<TaskEvent>,
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let job = &inst.job;
         while let Some(ev) = rx.recv().await {
             match ev {
-                TaskEvent::Started => job.set_node(&path, NodeRunState::Running { step: 0, total: 0, activity: String::new() }),
-                TaskEvent::Progress(p) => job.progress(&path, p.step, p.total, p.activity, p.message),
-                TaskEvent::Preview(p) => job.emit(RunEvent::NodePreview { job: job.id().clone(), node: path.clone(), step: p.step, width: p.width, height: p.height, rgb: p.rgb }),
+                TaskEvent::Started => job.set_node(
+                    &path,
+                    NodeRunState::Running {
+                        step: 0,
+                        total: 0,
+                        activity: String::new(),
+                    },
+                ),
+                TaskEvent::Progress(p) => {
+                    job.progress(&path, p.step, p.total, p.activity, p.message)
+                }
+                TaskEvent::Preview(p) => job.emit(RunEvent::NodePreview {
+                    job: job.id().clone(),
+                    node: path.clone(),
+                    step: p.step,
+                    width: p.width,
+                    height: p.height,
+                    rgb: p.rgb,
+                }),
                 TaskEvent::Log(l) => job.log(&l.level, &format!("node:{path}"), l.message),
             }
         }
@@ -147,7 +226,12 @@ fn forward(inst: Arc<Instance>, path: String, mut rx: mpsc::UnboundedReceiver<Ta
 /// worker connection registered the task (a cancel for a task it does not know yet is dropped there).
 /// `biased` polls `execute` first, and its first poll registers the task before it waits, so the cancel
 /// branch only ever runs for a registered task.
-async fn execute(job: &JobCtx, handle: &WorkerHandle, req: Execute, events: mpsc::UnboundedSender<TaskEvent>) -> Result<TaskOutcome, WorkerError> {
+async fn execute(
+    job: &JobCtx,
+    handle: &WorkerHandle,
+    req: Execute,
+    events: mpsc::UnboundedSender<TaskEvent>,
+) -> Result<TaskOutcome, WorkerError> {
     let task = req.task;
     let run = handle.execute(req, events);
     tokio::pin!(run);
@@ -184,7 +268,13 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             h = start => h.map_err(|e| Fail::error(path, "internal", format!("the worker start panicked: {e}")))?,
             () = job.state.cancel.wait() => return Err(Fail::Cancelled),
         };
-        let handle = handle.map_err(|e| Fail::error(path, "worker_crashed", format!("the worker for {} could not start: {e}", n.spec.title)))?;
+        let handle = handle.map_err(|e| {
+            Fail::error(
+                path,
+                "worker_crashed",
+                format!("the worker for {} could not start: {e}", n.spec.title),
+            )
+        })?;
         job.note_worker(&call.env, &handle);
         let mut inputs = BTreeMap::new();
         for (port, v) in &call.inputs {
@@ -192,7 +282,10 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 return Err(Fail::Cancelled);
             }
             let ty = convert::port_type(&n.spec, port);
-            inputs.insert(port.clone(), convert::to_desc(&job, v, ty, &call.env, &handle, path).await?);
+            inputs.insert(
+                port.clone(),
+                convert::to_desc(&job, v, ty, &call.env, &handle, path).await?,
+            );
         }
         let task = rt.next_task();
         let req = Execute {
@@ -204,10 +297,20 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             inputs,
             want: n.output_types.keys().cloned().collect(),
             cache_key: call.key.map(|k| k.to_string()),
-            preview: PreviewSpec { enabled: true, max_side: 320, min_interval_ms: 250 },
-            hints: ExecHints { oom_retry: retried, ..Default::default() },
+            preview: PreviewSpec {
+                enabled: true,
+                max_side: 320,
+                min_interval_ms: 250,
+            },
+            hints: ExecHints {
+                oom_retry: retried,
+                ..Default::default()
+            },
             sink: sink(inst, n, path),
-            effect: call.idem.clone().map(|k| EffectCtx { idempotency_key: k, approved: true }),
+            effect: call.idem.clone().map(|k| EffectCtx {
+                idempotency_key: k,
+                approved: true,
+            }),
         };
         // A cancel that came in while the worker started or the inputs moved: the task never starts.
         if job.state.cancel.is_set() {
@@ -220,14 +323,29 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
         drop(lease);
         match outcome {
             Ok(TaskOutcome::Done { outputs, .. }) => {
-                return Ok(outputs.into_iter().map(|(p, d)| {
-                    let id = sub_ident(&call.ident, p.as_str(), 0);
-                    (p, Value::from_worker(&call.env, d, id))
-                }).collect());
+                return Ok(outputs
+                    .into_iter()
+                    .map(|(p, d)| {
+                        let id = sub_ident(&call.ident, p.as_str(), 0);
+                        (p, Value::from_worker(&call.env, d, id))
+                    })
+                    .collect());
             }
             Ok(TaskOutcome::Cancelled) => return Err(Fail::Cancelled),
-            Ok(TaskOutcome::Failed(e)) if e.kind == ErrorKind::OutOfMemory && auto && !retried && !job.state.cancel.is_set() => {
-                job.log("warning", path, format!("out of memory ({}); retrying once with a more conservative memory mode", e.message));
+            Ok(TaskOutcome::Failed(e))
+                if e.kind == ErrorKind::OutOfMemory
+                    && auto
+                    && !retried
+                    && !job.state.cancel.is_set() =>
+            {
+                job.log(
+                    "warning",
+                    path,
+                    format!(
+                        "out of memory ({}); retrying once with a more conservative memory mode",
+                        e.message
+                    ),
+                );
                 retried = true;
             }
             Ok(TaskOutcome::Failed(e)) => {
@@ -238,7 +356,9 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                 let mut message = e.message.clone();
                 if e.kind == ErrorKind::OutOfMemory {
                     if retried {
-                        message.push_str(" (also after one retry with a more conservative memory mode)");
+                        message.push_str(
+                            " (also after one retry with a more conservative memory mode)",
+                        );
                     }
                     let fix = oom_fix(inst, n);
                     detail.push(match &fix {
@@ -247,7 +367,12 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
                     });
                     *crate::lock(&job.state.fix) = fix;
                 }
-                return Err(Fail::Error { node: Some(path.to_owned()), kind: kind_name(e.kind), message, detail: (!detail.is_empty()).then(|| detail.join("\n")) });
+                return Err(Fail::Error {
+                    node: Some(path.to_owned()),
+                    kind: kind_name(e.kind),
+                    message,
+                    detail: (!detail.is_empty()).then(|| detail.join("\n")),
+                });
             }
             Err(e) => return Err(Fail::error(path, "worker_crashed", e.to_string())),
         }

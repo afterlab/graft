@@ -9,7 +9,9 @@ use crate::{ArchCtor, ArchId, NodeSpec, Type, TypeExpr, TypeParamKind, VarName};
 use std::collections::BTreeMap;
 
 /// How a source type was made to fit a destination.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Coercion {
     None,
@@ -21,7 +23,16 @@ pub enum Coercion {
 }
 
 /// Why a link is refused. Display text is shown in the UI and returned verbatim over MCP.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    thiserror::Error,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Mismatch {
     #[error("architecture mismatch: expected {expected}, found {found}")]
@@ -29,11 +40,19 @@ pub enum Mismatch {
     #[error("type mismatch: expected {expected}, found {found}")]
     Kind { expected: String, found: String },
     #[error("{var} is already bound to {bound}, cannot also be {found}")]
-    Binding { var: String, bound: String, found: String },
+    Binding {
+        var: String,
+        bound: String,
+        found: String,
+    },
     #[error("unbound type variable {var}")]
     Unbound { var: String },
     #[error("{var} must be one of {allowed}, found {found}")]
-    Bound { var: String, allowed: String, found: String },
+    Bound {
+        var: String,
+        allowed: String,
+        found: String,
+    },
     /// The wire would feed a node from its own output, directly or through other nodes.
     #[error("the link would create a cycle")]
     Cycle,
@@ -130,7 +149,9 @@ pub fn assignable(src: &Type, dst: &TypeExpr, env: &mut Bindings) -> Result<Coer
         }
         Err(e) => e,
     };
-    let Type::List(elem) = src else { return Err(direct_err) };
+    let Type::List(elem) = src else {
+        return Err(direct_err);
+    };
     if dst.is_list() {
         return Err(direct_err);
     }
@@ -157,7 +178,10 @@ pub fn substitute(expr: &TypeExpr, env: &Bindings) -> Option<Type> {
 }
 
 fn kind(expected: impl ToString, found: &Type) -> Mismatch {
-    Mismatch::Kind { expected: expected.to_string(), found: found.to_string() }
+    Mismatch::Kind {
+        expected: expected.to_string(),
+        found: found.to_string(),
+    }
 }
 
 /// One fit without implicit mapping at this level.
@@ -193,7 +217,10 @@ fn concrete(src: &Type, dst: &Type) -> Result<Coercion, Mismatch> {
                 if a.is_within(b) {
                     Ok(Coercion::None)
                 } else {
-                    Err(Mismatch::Arch { expected: dst.to_string(), found: src.to_string() })
+                    Err(Mismatch::Arch {
+                        expected: dst.to_string(),
+                        found: src.to_string(),
+                    })
                 }
             }
             _ => Err(kind(dst, src)),
@@ -203,7 +230,13 @@ fn concrete(src: &Type, dst: &Type) -> Result<Coercion, Mismatch> {
 
 /// `X<a>` into `X<V: bound>`: `a` must be within the bound and on one ancestor chain with `V`'s
 /// current binding; `V` binds to the more specific of the two.
-fn arch_var(src: &Type, ctor: ArchCtor, var: &VarName, bound: Option<&ArchId>, env: &mut Bindings) -> Result<Coercion, Mismatch> {
+fn arch_var(
+    src: &Type,
+    ctor: ArchCtor,
+    var: &VarName,
+    bound: Option<&ArchId>,
+    env: &mut Bindings,
+) -> Result<Coercion, Mismatch> {
     let shown = |b: &ArchId| ctor.apply(b.clone()).to_string();
     let a = match src.arch_parts() {
         Some((c, a)) if c == ctor => a,
@@ -217,14 +250,22 @@ fn arch_var(src: &Type, ctor: ArchCtor, var: &VarName, bound: Option<&ArchId>, e
     };
     for b in bound.into_iter().chain(env.arch_bounds.get(var)) {
         if !a.is_within(b) {
-            return Err(Mismatch::Arch { expected: shown(b), found: src.to_string() });
+            return Err(Mismatch::Arch {
+                expected: shown(b),
+                found: src.to_string(),
+            });
         }
     }
     let next = match env.archs.get(var) {
         None => a.clone(),
         Some(cur) => match a.more_specific(cur) {
             Some(m) => m.clone(),
-            None => return Err(Mismatch::Arch { expected: shown(cur), found: src.to_string() }),
+            None => {
+                return Err(Mismatch::Arch {
+                    expected: shown(cur),
+                    found: src.to_string(),
+                });
+            }
         },
     };
     env.archs.insert(var.clone(), next);
@@ -247,16 +288,31 @@ fn type_var(src: &Type, var: &VarName, env: &mut Bindings) -> Result<Coercion, M
             env.types.insert(var.clone(), Type::Float);
             return Ok(Coercion::None);
         }
-        return Err(Mismatch::Binding { var: var.to_string(), bound: cur.to_string(), found: src.to_string() });
+        return Err(Mismatch::Binding {
+            var: var.to_string(),
+            bound: cur.to_string(),
+            found: src.to_string(),
+        });
     }
     if allowed(src) {
         env.types.insert(var.clone(), src.clone());
         return Ok(Coercion::None);
     }
-    if let Some((b, c)) = bounds.iter().find_map(|b| concrete(src, b).ok().map(|c| (b, c))) {
+    if let Some((b, c)) = bounds
+        .iter()
+        .find_map(|b| concrete(src, b).ok().map(|c| (b, c)))
+    {
         env.types.insert(var.clone(), b.clone());
         return Ok(c);
     }
-    let allowed = bounds.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
-    Err(Mismatch::Bound { var: var.to_string(), allowed, found: src.to_string() })
+    let allowed = bounds
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ");
+    Err(Mismatch::Bound {
+        var: var.to_string(),
+        allowed,
+        found: src.to_string(),
+    })
 }

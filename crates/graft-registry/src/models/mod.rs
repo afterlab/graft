@@ -2,13 +2,14 @@
 //! (path, size, mtime), persisted index, folder watching. Detection rules:
 //! `docs/contracts/types.md` §6.
 
+mod declared;
 mod detect;
 mod detect_adapter;
-mod declared;
 mod detect_control;
 mod detect_folder;
 mod detect_plugin;
 mod detect_text;
+pub mod download;
 mod fingerprint;
 mod hash;
 mod header;
@@ -17,19 +18,18 @@ mod index;
 mod open_slots;
 mod registry;
 mod walk;
-pub mod download;
 
-pub use detect::detect;
 pub use declared::DeclaredEntry;
 pub(crate) use declared::folder_digest;
-pub(crate) use detect_plugin::{rules_fingerprint, PluginModelRule};
+pub use detect::detect;
+pub(crate) use detect_plugin::{PluginModelRule, rules_fingerprint};
 pub use hash::{hash_file, hash_folder};
-pub use walk::folder_files;
-pub(crate) use walk::FolderFile;
 pub use header::Header;
 pub(crate) use header::TensorMeta;
 pub use open_slots::fill_open_slots;
 pub use registry::ModelRegistry;
+pub(crate) use walk::FolderFile;
+pub use walk::folder_files;
 
 use graft_types::*;
 use serde::{Deserialize, Serialize};
@@ -49,7 +49,9 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum RootLayout {
     /// ComfyUI-style folders map to kind hints (checkpoints, vae, loras, …).

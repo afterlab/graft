@@ -29,7 +29,11 @@ fn subfolder(kind: &str) -> &str {
 impl ModelsPanel {
     /// Shown instead of the list while nothing is installed (the picker: nothing that fits its input).
     pub(super) fn render_empty(&self, cx: &mut Context<Self>) -> Div {
-        let own = self.bridge.read(cx).engine().map(|e| e.config.models_folder());
+        let own = self
+            .bridge
+            .read(cx)
+            .engine()
+            .map(|e| e.config.models_folder());
         let (headline, where_to) = match &self.mode {
             Mode::Picker { kind, arch, .. } => {
                 let what = match arch {
@@ -47,7 +51,13 @@ impl ModelsPanel {
             Mode::Picker { kind, .. } => dir.join(subfolder(kind)),
             Mode::Browser => dir,
         });
-        let text = |s: String, ink: tk::ColorRole| div().text_center().type_role(tk::TypeRole::UiSmall).text_color(theme::color(ink)).child(s);
+        let text = |s: String, ink: tk::ColorRole| {
+            div()
+                .text_center()
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(ink))
+                .child(s)
+        };
         div()
             .size_full()
             .flex()
@@ -57,26 +67,61 @@ impl ModelsPanel {
             .gap(theme::px_space(tk::Space::S))
             .p(theme::px_space(tk::Space::L))
             .child(icon(Icon::Stack, tk::Size::IconLarge, tk::ColorRole::Faint))
-            .child(div().text_center().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(headline))
-            .child(text("Add a folder you have, or put files here:".into(), tk::ColorRole::Faint))
-            .children(own.map(|dir| div().max_w_full().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(dir.display().to_string())))
+            .child(
+                div()
+                    .text_center()
+                    .type_role(tk::TypeRole::Ui)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(headline),
+            )
+            .child(text(
+                "Add a folder you have, or put files here:".into(),
+                tk::ColorRole::Faint,
+            ))
+            .children(own.map(|dir| {
+                div()
+                    .max_w_full()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .whitespace_nowrap()
+                    .type_role(tk::TypeRole::Value)
+                    .text_color(theme::color(tk::ColorRole::Muted))
+                    .child(dir.display().to_string())
+            }))
             .child(text(where_to, tk::ColorRole::Faint))
             .child(
                 div()
                     .flex()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(text_button("models-add-folder", "Add model folder…", true, true).on_click(|_, window, cx| {
-                        // Model folders are listed on Preferences > General.
-                        window.dispatch_action(Box::new(crate::actions::ShowPreferences { page: crate::prefs::Page::General }), cx);
-                    }))
-                    .child(text_button("models-open-folder", "Open folder", false, open_dir.is_some()).on_click(move |_, _, cx| {
-                        let Some(dir) = open_dir.clone() else { return };
-                        // Graft's own folder is writable: make it (and the kind's subfolder) so there is something to open.
-                        match std::fs::create_dir_all(&dir) {
-                            Ok(()) => cx.open_with_system(&dir),
-                            Err(e) => tracing::warn!("cannot create {}: {e}", dir.display()),
-                        }
-                    })),
+                    .child(
+                        text_button("models-add-folder", "Add model folder…", true, true).on_click(
+                            |_, window, cx| {
+                                // Model folders are listed on Preferences > General.
+                                window.dispatch_action(
+                                    Box::new(crate::actions::ShowPreferences {
+                                        page: crate::prefs::Page::General,
+                                    }),
+                                    cx,
+                                );
+                            },
+                        ),
+                    )
+                    .child(
+                        text_button(
+                            "models-open-folder",
+                            "Open folder",
+                            false,
+                            open_dir.is_some(),
+                        )
+                        .on_click(move |_, _, cx| {
+                            let Some(dir) = open_dir.clone() else { return };
+                            // Graft's own folder is writable: make it (and the kind's subfolder) so there is something to open.
+                            match std::fs::create_dir_all(&dir) {
+                                Ok(()) => cx.open_with_system(&dir),
+                                Err(e) => tracing::warn!("cannot create {}: {e}", dir.display()),
+                            }
+                        }),
+                    ),
             )
     }
 }

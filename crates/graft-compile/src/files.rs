@@ -22,12 +22,18 @@ type Seen = Arc<Mutex<HashMap<PathBuf, (u64, Option<SystemTime>, Sha256)>>>;
 impl InputDir {
     /// `root`: the document's input folder, which relative paths are read from.
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), seen: Arc::default() }
+        Self {
+            root: root.into(),
+            seen: Arc::default(),
+        }
     }
 
     /// The same hashes for another input folder (a file is hashed once however many compiles read it).
     pub fn at(&self, root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), seen: self.seen.clone() }
+        Self {
+            root: root.into(),
+            seen: self.seen.clone(),
+        }
     }
 
     pub fn path_of(&self, file: &FileRef) -> PathBuf {
@@ -49,7 +55,9 @@ impl InputDir {
         {
             return Ok(sha.clone());
         }
-        let sha = graft_types::fs_util::sha256_file(&path, None).map(Sha256::new).map_err(|e| e.to_string())?;
+        let sha = graft_types::fs_util::sha256_file(&path, None)
+            .map(Sha256::new)
+            .map_err(|e| e.to_string())?;
         seen.insert(path, (stamp.0, stamp.1, sha.clone()));
         Ok(sha)
     }

@@ -47,13 +47,32 @@ pub enum ApprovalKind {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         gated: bool,
     },
-    InstallPlugin { name: String },
-    SyncEnvironment { env: String },
-    SideEffect { node: String, effect: String },
+    InstallPlugin {
+        name: String,
+    },
+    SyncEnvironment {
+        env: String,
+    },
+    SideEffect {
+        node: String,
+        effect: String,
+    },
 }
 
 /// The kind of an approval without its subject: the CLI flag value and half of the remembered key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    Serialize,
+    Deserialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum ApprovalKindTag {
     Download,
@@ -137,7 +156,10 @@ impl FromStr for ApprovalGrant {
             Some((k, v)) => (k, Some(v.to_owned())),
             None => (s, None),
         };
-        Ok(Self { kind: kind.parse()?, subject })
+        Ok(Self {
+            kind: kind.parse()?,
+            subject,
+        })
     }
 }
 
@@ -157,6 +179,10 @@ pub struct RememberedApproval {
 #[serde(tag = "decision", rename_all = "snake_case")]
 pub enum ApprovalDecision {
     /// `remember` persists per (kind, subject hash).
-    Approved { remember: bool },
-    Denied { reason: Option<String> },
+    Approved {
+        remember: bool,
+    },
+    Denied {
+        reason: Option<String>,
+    },
 }

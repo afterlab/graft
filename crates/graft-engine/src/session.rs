@@ -32,6 +32,11 @@ pub(crate) fn claim(own: &Path) -> Option<File> {
 fn stale(dir: &Path) -> bool {
     match File::open(dir.join(LOCK)) {
         Ok(f) => f.try_lock().is_ok(),
-        Err(_) => dir.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > UNLOCKED_AGE),
+        Err(_) => dir
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > UNLOCKED_AGE),
     }
 }

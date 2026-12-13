@@ -17,7 +17,10 @@ pub(crate) type ToolResult = Result<Reply, Reply>;
 
 impl Reply {
     pub fn text(s: impl Into<String>) -> Self {
-        Self { content: vec![ContentBlock::text(s)], is_error: false }
+        Self {
+            content: vec![ContentBlock::text(s)],
+            is_error: false,
+        }
     }
 
     /// One compact JSON text block (agents read it as the structured result).
@@ -29,7 +32,10 @@ impl Reply {
     }
 
     pub fn error(message: impl Into<String>) -> Self {
-        Self { content: vec![ContentBlock::text(message)], is_error: true }
+        Self {
+            content: vec![ContentBlock::text(message)],
+            is_error: true,
+        }
     }
 
     pub fn image(mut self, base64_png: String, mime: &str) -> Self {
@@ -43,7 +49,11 @@ impl Reply {
     }
 
     pub(crate) fn into_response(self) -> CallToolResponse {
-        CallToolResponse::Complete(if self.is_error { CallToolResult::error(self.content) } else { CallToolResult::success(self.content) })
+        CallToolResponse::Complete(if self.is_error {
+            CallToolResult::error(self.content)
+        } else {
+            CallToolResult::success(self.content)
+        })
     }
 }
 

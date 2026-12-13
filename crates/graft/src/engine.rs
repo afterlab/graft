@@ -44,11 +44,24 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
             Ok(Some(engine)) => {
                 let app = !engine.headless;
                 let engine = Arc::new(engine);
-                return Ok(Session { api: engine.clone(), config, local: None, server: None, app, ipc: Some(engine) });
+                return Ok(Session {
+                    api: engine.clone(),
+                    config,
+                    local: None,
+                    server: None,
+                    app,
+                    ipc: Some(engine),
+                });
             }
-            Ok(None) if mode == Mode::AttachOnly => return Err(CliError::failed("no running Graft engine to attach to")),
+            Ok(None) if mode == Mode::AttachOnly => {
+                return Err(CliError::failed("no running Graft engine to attach to"));
+            }
             Ok(None) => {}
-            Err(e) => return Err(CliError::failed(format!("cannot attach to the running engine: {e}"))),
+            Err(e) => {
+                return Err(CliError::failed(format!(
+                    "cannot attach to the running engine: {e}"
+                )));
+            }
         }
     }
     let local = start_headless(config.clone())?;
@@ -72,7 +85,14 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
     } else {
         None
     };
-    Ok(Session { api: local.clone(), config, local: Some(local), server, app: false, ipc: None })
+    Ok(Session {
+        api: local.clone(),
+        config,
+        local: Some(local),
+        server,
+        app: false,
+        ipc: None,
+    })
 }
 
 /// An in-process headless engine that neither attaches nor serves (graph tools, scans, status).
@@ -100,7 +120,9 @@ impl Session {
         if let Some(server) = self.server {
             match Arc::try_unwrap(server) {
                 Ok(server) => server.shutdown().await,
-                Err(_) => tracing::debug!("the engine server is still shared; leaving it to process exit"),
+                Err(_) => {
+                    tracing::debug!("the engine server is still shared; leaving it to process exit")
+                }
             }
         }
         if let Some(local) = self.local {

@@ -32,7 +32,10 @@ pub fn subject_hash(kind: &ApprovalKind) -> String {
 
 impl RememberedStore {
     pub fn new(data_dir: &std::path::Path) -> Self {
-        Self { path: data_dir.join("approvals.json"), write: Mutex::new(()) }
+        Self {
+            path: data_dir.join("approvals.json"),
+            write: Mutex::new(()),
+        }
     }
 
     /// Every remembered approval. A missing file is an empty list; an unreadable one is logged and
@@ -41,7 +44,12 @@ impl RememberedStore {
     pub fn list(&self) -> Vec<RememberedApproval> {
         match std::fs::read_to_string(&self.path) {
             Ok(text) => serde_json::from_str::<FileBody<serde_json::Value>>(&text)
-                .map(|b| b.approvals.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
+                .map(|b| {
+                    b.approvals
+                        .into_iter()
+                        .filter_map(|v| serde_json::from_value(v).ok())
+                        .collect()
+                })
                 .unwrap_or_else(|e| {
                     tracing::warn!("{}: {e}; no approval is remembered", self.path.display());
                     Vec::new()
@@ -56,7 +64,9 @@ impl RememberedStore {
 
     pub(crate) fn is_remembered(&self, kind: &ApprovalKind) -> bool {
         let (tag, hash) = (kind.tag(), subject_hash(kind));
-        self.list().iter().any(|r| r.kind == tag && r.subject_hash == hash)
+        self.list()
+            .iter()
+            .any(|r| r.kind == tag && r.subject_hash == hash)
     }
 
     /// Adds (or refreshes) the entry for this approval.
@@ -65,7 +75,12 @@ impl RememberedStore {
         let (tag, hash) = (kind.tag(), subject_hash(kind));
         let mut all = self.list();
         all.retain(|r| !(r.kind == tag && r.subject_hash == hash));
-        all.push(RememberedApproval { kind: tag, subject_hash: hash, summary: summary.to_owned(), decided_at: rfc3339_now() });
+        all.push(RememberedApproval {
+            kind: tag,
+            subject_hash: hash,
+            summary: summary.to_owned(),
+            decided_at: rfc3339_now(),
+        });
         self.save(all)
     }
 
@@ -83,7 +98,11 @@ impl RememberedStore {
     }
 
     fn save(&self, approvals: Vec<RememberedApproval>) -> io::Result<()> {
-        let body = serde_json::to_vec_pretty(&FileBody { version: 1, approvals }).map_err(io::Error::other)?;
+        let body = serde_json::to_vec_pretty(&FileBody {
+            version: 1,
+            approvals,
+        })
+        .map_err(io::Error::other)?;
         write_atomic(&self.path, &body)
     }
 }

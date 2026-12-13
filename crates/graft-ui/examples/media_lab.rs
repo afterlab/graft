@@ -280,7 +280,9 @@ impl Lab {
             _ => None,
         })
         .unwrap_or(CompareMode::Wipe);
-        let start_wipe = parsed("--wipe", "a fraction from 0 to 1", |s| s.parse::<f32>().ok().filter(|f| (0.0..=1.0).contains(f)));
+        let start_wipe = parsed("--wipe", "a fraction from 0 to 1", |s| {
+            s.parse::<f32>().ok().filter(|f| (0.0..=1.0).contains(f))
+        });
         for compare in compares {
             for (kind, layout, dock) in [
                 ("node", PlayerLayout::node_body(), false),
@@ -559,7 +561,11 @@ enum Compare {
 
 /// Every `--compare A,B` and `--compare-video A,B`.
 fn compare_args() -> Vec<Compare> {
-    let side = |s: &str| s.split('+').map(|p| MediaSource::from_path(PathBuf::from(p))).collect::<Vec<_>>();
+    let side = |s: &str| {
+        s.split('+')
+            .map(|p| MediaSource::from_path(PathBuf::from(p)))
+            .collect::<Vec<_>>()
+    };
     let mut out = Vec::new();
     for w in args().windows(2) {
         let (Some((a, b)), true) = (w[1].split_once(','), w[0].starts_with("--compare")) else {
@@ -568,8 +574,14 @@ fn compare_args() -> Vec<Compare> {
         out.push(match w[0].as_str() {
             "--compare" => Compare::Images(side(a), side(b)),
             "--compare-video" => Compare::Videos(
-                VideoSource { path: PathBuf::from(a), poster: None },
-                VideoSource { path: PathBuf::from(b), poster: None },
+                VideoSource {
+                    path: PathBuf::from(a),
+                    poster: None,
+                },
+                VideoSource {
+                    path: PathBuf::from(b),
+                    poster: None,
+                },
             ),
             _ => continue,
         });
@@ -593,7 +605,9 @@ fn main() {
     let stills = still_args();
     let compares = compare_args();
     if source.is_none() && audio.is_empty() && stills.is_empty() && compares.is_empty() {
-        usage_error("--clip FILE, --audio FILE, --still FILE or --list A,B, --compare A,B or --compare-video A,B is required");
+        usage_error(
+            "--clip FILE, --audio FILE, --still FILE or --list A,B, --compare A,B or --compare-video A,B is required",
+        );
     }
     let budget_players: Option<usize> = parsed("--budget", "a player count from 1 to 16", |s| {
         s.parse().ok().filter(|n| (1..=16).contains(n))

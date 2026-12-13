@@ -10,7 +10,7 @@ use graft_graph::{Diagnostics, GraphDoc, Input, Scope};
 use graft_registry::NodeRegistry;
 use graft_std::*;
 use graft_types::*;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf};
 
 fn here() -> PathBuf {
@@ -18,7 +18,8 @@ fn here() -> PathBuf {
 }
 
 fn graph() -> GraphDoc {
-    GraphDoc::load(&std::fs::read_to_string(here().join("primitives.graft")).expect("graph")).expect("graph parses")
+    GraphDoc::load(&std::fs::read_to_string(here().join("primitives.graft")).expect("graph"))
+        .expect("graph parses")
 }
 
 struct NoModels;
@@ -37,14 +38,39 @@ struct Env {
 
 impl Env {
     fn new() -> Self {
-        let demo: PluginManifest = serde_json::from_str(&std::fs::read_to_string(here().join("demo_manifest.json")).expect("manifest")).expect("manifest parses");
-        let registry = NodeRegistry::load(vec![std_manifest(), flow_manifest(), demo], &[]).expect("registry");
-        let hashes = registry.plugins().map(|p| (p.manifest.name.clone(), p.impl_hash.clone())).collect();
-        Self { registry, seeds: JsonSeedState::in_memory(), files: InputDir::new(here()), hashes }
+        let demo: PluginManifest = serde_json::from_str(
+            &std::fs::read_to_string(here().join("demo_manifest.json")).expect("manifest"),
+        )
+        .expect("manifest parses");
+        let registry =
+            NodeRegistry::load(vec![std_manifest(), flow_manifest(), demo], &[]).expect("registry");
+        let hashes = registry
+            .plugins()
+            .map(|p| (p.manifest.name.clone(), p.impl_hash.clone()))
+            .collect();
+        Self {
+            registry,
+            seeds: JsonSeedState::in_memory(),
+            files: InputDir::new(here()),
+            hashes,
+        }
     }
 
-    fn compile(&self, doc: &GraphDoc, folder: &StdFolder, seed: Option<u64>) -> Result<Plan, Diagnostics> {
-        let set = seed.map(|v| ("n_seed:seed".parse().expect("port ref"), json!({"mode": "fixed", "value": v}))).into_iter().collect();
+    fn compile(
+        &self,
+        doc: &GraphDoc,
+        folder: &StdFolder,
+        seed: Option<u64>,
+    ) -> Result<Plan, Diagnostics> {
+        let set = seed
+            .map(|v| {
+                (
+                    "n_seed:seed".parse().expect("port ref"),
+                    json!({"mode": "fixed", "value": v}),
+                )
+            })
+            .into_iter()
+            .collect();
         let opts = CompileOptions {
             targets: Targets::AllOutputs,
             inputs: BTreeMap::new(),
@@ -62,11 +88,19 @@ impl Env {
 }
 
 fn folder_for(doc: &GraphDoc) -> StdFolder {
-    StdFolder::new(BankSource::new(vec![here().join("banks")]).with_document(&doc.banks).with_input_dir(here()))
+    StdFolder::new(
+        BankSource::new(vec![here().join("banks")])
+            .with_document(&doc.banks)
+            .with_input_dir(here()),
+    )
 }
 
 fn show(plan: &Plan, node: &str) -> String {
-    let n = plan.nodes.iter().find(|n| n.path.0 == node).expect("node in plan");
+    let n = plan
+        .nodes
+        .iter()
+        .find(|n| n.path.0 == node)
+        .expect("node in plan");
     match n.inputs.get(&PortName::new("value")) {
         Some(PlanInput::Const(c)) => serde_json::to_string(c).expect("constant"),
         other => format!("not folded: {other:?}"),
@@ -75,7 +109,13 @@ fn show(plan: &Plan, node: &str) -> String {
 
 fn print_errors(d: &Diagnostics) {
     for x in &d.0 {
-        println!("   {:?} {} at {}: {}", x.severity, x.code, x.node.as_ref().map_or("-", |n| n.as_str()), x.message);
+        println!(
+            "   {:?} {} at {}: {}",
+            x.severity,
+            x.code,
+            x.node.as_ref().map_or("-", |n| n.as_str()),
+            x.message
+        );
     }
 }
 
@@ -87,16 +127,50 @@ fn expand(text: &str, seed: u64, banks: &BankSource) -> String {
 fn manifests() {
     println!("== 1. compiled-in manifests");
     for m in [std_manifest(), flow_manifest()] {
-        println!("   {} {} ({} nodes, manifest_hash {}...)", m.name, m.version, m.nodes.len(), &m.manifest_hash[..12]);
+        println!(
+            "   {} {} ({} nodes, manifest_hash {}...)",
+            m.name,
+            m.version,
+            m.nodes.len(),
+            &m.manifest_hash[..12]
+        );
         for n in &m.nodes {
             let ports = |ps: Vec<String>| ps.join(", ");
-            let ins = n.inputs.iter().map(|p| format!("{}{}: {}", p.name, if p.variadic.is_some() { "…" } else { "" }, p.ty)).collect();
-            let outs = n.outputs.iter().map(|p| format!("{}: {}", p.name, p.ty)).collect();
-            println!("   - {:<15} ({}) -> ({}){}", n.id, ports(ins), ports(outs), if n.ports_from.is_some() { "  [ports from body]" } else { "" });
+            let ins = n
+                .inputs
+                .iter()
+                .map(|p| {
+                    format!(
+                        "{}{}: {}",
+                        p.name,
+                        if p.variadic.is_some() { "…" } else { "" },
+                        p.ty
+                    )
+                })
+                .collect();
+            let outs = n
+                .outputs
+                .iter()
+                .map(|p| format!("{}: {}", p.name, p.ty))
+                .collect();
+            println!(
+                "   - {:<15} ({}) -> ({}){}",
+                n.id,
+                ports(ins),
+                ports(outs),
+                if n.ports_from.is_some() {
+                    "  [ports from body]"
+                } else {
+                    ""
+                }
+            );
         }
     }
     let env = Env::new();
-    println!("   registry diagnostics: {}", env.registry.diagnostics().len());
+    println!(
+        "   registry diagnostics: {}",
+        env.registry.diagnostics().len()
+    );
 }
 
 fn banks() {
@@ -105,11 +179,16 @@ fn banks() {
     for f in ["moods.txt", "scenes.txt"] {
         println!("   {f}: {:?}", parse_bank(&read(f)));
     }
-    println!("   inline 'a\n# note\nb\n': {:?}", parse_bank("a\n# note\nb\n"));
+    println!(
+        "   inline 'a\n# note\nb\n': {:?}",
+        parse_bank("a\n# note\nb\n")
+    );
 }
 
 fn five_seeds() {
-    println!("== 3. primitives-only graph compiled for five seeds (everything folded; only the Show viewers remain)");
+    println!(
+        "== 3. primitives-only graph compiled for five seeds (everything folded; only the Show viewers remain)"
+    );
     let env = Env::new();
     let doc = graph();
     let mut keys = Vec::new();
@@ -119,16 +198,49 @@ fn five_seeds() {
             print_errors(&d);
             panic!("compile failed")
         });
-        println!("-- seed {seed}: {} plan nodes (the graph has {})", plan.nodes.len(), doc.nodes.len());
-        for (label, node) in [("wildcard", "s_wc"), ("choices", "s_choices"), ("template", "s_tmpl"), ("math", "s_math"), ("compare", "s_cmp"), ("switch", "s_sw"), ("list[-2]", "s_last")] {
+        println!(
+            "-- seed {seed}: {} plan nodes (the graph has {})",
+            plan.nodes.len(),
+            doc.nodes.len()
+        );
+        for (label, node) in [
+            ("wildcard", "s_wc"),
+            ("choices", "s_choices"),
+            ("template", "s_tmpl"),
+            ("math", "s_math"),
+            ("compare", "s_cmp"),
+            ("switch", "s_sw"),
+            ("list[-2]", "s_last"),
+        ] {
             println!("   {label:<9} {}", show(&plan, node));
         }
-        keys.push(plan.nodes.iter().find(|n| n.path.0 == "s_wc").and_then(|n| n.key).map(|k| k.to_string()[..12].to_owned()));
+        keys.push(
+            plan.nodes
+                .iter()
+                .find(|n| n.path.0 == "s_wc")
+                .and_then(|n| n.key)
+                .map(|k| k.to_string()[..12].to_owned()),
+        );
         if seed == 1 {
             println!("{}", plan.render());
             println!("   seeds recorded in the plan: {:?}", plan.seeds);
-            let again = env.compile(&doc, &folder_for(&doc), Some(1)).expect("again");
-            println!("   seed 1 compiled again: wildcard text identical {}, key identical {}", show(&again, "s_wc") == show(&plan, "s_wc"), again.nodes.iter().find(|n| n.path.0 == "s_wc").and_then(|n| n.key) == plan.nodes.iter().find(|n| n.path.0 == "s_wc").and_then(|n| n.key));
+            let again = env
+                .compile(&doc, &folder_for(&doc), Some(1))
+                .expect("again");
+            println!(
+                "   seed 1 compiled again: wildcard text identical {}, key identical {}",
+                show(&again, "s_wc") == show(&plan, "s_wc"),
+                again
+                    .nodes
+                    .iter()
+                    .find(|n| n.path.0 == "s_wc")
+                    .and_then(|n| n.key)
+                    == plan
+                        .nodes
+                        .iter()
+                        .find(|n| n.path.0 == "s_wc")
+                        .and_then(|n| n.key)
+            );
         }
         for w in folder.banks().take_warnings() {
             println!("   warning: {w}");
@@ -143,22 +255,45 @@ fn engine() {
     let banks = BankSource::new(vec![here().join("banks")]).with_document(&doc.banks);
     println!("   multi-line document entry and folder block entries:");
     for seed in 1..=4 {
-        println!("   seed {seed}: {:?}", expand("__animals__ / __scenes__", seed, &banks));
+        println!(
+            "   seed {seed}: {:?}",
+            expand("__animals__ / __scenes__", seed, &banks)
+        );
     }
-    println!("   nesting {{a|{{b|c}}}}, escapes, empty alternative: {:?} {:?} {:?}", expand("{a|{b|{c|d}}}", 7, &banks), expand("\\{a\\|b\\} snake__case and a_b", 1, &banks), expand("x{|y}z", 3, &banks));
+    println!(
+        "   nesting {{a|{{b|c}}}}, escapes, empty alternative: {:?} {:?} {:?}",
+        expand("{a|{b|{c|d}}}", 7, &banks),
+        expand("\\{a\\|b\\} snake__case and a_b", 1, &banks),
+        expand("x{|y}z", 3, &banks)
+    );
     let mut counts = [0usize; 3];
     for seed in 0..3000 {
-        counts["abc".find(&expand("{a|b|c}", seed, &banks)).expect("a, b or c")] += 1;
+        counts["abc"
+            .find(&expand("{a|b|c}", seed, &banks))
+            .expect("a, b or c")] += 1;
     }
-    println!("   {{a|b|c}} over 3000 seeds: a {} b {} c {}", counts[0], counts[1], counts[2]);
-    println!("   same seed, other node path: {:?} vs {:?}", expand("{a|b|c|d|e|f|g|h}", 5, &banks), {
-        let lookup = |n: &str| banks.lookup(n);
-        expand_wildcards("{a|b|c|d|e|f|g|h}", 5, "n_other", &lookup).expect("expands")
-    });
-    println!("   recursion limit {MAX_DEPTH}: {}", expand("__loop__", 1, &banks));
+    println!(
+        "   {{a|b|c}} over 3000 seeds: a {} b {} c {}",
+        counts[0], counts[1], counts[2]
+    );
+    println!(
+        "   same seed, other node path: {:?} vs {:?}",
+        expand("{a|b|c|d|e|f|g|h}", 5, &banks),
+        {
+            let lookup = |n: &str| banks.lookup(n);
+            expand_wildcards("{a|b|c|d|e|f|g|h}", 5, "n_other", &lookup).expect("expands")
+        }
+    );
+    println!(
+        "   recursion limit {MAX_DEPTH}: {}",
+        expand("__loop__", 1, &banks)
+    );
     println!("   unknown bank: {}", expand("__nope__", 1, &banks));
     println!("   unclosed brace: {}", expand("{a|b", 1, &banks));
-    println!("   path leaving the folder: {}", expand("__../etc/passwd__", 1, &banks));
+    println!(
+        "   path leaving the folder: {}",
+        expand("__../etc/passwd__", 1, &banks)
+    );
 }
 
 fn symlink_escape() {
@@ -179,7 +314,10 @@ fn refusals() {
     let env = Env::new();
     let mut doc = graph();
     let edit = |doc: &mut GraphDoc, node: &str, port: &str, input: Input| {
-        doc.node_mut(&Scope::Root, &NodeId::new(node)).expect("node").inputs.insert(PortName::new(port), input);
+        doc.node_mut(&Scope::Root, &NodeId::new(node))
+            .expect("node")
+            .inputs
+            .insert(PortName::new(port), input);
     };
     let c = |v: Value| Input::Const { value: v };
     println!("-- Switch picks the node that fails (index 0 reads n_bad): fold.failed");
@@ -196,7 +334,10 @@ fn refusals() {
     }
     println!("-- RandomChoice with neither bank nor bank_file");
     let mut doc = graph();
-    doc.node_mut(&Scope::Root, &NodeId::new("n_pick")).expect("node").inputs.retain(|p, _| !matches!(p.as_str(), "bank" | "bank_file"));
+    doc.node_mut(&Scope::Root, &NodeId::new("n_pick"))
+        .expect("node")
+        .inputs
+        .retain(|p, _| !matches!(p.as_str(), "bank" | "bank_file"));
     if let Err(d) = env.compile(&doc, &folder_for(&doc), Some(1)) {
         print_errors(&d);
     }
@@ -208,9 +349,17 @@ fn refusals() {
     }
     println!("-- a referenced bank file whose content changed since the document was saved");
     let mut doc = graph();
-    doc.banks.insert("poses".into(), graft_graph::Bank::Ref { sha256: Some(Sha256::new("0".repeat(64))), name: "poses.txt".into(), sources: Vec::new() });
+    doc.banks.insert(
+        "poses".into(),
+        graft_graph::Bank::Ref {
+            sha256: Some(Sha256::new("0".repeat(64))),
+            name: "poses.txt".into(),
+            sources: Vec::new(),
+        },
+    );
     let folder = folder_for(&doc);
-    env.compile(&doc, &folder, Some(1)).expect("compiles with a warning");
+    env.compile(&doc, &folder, Some(1))
+        .expect("compiles with a warning");
     println!("   {:?}", folder.banks().take_warnings());
 }
 
@@ -221,7 +370,10 @@ fn runtime() {
     let live = |_: ()| false;
     let not_cancelled = || live(());
     let ctx = RustCtx::new("n_rt", &banks, &not_cancelled);
-    let handle = |id| RValue::Handle { id: HandleId(id), ty: Type::Image };
+    let handle = |id| RValue::Handle {
+        id: HandleId(id),
+        ty: Type::Image,
+    };
     let port = |s: &str| PortName::new(s);
     let switch = node("std.switch").expect("switch");
     let eager = BTreeMap::from([(port("index"), RValue::Const(ConstValue::Int(1)))]);
@@ -229,16 +381,49 @@ fn runtime() {
     let mut inputs = eager;
     inputs.insert(port("values.1"), handle(7));
     println!("   Switch -> {:?}", switch.run(&ctx, inputs).expect("runs"));
-    let list = node("std.make_list").expect("make_list").run(&ctx, BTreeMap::from([(port("items.0"), handle(1)), (port("items.1"), handle(2))])).expect("runs");
+    let list = node("std.make_list")
+        .expect("make_list")
+        .run(
+            &ctx,
+            BTreeMap::from([(port("items.0"), handle(1)), (port("items.1"), handle(2))]),
+        )
+        .expect("runs");
     println!("   MakeList of two handles -> {:?}", list[&port("list")]);
-    let index = BTreeMap::from([(port("list"), list[&port("list")].clone()), (port("index"), RValue::Const(ConstValue::Int(-1)))]);
-    println!("   ListIndex -1 -> {:?}", node("std.list_index").expect("list_index").run(&ctx, index).expect("runs"));
+    let index = BTreeMap::from([
+        (port("list"), list[&port("list")].clone()),
+        (port("index"), RValue::Const(ConstValue::Int(-1))),
+    ]);
+    println!(
+        "   ListIndex -1 -> {:?}",
+        node("std.list_index")
+            .expect("list_index")
+            .run(&ctx, index)
+            .expect("runs")
+    );
     let wild = node("std.wildcard").expect("wildcard");
-    let inputs = BTreeMap::from([(port("text"), RValue::string("{a|b|c}")), (port("seed"), RValue::Const(ConstValue::Seed(SeedSpec { mode: SeedMode::Fixed, value: 9 })))]);
-    println!("   Wildcard at run time -> {:?}", wild.run(&ctx, inputs.clone()).expect("runs"));
+    let inputs = BTreeMap::from([
+        (port("text"), RValue::string("{a|b|c}")),
+        (
+            port("seed"),
+            RValue::Const(ConstValue::Seed(SeedSpec {
+                mode: SeedMode::Fixed,
+                value: 9,
+            })),
+        ),
+    ]);
+    println!(
+        "   Wildcard at run time -> {:?}",
+        wild.run(&ctx, inputs.clone()).expect("runs")
+    );
     let cancelled = RustCtx::new("n_rt", &banks, &|| true);
-    println!("   cancelled: {:?}", wild.run(&cancelled, inputs).map(|_| ()));
-    println!("   flow.map has a Rust implementation here: {}", node("flow.map").is_some());
+    println!(
+        "   cancelled: {:?}",
+        wild.run(&cancelled, inputs).map(|_| ())
+    );
+    println!(
+        "   flow.map has a Rust implementation here: {}",
+        node("flow.map").is_some()
+    );
 }
 
 fn main() {

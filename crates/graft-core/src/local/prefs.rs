@@ -2,7 +2,7 @@
 //! folders (the registry rescans), the media programs and an environment rebuild.
 
 use super::LocalEngine;
-use crate::{util::lock, AgentPresence, ApprovalsSection, EngineEvent, MediaSection};
+use crate::{AgentPresence, ApprovalsSection, EngineEvent, MediaSection, util::lock};
 use graft_registry::ModelRoot;
 use std::sync::Arc;
 
@@ -24,7 +24,11 @@ impl LocalEngine {
     /// The model folders the user configured, without Graft's own (downloads) folder.
     pub fn model_folders(&self) -> Vec<ModelRoot> {
         let own = self.config.models_folder();
-        self.models.roots().into_iter().filter(|r| r.path != own).collect()
+        self.models
+            .roots()
+            .into_iter()
+            .filter(|r| r.path != own)
+            .collect()
     }
 
     /// Replaces the configured model folders (Graft's own folder stays last), rescans them and watches
@@ -32,7 +36,11 @@ impl LocalEngine {
     pub fn set_model_folders(&self, roots: Vec<ModelRoot>) {
         let own = self.config.models_folder();
         let mut all: Vec<ModelRoot> = roots.into_iter().filter(|r| r.path != own).collect();
-        all.push(ModelRoot { path: own, layout: Default::default(), read_only: false });
+        all.push(ModelRoot {
+            path: own,
+            layout: Default::default(),
+            read_only: false,
+        });
         self.models.set_roots(all);
         self.watch_models();
         let (models, hub) = (self.models.clone(), self.hub.clone());
@@ -49,7 +57,17 @@ impl LocalEngine {
     /// `GRAFT_FFMPEG` / `GRAFT_FFPROBE` (a running worker keeps what it started with).
     pub fn set_media(&self, media: &MediaSection) {
         let env = media.worker_env(|var| std::env::var_os(var));
-        tracing::info!("media programs for new workers: {}", if env.is_empty() { "found on PATH".to_owned() } else { env.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ") });
+        tracing::info!(
+            "media programs for new workers: {}",
+            if env.is_empty() {
+                "found on PATH".to_owned()
+            } else {
+                env.iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }
+        );
         *lock(&self.runtime.workers.config.live_env) = env;
     }
 

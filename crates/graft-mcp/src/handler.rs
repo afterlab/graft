@@ -1,12 +1,11 @@
 //! The `ServerHandler`: lists static and recipe tools, routes calls, keeps the recipe watcher.
 
-use crate::{
-    GraftMcp, STATIC_TOOLS, call::Call, jobs, outputs, recipes, statics, tools,
-};
+use crate::{GraftMcp, STATIC_TOOLS, call::Call, jobs, outputs, recipes, statics, tools};
 use rmcp::{
     ErrorData, RoleServer, ServerHandler,
     model::{
-        CallToolRequestParams, CallToolResponse, ErrorCode, Implementation, ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+        CallToolRequestParams, CallToolResponse, ErrorCode, Implementation, ListToolsResult,
+        PaginatedRequestParams, ServerCapabilities, ServerConfig,
     },
     service::{NotificationContext, RequestContext},
 };
@@ -16,20 +15,34 @@ const INSTRUCTIONS_HEADLESS: &str = "Graft node-graph engine, headless (the edit
 
 impl GraftMcp {
     fn call_ctx<'a>(&'a self, ctx: &'a RequestContext<RoleServer>) -> Call<'a> {
-        Call { engine: &self.engine, ctx, attached: self.is_attached() }
+        Call {
+            engine: &self.engine,
+            ctx,
+            attached: self.is_attached(),
+        }
     }
 
     async fn all_tools(&self) -> Vec<rmcp::model::Tool> {
         let mut list = tools::static_tools();
-        debug_assert!(list.iter().map(|t| &*t.name).eq(STATIC_TOOLS.iter().copied()));
+        debug_assert!(
+            list.iter()
+                .map(|t| &*t.name)
+                .eq(STATIC_TOOLS.iter().copied())
+        );
         let found = recipes::collect(&self.engine).await;
         let recipe_tools = recipes::definitions(&self.engine, &found).await;
-        *self.shared.fingerprint.lock().expect("fingerprint lock") = recipes::fingerprint(&recipe_tools);
+        *self.shared.fingerprint.lock().expect("fingerprint lock") =
+            recipes::fingerprint(&recipe_tools);
         list.extend(recipe_tools);
         list
     }
 
-    async fn dispatch(&self, c: &Call<'_>, name: &str, args: Option<serde_json::Map<String, serde_json::Value>>) -> Option<crate::reply::ToolResult> {
+    async fn dispatch(
+        &self,
+        c: &Call<'_>,
+        name: &str,
+        args: Option<serde_json::Map<String, serde_json::Value>>,
+    ) -> Option<crate::reply::ToolResult> {
         Some(match name {
             "search_nodes" => statics::search_nodes(c, args).await,
             "describe_node" => statics::describe_node(c, args).await,
@@ -68,21 +81,42 @@ impl GraftMcp {
 
 impl ServerHandler for GraftMcp {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_tool_list_changed().build())
-            .with_server_info(Implementation::new("graft", env!("CARGO_PKG_VERSION")))
-            .with_instructions(if self.is_attached() { INSTRUCTIONS_ATTACHED } else { INSTRUCTIONS_HEADLESS })
+        ServerConfig::new(
+            ServerCapabilities::builder()
+                .enable_tools()
+                .enable_tool_list_changed()
+                .build(),
+        )
+        .with_server_info(Implementation::new("graft", env!("CARGO_PKG_VERSION")))
+        .with_instructions(if self.is_attached() {
+            INSTRUCTIONS_ATTACHED
+        } else {
+            INSTRUCTIONS_HEADLESS
+        })
     }
 
-    async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _ctx: RequestContext<RoleServer>) -> Result<ListToolsResult, ErrorData> {
+    async fn list_tools(
+        &self,
+        _request: Option<PaginatedRequestParams>,
+        _ctx: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
         Ok(ListToolsResult::with_all_items(self.all_tools().await))
     }
 
-    async fn call_tool(&self, request: CallToolRequestParams, ctx: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
         let c = self.call_ctx(&ctx);
         let outcome = self.dispatch(&c, &request.name, request.arguments).await;
         match outcome {
             Some(Ok(reply)) | Some(Err(reply)) => Ok(reply.into_response()),
-            None => Err(ErrorData::new(ErrorCode::INVALID_PARAMS, format!("unknown tool {:?}", request.name), None)),
+            None => Err(ErrorData::new(
+                ErrorCode::INVALID_PARAMS,
+                format!("unknown tool {:?}", request.name),
+                None,
+            )),
         }
     }
 
@@ -93,9 +127,15 @@ impl ServerHandler for GraftMcp {
         let engine = self.engine.clone();
         // Recipe tools only exist for the client's first tools/list; remember what it will see.
         let shared = self.shared.clone();
-        let fp = recipes::fingerprint(&recipes::definitions(&engine, &recipes::collect(&engine).await).await);
+        let fp = recipes::fingerprint(
+            &recipes::definitions(&engine, &recipes::collect(&engine).await).await,
+        );
         *shared.fingerprint.lock().expect("fingerprint lock") = fp;
-        let handle = tokio::spawn(recipes::watch(engine, ctx.peer.clone(), shared.fingerprint.clone()));
+        let handle = tokio::spawn(recipes::watch(
+            engine,
+            ctx.peer.clone(),
+            shared.fingerprint.clone(),
+        ));
         shared.set_watcher(handle);
     }
 }

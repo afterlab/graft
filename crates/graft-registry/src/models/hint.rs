@@ -17,7 +17,9 @@ pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
         return FolderHint::default();
     }
     let mut parts = relative.components().filter_map(|c| c.as_os_str().to_str());
-    let Some(first) = parts.next() else { return FolderHint::default() };
+    let Some(first) = parts.next() else {
+        return FolderHint::default();
+    };
     // The first component is a folder only when the file sits below it.
     if relative.components().count() < 2 {
         return FolderHint::default();
@@ -34,14 +36,24 @@ pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
         "controlnet" => ("controlnet", None),
         "ipadapter" => ("ipadapter", None),
         "clip_vision" => ("clip_vision", None),
-        "annotators" => return FolderHint { kind: Some("annotator".into()), subtype: annotator_subtype(relative) },
+        "annotators" => {
+            return FolderHint {
+                kind: Some("annotator".into()),
+                subtype: annotator_subtype(relative),
+            };
+        }
         "ultralytics" => match parts.next() {
-            Some(sub @ ("bbox" | "segm")) if relative.components().count() > 2 => ("detector", Some(sub)),
+            Some(sub @ ("bbox" | "segm")) if relative.components().count() > 2 => {
+                ("detector", Some(sub))
+            }
             _ => ("detector", None),
         },
         other => (other, None),
     };
-    FolderHint { kind: Some(kind.to_owned()), subtype: subtype.map(str::to_owned) }
+    FolderHint {
+        kind: Some(kind.to_owned()),
+        subtype: subtype.map(str::to_owned),
+    }
 }
 
 /// Annotator files that are never parsed take their subtype from their name: ONNX pose models
@@ -50,8 +62,16 @@ pub(crate) fn folder_hint(layout: RootLayout, relative: &Path) -> FolderHint {
 /// `lineart_coarse`, `lineart` by stem). Anything else is left unset.
 fn annotator_subtype(relative: &Path) -> Option<String> {
     let stem = relative.file_stem()?.to_str()?.to_ascii_lowercase();
-    let ext = relative.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
-    let folder = relative.parent().and_then(|p| p.file_name()).and_then(|f| f.to_str()).map(str::to_ascii_lowercase).unwrap_or_default();
+    let ext = relative
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    let folder = relative
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|f| f.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
     let sub = if ext.as_deref() == Some("onnx") {
         if stem.contains("det") || stem.starts_with("yolo") {
             "dwpose_det"

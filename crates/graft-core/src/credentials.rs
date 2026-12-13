@@ -9,7 +9,9 @@ use keyring::Error as KeyError;
 pub enum CredentialError {
     /// No keychain service answers (no Secret Service running, locked and no prompt available, no
     /// session bus). Nothing was stored or read.
-    #[error("the OS keychain is not available: {0}. Start a Secret Service provider (for example GNOME Keyring or KeePassXC) and unlock it, then try again")]
+    #[error(
+        "the OS keychain is not available: {0}. Start a Secret Service provider (for example GNOME Keyring or KeePassXC) and unlock it, then try again"
+    )]
     Unavailable(String),
     #[error("keychain error: {0}")]
     Backend(String),
@@ -23,7 +25,11 @@ fn map(e: KeyError) -> CredentialError {
         KeyError::PlatformFailure(inner) => {
             let text = inner.to_string();
             // A missing service surfaces as a platform failure on some backends.
-            if text.contains("org.freedesktop.secrets") || text.contains("ServiceUnknown") || text.contains("No such file") || text.contains("DBUS_SESSION_BUS_ADDRESS") {
+            if text.contains("org.freedesktop.secrets")
+                || text.contains("ServiceUnknown")
+                || text.contains("No such file")
+                || text.contains("DBUS_SESSION_BUS_ADDRESS")
+            {
                 CredentialError::Unavailable(text)
             } else {
                 CredentialError::Backend(text)
@@ -47,12 +53,16 @@ impl Default for CredentialStore {
 impl CredentialStore {
     /// `service` groups the entries in the keychain (`graft` for the app).
     pub fn new(service: impl Into<String>) -> Self {
-        Self { service: service.into() }
+        Self {
+            service: service.into(),
+        }
     }
 
     fn entry(&self, account: &str) -> Result<keyring::Entry, CredentialError> {
         if account.trim().is_empty() || account.len() > 256 || account.contains('\0') {
-            return Err(CredentialError::Invalid("a credential name is 1 to 256 characters without NUL".into()));
+            return Err(CredentialError::Invalid(
+                "a credential name is 1 to 256 characters without NUL".into(),
+            ));
         }
         keyring::Entry::new(&self.service, account).map_err(map)
     }
@@ -96,6 +106,10 @@ impl CredentialStore {
     }
 }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, CredentialError> + Send + 'static) -> Result<T, CredentialError> {
-    tokio::task::spawn_blocking(f).await.map_err(|e| CredentialError::Backend(e.to_string()))?
+async fn blocking<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, CredentialError> + Send + 'static,
+) -> Result<T, CredentialError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| CredentialError::Backend(e.to_string()))?
 }

@@ -25,15 +25,24 @@ impl PluginsWindow {
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .child(section_title("Add from git"))
-            .child(small("Paste a repository, then Install: its newest version, shown for a check first.", tk::ColorRole::Faint))
+            .child(small(
+                "Paste a repository, then Install: its newest version, shown for a check first.",
+                tk::ColorRole::Faint,
+            ))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
                     .child(div().flex_1().min_w_0().child(Input::new(&self.url)))
-                    .child(text_button("plugins-install-newest", "Install", true, idle).on_click(cx.listener(|this, _, _, cx| this.install_newest(cx))))
-                    .child(text_button("plugins-list-versions", "Other version…", false, idle).on_click(cx.listener(|this, _, _, cx| this.list_versions(cx)))),
+                    .child(
+                        text_button("plugins-install-newest", "Install", true, idle)
+                            .on_click(cx.listener(|this, _, _, cx| this.install_newest(cx))),
+                    )
+                    .child(
+                        text_button("plugins-list-versions", "Other version…", false, idle)
+                            .on_click(cx.listener(|this, _, _, cx| this.list_versions(cx))),
+                    ),
             )
     }
 
@@ -44,15 +53,47 @@ impl PluginsWindow {
             None => format!("Versions of {}", v.source),
         };
         let mut rows = div().flex().flex_wrap().gap(theme::px_space(tk::Space::Xs));
-        let mut entries: Vec<(String, String, String)> = vec![("latest".into(), "newest release tag".into(), String::new())];
-        entries.extend(v.versions.tags.iter().map(|t| (t.name.clone(), "tag".into(), short(&t.commit))));
-        entries.extend(v.versions.branches.iter().map(|b| (b.name.clone(), if v.versions.default_branch.as_deref() == Some(&b.name) { "default branch".into() } else { "branch".into() }, short(&b.commit))));
+        let mut entries: Vec<(String, String, String)> =
+            vec![("latest".into(), "newest release tag".into(), String::new())];
+        entries.extend(
+            v.versions
+                .tags
+                .iter()
+                .map(|t| (t.name.clone(), "tag".into(), short(&t.commit))),
+        );
+        entries.extend(v.versions.branches.iter().map(|b| {
+            (
+                b.name.clone(),
+                if v.versions.default_branch.as_deref() == Some(&b.name) {
+                    "default branch".into()
+                } else {
+                    "branch".into()
+                },
+                short(&b.commit),
+            )
+        }));
         for (i, (name, kind, commit)) in entries.into_iter().enumerate() {
             let pick = name.clone();
-            let label = if commit.is_empty() { format!("{name}  ({kind})") } else { format!("{name}  {kind} {commit}") };
-            rows = rows.child(text_button(("plugins-version", i), label, false, !self.busy).border_1().border_color(theme::color(tk::ColorRole::Border)).on_click(cx.listener(move |this, _, _, cx| this.choose(pick.clone(), cx))));
+            let label = if commit.is_empty() {
+                format!("{name}  ({kind})")
+            } else {
+                format!("{name}  {kind} {commit}")
+            };
+            rows = rows.child(
+                text_button(("plugins-version", i), label, false, !self.busy)
+                    .border_1()
+                    .border_color(theme::color(tk::ColorRole::Border))
+                    .on_click(cx.listener(move |this, _, _, cx| this.choose(pick.clone(), cx))),
+            );
         }
-        Some(div().flex().flex_col().gap(theme::px_space(tk::Space::S)).child(section_title(title)).child(rows))
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(theme::px_space(tk::Space::S))
+                .child(section_title(title))
+                .child(rows),
+        )
     }
 }
 
@@ -62,9 +103,20 @@ impl Render for PluginsWindow {
         let header = div()
             .flex()
             .items_center()
-            .child(div().flex_1().type_role(tk::TypeRole::Title).child("Plugins"))
-            .child(text_button("plugins-reload", "Reload Plugins", false, !self.busy).on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Reload))))
-            .child(icon_button("plugins-close", Icon::Close, false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Closed))));
+            .child(
+                div()
+                    .flex_1()
+                    .type_role(tk::TypeRole::Title)
+                    .child("Plugins"),
+            )
+            .child(
+                text_button("plugins-reload", "Reload Plugins", false, !self.busy)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Reload))),
+            )
+            .child(
+                icon_button("plugins-close", Icon::Close, false, true)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(PluginsEvent::Closed))),
+            );
         let add = self.add_section(cx);
         let versions = self.versions_section(cx);
         let confirm = self.confirm_section(cx);
@@ -104,6 +156,16 @@ impl Render for PluginsWindow {
             .text_color(theme::color(tk::ColorRole::Foreground))
             .child(header)
             .child(body);
-        div().absolute().inset_0().flex().items_center().justify_center().bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY))).occlude().child(panel)
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(theme::hsla(
+                tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY),
+            ))
+            .occlude()
+            .child(panel)
     }
 }

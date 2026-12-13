@@ -31,15 +31,17 @@ pub(crate) async fn spawn(cmd: Command) -> io::Result<Child> {
             .name("graft-spawner".into())
             .spawn(move || {
                 for (mut cmd, reply) in rx {
-                    let result = cmd.spawn().and_then(|child| match crate::platform::adopt(&child) {
-                        Ok(()) => Ok(child),
-                        Err(e) => {
-                            let mut child = child;
-                            let _ = child.kill();
-                            let _ = child.wait();
-                            Err(e)
-                        }
-                    });
+                    let result =
+                        cmd.spawn()
+                            .and_then(|child| match crate::platform::adopt(&child) {
+                                Ok(()) => Ok(child),
+                                Err(e) => {
+                                    let mut child = child;
+                                    let _ = child.kill();
+                                    let _ = child.wait();
+                                    Err(e)
+                                }
+                            });
                     let _ = reply.send(result);
                 }
             })
@@ -47,8 +49,11 @@ pub(crate) async fn spawn(cmd: Command) -> io::Result<Child> {
         tx
     });
     let (tx, rx) = oneshot::channel();
-    spawner.send((cmd, tx)).map_err(|_| io::Error::other("worker spawner thread is gone"))?;
-    rx.await.map_err(|_| io::Error::other("worker spawner thread is gone"))?
+    spawner
+        .send((cmd, tx))
+        .map_err(|_| io::Error::other("worker spawner thread is gone"))?;
+    rx.await
+        .map_err(|_| io::Error::other("worker spawner thread is gone"))?
 }
 
 /// How long a worker may live on after closing its stdout before it is killed.
@@ -56,7 +61,12 @@ const STDOUT_CLOSED_GRACE: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(20);
 
 /// Start the IO threads. `frames` feeds the writer; `kill` is the shared kill request flag.
-pub(crate) fn start_io(conn: Arc<Conn>, mut child: Child, frames: std_mpsc::Receiver<Vec<u8>>, kill: Arc<AtomicBool>) {
+pub(crate) fn start_io(
+    conn: Arc<Conn>,
+    mut child: Child,
+    frames: std_mpsc::Receiver<Vec<u8>>,
+    kill: Arc<AtomicBool>,
+) {
     let (stdin, stdout, stderr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     let name = |what: &str| format!("graft-{what}-{}", conn.env);
 
@@ -81,7 +91,9 @@ pub(crate) fn start_io(conn: Arc<Conn>, mut child: Child, frames: std_mpsc::Rece
                     Ok(Some(msg)) => reader_conn.on_msg(msg),
                     Ok(None) => break,
                     // The payload was consumed whole: skip it, the stream is still in sync.
-                    Err(FrameError::Decode(e)) => reader_conn.note(&format!("ignoring a worker frame that does not decode: {e}")),
+                    Err(FrameError::Decode(e)) => reader_conn.note(&format!(
+                        "ignoring a worker frame that does not decode: {e}"
+                    )),
                     Err(e) => {
                         reader_conn.note(&format!("worker stream ended: {e}"));
                         break;
@@ -113,7 +125,9 @@ pub(crate) fn start_io(conn: Arc<Conn>, mut child: Child, frames: std_mpsc::Rece
             if stdout_closed_at.is_none() && reader_done.try_recv().is_ok() {
                 stdout_closed_at = Some(Instant::now());
             }
-            if kill.load(Ordering::SeqCst) || stdout_closed_at.is_some_and(|t| t.elapsed() > STDOUT_CLOSED_GRACE) {
+            if kill.load(Ordering::SeqCst)
+                || stdout_closed_at.is_some_and(|t| t.elapsed() > STDOUT_CLOSED_GRACE)
+            {
                 let _ = child.kill();
             }
             match child.try_wait() {

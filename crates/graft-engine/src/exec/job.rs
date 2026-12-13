@@ -17,7 +17,7 @@ use std::{
     },
     time::Instant,
 };
-use tokio::sync::{watch, Notify};
+use tokio::sync::{Notify, watch};
 
 pub(crate) struct Cancel {
     flag: AtomicBool,
@@ -27,7 +27,11 @@ pub(crate) struct Cancel {
 
 impl Cancel {
     pub fn new() -> Self {
-        Self { flag: AtomicBool::new(false), reason: Mutex::new(None), notify: Notify::new() }
+        Self {
+            flag: AtomicBool::new(false),
+            reason: Mutex::new(None),
+            notify: Notify::new(),
+        }
     }
 
     /// True the first time.
@@ -65,10 +69,15 @@ impl Cancel {
 pub(crate) type Resident = (EnvId, String, u64);
 
 /// The resident values in these values that only their worker holds (no descriptor to rebuild them).
-pub(crate) fn residents<'a>(values: impl IntoIterator<Item = &'a crate::value::Value>) -> Vec<Resident> {
+pub(crate) fn residents<'a>(
+    values: impl IntoIterator<Item = &'a crate::value::Value>,
+) -> Vec<Resident> {
     let mut res = Vec::new();
     values.into_iter().for_each(|v| v.residents(&mut res));
-    res.into_iter().filter(|r| !r.3).map(|(env, worker, id, _)| (env, worker, id)).collect()
+    res.into_iter()
+        .filter(|r| !r.3)
+        .map(|(env, worker, id, _)| (env, worker, id))
+        .collect()
 }
 
 /// What the runtime keeps about a job from enqueue to forever (snapshots stay queryable).
@@ -155,7 +164,11 @@ impl JobCtx {
 
     /// Remembers the resident values of outputs a cache keeps.
     pub fn keep(&self, outs: &super::Outs) {
-        crate::lock(&self.kept).extend(residents(outs.values()).into_iter().map(|(_, worker, id)| (worker, id)));
+        crate::lock(&self.kept).extend(
+            residents(outs.values())
+                .into_iter()
+                .map(|(_, worker, id)| (worker, id)),
+        );
     }
 
     /// Releases the values `unkept` collected (the root instance's, and what region instances passed out).
@@ -170,14 +183,23 @@ impl JobCtx {
         {
             let kept = crate::lock(&self.kept);
             for (env, worker, id) in values {
-                if !kept.contains(&(worker.clone(), id)) && self.rt.live_handle(&env).is_some_and(|h| h.worker_id() == worker) {
+                if !kept.contains(&(worker.clone(), id))
+                    && self
+                        .rt
+                        .live_handle(&env)
+                        .is_some_and(|h| h.worker_id() == worker)
+                {
                     by_env.entry(env).or_default().insert(id);
                 }
             }
         }
         for (env, ids) in by_env {
             if let Some(h) = self.rt.live_handle(&env) {
-                self.log("debug", "release", format!("released {} value(s) in env {env}: {why}", ids.len()));
+                self.log(
+                    "debug",
+                    "release",
+                    format!("released {} value(s) in env {env}: {why}", ids.len()),
+                );
                 h.release(ids.into_iter().collect()).await;
             }
         }
@@ -189,15 +211,28 @@ impl JobCtx {
 
     /// Records the environment of a worker this job used (manifest `workers`).
     pub(crate) fn note_worker(&self, env: &EnvId, h: &WorkerHandle) {
-        if crate::lock(&self.manifest).workers.iter().any(|r| r.env == env.0) {
+        if crate::lock(&self.manifest)
+            .workers
+            .iter()
+            .any(|r| r.env == env.0)
+        {
             return;
         }
         let info = self.rt.pool.envs.info(env);
         let hello = h.hello();
-        let device = hello.as_ref().and_then(|h| h.devices.first()).map(|d| if d.kind == "cpu" { "cpu".to_owned() } else { d.name.clone() });
+        let device = hello.as_ref().and_then(|h| h.devices.first()).map(|d| {
+            if d.kind == "cpu" {
+                "cpu".to_owned()
+            } else {
+                d.name.clone()
+            }
+        });
         let rec = WorkerRecord {
             env: env.0.clone(),
-            python: hello.as_ref().and_then(|h| h.runtime.python.clone()).or_else(|| info.as_ref().map(|i| i.python_version.clone())),
+            python: hello
+                .as_ref()
+                .and_then(|h| h.runtime.python.clone())
+                .or_else(|| info.as_ref().map(|i| i.python_version.clone())),
             torch: hello.as_ref().and_then(|h| h.runtime.torch.clone()),
             device: device.or_else(|| Some("cpu".into())),
             lock_hash: info.map(|i| i.lock_hash).unwrap_or_default(),
@@ -213,7 +248,11 @@ impl JobCtx {
     }
 
     pub fn log(&self, level: &str, source: &str, message: impl Into<String>) {
-        self.emit(RunEvent::Log { level: level.into(), source: source.into(), message: message.into() });
+        self.emit(RunEvent::Log {
+            level: level.into(),
+            source: source.into(),
+            message: message.into(),
+        });
     }
 
     pub(crate) fn set_node(&self, path: &str, state: NodeRunState) {
@@ -221,7 +260,9 @@ impl JobCtx {
             let mut s = crate::lock(&self.state.snap);
             match &state {
                 NodeRunState::Running { .. } => {
-                    crate::lock(&self.state.started).entry(path.to_owned()).or_insert_with(Instant::now);
+                    crate::lock(&self.state.started)
+                        .entry(path.to_owned())
+                        .or_insert_with(Instant::now);
                     s.current = Some(path.to_owned());
                 }
                 _ if s.current.as_deref() == Some(path) => {
@@ -232,37 +273,71 @@ impl JobCtx {
             }
             s.nodes.insert(path.to_owned(), state.clone());
         }
-        self.emit(RunEvent::NodeState { job: self.id().clone(), node: path.to_owned(), state });
+        self.emit(RunEvent::NodeState {
+            job: self.id().clone(),
+            node: path.to_owned(),
+            state,
+        });
     }
 
-    pub fn progress(&self, path: &str, step: u32, total: u32, activity: String, message: Option<String>) {
+    pub fn progress(
+        &self,
+        path: &str,
+        step: u32,
+        total: u32,
+        activity: String,
+        message: Option<String>,
+    ) {
         {
             let mut s = crate::lock(&self.state.snap);
-            let started = *crate::lock(&self.state.started).entry(path.to_owned()).or_insert_with(Instant::now);
+            let started = *crate::lock(&self.state.started)
+                .entry(path.to_owned())
+                .or_insert_with(Instant::now);
             if step > 0 && total >= step {
                 let ms = started.elapsed().as_millis() as u64;
                 s.eta_ms = Some(ms * u64::from(total - step) / u64::from(step));
             }
             s.current = Some(path.to_owned());
-            s.nodes.insert(path.to_owned(), NodeRunState::Running { step, total, activity: activity.clone() });
+            s.nodes.insert(
+                path.to_owned(),
+                NodeRunState::Running {
+                    step,
+                    total,
+                    activity: activity.clone(),
+                },
+            );
         }
-        self.emit(RunEvent::NodeProgress { job: self.id().clone(), node: path.to_owned(), step, total, activity, message });
+        self.emit(RunEvent::NodeProgress {
+            job: self.id().clone(),
+            node: path.to_owned(),
+            step,
+            total,
+            activity,
+            message,
+        });
     }
 
     /// Milliseconds since the node reported running (its own run time, without waiting for inputs or
     /// for the worker).
     pub(crate) fn running_ms(&self, path: &str) -> Option<u64> {
-        crate::lock(&self.state.started).get(path).map(|t| t.elapsed().as_millis() as u64)
+        crate::lock(&self.state.started)
+            .get(path)
+            .map(|t| t.elapsed().as_millis() as u64)
     }
 
     /// Run info of a node beyond its state (Free VRAM: freed and remaining VRAM), for the node's hover
     /// card and `job_status`.
     pub(crate) fn node_info(&self, path: &str, info: serde_json::Value) {
-        crate::lock(&self.state.snap).info.insert(path.to_owned(), info);
+        crate::lock(&self.state.snap)
+            .info
+            .insert(path.to_owned(), info);
     }
 
     pub fn timing(&self, path: &str, ms: u64) {
-        crate::lock(&self.manifest).timings.nodes.insert(path.to_owned(), ms);
+        crate::lock(&self.manifest)
+            .timings
+            .nodes
+            .insert(path.to_owned(), ms);
     }
 
     pub fn count(&self, hit: bool) {
@@ -278,12 +353,28 @@ impl JobCtx {
     /// cancelled (completed results stay cached).
     pub fn fail(&self, path: &str, f: &Fail) {
         match f {
-            Fail::Error { node, kind, message, detail } => {
-                self.set_node(path, NodeRunState::Failed { message: message.clone() });
+            Fail::Error {
+                node,
+                kind,
+                message,
+                detail,
+            } => {
+                self.set_node(
+                    path,
+                    NodeRunState::Failed {
+                        message: message.clone(),
+                    },
+                );
                 let fix = crate::lock(&self.state.fix).clone();
                 let mut s = crate::lock(&self.state.snap);
                 if s.error.is_none() {
-                    s.error = Some(ErrorSummary { node: node.clone(), kind: kind.clone(), message: message.clone(), detail: detail.clone(), fix });
+                    s.error = Some(ErrorSummary {
+                        node: node.clone(),
+                        kind: kind.clone(),
+                        message: message.clone(),
+                        detail: detail.clone(),
+                        fix,
+                    });
                 }
                 drop(s);
                 // Every worker task of the job waits on this flag and sends its own `Cancel`.

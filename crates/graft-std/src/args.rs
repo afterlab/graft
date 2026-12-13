@@ -13,11 +13,14 @@ fn bad(msg: String) -> NodeError {
 
 impl Args<'_> {
     pub fn get(&self, name: &str) -> Option<&RValue> {
-        self.0.get(&PortName::new(name)).filter(|v| !matches!(v, RValue::Const(ConstValue::Null)))
+        self.0
+            .get(&PortName::new(name))
+            .filter(|v| !matches!(v, RValue::Const(ConstValue::Null)))
     }
 
     fn required(&self, name: &str) -> Result<&RValue, NodeError> {
-        self.get(name).ok_or_else(|| bad(format!("{name} has no value")))
+        self.get(name)
+            .ok_or_else(|| bad(format!("{name} has no value")))
     }
 
     fn constant(&self, name: &str) -> Result<&ConstValue, NodeError> {
@@ -30,7 +33,9 @@ impl Args<'_> {
     pub fn int(&self, name: &str) -> Result<i64, NodeError> {
         match self.constant(name)? {
             ConstValue::Int(i) => Ok(*i),
-            ConstValue::Seed(s) => i64::try_from(s.value).map_err(|_| bad(format!("{name} is too large"))),
+            ConstValue::Seed(s) => {
+                i64::try_from(s.value).map_err(|_| bad(format!("{name} is too large")))
+            }
             _ => Err(bad(format!("{name} must be an Int"))),
         }
     }
@@ -73,15 +78,21 @@ impl Args<'_> {
     pub fn seed(&self, name: &str) -> Result<u64, NodeError> {
         match self.constant(name)? {
             ConstValue::Seed(s) => Ok(s.value),
-            ConstValue::Int(i) => u64::try_from(*i).map_err(|_| bad(format!("{name} must not be negative"))),
+            ConstValue::Int(i) => {
+                u64::try_from(*i).map_err(|_| bad(format!("{name} must not be negative")))
+            }
             _ => Err(bad(format!("{name} must be a Seed"))),
         }
     }
 
     /// The instances `name.N` of a variadic input, in index order.
     pub fn variadic(&self, name: &str) -> Vec<(u32, &RValue)> {
-        let mut items: Vec<(u32, &RValue)> =
-            self.0.iter().filter(|(p, _)| p.base() == name).filter_map(|(p, v)| Some((p.variadic_index()?, v))).collect();
+        let mut items: Vec<(u32, &RValue)> = self
+            .0
+            .iter()
+            .filter(|(p, _)| p.base() == name)
+            .filter_map(|(p, v)| Some((p.variadic_index()?, v)))
+            .collect();
         items.sort_by_key(|(i, _)| *i);
         items
     }
@@ -100,7 +111,9 @@ impl Args<'_> {
     pub fn list(&self, name: &str) -> Result<Vec<RValue>, NodeError> {
         match self.required(name)? {
             RValue::List(items) => Ok(items.clone()),
-            RValue::Const(ConstValue::List(items)) => Ok(items.iter().map(RValue::from_const).collect()),
+            RValue::Const(ConstValue::List(items)) => {
+                Ok(items.iter().map(RValue::from_const).collect())
+            }
             _ => Err(bad(format!("{name} must be a List"))),
         }
     }

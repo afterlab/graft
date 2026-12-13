@@ -11,17 +11,35 @@ use serde_json::json;
 fn main() {
     println!("default widget by type (no widget declared):");
     for (ty, choices) in [
-        ("Int", false), ("Float", false), ("String", false), ("String", true), ("Bool", false), ("Seed", false), ("ModelFile<controlnet>", false),
-        ("File<image/*>", false), ("File<video/*>", false), ("File<audio/*>", false), ("File<text/*>", false), ("File<application/zip>", false), ("Image", false),
+        ("Int", false),
+        ("Float", false),
+        ("String", false),
+        ("String", true),
+        ("Bool", false),
+        ("Seed", false),
+        ("ModelFile<controlnet>", false),
+        ("File<image/*>", false),
+        ("File<video/*>", false),
+        ("File<audio/*>", false),
+        ("File<text/*>", false),
+        ("File<application/zip>", false),
+        ("Image", false),
     ] {
         let t: Type = ty.parse().expect("type");
-        let w = WidgetHint::default_for(&t, choices).map(|w| serde_json::to_string(&w).unwrap_or_default());
-        println!("  {ty:<24} choices={choices:<5} -> {}", w.unwrap_or_else(|| "none (links only)".into()));
+        let w = WidgetHint::default_for(&t, choices)
+            .map(|w| serde_json::to_string(&w).unwrap_or_default());
+        println!(
+            "  {ty:<24} choices={choices:<5} -> {}",
+            w.unwrap_or_else(|| "none (links only)".into())
+        );
     }
 
     let file_in = |name: &str, ty: &str, widget: serde_json::Value| json!({"name": name, "ty": ty, "widget": widget});
     let out = |name: &str, ty: &str| json!({"name": name, "ty": ty});
-    let node = |id: &str, inputs: serde_json::Value, outputs: serde_json::Value, view: serde_json::Value| {
+    let node = |id: &str,
+                inputs: serde_json::Value,
+                outputs: serde_json::Value,
+                view: serde_json::Value| {
         let mut n = json!({"id": id, "version": "1.0", "title": id, "category": "media", "inputs": inputs, "outputs": outputs,
             "implementations": [{"worker": "python", "entry": format!("demo:{id}")}], "output_node": true});
         if !view.is_null() {
@@ -51,12 +69,39 @@ fn main() {
         println!("  {:?} {}", d.severity, d.message);
     }
     println!("\nresolved specs:");
-    for id in ["LoadVideo", "LoadAudio", "LoadText", "CompareImages", "BadView", "FutureView"] {
+    for id in [
+        "LoadVideo",
+        "LoadAudio",
+        "LoadText",
+        "CompareImages",
+        "BadView",
+        "FutureView",
+    ] {
         let ty: NodeTypeRef = format!("demo.media@1.0/{id}").parse().expect("ref");
         let spec = reg.resolve(&ty).expect("spec");
-        let widgets: Vec<String> = spec.inputs.iter().filter_map(|p| p.widget.as_ref().map(|w| format!("{}={}", p.name, serde_json::to_string(w).unwrap_or_default()))).collect();
-        println!("  {id:<14} widgets {widgets:?} view {}", serde_json::to_string(&spec.view).unwrap_or_default());
+        let widgets: Vec<String> = spec
+            .inputs
+            .iter()
+            .filter_map(|p| {
+                p.widget.as_ref().map(|w| {
+                    format!(
+                        "{}={}",
+                        p.name,
+                        serde_json::to_string(w).unwrap_or_default()
+                    )
+                })
+            })
+            .collect();
+        println!(
+            "  {id:<14} widgets {widgets:?} view {}",
+            serde_json::to_string(&spec.view).unwrap_or_default()
+        );
     }
-    let compare = reg.resolve(&"demo.media@1.0/CompareImages".parse().expect("ref")).expect("spec");
-    println!("\nCompareImages as written back: {}", serde_json::to_string(&compare.view).unwrap_or_default());
+    let compare = reg
+        .resolve(&"demo.media@1.0/CompareImages".parse().expect("ref"))
+        .expect("spec");
+    println!(
+        "\nCompareImages as written back: {}",
+        serde_json::to_string(&compare.view).unwrap_or_default()
+    );
 }

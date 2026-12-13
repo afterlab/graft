@@ -22,7 +22,11 @@ pub fn start(data_dir: &Path) {
     let path = path(data_dir);
     let Some(file) = open(&path) else { return };
     let file = Arc::new(file);
-    let _ = tracing_subscriber::fmt().with_env_filter(crate::log_filter(DEFAULT_FILTER)).with_writer(file.clone()).with_ansi(false).try_init();
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(crate::log_filter(DEFAULT_FILTER))
+        .with_writer(file.clone())
+        .with_ansi(false)
+        .try_init();
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         tracing::error!(target: "graft", "panic: {info}");

@@ -97,8 +97,15 @@ pub(crate) fn this_platform() -> Option<&'static UvArchive> {
 
 /// The download URL of `archive` (a mirror when `GRAFT_UV_DOWNLOAD_URL` is set).
 pub fn url(archive: &UvArchive) -> String {
-    let base = std::env::var("GRAFT_UV_DOWNLOAD_URL").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| UV_RELEASES.to_string());
-    format!("{}/{UV_VERSION}/{}", base.trim_end_matches('/'), archive.file)
+    let base = std::env::var("GRAFT_UV_DOWNLOAD_URL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .unwrap_or_else(|| UV_RELEASES.to_string());
+    format!(
+        "{}/{UV_VERSION}/{}",
+        base.trim_end_matches('/'),
+        archive.file
+    )
 }
 
 /// Version file written next to the unpacked uv.
@@ -120,9 +127,21 @@ pub(crate) fn any_fetched(bin: &Path) -> Option<PathBuf> {
 /// Downloads the pinned uv into `bin` with Graft's one downloader (resumable, size and sha256
 /// checked before anything is unpacked), then unpacks it. `progress(done, total)` gets the bytes on
 /// disk; `note` one line per retry or resume. Blocking; the manager runs it on a blocking thread.
-pub(crate) fn fetch_uv(bin: &Path, progress: &(dyn Fn(u64, u64) + Sync), note: &(dyn Fn(&str) + Sync)) -> Result<PathBuf, SetupFailure> {
+pub(crate) fn fetch_uv(
+    bin: &Path,
+    progress: &(dyn Fn(u64, u64) + Sync),
+    note: &(dyn Fn(&str) + Sync),
+) -> Result<PathBuf, SetupFailure> {
     let archive = this_platform().ok_or_else(|| {
-        failure::failure(FailureKind::Other, format!("Graft has no pinned uv for {}-{}; set GRAFT_UV to a uv executable", std::env::consts::ARCH, std::env::consts::OS), bin)
+        failure::failure(
+            FailureKind::Other,
+            format!(
+                "Graft has no pinned uv for {}-{}; set GRAFT_UV to a uv executable",
+                std::env::consts::ARCH,
+                std::env::consts::OS
+            ),
+            bin,
+        )
     })?;
     let io = |what: &str, e: std::io::Error| {
         let detail = format!("{what}: {e}");
@@ -134,8 +153,21 @@ pub(crate) fn fetch_uv(bin: &Path, progress: &(dyn Fn(u64, u64) + Sync), note: &
     let on_bytes = |done: u64| progress(done, archive.size);
     let on_note = |line: String| note(&line);
     let never = AtomicBool::new(false);
-    let sink = download::Sink { progress: &on_bytes, note: &on_note, cancel: &never };
-    download::fetch(&download::agent(), &url(archive), None, &part, archive.size, archive.sha256, &sink).map_err(|e| {
+    let sink = download::Sink {
+        progress: &on_bytes,
+        note: &on_note,
+        cancel: &never,
+    };
+    download::fetch(
+        &download::agent(),
+        &url(archive),
+        None,
+        &part,
+        archive.size,
+        archive.sha256,
+        &sink,
+    )
+    .map_err(|e| {
         let kind = match e.kind {
             ErrorKind::Offline => FailureKind::Offline,
             ErrorKind::Proxy => FailureKind::Proxy,
@@ -146,9 +178,16 @@ pub(crate) fn fetch_uv(bin: &Path, progress: &(dyn Fn(u64, u64) + Sync), note: &
         };
         failure::failure(kind, e.message, bin)
     })?;
-    note(&format!("uv {UV_VERSION} verified: sha256 {}", archive.sha256));
+    note(&format!(
+        "uv {UV_VERSION} verified: sha256 {}",
+        archive.sha256
+    ));
     let exe = unpack(archive, &part, bin).map_err(|e| io("unpacking uv", e))?;
-    fs::write(bin.join(VERSION_FILE), format!("{UV_VERSION}\n{}\n{}\n", archive.file, archive.sha256)).map_err(|e| io("writing the uv version file", e))?;
+    fs::write(
+        bin.join(VERSION_FILE),
+        format!("{UV_VERSION}\n{}\n{}\n", archive.file, archive.sha256),
+    )
+    .map_err(|e| io("writing the uv version file", e))?;
     if let Err(e) = fs::remove_dir_all(&staging) {
         tracing::warn!("{}: {e}", staging.display());
     }
@@ -159,9 +198,16 @@ pub(crate) fn fetch_uv(bin: &Path, progress: &(dyn Fn(u64, u64) + Sync), note: &
 fn unpack(archive: &UvArchive, file: &Path, bin: &Path) -> std::io::Result<PathBuf> {
     let name = crate::platform::exe_name("uv");
     let tmp = bin.join(format!("{name}.new"));
-    let found = if archive.is_zip() { unpack_zip(file, &name, &tmp)? } else { unpack_tar_gz(file, &name, &tmp)? };
+    let found = if archive.is_zip() {
+        unpack_zip(file, &name, &tmp)?
+    } else {
+        unpack_tar_gz(file, &name, &tmp)?
+    };
     if !found {
-        return Err(std::io::Error::other(format!("{} holds no {name}", archive.file)));
+        return Err(std::io::Error::other(format!(
+            "{} holds no {name}",
+            archive.file
+        )));
     }
     #[cfg(unix)]
     {

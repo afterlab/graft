@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 /// Used and total bytes of one memory.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 pub struct MemUse {
     pub used: u64,
     pub total: u64,
@@ -18,7 +20,10 @@ pub struct MemUse {
 
 impl MemUse {
     fn of(m: &MemInfo) -> Self {
-        Self { used: m.total.saturating_sub(m.free), total: m.total }
+        Self {
+            used: m.total.saturating_sub(m.free),
+            total: m.total,
+        }
     }
 
     pub fn free(&self) -> u64 {
@@ -74,10 +79,17 @@ fn host_ram() -> Option<MemUse> {
     let text = std::fs::read_to_string("/proc/meminfo").ok()?;
     let field = |name: &str| -> Option<u64> {
         let line = text.lines().find(|l| l.starts_with(name))?;
-        line.split_whitespace().nth(1)?.parse::<u64>().ok().map(|kb| kb * 1024)
+        line.split_whitespace()
+            .nth(1)?
+            .parse::<u64>()
+            .ok()
+            .map(|kb| kb * 1024)
     };
     let (total, avail) = (field("MemTotal:")?, field("MemAvailable:")?);
-    Some(MemUse { used: total.saturating_sub(avail), total })
+    Some(MemUse {
+        used: total.saturating_sub(avail),
+        total,
+    })
 }
 
 /// The accelerator's own memory numbers, for when no worker has reported yet (the status bar shows the
@@ -96,18 +108,35 @@ fn host_vram() -> Option<MemUse> {
     {
         return value;
     }
-    let first = std::env::var("CUDA_VISIBLE_DEVICES").ok().and_then(|v| v.split(',').next().map(|s| s.trim().to_owned())).filter(|s| s.chars().all(|c| c.is_ascii_digit()) && !s.is_empty());
+    let first = std::env::var("CUDA_VISIBLE_DEVICES")
+        .ok()
+        .and_then(|v| v.split(',').next().map(|s| s.trim().to_owned()))
+        .filter(|s| s.chars().all(|c| c.is_ascii_digit()) && !s.is_empty());
     let mut cmd = std::process::Command::new("nvidia-smi");
-    cmd.args(["--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"]);
+    cmd.args([
+        "--query-gpu=memory.used,memory.total",
+        "--format=csv,noheader,nounits",
+    ]);
     if let Some(i) = first {
         cmd.args(["-i", &i]);
     }
-    let value = cmd.output().ok().filter(|o| o.status.success()).and_then(|o| {
-        let text = String::from_utf8_lossy(&o.stdout).into_owned();
-        let mut it = text.lines().next()?.split(',').map(|x| x.trim().parse::<u64>().ok());
-        let (used, total) = (it.next()??, it.next()??);
-        Some(MemUse { used: used << 20, total: total << 20 })
-    });
+    let value = cmd
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| {
+            let text = String::from_utf8_lossy(&o.stdout).into_owned();
+            let mut it = text
+                .lines()
+                .next()?
+                .split(',')
+                .map(|x| x.trim().parse::<u64>().ok());
+            let (used, total) = (it.next()??, it.next()??);
+            Some(MemUse {
+                used: used << 20,
+                total: total << 20,
+            })
+        });
     *cache = Some((Instant::now(), value));
     value
 }
@@ -148,12 +177,20 @@ pub(crate) fn combine(states: &[(EnvId, ModelState)]) -> MemoryState {
 
 impl Inner {
     fn live_workers(&self) -> Vec<WorkerHandle> {
-        self.pool.live_envs().iter().filter_map(|e| self.pool.live(e)).collect()
+        self.pool
+            .live_envs()
+            .iter()
+            .filter_map(|e| self.pool.live(e))
+            .collect()
     }
 
     /// The memory picture from the last reports of the live workers.
     pub(crate) fn memory_state(&self) -> MemoryState {
-        let states: Vec<(EnvId, ModelState)> = self.live_workers().into_iter().filter_map(|h| Some((h.env.clone(), h.model_state()?))).collect();
+        let states: Vec<(EnvId, ModelState)> = self
+            .live_workers()
+            .into_iter()
+            .filter_map(|h| Some((h.env.clone(), h.model_state()?)))
+            .collect();
         combine(&states)
     }
 
@@ -172,7 +209,11 @@ impl Inner {
     /// Frees VRAM in every live worker: `offload` moves models not in use (and not kept loaded) to RAM,
     /// `unload` drops them, `trim` offloads until `target_free` bytes are free; each worker then empties
     /// its accelerator cache and its pinned host cache.
-    pub(crate) async fn free_vram(&self, mode: FreeMode, target_free: Option<u64>) -> Result<FreeReport, String> {
+    pub(crate) async fn free_vram(
+        &self,
+        mode: FreeMode,
+        target_free: Option<u64>,
+    ) -> Result<FreeReport, String> {
         let before = self.fresh_state().await;
         let mut errors = Vec::new();
         for h in self.live_workers() {
@@ -185,7 +226,10 @@ impl Inner {
             .models
             .iter()
             .filter(|b| {
-                let now = after.models.iter().find(|a| a.env == b.env && a.key == b.key);
+                let now = after
+                    .models
+                    .iter()
+                    .find(|a| a.env == b.env && a.key == b.key);
                 match mode {
                     FreeMode::Unload => now.is_none(),
                     _ => b.tier == Tier::Gpu && now.is_none_or(|a| a.tier != Tier::Gpu),
@@ -193,9 +237,22 @@ impl Inner {
             })
             .collect();
         let freed = gone.iter().map(|m| m.bytes).sum();
-        let moved = gone.iter().map(|m| format!("{} ({})", m.label, size_label(m.bytes))).collect();
-        let report = FreeReport { mode, before: before.vram, after: after.vram, freed_bytes: freed, moved };
-        if errors.is_empty() { Ok(report) } else { Err(errors.join("; ")) }
+        let moved = gone
+            .iter()
+            .map(|m| format!("{} ({})", m.label, size_label(m.bytes)))
+            .collect();
+        let report = FreeReport {
+            mode,
+            before: before.vram,
+            after: after.vram,
+            freed_bytes: freed,
+            moved,
+        };
+        if errors.is_empty() {
+            Ok(report)
+        } else {
+            Err(errors.join("; "))
+        }
     }
 
     /// Unloads every model not in use from every live worker, kept-loaded ones included.
@@ -206,13 +263,23 @@ impl Inner {
                 errors.push(format!("{}: {e}", h.env));
             }
         }
-        if errors.is_empty() { Ok(()) } else { Err(errors.join("; ")) }
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("; "))
+        }
     }
 
     /// Unloads one model (by its environment and key) when its worker is running.
     pub(crate) async fn unload_model(&self, env: &EnvId, key: &str) -> Result<bool, String> {
-        let Some(h) = self.pool.live(env) else { return Ok(false) };
-        h.model_cmd(ModelCmd::Unload { key: key.to_owned() }).await.map_err(|e| e.to_string())?;
+        let Some(h) = self.pool.live(env) else {
+            return Ok(false);
+        };
+        h.model_cmd(ModelCmd::Unload {
+            key: key.to_owned(),
+        })
+        .await
+        .map_err(|e| e.to_string())?;
         Ok(true)
     }
 }

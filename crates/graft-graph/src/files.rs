@@ -28,21 +28,49 @@ impl FileSite {
 }
 
 /// Every `File` constant in the document's scopes, typed by the node specs.
-pub fn file_sites(doc: &GraphDoc, specs: &dyn SpecSource, models: &dyn ModelTypes) -> Vec<FileSite> {
+pub fn file_sites(
+    doc: &GraphDoc,
+    specs: &dyn SpecSource,
+    models: &dyn ModelTypes,
+) -> Vec<FileSite> {
     let typer = Typer::new(doc, specs, models);
     let mut out = Vec::new();
     for scope in doc.scopes() {
         for (id, node) in doc.scope_nodes(&scope).into_iter().flat_map(|n| n.iter()) {
-            let Some(typing) = typer.typing(&scope, id) else { continue };
+            let Some(typing) = typer.typing(&scope, id) else {
+                continue;
+            };
             for (port, input) in &node.inputs {
-                let Input::Const { value } = input else { continue };
-                let Some(Some(ty)) = typing.inputs.iter().find(|(p, _)| p == port).map(|(_, t)| t) else { continue };
-                let to = InPortRef { node: id.clone(), port: port.clone() };
+                let Input::Const { value } = input else {
+                    continue;
+                };
+                let Some(Some(ty)) = typing
+                    .inputs
+                    .iter()
+                    .find(|(p, _)| p == port)
+                    .map(|(_, t)| t)
+                else {
+                    continue;
+                };
+                let to = InPortRef {
+                    node: id.clone(),
+                    port: port.clone(),
+                };
                 match (ty, value) {
-                    (Type::File(_), v) => out.extend(file_ref(v).map(|file| FileSite { scope: scope.clone(), to, index: None, file })),
+                    (Type::File(_), v) => out.extend(file_ref(v).map(|file| FileSite {
+                        scope: scope.clone(),
+                        to,
+                        index: None,
+                        file,
+                    })),
                     (Type::List(e), Value::Array(items)) if matches!(**e, Type::File(_)) => {
                         out.extend(items.iter().enumerate().filter_map(|(i, v)| {
-                            file_ref(v).map(|file| FileSite { scope: scope.clone(), to: to.clone(), index: Some(i), file })
+                            file_ref(v).map(|file| FileSite {
+                                scope: scope.clone(),
+                                to: to.clone(),
+                                index: Some(i),
+                                file,
+                            })
                         }));
                     }
                     _ => {}
@@ -59,13 +87,22 @@ fn file_ref(v: &Value) -> Option<FileRef> {
 
 /// The constants after pointing each site at its new file: one `(scope, input, value)` per input,
 /// with every list element of that input replaced at once.
-pub(crate) fn rewritten_inputs(doc: &GraphDoc, changes: &[(FileSite, FileRef)]) -> Vec<(Scope, InPortRef, Value)> {
+pub(crate) fn rewritten_inputs(
+    doc: &GraphDoc,
+    changes: &[(FileSite, FileRef)],
+) -> Vec<(Scope, InPortRef, Value)> {
     let mut by_input: BTreeMap<(Scope, InPortRef), Value> = BTreeMap::new();
     for (site, new) in changes {
         let key = (site.scope.clone(), site.to.clone());
-        let current = by_input.get(&key).cloned().or_else(|| match doc.node(&site.scope, &site.to.node)?.inputs.get(&site.to.port)? {
-            Input::Const { value } => Some(value.clone()),
-            Input::Link { .. } => None,
+        let current = by_input.get(&key).cloned().or_else(|| {
+            match doc
+                .node(&site.scope, &site.to.node)?
+                .inputs
+                .get(&site.to.port)?
+            {
+                Input::Const { value } => Some(value.clone()),
+                Input::Link { .. } => None,
+            }
         });
         let Some(mut value) = current else { continue };
         let json = serde_json::to_value(new).unwrap_or(Value::Null);
@@ -76,12 +113,18 @@ pub(crate) fn rewritten_inputs(doc: &GraphDoc, changes: &[(FileSite, FileRef)]) 
         }
         by_input.insert(key, value);
     }
-    by_input.into_iter().map(|((scope, to), v)| (scope, to, v)).collect()
+    by_input
+        .into_iter()
+        .map(|((scope, to), v)| (scope, to, v))
+        .collect()
 }
 
 /// The same as `set_input` ops, for a transaction.
 pub fn rewrite_ops(doc: &GraphDoc, changes: &[(FileSite, FileRef)]) -> Vec<EditOp> {
-    rewritten_inputs(doc, changes).into_iter().map(|(scope, to, value)| EditOp::SetInput { scope, to, value }).collect()
+    rewritten_inputs(doc, changes)
+        .into_iter()
+        .map(|(scope, to, value)| EditOp::SetInput { scope, to, value })
+        .collect()
 }
 
 /// Applies the changes to a document directly (a copy written into a bundle).

@@ -39,7 +39,8 @@ pub struct BundleFile {
 }
 
 pub fn is_zip(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
 }
 
 fn bad(msg: impl Into<String>) -> io::Error {
@@ -61,7 +62,10 @@ pub(crate) fn write(target: &Path, doc_json: &str, files: &[(String, PathBuf)]) 
         return result;
     }
     if target.is_dir() && fs::read_dir(target)?.next().is_some() {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} is not empty; choose a new folder", target.display())));
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("{} is not empty; choose a new folder", target.display()),
+        ));
     }
     fs::create_dir_all(target)?;
     crate::util::write_atomic(&target.join(BUNDLE_DOC), doc_json.as_bytes())?;
@@ -74,15 +78,19 @@ pub(crate) fn write(target: &Path, doc_json: &str, files: &[(String, PathBuf)]) 
 }
 
 fn write_zip(path: &Path, doc_json: &str, files: &[(String, PathBuf)]) -> io::Result<()> {
-    use zip::{write::SimpleFileOptions, CompressionMethod};
+    use zip::{CompressionMethod, write::SimpleFileOptions};
     let mut zip = zip::ZipWriter::new(fs::File::create(path)?);
     let deflated = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     // Media inputs are compressed already; storing them keeps export fast.
-    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored).large_file(true);
-    zip.start_file(BUNDLE_DOC, deflated).map_err(io::Error::other)?;
+    let stored = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .large_file(true);
+    zip.start_file(BUNDLE_DOC, deflated)
+        .map_err(io::Error::other)?;
     zip.write_all(doc_json.as_bytes())?;
     for (rel, src) in files {
-        zip.start_file(rel.as_str(), stored).map_err(io::Error::other)?;
+        zip.start_file(rel.as_str(), stored)
+            .map_err(io::Error::other)?;
         io::copy(&mut fs::File::open(src)?, &mut zip)?;
     }
     zip.finish().map_err(io::Error::other)?;
@@ -93,7 +101,8 @@ fn write_zip(path: &Path, doc_json: &str, files: &[(String, PathBuf)]) -> io::Re
 /// Only `workflow.graft` (or its older names) and files under `inputs/` and `plugins/` (vendored plugin sources) are accepted; absolute names, `..` and
 /// anything else refuse the whole archive before a byte is written.
 pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
-    let mut zip = zip::ZipArchive::new(fs::File::open(zip_path)?).map_err(|e| bad(format!("{}: {e}", zip_path.display())))?;
+    let mut zip = zip::ZipArchive::new(fs::File::open(zip_path)?)
+        .map_err(|e| bad(format!("{}: {e}", zip_path.display())))?;
     if zip.len() > MAX_ENTRIES {
         return Err(bad("the bundle has too many entries"));
     }
@@ -107,7 +116,9 @@ pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
         let safe = entry.enclosed_name().is_some() && graft_types::FileRef::is_portable(&name);
         let doc_name = graft_types::docfile::is_bundle_doc(&name);
         if !safe || !(doc_name || name.starts_with("inputs/") || name.starts_with("plugins/")) {
-            return Err(bad(format!("the bundle holds an unexpected entry {name:?}")));
+            return Err(bad(format!(
+                "the bundle holds an unexpected entry {name:?}"
+            )));
         }
         if doc_name {
             doc_file = Some(name.clone());
@@ -122,11 +133,18 @@ pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
         return Err(bad("the bundle would unpack to more than 64 GiB"));
     }
     if dest.is_dir() && fs::read_dir(dest)?.next().is_some() {
-        return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} is not empty", dest.display())));
+        return Err(io::Error::new(
+            io::ErrorKind::AlreadyExists,
+            format!("{} is not empty", dest.display()),
+        ));
     }
     for (i, name) in names {
         let mut entry = zip.by_index(i).map_err(io::Error::other)?;
-        let out = graft_types::FileRef { path: name, sha256: None }.resolve_in(dest);
+        let out = graft_types::FileRef {
+            path: name,
+            sha256: None,
+        }
+        .resolve_in(dest);
         fs::create_dir_all(out.parent().unwrap_or(dest))?;
         io::copy(&mut entry, &mut fs::File::create(&out)?)?;
     }
@@ -135,8 +153,14 @@ pub(crate) fn unpack(zip_path: &Path, dest: &Path) -> io::Result<PathBuf> {
 
 /// The default folder a zip bundle unpacks into: next to it, named after it, made unique.
 pub(crate) fn default_dest(zip_path: &Path) -> PathBuf {
-    let name = zip_path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "workflow".into());
-    let stem = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".ZIP")).unwrap_or(&name);
+    let name = zip_path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "workflow".into());
+    let stem = name
+        .strip_suffix(".zip")
+        .or_else(|| name.strip_suffix(".ZIP"))
+        .unwrap_or(&name);
     let stem = stem.strip_suffix(".graft").unwrap_or(stem).to_owned();
     let parent = zip_path.parent().unwrap_or(Path::new("."));
     let mut dest = parent.join(&stem);

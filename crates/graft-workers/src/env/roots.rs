@@ -12,7 +12,10 @@ pub fn python_root_candidates() -> Vec<PathBuf> {
         return vec![PathBuf::from(root)];
     }
     let mut candidates = Vec::new();
-    let exe_dir = std::env::current_exe().ok().map(|p| p.canonicalize().unwrap_or(p)).and_then(|p| p.parent().map(Path::to_path_buf));
+    let exe_dir = std::env::current_exe()
+        .ok()
+        .map(|p| p.canonicalize().unwrap_or(p))
+        .and_then(|p| p.parent().map(Path::to_path_buf));
     if let Some(dir) = &exe_dir {
         candidates.push(dir.join("python"));
         if let Some(parent) = dir.parent() {
@@ -29,5 +32,8 @@ pub fn python_root_candidates() -> Vec<PathBuf> {
 
 /// The first candidate that holds the `graft-worker` project, canonicalized.
 pub fn find_python_root() -> Option<PathBuf> {
-    python_root_candidates().into_iter().find(|d| d.join("graft-worker").is_dir()).map(|d| d.canonicalize().unwrap_or(d))
+    python_root_candidates()
+        .into_iter()
+        .find(|d| d.join("graft-worker").is_dir())
+        .map(|d| d.canonicalize().unwrap_or(d))
 }

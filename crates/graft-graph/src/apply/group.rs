@@ -1,14 +1,27 @@
 //! Group and ungroup: collapse selected nodes into a subgraph call, expand a call back into nodes.
 
-use super::remap::{pick, Remap};
+use super::remap::{Remap, pick};
 use super::*;
 use graft_tokens::{self as tk, Size};
 use std::{cmp::Ordering, collections::BTreeSet};
 
 fn port_ident(s: &str) -> String {
-    let t: String =
-        s.trim_start_matches('$').chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' }).collect();
-    if t.starts_with(|c: char| c.is_ascii_lowercase()) { t } else { format!("p_{t}") }
+    let t: String = s
+        .trim_start_matches('$')
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if t.starts_with(|c: char| c.is_ascii_lowercase()) {
+        t
+    } else {
+        format!("p_{t}")
+    }
 }
 
 fn unique(taken: &[PortName], base: String) -> PortName {
@@ -43,14 +56,31 @@ fn socket(w: &Work, typer: &Typer, scope: &Scope, r: &OutPortRef) -> Option<[f32
     if l.collapsed {
         return Some([l.pos[0], l.pos[1] + band / 2.0]);
     }
-    let row = typer.typing(scope, &r.node).and_then(|t| t.outputs.iter().position(|(n, _)| n == &r.port)).unwrap_or(0);
-    Some([l.pos[0], l.pos[1] + band + (row as f32 + 0.5) * tk::size(Size::NodeRow)])
+    let row = typer
+        .typing(scope, &r.node)
+        .and_then(|t| t.outputs.iter().position(|(n, _)| n == &r.port))
+        .unwrap_or(0);
+    Some([
+        l.pos[0],
+        l.pos[1] + band + (row as f32 + 0.5) * tk::size(Size::NodeRow),
+    ])
 }
 
 /// The order of sockets top to bottom. Of two at the same height, the wire from further left bends
 /// sooner, so it takes the slot further from them (below when the call's inputs are lower, else above).
 fn by_socket(a: Option<[f32; 2]>, b: Option<[f32; 2]>, inputs_y: Option<f32>) -> Ordering {
-    let key = |s: Option<[f32; 2]>| s.map(|[x, y]| (y, if inputs_y.is_some_and(|t| y < t) { -x } else { x }));
+    let key = |s: Option<[f32; 2]>| {
+        s.map(|[x, y]| {
+            (
+                y,
+                if inputs_y.is_some_and(|t| y < t) {
+                    -x
+                } else {
+                    x
+                },
+            )
+        })
+    };
     key(a).partial_cmp(&key(b)).unwrap_or(Ordering::Equal)
 }
 
@@ -71,7 +101,9 @@ pub(super) fn collapse(
         w.node(scope, id)?;
     }
     if let Some(n) = interface_uses(w, scope, &set) {
-        return Err(w.bad(format!("{n} is exposed by the graph interface; unexpose it before converting it to a subgraph")));
+        return Err(w.bad(format!(
+            "{n} is exposed by the graph interface; unexpose it before converting it to a subgraph"
+        )));
     }
 
     // Boundary: one subgraph input per distinct outside source, one output per used inner port.
@@ -79,15 +111,25 @@ pub(super) fn collapse(
     let mut outputs: Vec<SubgraphOutput> = Vec::new();
     {
         let typer = w.typer();
-        let unresolved =
-            |r: &OutPortRef| w.bad(format!("the type of {r} is not resolved yet, so the subgraph cannot be typed; connect its inputs first"));
+        let unresolved = |r: &OutPortRef| {
+            w.bad(format!("the type of {r} is not resolved yet, so the subgraph cannot be typed; connect its inputs first"))
+        };
         for id in &set {
-            for (port, input) in w.doc.node(scope, id).into_iter().flat_map(|n| n.inputs.iter()) {
-                let Input::Link { from } = input else { continue };
+            for (port, input) in w
+                .doc
+                .node(scope, id)
+                .into_iter()
+                .flat_map(|n| n.inputs.iter())
+            {
+                let Input::Link { from } = input else {
+                    continue;
+                };
                 if set.contains(&from.node) || inputs.iter().any(|(r, _)| r == from) {
                     continue;
                 }
-                let ty = typer.output_type(scope, from).ok_or_else(|| unresolved(from))?;
+                let ty = typer
+                    .output_type(scope, from)
+                    .ok_or_else(|| unresolved(from))?;
                 let taken: Vec<PortName> = inputs.iter().map(|(_, p)| p.name.clone()).collect();
                 let name = unique(&taken, port_ident(port.base()));
                 inputs.push((
@@ -104,11 +146,16 @@ pub(super) fn collapse(
                 ));
             }
             for (to, port) in w.doc.consumers(scope, id) {
-                let src = OutPortRef { node: id.clone(), port };
+                let src = OutPortRef {
+                    node: id.clone(),
+                    port,
+                };
                 if set.contains(&to.node) || outputs.iter().any(|o| o.from == src) {
                     continue;
                 }
-                let ty = typer.output_type(scope, &src).ok_or_else(|| unresolved(&src))?;
+                let ty = typer
+                    .output_type(scope, &src)
+                    .ok_or_else(|| unresolved(&src))?;
                 let taken: Vec<PortName> = outputs.iter().map(|o| o.name.clone()).collect();
                 outputs.push(SubgraphOutput {
                     name: unique(&taken, port_ident(src.port.as_str())),
@@ -119,9 +166,15 @@ pub(super) fn collapse(
         }
         // Ports run top to bottom in the order of the sockets they replace, so the call's wires do not cross.
         // The call sits at the centre of the selection; its input rows follow its output rows.
-        let tops: Vec<f32> = set.iter().filter_map(|id| w.doc.scope_layout(scope)?.nodes.get(id)).map(|l| l.pos[1]).collect();
-        let row = |n: usize| tk::size(Size::NodeTitleBand) + (n as f32 + 0.5) * tk::size(Size::NodeRow);
-        let inputs_y = (!tops.is_empty()).then(|| tops.iter().sum::<f32>() / tops.len() as f32 + row(outputs.len()));
+        let tops: Vec<f32> = set
+            .iter()
+            .filter_map(|id| w.doc.scope_layout(scope)?.nodes.get(id))
+            .map(|l| l.pos[1])
+            .collect();
+        let row =
+            |n: usize| tk::size(Size::NodeTitleBand) + (n as f32 + 0.5) * tk::size(Size::NodeRow);
+        let inputs_y = (!tops.is_empty())
+            .then(|| tops.iter().sum::<f32>() / tops.len() as f32 + row(outputs.len()));
         let at = |r: &OutPortRef| socket(w, &typer, scope, r);
         inputs.sort_by(|a, b| by_socket(at(&a.0), at(&b.0), inputs_y));
         outputs.sort_by(|a, b| by_socket(at(&a.from), at(&b.from), None));
@@ -140,7 +193,8 @@ pub(super) fn collapse(
         None => w.doc.fresh_subgraph_id(),
     };
     *subgraph = Some(sg_id.clone());
-    w.id_map.insert(format!("#{}:subgraph", w.index), sg_id.to_string());
+    w.id_map
+        .insert(format!("#{}:subgraph", w.index), sg_id.to_string());
     let call_id = match call.clone() {
         Some(c) => {
             if !NodeId::is_valid(c.as_str()) || set.contains(&c) {
@@ -162,11 +216,26 @@ pub(super) fn collapse(
     let undo = w.snapshot(&[scope.clone(), Scope::Subgraph(sg_id.clone())], false);
 
     // Inner nodes keep their ids; outside sources are replaced by `$in:<name>`.
-    let keep = Remap { nodes: set.iter().map(|id| (id.clone(), id.clone())).collect(), ..Remap::default() };
-    let inner = keep.nodes(w.doc.scope_nodes(scope).into_iter().flat_map(|n| n.iter()).filter(|(id, _)| set.contains(*id)), |from| {
-        let (_, p) = inputs.iter().find(|(r, _)| r == from)?;
-        Some(Input::Link { from: OutPortRef { node: NodeId::new(NodeId::SUBGRAPH_INPUTS), port: p.name.clone() } })
-    });
+    let keep = Remap {
+        nodes: set.iter().map(|id| (id.clone(), id.clone())).collect(),
+        ..Remap::default()
+    };
+    let inner = keep.nodes(
+        w.doc
+            .scope_nodes(scope)
+            .into_iter()
+            .flat_map(|n| n.iter())
+            .filter(|(id, _)| set.contains(*id)),
+        |from| {
+            let (_, p) = inputs.iter().find(|(r, _)| r == from)?;
+            Some(Input::Link {
+                from: OutPortRef {
+                    node: NodeId::new(NodeId::SUBGRAPH_INPUTS),
+                    port: p.name.clone(),
+                },
+            })
+        },
+    );
     // Layout and routes that stay inside move along; the call sits at the centre of what it replaced.
     let mut inner_layout = ScopeLayout::default();
     let outer = w.doc.scope_layout_mut(scope);
@@ -177,14 +246,26 @@ pub(super) fn collapse(
             inner_layout.nodes.insert(id.clone(), l);
         }
     }
-    let route_keys: Vec<String> =
-        outer.routes.keys().filter(|k| k.split(':').next().is_some_and(|n| set.contains(&NodeId::new(n)))).cloned().collect();
+    let route_keys: Vec<String> = outer
+        .routes
+        .keys()
+        .filter(|k| {
+            k.split(':')
+                .next()
+                .is_some_and(|n| set.contains(&NodeId::new(n)))
+        })
+        .cloned()
+        .collect();
     for key in route_keys {
         let via = outer.routes.remove(&key).unwrap_or_default();
         let internal = key
             .parse::<InPortRef>()
             .ok()
-            .and_then(|to| inner.get(&to.node).and_then(|n| n.inputs.get(&to.port).cloned()))
+            .and_then(|to| {
+                inner
+                    .get(&to.node)
+                    .and_then(|n| n.inputs.get(&to.port).cloned())
+            })
             .is_some_and(|i| matches!(i, Input::Link { from } if set.contains(&from.node)));
         if internal {
             for r in &via {
@@ -197,11 +278,17 @@ pub(super) fn collapse(
     }
     let at = (!centre.is_empty()).then(|| {
         let n = centre.len() as f32;
-        [centre.iter().map(|p| p[0]).sum::<f32>() / n, centre.iter().map(|p| p[1]).sum::<f32>() / n]
+        [
+            centre.iter().map(|p| p[0]).sum::<f32>() / n,
+            centre.iter().map(|p| p[1]).sum::<f32>() / n,
+        ]
     });
 
     // The call node replaces them in the scope.
-    let call_inputs = inputs.iter().map(|(from, p)| (p.name.clone(), Input::Link { from: from.clone() })).collect();
+    let call_inputs = inputs
+        .iter()
+        .map(|(from, p)| (p.name.clone(), Input::Link { from: from.clone() }))
+        .collect();
     let consumers: Vec<(InPortRef, OutPortRef)> = outputs
         .iter()
         .flat_map(|o| {
@@ -209,7 +296,15 @@ pub(super) fn collapse(
                 .consumers(scope, &o.from.node)
                 .into_iter()
                 .filter(|(to, port)| *port == o.from.port && !set.contains(&to.node))
-                .map(|(to, _)| (to, OutPortRef { node: call_id.clone(), port: o.name.clone() }))
+                .map(|(to, _)| {
+                    (
+                        to,
+                        OutPortRef {
+                            node: call_id.clone(),
+                            port: o.name.clone(),
+                        },
+                    )
+                })
         })
         .collect();
     if let Some(nodes) = w.doc.scope_nodes_mut(scope) {
@@ -234,27 +329,62 @@ pub(super) fn collapse(
         }
     }
     if let Some(pos) = at {
-        w.doc.scope_layout_mut(scope).nodes.insert(call_id, NodeLayout { pos, ..NodeLayout::default() });
+        w.doc.scope_layout_mut(scope).nodes.insert(
+            call_id,
+            NodeLayout {
+                pos,
+                ..NodeLayout::default()
+            },
+        );
     }
     w.doc.subgraphs.insert(
         sg_id.clone(),
-        Subgraph { title: title.to_owned(), inputs: inputs.into_iter().map(|(_, p)| p).collect(), outputs, nodes: inner },
+        Subgraph {
+            title: title.to_owned(),
+            inputs: inputs.into_iter().map(|(_, p)| p).collect(),
+            outputs,
+            nodes: inner,
+        },
     );
     w.doc.layout.0.insert(sg_id.to_string(), inner_layout);
     Ok(vec![undo])
 }
 
-pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMap<NodeId, NodeId>) -> Result<Inverse, EditError> {
+pub(super) fn expand(
+    w: &mut Work,
+    scope: &Scope,
+    id: &NodeId,
+    ids: &mut BTreeMap<NodeId, NodeId>,
+) -> Result<Inverse, EditError> {
     let call = w.node(scope, id)?.clone();
-    let NodeTypeRef::Subgraph(sg_id) = &call.ty else { return Err(w.bad(format!("{id} is not a subgraph call"))) };
-    let sg = w.doc.subgraphs.get(sg_id).cloned().ok_or_else(|| EditError::UnknownScope { scope: Scope::Subgraph(sg_id.clone()) })?;
+    let NodeTypeRef::Subgraph(sg_id) = &call.ty else {
+        return Err(w.bad(format!("{id} is not a subgraph call")));
+    };
+    let sg = w
+        .doc
+        .subgraphs
+        .get(sg_id)
+        .cloned()
+        .ok_or_else(|| EditError::UnknownScope {
+            scope: Scope::Subgraph(sg_id.clone()),
+        })?;
     if let Some(n) = interface_uses(w, scope, &BTreeSet::from([id.clone()])) {
-        return Err(w.bad(format!("{n} is exposed by the graph interface; unexpose it before unpacking the subgraph")));
+        return Err(w.bad(format!(
+            "{n} is exposed by the graph interface; unexpose it before unpacking the subgraph"
+        )));
     }
     let undo = w.snapshot(std::slice::from_ref(scope), false);
     let consumers = w.doc.consumers(scope, id);
-    let call_pos = w.doc.scope_layout(scope).and_then(|l| l.nodes.get(id)).map(|l| l.pos);
-    let inner_layout = w.doc.scope_layout(&Scope::Subgraph(sg_id.clone())).cloned().unwrap_or_default();
+    let call_pos = w
+        .doc
+        .scope_layout(scope)
+        .and_then(|l| l.nodes.get(id))
+        .map(|l| l.pos);
+    let inner_layout = w
+        .doc
+        .scope_layout(&Scope::Subgraph(sg_id.clone()))
+        .cloned()
+        .unwrap_or_default();
     if let Some(nodes) = w.doc.scope_nodes_mut(scope) {
         nodes.remove(id);
     }
@@ -263,12 +393,21 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
     // Inner ids stay when free, else they are regenerated; reroutes and frames of the body come along
     // (the subgraph keeps its own copy for other calls), colliding ones renamed deterministically so a
     // redo reproduces them.
-    let mut taken: BTreeSet<String> = w.doc.scope_nodes(scope).into_iter().flat_map(|n| n.keys().map(|k| k.to_string())).collect();
+    let mut taken: BTreeSet<String> = w
+        .doc
+        .scope_nodes(scope)
+        .into_iter()
+        .flat_map(|n| n.keys().map(|k| k.to_string()))
+        .collect();
     let mut remap = Remap::default();
     for old in sg.nodes.keys() {
         let new = match ids.get(old) {
-            Some(wanted) if !NodeId::is_valid(wanted.as_str()) || taken.contains(wanted.as_str()) => {
-                return Err(w.bad(format!("{wanted} cannot be used for {old}: it is not a valid id or already exists")));
+            Some(wanted)
+                if !NodeId::is_valid(wanted.as_str()) || taken.contains(wanted.as_str()) =>
+            {
+                return Err(w.bad(format!(
+                    "{wanted} cannot be used for {old}: it is not a valid id or already exists"
+                )));
             }
             Some(wanted) => wanted.clone(),
             None => NodeId::new(pick("n_", old.as_str(), &mut taken, true)),
@@ -280,38 +419,90 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
     let (taken_r, taken_f) = w
         .doc
         .scope_layout(scope)
-        .map(|l| (l.reroutes.keys().map(ToString::to_string).collect(), l.frames.keys().map(ToString::to_string).collect()))
+        .map(|l| {
+            (
+                l.reroutes.keys().map(ToString::to_string).collect(),
+                l.frames.keys().map(ToString::to_string).collect(),
+            )
+        })
         .unwrap_or_default();
-    remap.reroutes = stable_ids("r_", inner_layout.reroutes.keys().cloned(), taken_r, RerouteId::new);
-    remap.frames = stable_ids("f_", inner_layout.frames.keys().cloned(), taken_f, FrameId::new);
+    remap.reroutes = stable_ids(
+        "r_",
+        inner_layout.reroutes.keys().cloned(),
+        taken_r,
+        RerouteId::new,
+    );
+    remap.frames = stable_ids(
+        "f_",
+        inner_layout.frames.keys().cloned(),
+        taken_f,
+        FrameId::new,
+    );
     remap.delta = call_pos
         .map(|p| {
             let pts: Vec<[f32; 2]> = inner_layout.nodes.values().map(|l| l.pos).collect();
             let n = pts.len().max(1) as f32;
-            [p[0] - pts.iter().map(|q| q[0]).sum::<f32>() / n, p[1] - pts.iter().map(|q| q[1]).sum::<f32>() / n]
+            [
+                p[0] - pts.iter().map(|q| q[0]).sum::<f32>() / n,
+                p[1] - pts.iter().map(|q| q[1]).sum::<f32>() / n,
+            ]
         })
         .unwrap_or([0.0, 0.0]);
 
     // `$in` links take what fed the call (or the port's default).
-    let port_default = |name: &PortName| sg.inputs.iter().find(|p| &p.name == name).and_then(|p| p.default.clone());
+    let port_default = |name: &PortName| {
+        sg.inputs
+            .iter()
+            .find(|p| &p.name == name)
+            .and_then(|p| p.default.clone())
+    };
     let nodes = remap.nodes(sg.nodes.iter(), |from| {
         if !from.node.is_subgraph_inputs() {
             return None;
         }
-        call.inputs.get(&from.port).cloned().or_else(|| Some(Input::Const { value: port_default(&from.port)? }))
+        call.inputs.get(&from.port).cloned().or_else(|| {
+            Some(Input::Const {
+                value: port_default(&from.port)?,
+            })
+        })
     });
     let mut layout = remap.layout(&inner_layout, &nodes);
     // A link fed through the call keeps the call input's reroutes in front of its inner ones.
     let prefix = format!("{id}:");
     let layout_mut = w.doc.scope_layout_mut(scope);
-    let call_routes: BTreeMap<String, Vec<RerouteId>> = layout_mut.routes.extract_if(.., |k, _| k.starts_with(&prefix)).collect();
+    let call_routes: BTreeMap<String, Vec<RerouteId>> = layout_mut
+        .routes
+        .extract_if(.., |k, _| k.starts_with(&prefix))
+        .collect();
     for (old, node) in sg.nodes.iter() {
         for (port, input) in &node.inputs {
-            let Input::Link { from } = input else { continue };
-            let new = InPortRef { node: remap.nodes[old].clone(), port: port.clone() };
-            let Some(via) = call_routes.get(&InPortRef { node: id.clone(), port: from.port.clone() }.to_string()) else { continue };
-            if from.node.is_subgraph_inputs() && matches!(nodes.get(&new.node).and_then(|n| n.inputs.get(port)), Some(Input::Link { .. })) {
-                layout.routes.entry(new.to_string()).or_default().splice(0..0, via.iter().cloned());
+            let Input::Link { from } = input else {
+                continue;
+            };
+            let new = InPortRef {
+                node: remap.nodes[old].clone(),
+                port: port.clone(),
+            };
+            let Some(via) = call_routes.get(
+                &InPortRef {
+                    node: id.clone(),
+                    port: from.port.clone(),
+                }
+                .to_string(),
+            ) else {
+                continue;
+            };
+            if from.node.is_subgraph_inputs()
+                && matches!(
+                    nodes.get(&new.node).and_then(|n| n.inputs.get(port)),
+                    Some(Input::Link { .. })
+                )
+            {
+                layout
+                    .routes
+                    .entry(new.to_string())
+                    .or_default()
+                    .splice(0..0, via.iter().cloned());
             }
         }
     }
@@ -326,11 +517,12 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
     }
     // Consumers of the call's outputs are fed by the inner ports.
     for (to, port) in consumers {
-        let inner = sg
-            .outputs
-            .iter()
-            .find(|o| o.name == port)
-            .and_then(|o| Some(OutPortRef { node: remap.nodes.get(&o.from.node)?.clone(), port: o.from.port.clone() }));
+        let inner = sg.outputs.iter().find(|o| o.name == port).and_then(|o| {
+            Some(OutPortRef {
+                node: remap.nodes.get(&o.from.node)?.clone(),
+                port: o.from.port.clone(),
+            })
+        });
         if let Some(n) = w.doc.node_mut(scope, &to.node) {
             match inner {
                 Some(from) => n.inputs.insert(to.port, Input::Link { from }),
@@ -361,9 +553,15 @@ fn stable_id(prefix: &str, old: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(old) {
         return old.to_owned();
     }
-    let mut seed = old.bytes().fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
-    fresh_id(prefix, || {
-        seed = seed.wrapping_add(0x9e37_79b9);
-        seed
-    }, taken)
+    let mut seed = old.bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    fresh_id(
+        prefix,
+        || {
+            seed = seed.wrapping_add(0x9e37_79b9);
+            seed
+        },
+        taken,
+    )
 }

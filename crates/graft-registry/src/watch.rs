@@ -28,29 +28,48 @@ impl FolderWatcher {
         let mut watcher = notify::recommended_watcher(move |ev| {
             let _ = tx.send(ev);
         })
-        .map_err(|e| RegistryError::Watch { path: PathBuf::new(), message: e.to_string() })?;
+        .map_err(|e| RegistryError::Watch {
+            path: PathBuf::new(),
+            message: e.to_string(),
+        })?;
         for p in paths {
-            watcher.watch(p, RecursiveMode::Recursive).map_err(|e| RegistryError::Watch { path: p.clone(), message: e.to_string() })?;
+            watcher
+                .watch(p, RecursiveMode::Recursive)
+                .map_err(|e| RegistryError::Watch {
+                    path: p.clone(),
+                    message: e.to_string(),
+                })?;
         }
         let thread = std::thread::Builder::new()
             .name("graft-folder-watch".into())
             .spawn(move || {
                 let mut pending: BTreeSet<PathBuf> = BTreeSet::new();
                 loop {
-                    let wait = if pending.is_empty() { Duration::from_secs(3600) } else { debounce };
+                    let wait = if pending.is_empty() {
+                        Duration::from_secs(3600)
+                    } else {
+                        debounce
+                    };
                     match rx.recv_timeout(wait) {
                         // Reading a file is not a change: a scan that reads the headers it watches would otherwise wake itself up forever.
                         Ok(Ok(event)) if matches!(event.kind, notify::EventKind::Access(_)) => {}
-                        Ok(Ok(event)) => pending.extend(event.paths.into_iter().filter(|p| filter(p))),
+                        Ok(Ok(event)) => {
+                            pending.extend(event.paths.into_iter().filter(|p| filter(p)))
+                        }
                         Ok(Err(_)) => {}
-                        Err(RecvTimeoutError::Timeout) if !pending.is_empty() => on_change(std::mem::take(&mut pending).into_iter().collect()),
+                        Err(RecvTimeoutError::Timeout) if !pending.is_empty() => {
+                            on_change(std::mem::take(&mut pending).into_iter().collect())
+                        }
                         Err(RecvTimeoutError::Timeout) => {}
                         Err(RecvTimeoutError::Disconnected) => return,
                     }
                 }
             })
             .map_err(RegistryError::Io)?;
-        Ok(Self { watcher: Some(watcher), thread: Some(thread) })
+        Ok(Self {
+            watcher: Some(watcher),
+            thread: Some(thread),
+        })
     }
 }
 

@@ -8,10 +8,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::bridge::{BridgeEvent, EngineBridge, Severity};
-use crate::logs::LogPanel;
-use crate::runs::QueuePanel;
-use crate::models::{ModelsEvent, ModelsPanel};
 use crate::canvas::{CanvasOptions, CanvasView, InputTarget};
+use crate::logs::LogPanel;
+use crate::models::{ModelsEvent, ModelsPanel};
+use crate::runs::QueuePanel;
 use crate::viewer::{OutputsPanel, ViewerEvent};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -67,7 +67,6 @@ impl PanelKind {
             PanelKind::Queue | PanelKind::Log => Some(Bottom),
         }
     }
-
 }
 
 impl EventEmitter<PanelEvent> for CanvasView {}
@@ -127,8 +126,12 @@ impl PanelSet {
         cx.subscribe(&outputs, move |_, event: &ViewerEvent, cx| {
             tracing::info!(?event, "viewer event");
             match event {
-                ViewerEvent::ReuseSeed { node, seed } => canvas.update(cx, |view, cx| view.reuse_seed(node, *seed, cx)),
-                ViewerEvent::RestoreGraph { graph } => canvas.update(cx, |view, cx| view.open_workflow((**graph).clone(), None, cx)),
+                ViewerEvent::ReuseSeed { node, seed } => {
+                    canvas.update(cx, |view, cx| view.reuse_seed(node, *seed, cx))
+                }
+                ViewerEvent::RestoreGraph { graph } => canvas.update(cx, |view, cx| {
+                    view.open_workflow((**graph).clone(), None, cx)
+                }),
                 ViewerEvent::MaskSaved { path } => {
                     if let Some(target) = target.borrow_mut().take() {
                         canvas.update(cx, |view, cx| view.apply_file_input(&target, path, cx));
@@ -140,8 +143,17 @@ impl PanelSet {
         let models = cx.new(|cx| ModelsPanel::new(bridge.clone(), cx));
         let (note_bridge, note_graph) = (bridge.clone(), graph.clone());
         cx.subscribe(&models, move |_, event: &ModelsEvent, cx| match event {
-            ModelsEvent::AddLoader(request) => Self::add_loader(&note_bridge, &note_graph, request, None, "the Add loader button", cx),
-            ModelsEvent::Download { plugin, model } => note_bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx)),
+            ModelsEvent::AddLoader(request) => Self::add_loader(
+                &note_bridge,
+                &note_graph,
+                request,
+                None,
+                "the Add loader button",
+                cx,
+            ),
+            ModelsEvent::Download { plugin, model } => {
+                note_bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx))
+            }
             ModelsEvent::Picked(_) | ModelsEvent::Closed => {}
         })
         .detach();
@@ -149,14 +161,21 @@ impl PanelSet {
         let queue = cx.new(|cx| QueuePanel::new(bridge.clone(), graph.clone(), cx));
         // Run events reach the canvas for its node hover cards.
         let canvas = graph.clone();
-        cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| {
-            match &*event.0 {
-                graft_core::EngineEvent::Run { run } => canvas.update(cx, |view, cx| view.on_run_event(run, cx)),
-                other => canvas.update(cx, |view, cx| view.on_engine_event(other, cx)),
+        cx.subscribe(bridge, move |_, event: &BridgeEvent, cx| match &*event.0 {
+            graft_core::EngineEvent::Run { run } => {
+                canvas.update(cx, |view, cx| view.on_run_event(run, cx))
             }
+            other => canvas.update(cx, |view, cx| view.on_engine_event(other, cx)),
         })
         .detach();
-        Self { graph, outputs, models, log, queue, mask_target }
+        Self {
+            graph,
+            outputs,
+            models,
+            log,
+            queue,
+            mask_target,
+        }
     }
 
     /// A loader was asked for (button or drop): the graph panel adds the node (one undoable edit,
@@ -171,8 +190,20 @@ impl PanelSet {
     ) {
         let result = graph.update(cx, |canvas, cx| canvas.add_loader(request, at, cx));
         let (severity, text) = match result {
-            Ok(id) => (Severity::Info, format!("added {} ({id}) with {} through {via}", request.node_type, request.model.name)),
-            Err(e) => (Severity::Warn, format!("could not add the loader for {} through {via}: {e}", request.model.name)),
+            Ok(id) => (
+                Severity::Info,
+                format!(
+                    "added {} ({id}) with {} through {via}",
+                    request.node_type, request.model.name
+                ),
+            ),
+            Err(e) => (
+                Severity::Warn,
+                format!(
+                    "could not add the loader for {} through {via}: {e}",
+                    request.model.name
+                ),
+            ),
         };
         tracing::info!("{text}");
         bridge.update(cx, |b, cx| b.note(severity, "models", text, cx));
@@ -185,13 +216,16 @@ impl PanelSet {
 
     /// Files dropped on the window: the outputs panel opens them (and restores an embedded graph).
     pub fn drop_files(&self, paths: &[std::path::PathBuf], cx: &mut App) {
-        self.outputs.update(cx, |panel, cx| panel.drop_paths(paths, cx));
+        self.outputs
+            .update(cx, |panel, cx| panel.drop_paths(paths, cx));
     }
 
     /// The mask painter's hand-off: open `path` in the outputs panel for painting, without the
     /// graph restore a dropped file gets.
     pub fn paint_file(&self, path: &std::path::Path, cx: &mut App) {
-        self.outputs.update(cx, |panel, cx| panel.open_for_painting(path.to_path_buf(), cx));
+        self.outputs.update(cx, |panel, cx| {
+            panel.open_for_painting(path.to_path_buf(), cx)
+        });
     }
 
     pub fn entity_id(&self, kind: PanelKind) -> EntityId {

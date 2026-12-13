@@ -95,7 +95,11 @@ impl DeclaredModel {
         match &self.source {
             ModelDownloadSource::HuggingFace { repo, revision, .. } => {
                 let path: Vec<String> = file.path.split('/').map(url_part).collect();
-                Some(format!("https://huggingface.co/{repo}/resolve/{}/{}", url_part(revision), path.join("/")))
+                Some(format!(
+                    "https://huggingface.co/{repo}/resolve/{}/{}",
+                    url_part(revision),
+                    path.join("/")
+                ))
             }
             ModelDownloadSource::Url {} => None,
         }
@@ -105,9 +109,17 @@ impl DeclaredModel {
     /// URL hosts.
     pub fn source_label(&self) -> String {
         match &self.source {
-            ModelDownloadSource::HuggingFace { repo, revision, .. } => format!("huggingface.co/{repo}@{}", &revision[..revision.len().min(12)]),
+            ModelDownloadSource::HuggingFace { repo, revision, .. } => format!(
+                "huggingface.co/{repo}@{}",
+                &revision[..revision.len().min(12)]
+            ),
             ModelDownloadSource::Url {} => {
-                let mut hosts: Vec<&str> = self.files.iter().filter_map(|f| f.url.as_deref()).map(host_of).collect();
+                let mut hosts: Vec<&str> = self
+                    .files
+                    .iter()
+                    .filter_map(|f| f.url.as_deref())
+                    .map(host_of)
+                    .collect();
                 hosts.sort();
                 hosts.dedup();
                 hosts.join(", ")
@@ -118,7 +130,9 @@ impl DeclaredModel {
     /// A page the user can open for the source and its terms.
     pub fn source_page(&self) -> Option<String> {
         match &self.source {
-            ModelDownloadSource::HuggingFace { repo, .. } => Some(format!("https://huggingface.co/{repo}")),
+            ModelDownloadSource::HuggingFace { repo, .. } => {
+                Some(format!("https://huggingface.co/{repo}"))
+            }
             ModelDownloadSource::Url {} => None,
         }
     }
@@ -126,20 +140,34 @@ impl DeclaredModel {
     /// Every problem of the declaration; empty when it can be downloaded.
     pub fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
-        let id_ok = self.id.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
-            && self.id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-'))
+        let id_ok = self
+            .id
+            .starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+            && self.id.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+            })
             && self.id.len() <= 96;
         if !id_ok {
-            out.push(format!("model id {:?} must be lower-case letters, digits, '.', '_' or '-'", self.id));
+            out.push(format!(
+                "model id {:?} must be lower-case letters, digits, '.', '_' or '-'",
+                self.id
+            ));
         }
         if !crate::ArchId::is_valid(self.kind.as_str()) || self.kind.as_str().contains('.') {
-            out.push(format!("model {}: kind {:?} must be a lower-case identifier", self.id, self.kind));
+            out.push(format!(
+                "model {}: kind {:?} must be a lower-case identifier",
+                self.id, self.kind
+            ));
         }
         if self.files.is_empty() {
             out.push(format!("model {}: no files", self.id));
         }
         if !self.folder && self.files.len() > 1 {
-            out.push(format!("model {}: a single-file model lists {} files (set folder = true)", self.id, self.files.len()));
+            out.push(format!(
+                "model {}: a single-file model lists {} files (set folder = true)",
+                self.id,
+                self.files.len()
+            ));
         }
         let mut seen = std::collections::BTreeSet::new();
         for f in &self.files {
@@ -147,11 +175,21 @@ impl DeclaredModel {
                 out.push(format!("model {}: file path {:?} must be relative, with '/' separators and no '..' or hidden parts", self.id, f.path));
             }
             if !seen.insert(f.path.to_ascii_lowercase()) {
-                out.push(format!("model {}: file {:?} is listed twice", self.id, f.path));
+                out.push(format!(
+                    "model {}: file {:?} is listed twice",
+                    self.id, f.path
+                ));
             }
             let sha = f.sha256.as_str();
-            if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
-                out.push(format!("model {}: file {:?} needs a lower-case hex sha256", self.id, f.path));
+            if sha.len() != 64
+                || !sha
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            {
+                out.push(format!(
+                    "model {}: file {:?} needs a lower-case hex sha256",
+                    self.id, f.path
+                ));
             }
             match self.url_of(f) {
                 Some(u) if u.starts_with("https://") => {}
@@ -159,17 +197,40 @@ impl DeclaredModel {
                 None => out.push(format!("model {}: file {:?} has no URL", self.id, f.path)),
             }
         }
-        if let ModelDownloadSource::HuggingFace { repo, revision, patterns } = &self.source {
+        if let ModelDownloadSource::HuggingFace {
+            repo,
+            revision,
+            patterns,
+        } = &self.source
+        {
             let parts: Vec<&str> = repo.split('/').collect();
-            if parts.len() != 2 || parts.iter().any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))) {
-                out.push(format!("model {}: Hugging Face repo {repo:?} must be owner/name", self.id));
+            if parts.len() != 2
+                || parts.iter().any(|p| {
+                    p.is_empty()
+                        || !p
+                            .bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+                })
+            {
+                out.push(format!(
+                    "model {}: Hugging Face repo {repo:?} must be owner/name",
+                    self.id
+                ));
             }
-            if revision.is_empty() || revision.contains(['/', '\\', ' ']) && !revision.starts_with("refs/") {
-                out.push(format!("model {}: revision {revision:?} is not a commit, tag or branch", self.id));
+            if revision.is_empty()
+                || revision.contains(['/', '\\', ' ']) && !revision.starts_with("refs/")
+            {
+                out.push(format!(
+                    "model {}: revision {revision:?} is not a commit, tag or branch",
+                    self.id
+                ));
             }
             for f in self.files.iter().filter(|_| !patterns.is_empty()) {
                 if !patterns.iter().any(|p| glob_match(p, &f.path)) {
-                    out.push(format!("model {}: file {:?} matches none of the patterns", self.id, f.path));
+                    out.push(format!(
+                        "model {}: file {:?} matches none of the patterns",
+                        self.id, f.path
+                    ));
                 }
             }
         }
@@ -187,7 +248,9 @@ pub fn glob_match(pattern: &str, text: &str) -> bool {
                 let rest = rest.strip_prefix(b"/").unwrap_or(rest);
                 (0..=t.len()).any(|i| go(rest, &t[i..]))
             }
-            Some((b'*', rest)) => (0..=t.len()).take_while(|&i| i == 0 || t[i - 1] != b'/').any(|i| go(rest, &t[i..])),
+            Some((b'*', rest)) => (0..=t.len())
+                .take_while(|&i| i == 0 || t[i - 1] != b'/')
+                .any(|i| go(rest, &t[i..])),
             Some((b'?', rest)) => t.first().is_some_and(|&c| c != b'/') && go(rest, &t[1..]),
             Some((c, rest)) => t.first() == Some(c) && go(rest, &t[1..]),
         }

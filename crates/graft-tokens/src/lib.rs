@@ -5,10 +5,10 @@
 //! crate converts them to GPUI types in one adapter module, so a toolkit switch never touches tokens.
 //! 1 design px = 1 logical pixel at zoom 1. `cargo xtask check-tokens` rejects raw literals elsewhere.
 
-mod palette;
-mod metrics;
 pub mod activity;
 pub mod canvas;
+mod metrics;
+mod palette;
 
 pub use metrics::*;
 pub use palette::*;
@@ -37,6 +37,11 @@ impl Rgba {
     /// Linear blend in sRGB towards `other` by `t` (0 = self, 1 = other); alpha is kept.
     pub fn mix(self, other: Self, t: f32) -> Self {
         let lerp = |a: f32, b: f32| a + (b - a) * t;
-        Self { r: lerp(self.r, other.r), g: lerp(self.g, other.g), b: lerp(self.b, other.b), a: self.a }
+        Self {
+            r: lerp(self.r, other.r),
+            g: lerp(self.g, other.g),
+            b: lerp(self.b, other.b),
+            a: self.a,
+        }
     }
 }

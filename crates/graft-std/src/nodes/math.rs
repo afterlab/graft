@@ -28,10 +28,14 @@ pub(super) fn math(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError> 
         other => return Err(invalid(format!("unknown operation {other}"))),
     };
     if !result.is_finite() {
-        return Err(invalid(format!("{op} of {x} and {y} is not a finite number")));
+        return Err(invalid(format!(
+            "{op} of {x} and {y} is not a finite number"
+        )));
     }
     if result.abs() >= i64::MAX as f64 {
-        return Err(invalid(format!("{op} of {x} and {y} is too large for an Int output")));
+        return Err(invalid(format!(
+            "{op} of {x} and {y} is too large for an Int output"
+        )));
     }
     let mut outputs = out("float", RValue::Const(ConstValue::Float(result)));
     outputs.extend(out("int", int(result.trunc() as i64)));
@@ -40,7 +44,11 @@ pub(super) fn math(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError> 
 
 fn ordering(a: &RValue, b: &RValue) -> Result<Ordering, NodeError> {
     use ConstValue::*;
-    let (RValue::Const(x), RValue::Const(y)) = (a, b) else { return Err(invalid("Compare reads Int, Float and String values only".into())) };
+    let (RValue::Const(x), RValue::Const(y)) = (a, b) else {
+        return Err(invalid(
+            "Compare reads Int, Float and String values only".into(),
+        ));
+    };
     let float = |v: &ConstValue| match v {
         Int(i) => Some(*i as f64),
         Float(f) => Some(*f),
@@ -50,14 +58,21 @@ fn ordering(a: &RValue, b: &RValue) -> Result<Ordering, NodeError> {
         (Int(p), Int(q)) => Ok(p.cmp(q)),
         (String(p), String(q)) => Ok(p.cmp(q)),
         _ => match (float(x), float(y)) {
-            (Some(p), Some(q)) => p.partial_cmp(&q).ok_or_else(|| invalid("cannot compare NaN".into())),
-            _ => Err(invalid("Compare needs two Int or Float values, or two String values".into())),
+            (Some(p), Some(q)) => p
+                .partial_cmp(&q)
+                .ok_or_else(|| invalid("cannot compare NaN".into())),
+            _ => Err(invalid(
+                "Compare needs two Int or Float values, or two String values".into(),
+            )),
         },
     }
 }
 
 pub(super) fn compare(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError> {
-    let (x, y) = (a.get("a").ok_or_else(|| invalid("a has no value".into()))?, a.get("b").ok_or_else(|| invalid("b has no value".into()))?);
+    let (x, y) = (
+        a.get("a").ok_or_else(|| invalid("a has no value".into()))?,
+        a.get("b").ok_or_else(|| invalid("b has no value".into()))?,
+    );
     let o = ordering(x, y)?;
     let result = match a.string("op")? {
         "eq" => o == Ordering::Equal,

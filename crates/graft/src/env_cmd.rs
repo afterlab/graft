@@ -22,8 +22,19 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
                 eprintln!("{}", no_environments(&local.config));
             }
             for env in envs {
-                let plugins: Vec<String> = env.plugins.iter().map(|p| format!("{} {}", p.name, p.version)).collect();
-                println!("{}\t{:?}\t{}\t{}\t{}", env.id.0, env.state, env.python_version, env.python.display(), plugins.join(", "));
+                let plugins: Vec<String> = env
+                    .plugins
+                    .iter()
+                    .map(|p| format!("{} {}", p.name, p.version))
+                    .collect();
+                println!(
+                    "{}\t{:?}\t{}\t{}\t{}",
+                    env.id.0,
+                    env.state,
+                    env.python_version,
+                    env.python.display(),
+                    plugins.join(", ")
+                );
             }
             local.shutdown().await;
             Ok(exit::OK)
@@ -41,8 +52,19 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
 
 /// No plugin needs Python: says where plugins were looked for.
 fn no_environments(config: &graft_core::Config) -> String {
-    let roots: Vec<String> = config.plugin_roots().iter().map(|r| r.display().to_string()).collect();
-    format!("no Python environments: no plugin in {} needs one", if roots.is_empty() { "any plugin folder".into() } else { roots.join(", ") })
+    let roots: Vec<String> = config
+        .plugin_roots()
+        .iter()
+        .map(|r| r.display().to_string())
+        .collect();
+    format!(
+        "no Python environments: no plugin in {} needs one",
+        if roots.is_empty() {
+            "any plugin folder".into()
+        } else {
+            roots.join(", ")
+        }
+    )
 }
 
 use graft_types::fs_util::size_label;
@@ -75,7 +97,11 @@ fn print_plan(plan: &SetupPlan) {
         };
         eprintln!("  {:<44} {:>16}  {}", step.title, size, step.detail);
     }
-    eprintln!("  {:<44} {:>16}", "Total download", size_label(plan.download_bytes));
+    eprintln!(
+        "  {:<44} {:>16}",
+        "Total download",
+        size_label(plan.download_bytes)
+    );
     match plan.disk_free {
         Some(free) => eprintln!(
             "Disk: needs about {} free on {}; {} free{}",
@@ -84,7 +110,10 @@ fn print_plan(plan: &SetupPlan) {
             size_label(free),
             if plan.disk_ok() { "" } else { " (NOT ENOUGH)" }
         ),
-        None => eprintln!("Disk: free space on {} could not be read", plan.disk_path.display()),
+        None => eprintln!(
+            "Disk: free space on {} could not be read",
+            plan.disk_path.display()
+        ),
     }
     for note in &plan.notes {
         eprintln!("note: {note}");
@@ -114,7 +143,12 @@ impl Printer {
     fn show(&mut self, p: &SetupProgress) {
         let now = Instant::now();
         let changed = match self.last.get(&p.step) {
-            Some((state, current, at)) => *state != p.state || (*current != p.current && now.duration_since(*at) > Duration::from_millis(400)) || now.duration_since(*at) > Duration::from_secs(2),
+            Some((state, current, at)) => {
+                *state != p.state
+                    || (*current != p.current
+                        && now.duration_since(*at) > Duration::from_millis(400))
+                    || now.duration_since(*at) > Duration::from_secs(2)
+            }
             None => true,
         };
         if !changed {
@@ -130,11 +164,20 @@ impl Printer {
         };
         let bytes = if p.total > 0 {
             let pct = (p.done as f64 / p.total as f64 * 100.0).min(100.0);
-            format!(" {} of {}{} ({pct:.0}%)", size_label(p.done), if p.exact { "" } else { "about " }, size_label(p.total))
+            format!(
+                " {} of {}{} ({pct:.0}%)",
+                size_label(p.done),
+                if p.exact { "" } else { "about " },
+                size_label(p.total)
+            )
         } else {
             String::new()
         };
-        let current = p.current.as_deref().map(|c| format!(" - {c}")).unwrap_or_default();
+        let current = p
+            .current
+            .as_deref()
+            .map(|c| format!(" - {c}"))
+            .unwrap_or_default();
         eprintln!("[{:<8}] {state}{bytes}{current}", label(p.step));
     }
 }
@@ -143,7 +186,10 @@ impl Printer {
 /// lock is taken (headless), so this never races the app's own environment builds.
 async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool) -> CliResult {
     let session = engine::open(Mode::Headless, true, "graft env sync", config).await?;
-    let local = session.local.clone().expect("headless start has a local engine");
+    let local = session
+        .local
+        .clone()
+        .expect("headless start has a local engine");
     let envs = local.runtime().workers.envs.clone();
     if envs.status().is_empty() {
         let message = no_environments(&local.config);
@@ -155,7 +201,9 @@ async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool)
             Some(env) => Some(vec![env]),
             None => {
                 session.close().await;
-                return Err(CliError::failed(format!("no environment plans plugin {p:?}")));
+                return Err(CliError::failed(format!(
+                    "no environment plans plugin {p:?}"
+                )));
             }
         },
         None => None,
@@ -189,9 +237,17 @@ async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool)
     let code = match result {
         Ok(built) => {
             for info in built {
-                println!("{}\t{:?}\t{}", info.id.0, info.state, info.torch_index.unwrap_or_default());
+                println!(
+                    "{}\t{:?}\t{}",
+                    info.id.0,
+                    info.state,
+                    info.torch_index.unwrap_or_default()
+                );
             }
-            eprintln!("Setup finished in {:.0} s.", started.elapsed().as_secs_f64());
+            eprintln!(
+                "Setup finished in {:.0} s.",
+                started.elapsed().as_secs_f64()
+            );
             exit::OK
         }
         Err(f) => {

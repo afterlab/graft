@@ -7,7 +7,10 @@ use crate::{
     engine::{self, Mode},
     exit::{self, CliError, CliResult},
 };
-use graft_core::{ApprovalGrant, ApprovalKindTag, CredentialStore, DeclaredModelInfo, EngineEvent, ModelDownloadRequest, HF_TOKEN_ACCOUNT};
+use graft_core::{
+    ApprovalGrant, ApprovalKindTag, CredentialStore, DeclaredModelInfo, EngineEvent,
+    HF_TOKEN_ACCOUNT, ModelDownloadRequest,
+};
 use graft_registry::download::{DownloadProgress, DownloadState};
 use graft_types::fs_util::size_label;
 use std::io::{BufRead, IsTerminal, Write};
@@ -18,17 +21,39 @@ pub async fn declared(json: bool) -> CliResult {
     session.close().await;
     let models = models?;
     if json {
-        println!("{}", serde_json::to_string_pretty(&models).unwrap_or_default());
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&models).unwrap_or_default()
+        );
         return Ok(exit::OK);
     }
     if models.is_empty() {
         println!("no installed plugin declares a model");
     }
     for m in &models {
-        let state = if m.installed.is_some() { "installed".to_owned() } else if m.downloading { "downloading".into() } else if m.plan.download_bytes < m.plan.total_bytes { format!("partial, {} left", size_label(m.plan.download_bytes)) } else { "not installed".into() };
+        let state = if m.installed.is_some() {
+            "installed".to_owned()
+        } else if m.downloading {
+            "downloading".into()
+        } else if m.plan.download_bytes < m.plan.total_bytes {
+            format!("partial, {} left", size_label(m.plan.download_bytes))
+        } else {
+            "not installed".into()
+        };
         let what = if m.model.folder { "folder" } else { "file" };
-        let need = if m.model.required { "needed" } else { "recommended" };
-        println!("{}	{}	{} ({what}, {need})	{}	{}	{state}", m.plugin, m.model.id, m.model.title, size_label(m.plan.total_bytes), m.plan.source);
+        let need = if m.model.required {
+            "needed"
+        } else {
+            "recommended"
+        };
+        println!(
+            "{}	{}	{} ({what}, {need})	{}	{}	{state}",
+            m.plugin,
+            m.model.id,
+            m.model.title,
+            size_label(m.plan.total_bytes),
+            m.plan.source
+        );
     }
     Ok(exit::OK)
 }
@@ -36,14 +61,54 @@ pub async fn declared(json: bool) -> CliResult {
 /// What the prompt shows for one model.
 fn describe(m: &DeclaredModelInfo) {
     let p = &m.plan;
-    eprintln!("{} ({}/{}): {} model {}", m.model.title, m.plugin, m.model.id, m.model.kind, if m.model.folder { "folder" } else { "file" });
-    eprintln!("  source   {}{}", p.source, p.page.as_ref().map(|u| format!("  ({u})")).unwrap_or_default());
-    eprintln!("  size     {} in {} file(s){}", size_label(p.total_bytes), p.files.len(), if p.download_bytes < p.total_bytes { format!(", {} left to download (the rest is already here)", size_label(p.download_bytes)) } else { String::new() });
+    eprintln!(
+        "{} ({}/{}): {} model {}",
+        m.model.title,
+        m.plugin,
+        m.model.id,
+        m.model.kind,
+        if m.model.folder { "folder" } else { "file" }
+    );
+    eprintln!(
+        "  source   {}{}",
+        p.source,
+        p.page
+            .as_ref()
+            .map(|u| format!("  ({u})"))
+            .unwrap_or_default()
+    );
+    eprintln!(
+        "  size     {} in {} file(s){}",
+        size_label(p.total_bytes),
+        p.files.len(),
+        if p.download_bytes < p.total_bytes {
+            format!(
+                ", {} left to download (the rest is already here)",
+                size_label(p.download_bytes)
+            )
+        } else {
+            String::new()
+        }
+    );
     if let Some(l) = &m.model.license {
-        eprintln!("  licence  {}{}{}", l.name, l.url.as_ref().map(|u| format!("  ({u})")).unwrap_or_default(), if l.note.is_empty() { String::new() } else { format!("\n           {}", l.note) });
+        eprintln!(
+            "  licence  {}{}{}",
+            l.name,
+            l.url
+                .as_ref()
+                .map(|u| format!("  ({u})"))
+                .unwrap_or_default(),
+            if l.note.is_empty() {
+                String::new()
+            } else {
+                format!("\n           {}", l.note)
+            }
+        );
     }
     if m.model.gated {
-        eprintln!("  gated    accept the terms on the source page first; your Hugging Face token from the OS keychain is used");
+        eprintln!(
+            "  gated    accept the terms on the source page first; your Hugging Face token from the OS keychain is used"
+        );
     }
     eprintln!("  into     Graft's model folder as {}", m.name);
     if let Some(free) = p.free_bytes {
@@ -52,26 +117,51 @@ fn describe(m: &DeclaredModelInfo) {
 }
 
 pub async fn download(plugin: String, model: Option<String>, yes: bool, json: bool) -> CliResult {
-    let session = engine::open(Mode::Auto, false, "graft models download", engine::load_config()?).await?;
+    let session = engine::open(
+        Mode::Auto,
+        false,
+        "graft models download",
+        engine::load_config()?,
+    )
+    .await?;
     let result = run_download(&session, plugin, model, yes, json).await;
     session.close().await;
     result
 }
 
-async fn run_download(session: &engine::Session, plugin: String, model: Option<String>, yes: bool, json: bool) -> CliResult {
+async fn run_download(
+    session: &engine::Session,
+    plugin: String,
+    model: Option<String>,
+    yes: bool,
+    json: bool,
+) -> CliResult {
     let all = session.api.list_declared_models().await?;
     let of_plugin: Vec<&DeclaredModelInfo> = all.iter().filter(|m| m.plugin == plugin).collect();
     if of_plugin.is_empty() {
-        return Err(CliError::failed(format!("plugin {plugin} declares no models (or is not installed); `graft models declared` lists them")));
+        return Err(CliError::failed(format!(
+            "plugin {plugin} declares no models (or is not installed); `graft models declared` lists them"
+        )));
     }
     let chosen: Vec<&DeclaredModelInfo> = match &model {
-        Some(id) => of_plugin.iter().copied().filter(|m| &m.model.id == id).collect(),
-        None => of_plugin.iter().copied().filter(|m| m.installed.is_none()).collect(),
+        Some(id) => of_plugin
+            .iter()
+            .copied()
+            .filter(|m| &m.model.id == id)
+            .collect(),
+        None => of_plugin
+            .iter()
+            .copied()
+            .filter(|m| m.installed.is_none())
+            .collect(),
     };
     if chosen.is_empty() {
         if let Some(id) = &model {
             let ids: Vec<&str> = of_plugin.iter().map(|m| m.model.id.as_str()).collect();
-            return Err(CliError::failed(format!("plugin {plugin} declares no model {id:?}; it declares: {}", ids.join(", "))));
+            return Err(CliError::failed(format!(
+                "plugin {plugin} declares no model {id:?}; it declares: {}",
+                ids.join(", ")
+            )));
         }
         eprintln!("every model of {plugin} is installed");
         return Ok(exit::OK);
@@ -86,7 +176,9 @@ async fn run_download(session: &engine::Session, plugin: String, model: Option<S
     }
     if !yes {
         if !std::io::stdin().is_terminal() {
-            return Err(CliError::usage("this downloads files: run it in a terminal to answer the prompt, or pass --yes"));
+            return Err(CliError::usage(
+                "this downloads files: run it in a terminal to answer the prompt, or pass --yes",
+            ));
         }
         eprint!("Download {} now? [y/N] ", size_label(bytes));
         let _ = std::io::stderr().flush();
@@ -98,9 +190,21 @@ async fn run_download(session: &engine::Session, plugin: String, model: Option<S
         }
     }
     // The answer above (or --yes) is the user's own consent for exactly these sources.
-    let approvals: Vec<ApprovalGrant> = chosen.iter().map(|m| ApprovalGrant { kind: ApprovalKindTag::Download, subject: Some(m.plan.source.clone()) }).collect();
+    let approvals: Vec<ApprovalGrant> = chosen
+        .iter()
+        .map(|m| ApprovalGrant {
+            kind: ApprovalKindTag::Download,
+            subject: Some(m.plan.source.clone()),
+        })
+        .collect();
     let events = session.api.subscribe();
-    let req = ModelDownloadRequest { plugin: plugin.clone(), model: model.clone(), origin: graft_core::graph::Origin::Cli, approvals, asked: false };
+    let req = ModelDownloadRequest {
+        plugin: plugin.clone(),
+        model: model.clone(),
+        origin: graft_core::graph::Origin::Cli,
+        approvals,
+        asked: false,
+    };
     let api = session.api.clone();
     let mut task = std::pin::pin!(tokio::spawn(async move { api.download_models(req).await }));
     let mut printer = Printer::new(json);
@@ -120,9 +224,15 @@ async fn run_download(session: &engine::Session, plugin: String, model: Option<S
         match (&o.error, &o.path) {
             (Some(e), _) => {
                 eprintln!("{}/{}: {}", o.plugin, o.model, e.message);
-                code = if e.kind == graft_registry::download::ErrorKind::Cancelled { exit::CANCELLED } else { exit::FAILED };
+                code = if e.kind == graft_registry::download::ErrorKind::Cancelled {
+                    exit::CANCELLED
+                } else {
+                    exit::FAILED
+                };
             }
-            (None, Some(p)) if o.skipped => println!("{} already installed at {}", o.name, p.display()),
+            (None, Some(p)) if o.skipped => {
+                println!("{} already installed at {}", o.name, p.display())
+            }
             (None, Some(p)) => println!("installed {} at {}", o.name, p.display()),
             (None, None) => {}
         }
@@ -142,7 +252,13 @@ struct Printer {
 
 impl Printer {
     fn new(json: bool) -> Self {
-        Self { json, tty: std::io::stderr().is_terminal(), last: std::time::Instant::now(), open_line: false, file: None }
+        Self {
+            json,
+            tty: std::io::stderr().is_terminal(),
+            last: std::time::Instant::now(),
+            open_line: false,
+            file: None,
+        }
     }
 
     fn show(&mut self, p: &DownloadProgress) {
@@ -155,7 +271,11 @@ impl Printer {
             eprintln!("[{}] {m}", p.model);
             return;
         }
-        let pct = if p.total_bytes > 0 { p.done_bytes as f64 * 100.0 / p.total_bytes as f64 } else { 100.0 };
+        let pct = if p.total_bytes > 0 {
+            p.done_bytes as f64 * 100.0 / p.total_bytes as f64
+        } else {
+            100.0
+        };
         let line = format!(
             "[{}] {:?} {} {} / {} ({pct:.0}%) {}/s",
             p.model,
@@ -190,14 +310,25 @@ impl Printer {
 }
 
 pub async fn cancel(plugin: String, model: String) -> CliResult {
-    let session = engine::open(Mode::AttachOnly, false, "graft models cancel", engine::load_config()?).await?;
-    let stopped = session.api.cancel_model_download(plugin.clone(), model.clone()).await;
+    let session = engine::open(
+        Mode::AttachOnly,
+        false,
+        "graft models cancel",
+        engine::load_config()?,
+    )
+    .await?;
+    let stopped = session
+        .api
+        .cancel_model_download(plugin.clone(), model.clone())
+        .await;
     session.close().await;
     if stopped? {
         println!("stopping the download of {plugin}/{model}; what arrived is kept");
         Ok(exit::OK)
     } else {
-        Err(CliError::failed(format!("no download of {plugin}/{model} is running")))
+        Err(CliError::failed(format!(
+            "no download of {plugin}/{model} is running"
+        )))
     }
 }
 
@@ -214,16 +345,37 @@ pub fn token(cmd: TokenCmd) -> CliResult {
             if token.is_empty() {
                 return Err(CliError::usage("no token on stdin"));
             }
-            store.set(HF_TOKEN_ACCOUNT, token).map_err(|e| CliError::failed(e.to_string()))?;
+            store
+                .set(HF_TOKEN_ACCOUNT, token)
+                .map_err(|e| CliError::failed(e.to_string()))?;
             println!("stored the Hugging Face token in the OS keychain");
         }
         TokenCmd::Clear => {
-            let removed = store.delete(HF_TOKEN_ACCOUNT).map_err(|e| CliError::failed(e.to_string()))?;
-            println!("{}", if removed { "removed the Hugging Face token" } else { "no Hugging Face token was stored" });
+            let removed = store
+                .delete(HF_TOKEN_ACCOUNT)
+                .map_err(|e| CliError::failed(e.to_string()))?;
+            println!(
+                "{}",
+                if removed {
+                    "removed the Hugging Face token"
+                } else {
+                    "no Hugging Face token was stored"
+                }
+            );
         }
         TokenCmd::Status => {
-            let have = store.get(HF_TOKEN_ACCOUNT).map_err(|e| CliError::failed(e.to_string()))?.is_some_and(|t| !t.trim().is_empty());
-            println!("{}", if have { "a Hugging Face token is stored in the OS keychain" } else { "no Hugging Face token is stored" });
+            let have = store
+                .get(HF_TOKEN_ACCOUNT)
+                .map_err(|e| CliError::failed(e.to_string()))?
+                .is_some_and(|t| !t.trim().is_empty());
+            println!(
+                "{}",
+                if have {
+                    "a Hugging Face token is stored in the OS keychain"
+                } else {
+                    "no Hugging Face token is stored"
+                }
+            );
         }
     }
     Ok(exit::OK)

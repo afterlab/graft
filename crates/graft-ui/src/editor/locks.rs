@@ -14,12 +14,30 @@ impl Editor {
     /// The locked nodes of a scope (read once per projection).
     pub fn locked_nodes(&self, scope: &Scope) -> HashSet<NodeId> {
         let doc = self.doc();
-        doc.scope_layout(scope).into_iter().flat_map(|l| l.nodes.iter()).filter(|(_, n)| n.locked).map(|(id, _)| id.clone()).collect()
+        doc.scope_layout(scope)
+            .into_iter()
+            .flat_map(|l| l.nodes.iter())
+            .filter(|(_, n)| n.locked)
+            .map(|(id, _)| id.clone())
+            .collect()
     }
 
     /// Locks or unlocks nodes of the current scope as one transaction labelled `label`.
-    pub fn set_locked(&mut self, ids: &[NodeId], locked: bool, label: String) -> Result<Applied, EditError> {
-        let op = EditOp::SetNodeLocked { scope: self.scope.clone(), ids: ids.to_vec(), locked };
-        self.apply(Transaction { ops: vec![op], label: Some(label), coalesce: None })
+    pub fn set_locked(
+        &mut self,
+        ids: &[NodeId],
+        locked: bool,
+        label: String,
+    ) -> Result<Applied, EditError> {
+        let op = EditOp::SetNodeLocked {
+            scope: self.scope.clone(),
+            ids: ids.to_vec(),
+            locked,
+        };
+        self.apply(Transaction {
+            ops: vec![op],
+            label: Some(label),
+            coalesce: None,
+        })
     }
 }

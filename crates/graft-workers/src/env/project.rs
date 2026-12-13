@@ -18,7 +18,15 @@ const TORCH_INDEX_PREFIX: &str = "https://download.pytorch.org/whl/";
 const RUNTIME: [&str; 2] = ["graft-sdk", "graft-worker"];
 
 /// Lowest NVIDIA driver (major) for each CUDA wheel set PyTorch publishes.
-const CUDA_DRIVERS: [(&str, u32); 7] = [("cu130", 580), ("cu129", 575), ("cu128", 570), ("cu126", 560), ("cu124", 550), ("cu121", 530), ("cu118", 520)];
+const CUDA_DRIVERS: [(&str, u32); 7] = [
+    ("cu130", 580),
+    ("cu129", 575),
+    ("cu128", 570),
+    ("cu126", 560),
+    ("cu124", 550),
+    ("cu121", 530),
+    ("cu118", 520),
+];
 
 /// Pick the wheel set from the plugins' preference list: `GRAFT_TORCH_INDEX` if set, else the first
 /// CUDA set the installed driver supports, else `cpu` (when listed).
@@ -26,7 +34,10 @@ pub(crate) async fn choose_torch_index(preferred: &[String]) -> Option<String> {
     if preferred.is_empty() {
         return None;
     }
-    if let Some(forced) = std::env::var("GRAFT_TORCH_INDEX").ok().filter(|v| !v.is_empty()) {
+    if let Some(forced) = std::env::var("GRAFT_TORCH_INDEX")
+        .ok()
+        .filter(|v| !v.is_empty())
+    {
         return Some(forced);
     }
     let driver = nvidia_driver_major().await;
@@ -34,7 +45,12 @@ pub(crate) async fn choose_torch_index(preferred: &[String]) -> Option<String> {
         Some((_, min)) => driver.is_some_and(|d| d >= *min),
         None => ix == "cpu",
     };
-    preferred.iter().find(|ix| supported(ix)).or_else(|| preferred.iter().find(|ix| *ix == "cpu")).or(preferred.first()).cloned()
+    preferred
+        .iter()
+        .find(|ix| supported(ix))
+        .or_else(|| preferred.iter().find(|ix| *ix == "cpu"))
+        .or(preferred.first())
+        .cloned()
 }
 
 async fn nvidia_driver_major() -> Option<u32> {
@@ -63,16 +79,25 @@ impl Builder<'_> {
     fn add_plugin(&mut self, root: &Path, lock: &Path) -> Result<(), EnvError> {
         let file = root.join("pyproject.toml");
         let text = std::fs::read_to_string(&file)?;
-        let doc: Table = toml::from_str(&text).map_err(|e| EnvError::Uv(format!("{}: {e}", file.display())))?;
+        let doc: Table =
+            toml::from_str(&text).map_err(|e| EnvError::Uv(format!("{}: {e}", file.display())))?;
         let uv = doc.get("tool").and_then(|t| t.get("uv"));
         let plugin_indexes: BTreeMap<String, String> = uv
             .and_then(|u| u.get("index"))
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
-            .filter_map(|ix| Some((ix.get("name")?.as_str()?.to_string(), ix.get("url")?.as_str()?.to_string())))
+            .filter_map(|ix| {
+                Some((
+                    ix.get("name")?.as_str()?.to_string(),
+                    ix.get("url")?.as_str()?.to_string(),
+                ))
+            })
             .collect();
-        let deps = doc.get("project").and_then(|p| p.get("dependencies")).and_then(Value::as_array);
+        let deps = doc
+            .get("project")
+            .and_then(|p| p.get("dependencies"))
+            .and_then(Value::as_array);
         for req in deps.into_iter().flatten().filter_map(Value::as_str) {
             if !is_runtime(&requirement_name(req)) && !self.deps.iter().any(|d| d == req) {
                 self.deps.push(req.to_string());
@@ -86,21 +111,38 @@ impl Builder<'_> {
             let spec = self.remap(spec, root, &plugin_indexes);
             self.sources.insert(pkg.clone(), spec);
         }
-        let pins: Vec<Pin> = locked_pins(lock).unwrap_or_default().into_iter().filter(|p| self.keeps(p)).collect();
+        let pins: Vec<Pin> = locked_pins(lock)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| self.keeps(p))
+            .collect();
         self.add_pins(pins, false);
         Ok(())
     }
 
     /// Plugin-relative paths become absolute; an index on download.pytorch.org becomes the chosen
     /// `pytorch` index; any other named index is carried over.
-    fn remap(&mut self, spec: &Value, root: &Path, plugin_indexes: &BTreeMap<String, String>) -> Value {
+    fn remap(
+        &mut self,
+        spec: &Value,
+        root: &Path,
+        plugin_indexes: &BTreeMap<String, String>,
+    ) -> Value {
         match spec {
-            Value::Array(items) => Value::Array(items.iter().map(|s| self.remap(s, root, plugin_indexes)).collect()),
+            Value::Array(items) => Value::Array(
+                items
+                    .iter()
+                    .map(|s| self.remap(s, root, plugin_indexes))
+                    .collect(),
+            ),
             Value::Table(t) => {
                 let mut t = t.clone();
                 if let Some(path) = t.get("path").and_then(Value::as_str) {
                     let abs = root.join(path);
-                    t.insert("path".into(), Value::String(abs.to_string_lossy().into_owned()));
+                    t.insert(
+                        "path".into(),
+                        Value::String(abs.to_string_lossy().into_owned()),
+                    );
                 }
                 if let Some(name) = t.get("index").and_then(Value::as_str).map(str::to_string)
                     && let Some(url) = plugin_indexes.get(&name)
@@ -121,7 +163,12 @@ impl Builder<'_> {
     /// A pin from another PyTorch wheel set (`+cu130` when this machine gets `cpu`) is dropped and
     /// re-resolved against the chosen index.
     fn keeps(&self, pin: &Pin) -> bool {
-        match (pin.registry.as_deref().and_then(|r| r.strip_prefix(TORCH_INDEX_PREFIX)), self.torch_index) {
+        match (
+            pin.registry
+                .as_deref()
+                .and_then(|r| r.strip_prefix(TORCH_INDEX_PREFIX)),
+            self.torch_index,
+        ) {
             (Some(set), Some(chosen)) => set.trim_end_matches('/') == chosen,
             _ => true,
         }
@@ -130,7 +177,10 @@ impl Builder<'_> {
     /// Plugin pins win; runtime pins only fill names no plugin pinned (`runtime = true`).
     fn add_pins(&mut self, pins: Vec<Pin>, runtime: bool) {
         for pin in pins {
-            let taken = self.pins.iter().any(|p| p.name == pin.name && (runtime || p.marker == pin.marker));
+            let taken = self
+                .pins
+                .iter()
+                .any(|p| p.name == pin.name && (runtime || p.marker == pin.marker));
             if !taken {
                 self.pins.push(pin);
             }
@@ -144,12 +194,17 @@ fn is_runtime(name: &str) -> bool {
 
 /// The distribution name at the start of a PEP 508 requirement.
 fn requirement_name(req: &str) -> String {
-    let end = req.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))).unwrap_or(req.len());
+    let end = req
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')))
+        .unwrap_or(req.len());
     normalize(&req[..end])
 }
 
 fn table(entries: impl IntoIterator<Item = (&'static str, Value)>) -> Table {
-    entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
+    entries
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect()
 }
 
 fn strings(items: impl IntoIterator<Item = String>) -> Value {
@@ -158,19 +213,40 @@ fn strings(items: impl IntoIterator<Item = String>) -> Value {
 
 /// The project text for `env`. Deterministic: same plugins, locks and index give the same bytes,
 /// so its hash tells whether an existing environment is current.
-pub(crate) fn generate(env: &EnvInfo, python_root: &Path, torch_index: Option<&str>) -> Result<String, EnvError> {
-    let mut b = Builder { torch_index, deps: Vec::new(), sources: Table::new(), indexes: BTreeMap::new(), pins: Vec::new(), uses_torch_index: false };
+pub(crate) fn generate(
+    env: &EnvInfo,
+    python_root: &Path,
+    torch_index: Option<&str>,
+) -> Result<String, EnvError> {
+    let mut b = Builder {
+        torch_index,
+        deps: Vec::new(),
+        sources: Table::new(),
+        indexes: BTreeMap::new(),
+        pins: Vec::new(),
+        uses_torch_index: false,
+    };
     for plugin in &env.plugins {
         b.add_plugin(&plugin.root, &plugin.lock)?;
     }
     for name in RUNTIME {
         let dir: PathBuf = python_root.join(name);
         if !dir.join("pyproject.toml").is_file() {
-            return Err(EnvError::Uv(format!("the {name} project is missing under {}", python_root.display())));
+            return Err(EnvError::Uv(format!(
+                "the {name} project is missing under {}",
+                python_root.display()
+            )));
         }
-        let runtime_pins: Vec<Pin> = locked_pins(&dir.join("uv.lock")).unwrap_or_default().into_iter().filter(|p| b.keeps(p)).collect();
+        let runtime_pins: Vec<Pin> = locked_pins(&dir.join("uv.lock"))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| b.keeps(p))
+            .collect();
         b.add_pins(runtime_pins, true);
-        let source = table([("path", Value::String(dir.to_string_lossy().into_owned())), ("editable", Value::Boolean(true))]);
+        let source = table([
+            ("path", Value::String(dir.to_string_lossy().into_owned())),
+            ("editable", Value::Boolean(true)),
+        ]);
         b.sources.insert(name.into(), Value::Table(source));
     }
 
@@ -180,27 +256,56 @@ pub(crate) fn generate(env: &EnvInfo, python_root: &Path, torch_index: Option<&s
     let project = table([
         ("name", Value::String(format!("graft-env-{}", env.id.0))),
         ("version", Value::String("0.0.0".into())),
-        ("description", Value::String(format!("Graft environment {} (group {}): {}. Generated; do not edit.", env.id.0, env.group, names.join(", ")))),
-        ("requires-python", Value::String(format!("=={}.*", env.python_version))),
+        (
+            "description",
+            Value::String(format!(
+                "Graft environment {} (group {}): {}. Generated; do not edit.",
+                env.id.0,
+                env.group,
+                names.join(", ")
+            )),
+        ),
+        (
+            "requires-python",
+            Value::String(format!("=={}.*", env.python_version)),
+        ),
         ("dependencies", strings(deps)),
     ]);
     let mut uv = table([
         ("package", Value::Boolean(false)),
-        ("constraint-dependencies", strings(b.pins.iter().map(Pin::requirement))),
+        (
+            "constraint-dependencies",
+            strings(b.pins.iter().map(Pin::requirement)),
+        ),
         ("sources", Value::Table(b.sources)),
     ]);
     let mut indexes: Vec<Value> = Vec::new();
     if let (true, Some(set)) = (b.uses_torch_index, torch_index) {
         let url = format!("{TORCH_INDEX_PREFIX}{set}");
-        indexes.push(Value::Table(table([("name", Value::String("pytorch".into())), ("url", Value::String(url)), ("explicit", Value::Boolean(true))])));
+        indexes.push(Value::Table(table([
+            ("name", Value::String("pytorch".into())),
+            ("url", Value::String(url)),
+            ("explicit", Value::Boolean(true)),
+        ])));
     }
     for (name, url) in b.indexes {
-        indexes.push(Value::Table(table([("name", Value::String(name)), ("url", Value::String(url)), ("explicit", Value::Boolean(true))])));
+        indexes.push(Value::Table(table([
+            ("name", Value::String(name)),
+            ("url", Value::String(url)),
+            ("explicit", Value::Boolean(true)),
+        ])));
     }
     if !indexes.is_empty() {
         uv.insert("index".into(), Value::Array(indexes));
     }
-    let doc = table([("project", Value::Table(project)), ("tool", Value::Table(table([("uv", Value::Table(uv))])))]);
-    let body = toml::to_string(&doc).map_err(|e| EnvError::Uv(format!("generating the environment project: {e}")))?;
-    Ok(format!("# Generated by Graft for environment {}. Rebuilt from the plugins' manifests and locks; edits are lost.\n{body}", env.id.0))
+    let doc = table([
+        ("project", Value::Table(project)),
+        ("tool", Value::Table(table([("uv", Value::Table(uv))]))),
+    ]);
+    let body = toml::to_string(&doc)
+        .map_err(|e| EnvError::Uv(format!("generating the environment project: {e}")))?;
+    Ok(format!(
+        "# Generated by Graft for environment {}. Rebuilt from the plugins' manifests and locks; edits are lost.\n{body}",
+        env.id.0
+    ))
 }

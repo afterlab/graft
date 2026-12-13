@@ -6,8 +6,8 @@
 //! [`fs_util`] every crate shares.
 
 pub mod arch;
-pub mod docfile;
 pub mod assign;
+pub mod docfile;
 pub mod fs_util;
 pub mod ids;
 mod macros;

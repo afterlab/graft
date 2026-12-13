@@ -63,7 +63,11 @@ fn endpoint_for(data_dir: &Path, explicit: bool, xdg: Option<&Path>, user: &str)
 }
 
 fn short_hash(s: &str) -> String {
-    Sha256::digest(s.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(s.as_bytes())
+        .iter()
+        .take(8)
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 /// A stable per-user string. The pipe name only separates users; the DACL is what keeps others out.
@@ -78,7 +82,8 @@ fn user_identity() -> String {
 /// Creates the directories the endpoint, token and info file live in, readable by this user only.
 pub(crate) fn prepare_dirs(data_dir: &Path) -> io::Result<()> {
     private_dir(&run_dir(data_dir))?;
-    if let Some(parent) = socket_path(&endpoint(data_dir)).and_then(|p| p.parent().map(Path::to_path_buf))
+    if let Some(parent) =
+        socket_path(&endpoint(data_dir)).and_then(|p| p.parent().map(Path::to_path_buf))
         && !parent.starts_with(data_dir)
     {
         private_dir(&parent)?;
@@ -95,7 +100,10 @@ pub(crate) fn check_endpoint_len(endpoint: &str) -> io::Result<()> {
     if socket_path(endpoint).is_some() && endpoint.len() > MAX_SOCKET_PATH {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("the socket path is too long for a Unix socket ({} bytes): set a shorter GRAFT_DATA_DIR", endpoint.len()),
+            format!(
+                "the socket path is too long for a Unix socket ({} bytes): set a shorter GRAFT_DATA_DIR",
+                endpoint.len()
+            ),
         ));
     }
     Ok(())
@@ -104,7 +112,10 @@ pub(crate) fn check_endpoint_len(endpoint: &str) -> io::Result<()> {
 #[cfg(unix)]
 fn private_dir(dir: &Path) -> io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)?;
     // Only the owner can change the mode, so this also fails for a directory owned by someone else.
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
 }
@@ -129,7 +140,10 @@ pub(crate) fn restrict_file(_path: &Path) -> io::Result<()> {
 pub(crate) fn socket_name(endpoint: &str) -> io::Result<interprocess::local_socket::Name<'static>> {
     use interprocess::local_socket::{GenericFilePath, GenericNamespaced, ToFsName, ToNsName};
     if cfg!(windows) {
-        let bare = endpoint.strip_prefix(r"\\.\pipe\").unwrap_or(endpoint).to_string();
+        let bare = endpoint
+            .strip_prefix(r"\\.\pipe\")
+            .unwrap_or(endpoint)
+            .to_string();
         bare.to_ns_name::<GenericNamespaced>()
     } else {
         endpoint.to_string().to_fs_name::<GenericFilePath>()

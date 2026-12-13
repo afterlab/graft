@@ -41,7 +41,9 @@ fn default_choice(req: Option<&ApprovalRequest>) -> Choice {
 
 impl ApprovalCenter {
     pub fn new(bridge: Entity<EngineBridge>, cx: &mut Context<Self>) -> Self {
-        let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_event(&event.0, cx));
+        let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| {
+            this.on_event(&event.0, cx)
+        });
         let mut center = Self {
             bridge,
             queue: Vec::new(),
@@ -61,7 +63,11 @@ impl ApprovalCenter {
     fn sync(&mut self, cx: &mut Context<Self>) {
         if let Some(engine) = self.bridge.read(cx).engine().cloned() {
             // Environment setups are the setup screen's to ask (sizes, progress, retry).
-            self.queue = engine.pending_approvals().into_iter().filter(|r| !is_setup(r)).collect();
+            self.queue = engine
+                .pending_approvals()
+                .into_iter()
+                .filter(|r| !is_setup(r))
+                .collect();
         }
     }
 
@@ -73,7 +79,9 @@ impl ApprovalCenter {
                     // The engine publishes the request before it knows whether a remembered approval
                     // answers it; ask the engine again a moment later so those never flash a dialog.
                     cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(tk::timing::DEV_FEED_INTERVAL).await;
+                        cx.background_executor()
+                            .timer(tk::timing::DEV_FEED_INTERVAL)
+                            .await;
                         this.update(cx, |this, cx| {
                             this.sync(cx);
                             this.reset_choice();
@@ -110,11 +118,17 @@ impl ApprovalCenter {
 
     /// Answer the oldest request. `remember` only counts for an approval.
     pub(super) fn answer(&mut self, approve: bool, cx: &mut Context<Self>) {
-        let Some(req) = self.queue.first().cloned() else { return };
+        let Some(req) = self.queue.first().cloned() else {
+            return;
+        };
         let decision = if approve {
-            ApprovalDecision::Approved { remember: self.remember }
+            ApprovalDecision::Approved {
+                remember: self.remember,
+            }
         } else {
-            ApprovalDecision::Denied { reason: Some("Denied by the user in the app.".into()) }
+            ApprovalDecision::Denied {
+                reason: Some("Denied by the user in the app.".into()),
+            }
         };
         if let Some(engine) = self.bridge.read(cx).engine().cloned() {
             engine.resolve_approval(&req.id, decision.clone());

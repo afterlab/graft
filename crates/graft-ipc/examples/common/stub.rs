@@ -1,9 +1,12 @@
 //! An in-memory engine for the IPC and MCP examples: documents, runs, models and approvals answer
 //! with plausible data; plugin, bundle and download calls say the stub does not do them.
 
+use graft_core::graph::{
+    Applied, ChangeSet, Diagnostics, GraphDoc, Item, Origin, Revision, SelectOp, Selection,
+    Transaction,
+};
 use graft_core::*;
 use graft_engine::{ErrorSummary, RunEvent};
-use graft_core::graph::{Applied, ChangeSet, Diagnostics, GraphDoc, Item, Origin, Revision, SelectOp, Selection, Transaction};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -37,7 +40,9 @@ pub struct StubEngine {
 }
 
 fn unsupported(what: &str) -> CoreError {
-    CoreError::Other { message: format!("the stub engine does not do {what}") }
+    CoreError::Other {
+        message: format!("the stub engine does not do {what}"),
+    }
 }
 
 impl StubEngine {
@@ -52,7 +57,11 @@ impl StubEngine {
     }
 
     fn emit(&self, event: EngineEvent) {
-        self.state.lock().expect("state").subscribers.retain(|s| s.try_send(event.clone()).is_ok());
+        self.state
+            .lock()
+            .expect("state")
+            .subscribers
+            .retain(|s| s.try_send(event.clone()).is_ok());
     }
 
     fn graph_json(id: &str, title: &str) -> GraphDoc {
@@ -65,21 +74,46 @@ impl StubEngine {
 
     fn doc_or<T>(&self, doc: &DocId, f: impl FnOnce(&mut Doc) -> T) -> Result<T> {
         let mut st = self.state.lock().expect("state");
-        st.docs.get_mut(doc).map(f).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })
+        st.docs
+            .get_mut(doc)
+            .map(f)
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })
     }
 
     /// A graph whose title mentions "effect" needs approval for a side-effect node first, so clients
     /// can be shown both the headless denial and the attached request.
-    async fn approval_gate(&self, job: &JobId, title: &str, origin: Origin) -> Option<ErrorSummary> {
+    async fn approval_gate(
+        &self,
+        job: &JobId,
+        title: &str,
+        origin: Origin,
+    ) -> Option<ErrorSummary> {
         if !title.contains("effect") {
             return None;
         }
-        let kind = ApprovalKind::SideEffect { node: "n_post".into(), effect: "post".into() };
-        let req = ApprovalRequest { id: format!("approval-{}", job.0), summary: "n_post has a side effect (post) and this run asks to perform it".into(), kind, details: serde_json::Value::Null, origin };
+        let kind = ApprovalKind::SideEffect {
+            node: "n_post".into(),
+            effect: "post".into(),
+        };
+        let req = ApprovalRequest {
+            id: format!("approval-{}", job.0),
+            summary: "n_post has a side effect (post) and this run asks to perform it".into(),
+            kind,
+            details: serde_json::Value::Null,
+            origin,
+        };
         self.emit(EngineEvent::ApprovalRequested { req: req.clone() });
         let id = req.id.clone();
-        let decision = self.request_approval(req).await.unwrap_or(ApprovalDecision::Denied { reason: Some("approval failed".into()) });
-        self.emit(EngineEvent::ApprovalResolved { id, decision: decision.clone() });
+        let decision = self
+            .request_approval(req)
+            .await
+            .unwrap_or(ApprovalDecision::Denied {
+                reason: Some("approval failed".into()),
+            });
+        self.emit(EngineEvent::ApprovalResolved {
+            id,
+            decision: decision.clone(),
+        });
         match decision {
             ApprovalDecision::Approved { .. } => None,
             ApprovalDecision::Denied { reason } => Some(ErrorSummary {
@@ -92,31 +126,64 @@ impl StubEngine {
         }
     }
 
-    async fn simulate(self: Arc<Self>, job: JobId, title: String, origin: Origin, nodes: Vec<String>) {
+    async fn simulate(
+        self: Arc<Self>,
+        job: JobId,
+        title: String,
+        origin: Origin,
+        nodes: Vec<String>,
+    ) {
         let total = 5u32;
-        self.emit(EngineEvent::Run { run: RunEvent::JobStarted { job: job.clone() } });
+        self.emit(EngineEvent::Run {
+            run: RunEvent::JobStarted { job: job.clone() },
+        });
         if let Some(error) = self.approval_gate(&job, &title, origin).await {
             self.update_job(&job, |j| {
                 j.status = JobStatus::Failed;
                 j.error = Some(error.clone());
             });
-            self.emit(EngineEvent::Run { run: RunEvent::JobFinished { job, status: JobStatus::Failed, outputs: vec![], error: Some(error) } });
+            self.emit(EngineEvent::Run {
+                run: RunEvent::JobFinished {
+                    job,
+                    status: JobStatus::Failed,
+                    outputs: vec![],
+                    error: Some(error),
+                },
+            });
             return;
         }
         for node in &nodes {
             for step in 1..=total {
                 tokio::time::sleep(self.step_delay).await;
-                if self.state.lock().expect("state").jobs.get(&job).is_none_or(|j| j.status == JobStatus::Cancelled) {
+                if self
+                    .state
+                    .lock()
+                    .expect("state")
+                    .jobs
+                    .get(&job)
+                    .is_none_or(|j| j.status == JobStatus::Cancelled)
+                {
                     return;
                 }
-                let state = NodeRunState::Running { step, total, activity: "sampling".into() };
+                let state = NodeRunState::Running {
+                    step,
+                    total,
+                    activity: "sampling".into(),
+                };
                 self.update_job(&job, |j| {
                     j.status = JobStatus::Running;
                     j.current = Some(node.clone());
                     j.nodes.insert(node.clone(), state.clone());
                 });
                 self.emit(EngineEvent::Run {
-                    run: RunEvent::NodeProgress { job: job.clone(), node: node.clone(), step, total, activity: "sampling".into(), message: None },
+                    run: RunEvent::NodeProgress {
+                        job: job.clone(),
+                        node: node.clone(),
+                        step,
+                        total,
+                        activity: "sampling".into(),
+                        message: None,
+                    },
                 });
             }
             self.update_job(&job, |j| {
@@ -130,7 +197,14 @@ impl StubEngine {
             j.current = None;
             j.outputs = outputs.clone();
         });
-        self.emit(EngineEvent::Run { run: RunEvent::JobFinished { job, status: JobStatus::Succeeded, outputs, error: None } });
+        self.emit(EngineEvent::Run {
+            run: RunEvent::JobFinished {
+                job,
+                status: JobStatus::Succeeded,
+                outputs,
+                error: None,
+            },
+        });
     }
 
     fn update_job(&self, job: &JobId, f: impl FnOnce(&mut JobSnapshot)) {
@@ -180,10 +254,17 @@ impl StubEngine {
 #[async_trait::async_trait]
 impl EngineApi for StubEngine {
     async fn search_nodes(&self, q: NodeQuery) -> Result<Vec<NodeSummary>> {
-        let all = [("graft.core@1.0/Sampler", "Sampler", "sampling"), ("graft.core@1.0/SaveImage", "Save Image", "output")];
+        let all = [
+            ("graft.core@1.0/Sampler", "Sampler", "sampling"),
+            ("graft.core@1.0/SaveImage", "Save Image", "output"),
+        ];
         Ok(all
             .iter()
-            .filter(|(ty, title, _)| q.query.is_empty() || ty.to_lowercase().contains(&q.query.to_lowercase()) || title.to_lowercase().contains(&q.query.to_lowercase()))
+            .filter(|(ty, title, _)| {
+                q.query.is_empty()
+                    || ty.to_lowercase().contains(&q.query.to_lowercase())
+                    || title.to_lowercase().contains(&q.query.to_lowercase())
+            })
             .map(|(ty, title, category)| NodeSummary {
                 ty: (*ty).into(),
                 title: (*title).into(),
@@ -216,22 +297,44 @@ impl EngineApi for StubEngine {
         let (graph, path) = match src {
             DocSource::New { title } => {
                 let n = self.state.lock().expect("state").counter;
-                (StubEngine::graph_json(&format!("stub-graph-{n}"), &title), None)
+                (
+                    StubEngine::graph_json(&format!("stub-graph-{n}"), &title),
+                    None,
+                )
             }
             DocSource::Json { graph } => (graph, None),
             DocSource::Path { path } | DocSource::Png { path } => {
-                let title = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                let title = path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_default();
                 let n = self.state.lock().expect("state").counter;
                 // A readable graph file is loaded as it is; anything else opens as an empty graph.
-                let loaded = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice::<GraphDoc>(&b).ok());
-                (loaded.unwrap_or_else(|| StubEngine::graph_json(&format!("stub-graph-{n}"), &title)), Some(path))
+                let loaded = std::fs::read(&path)
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<GraphDoc>(&b).ok());
+                (
+                    loaded.unwrap_or_else(|| {
+                        StubEngine::graph_json(&format!("stub-graph-{n}"), &title)
+                    }),
+                    Some(path),
+                )
             }
         };
         let id = {
             let mut st = self.state.lock().expect("state");
             st.counter += 1;
             let id = DocId(format!("doc-{}", st.counter));
-            st.docs.insert(id.clone(), Doc { graph, revision: 0, path, dirty: false, selection: Selection::default() });
+            st.docs.insert(
+                id.clone(),
+                Doc {
+                    graph,
+                    revision: 0,
+                    path,
+                    dirty: false,
+                    selection: Selection::default(),
+                },
+            );
             id
         };
         self.emit(EngineEvent::DocOpened { doc: id.clone() });
@@ -239,7 +342,9 @@ impl EngineApi for StubEngine {
     }
     async fn save_document(&self, doc: DocId, path: Option<PathBuf>) -> Result<PathBuf> {
         self.doc_or(&doc, |d| {
-            let target = path.or_else(|| d.path.clone()).unwrap_or_else(|| PathBuf::from("untitled.graft"));
+            let target = path
+                .or_else(|| d.path.clone())
+                .unwrap_or_else(|| PathBuf::from("untitled.graft"));
             d.path = Some(target.clone());
             d.dirty = false;
             target
@@ -248,19 +353,42 @@ impl EngineApi for StubEngine {
     async fn get_graph(&self, doc: DocId) -> Result<(Revision, GraphDoc)> {
         self.doc_or(&doc, |d| (d.revision, d.graph.clone()))
     }
-    async fn edit_graph(&self, doc: DocId, tx: Transaction, base: Option<Revision>, origin: Origin) -> Result<Applied> {
+    async fn edit_graph(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied> {
         let label = tx.label.clone();
         let applied = self.doc_or(&doc, |d| {
             if base.is_some_and(|b| b != d.revision) {
-                return Err(CoreError::Other { message: format!("stale base revision {base:?}, document is at {}", d.revision) });
+                return Err(CoreError::Other {
+                    message: format!(
+                        "stale base revision {base:?}, document is at {}",
+                        d.revision
+                    ),
+                });
             }
             let (graph, id_map) = apply_simple_ops(&d.graph, &tx);
             d.graph = graph;
             d.revision += 1;
             d.dirty = true;
-            Ok(Applied { revision: d.revision, inverse: Transaction::default(), id_map, changes: ChangeSet::default(), diagnostics: vec![] })
+            Ok(Applied {
+                revision: d.revision,
+                inverse: Transaction::default(),
+                id_map,
+                changes: ChangeSet::default(),
+                diagnostics: vec![],
+            })
         })??;
-        self.emit(EngineEvent::DocChanged { doc, revision: applied.revision, origin, label, changes: applied.changes.clone() });
+        self.emit(EngineEvent::DocChanged {
+            doc,
+            revision: applied.revision,
+            origin,
+            label,
+            changes: applied.changes.clone(),
+        });
         Ok(applied)
     }
     async fn set_selection(&self, doc: DocId, op: SelectOp, _origin: Origin) -> Result<Selection> {
@@ -270,7 +398,12 @@ impl EngineApi for StubEngine {
                 _ => vec![],
             };
             match op {
-                SelectOp::Set(_) => d.selection = Selection { primary: items.first().cloned(), items: items.into_iter().collect() },
+                SelectOp::Set(_) => {
+                    d.selection = Selection {
+                        primary: items.first().cloned(),
+                        items: items.into_iter().collect(),
+                    }
+                }
                 SelectOp::Add(_) => d.selection.items.extend(items),
                 SelectOp::Remove(i) => i.iter().for_each(|x| {
                     d.selection.items.remove(x);
@@ -284,7 +417,12 @@ impl EngineApi for StubEngine {
         Ok(sel)
     }
     async fn undo(&self, doc: DocId, _origin: Origin) -> Result<Option<Revision>> {
-        self.doc_or(&doc, |d| (d.revision > 0).then(|| { d.revision -= 1; d.revision }))
+        self.doc_or(&doc, |d| {
+            (d.revision > 0).then(|| {
+                d.revision -= 1;
+                d.revision
+            })
+        })
     }
     async fn redo(&self, doc: DocId, _origin: Origin) -> Result<Option<Revision>> {
         self.doc_or(&doc, |_| None)
@@ -299,7 +437,10 @@ impl EngineApi for StubEngine {
             GraphSource::Recipe { slug } => slug.clone(),
         };
         if !req.inputs.is_empty() {
-            title = format!("{title} (inputs: {})", serde_json::to_string(&req.inputs).unwrap_or_default());
+            title = format!(
+                "{title} (inputs: {})",
+                serde_json::to_string(&req.inputs).unwrap_or_default()
+            );
         }
         let nodes: Vec<String> = vec!["sampler".into(), "decode".into()];
         let mut jobs = Vec::new();
@@ -312,7 +453,10 @@ impl EngineApi for StubEngine {
                     job: job.clone(),
                     status: JobStatus::Queued,
                     graph_title: title.clone(),
-                    nodes: nodes.iter().map(|n| (n.clone(), NodeRunState::Queued)).collect(),
+                    nodes: nodes
+                        .iter()
+                        .map(|n| (n.clone(), NodeRunState::Queued))
+                        .collect(),
                     current: None,
                     eta_ms: None,
                     error: None,
@@ -322,29 +466,56 @@ impl EngineApi for StubEngine {
                 st.jobs.insert(job.clone(), snap);
                 job
             };
-            self.emit(EngineEvent::Run { run: RunEvent::JobQueued { job: job.clone() } });
-            let me = self.me.upgrade().expect("the engine is alive while it serves");
-            tokio::spawn(StubEngine::simulate(me, job.clone(), title.clone(), req.origin.clone(), nodes.clone()));
+            self.emit(EngineEvent::Run {
+                run: RunEvent::JobQueued { job: job.clone() },
+            });
+            let me = self
+                .me
+                .upgrade()
+                .expect("the engine is alive while it serves");
+            tokio::spawn(StubEngine::simulate(
+                me,
+                job.clone(),
+                title.clone(),
+                req.origin.clone(),
+                nodes.clone(),
+            ));
             jobs.push(job);
         }
         Ok(jobs)
     }
     async fn cancel(&self, job: JobId) -> Result<()> {
         let mut st = self.state.lock().expect("state");
-        let snap = st.jobs.get_mut(&job).ok_or(CoreError::UnknownJob { job: job.clone() })?;
+        let snap = st
+            .jobs
+            .get_mut(&job)
+            .ok_or(CoreError::UnknownJob { job: job.clone() })?;
         if matches!(snap.status, JobStatus::Queued | JobStatus::Running) {
             snap.status = JobStatus::Cancelled;
         }
         Ok(())
     }
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {
-        self.state.lock().expect("state").jobs.get(&job).cloned().ok_or(CoreError::UnknownJob { job })
+        self.state
+            .lock()
+            .expect("state")
+            .jobs
+            .get(&job)
+            .cloned()
+            .ok_or(CoreError::UnknownJob { job })
     }
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
         self.job_status(job).await.map(|j| j.outputs)
     }
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
-        Ok(stub_models().into_iter().filter(|m| q.kind.as_ref().is_none_or(|k| m.detected.kind.as_str() == k)).collect())
+        Ok(stub_models()
+            .into_iter()
+            .filter(|m| {
+                q.kind
+                    .as_ref()
+                    .is_none_or(|k| m.detected.kind.as_str() == k)
+            })
+            .collect())
     }
     async fn list_recipes(&self) -> Result<Vec<RecipeInfo>> {
         Ok(vec![stub_recipe()])
@@ -367,7 +538,13 @@ impl EngineApi for StubEngine {
     async fn set_active_document(&self, _doc: DocId) -> Result<()> {
         Err(unsupported("set_active_document"))
     }
-    async fn locate_file(&self, _doc: DocId, _target: FileTarget, _file: PathBuf, _origin: Origin) -> Result<Applied> {
+    async fn locate_file(
+        &self,
+        _doc: DocId,
+        _target: FileTarget,
+        _file: PathBuf,
+        _origin: Origin,
+    ) -> Result<Applied> {
         Err(unsupported("locate_file"))
     }
     async fn export_workflow(&self, _doc: DocId, _target: PathBuf) -> Result<BundleReport> {
@@ -418,7 +595,12 @@ impl EngineApi for StubEngine {
     async fn sync_plugins(&self, _req: PluginSync) -> Result<SyncReport> {
         Err(unsupported("sync_plugins"))
     }
-    async fn export_workflow_with(&self, _doc: DocId, _target: PathBuf, _opts: ExportOptions) -> Result<BundleReport> {
+    async fn export_workflow_with(
+        &self,
+        _doc: DocId,
+        _target: PathBuf,
+        _opts: ExportOptions,
+    ) -> Result<BundleReport> {
         Err(unsupported("export_workflow_with"))
     }
     fn subscribe(&self) -> EventStream {
@@ -440,7 +622,10 @@ fn stub_models() -> Vec<ModelEntry> {
             "detected": {"kind": kind, "arch": arch, "prediction": null, "dtype": "fp16", "rule": "stub"}
         }))
     };
-    vec![entry("checkpoints/stub-sdxl.safetensors", "checkpoint", "sdxl"), entry("loras/stub-style.safetensors", "lora", "sdxl")]
+    vec![
+        entry("checkpoints/stub-sdxl.safetensors", "checkpoint", "sdxl"),
+        entry("loras/stub-style.safetensors", "lora", "sdxl"),
+    ]
 }
 
 /// A recipe from the "recipes folder": one input of each constant-capable family.
@@ -469,27 +654,46 @@ fn apply_simple_ops(graph: &GraphDoc, tx: &Transaction) -> (GraphDoc, BTreeMap<S
     let mut doc = serde_json::to_value(graph).unwrap_or_default();
     let mut id_map = BTreeMap::new();
     for op in tx.ops.iter().filter_map(|o| serde_json::to_value(o).ok()) {
-        let Some(nodes) = doc.get_mut("nodes").and_then(|n| n.as_object_mut()) else { continue };
+        let Some(nodes) = doc.get_mut("nodes").and_then(|n| n.as_object_mut()) else {
+            continue;
+        };
         match op["op"].as_str() {
             Some("add_node") => {
-                let id = op["id"].as_str().map_or_else(|| format!("n{}", nodes.len() + 1), str::to_owned);
+                let id = op["id"]
+                    .as_str()
+                    .map_or_else(|| format!("n{}", nodes.len() + 1), str::to_owned);
                 id_map.insert(op["id"].as_str().unwrap_or(&id).to_owned(), id.clone());
-                nodes.insert(id, serde_json::json!({"type": op["type"], "inputs": op["inputs"]}));
+                nodes.insert(
+                    id,
+                    serde_json::json!({"type": op["type"], "inputs": op["inputs"]}),
+                );
             }
             Some("set_input") => {
-                if let (Some(node), Some(port)) = (op["to"]["node"].as_str(), op["to"]["port"].as_str())
-                    && let Some(inputs) = nodes.get_mut(node).and_then(|n| n.get_mut("inputs")).and_then(|i| i.as_object_mut())
+                if let (Some(node), Some(port)) =
+                    (op["to"]["node"].as_str(), op["to"]["port"].as_str())
+                    && let Some(inputs) = nodes
+                        .get_mut(node)
+                        .and_then(|n| n.get_mut("inputs"))
+                        .and_then(|i| i.as_object_mut())
                 {
                     inputs.insert(port.to_owned(), serde_json::json!({"value": op["value"]}));
                 }
             }
             Some("remove_nodes") => {
-                for id in op["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str()) {
+                for id in op["ids"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|i| i.as_str())
+                {
                     nodes.remove(id);
                 }
             }
             _ => {}
         }
     }
-    (serde_json::from_value(doc).unwrap_or_else(|_| graph.clone()), id_map)
+    (
+        serde_json::from_value(doc).unwrap_or_else(|_| graph.clone()),
+        id_map,
+    )
 }

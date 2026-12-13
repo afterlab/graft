@@ -5,7 +5,11 @@ use crate::RegistryError;
 use graft_types::*;
 
 /// Manifest nodes and plugin subgraph nodes (`FaceDetailer`); `models` types the ports of the latter.
-pub fn run(reg: &NodeRegistry, q: &NodeQuery, models: &dyn graft_graph::ModelTypes) -> Result<Vec<NodeSummary>, RegistryError> {
+pub fn run(
+    reg: &NodeRegistry,
+    q: &NodeQuery,
+    models: &dyn graft_graph::ModelTypes,
+) -> Result<Vec<NodeSummary>, RegistryError> {
     let accepts = parse_type(q.accepts.as_deref(), "accepts")?;
     let produces = parse_type(q.produces.as_deref(), "produces")?;
     let words: Vec<String> = q.query.split_whitespace().map(str::to_lowercase).collect();
@@ -13,7 +17,10 @@ pub fn run(reg: &NodeRegistry, q: &NodeQuery, models: &dyn graft_graph::ModelTyp
 
     let mut hits: Vec<(u32, NodeSummary)> = Vec::new();
     let subgraphs = reg.subgraph_specs(models);
-    for (plugin, spec) in reg.latest_nodes().chain(subgraphs.iter().map(|(p, s)| (p, s))) {
+    for (plugin, spec) in reg
+        .latest_nodes()
+        .chain(subgraphs.iter().map(|(p, s)| (p, s)))
+    {
         if spec.deprecated.is_some() {
             continue;
         }
@@ -23,20 +30,45 @@ pub fn run(reg: &NodeRegistry, q: &NodeQuery, models: &dyn graft_graph::ModelTyp
                 continue;
             }
         }
-        if accepts.as_ref().is_some_and(|t| !accepts_type(spec, t)) || produces.as_ref().is_some_and(|t| !produces_type(spec, t)) {
+        if accepts.as_ref().is_some_and(|t| !accepts_type(spec, t))
+            || produces.as_ref().is_some_and(|t| !produces_type(spec, t))
+        {
             continue;
         }
-        let Some(score) = score(spec, &words) else { continue };
-        let ty = NodeTypeRef::Plugin { plugin: plugin.clone(), version: spec.version, name: spec.id.clone() };
-        hits.push((score, NodeSummary { ty: ty.to_string(), title: spec.title.clone(), category: spec.category.clone(), description: spec.description.clone(), signature: signature(spec) }));
+        let Some(score) = score(spec, &words) else {
+            continue;
+        };
+        let ty = NodeTypeRef::Plugin {
+            plugin: plugin.clone(),
+            version: spec.version,
+            name: spec.id.clone(),
+        };
+        hits.push((
+            score,
+            NodeSummary {
+                ty: ty.to_string(),
+                title: spec.title.clone(),
+                category: spec.category.clone(),
+                description: spec.description.clone(),
+                signature: signature(spec),
+            },
+        ));
     }
-    hits.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.title.cmp(&b.1.title)).then_with(|| a.1.ty.cmp(&b.1.ty)));
+    hits.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.title.cmp(&b.1.title))
+            .then_with(|| a.1.ty.cmp(&b.1.ty))
+    });
     let limit = q.limit.map_or(usize::MAX, |l| l as usize);
     Ok(hits.into_iter().take(limit).map(|(_, s)| s).collect())
 }
 
 fn parse_type(text: Option<&str>, what: &str) -> Result<Option<Type>, RegistryError> {
-    text.map(|t| t.parse::<Type>().map_err(|e| RegistryError::Invalid(format!("{what}: {e}")))).transpose()
+    text.map(|t| {
+        t.parse::<Type>()
+            .map_err(|e| RegistryError::Invalid(format!("{what}: {e}")))
+    })
+    .transpose()
 }
 
 /// Every word must appear somewhere; the score favours id and title hits.
@@ -49,9 +81,24 @@ fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
     let category = spec.category.to_lowercase();
     let description = spec.description.to_lowercase();
     // Other tools' names for the node: its keywords and its ComfyUI class, also without spaces ("ultimate sd upscale").
-    let aliases: Vec<String> = spec.keywords.iter().map(|k| k.to_lowercase()).chain(spec.comfy.iter().map(|c| c.class_type.to_lowercase())).collect();
-    let squashed: Vec<String> = aliases.iter().map(|a| a.replace([' ', '-', '_'], "")).collect();
-    let ports: String = spec.inputs.iter().map(|p| p.name.as_str()).chain(spec.outputs.iter().map(|p| p.name.as_str())).collect::<Vec<_>>().join(" ").to_lowercase();
+    let aliases: Vec<String> = spec
+        .keywords
+        .iter()
+        .map(|k| k.to_lowercase())
+        .chain(spec.comfy.iter().map(|c| c.class_type.to_lowercase()))
+        .collect();
+    let squashed: Vec<String> = aliases
+        .iter()
+        .map(|a| a.replace([' ', '-', '_'], ""))
+        .collect();
+    let ports: String = spec
+        .inputs
+        .iter()
+        .map(|p| p.name.as_str())
+        .chain(spec.outputs.iter().map(|p| p.name.as_str()))
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
     let mut total = 0;
     for w in words {
         let s = if id == *w || title == *w {
@@ -60,11 +107,19 @@ fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
             60
         } else if aliases.iter().chain(&squashed).any(|a| a == w) {
             90
-        } else if aliases.iter().chain(&squashed).any(|a| a.starts_with(w.as_str())) {
+        } else if aliases
+            .iter()
+            .chain(&squashed)
+            .any(|a| a.starts_with(w.as_str()))
+        {
             55
         } else if title.contains(w.as_str()) || id.contains(w.as_str()) {
             40
-        } else if aliases.iter().chain(&squashed).any(|a| a.contains(w.as_str())) {
+        } else if aliases
+            .iter()
+            .chain(&squashed)
+            .any(|a| a.contains(w.as_str()))
+        {
             35
         } else if category.contains(w.as_str()) {
             15
@@ -83,7 +138,10 @@ fn score(spec: &NodeSpec, words: &[String]) -> Option<u32> {
 /// Some input could take a value of type `t` (a link is allowed, including coercions and maps).
 fn accepts_type(spec: &NodeSpec, t: &Type) -> bool {
     let env = Bindings::for_spec(spec);
-    spec.inputs.iter().filter(|p| !p.const_only).any(|p| connectable(t, &p.ty, &env).is_allowed())
+    spec.inputs
+        .iter()
+        .filter(|p| !p.const_only)
+        .any(|p| connectable(t, &p.ty, &env).is_allowed())
 }
 
 /// Some output could be used as a `t`.
@@ -93,16 +151,32 @@ fn produces_type(spec: &NodeSpec, t: &Type) -> bool {
 
 fn output_yields(spec: &NodeSpec, out: &TypeExpr, want: &Type) -> bool {
     match out {
-        TypeExpr::Concrete(c) => c == want || assignable(c, &TypeExpr::Concrete(want.clone()), &mut Bindings::default()).is_ok_and(|co| co != Coercion::ImplicitMap),
-        TypeExpr::ArchVar { ctor, bound, .. } => want.arch_parts().is_some_and(|(c, a)| c == *ctor && bound.as_ref().is_none_or(|b| a.is_within(b))),
+        TypeExpr::Concrete(c) => {
+            c == want
+                || assignable(
+                    c,
+                    &TypeExpr::Concrete(want.clone()),
+                    &mut Bindings::default(),
+                )
+                .is_ok_and(|co| co != Coercion::ImplicitMap)
+        }
+        TypeExpr::ArchVar { ctor, bound, .. } => want
+            .arch_parts()
+            .is_some_and(|(c, a)| c == *ctor && bound.as_ref().is_none_or(|b| a.is_within(b))),
         TypeExpr::Var(v) => {
-            let one_of = spec.type_params.iter().find(|p| &p.name == v).and_then(|p| match &p.kind {
-                TypeParamKind::Type { one_of } if !one_of.is_empty() => Some(one_of),
-                _ => None,
-            });
+            let one_of = spec
+                .type_params
+                .iter()
+                .find(|p| &p.name == v)
+                .and_then(|p| match &p.kind {
+                    TypeParamKind::Type { one_of } if !one_of.is_empty() => Some(one_of),
+                    _ => None,
+                });
             one_of.is_none_or(|set| set.contains(want))
         }
-        TypeExpr::List(elem) => matches!(want, Type::List(inner) if output_yields(spec, elem, inner)),
+        TypeExpr::List(elem) => {
+            matches!(want, Type::List(inner) if output_yields(spec, elem, inner))
+        }
     }
 }
 
@@ -112,10 +186,20 @@ pub fn signature(spec: &NodeSpec) -> String {
         .inputs
         .iter()
         .map(|p| {
-            let mark = if p.variadic.is_some() { "..." } else if p.optional { "?" } else { "" };
+            let mark = if p.variadic.is_some() {
+                "..."
+            } else if p.optional {
+                "?"
+            } else {
+                ""
+            };
             format!("{}{mark}: {}", p.name, p.ty)
         })
         .collect();
-    let outputs: Vec<String> = spec.outputs.iter().map(|o| format!("{}: {}", o.name, o.ty)).collect();
+    let outputs: Vec<String> = spec
+        .outputs
+        .iter()
+        .map(|o| format!("{}: {}", o.name, o.ty))
+        .collect();
     format!("{} -> {}", inputs.join(", "), outputs.join(", "))
 }

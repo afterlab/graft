@@ -4,16 +4,16 @@
 
 use super::LocalEngine;
 use crate::{
+    ApprovalDecision, ApprovalKind, ApprovalRequest, CoreError, DeclaredModelInfo, DownloadOutcome,
+    EngineEvent, HF_TOKEN_ACCOUNT, ModelDownloadReport, ModelDownloadRequest, Result, RunConsent,
     util::{lock, short_id},
-    ApprovalDecision, ApprovalKind, ApprovalRequest, CoreError, DeclaredModelInfo, DownloadOutcome, EngineEvent, ModelDownloadReport, ModelDownloadRequest, Result, RunConsent,
-    HF_TOKEN_ACCOUNT,
 };
+use graft_registry::DeclaredEntry;
 use graft_registry::download::{self, DownloadError, ErrorKind};
 use graft_types::fs_util::size_label;
-use graft_registry::DeclaredEntry;
 use std::{
     collections::HashMap,
-    sync::{atomic::AtomicBool, Arc, Mutex},
+    sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
 /// Running downloads by (plugin, model id): their cancel flags.
@@ -51,18 +51,40 @@ impl LocalEngine {
         }
     }
 
-    pub(crate) async fn download_declared(&self, req: ModelDownloadRequest) -> Result<ModelDownloadReport> {
-        let all: Vec<DeclaredEntry> = self.models.declared().into_iter().filter(|d| d.plugin.as_str() == req.plugin).collect();
+    pub(crate) async fn download_declared(
+        &self,
+        req: ModelDownloadRequest,
+    ) -> Result<ModelDownloadReport> {
+        let all: Vec<DeclaredEntry> = self
+            .models
+            .declared()
+            .into_iter()
+            .filter(|d| d.plugin.as_str() == req.plugin)
+            .collect();
         if all.is_empty() {
-            return Err(CoreError::Other { message: format!("plugin {} declares no models (or is not loaded)", req.plugin) });
+            return Err(CoreError::Other {
+                message: format!(
+                    "plugin {} declares no models (or is not loaded)",
+                    req.plugin
+                ),
+            });
         }
         let chosen: Vec<DeclaredEntry> = match &req.model {
             Some(id) => {
                 let one = all.iter().find(|d| &d.model.id == id).cloned();
                 let names: Vec<&str> = all.iter().map(|d| d.model.id.as_str()).collect();
-                vec![one.ok_or_else(|| CoreError::Other { message: format!("plugin {} declares no model {id:?}; it declares: {}", req.plugin, names.join(", ")) })?]
+                vec![one.ok_or_else(|| CoreError::Other {
+                    message: format!(
+                        "plugin {} declares no model {id:?}; it declares: {}",
+                        req.plugin,
+                        names.join(", ")
+                    ),
+                })?]
             }
-            None => all.into_iter().filter(|d| self.models.installed(d).is_none()).collect(),
+            None => all
+                .into_iter()
+                .filter(|d| self.models.installed(d).is_none())
+                .collect(),
         };
         let mut report = ModelDownloadReport::default();
         for d in chosen {
@@ -73,16 +95,28 @@ impl LocalEngine {
                 break;
             }
         }
-        if report.outcomes.iter().any(|o| o.path.is_some() && !o.skipped)
+        if report
+            .outcomes
+            .iter()
+            .any(|o| o.path.is_some() && !o.skipped)
             && let Err(e) = self.scan_models().await
         {
-            tracing::warn!("model scan after the download: {e}; the new model shows after the next scan");
+            tracing::warn!(
+                "model scan after the download: {e}; the new model shows after the next scan"
+            );
         }
         Ok(report)
     }
 
     async fn download_one(&self, d: &DeclaredEntry, req: &ModelDownloadRequest) -> DownloadOutcome {
-        let mut out = DownloadOutcome { plugin: d.plugin.to_string(), model: d.model.id.clone(), name: d.name.clone(), path: None, skipped: false, error: None };
+        let mut out = DownloadOutcome {
+            plugin: d.plugin.to_string(),
+            model: d.model.id.clone(),
+            name: d.name.clone(),
+            path: None,
+            skipped: false,
+            error: None,
+        };
         let dir = self.config.models_folder();
         if let Some(e) = self.models.installed(d) {
             out.skipped = true;
@@ -94,24 +128,68 @@ impl LocalEngine {
             out.error = Some(e);
             return out;
         }
-        let license = d.model.license.as_ref().map(|l| if l.note.is_empty() { l.name.clone() } else { format!("{}: {}", l.name, l.note) });
-        let link = d.model.license.as_ref().and_then(|l| l.url.clone()).or_else(|| plan.page.clone());
-        let resumed = if plan.download_bytes < plan.total_bytes { format!(", {} already here", size_label(plan.total_bytes - plan.download_bytes)) } else { String::new() };
+        let license = d.model.license.as_ref().map(|l| {
+            if l.note.is_empty() {
+                l.name.clone()
+            } else {
+                format!("{}: {}", l.name, l.note)
+            }
+        });
+        let link = d
+            .model
+            .license
+            .as_ref()
+            .and_then(|l| l.url.clone())
+            .or_else(|| plan.page.clone());
+        let resumed = if plan.download_bytes < plan.total_bytes {
+            format!(
+                ", {} already here",
+                size_label(plan.total_bytes - plan.download_bytes)
+            )
+        } else {
+            String::new()
+        };
         let summary = format!(
             "Download {} ({}{resumed}) from {} into Graft's model folder{}{}",
             d.model.title,
             size_label(plan.download_bytes),
             plan.source,
-            license.as_ref().map(|l| format!("; licence {l}")).unwrap_or_default(),
-            if d.model.gated { "; gated: your Hugging Face token is used" } else { "" },
+            license
+                .as_ref()
+                .map(|l| format!("; licence {l}"))
+                .unwrap_or_default(),
+            if d.model.gated {
+                "; gated: your Hugging Face token is used"
+            } else {
+                ""
+            },
         );
-        let kind = ApprovalKind::Download { url_or_repo: plan.source.clone(), bytes: Some(plan.download_bytes), license, link, gated: d.model.gated };
+        let kind = ApprovalKind::Download {
+            url_or_repo: plan.source.clone(),
+            bytes: Some(plan.download_bytes),
+            license,
+            link,
+            gated: d.model.gated,
+        };
         let details = serde_json::json!({"plugin": d.plugin.as_str(), "model": d.model.id, "files": plan.files.len(), "total_bytes": plan.total_bytes, "name": d.name});
-        let approval = ApprovalRequest { id: short_id('a'), kind, summary, details, origin: req.origin.clone() };
-        let consent = RunConsent { origin: req.origin.clone(), grants: req.approvals.clone() };
+        let approval = ApprovalRequest {
+            id: short_id('a'),
+            kind,
+            summary,
+            details,
+            origin: req.origin.clone(),
+        };
+        let consent = RunConsent {
+            origin: req.origin.clone(),
+            grants: req.approvals.clone(),
+        };
         // The app's Download click already was the question (as for plugin installs from the app).
         let decided = if req.asked && req.origin == graft_graph::Origin::Ui {
-            tracing::info!("download {}: the user clicked Download ({})", plan.source, approval.summary);
+            tracing::info!(
+                "download {}: the user clicked Download ({})",
+                plan.source,
+                approval.summary
+            );
             Ok(ApprovalDecision::Approved { remember: false })
         } else {
             self.request_approval_with(approval, Some(consent)).await
@@ -119,11 +197,17 @@ impl LocalEngine {
         match decided {
             Ok(ApprovalDecision::Approved { .. }) => {}
             Ok(ApprovalDecision::Denied { reason }) => {
-                out.error = Some(DownloadError::new(ErrorKind::Other, format!(
-                    "not downloaded: {}{}",
-                    reason.unwrap_or_else(|| "denied".into()),
-                    format_args!(" (from a terminal: `graft models download {} {}`)", d.plugin, d.model.id)
-                )));
+                out.error = Some(DownloadError::new(
+                    ErrorKind::Other,
+                    format!(
+                        "not downloaded: {}{}",
+                        reason.unwrap_or_else(|| "denied".into()),
+                        format_args!(
+                            " (from a terminal: `graft models download {} {}`)",
+                            d.plugin, d.model.id
+                        )
+                    ),
+                ));
                 return out;
             }
             Err(e) => {
@@ -133,15 +217,31 @@ impl LocalEngine {
         }
         // The token is read only for a gated model and only from the OS keychain.
         let token = if d.model.gated {
-            match self.credentials.get_async(HF_TOKEN_ACCOUNT.to_owned()).await {
+            match self
+                .credentials
+                .get_async(HF_TOKEN_ACCOUNT.to_owned())
+                .await
+            {
                 Ok(Some(t)) if !t.trim().is_empty() => Some(t.trim().to_owned()),
                 Ok(_) => {
                     let page = plan.page.clone().unwrap_or_default();
-                    out.error = Some(DownloadError::new(ErrorKind::Unauthorized, format!("{} is gated: accept its terms at {page}, then store a Hugging Face token with `graft models token set` (it goes to the OS keychain)", d.model.title)));
+                    out.error = Some(DownloadError::new(
+                        ErrorKind::Unauthorized,
+                        format!(
+                            "{} is gated: accept its terms at {page}, then store a Hugging Face token with `graft models token set` (it goes to the OS keychain)",
+                            d.model.title
+                        ),
+                    ));
                     return out;
                 }
                 Err(e) => {
-                    out.error = Some(DownloadError::new(ErrorKind::Unauthorized, format!("{} is gated and the OS keychain cannot be read: {e}", d.model.title)));
+                    out.error = Some(DownloadError::new(
+                        ErrorKind::Unauthorized,
+                        format!(
+                            "{} is gated and the OS keychain cannot be read: {e}",
+                            d.model.title
+                        ),
+                    ));
                     return out;
                 }
             }
@@ -153,7 +253,10 @@ impl LocalEngine {
         {
             let mut active = lock(&self.model_downloads);
             if active.contains_key(&key) {
-                out.error = Some(DownloadError::new(ErrorKind::Other, format!("{} is already downloading", d.model.title)));
+                out.error = Some(DownloadError::new(
+                    ErrorKind::Other,
+                    format!("{} is already downloading", d.model.title),
+                ));
                 return out;
             }
             active.insert(key.clone(), cancel.clone());
@@ -167,11 +270,20 @@ impl LocalEngine {
         lock(&self.model_downloads).remove(&key);
         match result {
             Ok(Ok(path)) => {
-                tracing::info!("downloaded {} of plugin {} into the model folder", d.model.id, d.plugin);
+                tracing::info!(
+                    "downloaded {} of plugin {} into the model folder",
+                    d.model.id,
+                    d.plugin
+                );
                 out.path = Some(path);
             }
             Ok(Err(e)) => out.error = Some(e),
-            Err(e) => out.error = Some(DownloadError::new(ErrorKind::Other, format!("the download task failed: {e}"))),
+            Err(e) => {
+                out.error = Some(DownloadError::new(
+                    ErrorKind::Other,
+                    format!("the download task failed: {e}"),
+                ))
+            }
         }
         if let Some(path) = &out.path {
             // Every file was verified against its declared sha256: the content hash is known.

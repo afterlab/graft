@@ -3,11 +3,12 @@
 //! lives in the core session of each workflow.
 
 use gpui_kit::component::dock::{
-    DockArea, DockAreaState, DockEvent, DockPlacement, DockSkin, DockToggleEvent, PanelId, PanelStyle, register_panel,
+    DockArea, DockAreaState, DockEvent, DockPlacement, DockSkin, DockToggleEvent, PanelId,
+    PanelStyle, register_panel,
 };
-use graft_tokens::{self as tk, breakpoints::Breakpoint};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+use graft_tokens::{self as tk, breakpoints::Breakpoint};
 use std::rc::Rc;
 
 use crate::actions::{self, ctx};
@@ -18,10 +19,10 @@ use crate::canvas::CanvasOptions;
 use crate::chrome;
 use crate::icons::{Icon, icon};
 use crate::layout_store::{LAYOUT_VERSION, LayoutStore, SavedLayouts};
+use crate::models::{ModelsEvent, ModelsPanel, models_dialog, picker_popover};
 use crate::panels::{PanelKind, PanelSet};
 use crate::runs;
 use crate::setup::SetupScreen;
-use crate::models::{ModelsEvent, ModelsPanel, models_dialog, picker_popover};
 use crate::start::{RecentStore, StartEvent, StartScreen};
 use crate::theme::{self, StyledExt};
 use graft_graph::GraphDoc;
@@ -77,7 +78,13 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(bridge: Entity<EngineBridge>, store: LayoutStore, canvas: CanvasOptions, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        bridge: Entity<EngineBridge>,
+        store: LayoutStore,
+        canvas: CanvasOptions,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let panels = PanelSet::new(&bridge, canvas, cx);
         for kind in PanelKind::ALL {
             let set = panels.clone();
@@ -89,27 +96,54 @@ impl Shell {
 
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
         let setup = cx.new(|cx| SetupScreen::new(bridge.clone(), cx));
-        let recent = RecentStore::in_dir(store.path().parent().unwrap_or_else(|| std::path::Path::new(".")));
+        let recent = RecentStore::in_dir(
+            store
+                .path()
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new(".")),
+        );
         let start = cx.new(|cx| StartScreen::new(bridge.clone(), recent, cx));
         let subscriptions = vec![
-            cx.subscribe_in(&start, window, |this, _, event: &StartEvent, window, cx| match event {
-                StartEvent::Open { graph, source } => this.open_graph(graph.clone(), source.clone(), cx),
-                StartEvent::OpenFile { path } => {
-                    this.set_start(false, cx);
-                    this.open_any(path.clone(), cx);
-                }
-                StartEvent::ConnectAgent => this.show_prefs(crate::prefs::Page::Agents, window, cx),
-                StartEvent::Dismissed => this.set_start(false, cx),
-            }),
+            cx.subscribe_in(
+                &start,
+                window,
+                |this, _, event: &StartEvent, window, cx| match event {
+                    StartEvent::Open { graph, source } => {
+                        this.open_graph(graph.clone(), source.clone(), cx)
+                    }
+                    StartEvent::OpenFile { path } => {
+                        this.set_start(false, cx);
+                        this.open_any(path.clone(), cx);
+                    }
+                    StartEvent::ConnectAgent => {
+                        this.show_prefs(crate::prefs::Page::Agents, window, cx)
+                    }
+                    StartEvent::Dismissed => this.set_start(false, cx),
+                },
+            ),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
             cx.observe(&setup, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&setup, window, |this, _, _: &crate::setup::SetupClosed, window, cx| this.focus_canvas(window, cx)),
-            cx.subscribe_in(panels.models(), window, |this, _, event: &ModelsEvent, window, cx| {
-                if matches!(event, ModelsEvent::Closed) {
-                    this.show_models(false, window, cx);
-                }
-            }),
-            cx.subscribe_in(panels.graph(), window, |this, _, event: &crate::canvas::CanvasEvent, window, cx| this.canvas_event(event, window, cx)),
+            cx.subscribe_in(
+                &setup,
+                window,
+                |this, _, _: &crate::setup::SetupClosed, window, cx| this.focus_canvas(window, cx),
+            ),
+            cx.subscribe_in(
+                panels.models(),
+                window,
+                |this, _, event: &ModelsEvent, window, cx| {
+                    if matches!(event, ModelsEvent::Closed) {
+                        this.show_models(false, window, cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                panels.graph(),
+                window,
+                |this, _, event: &crate::canvas::CanvasEvent, window, cx| {
+                    this.canvas_event(event, window, cx)
+                },
+            ),
             cx.subscribe(&area, |this, _, _: &DockEvent, cx| this.schedule_save(cx)),
             cx.subscribe(&area, |this, _, _: &DockToggleEvent, cx| {
                 this.dock_waiting = None;
@@ -122,13 +156,22 @@ impl Shell {
             }),
         ];
         let shell_handle = cx.weak_entity();
-        let menu_bar = cx.new(|cx| crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), shell_handle, cx));
+        let menu_bar = cx.new(|cx| {
+            crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), shell_handle, cx)
+        });
         // File dialogs start in the folder of the last workflow used.
-        let last_dir = start.read(cx).recent().first().and_then(|r| r.path.parent().map(std::path::Path::to_path_buf));
+        let last_dir = start
+            .read(cx)
+            .recent()
+            .first()
+            .and_then(|r| r.path.parent().map(std::path::Path::to_path_buf));
         panels.graph().update(cx, |c, _| c.set_last_dir(last_dir));
         // The window manager's close asks about unsaved work first, like Quit.
         let weak = cx.weak_entity();
-        window.on_window_should_close(cx, move |window, cx| weak.update(cx, |this, cx| this.window_should_close(window, cx)).unwrap_or(true));
+        window.on_window_should_close(cx, move |window, cx| {
+            weak.update(cx, |this, cx| this.window_should_close(window, cx))
+                .unwrap_or(true)
+        });
         let mut shell = Self {
             bridge,
             area,
@@ -169,19 +212,31 @@ impl Shell {
 
     /// Put the saved layout for `bp` in place, or the default arrangement when there is none.
     fn install(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
-        let restored = self.saved.get(bp).cloned().is_some_and(|state| self.load_state(state, window, cx));
+        let restored = self
+            .saved
+            .get(bp)
+            .cloned()
+            .is_some_and(|state| self.load_state(state, window, cx));
         if !restored {
             self.install_default(bp, window, cx);
         }
     }
 
-    fn load_state(&mut self, state: DockAreaState, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.area.update(cx, |area, cx| area.load(state, window, cx).is_ok())
+    fn load_state(
+        &mut self,
+        state: DockAreaState,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.area
+            .update(cx, |area, cx| area.load(state, window, cx).is_ok())
     }
 
     fn install_default(&mut self, bp: Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
         let panels = self.panels.clone();
-        self.area.update(cx, |area, cx| arrangement::install_default(area, bp, &panels, window, cx));
+        self.area.update(cx, |area, cx| {
+            arrangement::install_default(area, bp, &panels, window, cx)
+        });
         self.dock_waiting = Some(self.bridge.read(cx).log_len());
     }
 
@@ -203,7 +258,10 @@ impl Shell {
         let state = self.area.read(cx).dump(cx);
         self.saved.set(self.breakpoint, state);
         if let Err(e) = self.store.save(&self.saved) {
-            tracing::warn!("could not save the layout to {}: {e}", self.store.path().display());
+            tracing::warn!(
+                "could not save the layout to {}: {e}",
+                self.store.path().display()
+            );
         }
     }
 
@@ -212,7 +270,9 @@ impl Shell {
         self.save_generation += 1;
         let generation = self.save_generation;
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(tk::timing::LAYOUT_SAVE_DEBOUNCE).await;
+            cx.background_executor()
+                .timer(tk::timing::LAYOUT_SAVE_DEBOUNCE)
+                .await;
             this.update(cx, |this, cx| {
                 if this.save_generation == generation {
                     this.write_layout(cx);
@@ -229,12 +289,18 @@ impl Shell {
     }
 
     fn toggle(&mut self, placement: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {
-        self.area.update(cx, |area, cx| area.toggle_dock(placement, window, cx));
+        self.area
+            .update(cx, |area, cx| area.toggle_dock(placement, window, cx));
         cx.notify();
     }
 
     /// Bring a panel into view: select its tab and open its dock.
-    pub(crate) fn show_panel_pub(&mut self, kind: PanelKind, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_panel_pub(
+        &mut self,
+        kind: PanelKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show_panel(kind, window, cx);
     }
 
@@ -257,7 +323,11 @@ impl Shell {
     }
 
     /// Run a command on the canvas entity (the active workflow).
-    pub(crate) fn graph_do(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut crate::canvas::CanvasView, &mut Context<crate::canvas::CanvasView>)) {
+    pub(crate) fn graph_do(
+        &mut self,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut crate::canvas::CanvasView, &mut Context<crate::canvas::CanvasView>),
+    ) {
         self.panels.graph().update(cx, f);
         cx.notify();
     }
@@ -266,7 +336,9 @@ impl Shell {
     pub fn show_models(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.models_open = open;
         if open {
-            self.panels.models().update(cx, |panel, cx| panel.request_focus(cx));
+            self.panels
+                .models()
+                .update(cx, |panel, cx| panel.request_focus(cx));
         } else {
             // The dialog's focus handle goes away with it: put focus back so shortcuts keep working.
             self.focus_canvas(window, cx);
@@ -276,27 +348,56 @@ impl Shell {
 
     /// Open the model picker for one loader kind at a window position. The canvas calls this from a
     /// loader node's model field; the choice comes back as a `ModelsEvent::Picked` note on the log.
-    pub fn show_model_picker(&mut self, kind: &str, arch: Option<String>, folder: bool, current: Option<String>, at: Point<Pixels>, target: Option<crate::canvas::InputTarget>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn show_model_picker(
+        &mut self,
+        kind: &str,
+        arch: Option<String>,
+        folder: bool,
+        current: Option<String>,
+        at: Point<Pixels>,
+        target: Option<crate::canvas::InputTarget>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // The picker fits the window: near the right or bottom edge it moves in (never off-screen).
         let (win, m) = (window.viewport_size(), theme::px_space(tk::Space::S));
-        let (w, h) = (theme::px_size(tk::Size::ModelsDetailWidth), theme::px_size(tk::Size::ModelsDetailHeight));
-        let at = point(at.x.min(win.width - w - m).max(m), at.y.min(win.height - h - m).max(m));
+        let (w, h) = (
+            theme::px_size(tk::Size::ModelsDetailWidth),
+            theme::px_size(tk::Size::ModelsDetailHeight),
+        );
+        let at = point(
+            at.x.min(win.width - w - m).max(m),
+            at.y.min(win.height - h - m).max(m),
+        );
         let bridge = self.bridge.clone();
         let kind = kind.to_owned();
         let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, arch, current, folder, cx));
-        self._picker_subscription = Some(cx.subscribe_in(&panel, window, move |this, _, event: &ModelsEvent, window, cx| match event {
-            ModelsEvent::Picked(entry) => {
-                let text = format!("model picked: {} ({})", entry.name, entry.detected.kind);
-                tracing::info!("{text}");
-                this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Info, "models", text, cx));
-                if let Some(target) = &target {
-                    this.panels.graph().update(cx, |canvas, cx| canvas.apply_model(target, entry, cx));
+        self._picker_subscription = Some(cx.subscribe_in(
+            &panel,
+            window,
+            move |this, _, event: &ModelsEvent, window, cx| {
+                match event {
+                    ModelsEvent::Picked(entry) => {
+                        let text =
+                            format!("model picked: {} ({})", entry.name, entry.detected.kind);
+                        tracing::info!("{text}");
+                        this.bridge.update(cx, |b, cx| {
+                            b.note(crate::bridge::Severity::Info, "models", text, cx)
+                        });
+                        if let Some(target) = &target {
+                            this.panels
+                                .graph()
+                                .update(cx, |canvas, cx| canvas.apply_model(target, entry, cx));
+                        }
+                    }
+                    ModelsEvent::Closed => this.close_picker(window, cx),
+                    ModelsEvent::Download { plugin, model } => this
+                        .bridge
+                        .update(cx, |b, cx| b.download_model_clicked(plugin, model, cx)),
+                    ModelsEvent::AddLoader(_) => {}
                 }
-            }
-            ModelsEvent::Closed => this.close_picker(window, cx),
-            ModelsEvent::Download { plugin, model } => this.bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx)),
-            ModelsEvent::AddLoader(_) => {}
-        }));
+            },
+        ));
         let focus = panel.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
         self.picker = Some((panel, at));
@@ -304,16 +405,43 @@ impl Shell {
     }
 
     /// What the canvas asks for: the log, the model picker for a loader input, the mask painter.
-    fn canvas_event(&mut self, event: &crate::canvas::CanvasEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn canvas_event(
+        &mut self,
+        event: &crate::canvas::CanvasEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         use crate::canvas::CanvasEvent;
         match event {
-            CanvasEvent::PickModel { target, kind, arch, folder, current, at } => self.show_model_picker(kind, arch.clone(), *folder, current.clone(), *at, Some(target.clone()), window, cx),
-            CanvasEvent::DownloadModel { plugin, model } => self.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
+            CanvasEvent::PickModel {
+                target,
+                kind,
+                arch,
+                folder,
+                current,
+                at,
+            } => self.show_model_picker(
+                kind,
+                arch.clone(),
+                *folder,
+                current.clone(),
+                *at,
+                Some(target.clone()),
+                window,
+                cx,
+            ),
+            CanvasEvent::DownloadModel { plugin, model } => self
+                .bridge
+                .update(cx, |b, cx| b.download_model(plugin, model, cx)),
             CanvasEvent::InstallPlugins => self.install_missing_plugins(window, cx),
             CanvasEvent::WorkflowsChanged => cx.notify(),
             CanvasEvent::ConfirmClose { uid } => self.ask_close(*uid, window, cx),
-            CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
-            CanvasEvent::WorkflowOpened { graph, title } => self.check_workflow_plugins(graph.clone(), title.clone(), cx),
+            CanvasEvent::PathUsed { path, title } => self
+                .start
+                .update(cx, |start, cx| start.remember(path, title, cx)),
+            CanvasEvent::WorkflowOpened { graph, title } => {
+                self.check_workflow_plugins(graph.clone(), title.clone(), cx)
+            }
             CanvasEvent::DocumentArrived if self.start_open => {
                 self.set_start(false, cx);
                 self.focus_canvas(window, cx);
@@ -353,7 +481,12 @@ impl Shell {
 
     /// The start screen chose a graph (a template, a recent file or a blank one): it opens as a
     /// new workflow tab.
-    fn open_graph(&mut self, graph: Arc<GraphDoc>, source: Option<std::path::PathBuf>, cx: &mut Context<Self>) {
+    fn open_graph(
+        &mut self,
+        graph: Arc<GraphDoc>,
+        source: Option<std::path::PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
         self.start_open = false;
         let doc = (*graph).clone();
         self.graph_do(cx, |c, cx| c.open_workflow(doc, source, cx));
@@ -376,7 +509,9 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bp = tk::breakpoints::classify(theme::logical_width(window));
         if bp != self.breakpoint {
-            cx.defer_in(window, move |this, window, cx| this.set_breakpoint(bp, window, cx));
+            cx.defer_in(window, move |this, window, cx| {
+                this.set_breakpoint(bp, window, cx)
+            });
         }
         let content = div()
             .flex_1()
@@ -397,13 +532,30 @@ impl Render for Shell {
             .bg(theme::color(tk::ColorRole::Background))
             .text_color(theme::color(tk::ColorRole::Foreground))
             .type_role(tk::TypeRole::Ui)
-            .on_drop(cx.listener(|this, drag: &crate::models::ModelDrag, window, cx| {
-                PanelSet::add_loader(&this.bridge, this.panels.graph(), &drag.0, Some(window.mouse_position()), "a drop on the window", cx);
+            .on_drop(
+                cx.listener(|this, drag: &crate::models::ModelDrag, window, cx| {
+                    PanelSet::add_loader(
+                        &this.bridge,
+                        this.panels.graph(),
+                        &drag.0,
+                        Some(window.mouse_position()),
+                        "a drop on the window",
+                        cx,
+                    );
+                }),
+            )
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| {
+                this.drop_paths(paths.paths(), window, cx)
             }))
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| this.drop_paths(paths.paths(), window, cx)))
-            .on_action(cx.listener(|this, _: &actions::Quit, window, cx| this.request_quit(window, cx)))
-            .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| this.toggle(DockPlacement::Bottom, w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)))
+            .on_action(
+                cx.listener(|this, _: &actions::Quit, window, cx| this.request_quit(window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| {
+                this.toggle(DockPlacement::Bottom, w, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)),
+            )
             // The About box closes on Escape wherever the keyboard is (the canvas binds Escape itself).
             .when(self.about_open, |root| {
                 root.capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -440,52 +592,113 @@ impl Render for Shell {
                     cx.propagate();
                 }
             }))
-            .on_action(cx.listener(|this, _: &actions::PickLoaderModel, window, cx| {
-                match this.panels.selected_loader_kind(cx) {
-                    Some(kind) => {
-                        let at = window.mouse_position();
-                        this.show_model_picker(kind, None, false, None, at, None, window, cx);
+            .on_action(
+                cx.listener(|this, _: &actions::PickLoaderModel, window, cx| {
+                    match this.panels.selected_loader_kind(cx) {
+                        Some(kind) => {
+                            let at = window.mouse_position();
+                            this.show_model_picker(kind, None, false, None, at, None, window, cx);
+                        }
+                        None => this.bridge.update(cx, |b, cx| {
+                            b.note(
+                                crate::bridge::Severity::Warn,
+                                "models",
+                                "select one loader node to choose its model",
+                                cx,
+                            )
+                        }),
                     }
-                    None => this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Warn, "models", "select one loader node to choose its model", cx)),
-                }
+                }),
+            )
+            .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| {
+                this.show_panel(PanelKind::Graph, w, cx)
             }))
-            .on_action(cx.listener(|this, _: &actions::ShowGraph, w, cx| this.show_panel(PanelKind::Graph, w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| this.show_panel(PanelKind::Outputs, w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ShowQueue, w, cx| this.show_panel(PanelKind::Queue, w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ShowOutputs, w, cx| {
+                this.show_panel(PanelKind::Outputs, w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowQueue, w, cx| {
+                this.show_panel(PanelKind::Queue, w, cx)
+            }))
             .on_action(cx.listener(|this, _: &actions::ShowModels, w, cx| {
                 let open = !this.models_open;
                 this.show_models(open, w, cx);
             }))
-            .on_action(cx.listener(|this, _: &actions::ShowLog, w, cx| this.show_panel(PanelKind::Log, w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ShowStart, w, cx| this.show_start_first(w, cx)))
+            .on_action(cx.listener(|this, _: &actions::ShowLog, w, cx| {
+                this.show_panel(PanelKind::Log, w, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &actions::ShowStart, w, cx| this.show_start_first(w, cx)),
+            )
             .on_action(cx.listener(|this, _: &actions::ShowAbout, window, cx| {
                 this.about_open = true;
                 // The box takes the keyboard (the menu bar or a canvas would keep Escape for themselves).
                 window.focus(&this.focus, cx);
                 cx.notify();
             }))
-            .on_action(cx.listener(|this, a: &actions::ShowPreferences, w, cx| this.show_prefs(a.page, w, cx)))
-            .on_action(cx.listener(|_, _: &actions::OpenDocumentation, _, cx| cx.open_url(crate::about::DOCUMENTATION)))
-            .on_action(cx.listener(|this, _: &actions::ShowSetup, _, cx| this.setup.update(cx, |s, cx| s.show(cx))))
-            .on_action(cx.listener(|this, _: &actions::NewDocument, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx))))
+            .on_action(cx.listener(|this, a: &actions::ShowPreferences, w, cx| {
+                this.show_prefs(a.page, w, cx)
+            }))
+            .on_action(cx.listener(|_, _: &actions::OpenDocumentation, _, cx| {
+                cx.open_url(crate::about::DOCUMENTATION)
+            }))
+            .on_action(cx.listener(|this, _: &actions::ShowSetup, _, cx| {
+                this.setup.update(cx, |s, cx| s.show(cx))
+            }))
+            .on_action(cx.listener(|this, _: &actions::NewDocument, _, cx| {
+                this.graph_do(cx, |c, cx| c.new_workflow(cx))
+            }))
             .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
-            .on_action(cx.listener(|this, a: &actions::OpenRecent, _, cx| this.open_any(a.path.clone(), cx)))
-            .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| this.graph_do(cx, |c, cx| c.save_workflow(cx))))
-            .on_action(cx.listener(|this, _: &actions::SaveDocumentAs, _, cx| this.graph_do(cx, |c, cx| c.save_workflow_as(cx))))
-            .on_action(cx.listener(|this, _: &actions::CloseWorkflow, _, cx| this.graph_do(cx, |c, cx| c.close_active_workflow(cx))))
-            .on_action(cx.listener(|this, _: &actions::NextWorkflow, _, cx| this.graph_do(cx, |c, cx| c.step_workflow(true, cx))))
-            .on_action(cx.listener(|this, _: &actions::PreviousWorkflow, _, cx| this.graph_do(cx, |c, cx| c.step_workflow(false, cx))))
-            .on_action(cx.listener(|this, _: &actions::ImportWorkflowPng, _, cx| this.import_png_dialog(cx)))
-            .on_action(cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)))
-            .on_action(cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ValidateGraph, _, cx| this.validate_graph(cx)))
-            .on_action(cx.listener(|this, _: &actions::ShowPlugins, w, cx| this.show_plugins(w, cx)))
-            .on_action(cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| this.export_workflow_with(true, cx)))
+            .on_action(
+                cx.listener(|this, a: &actions::OpenRecent, _, cx| {
+                    this.open_any(a.path.clone(), cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| {
+                this.graph_do(cx, |c, cx| c.save_workflow(cx))
+            }))
+            .on_action(cx.listener(|this, _: &actions::SaveDocumentAs, _, cx| {
+                this.graph_do(cx, |c, cx| c.save_workflow_as(cx))
+            }))
+            .on_action(cx.listener(|this, _: &actions::CloseWorkflow, _, cx| {
+                this.graph_do(cx, |c, cx| c.close_active_workflow(cx))
+            }))
+            .on_action(cx.listener(|this, _: &actions::NextWorkflow, _, cx| {
+                this.graph_do(cx, |c, cx| c.step_workflow(true, cx))
+            }))
+            .on_action(cx.listener(|this, _: &actions::PreviousWorkflow, _, cx| {
+                this.graph_do(cx, |c, cx| c.step_workflow(false, cx))
+            }))
+            .on_action(
+                cx.listener(|this, _: &actions::ImportWorkflowPng, _, cx| {
+                    this.import_png_dialog(cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &actions::ExportWorkflow, _, cx| this.export_workflow(cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &actions::EditInterface, w, cx| this.show_interface(w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &actions::ValidateGraph, _, cx| this.validate_graph(cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &actions::ShowPlugins, w, cx| this.show_plugins(w, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &actions::ExportWorkflowWithPlugins, _, cx| {
+                    this.export_workflow_with(true, cx)
+                }),
+            )
             .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
             .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
             .on_action(cx.listener(|this, _: &actions::FreeVram, _, cx| this.free_vram(cx)))
-            .on_action(cx.listener(|this, _: &actions::UnloadAllModels, _, cx| this.unload_all_models(cx)))
-            .on_action(cx.listener(|this, _: &actions::ReloadPlugins, _, cx| this.reload_plugins(cx)))
+            .on_action(
+                cx.listener(|this, _: &actions::UnloadAllModels, _, cx| this.unload_all_models(cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &actions::ReloadPlugins, _, cx| this.reload_plugins(cx)),
+            )
             .child(self.render_menu_row(cx))
             .child(self.render_tab_row(cx))
             .child(content)
@@ -494,13 +707,15 @@ impl Render for Shell {
             .children(self.models_open.then(|| {
                 let weak = cx.entity().downgrade();
                 models_dialog(self.panels.models(), move |w, cx| {
-                    weak.update(cx, |this, cx| this.show_models(false, w, cx)).ok();
+                    weak.update(cx, |this, cx| this.show_models(false, w, cx))
+                        .ok();
                 })
             }))
             .children(self.picker.as_ref().map(|(panel, at)| {
                 let weak = cx.entity().downgrade();
                 picker_popover(panel, *at, move |window, cx| {
-                    weak.update(cx, |this, cx| this.close_picker(window, cx)).ok();
+                    weak.update(cx, |this, cx| this.close_picker(window, cx))
+                        .ok();
                 })
             }))
             .children(self.interface.clone())
@@ -517,7 +732,11 @@ impl Render for Shell {
                     .ok();
                 })
             }))
-            .children(crate::models::downloads_card(&self.bridge, self.models_open || self.picker.is_some(), cx))
+            .children(crate::models::downloads_card(
+                &self.bridge,
+                self.models_open || self.picker.is_some(),
+                cx,
+            ))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.unsaved_dialog(cx))
@@ -534,18 +753,43 @@ impl Shell {
             (_, false) if bridge.events_seen() > 0 => Some(("Engine stopped", tk::ColorRole::Warn)),
             _ => Some(("No engine", tk::ColorRole::Faint)),
         };
-        let packs = bridge.missing_packs().map(|_| div().flex().items_center().gap(theme::px_space(tk::Space::S)).child(runs::packs_missing()).child(chrome::status_divider()));
+        let packs = bridge.missing_packs().map(|_| {
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .child(runs::packs_missing())
+                .child(chrome::status_divider())
+        });
         let (run, blocked) = (self.run_segment(cx), self.blocked_segment(cx));
         // The engine text is the first thing to go when a narrow bar needs the room for a message.
-        let counter = !(self.breakpoint == Breakpoint::Narrow && (run.is_some() || blocked.is_some()));
-        let engine = engine.filter(|_| counter).map(|(text, ink)| div().flex().items_center().gap(theme::px_space(tk::Space::Xs)).child(icon(Icon::Plug, tk::Size::IconSmall, ink)).child(chrome::status_text(text)));
+        let counter =
+            !(self.breakpoint == Breakpoint::Narrow && (run.is_some() || blocked.is_some()));
+        let engine = engine.filter(|_| counter).map(|(text, ink)| {
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::px_space(tk::Space::Xs))
+                .child(icon(Icon::Plug, tk::Size::IconSmall, ink))
+                .child(chrome::status_text(text))
+        });
         chrome::bar(false)
             .h(chrome::status_bar_height())
             .children(engine)
             .children(packs)
             // What is running or why Run is blocked takes the room that is left and ends in an ellipsis; the
             // memory readings and labels on the right always keep their full text.
-            .child(div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(theme::px_space(tk::Space::S)).children(run).children(blocked))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .children(run)
+                    .children(blocked),
+            )
             .child(self.memory_segment(cx))
             .child(chrome::status_divider())
             .child(
@@ -556,8 +800,22 @@ impl Shell {
                     }))
                     .child(chrome::status_text("Models")),
             )
-            .children(self.setup_badge(cx).map(|b| div().flex().items_center().gap(theme::px_space(tk::Space::S)).child(chrome::status_divider()).child(b)))
-            .children(self.agent_badge(cx).map(|b| div().flex().items_center().gap(theme::px_space(tk::Space::S)).child(chrome::status_divider()).child(b)))
+            .children(self.setup_badge(cx).map(|b| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(chrome::status_divider())
+                    .child(b)
+            }))
+            .children(self.agent_badge(cx).map(|b| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(chrome::status_divider())
+                    .child(b)
+            }))
             .child(chrome::status_divider())
             .child(self.approvals_badge(cx))
     }
@@ -569,19 +827,37 @@ impl Shell {
         let board = bridge.board();
         let Some(running) = board.running() else {
             let live = board.live();
-            return (live > 0).then(|| chrome::status_text(format!("{live} queued")).text_color(theme::color(tk::ColorRole::Warn)).into_any_element());
+            return (live > 0).then(|| {
+                chrome::status_text(format!("{live} queued"))
+                    .text_color(theme::color(tk::ColorRole::Warn))
+                    .into_any_element()
+            });
         };
-        let title = self.panels.graph().read(cx).job_node_title(&running.job, &running.node).map_or_else(|| running.node.clone(), |t| t.to_string());
+        let title = self
+            .panels
+            .graph()
+            .read(cx)
+            .job_node_title(&running.job, &running.node)
+            .map_or_else(|| running.node.clone(), |t| t.to_string());
         let waiting = board.waiting();
         let (node, job) = (running.node.clone(), running.job.clone());
         let graph = self.panels.graph().clone();
-        Some(runs::running_segment(&running, &title, waiting, move |_, _, cx| graph.update(cx, |c, cx| c.reveal_job_node(&job, &node, cx))).into_any_element())
+        Some(
+            runs::running_segment(&running, &title, waiting, move |_, _, cx| {
+                graph.update(cx, |c, cx| c.reveal_job_node(&job, &node, cx))
+            })
+            .into_any_element(),
+        )
     }
 
     /// The Python setup in the status bar while its screen is hidden: progress, a failure, or that
     /// it is needed; a click opens the screen.
     fn setup_badge(&self, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let (label, ink) = self.setup.read(cx).status().filter(|_| !self.setup.read(cx).is_open())?;
+        let (label, ink) = self
+            .setup
+            .read(cx)
+            .status()
+            .filter(|_| !self.setup.read(cx).is_open())?;
         Some(
             chrome::status_item("setup-badge")
                 .on_click(cx.listener(|this, _, _, cx| this.setup.update(cx, |s, cx| s.show(cx))))
@@ -601,19 +877,47 @@ impl Shell {
         let path = block.path.clone();
         let graph = self.panels.graph().clone();
         let link = |id: &'static str, label: &'static str| {
-            chrome::status_item(id).flex_none().whitespace_nowrap().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Accent)).child(label)
+            chrome::status_item(id)
+                .flex_none()
+                .whitespace_nowrap()
+                .type_role(tk::TypeRole::Ui)
+                .text_color(theme::color(tk::ColorRole::Accent))
+                .child(label)
         };
         // The one line says what is wrong and offers the fix beside it: Download / Locate for a model that is not
         // installed, Install for a node whose plugin is not installed.
         let actions: Vec<AnyElement> = match block.action.clone() {
-            Some(BlockAction::Install) => vec![link("run-blocked-install", "Install plugin…").on_click(cx.listener(|this, _, window, cx| this.install_missing_plugins(window, cx))).into_any_element()],
-            Some(BlockAction::Model { node, port, download }) => {
+            Some(BlockAction::Install) => vec![
+                link("run-blocked-install", "Install plugin…")
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.install_missing_plugins(window, cx)),
+                    )
+                    .into_any_element(),
+            ],
+            Some(BlockAction::Model {
+                node,
+                port,
+                download,
+            }) => {
                 let mut v = Vec::new();
                 if let Some((plugin, model)) = download {
-                    v.push(link("run-blocked-download", "Download…").on_click(cx.listener(move |this, _, _, cx| this.bridge.update(cx, |b, cx| b.download_model(&plugin, &model, cx)))).into_any_element());
+                    v.push(
+                        link("run-blocked-download", "Download…")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.bridge
+                                    .update(cx, |b, cx| b.download_model(&plugin, &model, cx))
+                            }))
+                            .into_any_element(),
+                    );
                 }
                 let canvas = self.panels.graph().clone();
-                v.push(link("run-blocked-locate", "Locate…").on_click(move |_, _, cx| canvas.update(cx, |c, cx| c.locate_blocked(&node, &port, cx))).into_any_element());
+                v.push(
+                    link("run-blocked-locate", "Locate…")
+                        .on_click(move |_, _, cx| {
+                            canvas.update(cx, |c, cx| c.locate_blocked(&node, &port, cx))
+                        })
+                        .into_any_element(),
+                );
                 v
             }
             None => Vec::new(),
@@ -632,9 +936,18 @@ impl Shell {
                         .items_center()
                         .gap(theme::px_space(tk::Space::Xs))
                         .cursor_pointer()
-                        .child(icon(Icon::ErrorCircle, tk::Size::IconSmall, tk::ColorRole::Error))
-                        .child(chrome::status_text_shrink(block.text.clone()).text_color(theme::color(tk::ColorRole::Foreground)))
-                        .on_click(move |_, _, cx| graph.update(cx, |c, cx| c.show_blocked(&path, cx))),
+                        .child(icon(
+                            Icon::ErrorCircle,
+                            tk::Size::IconSmall,
+                            tk::ColorRole::Error,
+                        ))
+                        .child(
+                            chrome::status_text_shrink(block.text.clone())
+                                .text_color(theme::color(tk::ColorRole::Foreground)),
+                        )
+                        .on_click(move |_, _, cx| {
+                            graph.update(cx, |c, cx| c.show_blocked(&path, cx))
+                        }),
                 )
                 .children(actions)
                 .into_any_element(),
@@ -645,7 +958,9 @@ impl Shell {
     /// else the Plugins window (the workflow names no source to install from).
     pub(crate) fn install_missing_plugins(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (graph, title) = self.panels.graph().read(cx).current_workflow();
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
+        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
+            return;
+        };
         if engine.check_requires(&graph.requires).needs.is_empty() {
             self.tell("This workflow does not record where its missing plugin comes from: add it under Add from git.", cx);
             self.show_plugins(window, cx);
@@ -659,10 +974,23 @@ impl Shell {
     /// Approvals (Ask or Allow per kind, the remembered approvals).
     fn approvals_badge(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let waiting = self.approvals.read(cx).waiting();
-        let label = if waiting > 0 { format!("{waiting} approval{} waiting", if waiting == 1 { "" } else { "s" }) } else { "Approvals".to_owned() };
-        let ink = if waiting > 0 { tk::ColorRole::Warn } else { tk::ColorRole::Muted };
+        let label = if waiting > 0 {
+            format!(
+                "{waiting} approval{} waiting",
+                if waiting == 1 { "" } else { "s" }
+            )
+        } else {
+            "Approvals".to_owned()
+        };
+        let ink = if waiting > 0 {
+            tk::ColorRole::Warn
+        } else {
+            tk::ColorRole::Muted
+        };
         chrome::status_item("approvals-badge")
-            .on_click(cx.listener(|this, _, w, cx| this.show_prefs(crate::prefs::Page::Approvals, w, cx)))
+            .on_click(
+                cx.listener(|this, _, w, cx| this.show_prefs(crate::prefs::Page::Approvals, w, cx)),
+            )
             .child(chrome::status_text(label).text_color(theme::color(ink)))
     }
 }

@@ -4,7 +4,7 @@
 //! bound by evicting the least recently used entries (modification time, refreshed on every hit).
 
 use super::safetensors;
-use crate::value::{const_type, hex, typed_const, Ident, Val, Value};
+use crate::value::{Ident, Val, Value, const_type, hex, typed_const};
 use graft_compile::CacheKey;
 use graft_protocol::{ValueDesc, ValueMeta};
 use graft_types::*;
@@ -33,10 +33,23 @@ pub(crate) enum Item {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Stored {
-    Const { ty: Option<Type>, value: serde_json::Value },
-    Desc { env: String, desc: ValueDesc },
-    Bundle { file: String, ty: Type, meta: ValueMeta, sha256: String },
-    List { items: Vec<(Stored, String)> },
+    Const {
+        ty: Option<Type>,
+        value: serde_json::Value,
+    },
+    Desc {
+        env: String,
+        desc: ValueDesc,
+    },
+    Bundle {
+        file: String,
+        ty: Type,
+        meta: ValueMeta,
+        sha256: String,
+    },
+    List {
+        items: Vec<(Stored, String)>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -64,7 +77,11 @@ fn unhex(s: &str) -> Option<Ident> {
 
 impl DiskCache {
     pub fn new(dir: PathBuf, limit: u64) -> Self {
-        Self { dir, limit, write: Mutex::new(()) }
+        Self {
+            dir,
+            limit,
+            write: Mutex::new(()),
+        }
     }
 
     fn entry_dir(&self, key: &CacheKey) -> PathBuf {
@@ -79,12 +96,18 @@ impl DiskCache {
         if final_dir.join(ENTRY).is_file() {
             return Ok(0);
         }
-        let tmp = self.dir.join("tmp").join(format!("{key}-{}", std::process::id()));
+        let tmp = self
+            .dir
+            .join("tmp")
+            .join(format!("{key}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp)?;
         let mut files = 0usize;
         let mut size = 0u64;
-        let mut entry = Entry { format: FORMAT, ports: BTreeMap::new() };
+        let mut entry = Entry {
+            format: FORMAT,
+            ports: BTreeMap::new(),
+        };
         for (port, item, id) in ports {
             let stored = to_stored(&tmp, item, &mut files, &mut size)?;
             entry.ports.insert(port, (stored, hex(&id)));
@@ -110,11 +133,16 @@ impl DiskCache {
             if entry.format != FORMAT {
                 return Err(io::Error::other("old cache format"));
             }
-            entry.ports.into_iter().map(|(p, (s, id))| Ok((p, from_stored(&dir, s, &id)?))).collect()
+            entry
+                .ports
+                .into_iter()
+                .map(|(p, (s, id))| Ok((p, from_stored(&dir, s, &id)?)))
+                .collect()
         };
         match read() {
             Ok(v) => {
-                let _ = std::fs::File::open(dir.join(ENTRY)).and_then(|f| f.set_modified(SystemTime::now()));
+                let _ = std::fs::File::open(dir.join(ENTRY))
+                    .and_then(|f| f.set_modified(SystemTime::now()));
                 Some(v)
             }
             Err(e) => {
@@ -128,12 +156,26 @@ impl DiskCache {
     /// Entries (key folder, bytes, last use), oldest first.
     fn entries(&self) -> Vec<(PathBuf, u64, SystemTime)> {
         let mut out = Vec::new();
-        let Ok(shards) = std::fs::read_dir(&self.dir) else { return out };
+        let Ok(shards) = std::fs::read_dir(&self.dir) else {
+            return out;
+        };
         for shard in shards.flatten().filter(|s| s.file_name().len() == 2) {
-            for e in std::fs::read_dir(shard.path()).into_iter().flatten().flatten() {
+            for e in std::fs::read_dir(shard.path())
+                .into_iter()
+                .flatten()
+                .flatten()
+            {
                 let p = e.path();
-                let used = std::fs::metadata(p.join(ENTRY)).and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-                let bytes = std::fs::read_dir(&p).into_iter().flatten().flatten().filter_map(|f| f.metadata().ok()).map(|m| m.len()).sum();
+                let used = std::fs::metadata(p.join(ENTRY))
+                    .and_then(|m| m.modified())
+                    .unwrap_or(SystemTime::UNIX_EPOCH);
+                let bytes = std::fs::read_dir(&p)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter_map(|f| f.metadata().ok())
+                    .map(|m| m.len())
+                    .sum();
                 out.push((p, bytes, used));
             }
         }
@@ -163,19 +205,37 @@ impl DiskCache {
 
 fn to_stored(dir: &Path, item: Item, files: &mut usize, size: &mut u64) -> io::Result<Stored> {
     Ok(match item {
-        Item::Const(c) => Stored::Const { ty: const_type(&c), value: serde_json::to_value(&c)? },
+        Item::Const(c) => Stored::Const {
+            ty: const_type(&c),
+            value: serde_json::to_value(&c)?,
+        },
         Item::Desc(env, desc) => Stored::Desc { env: env.0, desc },
         Item::Bundle(h) => match &h.data {
             HostData::Bundle(b) => {
                 *files += 1;
                 let file = format!("t{files}.safetensors");
                 *size += safetensors::write(&dir.join(&file), b)?;
-                Stored::Bundle { file, ty: h.ty.clone(), meta: h.meta.clone(), sha256: b.digest() }
+                Stored::Bundle {
+                    file,
+                    ty: h.ty.clone(),
+                    meta: h.meta.clone(),
+                    sha256: b.digest(),
+                }
             }
-            HostData::Plain(repr) => Stored::Desc { env: String::new(), desc: ValueDesc { ty: h.ty.clone(), repr: repr.clone(), meta: h.meta.clone() } },
+            HostData::Plain(repr) => Stored::Desc {
+                env: String::new(),
+                desc: ValueDesc {
+                    ty: h.ty.clone(),
+                    repr: repr.clone(),
+                    meta: h.meta.clone(),
+                },
+            },
         },
         Item::List(items) => Stored::List {
-            items: items.into_iter().map(|(i, id)| Ok((to_stored(dir, i, files, size)?, hex(&id)))).collect::<io::Result<_>>()?,
+            items: items
+                .into_iter()
+                .map(|(i, id)| Ok((to_stored(dir, i, files, size)?, hex(&id))))
+                .collect::<io::Result<_>>()?,
         },
     })
 }
@@ -190,16 +250,33 @@ fn from_stored(dir: &Path, s: Stored, id: &str) -> io::Result<Value> {
             {
                 return Err(io::Error::other(format!("cached file {path} is gone")));
             }
-            Val::Worker { env: EnvId(env), desc: Arc::new(desc) }
+            Val::Worker {
+                env: EnvId(env),
+                desc: Arc::new(desc),
+            }
         }
-        Stored::Bundle { file, ty, meta, sha256 } => {
+        Stored::Bundle {
+            file,
+            ty,
+            meta,
+            sha256,
+        } => {
             let bundle = safetensors::read(&dir.join(&file))?;
             if bundle.digest() != sha256 {
                 return Err(io::Error::other(format!("{file}: content hash changed")));
             }
-            Val::Host(Arc::new(HostValue { ty, meta, data: HostData::Bundle(bundle) }))
+            Val::Host(Arc::new(HostValue {
+                ty,
+                meta,
+                data: HostData::Bundle(bundle),
+            }))
         }
-        Stored::List { items } => Val::List(items.into_iter().map(|(s, i)| from_stored(dir, s, &i)).collect::<io::Result<_>>()?),
+        Stored::List { items } => Val::List(
+            items
+                .into_iter()
+                .map(|(s, i)| from_stored(dir, s, &i))
+                .collect::<io::Result<_>>()?,
+        ),
     };
     Ok(Value { v, id })
 }

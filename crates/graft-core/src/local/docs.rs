@@ -2,11 +2,18 @@
 
 use super::LocalEngine;
 use crate::{
-    util::{io_err, lock, other, short_id, write_atomic},
     CoreError, DocId, DocInfo, DocSource, EngineEvent, Result,
+    util::{io_err, lock, other, short_id, write_atomic},
 };
-use graft_graph::{Applied, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection, Session, SpecSource, Transaction};
-use std::{collections::BTreeMap, path::{Path, PathBuf}, sync::Arc};
+use graft_graph::{
+    Applied, GraphDoc, ModelTypes, Origin, Revision, SelectOp, Selection, Session, SpecSource,
+    Transaction,
+};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 #[derive(Default)]
 pub(crate) struct DocTable {
@@ -36,11 +43,22 @@ impl DocEntry {
         if !doc.meta.title.is_empty() && doc.meta.title != "Untitled" {
             return doc.meta.title.clone();
         }
-        self.session.path().or(self.suggested_path.as_ref()).and_then(graft_types::docfile::stem).unwrap_or_else(|| "Untitled".into())
+        self.session
+            .path()
+            .or(self.suggested_path.as_ref())
+            .and_then(graft_types::docfile::stem)
+            .unwrap_or_else(|| "Untitled".into())
     }
 
     pub fn info(&self, id: &DocId, active: bool) -> DocInfo {
-        DocInfo { doc: id.clone(), title: self.title(), path: self.session.path().cloned(), revision: self.session.revision(), dirty: self.unsaved(), active }
+        DocInfo {
+            doc: id.clone(),
+            title: self.title(),
+            path: self.session.path().cloned(),
+            revision: self.session.revision(),
+            dirty: self.unsaved(),
+            active,
+        }
     }
 }
 
@@ -55,20 +73,40 @@ impl LocalEngine {
 
     /// Examples and templates ask for "any installed file of this kind" (a `*` name): fill those slots.
     pub(crate) fn fill_open_slots(&self, mut graph: GraphDoc) -> GraphDoc {
-        graft_registry::fill_open_slots(&mut graph, &self.models.list(&graft_registry::ModelQuery::default()));
+        graft_registry::fill_open_slots(
+            &mut graph,
+            &self.models.list(&graft_registry::ModelQuery::default()),
+        );
         graph
     }
 
     pub(crate) fn new_session(&self, graph: GraphDoc) -> (Session, graft_graph::LoadReport) {
-        Session::new(self.fill_open_slots(graph), self.specs(), self.model_types())
+        Session::new(
+            self.fill_open_slots(graph),
+            self.specs(),
+            self.model_types(),
+        )
     }
 
     /// Registers a session as an open document; it becomes the active one.
-    pub(crate) fn insert_doc(&self, session: Session, suggested_path: Option<PathBuf>, recovered: bool) -> DocId {
+    pub(crate) fn insert_doc(
+        &self,
+        session: Session,
+        suggested_path: Option<PathBuf>,
+        recovered: bool,
+    ) -> DocId {
         let id = DocId(short_id('d'));
         {
             let mut t = lock(&self.docs);
-            t.docs.insert(id.clone(), DocEntry { session, suggested_path, recovered, recovery_rev: None });
+            t.docs.insert(
+                id.clone(),
+                DocEntry {
+                    session,
+                    suggested_path,
+                    recovered,
+                    recovery_rev: None,
+                },
+            );
             t.active = Some(id.clone());
         }
         self.hub.publish(EngineEvent::DocOpened { doc: id.clone() });
@@ -79,7 +117,9 @@ impl LocalEngine {
         let (graph, path) = match src {
             DocSource::New { title } => (GraphDoc::new(title), None),
             DocSource::Json { graph } => (graph, None),
-            DocSource::Path { path } if crate::bundle::is_zip(&path) => return self.import_bundle(&path, None),
+            DocSource::Path { path } if crate::bundle::is_zip(&path) => {
+                return self.import_bundle(&path, None);
+            }
             // A PNG Graft wrote carries its graph: opening it by path restores that graph.
             DocSource::Path { path } if is_png(&path) => return self.open(DocSource::Png { path }),
             DocSource::Path { path } => {
@@ -91,9 +131,16 @@ impl LocalEngine {
                 (read_graph(&path)?, Some(path))
             }
             DocSource::Png { path } => {
-                let text = graft_engine::png_meta::graph_from_png(&path).map_err(|e| io_err(path.display(), e))?;
-                let text = text.ok_or_else(|| other(format!("{} carries no Graft graph", path.display())))?;
-                (GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))?.with_new_id(), None)
+                let text = graft_engine::png_meta::graph_from_png(&path)
+                    .map_err(|e| io_err(path.display(), e))?;
+                let text = text
+                    .ok_or_else(|| other(format!("{} carries no Graft graph", path.display())))?;
+                (
+                    GraphDoc::load(&text)
+                        .map_err(|e| other(format!("{}: {e}", path.display())))?
+                        .with_new_id(),
+                    None,
+                )
             }
         };
         let (mut session, _report) = self.new_session(graph);
@@ -104,7 +151,11 @@ impl LocalEngine {
     }
 
     fn find_open(&self, path: &Path) -> Option<DocId> {
-        lock(&self.docs).docs.iter().find(|(_, e)| e.session.path().is_some_and(|p| p == path)).map(|(id, _)| id.clone())
+        lock(&self.docs)
+            .docs
+            .iter()
+            .find(|(_, e)| e.session.path().is_some_and(|p| p == path))
+            .map(|(id, _)| id.clone())
     }
 
     /// Saves atomically. Input files first become portable: each is stored relative to the target's
@@ -112,31 +163,58 @@ impl LocalEngine {
     pub(crate) fn save(&self, doc: &DocId, path: Option<PathBuf>) -> Result<PathBuf> {
         let (target, graph, revision, old_dir) = {
             let t = lock(&self.docs);
-            let entry = t.docs.get(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+            let entry = t
+                .docs
+                .get(doc)
+                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
             let target = path
                 .or_else(|| entry.session.path().cloned())
                 .or_else(|| entry.suggested_path.clone())
                 .ok_or_else(|| other("this document has no file yet; give a path to save it"))?;
-            let old_dir = entry.session.path().and_then(|p| p.parent()).map(PathBuf::from);
-            (target, entry.session.snapshot(), entry.session.revision(), old_dir)
+            let old_dir = entry
+                .session
+                .path()
+                .and_then(|p| p.parent())
+                .map(PathBuf::from);
+            (
+                target,
+                entry.session.snapshot(),
+                entry.session.revision(),
+                old_dir,
+            )
         };
         // A file named `.graft.json` (the old extension) is saved as `.graft`.
-        let target = graft_types::docfile::save_path(&std::path::absolute(&target).map_err(|e| io_err(target.display(), e))?);
+        let target = graft_types::docfile::save_path(
+            &std::path::absolute(&target).map_err(|e| io_err(target.display(), e))?,
+        );
         let doc_dir = target.parent().map(PathBuf::from).unwrap_or_default();
         let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old_dir.as_deref())?;
         for site in &missing {
-            tracing::warn!("saving {}: input {} ({}) is missing", target.display(), site.file.path, site.label());
+            tracing::warn!(
+                "saving {}: input {} ({}) is missing",
+                target.display(),
+                site.file.path,
+                site.label()
+            );
         }
         if !changes.is_empty() {
-            let tx = Transaction { ops: graft_graph::rewrite_ops(&graph, &changes), label: Some("Collect input files".into()), coalesce: None };
+            let tx = Transaction {
+                ops: graft_graph::rewrite_ops(&graph, &changes),
+                label: Some("Collect input files".into()),
+                coalesce: None,
+            };
             self.edit(doc, tx, Some(revision), Origin::System)?;
         }
         let mut t = lock(&self.docs);
-        let entry = t.docs.get_mut(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        let entry = t
+            .docs
+            .get_mut(doc)
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
         // The plugins it uses are recorded as installed now (source, version, commit).
         let mut snapshot = (*entry.session.snapshot()).clone();
         self.stamp_requires(&mut snapshot);
-        write_atomic(&target, snapshot.to_json_pretty().as_bytes()).map_err(|e| io_err(target.display(), e))?;
+        write_atomic(&target, snapshot.to_json_pretty().as_bytes())
+            .map_err(|e| io_err(target.display(), e))?;
         entry.session.mark_saved(target.clone());
         entry.recovered = false;
         entry.recovery_rev = None;
@@ -149,13 +227,16 @@ impl LocalEngine {
     pub fn close_document(&self, doc: &DocId) -> Result<()> {
         {
             let mut t = lock(&self.docs);
-            t.docs.remove(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+            t.docs
+                .remove(doc)
+                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
             if t.active.as_ref() == Some(doc) {
                 t.active = t.docs.keys().next_back().cloned();
             }
         }
         self.remove_recovery_file(doc);
-        self.hub.publish(EngineEvent::DocClosed { doc: doc.clone() });
+        self.hub
+            .publish(EngineEvent::DocClosed { doc: doc.clone() });
         Ok(())
     }
 
@@ -180,7 +261,10 @@ impl LocalEngine {
 
     pub(crate) fn list_docs(&self) -> Vec<DocInfo> {
         let t = lock(&self.docs);
-        t.docs.iter().map(|(id, e)| e.info(id, t.active.as_ref() == Some(id))).collect()
+        t.docs
+            .iter()
+            .map(|(id, e)| e.info(id, t.active.as_ref() == Some(id)))
+            .collect()
     }
 
     /// The current revision of an open document (0 for an unknown one).
@@ -189,19 +273,39 @@ impl LocalEngine {
     }
 
     pub(crate) fn graph_of(&self, doc: &DocId) -> Result<(Revision, GraphDoc)> {
-        self.with_session(doc, |s| (s.revision(), (*s.snapshot()).clone())).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })
+        self.with_session(doc, |s| (s.revision(), (*s.snapshot()).clone()))
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })
     }
 
     /// The only write path: applies the transaction and announces the change to every client.
-    pub(crate) fn edit(&self, doc: &DocId, tx: Transaction, base: Option<Revision>, origin: Origin) -> Result<Applied> {
+    pub(crate) fn edit(
+        &self,
+        doc: &DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied> {
         let asked = tx.label.clone();
         let mut t = lock(&self.docs);
-        let entry = t.docs.get_mut(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        let entry = t
+            .docs
+            .get_mut(doc)
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
         let before = entry.session.revision();
-        let applied = entry.session.apply(tx, origin.clone(), base).map_err(|edit| CoreError::Edit { edit })?;
+        let applied = entry
+            .session
+            .apply(tx, origin.clone(), base)
+            .map_err(|edit| CoreError::Edit { edit })?;
         if applied.revision != before {
-            let label = asked.or_else(|| entry.session.history().undo.last().map(|e| e.label.clone()));
-            self.hub.publish(EngineEvent::DocChanged { doc: doc.clone(), revision: applied.revision, origin, label, changes: applied.changes.clone() });
+            let label =
+                asked.or_else(|| entry.session.history().undo.last().map(|e| e.label.clone()));
+            self.hub.publish(EngineEvent::DocChanged {
+                doc: doc.clone(),
+                revision: applied.revision,
+                origin,
+                label,
+                changes: applied.changes.clone(),
+            });
         }
         Ok(applied)
     }
@@ -209,19 +313,46 @@ impl LocalEngine {
     /// Undo (`redo = false`) or redo; the new revision carries origin `Undo` / `Redo`.
     pub(crate) fn step_history(&self, doc: &DocId, redo: bool) -> Result<Option<Revision>> {
         let mut t = lock(&self.docs);
-        let entry = t.docs.get_mut(doc).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        let entry = t
+            .docs
+            .get_mut(doc)
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
         let history = entry.session.history();
-        let label = if redo { history.redo.last() } else { history.undo.last() }.map(|e| e.label.clone());
-        let applied = if redo { entry.session.redo(Origin::Redo) } else { entry.session.undo(Origin::Undo) };
-        let Some(applied) = applied else { return Ok(None) };
-        let (origin, label) = if redo { (Origin::Redo, label) } else { (Origin::Undo, label.map(|l| format!("Undo {l}"))) };
-        self.hub.publish(EngineEvent::DocChanged { doc: doc.clone(), revision: applied.revision, origin, label, changes: applied.changes });
+        let label = if redo {
+            history.redo.last()
+        } else {
+            history.undo.last()
+        }
+        .map(|e| e.label.clone());
+        let applied = if redo {
+            entry.session.redo(Origin::Redo)
+        } else {
+            entry.session.undo(Origin::Undo)
+        };
+        let Some(applied) = applied else {
+            return Ok(None);
+        };
+        let (origin, label) = if redo {
+            (Origin::Redo, label)
+        } else {
+            (Origin::Undo, label.map(|l| format!("Undo {l}")))
+        };
+        self.hub.publish(EngineEvent::DocChanged {
+            doc: doc.clone(),
+            revision: applied.revision,
+            origin,
+            label,
+            changes: applied.changes,
+        });
         Ok(Some(applied.revision))
     }
 
     pub(crate) fn select(&self, doc: &DocId, op: SelectOp) -> Result<Selection> {
-        let selection = self.with_session(doc, |s| s.select(op).clone()).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
-        self.hub.publish(EngineEvent::SelectionChanged { doc: doc.clone() });
+        let selection = self
+            .with_session(doc, |s| s.select(op).clone())
+            .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
+        self.hub
+            .publish(EngineEvent::SelectionChanged { doc: doc.clone() });
         Ok(selection)
     }
 }
@@ -234,5 +365,8 @@ pub(crate) fn read_graph(path: &Path) -> Result<GraphDoc> {
 /// The file starts with the PNG signature.
 fn is_png(path: &Path) -> bool {
     let mut head = [0u8; 8];
-    std::fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).is_ok() && head == *b"\x89PNG\r\n\x1a\n"
+    std::fs::File::open(path)
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head))
+        .is_ok()
+        && head == *b"\x89PNG\r\n\x1a\n"
 }

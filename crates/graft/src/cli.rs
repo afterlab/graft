@@ -4,7 +4,12 @@ use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "graft", version, about = "Local generative media node graphs", args_conflicts_with_subcommands = true)]
+#[command(
+    name = "graft",
+    version,
+    about = "Local generative media node graphs",
+    args_conflicts_with_subcommands = true
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,

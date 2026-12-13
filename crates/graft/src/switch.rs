@@ -4,11 +4,12 @@
 
 use async_channel::{Receiver, Sender};
 use graft_core::{
+    AddPlugin, ApprovalDecision, ApprovalRequest, BundleReport, DocId, DocInfo, DocSource,
+    EngineApi, EngineEvent, EventStream, FileTarget, GraphSource, JobId, JobSnapshot, ModelEntry,
+    ModelQuery, NodeQuery, NodeSummary, OutputRecord, PluginAction, PluginInfo, RecipeInfo,
+    ReloadOptions, ReloadReport, Result, RunRequest,
     graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction},
     types::{NodeSpec, NodeTypeRef},
-    AddPlugin, ApprovalDecision, ApprovalRequest, BundleReport, DocId, DocInfo, DocSource, EngineApi, EngineEvent, EventStream, FileTarget, GraphSource,
-    JobId, JobSnapshot, ModelEntry, ModelQuery, NodeQuery, NodeSummary, OutputRecord, PluginAction, PluginInfo, RecipeInfo, ReloadOptions,
-    ReloadReport, Result, RunRequest,
 };
 use std::{
     collections::HashMap,
@@ -27,7 +28,10 @@ pub struct SwitchEngine {
 }
 
 fn publish(subscribers: &Subscribers, event: EngineEvent) {
-    subscribers.lock().expect("subscribers lock").retain(|s| s.try_send(event.clone()).is_ok());
+    subscribers
+        .lock()
+        .expect("subscribers lock")
+        .retain(|s| s.try_send(event.clone()).is_ok());
 }
 
 impl SwitchEngine {
@@ -70,7 +74,12 @@ impl SwitchEngine {
     }
 
     fn doc(&self, doc: DocId) -> DocId {
-        self.aliases.read().expect("aliases lock").get(&doc).cloned().unwrap_or(doc)
+        self.aliases
+            .read()
+            .expect("aliases lock")
+            .get(&doc)
+            .cloned()
+            .unwrap_or(doc)
     }
 
     fn source(&self, src: GraphSource) -> GraphSource {
@@ -109,8 +118,16 @@ impl EngineApi for SwitchEngine {
     async fn get_graph(&self, doc: DocId) -> Result<(Revision, GraphDoc)> {
         self.engine().get_graph(self.doc(doc)).await
     }
-    async fn edit_graph(&self, doc: DocId, tx: Transaction, base: Option<Revision>, origin: Origin) -> Result<Applied> {
-        self.engine().edit_graph(self.doc(doc), tx, base, origin).await
+    async fn edit_graph(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied> {
+        self.engine()
+            .edit_graph(self.doc(doc), tx, base, origin)
+            .await
     }
     async fn set_selection(&self, doc: DocId, op: SelectOp, origin: Origin) -> Result<Selection> {
         self.engine().set_selection(self.doc(doc), op, origin).await
@@ -152,8 +169,16 @@ impl EngineApi for SwitchEngine {
     async fn set_active_document(&self, doc: DocId) -> Result<()> {
         self.engine().set_active_document(self.doc(doc)).await
     }
-    async fn locate_file(&self, doc: DocId, target: FileTarget, file: PathBuf, origin: Origin) -> Result<Applied> {
-        self.engine().locate_file(self.doc(doc), target, file, origin).await
+    async fn locate_file(
+        &self,
+        doc: DocId,
+        target: FileTarget,
+        file: PathBuf,
+        origin: Origin,
+    ) -> Result<Applied> {
+        self.engine()
+            .locate_file(self.doc(doc), target, file, origin)
+            .await
     }
     async fn export_workflow(&self, doc: DocId, target: PathBuf) -> Result<BundleReport> {
         self.engine().export_workflow(self.doc(doc), target).await
@@ -179,7 +204,10 @@ impl EngineApi for SwitchEngine {
     async fn list_declared_models(&self) -> Result<Vec<graft_core::DeclaredModelInfo>> {
         self.engine().list_declared_models().await
     }
-    async fn download_models(&self, req: graft_core::ModelDownloadRequest) -> Result<graft_core::ModelDownloadReport> {
+    async fn download_models(
+        &self,
+        req: graft_core::ModelDownloadRequest,
+    ) -> Result<graft_core::ModelDownloadReport> {
         self.engine().download_models(req).await
     }
     async fn cancel_model_download(&self, plugin: String, model: String) -> Result<bool> {
@@ -188,24 +216,44 @@ impl EngineApi for SwitchEngine {
     async fn plugin_versions(&self, source: String) -> Result<graft_core::PluginVersions> {
         self.engine().plugin_versions(source).await
     }
-    async fn resolve_plugin(&self, req: graft_core::ResolvePlugin) -> Result<graft_core::ResolvedPlugin> {
+    async fn resolve_plugin(
+        &self,
+        req: graft_core::ResolvePlugin,
+    ) -> Result<graft_core::ResolvedPlugin> {
         self.engine().resolve_plugin(req).await
     }
-    async fn plugin_capabilities(&self, req: graft_core::CapabilityRequest) -> Result<graft_core::PluginCapabilities> {
+    async fn plugin_capabilities(
+        &self,
+        req: graft_core::CapabilityRequest,
+    ) -> Result<graft_core::PluginCapabilities> {
         self.engine().plugin_capabilities(req).await
     }
-    async fn plugin_gc(&self, apply: bool, origin: graft_graph::Origin) -> Result<graft_core::PluginGcReport> {
+    async fn plugin_gc(
+        &self,
+        apply: bool,
+        origin: graft_graph::Origin,
+    ) -> Result<graft_core::PluginGcReport> {
         self.engine().plugin_gc(apply, origin).await
     }
     async fn check_plugins(&self, graph: GraphSource) -> Result<graft_core::PluginCheck> {
         self.engine().check_plugins(self.source(graph)).await
     }
-    async fn sync_plugins(&self, mut req: graft_core::PluginSync) -> Result<graft_core::SyncReport> {
+    async fn sync_plugins(
+        &self,
+        mut req: graft_core::PluginSync,
+    ) -> Result<graft_core::SyncReport> {
         req.graph = self.source(req.graph);
         self.engine().sync_plugins(req).await
     }
-    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: graft_core::ExportOptions) -> Result<BundleReport> {
-        self.engine().export_workflow_with(self.doc(doc), target, opts).await
+    async fn export_workflow_with(
+        &self,
+        doc: DocId,
+        target: PathBuf,
+        opts: graft_core::ExportOptions,
+    ) -> Result<BundleReport> {
+        self.engine()
+            .export_workflow_with(self.doc(doc), target, opts)
+            .await
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx): (Sender<EngineEvent>, Receiver<EngineEvent>) = async_channel::unbounded();

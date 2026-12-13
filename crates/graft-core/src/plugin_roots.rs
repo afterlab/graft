@@ -20,7 +20,11 @@ fn is_pack_root(dir: &Path) -> bool {
 /// The folder of the built-in plugin packs: `plugins` in the Python root (see
 /// [`graft_workers::python_root_candidates`] for the search order), or nothing.
 pub(crate) fn builtin_pack_roots() -> Vec<PathBuf> {
-    graft_workers::find_python_root().map(|root| root.join("plugins")).filter(|p| is_pack_root(p)).into_iter().collect()
+    graft_workers::find_python_root()
+        .map(|root| root.join("plugins"))
+        .filter(|p| is_pack_root(p))
+        .into_iter()
+        .collect()
 }
 
 impl Config {
@@ -30,7 +34,10 @@ impl Config {
         if !self.plugin_dirs.is_empty() || !builtin_pack_roots().is_empty() {
             return None;
         }
-        let searched: Vec<String> = graft_workers::python_root_candidates().iter().map(|c| c.join("plugins").display().to_string()).collect();
+        let searched: Vec<String> = graft_workers::python_root_candidates()
+            .iter()
+            .map(|c| c.join("plugins").display().to_string())
+            .collect();
         Some(format!(
             "no built-in plugin packs found (searched {}); set GRAFT_PYTHON_ROOT to the python folder of a Graft checkout, or GRAFT_PLUGIN_DIRS to plugin folders",
             searched.join(", ")
@@ -40,7 +47,11 @@ impl Config {
     /// Every folder searched for plugins, in order: the configured `plugin_dirs` (else the built-in
     /// packs), then the user's plugin folder when it exists.
     pub fn plugin_roots(&self) -> Vec<PathBuf> {
-        let mut roots = if self.plugin_dirs.is_empty() { builtin_pack_roots() } else { self.plugin_dirs.clone() };
+        let mut roots = if self.plugin_dirs.is_empty() {
+            builtin_pack_roots()
+        } else {
+            self.plugin_dirs.clone()
+        };
         let user = self.user_plugin_dir();
         if user.is_dir() && !roots.contains(&user) {
             roots.push(user);

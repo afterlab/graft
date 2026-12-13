@@ -2,7 +2,7 @@
 //! the repository's files at that commit (no `.git`), written once and never changed (its files are
 //! read-only). Several commits of one repository sit side by side; `plugins.lock` says which is active.
 
-use super::{git, versions, GitSource};
+use super::{GitSource, git, versions};
 use sha2::{Digest, Sha256};
 use std::{
     fs, io,
@@ -20,12 +20,17 @@ pub fn entry_dir(data_dir: &Path, src: &GitSource, commit: &str) -> PathBuf {
 
 /// True for a work tree with `.git` or a bare repository.
 pub(crate) fn is_git_repo(dir: &Path) -> bool {
-    dir.join(".git").exists() || (dir.join("HEAD").is_file() && dir.join("objects").is_dir() && dir.join("refs").is_dir())
+    dir.join(".git").exists()
+        || (dir.join("HEAD").is_file() && dir.join("objects").is_dir() && dir.join("refs").is_dir())
 }
 
 /// Folders and files left out of the content hash: caches an interpreter may write next to the code.
 fn skipped(name: &str, is_dir: bool) -> bool {
-    if is_dir { name == "__pycache__" } else { name.ends_with(".pyc") }
+    if is_dir {
+        name == "__pycache__"
+    } else {
+        name.ends_with(".pyc")
+    }
 }
 
 fn collect(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
@@ -51,14 +56,26 @@ fn collect(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
 pub(crate) fn content_hash(dir: &Path) -> io::Result<String> {
     let mut files = Vec::new();
     collect(dir, Path::new(""), &mut files)?;
-    let key = |p: &Path| p.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+    let key = |p: &Path| {
+        p.components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/")
+    };
     files.sort_by_key(|p| key(p));
     let mut h = Sha256::new();
     for rel in files {
         let k = key(&rel);
         let full = dir.join(&rel);
         let meta = fs::symlink_metadata(&full)?;
-        let bytes = if meta.file_type().is_symlink() { fs::read_link(&full)?.to_string_lossy().into_owned().into_bytes() } else { fs::read(&full)? };
+        let bytes = if meta.file_type().is_symlink() {
+            fs::read_link(&full)?
+                .to_string_lossy()
+                .into_owned()
+                .into_bytes()
+        } else {
+            fs::read(&full)?
+        };
         h.update((k.len() as u64).to_le_bytes());
         h.update(k.as_bytes());
         h.update((bytes.len() as u64).to_le_bytes());
@@ -101,14 +118,47 @@ fn fetch_commit(tmp: &Path, url: &str, commit: &str) -> Result<(PathBuf, String)
     let repo = tmp.join("repo.git");
     let templates = tmp.join("no-templates");
     fs::create_dir_all(&templates).map_err(|e| e.to_string())?;
-    let (repo_s, templ) = (repo.to_string_lossy().into_owned(), format!("--template={}", templates.to_string_lossy()));
-    git::run(&["init", "--quiet", "--bare", &templ, &repo_s], None, git::LOCAL_TIMEOUT)?;
-    let shallow = versions::is_full_commit(commit) && git::run(&["fetch", "--quiet", "--no-tags", "--depth", "1", url, commit], Some(&repo), git::fetch_timeout()).is_ok();
+    let (repo_s, templ) = (
+        repo.to_string_lossy().into_owned(),
+        format!("--template={}", templates.to_string_lossy()),
+    );
+    git::run(
+        &["init", "--quiet", "--bare", &templ, &repo_s],
+        None,
+        git::LOCAL_TIMEOUT,
+    )?;
+    let shallow = versions::is_full_commit(commit)
+        && git::run(
+            &["fetch", "--quiet", "--no-tags", "--depth", "1", url, commit],
+            Some(&repo),
+            git::fetch_timeout(),
+        )
+        .is_ok();
     if !shallow {
-        git::run(&["fetch", "--quiet", "--no-tags", url, "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*"], Some(&repo), git::fetch_timeout())?;
+        git::run(
+            &[
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                url,
+                "+refs/heads/*:refs/remotes/origin/*",
+                "+refs/tags/*:refs/tags/*",
+            ],
+            Some(&repo),
+            git::fetch_timeout(),
+        )?;
     }
-    let full = git::run(&["rev-parse", "--verify", "--quiet", &format!("{commit}^{{commit}}")], Some(&repo), git::LOCAL_TIMEOUT)
-        .map_err(|_| format!("commit {commit} is not in {url}"))?;
+    let full = git::run(
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{commit}^{{commit}}"),
+        ],
+        Some(&repo),
+        git::LOCAL_TIMEOUT,
+    )
+    .map_err(|_| format!("commit {commit} is not in {url}"))?;
     if !full.starts_with(commit) {
         return Err(format!("{url} gave commit {full}, not {commit}"));
     }
@@ -125,14 +175,22 @@ pub(crate) fn full_commit(data_dir: &Path, url: &str, abbrev: &str) -> Result<St
 
 /// The store entry of `src` at `commit` (a full commit), fetched first when it is not there yet.
 /// Returns the entry folder and its content hash. `expect_hash` (from a lock or a workflow) must match.
-pub fn ensure(data_dir: &Path, src: &GitSource, commit: &str, expect_hash: Option<&str>) -> Result<(PathBuf, String), String> {
+pub fn ensure(
+    data_dir: &Path,
+    src: &GitSource,
+    commit: &str,
+    expect_hash: Option<&str>,
+) -> Result<(PathBuf, String), String> {
     let dest = entry_dir(data_dir, src, commit);
     if dest.is_dir() {
         let hash = content_hash(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
         match expect_hash {
             Some(want) if want != hash => {
                 // A damaged entry: fetch it again.
-                tracing::warn!("plugin store {}: content hash {hash} is not the recorded {want}; fetching it again", dest.display());
+                tracing::warn!(
+                    "plugin store {}: content hash {hash} is not the recorded {want}; fetching it again",
+                    dest.display()
+                );
                 remove_entry(&dest).map_err(|e| format!("{}: {e}", dest.display()))?;
             }
             _ => return Ok((dest, hash)),
@@ -143,16 +201,38 @@ pub fn ensure(data_dir: &Path, src: &GitSource, commit: &str, expect_hash: Optio
         let (repo, full) = fetch_commit(&tmp, &src.url, commit)?;
         let tree = tmp.join("tree");
         fs::create_dir_all(&tree).map_err(|e| e.to_string())?;
-        let (git_dir, work_tree) = (format!("--git-dir={}", repo.to_string_lossy()), format!("--work-tree={}", tree.to_string_lossy()));
+        let (git_dir, work_tree) = (
+            format!("--git-dir={}", repo.to_string_lossy()),
+            format!("--work-tree={}", tree.to_string_lossy()),
+        );
         // read-tree + checkout-index write the files and run no hooks; the global attributes and
         // filters of a fetched repository are not consulted for anything executable.
-        git::run(&[&git_dir, &work_tree, "read-tree", &full], None, git::LOCAL_TIMEOUT)?;
-        git::run(&[&git_dir, &work_tree, "-c", "core.autocrlf=false", "checkout-index", "--all", "--force"], None, git::LOCAL_TIMEOUT)?;
+        git::run(
+            &[&git_dir, &work_tree, "read-tree", &full],
+            None,
+            git::LOCAL_TIMEOUT,
+        )?;
+        git::run(
+            &[
+                &git_dir,
+                &work_tree,
+                "-c",
+                "core.autocrlf=false",
+                "checkout-index",
+                "--all",
+                "--force",
+            ],
+            None,
+            git::LOCAL_TIMEOUT,
+        )?;
         let hash = content_hash(&tree).map_err(|e| e.to_string())?;
         if let Some(want) = expect_hash
             && want != hash
         {
-            return Err(format!("the files of {} at {full} hash to {hash}, not the recorded {want}", src.repo_id()));
+            return Err(format!(
+                "the files of {} at {full} hash to {hash}, not the recorded {want}",
+                src.repo_id()
+            ));
         }
         set_read_only(&tree, true).map_err(|e| e.to_string())?;
         if let Some(parent) = dest.parent() {
@@ -171,23 +251,40 @@ pub fn ensure(data_dir: &Path, src: &GitSource, commit: &str, expect_hash: Optio
 }
 
 /// Places a vendored copy (from a workflow bundle) into the store when its hash matches.
-pub fn adopt(data_dir: &Path, src: &GitSource, commit: &str, from: &Path, want_hash: &str) -> Result<PathBuf, String> {
+pub fn adopt(
+    data_dir: &Path,
+    src: &GitSource,
+    commit: &str,
+    from: &Path,
+    want_hash: &str,
+) -> Result<PathBuf, String> {
     let dest = entry_dir(data_dir, src, commit);
     if dest.is_dir() {
         return Ok(dest);
     }
     let hash = content_hash(from).map_err(|e| format!("{}: {e}", from.display()))?;
     if hash != want_hash {
-        return Err(format!("the vendored copy of {} hashes to {hash}, not the recorded {want_hash}", src.repo_id()));
+        return Err(format!(
+            "the vendored copy of {} hashes to {hash}, not the recorded {want_hash}",
+            src.repo_id()
+        ));
     }
     let tmp = tmp_dir(data_dir).map_err(|e| e.to_string())?;
     let tree = tmp.join("tree");
-    let copied = copy_tree(from, &tree).map_err(|e| e.to_string()).and_then(|()| set_read_only(&tree, true).map_err(|e| e.to_string()));
+    let copied = copy_tree(from, &tree)
+        .map_err(|e| e.to_string())
+        .and_then(|()| set_read_only(&tree, true).map_err(|e| e.to_string()));
     let placed = copied.and_then(|()| {
         if let Some(parent) = dest.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        fs::rename(&tree, &dest).or_else(|e| if dest.is_dir() { Ok(()) } else { Err(e.to_string()) })
+        fs::rename(&tree, &dest).or_else(|e| {
+            if dest.is_dir() {
+                Ok(())
+            } else {
+                Err(e.to_string())
+            }
+        })
     });
     let _ = set_read_only(&tmp, false);
     let _ = fs::remove_dir_all(&tmp);

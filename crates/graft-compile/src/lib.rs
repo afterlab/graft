@@ -66,10 +66,18 @@ pub struct ResolvedModel {
 pub trait Folder: Send + Sync {
     /// The node's outputs for these constant inputs, `Ok(None)` to leave it to run time, or why the
     /// node cannot run with these inputs (reported as `fold.failed` on the node).
-    fn fold(&self, node: &PlanNode, inputs: &BTreeMap<PortName, ConstValue>) -> Result<Option<BTreeMap<PortName, ConstValue>>, String>;
+    fn fold(
+        &self,
+        node: &PlanNode,
+        inputs: &BTreeMap<PortName, ConstValue>,
+    ) -> Result<Option<BTreeMap<PortName, ConstValue>>, String>;
     /// For nodes with lazy inputs: given the constant eager inputs, the lazy inputs that will be read
     /// (the rest are pruned). `None` keeps them all.
-    fn want(&self, node: &PlanNode, eager: &BTreeMap<PortName, ConstValue>) -> Option<Vec<PortName>> {
+    fn want(
+        &self,
+        node: &PlanNode,
+        eager: &BTreeMap<PortName, ConstValue>,
+    ) -> Option<Vec<PortName>> {
         let _ = (node, eager);
         None
     }
@@ -143,11 +151,20 @@ pub(crate) struct State {
 
 /// Compiles a document into a plan. Errors come back as diagnostics (the warnings with them); a plan
 /// carries its warnings.
-pub fn compile(doc: &GraphDoc, specs: &dyn SpecSource, opts: &CompileOptions<'_>) -> Result<Plan, Diagnostics> {
+pub fn compile(
+    doc: &GraphDoc,
+    specs: &dyn SpecSource,
+    opts: &CompileOptions<'_>,
+) -> Result<Plan, Diagnostics> {
     let mut st = State::default();
     let mut work = doc.clone();
     prepare::prepare(&mut work, specs, opts, &mut st.diags);
-    let cx = Ctx { doc: Arc::new(work), specs, opts, models: RefCell::default() };
+    let cx = Ctx {
+        doc: Arc::new(work),
+        specs,
+        opts,
+        models: RefCell::default(),
+    };
     let flat = inline::root(&cx);
     let tgts = prune::root_targets(&flat, &opts.targets, &mut st.diags);
     let built = pipeline::run(&cx, &mut st, flat, &tgts);
@@ -157,8 +174,21 @@ pub fn compile(doc: &GraphDoc, specs: &dyn SpecSource, opts: &CompileOptions<'_>
         return Err(errors);
     }
     let resolved = resolved::apply((*cx.doc).clone(), &st.edits, &mut st.diags);
-    let Body { nodes, regions, outputs } = built.body;
+    let Body {
+        nodes,
+        regions,
+        outputs,
+    } = built.body;
     let mut diagnostics = st.diags.take();
     diagnostics.label_ports(doc, specs);
-    Ok(Plan { graph_id: doc.id.clone(), nodes, regions, outputs, resolved, seeds: st.seeds, diagnostics, folded: built.folded })
+    Ok(Plan {
+        graph_id: doc.id.clone(),
+        nodes,
+        regions,
+        outputs,
+        resolved,
+        seeds: st.seeds,
+        diagnostics,
+        folded: built.folded,
+    })
 }

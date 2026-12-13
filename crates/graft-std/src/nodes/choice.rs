@@ -17,23 +17,37 @@ pub(super) fn random_choice(ctx: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, 
         None if a.get("bank").is_none() => return Err(invalid("set bank or bank_file".into())),
         None => {}
     }
-    let count = usize::try_from(a.int("count")?).map_err(|_| invalid("count must not be negative".into()))?;
+    let count = usize::try_from(a.int("count")?)
+        .map_err(|_| invalid("count must not be negative".into()))?;
     let unique = a.bool("unique")?;
     if entries.is_empty() {
         return Err(invalid("the bank has no entries".into()));
     }
     if unique && count > entries.len() {
-        return Err(invalid(format!("count is {count} but the bank has {} entries and unique is set", entries.len())));
+        return Err(invalid(format!(
+            "count is {count} but the bank has {} entries and unique is set",
+            entries.len()
+        )));
     }
     let mut rng = stream("choice", a.seed("seed")?, ctx.node_path, 0);
     let mut chosen = Vec::with_capacity(count);
     let mut pool = entries;
     for _ in 0..count {
         let at = below(&mut rng, pool.len());
-        chosen.push(if unique { pool.remove(at) } else { pool[at].clone() });
+        chosen.push(if unique {
+            pool.remove(at)
+        } else {
+            pool[at].clone()
+        });
     }
-    let first = chosen.first().cloned().ok_or_else(|| invalid("count must be at least 1".into()))?;
+    let first = chosen
+        .first()
+        .cloned()
+        .ok_or_else(|| invalid("count must be at least 1".into()))?;
     let mut outputs = out("choice", text(first));
-    outputs.extend(out("choices", RValue::List(chosen.into_iter().map(text).collect())));
+    outputs.extend(out(
+        "choices",
+        RValue::List(chosen.into_iter().map(text).collect()),
+    ));
     Ok(outputs)
 }

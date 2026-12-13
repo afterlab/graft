@@ -1,8 +1,9 @@
 //! Typed edit operations and transactions. JSON shape (MCP `edit_graph`): `{"op": "connect", …}`.
 
 use crate::{
-    Bank, Diagnostic, Fragment, Frame, GraphMeta, Input, Interface, InterfaceInput, InterfaceOutput, InterfacePort, Node, NodeLayout,
-    NodeMode, Scope, ScopeLayout, SubgraphOutput, Viewport,
+    Bank, Diagnostic, Fragment, Frame, GraphMeta, Input, Interface, InterfaceInput,
+    InterfaceOutput, InterfacePort, Node, NodeLayout, NodeMode, Scope, ScopeLayout, SubgraphOutput,
+    Viewport,
 };
 use graft_types::*;
 use serde::{Deserialize, Serialize};
@@ -317,7 +318,9 @@ pub struct ChangeSet {
 }
 
 /// A refused transaction. The document is unchanged. Display text goes to the status line / MCP.
-#[derive(Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Debug, PartialEq, thiserror::Error, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(tag = "error", rename_all = "snake_case")]
 pub enum EditError {
     #[error("unknown scope {scope}")]
@@ -329,7 +332,13 @@ pub enum EditError {
     #[error("node {node} has no port {port}")]
     UnknownPort { node: NodeId, port: PortName },
     #[error("cannot connect {from} to {to}: {reason}")]
-    TypeMismatch { from: OutPortRef, to: InPortRef, found: Box<Type>, expected: Box<TypeExpr>, reason: Box<Mismatch> },
+    TypeMismatch {
+        from: OutPortRef,
+        to: InPortRef,
+        found: Box<Type>,
+        expected: Box<TypeExpr>,
+        reason: Box<Mismatch>,
+    },
     #[error("the link would create a cycle through {}", .path.iter().map(ToString::to_string).collect::<Vec<_>>().join(" -> "))]
     Cycle { path: Vec<NodeId> },
     #[error("node {id} in {scope} is locked; unlock it before moving or deleting it (node.locked)")]
@@ -347,7 +356,10 @@ pub enum EditError {
     #[error("{to} only accepts a link")]
     LinkOnly { to: InPortRef },
     #[error("the graph changed (revision {actual}, expected {expected}); re-read it and retry")]
-    StaleRevision { expected: Revision, actual: Revision },
+    StaleRevision {
+        expected: Revision,
+        actual: Revision,
+    },
     #[error("op {index}: {reason}")]
     InvalidOp { index: usize, reason: String },
     #[error(

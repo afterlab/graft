@@ -23,14 +23,28 @@ pub struct Names {
 
 impl Names {
     pub fn new(plugin: &str) -> Self {
-        let title = plugin.split(['.', '_']).filter(|w| !w.is_empty()).map(capitalised).collect::<Vec<_>>().join(" ");
-        Self { plugin: plugin.into(), package: plugin.replace('.', "_"), dist: plugin.replace(['.', '_'], "-"), category: plugin.replace('.', "/"), title }
+        let title = plugin
+            .split(['.', '_'])
+            .filter(|w| !w.is_empty())
+            .map(capitalised)
+            .collect::<Vec<_>>()
+            .join(" ");
+        Self {
+            plugin: plugin.into(),
+            package: plugin.replace('.', "_"),
+            dist: plugin.replace(['.', '_'], "-"),
+            category: plugin.replace('.', "/"),
+            title,
+        }
     }
 }
 
 fn capitalised(word: &str) -> String {
     let mut chars = word.chars();
-    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
+    chars
+        .next()
+        .map(|c| c.to_uppercase().collect::<String>() + chars.as_str())
+        .unwrap_or_default()
 }
 
 /// Every file of the new plugin as (relative path, content).
@@ -42,9 +56,18 @@ pub fn files(n: &Names) -> Vec<(PathBuf, String)> {
     });
     vec![
         ("pyproject.toml".into(), pyproject(n)),
-        ("graft-plugin.json".into(), serde_json::to_string_pretty(&stub).unwrap_or_default() + "\n"),
-        (Path::new("src").join(&n.package).join("__init__.py"), format!("\"\"\"{}.\"\"\"\n", n.title)),
-        (Path::new("src").join(&n.package).join("nodes.py"), nodes_py(n)),
+        (
+            "graft-plugin.json".into(),
+            serde_json::to_string_pretty(&stub).unwrap_or_default() + "\n",
+        ),
+        (
+            Path::new("src").join(&n.package).join("__init__.py"),
+            format!("\"\"\"{}.\"\"\"\n", n.title),
+        ),
+        (
+            Path::new("src").join(&n.package).join("nodes.py"),
+            nodes_py(n),
+        ),
         ("example.graft".into(), example_graph(n)),
         ("README.md".into(), readme(n)),
         (".gitignore".into(), "__pycache__/\n*.pyc\n.venv/\n".into()),

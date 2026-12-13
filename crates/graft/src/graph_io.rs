@@ -5,7 +5,8 @@ use graft_graph::GraphDoc;
 use std::{collections::BTreeMap, path::Path};
 
 pub fn is_png(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"))
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("png"))
 }
 
 /// The graph embedded in a Graft PNG, as text.
@@ -21,14 +22,18 @@ pub fn load_graph(path: &Path) -> CliResult<GraphDoc> {
         let text = png_graph_text(path)?;
         return Ok(parse(&text, path)?.with_new_id());
     }
-    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
+    if path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+    {
         return Err(CliError::failed(format!(
             "{} is a workflow bundle: unpack it with `graft graph import {}`, then use the workflow.graft it prints",
             path.display(),
             path.display()
         )));
     }
-    let text = std::fs::read_to_string(path).map_err(|e| CliError::failed(format!("{}: {e}", path.display())))?;
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| CliError::failed(format!("{}: {e}", path.display())))?;
     let doc = parse(&text, path)?;
     Ok(anchor_files(doc, path))
 }
@@ -37,8 +42,15 @@ pub fn load_graph(path: &Path) -> CliResult<GraphDoc> {
 /// to that file's folder (a bundle's `inputs/…`), not to where the command runs: they are made absolute
 /// when the file is there.
 fn anchor_files(doc: GraphDoc, path: &Path) -> GraphDoc {
-    let Some(dir) = std::path::absolute(path).ok().and_then(|p| p.parent().map(Path::to_path_buf)) else { return doc };
-    let Ok(mut value) = serde_json::to_value(&doc) else { return doc };
+    let Some(dir) = std::path::absolute(path)
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+    else {
+        return doc;
+    };
+    let Ok(mut value) = serde_json::to_value(&doc) else {
+        return doc;
+    };
     fn walk(v: &mut serde_json::Value, dir: &Path, in_value: bool) {
         match v {
             serde_json::Value::Object(map) => {
@@ -52,7 +64,9 @@ fn anchor_files(doc: GraphDoc, path: &Path) -> GraphDoc {
                     walk(child, dir, in_value || k == "value" || k == "default");
                 }
             }
-            serde_json::Value::Array(items) => items.iter_mut().for_each(|c| walk(c, dir, in_value)),
+            serde_json::Value::Array(items) => {
+                items.iter_mut().for_each(|c| walk(c, dir, in_value))
+            }
             _ => {}
         }
     }
@@ -70,7 +84,9 @@ fn value(text: &str) -> serde_json::Value {
 }
 
 fn split<'a>(arg: &'a str, flag: &str, shape: &str) -> CliResult<(&'a str, &'a str)> {
-    arg.split_once('=').filter(|(k, _)| !k.is_empty()).ok_or_else(|| CliError::usage(format!("{flag} {arg:?}: expected {shape}")))
+    arg.split_once('=')
+        .filter(|(k, _)| !k.is_empty())
+        .ok_or_else(|| CliError::usage(format!("{flag} {arg:?}: expected {shape}")))
 }
 
 /// A file given on the command line (`{"path": "photo.png"}`) is relative to where the command
@@ -97,7 +113,9 @@ pub fn sets(args: &[String]) -> CliResult<Vec<(String, serde_json::Value)>> {
         .map(|a| {
             let (k, v) = split(a, "--set", "node:port=<json>")?;
             if !k.contains(':') {
-                return Err(CliError::usage(format!("--set {a:?}: expected node:port=<json>")));
+                return Err(CliError::usage(format!(
+                    "--set {a:?}: expected node:port=<json>"
+                )));
             }
             Ok((k.to_owned(), from_cwd(value(v))))
         })
@@ -109,6 +127,8 @@ pub fn cache_mode(s: &str) -> CliResult<graft_core::CacheMode> {
         "use" => Ok(graft_core::CacheMode::Use),
         "refresh" => Ok(graft_core::CacheMode::Refresh),
         "off" => Ok(graft_core::CacheMode::Off),
-        _ => Err(CliError::usage(format!("--cache {s:?}: expected use, refresh or off"))),
+        _ => Err(CliError::usage(format!(
+            "--cache {s:?}: expected use, refresh or off"
+        ))),
     }
 }

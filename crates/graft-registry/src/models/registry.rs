@@ -1,16 +1,16 @@
 //! The model registry: scan, list, resolve, hash.
 
 use super::{
-    declared::{self, from_declaration, DeclaredEntry},
-    detect::{detect_unreadable, detect_with, DETECT_VERSION},
+    FileFormat, ModelEntry, ModelQuery, ModelRoot, ScanReport,
+    declared::{self, DeclaredEntry, from_declaration},
+    detect::{DETECT_VERSION, detect_unreadable, detect_with},
     detect_folder::detect_folder,
-    detect_plugin::{rules_fingerprint, PluginModelRule},
-    hash::{hash_file, hash_folder, HashJob, HashProgress, HashReport},
+    detect_plugin::{PluginModelRule, rules_fingerprint},
+    hash::{HashJob, HashProgress, HashReport, hash_file, hash_folder},
     header::{read_gguf_header, read_safetensors_header},
     hint::folder_hint,
     index,
     walk::{self, Candidate},
-    FileFormat, ModelEntry, ModelQuery, ModelRoot, ScanReport,
 };
 use crate::{FolderWatcher, RegistryError};
 use graft_graph::{DeclaredModelRef, ModelStatus, ModelTypes};
@@ -20,8 +20,8 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex, RwLock,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -59,7 +59,11 @@ fn detection_fingerprint(rules: &[PluginModelRule], declared: &[DeclaredEntry]) 
     if declared.is_empty() {
         return rules_fingerprint(rules);
     }
-    format!("{}+{}", rules_fingerprint(rules), declared::fingerprint(declared))
+    format!(
+        "{}+{}",
+        rules_fingerprint(rules),
+        declared::fingerprint(declared)
+    )
 }
 
 impl ModelRegistry {
@@ -68,13 +72,26 @@ impl ModelRegistry {
         let loaded = index::load(&index_path, DETECT_VERSION);
         // Entries of a folder that is no longer a root are gone at once, before any scan.
         let state = State {
-            entries: loaded.entries.into_iter().filter(|e| roots.iter().any(|r| e.path.starts_with(&r.path))).map(|e| (e.path.clone(), e)).collect(),
+            entries: loaded
+                .entries
+                .into_iter()
+                .filter(|e| roots.iter().any(|r| e.path.starts_with(&r.path)))
+                .map(|e| (e.path.clone(), e))
+                .collect(),
             redetect: !loaded.detection_current,
             rules: Arc::default(),
             detected_rules: loaded.plugin_rules,
             declared: Arc::default(),
         };
-        Ok(Self { inner: Arc::new(Inner { roots: RwLock::new(roots), index_path, state: RwLock::new(state), save_lock: Mutex::new(()), hashing: AtomicBool::new(false) }) })
+        Ok(Self {
+            inner: Arc::new(Inner {
+                roots: RwLock::new(roots),
+                index_path,
+                state: RwLock::new(state),
+                save_lock: Mutex::new(()),
+                hashing: AtomicBool::new(false),
+            }),
+        })
     }
 
     pub fn roots(&self) -> Vec<ModelRoot> {
@@ -104,10 +121,25 @@ impl ModelRegistry {
         let roots = self.roots();
         let (old, redetect, rules, declared) = {
             let s = self.inner.state.read().expect("registry state");
-            (s.entries.clone(), s.redetect || s.detected_rules != detection_fingerprint(&s.rules, &s.declared), s.rules.clone(), s.declared.clone())
+            (
+                s.entries.clone(),
+                s.redetect || s.detected_rules != detection_fingerprint(&s.rules, &s.declared),
+                s.rules.clone(),
+                s.declared.clone(),
+            )
         };
-        let found = walk::collect(&roots, &declared.iter().filter(|d| !d.model.folder).map(|d| d.name.clone()).collect());
-        let mut report = ScanReport { files: found.len(), ..ScanReport::default() };
+        let found = walk::collect(
+            &roots,
+            &declared
+                .iter()
+                .filter(|d| !d.model.folder)
+                .map(|d| d.name.clone())
+                .collect(),
+        );
+        let mut report = ScanReport {
+            files: found.len(),
+            ..ScanReport::default()
+        };
         let mut next = BTreeMap::new();
         for c in &found {
             let prev = old.get(&c.path);
@@ -118,9 +150,13 @@ impl ModelRegistry {
                 _ => {}
             }
             let entry = match prev {
-                Some(p) if unchanged && !redetect => ModelEntry { name: c.name(), ..p.clone() },
+                Some(p) if unchanged && !redetect => ModelEntry {
+                    name: c.name(),
+                    ..p.clone()
+                },
                 _ => {
-                    let (detected, readable, folder) = self.inspect(c, roots[c.root].layout, &rules, &declared);
+                    let (detected, readable, folder) =
+                        self.inspect(c, roots[c.root].layout, &rules, &declared);
                     report.unreadable += usize::from(!readable);
                     ModelEntry {
                         path: c.path.clone(),
@@ -138,14 +174,26 @@ impl ModelRegistry {
         }
         // A folder no rule claims is no second row beside the recognised weights file inside it (a
         // diffusers-layout ControlNet, a CLIP vision folder): that file is the model.
-        let claimed: Vec<PathBuf> = next.values().filter(|e| !e.is_folder() && e.detected.unsupported.is_none()).map(|e| e.path.clone()).collect();
-        next.retain(|path, e| !(e.is_folder() && e.detected.unsupported.is_some() && claimed.iter().any(|f| f.starts_with(path))));
+        let claimed: Vec<PathBuf> = next
+            .values()
+            .filter(|e| !e.is_folder() && e.detected.unsupported.is_none())
+            .map(|e| e.path.clone())
+            .collect();
+        next.retain(|path, e| {
+            !(e.is_folder()
+                && e.detected.unsupported.is_some()
+                && claimed.iter().any(|f| f.starts_with(path)))
+        });
         report.removed = old.keys().filter(|p| !next.contains_key(*p)).count();
         {
             let mut s = self.inner.state.write().expect("registry state");
             // A hash finished while the headers were being read: keep it when the file is the same.
             for (path, entry) in next.iter_mut().filter(|(_, e)| e.sha256.is_none()) {
-                if let Some(cur) = s.entries.get(path).filter(|c| c.size == entry.size && c.mtime_ns == entry.mtime_ns) {
+                if let Some(cur) = s
+                    .entries
+                    .get(path)
+                    .filter(|c| c.size == entry.size && c.mtime_ns == entry.mtime_ns)
+                {
                     entry.sha256 = cur.sha256.clone();
                 }
             }
@@ -159,7 +207,13 @@ impl ModelRegistry {
     }
 
     /// Header read plus detection for one file or folder; `false` when the header was unreadable.
-    fn inspect(&self, c: &Candidate, layout: super::RootLayout, rules: &[PluginModelRule], declared: &[DeclaredEntry]) -> (super::Detected, bool, Option<super::FolderSummary>) {
+    fn inspect(
+        &self,
+        c: &Candidate,
+        layout: super::RootLayout,
+        rules: &[PluginModelRule],
+        declared: &[DeclaredEntry],
+    ) -> (super::Detected, bool, Option<super::FolderSummary>) {
         let hint = folder_hint(layout, &c.relative);
         if c.format == FileFormat::Folder {
             let (d, summary) = detect_folder(c, &hint, rules, declared);
@@ -176,11 +230,14 @@ impl ModelRegistry {
             None => (detect_with(c.format, None, &hint, rules), true),
         };
         // A downloaded single-file model no rule claims takes what its plugin declares.
-        if readable && d.unsupported.is_some() && !d.rule.starts_with("plugin ")
-            && let Some(mut decl) = from_declaration(&c.name(), false, declared) {
-                decl.dtype = d.dtype.take();
-                d = decl;
-            }
+        if readable
+            && d.unsupported.is_some()
+            && !d.rule.starts_with("plugin ")
+            && let Some(mut decl) = from_declaration(&c.name(), false, declared)
+        {
+            decl.dtype = d.dtype.take();
+            d = decl;
+        }
         (d, readable, None)
     }
 
@@ -190,10 +247,14 @@ impl ModelRegistry {
         if !entry.is_folder() {
             return hash_file(&entry.path, cancel);
         }
-        let files = walk::folder_files(&entry.path).ok_or_else(|| io::Error::other("the model folder holds too many files"))?;
+        let files = walk::folder_files(&entry.path)
+            .ok_or_else(|| io::Error::other("the model folder holds too many files"))?;
         let known = |p: &Path, size: u64, mtime: u128| {
             let s = self.inner.state.read().ok()?;
-            s.entries.get(p).filter(|e| e.size == size && e.mtime_ns == mtime).and_then(|e| e.sha256.clone())
+            s.entries
+                .get(p)
+                .filter(|e| e.size == size && e.mtime_ns == mtime)
+                .and_then(|e| e.sha256.clone())
         };
         hash_folder(&entry.path, &files, &known, cancel)
     }
@@ -206,9 +267,20 @@ impl ModelRegistry {
         let mut out: Vec<ModelEntry> = s
             .entries
             .values()
-            .filter(|e| q.kind.as_ref().is_none_or(|k| e.detected.kind.as_str() == k))
-            .filter(|e| arch.as_ref().is_none_or(|a| e.detected.arch.as_ref().is_some_and(|ea| ea.is_within(a))))
-            .filter(|e| needle.as_ref().is_none_or(|n| e.name.to_lowercase().contains(n)))
+            .filter(|e| {
+                q.kind
+                    .as_ref()
+                    .is_none_or(|k| e.detected.kind.as_str() == k)
+            })
+            .filter(|e| {
+                arch.as_ref()
+                    .is_none_or(|a| e.detected.arch.as_ref().is_some_and(|ea| ea.is_within(a)))
+            })
+            .filter(|e| {
+                needle
+                    .as_ref()
+                    .is_none_or(|n| e.name.to_lowercase().contains(n))
+            })
             .filter(|e| q.folder.is_none_or(|f| e.is_folder() == f))
             .cloned()
             .collect();
@@ -226,10 +298,14 @@ impl ModelRegistry {
     fn lookup(&self, model: &ModelRef) -> Option<(ModelEntry, bool)> {
         let s = self.inner.state.read().expect("registry state");
         if let Some(hash) = &model.sha256
-            && let Some(e) = s.entries.values().find(|e| e.sha256.as_ref() == Some(hash)) {
-                return Some((e.clone(), true));
-            }
-        let e = s.entries.values().find(|e| e.name == model.name && e.detected.kind == model.kind)?;
+            && let Some(e) = s.entries.values().find(|e| e.sha256.as_ref() == Some(hash))
+        {
+            return Some((e.clone(), true));
+        }
+        let e = s
+            .entries
+            .values()
+            .find(|e| e.name == model.name && e.detected.kind == model.kind)?;
         let same = match (&model.sha256, &e.sha256) {
             (Some(want), Some(have)) => want == have,
             // Not hashed yet (either side): the name is all there is to go on.
@@ -241,15 +317,26 @@ impl ModelRegistry {
     /// Hash now (used when a run needs a not-yet-hashed file). Only files of the index qualify, so
     /// the registry never hashes an arbitrary path; a changed file needs a rescan first.
     pub fn hash_now(&self, path: &Path) -> Result<Sha256, io::Error> {
-        let entry = self.inner.state.read().expect("registry state").entries.get(path).cloned();
-        let entry = entry.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "not an indexed model file"))?;
+        let entry = self
+            .inner
+            .state
+            .read()
+            .expect("registry state")
+            .entries
+            .get(path)
+            .cloned();
+        let entry = entry
+            .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "not an indexed model file"))?;
         if let Some(h) = &entry.sha256
-            && walk::stamp(path) == Some((entry.size, entry.mtime_ns)) {
-                return Ok(h.clone());
-            }
+            && walk::stamp(path) == Some((entry.size, entry.mtime_ns))
+        {
+            return Ok(h.clone());
+        }
         let hash = self.hash_entry(&entry, None)?;
         if !self.store_hash(&entry, hash.clone()) {
-            return Err(io::Error::other("the file changed since the last scan; rescan first"));
+            return Err(io::Error::other(
+                "the file changed since the last scan; rescan first",
+            ));
         }
         self.save()?;
         Ok(hash)
@@ -261,7 +348,11 @@ impl ModelRegistry {
             return false;
         }
         let mut s = self.inner.state.write().expect("registry state");
-        match s.entries.get_mut(&entry.path).filter(|e| e.size == entry.size && e.mtime_ns == entry.mtime_ns) {
+        match s
+            .entries
+            .get_mut(&entry.path)
+            .filter(|e| e.size == entry.size && e.mtime_ns == entry.mtime_ns)
+        {
             Some(e) => {
                 e.sha256 = Some(hash);
                 true
@@ -272,15 +363,34 @@ impl ModelRegistry {
 
     /// Hashes every file that has no hash yet on `threads` threads, smallest first, persisting the
     /// index after each file. Returns an empty report when another run is already active.
-    pub fn hash_pending(&self, threads: usize, cancel: &AtomicBool, progress: &(dyn Fn(HashProgress) + Sync)) -> HashReport {
+    pub fn hash_pending(
+        &self,
+        threads: usize,
+        cancel: &AtomicBool,
+        progress: &(dyn Fn(HashProgress) + Sync),
+    ) -> HashReport {
         if self.inner.hashing.swap(true, Ordering::AcqRel) {
             return HashReport::default();
         }
         let _guard = Guard(&self.inner.hashing);
-        let mut todo: Vec<ModelEntry> = self.inner.state.read().expect("registry state").entries.values().filter(|e| e.sha256.is_none()).cloned().collect();
+        let mut todo: Vec<ModelEntry> = self
+            .inner
+            .state
+            .read()
+            .expect("registry state")
+            .entries
+            .values()
+            .filter(|e| e.sha256.is_none())
+            .cloned()
+            .collect();
         todo.sort_by_key(|e| e.size);
         let started = Instant::now();
-        let (next, done, bytes, failed) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
+        let (next, done, bytes, failed) = (
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+            AtomicUsize::new(0),
+        );
         let total = todo.len();
         std::thread::scope(|scope| {
             for _ in 0..threads.clamp(1, 16) {
@@ -302,7 +412,13 @@ impl ModelRegistry {
                         let n = done.fetch_add(1, Ordering::Relaxed) + 1;
                         // The index is only a cache: a failed write loses a hash, not data.
                         let _ = self.save();
-                        progress(HashProgress { done: n, total, name: entry.name.clone(), bytes: entry.size, elapsed: started.elapsed() });
+                        progress(HashProgress {
+                            done: n,
+                            total,
+                            name: entry.name.clone(),
+                            bytes: entry.size,
+                            elapsed: started.elapsed(),
+                        });
                     }
                 });
             }
@@ -317,7 +433,11 @@ impl ModelRegistry {
     }
 
     /// [`Self::hash_pending`] on a background thread.
-    pub fn start_hashing(&self, threads: usize, on_progress: impl Fn(HashProgress) + Send + Sync + 'static) -> HashJob {
+    pub fn start_hashing(
+        &self,
+        threads: usize,
+        on_progress: impl Fn(HashProgress) + Send + Sync + 'static,
+    ) -> HashJob {
         let cancel = Arc::new(AtomicBool::new(false));
         let (reg, flag) = (self.clone(), cancel.clone());
         let handle = std::thread::Builder::new()
@@ -335,15 +455,27 @@ impl ModelRegistry {
         let _serial = self.inner.save_lock.lock().expect("index lock");
         let (entries, rules) = {
             let s = self.inner.state.read().expect("registry state");
-            (s.entries.values().cloned().collect(), s.detected_rules.clone())
+            (
+                s.entries.values().cloned().collect(),
+                s.detected_rules.clone(),
+            )
         };
         index::save(&self.inner.index_path, entries, DETECT_VERSION, rules)
     }
 
     /// Watches the roots: after changes settle for `debounce`, rescans, starts hashing new files and
     /// reports the scan. Dropping the watcher stops it.
-    pub fn watch(&self, debounce: Duration, on_update: impl Fn(ScanReport) + Send + 'static) -> Result<ModelWatcher, RegistryError> {
-        let paths: Vec<PathBuf> = self.roots().iter().map(|r| r.path.clone()).filter(|p| p.is_dir()).collect();
+    pub fn watch(
+        &self,
+        debounce: Duration,
+        on_update: impl Fn(ScanReport) + Send + 'static,
+    ) -> Result<ModelWatcher, RegistryError> {
+        let paths: Vec<PathBuf> = self
+            .roots()
+            .iter()
+            .map(|r| r.path.clone())
+            .filter(|p| p.is_dir())
+            .collect();
         let reg = self.clone();
         let inner = FolderWatcher::start(&paths, debounce, is_model_path, move |_changed| {
             if let Ok(report) = reg.scan() {
@@ -363,7 +495,11 @@ pub struct ModelWatcher {
 /// Model files, and anything else that is not hidden: a model folder changes through its `config.json`,
 /// tokenizer files or a finished download being moved into place (a folder rename).
 fn is_model_path(path: &Path) -> bool {
-    let hidden = path.components().any(|c| c.as_os_str().to_str().is_some_and(|s| s.starts_with('.') && s.len() > 1));
+    let hidden = path.components().any(|c| {
+        c.as_os_str()
+            .to_str()
+            .is_some_and(|s| s.starts_with('.') && s.len() > 1)
+    });
     !hidden
 }
 
@@ -378,12 +514,16 @@ impl ModelTypes for ModelRegistry {
     /// The architecture the registry detected; a file that is not installed falls back to the
     /// architecture the document cached, so graphs still type offline.
     fn arch_of(&self, model: &ModelRef) -> Option<ArchId> {
-        self.resolve(model).and_then(|e| e.detected.arch).or_else(|| model.arch.clone())
+        self.resolve(model)
+            .and_then(|e| e.detected.arch)
+            .or_else(|| model.arch.clone())
     }
     fn status(&self, model: &ModelRef) -> ModelStatus {
         match self.lookup(model) {
             None => ModelStatus::Missing,
-            Some((e, _)) if e.detected.unsupported.is_some() => ModelStatus::Unsupported(e.detected.unsupported.unwrap_or_default()),
+            Some((e, _)) if e.detected.unsupported.is_some() => {
+                ModelStatus::Unsupported(e.detected.unsupported.unwrap_or_default())
+            }
             Some((_, false)) => ModelStatus::HashChanged,
             Some((_, true)) => ModelStatus::Present,
         }

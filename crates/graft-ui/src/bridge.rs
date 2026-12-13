@@ -73,12 +73,19 @@ impl EventEmitter<BridgeEvent> for EngineBridge {}
 impl EngineBridge {
     /// Attach to `events` (an engine's `subscribe()` stream, or a dev feed). `engine` is only held
     /// so commands have somewhere to go; the bridge itself only reads the stream.
-    pub fn new(engine: Option<Arc<LocalEngine>>, events: Option<Receiver<EngineEvent>>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        engine: Option<Arc<LocalEngine>>,
+        events: Option<Receiver<EngineEvent>>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let connected = events.is_some();
         let task = match events {
             Some(rx) => cx.spawn(async move |this, cx| {
                 while let Ok(event) = rx.recv().await {
-                    if this.update(cx, |bridge, cx| bridge.ingest(event, cx)).is_err() {
+                    if this
+                        .update(cx, |bridge, cx| bridge.ingest(event, cx))
+                        .is_err()
+                    {
                         break;
                     }
                 }
@@ -97,8 +104,13 @@ impl EngineBridge {
                 cx.spawn(async move |this, cx| {
                     loop {
                         let asked = engine.clone();
-                        if let Ok(Ok(state)) = crate::rt::spawn(async move { asked.model_state().await }).recv().await
-                            && this.update(cx, |bridge, cx| bridge.set_memory(state, cx)).is_err()
+                        if let Ok(Ok(state)) =
+                            crate::rt::spawn(async move { asked.model_state().await })
+                                .recv()
+                                .await
+                            && this
+                                .update(cx, |bridge, cx| bridge.set_memory(state, cx))
+                                .is_err()
                         {
                             break;
                         }
@@ -119,10 +131,18 @@ impl EngineBridge {
             _task: task,
             _memory_poll: memory_poll,
         };
-        let status = if connected { "Engine attached" } else { "No engine is attached" };
+        let status = if connected {
+            "Engine attached"
+        } else {
+            "No engine is attached"
+        };
         bridge.push_log(Severity::Info, "ui", status);
         if let Some((_, path)) = LOG_FILE.get() {
-            bridge.push_log(Severity::Info, "ui", format!("This log is also written to {}", path.display()));
+            bridge.push_log(
+                Severity::Info,
+                "ui",
+                format!("This log is also written to {}", path.display()),
+            );
         }
         if let Some(message) = bridge.missing_packs() {
             bridge.push_log(Severity::Error, "plugins", message);
@@ -134,7 +154,9 @@ impl EngineBridge {
     /// the folders it searched.
     pub fn missing_packs(&self) -> Option<String> {
         let registry = self.engine.as_ref()?.registry();
-        let note = registry.diagnostics().iter().find(|d| d.plugin.is_none() && d.root.is_none() && d.severity == graft_registry::Severity::Error)?;
+        let note = registry.diagnostics().iter().find(|d| {
+            d.plugin.is_none() && d.root.is_none() && d.severity == graft_registry::Severity::Error
+        })?;
         Some(note.message.clone())
     }
 
@@ -164,40 +186,74 @@ impl EngineBridge {
 
     fn download(&mut self, plugin: &str, model: &str, asked: bool, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else {
-            self.push_log(Severity::Warn, "models", "no engine is attached: nothing can be downloaded");
+            self.push_log(
+                Severity::Warn,
+                "models",
+                "no engine is attached: nothing can be downloaded",
+            );
             cx.notify();
             return;
         };
         if self.downloads.is_running(plugin, model) {
             return;
         }
-        let title = engine.declared_models().into_iter().find(|d| d.plugin == plugin && d.model.id == model).map_or_else(|| model.to_owned(), |d| d.model.title);
+        let title = engine
+            .declared_models()
+            .into_iter()
+            .find(|d| d.plugin == plugin && d.model.id == model)
+            .map_or_else(|| model.to_owned(), |d| d.model.title);
         self.downloads.requested(plugin, model, &title);
-        self.push_log(Severity::Info, "models", format!("download of {plugin}/{model} asked for"));
-        let req = graft_core::ModelDownloadRequest { plugin: plugin.into(), model: Some(model.into()), origin: graft_core::graph::Origin::Ui, approvals: Vec::new(), asked };
+        self.push_log(
+            Severity::Info,
+            "models",
+            format!("download of {plugin}/{model} asked for"),
+        );
+        let req = graft_core::ModelDownloadRequest {
+            plugin: plugin.into(),
+            model: Some(model.into()),
+            origin: graft_core::graph::Origin::Ui,
+            approvals: Vec::new(),
+            asked,
+        };
         let (plugin, model) = (plugin.to_owned(), model.to_owned());
-        crate::rt::call(cx, async move { graft_core::EngineApi::download_models(&*engine, req).await }, move |bridge: &mut Self, answer, cx| {
-            let result = match answer {
-                Ok(report) => match report.outcomes.iter().find_map(|o| o.error.clone()) {
-                    Some(e) => Err(e.message),
-                    None => Ok(report.outcomes.iter().any(|o| o.path.is_some())),
-                },
-                Err(e) => Err(e.to_string()),
-            };
-            match &result {
-                Ok(_) => bridge.push_log(Severity::Info, "models", format!("{plugin}/{model} is installed")),
-                Err(e) => bridge.push_log(Severity::Warn, "models", format!("{plugin}/{model} was not downloaded: {e}")),
-            }
-            bridge.downloads.outcome(&plugin, &model, result);
-            cx.notify();
-        });
+        crate::rt::call(
+            cx,
+            async move { graft_core::EngineApi::download_models(&*engine, req).await },
+            move |bridge: &mut Self, answer, cx| {
+                let result = match answer {
+                    Ok(report) => match report.outcomes.iter().find_map(|o| o.error.clone()) {
+                        Some(e) => Err(e.message),
+                        None => Ok(report.outcomes.iter().any(|o| o.path.is_some())),
+                    },
+                    Err(e) => Err(e.to_string()),
+                };
+                match &result {
+                    Ok(_) => bridge.push_log(
+                        Severity::Info,
+                        "models",
+                        format!("{plugin}/{model} is installed"),
+                    ),
+                    Err(e) => bridge.push_log(
+                        Severity::Warn,
+                        "models",
+                        format!("{plugin}/{model} was not downloaded: {e}"),
+                    ),
+                }
+                bridge.downloads.outcome(&plugin, &model, result);
+                cx.notify();
+            },
+        );
         cx.notify();
     }
 
     pub fn cancel_download(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
         if let Some(engine) = self.engine.clone() {
             let (p, m) = (plugin.to_owned(), model.to_owned());
-            crate::rt::call(cx, async move { graft_core::EngineApi::cancel_model_download(&*engine, p, m).await }, |_: &mut Self, _, _| {});
+            crate::rt::call(
+                cx,
+                async move { graft_core::EngineApi::cancel_model_download(&*engine, p, m).await },
+                |_: &mut Self, _, _| {},
+            );
         }
     }
 
@@ -246,20 +302,44 @@ impl EngineBridge {
     }
 
     /// Add a line from the UI itself (a panel reporting what it asked the app to do).
-    pub fn note(&mut self, severity: Severity, source: &str, message: impl Into<String>, cx: &mut Context<Self>) {
+    pub fn note(
+        &mut self,
+        severity: Severity,
+        source: &str,
+        message: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.push_log(severity, source, message);
         cx.notify();
     }
 
-    fn push_log(&mut self, severity: Severity, source: impl Into<String>, message: impl Into<String>) {
+    fn push_log(
+        &mut self,
+        severity: Severity,
+        source: impl Into<String>,
+        message: impl Into<String>,
+    ) {
         if self.log.len() == LOG_CAPACITY {
             self.log.pop_front();
         }
-        let line = LogLine { at: std::time::SystemTime::now(), severity, source: source.into(), message: message.into() };
+        let line = LogLine {
+            at: std::time::SystemTime::now(),
+            severity,
+            source: source.into(),
+            message: message.into(),
+        };
         if let Some((file, _)) = LOG_FILE.get() {
-            let secs = line.at.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) % 86_400;
+            let secs = line
+                .at
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs())
+                % 86_400;
             let stamp = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
-            let _ = writeln!(&**file, "{stamp} UTC {:?} {}: {}", line.severity, line.source, line.message);
+            let _ = writeln!(
+                &**file,
+                "{stamp} UTC {:?} {}: {}",
+                line.severity, line.source, line.message
+            );
         }
         self.log.push_back(line);
     }
@@ -276,22 +356,42 @@ impl EngineBridge {
             EngineEvent::DocChanged { label, origin, .. } => {
                 let what = label.as_deref().unwrap_or("Edit");
                 let by = match origin {
-                    graft_core::graph::Origin::Mcp { client } => format!(" (by the agent {client})"),
+                    graft_core::graph::Origin::Mcp { client } => {
+                        format!(" (by the agent {client})")
+                    }
                     graft_core::graph::Origin::Cli => " (from the command line)".to_owned(),
                     _ => String::new(),
                 };
                 self.push_log(Severity::Info, "doc", format!("{what}{by}"));
             }
-            EngineEvent::DocOpened { .. } => self.push_log(Severity::Info, "doc", "Opened a workflow"),
-            EngineEvent::DocClosed { .. } => self.push_log(Severity::Info, "doc", "Closed a workflow"),
-            EngineEvent::ModelsChanged => self.push_log(Severity::Info, "models", "The model list changed"),
-            EngineEvent::RecipesChanged => self.push_log(Severity::Info, "recipes", "The recipes changed"),
-            EngineEvent::PluginsChanged => self.push_log(Severity::Info, "plugins", "The plugins changed"),
+            EngineEvent::DocOpened { .. } => {
+                self.push_log(Severity::Info, "doc", "Opened a workflow")
+            }
+            EngineEvent::DocClosed { .. } => {
+                self.push_log(Severity::Info, "doc", "Closed a workflow")
+            }
+            EngineEvent::ModelsChanged => {
+                self.push_log(Severity::Info, "models", "The model list changed")
+            }
+            EngineEvent::RecipesChanged => {
+                self.push_log(Severity::Info, "recipes", "The recipes changed")
+            }
+            EngineEvent::PluginsChanged => {
+                self.push_log(Severity::Info, "plugins", "The plugins changed")
+            }
             EngineEvent::ApprovalRequested { req } => {
-                self.push_log(Severity::Info, "approval", format!("Asks for approval: {}", req.summary));
+                self.push_log(
+                    Severity::Info,
+                    "approval",
+                    format!("Asks for approval: {}", req.summary),
+                );
             }
             EngineEvent::ApprovalResolved { id, .. } => {
-                self.push_log(Severity::Info, "approval", format!("Approval {id} answered"));
+                self.push_log(
+                    Severity::Info,
+                    "approval",
+                    format!("Approval {id} answered"),
+                );
             }
             EngineEvent::ModelDownload { progress } => {
                 if let Some(m) = &progress.message {
@@ -308,23 +408,37 @@ impl EngineBridge {
 
     /// Asks the engine what a queued job runs, for the Queue's name of jobs this app did not start.
     fn title_from_engine(&mut self, job: graft_engine::JobId, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine.clone() else { return };
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
         let id = job.clone();
-        crate::rt::call(cx, async move { graft_core::EngineApi::job_status(&*engine, job).await }, move |bridge: &mut Self, answer, cx| {
-            if let Ok(snap) = answer
-                && !snap.graph_title.is_empty()
-            {
-                bridge.board.name_untitled(&id, &snap.graph_title);
-                cx.notify();
-            }
-        });
+        crate::rt::call(
+            cx,
+            async move { graft_core::EngineApi::job_status(&*engine, job).await },
+            move |bridge: &mut Self, answer, cx| {
+                if let Ok(snap) = answer
+                    && !snap.graph_title.is_empty()
+                {
+                    bridge.board.name_untitled(&id, &snap.graph_title);
+                    cx.notify();
+                }
+            },
+        );
     }
 
     fn ingest_run(&mut self, run: &RunEvent) {
         self.board.apply(run);
         match run {
-            RunEvent::JobFinished { error: Some(e), .. } => self.push_log(Severity::Error, "run", format!("The run failed: {}", e.message)),
-            RunEvent::Log { level, source, message } => {
+            RunEvent::JobFinished { error: Some(e), .. } => self.push_log(
+                Severity::Error,
+                "run",
+                format!("The run failed: {}", e.message),
+            ),
+            RunEvent::Log {
+                level,
+                source,
+                message,
+            } => {
                 let severity = match level.as_str() {
                     "error" => Severity::Error,
                     "warn" | "warning" => Severity::Warn,
@@ -337,7 +451,15 @@ impl EngineBridge {
                 self.push_log(Severity::Info, "worker", format!("{env}: {state}"));
             }
             RunEvent::NodeOutputs { node, outputs, .. } => {
-                self.push_log(Severity::Debug, "run", format!("node {node} produced {} file{}", outputs.len(), if outputs.len() == 1 { "" } else { "s" }));
+                self.push_log(
+                    Severity::Debug,
+                    "run",
+                    format!(
+                        "node {node} produced {} file{}",
+                        outputs.len(),
+                        if outputs.len() == 1 { "" } else { "s" }
+                    ),
+                );
             }
             RunEvent::JobQueued { .. }
             | RunEvent::JobStarted { .. }

@@ -3,12 +3,15 @@
 //! because an LDM ControlNet carries a `label_emb` and an XLabs FLUX ControlNet carries
 //! `double_blocks`, and before the text-encoder rules, because a full CLIP file has a text tower too.
 
-use super::{detect::find, Detected, Header};
+use super::{Detected, Header, detect::find};
 
 const CONTROL_PREFIXES: &[&str] = &["", "control_model.", "controlnet."];
 
 pub(super) fn detect_control(h: &Header) -> Option<Detected> {
-    controlnet(h).or_else(|| ipadapter(h)).or_else(|| clip_vision(h)).or_else(|| depth_annotator(h))
+    controlnet(h)
+        .or_else(|| ipadapter(h))
+        .or_else(|| clip_vision(h))
+        .or_else(|| depth_annotator(h))
 }
 
 fn width(h: &Header, name: &str, dim: usize) -> Option<u64> {
@@ -34,22 +37,43 @@ fn controlnet(h: &Header) -> Option<Detected> {
                 .unsupported(format!("ControlNet for another family (add_embedding input {})", other.map_or("absent".into(), |w| w.to_string()))),
         });
     }
-    if has(h, "input_hint_block.0.weight") && has(h, "double_blocks.0.img_attn.qkv.weight") && has(h, "controlnet_blocks.0.weight") {
-        let mut d = Detected::new("controlnet", "XLabs FLUX ControlNet: input_hint_block + double_blocks + controlnet_blocks").arch("flux1");
+    if has(h, "input_hint_block.0.weight")
+        && has(h, "double_blocks.0.img_attn.qkv.weight")
+        && has(h, "controlnet_blocks.0.weight")
+    {
+        let mut d = Detected::new(
+            "controlnet",
+            "XLabs FLUX ControlNet: input_hint_block + double_blocks + controlnet_blocks",
+        )
+        .arch("flux1");
         d.subtype = Some("flux_xlabs".into());
         return Some(d);
     }
     if has(h, "input_hint_block.0.weight") && has(h, "zero_convs.0.0.weight") {
         return Some(match width(h, "label_emb.0.0.weight", 1) {
-            Some(2816) => sdxl("sdxl", "LDM ControlNet: input_hint_block + zero_convs + label_emb (2816 in)".into()),
-            _ => Detected::new("controlnet", "LDM ControlNet: input_hint_block + zero_convs, no SDXL label_emb").unsupported("ControlNet for SD 1.x/2.x (the prototype runs SDXL and FLUX.1)"),
+            Some(2816) => sdxl(
+                "sdxl",
+                "LDM ControlNet: input_hint_block + zero_convs + label_emb (2816 in)".into(),
+            ),
+            _ => Detected::new(
+                "controlnet",
+                "LDM ControlNet: input_hint_block + zero_convs, no SDXL label_emb",
+            )
+            .unsupported("ControlNet for SD 1.x/2.x (the prototype runs SDXL and FLUX.1)"),
         });
     }
     if has(h, "controlnet_x_embedder.weight") && has(h, "transformer_blocks.0.attn.to_q.weight") {
         let modes = has(h, "controlnet_mode_embedder.weight");
         let mut d = Detected::new(
             "controlnet",
-            format!("diffusers FLUX ControlNet: controlnet_x_embedder + transformer_blocks{}", if modes { " + controlnet_mode_embedder (union)" } else { "" }),
+            format!(
+                "diffusers FLUX ControlNet: controlnet_x_embedder + transformer_blocks{}",
+                if modes {
+                    " + controlnet_mode_embedder (union)"
+                } else {
+                    ""
+                }
+            ),
         )
         .arch("flux1");
         d.subtype = Some("flux_diffusers".into());
@@ -68,24 +92,49 @@ fn ipadapter(h: &Header) -> Option<Detected> {
         d
     };
     if let Some(k) = h.tensor("ip_adapter.1.to_k_ip.weight") {
-        let plus = h.tensor("image_proj.latents").is_some() && h.tensor("image_proj.proj_in.weight").is_some();
+        let plus = h.tensor("image_proj.latents").is_some()
+            && h.tensor("image_proj.proj_in.weight").is_some();
         let base = h.tensor("image_proj.proj.weight").is_some();
         return Some(match (k.shape.get(1).copied(), plus, base) {
-            (Some(2048), true, _) => tagged("sdxl_plus", "sdxl", "IP-Adapter plus: image_proj.latents + proj_in + to_k_ip (2048 in)"),
-            (Some(2048), false, true) => tagged("sdxl_base", "sdxl", "IP-Adapter: image_proj.proj + to_k_ip (2048 in)"),
+            (Some(2048), true, _) => tagged(
+                "sdxl_plus",
+                "sdxl",
+                "IP-Adapter plus: image_proj.latents + proj_in + to_k_ip (2048 in)",
+            ),
+            (Some(2048), false, true) => tagged(
+                "sdxl_base",
+                "sdxl",
+                "IP-Adapter: image_proj.proj + to_k_ip (2048 in)",
+            ),
             (w, _, _) => Detected::new("ipadapter", "IP-Adapter: ip_adapter.*.to_k_ip")
-                .unsupported(format!("IP-Adapter for another family (to_k_ip input {})", w.map_or("unknown".into(), |w| w.to_string()))),
+                .unsupported(format!(
+                    "IP-Adapter for another family (to_k_ip input {})",
+                    w.map_or("unknown".into(), |w| w.to_string())
+                )),
         });
     }
-    (h.tensor("double_blocks.0.processor.ip_adapter_double_stream_k_proj.weight").is_some() && h.has_prefix("ip_adapter_proj_model."))
-        .then(|| tagged("flux_xlabs", "flux1", "XLabs FLUX IP-Adapter: ip_adapter_double_stream_k_proj + ip_adapter_proj_model"))
+    (h.tensor("double_blocks.0.processor.ip_adapter_double_stream_k_proj.weight")
+        .is_some()
+        && h.has_prefix("ip_adapter_proj_model."))
+    .then(|| {
+        tagged(
+            "flux_xlabs",
+            "flux1",
+            "XLabs FLUX IP-Adapter: ip_adapter_double_stream_k_proj + ip_adapter_proj_model",
+        )
+    })
 }
 
 fn clip_vision(h: &Header) -> Option<Detected> {
     let q = h.tensor("vision_model.encoder.layers.0.self_attn.q_proj.weight")?;
     h.tensor("visual_projection.weight")?;
     let hidden = q.shape.first().copied().unwrap_or(0);
-    let mut d = Detected::new("clip_vision", format!("CLIP vision model: vision_model.encoder.layers + visual_projection, hidden {hidden}"));
+    let mut d = Detected::new(
+        "clip_vision",
+        format!(
+            "CLIP vision model: vision_model.encoder.layers + visual_projection, hidden {hidden}"
+        ),
+    );
     match hidden {
         1280 => d.subtype = Some("vit_h".into()),
         1024 => d.subtype = Some("vit_l".into()),
@@ -97,10 +146,16 @@ fn clip_vision(h: &Header) -> Option<Detected> {
 }
 
 fn depth_annotator(h: &Header) -> Option<Detected> {
-    let hf = h.tensor("backbone.embeddings.patch_embeddings.projection.weight").is_some() && (h.has_prefix("neck.") || h.has_prefix("head."));
-    let original = h.tensor("pretrained.blocks.0.attn.qkv.weight").is_some() && h.has_prefix("depth_head.");
+    let hf = h
+        .tensor("backbone.embeddings.patch_embeddings.projection.weight")
+        .is_some()
+        && (h.has_prefix("neck.") || h.has_prefix("head."));
+    let original =
+        h.tensor("pretrained.blocks.0.attn.qkv.weight").is_some() && h.has_prefix("depth_head.");
     let rule = match (hf, original) {
-        (true, _) => "Depth Anything V2 (Hugging Face layout): backbone patch embeddings + neck/head",
+        (true, _) => {
+            "Depth Anything V2 (Hugging Face layout): backbone patch embeddings + neck/head"
+        }
         (false, true) => "Depth Anything V2 (original layout): pretrained.blocks + depth_head",
         _ => return None,
     };

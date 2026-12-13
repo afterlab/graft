@@ -40,7 +40,12 @@ impl Editor {
     /// An editor whose document lives in the engine's document table (one engine document per
     /// workflow); `path` is the file it was read from. Falls back to a local session when the
     /// engine refuses the document.
-    pub fn in_engine(engine: &Arc<graft_core::LocalEngine>, doc: GraphDoc, path: Option<std::path::PathBuf>, catalog: Arc<Catalog>) -> Self {
+    pub fn in_engine(
+        engine: &Arc<graft_core::LocalEngine>,
+        doc: GraphDoc,
+        path: Option<std::path::PathBuf>,
+        catalog: Arc<Catalog>,
+    ) -> Self {
         match Store::open_in_engine(engine, doc.clone(), path.clone(), catalog.clone()) {
             Ok(store) => Self::with_store(store, catalog),
             Err(e) => {
@@ -55,14 +60,24 @@ impl Editor {
     }
 
     /// A workflow that is an engine document opened by another client (an MCP agent): the canvas shows it as a tab.
-    pub fn attach(engine: &Arc<graft_core::LocalEngine>, doc: graft_core::DocId, catalog: Arc<Catalog>) -> Option<Self> {
+    pub fn attach(
+        engine: &Arc<graft_core::LocalEngine>,
+        doc: graft_core::DocId,
+        catalog: Arc<Catalog>,
+    ) -> Option<Self> {
         let store = Store::attach(engine, doc, catalog.clone())?;
         Some(Self::with_store(store, catalog))
     }
 
     fn with_store(store: Store, catalog: Arc<Catalog>) -> Self {
         let uid = NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        Self { store, uid, catalog, scope: Scope::Root, tabs: vec![Scope::Root] }
+        Self {
+            store,
+            uid,
+            catalog,
+            scope: Scope::Root,
+            tabs: vec![Scope::Root],
+        }
     }
 
     pub fn uid(&self) -> u64 {
@@ -147,7 +162,10 @@ impl Editor {
         match scope {
             Scope::Root if doc.meta.title.is_empty() => "Graph".to_owned(),
             Scope::Root => doc.meta.title.clone(),
-            Scope::Subgraph(id) => doc.subgraphs.get(id).map_or_else(|| id.to_string(), |s| s.title.clone()),
+            Scope::Subgraph(id) => doc
+                .subgraphs
+                .get(id)
+                .map_or_else(|| id.to_string(), |s| s.title.clone()),
         }
     }
 
@@ -192,11 +210,17 @@ impl Editor {
             NodeTypeRef::Plugin { .. } => {
                 let spec = self.catalog.resolve(&node.ty)?;
                 if spec.ports_from.is_some() {
-                    return Some(flow_ports(&spec, &node.props, &doc.subgraphs).map(Arc::new).unwrap_or(spec));
+                    return Some(
+                        flow_ports(&spec, &node.props, &doc.subgraphs)
+                            .map(Arc::new)
+                            .unwrap_or(spec),
+                    );
                 }
                 Some(spec)
             }
-            NodeTypeRef::Subgraph(id) => doc.subgraphs.get(id).map(|sg| Arc::new(call_spec(id, sg))),
+            NodeTypeRef::Subgraph(id) => {
+                doc.subgraphs.get(id).map(|sg| Arc::new(call_spec(id, sg)))
+            }
         }
     }
 }
@@ -207,7 +231,20 @@ fn call_spec(id: &SubgraphId, sg: &Subgraph) -> NodeSpec {
         "id": id.to_string(), "version": "1.0", "title": sg.title, "category": "subgraph", "implementations": [],
     });
     let mut spec: NodeSpec = serde_json::from_value(spec).expect("a minimal node spec");
-    spec.inputs = sg.inputs.iter().map(|i| graft_graph::flow::port(i, i.ty.clone())).collect();
-    spec.outputs = sg.outputs.iter().map(|o| OutPortSpec { name: o.name.clone(), ty: o.ty.clone(), label: None, caps_from: None }).collect();
+    spec.inputs = sg
+        .inputs
+        .iter()
+        .map(|i| graft_graph::flow::port(i, i.ty.clone()))
+        .collect();
+    spec.outputs = sg
+        .outputs
+        .iter()
+        .map(|o| OutPortSpec {
+            name: o.name.clone(),
+            ty: o.ty.clone(),
+            label: None,
+            caps_from: None,
+        })
+        .collect();
     spec
 }

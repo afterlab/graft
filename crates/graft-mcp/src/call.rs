@@ -16,7 +16,12 @@ impl Call<'_> {
     /// Edits and runs from this session carry the client's name (history, toasts, the approval
     /// policy). An MCP origin can never carry approval grants.
     pub fn origin(&self) -> Origin {
-        let client = self.ctx.peer.peer_info().map(|i| i.client_info.name.clone()).unwrap_or_else(|| "mcp".into());
+        let client = self
+            .ctx
+            .peer
+            .peer_info()
+            .map(|i| i.client_info.name.clone())
+            .unwrap_or_else(|| "mcp".into());
         Origin::Mcp { client }
     }
 
@@ -26,7 +31,11 @@ impl Call<'_> {
             return Ok(DocId(d));
         }
         let docs = self.engine.list_documents().await?;
-        if let Some(d) = docs.iter().find(|d| d.active).or_else(|| (docs.len() == 1).then(|| &docs[0])) {
+        if let Some(d) = docs
+            .iter()
+            .find(|d| d.active)
+            .or_else(|| (docs.len() == 1).then(|| &docs[0]))
+        {
             return Ok(d.doc.clone());
         }
         Err(Reply::error(if docs.is_empty() {
@@ -42,7 +51,9 @@ impl Call<'_> {
 
     /// Sends a progress notification when the client asked for them (it sent a progress token).
     pub async fn progress(&self, progress: f64, total: Option<f64>, message: String) {
-        let Some(token) = self.ctx.meta.get_progress_token() else { return };
+        let Some(token) = self.ctx.meta.get_progress_token() else {
+            return;
+        };
         let mut p = ProgressNotificationParam::new(token, progress).with_message(message);
         if let Some(t) = total {
             p = p.with_total(t);

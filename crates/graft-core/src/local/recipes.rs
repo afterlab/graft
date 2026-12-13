@@ -2,7 +2,7 @@
 //! `recipe_<slug>`). The folder is watched; a change clears the cache and sends `RecipesChanged`.
 
 use super::LocalEngine;
-use crate::{hub::EventHub, util::lock, CoreError, EngineEvent, RecipeInfo, Result};
+use crate::{CoreError, EngineEvent, RecipeInfo, Result, hub::EventHub, util::lock};
 use graft_graph::GraphDoc;
 use graft_registry::FolderWatcher;
 use std::{
@@ -18,7 +18,10 @@ pub(crate) struct RecipeBook {
 
 impl RecipeBook {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir, cache: Mutex::new(None) }
+        Self {
+            dir,
+            cache: Mutex::new(None),
+        }
     }
 
     pub(crate) fn invalidate(&self) {
@@ -32,53 +35,104 @@ impl RecipeBook {
     }
 
     pub fn published(&self) -> Vec<RecipeInfo> {
-        self.all().into_iter().filter(|(_, publish)| *publish).map(|(info, _)| info).collect()
+        self.all()
+            .into_iter()
+            .filter(|(_, publish)| *publish)
+            .map(|(info, _)| info)
+            .collect()
     }
 
     pub fn find(&self, slug: &str) -> Option<RecipeInfo> {
-        self.all().into_iter().map(|(info, _)| info).find(|r| r.slug == slug)
+        self.all()
+            .into_iter()
+            .map(|(info, _)| info)
+            .find(|r| r.slug == slug)
     }
 }
 
 fn is_graph_file(path: &Path) -> bool {
-    let visible = !path.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
-    visible && (graft_types::docfile::is_workflow_file(path) || path.extension().is_some_and(|e| e == "json"))
+    let visible = !path
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with('.'));
+    visible
+        && (graft_types::docfile::is_workflow_file(path)
+            || path.extension().is_some_and(|e| e == "json"))
 }
 
 fn scan(dir: &Path) -> Vec<(RecipeInfo, bool)> {
-    let Ok(read) = std::fs::read_dir(dir) else { return Vec::new() };
-    let mut paths: Vec<PathBuf> = read.flatten().map(|e| e.path()).filter(|p| p.is_file() && is_graph_file(p)).collect();
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = read
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && is_graph_file(p))
+        .collect();
     paths.sort();
     let mut out: Vec<(RecipeInfo, bool)> = Vec::new();
     for path in paths {
-        let doc = match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string())) {
+        let doc = match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| GraphDoc::load(&t).map_err(|e| e.to_string()))
+        {
             Ok(doc) => doc,
             Err(e) => {
                 tracing::warn!("recipes: {}: {e}", path.display());
                 continue;
             }
         };
-        let Some(recipe) = doc.meta.recipe.clone() else { continue };
+        let Some(recipe) = doc.meta.recipe.clone() else {
+            continue;
+        };
         if out.iter().any(|(r, _)| r.slug == recipe.slug) {
-            tracing::warn!("recipes: {}: slug {:?} is already used by another recipe; skipped", path.display(), recipe.slug);
+            tracing::warn!(
+                "recipes: {}: slug {:?} is already used by another recipe; skipped",
+                path.display(),
+                recipe.slug
+            );
             continue;
         }
-        let title = if doc.meta.title.is_empty() { recipe.slug.clone() } else { doc.meta.title.clone() };
-        let description = if recipe.description.is_empty() { doc.meta.description.clone() } else { recipe.description.clone() };
-        out.push((RecipeInfo { slug: recipe.slug, title, description, path, interface: doc.interface.clone() }, recipe.publish));
+        let title = if doc.meta.title.is_empty() {
+            recipe.slug.clone()
+        } else {
+            doc.meta.title.clone()
+        };
+        let description = if recipe.description.is_empty() {
+            doc.meta.description.clone()
+        } else {
+            recipe.description.clone()
+        };
+        out.push((
+            RecipeInfo {
+                slug: recipe.slug,
+                title,
+                description,
+                path,
+                interface: doc.interface.clone(),
+            },
+            recipe.publish,
+        ));
     }
     out
 }
 
 impl LocalEngine {
-    pub(super) fn start_recipe_watcher(&self) -> std::result::Result<FolderWatcher, graft_registry::RegistryError> {
+    pub(super) fn start_recipe_watcher(
+        &self,
+    ) -> std::result::Result<FolderWatcher, graft_registry::RegistryError> {
         let dir = self.recipes.dir.clone();
         std::fs::create_dir_all(&dir)?;
-        let (book, hub): (Arc<RecipeBook>, Arc<EventHub>) = (self.recipes.clone(), self.hub.clone());
-        FolderWatcher::start(&[dir], Duration::from_millis(300), is_graph_file, move |_| {
-            book.invalidate();
-            hub.publish(EngineEvent::RecipesChanged);
-        })
+        let (book, hub): (Arc<RecipeBook>, Arc<EventHub>) =
+            (self.recipes.clone(), self.hub.clone());
+        FolderWatcher::start(
+            &[dir],
+            Duration::from_millis(300),
+            is_graph_file,
+            move |_| {
+                book.invalidate();
+                hub.publish(EngineEvent::RecipesChanged);
+            },
+        )
     }
 
     /// The recipes with `meta.recipe.publish`, in file-name order.
@@ -88,7 +142,9 @@ impl LocalEngine {
 
     /// A recipe's graph, read fresh from its file.
     pub(crate) fn recipe_graph(&self, slug: &str) -> Result<(GraphDoc, PathBuf)> {
-        let info = self.recipes.find(slug).ok_or_else(|| CoreError::Other { message: format!("no recipe {slug:?} in the recipes folder") })?;
+        let info = self.recipes.find(slug).ok_or_else(|| CoreError::Other {
+            message: format!("no recipe {slug:?} in the recipes folder"),
+        })?;
         Ok((super::docs::read_graph(&info.path)?, info.path))
     }
 }

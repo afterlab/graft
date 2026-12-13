@@ -15,14 +15,17 @@ use graft_protocol::{CancelReason, TaskId};
 use graft_registry::{ModelRegistry, NodeRegistry, SharedRegistry};
 use graft_std::RustNode;
 use graft_types::{PluginManifest, PluginName};
+use graft_workers::fanout::Fanout;
 use graft_workers::{EnvId, WorkerError, WorkerHandle, WorkerLifecycle, WorkerPool};
 use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
-    sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
 };
-use graft_workers::fanout::Fanout;
-use tokio::sync::{broadcast, mpsc, Notify, Semaphore};
+use tokio::sync::{Notify, Semaphore, broadcast, mpsc};
 
 #[derive(Clone, Debug)]
 pub struct RuntimeConfig {
@@ -45,7 +48,9 @@ impl RuntimeConfig {
     pub fn new(data_dir: &Path, outputs_dir: PathBuf) -> Self {
         Self {
             outputs_dir,
-            temp_dir: data_dir.join("tmp").join(format!("session-{}", std::process::id())),
+            temp_dir: data_dir
+                .join("tmp")
+                .join(format!("session-{}", std::process::id())),
             cache_dir: data_dir.join("cache"),
             disk_cache_bytes: 20 << 30,
             wildcard_dirs: Vec::new(),
@@ -68,7 +73,17 @@ pub struct JobSpec {
     pub input_dir: Option<PathBuf>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum CacheMode {
     #[default]
@@ -119,7 +134,11 @@ pub(crate) struct Inner {
 
 impl Inner {
     pub fn log(&self, level: &str, source: &str, message: String) {
-        self.events.send(RunEvent::Log { level: level.into(), source: source.into(), message });
+        self.events.send(RunEvent::Log {
+            level: level.into(),
+            source: source.into(),
+            message,
+        });
     }
 
     pub fn scheduler(self: &Arc<Self>, env: &EnvId) -> Arc<Scheduler> {
@@ -132,7 +151,13 @@ impl Inner {
                         me.log(level, "scheduler", msg);
                     }
                 });
-                Scheduler::new(env.clone(), self.config.run_order, self.pool.config.settings.ram_budget_bytes, self.gpu.clone(), log)
+                Scheduler::new(
+                    env.clone(),
+                    self.config.run_order,
+                    self.pool.config.settings.ram_budget_bytes,
+                    self.gpu.clone(),
+                    log,
+                )
             })
             .clone()
     }
@@ -162,7 +187,8 @@ impl Inner {
 
     pub(crate) fn rust_node(&self, entry: &str) -> Option<&'static RustNode> {
         let ext = crate::lock(&self.rust_nodes).clone();
-        ext.and_then(|f| f(entry)).or_else(|| graft_std::node(entry))
+        ext.and_then(|f| f(entry))
+            .or_else(|| graft_std::node(entry))
     }
 
     /// Every worker value of these outputs can still be read.
@@ -173,7 +199,9 @@ impl Inner {
         let mut res = Vec::new();
         outs.values().for_each(|v| v.residents(&mut res));
         let live = crate::lock(&self.live);
-        res.iter().all(|(env, worker, _, rebuildable)| *rebuildable || live.get(env).is_some_and(|h| h.worker_id() == worker))
+        res.iter().all(|(env, worker, _, rebuildable)| {
+            *rebuildable || live.get(env).is_some_and(|h| h.worker_id() == worker)
+        })
     }
 
     /// Stores outputs in the memory cache and releases what it evicts from the worker.
@@ -184,7 +212,10 @@ impl Inner {
             let mut res = Vec::new();
             o.values().for_each(|v| v.residents(&mut res));
             for (env, worker, id, _) in res {
-                if self.live_handle(&env).is_some_and(|h| h.worker_id() == worker) {
+                if self
+                    .live_handle(&env)
+                    .is_some_and(|h| h.worker_id() == worker)
+                {
                     release.entry(env).or_default().push(id);
                 }
             }
@@ -213,13 +244,23 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    pub fn new(config: RuntimeConfig, nodes: Arc<NodeRegistry>, models: Arc<ModelRegistry>, workers: Arc<WorkerPool>) -> Self {
+    pub fn new(
+        config: RuntimeConfig,
+        nodes: Arc<NodeRegistry>,
+        models: Arc<ModelRegistry>,
+        workers: Arc<WorkerPool>,
+    ) -> Self {
         let nodes = Arc::new(SharedRegistry::new((*nodes).clone()));
         Self::with_registry(config, nodes, models, workers)
     }
 
     /// A runtime over a registry the caller keeps a handle to (the engine swaps it on a plugin reload).
-    pub fn with_registry(config: RuntimeConfig, nodes: Arc<SharedRegistry>, models: Arc<ModelRegistry>, workers: Arc<WorkerPool>) -> Self {
+    pub fn with_registry(
+        config: RuntimeConfig,
+        nodes: Arc<SharedRegistry>,
+        models: Arc<ModelRegistry>,
+        workers: Arc<WorkerPool>,
+    ) -> Self {
         let events = Fanout::default();
         let (memory, _) = broadcast::channel(64);
         for dir in [&config.outputs_dir, &config.temp_dir, &config.cache_dir] {
@@ -230,7 +271,9 @@ impl Runtime {
             memory: MemoryCache::new(config.memory_cache_entries),
             disk: DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
-            saved: crate::exec::saved::SavedOutputs::open(config.cache_dir.join("saved-outputs.jsonl")),
+            saved: crate::exec::saved::SavedOutputs::open(
+                config.cache_dir.join("saved-outputs.jsonl"),
+            ),
             config: config.clone(),
             nodes: nodes.clone(),
             models: models.clone(),
@@ -250,7 +293,13 @@ impl Runtime {
             job_seq: AtomicU64::new(0),
             _session_lock: session_lock,
         });
-        let rt = Self { config, nodes, models, workers, inner };
+        let rt = Self {
+            config,
+            nodes,
+            models,
+            workers,
+            inner,
+        };
         rt.plan_environments();
         rt.forward_worker_events();
         crate::memory::forward(&rt.inner);
@@ -271,12 +320,25 @@ impl Runtime {
 
     /// The worker environment of each Python plugin (`CompileOptions.environments`).
     pub fn environments(&self) -> BTreeMap<PluginName, String> {
-        self.nodes.get().plugins().filter_map(|p| Some((p.manifest.name.clone(), self.workers.envs.env_of(p.manifest.name.as_str())?.0))).collect()
+        self.nodes
+            .get()
+            .plugins()
+            .filter_map(|p| {
+                Some((
+                    p.manifest.name.clone(),
+                    self.workers.envs.env_of(p.manifest.name.as_str())?.0,
+                ))
+            })
+            .collect()
     }
 
     /// The implementation hash of each plugin (`CompileOptions.impl_hashes`).
     pub fn impl_hashes(&self) -> BTreeMap<PluginName, String> {
-        self.nodes.get().plugins().map(|p| (p.manifest.name.clone(), p.impl_hash.clone())).collect()
+        self.nodes
+            .get()
+            .plugins()
+            .map(|p| (p.manifest.name.clone(), p.impl_hash.clone()))
+            .collect()
     }
 
     fn forward_worker_events(&self) {
@@ -285,12 +347,20 @@ impl Runtime {
         tokio::spawn(async move {
             while let Some((env, state)) = life.recv().await {
                 let Some(inner) = me.upgrade() else { break };
-                if matches!(state, WorkerLifecycle::Crashed { .. } | WorkerLifecycle::Stopped | WorkerLifecycle::Disabled) {
+                if matches!(
+                    state,
+                    WorkerLifecycle::Crashed { .. }
+                        | WorkerLifecycle::Stopped
+                        | WorkerLifecycle::Disabled
+                ) {
                     inner.worker_gone(&env);
                     // Its models are gone with it.
                     let _ = inner.mem_tx.send(inner.memory_state());
                 }
-                inner.events.send(RunEvent::WorkerState { env: env.0.clone(), state: state.to_string() });
+                inner.events.send(RunEvent::WorkerState {
+                    env: env.0.clone(),
+                    state: state.to_string(),
+                });
             }
         });
         let mut logs = self.workers.subscribe_logs();
@@ -309,7 +379,10 @@ impl Runtime {
     }
 
     /// Extra Rust node implementations, looked up before `graft.std` (built-in plugins of the app).
-    pub fn set_rust_nodes(&self, f: impl Fn(&str) -> Option<&'static RustNode> + Send + Sync + 'static) {
+    pub fn set_rust_nodes(
+        &self,
+        f: impl Fn(&str) -> Option<&'static RustNode> + Send + Sync + 'static,
+    ) {
         *crate::lock(&self.inner.rust_nodes) = Some(Arc::new(f));
     }
 
@@ -322,8 +395,14 @@ impl Runtime {
         let state = Arc::new(JobState::new(id.clone(), job.title.clone(), job.priority));
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
         let seq = self.inner.job_seq.fetch_add(1, Ordering::Relaxed);
-        crate::lock(&self.inner.queue).push(Queued { spec: job, state, seq });
-        self.inner.events.send(RunEvent::JobQueued { job: id.clone() });
+        crate::lock(&self.inner.queue).push(Queued {
+            spec: job,
+            state,
+            seq,
+        });
+        self.inner
+            .events
+            .send(RunEvent::JobQueued { job: id.clone() });
         self.inner.queue_wake.notify_one();
         id
     }
@@ -331,7 +410,9 @@ impl Runtime {
     /// Queued tasks dropped; running worker tasks get `Cancel` (kill after grace); Rust tasks stop
     /// between items. Produced values stay cached.
     pub fn cancel(&self, job: &JobId) {
-        let Some(state) = crate::lock(&self.inner.jobs).get(job).cloned() else { return };
+        let Some(state) = crate::lock(&self.inner.jobs).get(job).cloned() else {
+            return;
+        };
         state.cancel.cancel(CancelReason::User);
         let queued = {
             let mut q = crate::lock(&self.inner.queue);
@@ -349,25 +430,39 @@ impl Runtime {
     }
 
     pub fn jobs(&self) -> Vec<JobSnapshot> {
-        crate::lock(&self.inner.jobs).values().map(|s| s.snapshot()).collect()
+        crate::lock(&self.inner.jobs)
+            .values()
+            .map(|s| s.snapshot())
+            .collect()
     }
 
     /// Waits until the job has finished and returns its final snapshot.
     pub async fn wait(&self, job: &JobId) -> Option<JobSnapshot> {
         let state = crate::lock(&self.inner.jobs).get(job).cloned()?;
         let mut rx = state.status.subscribe();
-        let _ = rx.wait_for(|s| matches!(s, JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled)).await;
+        let _ = rx
+            .wait_for(|s| {
+                matches!(
+                    s,
+                    JobStatus::Succeeded | JobStatus::Failed | JobStatus::Cancelled
+                )
+            })
+            .await;
         Some(state.snapshot())
     }
 
     /// The one-click fix offered for a failed job (out of memory: a more conservative memory mode).
     pub fn failure_fix(&self, job: &JobId) -> Option<Transaction> {
-        crate::lock(&self.inner.jobs).get(job).and_then(|s| crate::lock(&s.fix).clone())
+        crate::lock(&self.inner.jobs)
+            .get(job)
+            .and_then(|s| crate::lock(&s.fix).clone())
     }
 
     /// The run manifest of a finished job.
     pub fn manifest(&self, job: &JobId) -> Option<crate::RunManifest> {
-        crate::lock(&self.inner.jobs).get(job).and_then(|s| crate::lock(&s.manifest).clone())
+        crate::lock(&self.inner.jobs)
+            .get(job)
+            .and_then(|s| crate::lock(&s.manifest).clone())
     }
 
     pub fn ledger(&self) -> Vec<LedgerEntry> {
@@ -390,7 +485,11 @@ impl Runtime {
     }
 
     /// Free VRAM in every live worker (`offload` | `unload` | `trim` to `target_free` bytes free).
-    pub async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free: Option<u64>) -> Result<crate::memory::FreeReport, String> {
+    pub async fn free_vram(
+        &self,
+        mode: graft_protocol::FreeMode,
+        target_free: Option<u64>,
+    ) -> Result<crate::memory::FreeReport, String> {
         let report = self.inner.free_vram(mode, target_free).await;
         let _ = self.inner.mem_tx.send(self.inner.memory_state());
         report

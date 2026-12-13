@@ -2,25 +2,34 @@
 
 use super::LocalEngine;
 use crate::{
-    util::other, ApprovalDecision, BundleReport, FileTarget, ApprovalRequest, CoreError, DocId, DocInfo, DocSource, EngineApi, EventStream, GraphSource, ModelEntry, ModelQuery, NodeQuery,
-    NodeSummary, RecipeInfo, Result, RunRequest,
+    ApprovalDecision, ApprovalRequest, BundleReport, CoreError, DocId, DocInfo, DocSource,
+    EngineApi, EventStream, FileTarget, GraphSource, ModelEntry, ModelQuery, NodeQuery,
+    NodeSummary, RecipeInfo, Result, RunRequest, util::other,
 };
 use graft_engine::{JobId, JobSnapshot, OutputRecord};
-use graft_graph::{Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction};
+use graft_graph::{
+    Applied, Diagnostics, GraphDoc, Origin, Revision, SelectOp, Selection, Transaction,
+};
 use graft_types::{NodeSpec, NodeTypeRef};
 use std::path::PathBuf;
 
 #[async_trait::async_trait]
 impl EngineApi for LocalEngine {
     async fn search_nodes(&self, q: NodeQuery) -> Result<Vec<NodeSummary>> {
-        self.nodes.get().try_search(&q, &*self.model_types()).map_err(|e| other(e.to_string()))
+        self.nodes
+            .get()
+            .try_search(&q, &*self.model_types())
+            .map_err(|e| other(e.to_string()))
     }
 
     async fn describe_node(&self, ty: NodeTypeRef) -> Result<NodeSpec> {
         // A plugin's subgraph node (FaceDetailer) is described by its document's interface.
         let reg = self.nodes.get();
-        let spec = reg.resolve(&ty).or_else(|| graft_graph::resolve_spec(&*reg, &*self.models, &ty));
-        spec.map(|s| (*s).clone()).ok_or(CoreError::UnknownNodeType { ty: ty.to_string() })
+        let spec = reg
+            .resolve(&ty)
+            .or_else(|| graft_graph::resolve_spec(&*reg, &*self.models, &ty));
+        spec.map(|s| (*s).clone())
+            .ok_or(CoreError::UnknownNodeType { ty: ty.to_string() })
     }
 
     async fn list_documents(&self) -> Result<Vec<DocInfo>> {
@@ -39,7 +48,13 @@ impl EngineApi for LocalEngine {
         self.graph_of(&doc)
     }
 
-    async fn edit_graph(&self, doc: DocId, tx: Transaction, base: Option<Revision>, origin: Origin) -> Result<Applied> {
+    async fn edit_graph(
+        &self,
+        doc: DocId,
+        tx: Transaction,
+        base: Option<Revision>,
+        origin: Origin,
+    ) -> Result<Applied> {
         self.edit(&doc, tx, base, origin)
     }
 
@@ -60,7 +75,9 @@ impl EngineApi for LocalEngine {
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics> {
         let (graph, dir) = self.source_graph(&src)?;
         let mut all = match &src {
-            GraphSource::Doc { doc } => self.with_session(doc, |s| s.validate()).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?,
+            GraphSource::Doc { doc } => self
+                .with_session(doc, |s| s.validate())
+                .ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?,
             _ => self.new_session(graph.clone()).1.diagnostics,
         };
         all.0.extend(self.file_diagnostics(&graph, dir.as_deref()));
@@ -81,17 +98,24 @@ impl EngineApi for LocalEngine {
     }
 
     async fn cancel(&self, job: JobId) -> Result<()> {
-        self.runtime.snapshot(&job).ok_or_else(|| CoreError::UnknownJob { job: job.clone() })?;
+        self.runtime
+            .snapshot(&job)
+            .ok_or_else(|| CoreError::UnknownJob { job: job.clone() })?;
         self.runtime.cancel(&job);
         Ok(())
     }
 
     async fn job_status(&self, job: JobId) -> Result<JobSnapshot> {
-        self.runtime.snapshot(&job).ok_or(CoreError::UnknownJob { job })
+        self.runtime
+            .snapshot(&job)
+            .ok_or(CoreError::UnknownJob { job })
     }
 
     async fn outputs(&self, job: JobId) -> Result<Vec<OutputRecord>> {
-        self.runtime.snapshot(&job).map(|s| s.outputs).ok_or(CoreError::UnknownJob { job })
+        self.runtime
+            .snapshot(&job)
+            .map(|s| s.outputs)
+            .ok_or(CoreError::UnknownJob { job })
     }
 
     async fn list_models(&self, q: ModelQuery) -> Result<Vec<ModelEntry>> {
@@ -114,7 +138,13 @@ impl EngineApi for LocalEngine {
         LocalEngine::set_active_document(self, &doc)
     }
 
-    async fn locate_file(&self, doc: DocId, target: FileTarget, file: PathBuf, origin: Origin) -> Result<Applied> {
+    async fn locate_file(
+        &self,
+        doc: DocId,
+        target: FileTarget,
+        file: PathBuf,
+        origin: Origin,
+    ) -> Result<Applied> {
         self.locate_input(&doc, &target, &file, origin)
     }
 
@@ -134,7 +164,10 @@ impl EngineApi for LocalEngine {
         Ok(self.declared_models())
     }
 
-    async fn download_models(&self, req: crate::ModelDownloadRequest) -> Result<crate::ModelDownloadReport> {
+    async fn download_models(
+        &self,
+        req: crate::ModelDownloadRequest,
+    ) -> Result<crate::ModelDownloadReport> {
         self.download_declared(req).await
     }
 
@@ -166,11 +199,18 @@ impl EngineApi for LocalEngine {
         self.resolve_plugin_req(req).await
     }
 
-    async fn plugin_capabilities(&self, req: crate::CapabilityRequest) -> Result<crate::PluginCapabilities> {
+    async fn plugin_capabilities(
+        &self,
+        req: crate::CapabilityRequest,
+    ) -> Result<crate::PluginCapabilities> {
         self.plugin_capabilities_of(req).await
     }
 
-    async fn plugin_gc(&self, apply: bool, origin: graft_graph::Origin) -> Result<crate::PluginGcReport> {
+    async fn plugin_gc(
+        &self,
+        apply: bool,
+        origin: graft_graph::Origin,
+    ) -> Result<crate::PluginGcReport> {
         self.plugin_gc_run(apply, origin).await
     }
 
@@ -183,7 +223,12 @@ impl EngineApi for LocalEngine {
         self.sync_plugins_req(req).await
     }
 
-    async fn export_workflow_with(&self, doc: DocId, target: PathBuf, opts: crate::ExportOptions) -> Result<crate::BundleReport> {
+    async fn export_workflow_with(
+        &self,
+        doc: DocId,
+        target: PathBuf,
+        opts: crate::ExportOptions,
+    ) -> Result<crate::BundleReport> {
         self.export_bundle_with(&doc, &target, &opts)
     }
 
@@ -203,7 +248,11 @@ impl LocalEngine {
 
     /// Frees VRAM in every running worker: `offload` (to RAM), `unload` (out of the worker) or `trim`
     /// (offload until `target_free_gb` is free). Models in use or kept loaded stay.
-    pub async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free_gb: Option<f64>) -> Result<graft_engine::FreeReport> {
+    pub async fn free_vram(
+        &self,
+        mode: graft_protocol::FreeMode,
+        target_free_gb: Option<f64>,
+    ) -> Result<graft_engine::FreeReport> {
         let target = target_free_gb.map(|gb| (gb.max(0.0) * (1u64 << 30) as f64) as u64);
         self.runtime.free_vram(mode, target).await.map_err(other)
     }

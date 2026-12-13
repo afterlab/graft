@@ -2,7 +2,7 @@
 //! (source, requested version, resolved tag or branch, commit, content hash). The registry loads each
 //! entry's store folder; nothing else in the store is active.
 
-use super::{store, GitSource};
+use super::{GitSource, store};
 use crate::util::{other, write_atomic};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -43,7 +43,10 @@ impl LockEntry {
 
     /// The version to show: the tag, else the branch, else the requested version.
     pub fn label(&self) -> String {
-        self.tag.clone().or_else(|| self.branch.clone()).unwrap_or_else(|| self.version.clone())
+        self.tag
+            .clone()
+            .or_else(|| self.branch.clone())
+            .unwrap_or_else(|| self.version.clone())
     }
 }
 
@@ -57,7 +60,11 @@ pub struct PluginsLock {
 
 impl Default for PluginsLock {
     fn default() -> Self {
-        Self { format: FORMAT.into(), version: 1, plugins: BTreeMap::new() }
+        Self {
+            format: FORMAT.into(),
+            version: 1,
+            plugins: BTreeMap::new(),
+        }
     }
 }
 
@@ -100,8 +107,14 @@ pub(crate) fn active_roots(data_dir: &Path) -> Vec<PathBuf> {
     for (name, entry) in &lock.plugins {
         match plugin_root(data_dir, entry) {
             Some(root) if root.is_dir() => roots.push(root),
-            Some(root) => tracing::warn!("plugins.lock: {name} points at {}, which is not in the store (reinstall it)", root.display()),
-            None => tracing::warn!("plugins.lock: {name} has a source that cannot be read: {}", entry.source),
+            Some(root) => tracing::warn!(
+                "plugins.lock: {name} points at {}, which is not in the store (reinstall it)",
+                root.display()
+            ),
+            None => tracing::warn!(
+                "plugins.lock: {name} has a source that cannot be read: {}",
+                entry.source
+            ),
         }
     }
     roots
@@ -109,5 +122,8 @@ pub(crate) fn active_roots(data_dir: &Path) -> Vec<PathBuf> {
 
 /// The lock entry whose plugin folder is `root`.
 pub(crate) fn entry_for_root(data_dir: &Path, root: &Path) -> Option<(String, LockEntry)> {
-    read(data_dir).plugins.into_iter().find(|(_, e)| plugin_root(data_dir, e).is_some_and(|r| r == root))
+    read(data_dir)
+        .plugins
+        .into_iter()
+        .find(|(_, e)| plugin_root(data_dir, e).is_some_and(|r| r == root))
 }

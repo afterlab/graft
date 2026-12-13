@@ -68,7 +68,10 @@ pub enum TaskEvent {
 
 #[derive(Clone, Debug)]
 pub enum TaskOutcome {
-    Done { outputs: std::collections::BTreeMap<graft_types::PortName, ValueDesc>, stats: TaskStats },
+    Done {
+        outputs: std::collections::BTreeMap<graft_types::PortName, ValueDesc>,
+        stats: TaskStats,
+    },
     /// Includes `worker_crashed` (exit code or signal and the last stderr lines in `detail`).
     Failed(ErrorInfo),
     Cancelled,
@@ -101,12 +104,17 @@ pub enum WorkerLifecycle {
     /// Re-sent about once a second until `Ready`, so the UI can show a live elapsed time.
     Starting(StartupProgress),
     Ready,
-    Busy { task: TaskId },
+    Busy {
+        task: TaskId,
+    },
     /// No pong for `unresponsive_after` while busy. Never killed automatically: model loads can block.
     Unresponsive,
     Stopping,
     Stopped,
-    Crashed { exit: Option<i32>, last_stderr: Vec<String> },
+    Crashed {
+        exit: Option<i32>,
+        last_stderr: Vec<String>,
+    },
     Disabled,
 }
 
@@ -125,7 +133,12 @@ impl fmt::Display for StartPhase {
 impl fmt::Display for WorkerLifecycle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            WorkerLifecycle::Starting(p) => write!(f, "starting: {} ({:.0} s)", p.phase, p.elapsed_ms as f64 / 1000.0),
+            WorkerLifecycle::Starting(p) => write!(
+                f,
+                "starting: {} ({:.0} s)",
+                p.phase,
+                p.elapsed_ms as f64 / 1000.0
+            ),
             WorkerLifecycle::Ready => f.write_str("ready"),
             WorkerLifecycle::Busy { task } => write!(f, "busy (task {task})"),
             WorkerLifecycle::Unresponsive => f.write_str("unresponsive"),
@@ -154,7 +167,10 @@ pub enum WorkerError {
     #[error("environment: {0}")]
     Env(#[from] crate::env::EnvError),
     #[error("worker crashed (exit {exit:?}): {last_stderr}")]
-    Crashed { exit: Option<i32>, last_stderr: String },
+    Crashed {
+        exit: Option<i32>,
+        last_stderr: String,
+    },
     #[error("protocol: {0}")]
     Protocol(String),
     #[error("worker kind {0:?} is declared but not supported in this build")]
@@ -178,5 +194,8 @@ pub enum WorkerError {
 /// Launch description: a Python worker (`for_env` refuses the other declared worker kinds).
 #[derive(Clone, Debug)]
 pub(crate) enum WorkerLaunch {
-    Python { python: std::path::PathBuf, env_dir: std::path::PathBuf },
+    Python {
+        python: std::path::PathBuf,
+        env_dir: std::path::PathBuf,
+    },
 }

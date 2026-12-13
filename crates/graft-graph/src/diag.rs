@@ -32,7 +32,9 @@ pub struct Diagnostic {
     pub download: Option<crate::DeclaredModelRef>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
     Info,
@@ -47,9 +49,15 @@ impl Diagnostics {
     /// Fills `port_label` of every diagnostic that names a port, from the node type's declaration.
     pub fn label_ports(&mut self, doc: &GraphDoc, specs: &dyn crate::SpecSource) {
         for d in &mut self.0 {
-            let (Some(node), Some(port)) = (&d.node, &d.port) else { continue };
-            let Some(node) = doc.node(&d.scope, node) else { continue };
-            let Some(spec) = specs.spec(&node.ty) else { continue };
+            let (Some(node), Some(port)) = (&d.node, &d.port) else {
+                continue;
+            };
+            let Some(node) = doc.node(&d.scope, node) else {
+                continue;
+            };
+            let Some(spec) = specs.spec(&node.ty) else {
+                continue;
+            };
             // A variadic input is named `parts.0`: its declaration is `parts`.
             let base = port.as_str().split('.').next().unwrap_or_default();
             d.port_label = spec
@@ -57,7 +65,12 @@ impl Diagnostics {
                 .iter()
                 .find(|p| p.name.as_str() == base || p.name == *port)
                 .and_then(|p| p.label.clone())
-                .or_else(|| spec.outputs.iter().find(|p| p.name == *port).and_then(|p| p.label.clone()));
+                .or_else(|| {
+                    spec.outputs
+                        .iter()
+                        .find(|p| p.name == *port)
+                        .and_then(|p| p.label.clone())
+                });
         }
     }
 

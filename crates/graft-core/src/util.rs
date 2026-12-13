@@ -12,11 +12,15 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub(crate) fn io_err(what: impl Display, e: impl Display) -> CoreError {
-    CoreError::Io { message: format!("{what}: {e}") }
+    CoreError::Io {
+        message: format!("{what}: {e}"),
+    }
 }
 
 pub(crate) fn other(message: impl Into<String>) -> CoreError {
-    CoreError::Other { message: message.into() }
+    CoreError::Other {
+        message: message.into(),
+    }
 }
 
 /// A short unique id with a one-letter prefix (`d3f9a1c07b2e`).

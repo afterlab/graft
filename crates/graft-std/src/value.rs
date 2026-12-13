@@ -1,7 +1,7 @@
 //! Values and the node interface shared by the folder and the engine.
 
-use crate::args::Args;
 use crate::BankSource;
+use crate::args::Args;
 use graft_types::*;
 use std::collections::BTreeMap;
 
@@ -31,7 +31,11 @@ impl RValue {
         match self {
             Self::Const(c) => Some(c.clone()),
             Self::Handle { .. } => None,
-            Self::List(items) => items.iter().map(Self::to_const).collect::<Option<Vec<_>>>().map(ConstValue::List),
+            Self::List(items) => items
+                .iter()
+                .map(Self::to_const)
+                .collect::<Option<Vec<_>>>()
+                .map(ConstValue::List),
         }
     }
 
@@ -55,8 +59,18 @@ pub struct RustCtx<'a> {
 
 impl<'a> RustCtx<'a> {
     /// A context without a temporary folder or value descriptions (folding, demos).
-    pub fn new(node_path: &'a str, banks: &'a BankSource, cancelled: &'a (dyn Fn() -> bool + Sync)) -> Self {
-        Self { node_path, banks, cancelled, temp_dir: None, describe: None }
+    pub fn new(
+        node_path: &'a str,
+        banks: &'a BankSource,
+        cancelled: &'a (dyn Fn() -> bool + Sync),
+    ) -> Self {
+        Self {
+            node_path,
+            banks,
+            cancelled,
+            temp_dir: None,
+            describe: None,
+        }
     }
 }
 
@@ -89,7 +103,11 @@ impl RustNode {
         &self.spec
     }
 
-    pub fn run(&self, ctx: &RustCtx<'_>, inputs: BTreeMap<PortName, RValue>) -> Result<Outputs, NodeError> {
+    pub fn run(
+        &self,
+        ctx: &RustCtx<'_>,
+        inputs: BTreeMap<PortName, RValue>,
+    ) -> Result<Outputs, NodeError> {
         if (ctx.cancelled)() {
             return Err(NodeError::Cancelled);
         }

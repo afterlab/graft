@@ -7,35 +7,51 @@ use crate::{
     exit::{self, CliError, CliResult},
     graph_io,
 };
-use graft_core::{graph::GraphDoc, DocSource, GraphSource, ModelQuery, NodeQuery};
+use graft_core::{DocSource, GraphSource, ModelQuery, NodeQuery, graph::GraphDoc};
 use std::path::{Path, PathBuf};
 
 fn print_json<T: serde::Serialize>(value: &T) {
-    println!("{}", serde_json::to_string_pretty(value).unwrap_or_default());
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).unwrap_or_default()
+    );
 }
 
 pub async fn validate(graph: PathBuf, json: bool) -> CliResult {
     let doc = graph_io::load_graph(&graph)?;
     let session = engine::open(Mode::Auto, false, "graft validate", engine::load_config()?).await?;
-    let result = session.api.validate(GraphSource::Graph { graph: doc }).await;
+    let result = session
+        .api
+        .validate(GraphSource::Graph { graph: doc })
+        .await;
     session.close().await;
     let diagnostics = result?;
     diag::print(&diagnostics, json);
-    Ok(if diagnostics.has_errors() { exit::INVALID } else { exit::OK })
+    Ok(if diagnostics.has_errors() {
+        exit::INVALID
+    } else {
+        exit::OK
+    })
 }
 
 pub async fn nodes(cmd: NodesCmd) -> CliResult {
     let session = engine::open(Mode::Auto, false, "graft nodes", engine::load_config()?).await?;
     let result = match cmd {
-        NodesCmd::List { json } => session.api.search_nodes(NodeQuery::default()).await.map(|nodes| {
-            if json {
-                print_json(&nodes);
-            } else {
-                for n in nodes {
-                    println!("{}\t{}\t{}", n.ty, n.category, n.title);
-                }
-            }
-        }),
+        NodesCmd::List { json } => {
+            session
+                .api
+                .search_nodes(NodeQuery::default())
+                .await
+                .map(|nodes| {
+                    if json {
+                        print_json(&nodes);
+                    } else {
+                        for n in nodes {
+                            println!("{}\t{}\t{}", n.ty, n.category, n.title);
+                        }
+                    }
+                })
+        }
         NodesCmd::Describe { ty } => {
             let ty = match graft_core::resolve_node_type(&*session.api, &ty).await {
                 Ok(t) => t,
@@ -44,7 +60,11 @@ pub async fn nodes(cmd: NodesCmd) -> CliResult {
                     return Err(CliError::usage(format!("{ty:?}: {e}")));
                 }
             };
-            session.api.describe_node(ty).await.map(|spec| print_json(&spec))
+            session
+                .api
+                .describe_node(ty)
+                .await
+                .map(|spec| print_json(&spec))
         }
     };
     session.close().await;
@@ -56,44 +76,95 @@ pub async fn models(cmd: ModelsCmd) -> CliResult {
     match cmd {
         ModelsCmd::Hash { file } => {
             let sha = if file.is_dir() {
-                let files = graft_registry::folder_files(&file).ok_or_else(|| CliError::failed(format!("{}: too many files for a model folder", file.display())))?;
+                let files = graft_registry::folder_files(&file).ok_or_else(|| {
+                    CliError::failed(format!(
+                        "{}: too many files for a model folder",
+                        file.display()
+                    ))
+                })?;
                 graft_registry::hash_folder(&file, &files, &|_, _, _| None, None)
             } else {
                 graft_registry::hash_file(&file, None)
             };
-            println!("{}", sha.map_err(|e| CliError::failed(format!("{}: {e}", file.display())))?);
+            println!(
+                "{}",
+                sha.map_err(|e| CliError::failed(format!("{}: {e}", file.display())))?
+            );
             Ok(exit::OK)
         }
         ModelsCmd::Declared { json } => crate::models_cmd::declared(json).await,
-        ModelsCmd::Download { plugin, model, yes, json } => crate::models_cmd::download(plugin, model, yes, json).await,
+        ModelsCmd::Download {
+            plugin,
+            model,
+            yes,
+            json,
+        } => crate::models_cmd::download(plugin, model, yes, json).await,
         ModelsCmd::Cancel { plugin, model } => crate::models_cmd::cancel(plugin, model).await,
         ModelsCmd::Token { cmd } => crate::models_cmd::token(cmd),
         ModelsCmd::Scan => {
             let session = engine::open(Mode::Auto, false, "graft models", config).await?;
             let Some(local) = session.local.clone() else {
                 session.close().await;
-                println!("the running engine keeps the model index current by itself (it watches the model folders)");
+                println!(
+                    "the running engine keeps the model index current by itself (it watches the model folders)"
+                );
                 return Ok(exit::OK);
             };
             let report = local.scan_models().await;
             session.close().await;
             let r = report?;
-            println!("{} files: {} new, {} changed, {} removed, {} unreadable, {} to hash", r.files, r.new, r.changed, r.removed, r.unreadable, r.pending_hash);
+            println!(
+                "{} files: {} new, {} changed, {} removed, {} unreadable, {} to hash",
+                r.files, r.new, r.changed, r.removed, r.unreadable, r.pending_hash
+            );
             Ok(exit::OK)
         }
-        ModelsCmd::List { kind, folders, files, json } => {
+        ModelsCmd::List {
+            kind,
+            folders,
+            files,
+            json,
+        } => {
             let session = engine::open(Mode::Auto, false, "graft models", config).await?;
-            let folder = if folders { Some(true) } else if files { Some(false) } else { None };
-            let models = session.api.list_models(ModelQuery { kind, folder, ..ModelQuery::default() }).await;
+            let folder = if folders {
+                Some(true)
+            } else if files {
+                Some(false)
+            } else {
+                None
+            };
+            let models = session
+                .api
+                .list_models(ModelQuery {
+                    kind,
+                    folder,
+                    ..ModelQuery::default()
+                })
+                .await;
             session.close().await;
             let models = models?;
             if json {
                 print_json(&models);
             }
             for m in models.iter().filter(|_| !json) {
-                let what = if m.is_folder() { format!("folder, {} files", m.folder.as_ref().map_or(0, |f| f.files)) } else { "file".into() };
-                let state = m.detected.unsupported.as_ref().map(|u| format!("\tunsupported: {u}")).unwrap_or_default();
-                println!("{}\t{}\t{}\t{}\t{what}{state}", m.name, text(&m.detected.kind), m.detected.arch.as_ref().map(text).unwrap_or_default(), graft_types::fs_util::size_label(m.size));
+                let what = if m.is_folder() {
+                    format!("folder, {} files", m.folder.as_ref().map_or(0, |f| f.files))
+                } else {
+                    "file".into()
+                };
+                let state = m
+                    .detected
+                    .unsupported
+                    .as_ref()
+                    .map(|u| format!("\tunsupported: {u}"))
+                    .unwrap_or_default();
+                println!(
+                    "{}\t{}\t{}\t{}\t{what}{state}",
+                    m.name,
+                    text(&m.detected.kind),
+                    m.detected.arch.as_ref().map(text).unwrap_or_default(),
+                    graft_types::fs_util::size_label(m.size)
+                );
             }
             Ok(exit::OK)
         }
@@ -115,13 +186,21 @@ pub async fn env(cmd: EnvCmd) -> CliResult {
 
 pub async fn graph(cmd: GraphCmd) -> CliResult {
     match cmd {
-        GraphCmd::Export { graph, out, vendor_plugins } => export(graph, out, vendor_plugins).await,
+        GraphCmd::Export {
+            graph,
+            out,
+            vendor_plugins,
+        } => export(graph, out, vendor_plugins).await,
         GraphCmd::Import { bundle, into } => import(bundle, into).await,
         GraphCmd::FromPng { png, o } => {
             if o.exists() {
-                return Err(CliError::failed(format!("{} already exists: choose another file or remove it first", o.display())));
+                return Err(CliError::failed(format!(
+                    "{} already exists: choose another file or remove it first",
+                    o.display()
+                )));
             }
-            let doc = GraphDoc::load(&graph_io::png_graph_text(&png)?).map_err(|e| CliError::failed(format!("{}: {e}", png.display())))?;
+            let doc = GraphDoc::load(&graph_io::png_graph_text(&png)?)
+                .map_err(|e| CliError::failed(format!("{}: {e}", png.display())))?;
             write_graph(&doc, &o)?;
             eprintln!("wrote {}", o.display());
             Ok(exit::OK)
@@ -148,13 +227,36 @@ fn absolute(path: &Path) -> CliResult<PathBuf> {
 
 async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult {
     let (graph, out) = (absolute(&graph)?, absolute(&out)?);
-    let session = engine::open(Mode::Auto, false, "graft graph export", engine::load_config()?).await?;
-    let source = if graph_io::is_png(&graph) { DocSource::Png { path: graph } } else { DocSource::Path { path: graph } };
+    let session = engine::open(
+        Mode::Auto,
+        false,
+        "graft graph export",
+        engine::load_config()?,
+    )
+    .await?;
+    let source = if graph_io::is_png(&graph) {
+        DocSource::Png { path: graph }
+    } else {
+        DocSource::Path { path: graph }
+    };
     let result = async {
         // Opening a file that is open already returns that document: leave it open afterwards.
-        let open_before: Vec<_> = session.api.list_documents().await?.into_iter().map(|d| d.doc).collect();
+        let open_before: Vec<_> = session
+            .api
+            .list_documents()
+            .await?
+            .into_iter()
+            .map(|d| d.doc)
+            .collect();
         let doc = session.api.open_document(source).await?;
-        let report = session.api.export_workflow_with(doc.clone(), out, graft_core::ExportOptions { vendor_plugins }).await;
+        let report = session
+            .api
+            .export_workflow_with(
+                doc.clone(),
+                out,
+                graft_core::ExportOptions { vendor_plugins },
+            )
+            .await;
         if !open_before.contains(&doc) {
             let _ = session.api.close_document(doc).await;
         }
@@ -164,10 +266,23 @@ async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult
     session.close().await;
     match result {
         Ok(report) => {
-            let inputs = report.files.iter().filter(|f| f.path != graft_core::bundle::BUNDLE_DOC).count();
-            println!("{}: the workflow and {inputs} input file(s), {} bytes", report.path.display(), report.bytes);
+            let inputs = report
+                .files
+                .iter()
+                .filter(|f| f.path != graft_core::bundle::BUNDLE_DOC)
+                .count();
+            println!(
+                "{}: the workflow and {inputs} input file(s), {} bytes",
+                report.path.display(),
+                report.bytes
+            );
             for f in &report.files {
-                println!("  {}\t{}\t{} bytes", f.path, &f.sha256.as_str()[..12.min(f.sha256.as_str().len())], f.bytes);
+                println!(
+                    "  {}\t{}\t{} bytes",
+                    f.path,
+                    &f.sha256.as_str()[..12.min(f.sha256.as_str().len())],
+                    f.bytes
+                );
             }
             for p in &report.plugins {
                 println!("  vendored plugin {p}");
@@ -176,7 +291,9 @@ async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult
         }
         Err(graft_core::CoreError::Invalid { diagnostics }) => {
             diag::print(&diagnostics, false);
-            Err(CliError::failed("the workflow cannot be exported: input files are missing (see above)"))
+            Err(CliError::failed(
+                "the workflow cannot be exported: input files are missing (see above)",
+            ))
         }
         Err(e) => Err(e.into()),
     }
@@ -185,14 +302,32 @@ async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult
 async fn import(bundle: PathBuf, into: Option<PathBuf>) -> CliResult {
     let bundle = absolute(&bundle)?;
     let into = into.as_deref().map(absolute).transpose()?;
-    let session = engine::open(Mode::Auto, false, "graft graph import", engine::load_config()?).await?;
+    let session = engine::open(
+        Mode::Auto,
+        false,
+        "graft graph import",
+        engine::load_config()?,
+    )
+    .await?;
     let result = async {
         let doc = session.api.import_workflow(bundle, into).await?;
-        let info = session.api.list_documents().await?.into_iter().find(|d| d.doc == doc);
+        let info = session
+            .api
+            .list_documents()
+            .await?
+            .into_iter()
+            .find(|d| d.doc == doc);
         // The bundle's plugins are installed, their environments not built: say which need it.
-        if let Ok(check) = session.api.check_plugins(graft_core::GraphSource::Doc { doc: doc.clone() }).await {
+        if let Ok(check) = session
+            .api
+            .check_plugins(graft_core::GraphSource::Doc { doc: doc.clone() })
+            .await
+        {
             crate::plugin_cmd::print_env_lines(&session.api, &check.satisfied).await;
-            let path = info.as_ref().and_then(|i| i.path.as_ref()).map(|p| p.display().to_string());
+            let path = info
+                .as_ref()
+                .and_then(|i| i.path.as_ref())
+                .map(|p| p.display().to_string());
             eprint!("{}", check.hint(path.as_deref()));
         }
         // In the app the imported workflow stays open as a tab; otherwise it was opened only to unpack it.
@@ -212,5 +347,6 @@ async fn import(bundle: PathBuf, into: Option<PathBuf>) -> CliResult {
 }
 
 fn write_graph(doc: &GraphDoc, path: &Path) -> CliResult<()> {
-    std::fs::write(path, doc.to_json_pretty()).map_err(|e| CliError::failed(format!("{}: {e}", path.display())))
+    std::fs::write(path, doc.to_json_pretty())
+        .map_err(|e| CliError::failed(format!("{}: {e}", path.display())))
 }

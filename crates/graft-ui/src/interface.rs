@@ -23,7 +23,11 @@ pub struct InterfaceDialog {
 impl InterfaceDialog {
     pub fn new(canvas: Entity<CanvasView>, cx: &mut Context<Self>) -> Self {
         let observe = cx.observe(&canvas, |_, _, cx| cx.notify());
-        Self { canvas, focus: cx.focus_handle(), _observe: observe }
+        Self {
+            canvas,
+            focus: cx.focus_handle(),
+            _observe: observe,
+        }
     }
 
     pub fn focus_handle(&self) -> FocusHandle {
@@ -32,7 +36,12 @@ impl InterfaceDialog {
 }
 
 fn section(title: &'static str) -> Div {
-    div().type_role(tk::TypeRole::UiSmallStrong).text_color(theme::color(tk::ColorRole::Muted)).pt(theme::px_space(tk::Space::M)).pb(theme::px_space(tk::Space::Xs)).child(title)
+    div()
+        .type_role(tk::TypeRole::UiSmallStrong)
+        .text_color(theme::color(tk::ColorRole::Muted))
+        .pt(theme::px_space(tk::Space::M))
+        .pb(theme::px_space(tk::Space::Xs))
+        .child(title)
 }
 
 fn row(name: String, detail: String) -> Div {
@@ -42,7 +51,15 @@ fn row(name: String, detail: String) -> Div {
         .items_center()
         .gap(theme::px_space(tk::Space::S))
         .child(div().type_role(tk::TypeRole::Ui).child(name))
-        .child(div().flex_1().min_w_0().truncate().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(detail))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(tk::ColorRole::Muted))
+                .child(detail),
+        )
 }
 
 impl Render for InterfaceDialog {
@@ -51,45 +68,87 @@ impl Render for InterfaceDialog {
         let mut inputs = div().flex().flex_col();
         for (i, (id, name, detail)) in v.inputs.iter().enumerate() {
             let n = id.clone();
-            inputs = inputs.child(row(name.clone(), detail.clone()).child(text_button(("if-rm-in", i), "Remove", false, true).on_click(cx.listener(move |this, _, _, cx| {
-                let n = n.clone();
-                this.canvas.update(cx, |c, cx| c.unexpose_input(&n, cx));
-            }))));
+            inputs = inputs.child(row(name.clone(), detail.clone()).child(
+                text_button(("if-rm-in", i), "Remove", false, true).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        let n = n.clone();
+                        this.canvas.update(cx, |c, cx| c.unexpose_input(&n, cx));
+                    },
+                )),
+            ));
         }
         if v.inputs.is_empty() {
-            inputs = inputs.child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("None"));
+            inputs = inputs.child(
+                div()
+                    .type_role(tk::TypeRole::UiSmall)
+                    .text_color(theme::color(tk::ColorRole::Faint))
+                    .child("None"),
+            );
         }
         let mut outputs = div().flex().flex_col();
         for (i, (id, name, detail)) in v.outputs.iter().enumerate() {
             let n = id.clone();
-            outputs = outputs.child(row(name.clone(), detail.clone()).child(text_button(("if-rm-out", i), "Remove", false, true).on_click(cx.listener(move |this, _, _, cx| {
-                let n = n.clone();
-                this.canvas.update(cx, |c, cx| c.unexpose_output(&n, cx));
-            }))));
+            outputs = outputs.child(row(name.clone(), detail.clone()).child(
+                text_button(("if-rm-out", i), "Remove", false, true).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        let n = n.clone();
+                        this.canvas.update(cx, |c, cx| c.unexpose_output(&n, cx));
+                    },
+                )),
+            ));
         }
         if v.outputs.is_empty() {
-            outputs = outputs.child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("None"));
+            outputs = outputs.child(
+                div()
+                    .type_role(tk::TypeRole::UiSmall)
+                    .text_color(theme::color(tk::ColorRole::Faint))
+                    .child("None"),
+            );
         }
         let selected = match &v.node {
-            None => div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("Select a node to expose its ports."),
+            None => div()
+                .type_role(tk::TypeRole::UiSmall)
+                .text_color(theme::color(tk::ColorRole::Faint))
+                .child("Select a node to expose its ports."),
             Some(node) => {
                 // One line per side: "Expose input" then a button per port label.
-                let line = |label: &'static str| div().w_full().flex().flex_wrap().items_center().gap(theme::px_space(tk::Space::Xs)).child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(label));
+                let line = |label: &'static str| {
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(theme::px_space(tk::Space::Xs))
+                        .child(
+                            div()
+                                .type_role(tk::TypeRole::UiSmall)
+                                .text_color(theme::color(tk::ColorRole::Muted))
+                                .child(label),
+                        )
+                };
                 let mut ins = line("Expose input");
                 for (i, (id, label)) in v.expose_in.iter().enumerate() {
                     let port = id.clone();
-                    ins = ins.child(text_button(("if-ex-in", i), label.clone(), false, true).on_click(cx.listener(move |this, _, _, cx| {
-                        let port = port.clone();
-                        this.canvas.update(cx, |c, cx| c.expose_input(&port, cx));
-                    })));
+                    ins = ins.child(
+                        text_button(("if-ex-in", i), label.clone(), false, true).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                let port = port.clone();
+                                this.canvas.update(cx, |c, cx| c.expose_input(&port, cx));
+                            }),
+                        ),
+                    );
                 }
                 let mut outs = line("Expose output");
                 for (i, (id, label)) in v.expose_out.iter().enumerate() {
                     let port = id.clone();
-                    outs = outs.child(text_button(("if-ex-out", i), label.clone(), false, true).on_click(cx.listener(move |this, _, _, cx| {
-                        let port = port.clone();
-                        this.canvas.update(cx, |c, cx| c.expose_output(&port, cx));
-                    })));
+                    outs = outs.child(
+                        text_button(("if-ex-out", i), label.clone(), false, true).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                let port = port.clone();
+                                this.canvas.update(cx, |c, cx| c.expose_output(&port, cx));
+                            }),
+                        ),
+                    );
                 }
                 div()
                     .flex()
@@ -110,10 +169,28 @@ impl Render for InterfaceDialog {
             .flex()
             .items_center()
             .gap(theme::px_space(tk::Space::S))
-            .child(div().flex_1().type_role(tk::TypeRole::Ui).child(recipe_line))
-            .child(text_button("if-publish", if published { "Unpublish" } else { "Publish recipe" }, published, true).on_click(cx.listener(move |this, _, _, cx| {
-                this.canvas.update(cx, |c, cx| c.publish_recipe(!published, cx));
-            })));
+            .child(
+                div()
+                    .flex_1()
+                    .type_role(tk::TypeRole::Ui)
+                    .child(recipe_line),
+            )
+            .child(
+                text_button(
+                    "if-publish",
+                    if published {
+                        "Unpublish"
+                    } else {
+                        "Publish recipe"
+                    },
+                    published,
+                    true,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.canvas
+                        .update(cx, |c, cx| c.publish_recipe(!published, cx));
+                })),
+            );
         let panel = div()
             .id("interface-dialog")
             .key_context(ctx::SHELL)
@@ -134,8 +211,16 @@ impl Render for InterfaceDialog {
                 div()
                     .flex()
                     .items_center()
-                    .child(div().flex_1().type_role(tk::TypeRole::Title).child(format!("Interface and recipe: {}", v.title)))
-                    .child(icon_button("if-close", Icon::Close, false, true).on_click(cx.listener(|_, _, _, cx| cx.emit(InterfaceEvent::Closed)))),
+                    .child(
+                        div()
+                            .flex_1()
+                            .type_role(tk::TypeRole::Title)
+                            .child(format!("Interface and recipe: {}", v.title)),
+                    )
+                    .child(
+                        icon_button("if-close", Icon::Close, false, true)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(InterfaceEvent::Closed))),
+                    ),
             )
             .child(section("Inputs"))
             .child(inputs)
@@ -145,8 +230,26 @@ impl Render for InterfaceDialog {
             .child(selected)
             .child(section("Recipe"))
             .child(recipe)
-            .when(v.inputs.is_empty() && v.outputs.is_empty(), |d| d.child(div().pt(theme::px_space(tk::Space::S)).type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child("A recipe needs at least one exposed output.")));
-        div().absolute().inset_0().flex().items_center().justify_center().bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY))).occlude().child(panel)
+            .when(v.inputs.is_empty() && v.outputs.is_empty(), |d| {
+                d.child(
+                    div()
+                        .pt(theme::px_space(tk::Space::S))
+                        .type_role(tk::TypeRole::UiSmall)
+                        .text_color(theme::color(tk::ColorRole::Faint))
+                        .child("A recipe needs at least one exposed output."),
+                )
+            });
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(theme::hsla(
+                tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY),
+            ))
+            .occlude()
+            .child(panel)
     }
 }
 
@@ -163,7 +266,12 @@ impl Shell {
         }
         let canvas = self.panels.graph().clone();
         let dialog = cx.new(|cx| InterfaceDialog::new(canvas, cx));
-        cx.subscribe_in(&dialog, window, |this, _, _: &InterfaceEvent, window, cx| this.close_interface(window, cx)).detach();
+        cx.subscribe_in(
+            &dialog,
+            window,
+            |this, _, _: &InterfaceEvent, window, cx| this.close_interface(window, cx),
+        )
+        .detach();
         let focus = dialog.read(cx).focus_handle();
         window.focus(&focus, cx);
         self.interface = Some(dialog);

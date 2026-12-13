@@ -15,7 +15,10 @@ pub(crate) type Ident = [u8; 32];
 pub(crate) enum Val {
     Const(ConstValue),
     /// Produced by a worker of `env` (resident handle, file, bytes, structured inline value).
-    Worker { env: EnvId, desc: Arc<ValueDesc> },
+    Worker {
+        env: EnvId,
+        desc: Arc<ValueDesc>,
+    },
     /// Materialised on the host (a disk-cache hit).
     Host(Arc<HostValue>),
     List(Vec<Value>),
@@ -43,7 +46,11 @@ pub(crate) fn hex(id: &Ident) -> String {
 
 /// The identity of a node or region run: its type and its inputs' identities; `fresh` (a `cache: none`
 /// node, whose output is not a function of its inputs) mixes in a new UUID every time.
-pub(crate) fn run_ident(ty: &str, inputs: &std::collections::BTreeMap<PortName, Value>, fresh: bool) -> Ident {
+pub(crate) fn run_ident(
+    ty: &str,
+    inputs: &std::collections::BTreeMap<PortName, Value>,
+    fresh: bool,
+) -> Ident {
     let mut parts: Vec<Vec<u8>> = vec![ty.as_bytes().to_vec()];
     for (p, v) in inputs {
         parts.push(p.as_str().as_bytes().to_vec());
@@ -63,22 +70,44 @@ pub(crate) fn sub_ident(id: &Ident, tag: &str, index: u64) -> Ident {
 impl Value {
     pub fn constant(c: ConstValue) -> Self {
         let id = digest(&[b"const", &canonical_const(&c)]);
-        Self { v: Val::Const(c), id }
+        Self {
+            v: Val::Const(c),
+            id,
+        }
     }
 
     pub(crate) fn from_items(items: Vec<Value>, id: Ident) -> Self {
-        Self { v: Val::List(items), id }
+        Self {
+            v: Val::List(items),
+            id,
+        }
     }
 
     /// A worker result: scalar inline values become constants, lists are split into items.
     pub(crate) fn from_worker(env: &EnvId, desc: ValueDesc, id: Ident) -> Self {
         match desc.repr {
-            ValueRepr::Inline { ref value } if is_scalar(&desc.ty) => Self { v: Val::Const(scalar(&desc.ty, value)), id },
+            ValueRepr::Inline { ref value } if is_scalar(&desc.ty) => Self {
+                v: Val::Const(scalar(&desc.ty, value)),
+                id,
+            },
             ValueRepr::List { items } => {
-                let items = items.into_iter().enumerate().map(|(i, d)| Self::from_worker(env, d, sub_ident(&id, "item", i as u64))).collect();
-                Self { v: Val::List(items), id }
+                let items = items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, d)| Self::from_worker(env, d, sub_ident(&id, "item", i as u64)))
+                    .collect();
+                Self {
+                    v: Val::List(items),
+                    id,
+                }
             }
-            _ => Self { v: Val::Worker { env: env.clone(), desc: Arc::new(desc) }, id },
+            _ => Self {
+                v: Val::Worker {
+                    env: env.clone(),
+                    desc: Arc::new(desc),
+                },
+                id,
+            },
         }
     }
 
@@ -87,7 +116,10 @@ impl Value {
             Val::Const(c) => const_type(c),
             Val::Worker { desc, .. } => Some(desc.ty.clone()),
             Val::Host(h) => Some(h.ty.clone()),
-            Val::List(items) => items.first().and_then(Value::ty).map(|t| Type::List(Box::new(t))),
+            Val::List(items) => items
+                .first()
+                .and_then(Value::ty)
+                .map(|t| Type::List(Box::new(t))),
         }
     }
 
@@ -95,9 +127,16 @@ impl Value {
     pub fn items(&self) -> Option<Vec<Value>> {
         match &self.v {
             Val::List(items) => Some(items.clone()),
-            Val::Const(ConstValue::List(items)) => {
-                Some(items.iter().enumerate().map(|(i, c)| Self { v: Val::Const(c.clone()), id: sub_ident(&self.id, "item", i as u64) }).collect())
-            }
+            Val::Const(ConstValue::List(items)) => Some(
+                items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, c)| Self {
+                        v: Val::Const(c.clone()),
+                        id: sub_ident(&self.id, "item", i as u64),
+                    })
+                    .collect(),
+            ),
             _ => None,
         }
     }
@@ -123,7 +162,12 @@ impl Value {
     pub(crate) fn residents(&self, out: &mut Vec<(EnvId, String, u64, bool)>) {
         match &self.v {
             Val::Worker { env, desc } => {
-                if let ValueRepr::Resident { id, worker, descriptor } = &desc.repr {
+                if let ValueRepr::Resident {
+                    id,
+                    worker,
+                    descriptor,
+                } = &desc.repr
+                {
                     out.push((env.clone(), worker.clone(), *id, descriptor.is_some()));
                 }
             }
@@ -131,20 +175,27 @@ impl Value {
             _ => {}
         }
     }
-
 }
 
 fn repr_files_present(repr: &ValueRepr) -> bool {
     match repr {
-        ValueRepr::File { path, tensors, .. } if tensors.is_empty() => std::path::Path::new(path).exists(),
-        ValueRepr::Inline { value } => value.get("path").and_then(|p| p.as_str()).is_none_or(|p| std::path::Path::new(p).exists()),
+        ValueRepr::File { path, tensors, .. } if tensors.is_empty() => {
+            std::path::Path::new(path).exists()
+        }
+        ValueRepr::Inline { value } => value
+            .get("path")
+            .and_then(|p| p.as_str())
+            .is_none_or(|p| std::path::Path::new(p).exists()),
         ValueRepr::List { items } => items.iter().all(|d| repr_files_present(&d.repr)),
         _ => true,
     }
 }
 
 pub(crate) fn is_scalar(ty: &Type) -> bool {
-    matches!(ty, Type::Int | Type::Float | Type::String | Type::Bool | Type::Seed)
+    matches!(
+        ty,
+        Type::Int | Type::Float | Type::String | Type::Bool | Type::Seed
+    )
 }
 
 fn scalar(ty: &Type, v: &serde_json::Value) -> ConstValue {
@@ -152,9 +203,14 @@ fn scalar(ty: &Type, v: &serde_json::Value) -> ConstValue {
         Type::Int => v.as_i64().map_or(ConstValue::Null, ConstValue::Int),
         Type::Float => v.as_f64().map_or(ConstValue::Null, ConstValue::Float),
         Type::Bool => v.as_bool().map_or(ConstValue::Null, ConstValue::Bool),
-        Type::String => v.as_str().map_or(ConstValue::Null, |s| ConstValue::String(s.to_owned())),
+        Type::String => v
+            .as_str()
+            .map_or(ConstValue::Null, |s| ConstValue::String(s.to_owned())),
         Type::Seed => match v.as_u64() {
-            Some(value) => ConstValue::Seed(SeedSpec { mode: SeedMode::Fixed, value }),
+            Some(value) => ConstValue::Seed(SeedSpec {
+                mode: SeedMode::Fixed,
+                value,
+            }),
             None => serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::Seed),
         },
         _ => ConstValue::Null,
@@ -165,11 +221,20 @@ fn scalar(ty: &Type, v: &serde_json::Value) -> ConstValue {
 pub(crate) fn typed_const(ty: Option<&Type>, v: &serde_json::Value) -> ConstValue {
     match ty {
         Some(t) if is_scalar(t) => scalar(t, v),
-        Some(Type::ModelFile(_)) => serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::ModelFile),
-        Some(Type::ModelDir(_)) => serde_json::from_value::<graft_types::ModelRef>(v.clone()).map_or(ConstValue::Null, |m| ConstValue::ModelFile(graft_types::ModelRef { folder: true, ..m })),
-        Some(Type::File(_)) => serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::File),
+        Some(Type::ModelFile(_)) => {
+            serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::ModelFile)
+        }
+        Some(Type::ModelDir(_)) => serde_json::from_value::<graft_types::ModelRef>(v.clone())
+            .map_or(ConstValue::Null, |m| {
+                ConstValue::ModelFile(graft_types::ModelRef { folder: true, ..m })
+            }),
+        Some(Type::File(_)) => {
+            serde_json::from_value(v.clone()).map_or(ConstValue::Null, ConstValue::File)
+        }
         Some(Type::List(e)) => match v.as_array() {
-            Some(items) => ConstValue::List(items.iter().map(|i| typed_const(Some(e), i)).collect()),
+            Some(items) => {
+                ConstValue::List(items.iter().map(|i| typed_const(Some(e), i)).collect())
+            }
             None => ConstValue::Null,
         },
         _ => serde_json::from_value(v.clone()).unwrap_or(ConstValue::Null),
@@ -196,9 +261,14 @@ pub(crate) fn coerce(v: Value, c: Coercion) -> Value {
     let out = match (c, v.as_const()) {
         (Coercion::IntToFloat, Some(ConstValue::Int(i))) => ConstValue::Float(*i as f64),
         (Coercion::SeedToInt, Some(ConstValue::Seed(s))) => ConstValue::Int(s.value as i64),
-        (Coercion::IntToSeed, Some(ConstValue::Int(i))) => ConstValue::Seed(SeedSpec { mode: SeedMode::Fixed, value: (*i).max(0) as u64 }),
+        (Coercion::IntToSeed, Some(ConstValue::Int(i))) => ConstValue::Seed(SeedSpec {
+            mode: SeedMode::Fixed,
+            value: (*i).max(0) as u64,
+        }),
         _ => return v,
     };
-    Value { v: Val::Const(out), id }
+    Value {
+        v: Val::Const(out),
+        id,
+    }
 }
-

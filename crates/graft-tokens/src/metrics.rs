@@ -328,7 +328,12 @@ pub fn font(role: TypeRole) -> Font {
         TypeRole::Value => (FONT_MONO, 11.5, 500),
         TypeRole::Title => (FONT_UI, 13.0, 600),
     };
-    Font { family, size, weight, line_height: (size * 1.4).round() }
+    Font {
+        family,
+        size,
+        weight,
+        line_height: (size * 1.4).round(),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -354,12 +359,32 @@ pub fn shadow(e: Elevation) -> Option<Shadow> {
     let black = Rgba::hex(0x000000);
     match e {
         Elevation::Flat => None,
-        Elevation::Popup => Some(Shadow { offset_y: 0.0, blur: 8.0, color: black.with_alpha(0.45) }),
-        Elevation::Dialog => Some(Shadow { offset_y: 12.0, blur: 40.0, color: black.with_alpha(0.60) }),
-        Elevation::Drag => Some(Shadow { offset_y: 18.0, blur: 48.0, color: black.with_alpha(0.55) }),
+        Elevation::Popup => Some(Shadow {
+            offset_y: 0.0,
+            blur: 8.0,
+            color: black.with_alpha(0.45),
+        }),
+        Elevation::Dialog => Some(Shadow {
+            offset_y: 12.0,
+            blur: 40.0,
+            color: black.with_alpha(0.60),
+        }),
+        Elevation::Drag => Some(Shadow {
+            offset_y: 18.0,
+            blur: 48.0,
+            color: black.with_alpha(0.55),
+        }),
         // The canvas is near black: a node's shadow needs a strong, offset black to read at scales 1.0 and 1.5.
-        Elevation::Node => Some(Shadow { offset_y: 6.0, blur: 18.0, color: black.with_alpha(0.85) }),
-        Elevation::NodeSelected => Some(Shadow { offset_y: 12.0, blur: 30.0, color: black.with_alpha(1.0) }),
+        Elevation::Node => Some(Shadow {
+            offset_y: 6.0,
+            blur: 18.0,
+            color: black.with_alpha(0.85),
+        }),
+        Elevation::NodeSelected => Some(Shadow {
+            offset_y: 12.0,
+            blur: 30.0,
+            color: black.with_alpha(1.0),
+        }),
     }
 }
 

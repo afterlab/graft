@@ -36,14 +36,27 @@ pub(crate) struct Package {
 
 /// Packages of the PyTorch step: PyTorch, its CUDA libraries and compiler.
 pub(crate) fn is_torch(name: &str) -> bool {
-    matches!(name, "torch" | "torchvision" | "torchaudio" | "triton") || name.starts_with("nvidia-") || name.starts_with("cuda-")
+    matches!(name, "torch" | "torchvision" | "torchaudio" | "triton")
+        || name.starts_with("nvidia-")
+        || name.starts_with("cuda-")
 }
 
 /// The registry packages `lock` installs on this platform for `python` (`3.13`).
 pub(crate) fn lock_packages(lock: &Path, python: &str) -> Vec<Package> {
-    let Ok(pins) = locked_pins(lock) else { return Vec::new() };
-    let Some(doc) = std::fs::read_to_string(lock).ok().and_then(|t| toml::from_str::<Table>(&t).ok()) else { return Vec::new() };
-    let entries: Vec<&Table> = doc.get("package").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_table).collect()).unwrap_or_default();
+    let Ok(pins) = locked_pins(lock) else {
+        return Vec::new();
+    };
+    let Some(doc) = std::fs::read_to_string(lock)
+        .ok()
+        .and_then(|t| toml::from_str::<Table>(&t).ok())
+    else {
+        return Vec::new();
+    };
+    let entries: Vec<&Table> = doc
+        .get("package")
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(Value::as_table).collect())
+        .unwrap_or_default();
     let py = python_tuple(python);
     let mut out = Vec::new();
     for pin in pins {
@@ -51,20 +64,52 @@ pub(crate) fn lock_packages(lock: &Path, python: &str) -> Vec<Package> {
             continue;
         }
         let Some(entry) = entries.iter().find(|p| {
-            p.get("name").and_then(Value::as_str).map(normalize).as_deref() == Some(pin.name.as_str()) && p.get("version").and_then(Value::as_str) == Some(pin.version.as_str())
+            p.get("name")
+                .and_then(Value::as_str)
+                .map(normalize)
+                .as_deref()
+                == Some(pin.name.as_str())
+                && p.get("version").and_then(Value::as_str) == Some(pin.version.as_str())
         }) else {
             continue;
         };
-        let torch_index = pin.registry.as_deref().is_some_and(|r| r.contains("download.pytorch.org"));
-        let wheels: Vec<&Table> = entry.get("wheels").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_table).collect()).unwrap_or_default();
-        let best = wheels.iter().filter_map(|w| Some((wheel_score(w.get("url")?.as_str()?, py)?, *w))).max_by_key(|(s, _)| *s).map(|(_, w)| w);
+        let torch_index = pin
+            .registry
+            .as_deref()
+            .is_some_and(|r| r.contains("download.pytorch.org"));
+        let wheels: Vec<&Table> = entry
+            .get("wheels")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_table).collect())
+            .unwrap_or_default();
+        let best = wheels
+            .iter()
+            .filter_map(|w| Some((wheel_score(w.get("url")?.as_str()?, py)?, *w)))
+            .max_by_key(|(s, _)| *s)
+            .map(|(_, w)| w);
         let (bytes, url) = match (best, wheels.is_empty()) {
-            (Some(w), _) => (w.get("size").and_then(Value::as_integer).map(|s| s as u64), w.get("url").and_then(Value::as_str).map(str::to_string)),
+            (Some(w), _) => (
+                w.get("size").and_then(Value::as_integer).map(|s| s as u64),
+                w.get("url").and_then(Value::as_str).map(str::to_string),
+            ),
             // Wheels exist, none for this platform: the package is not installed here.
             (None, false) => continue,
-            (None, true) => (entry.get("sdist").and_then(|s| s.get("size")).and_then(Value::as_integer).map(|s| s as u64), None),
+            (None, true) => (
+                entry
+                    .get("sdist")
+                    .and_then(|s| s.get("size"))
+                    .and_then(Value::as_integer)
+                    .map(|s| s as u64),
+                None,
+            ),
         };
-        out.push(Package { name: pin.name, version: pin.version, bytes, url, torch_index });
+        out.push(Package {
+            name: pin.name,
+            version: pin.version,
+            bytes,
+            url,
+            torch_index,
+        });
     }
     out
 }
@@ -80,8 +125,16 @@ pub(crate) fn fill_sizes(packages: &mut [Package], probe: bool, cuda: bool) -> b
         .into();
     let mut probe = probe;
     for p in packages.iter_mut().filter(|p| p.bytes.is_none()) {
-        let measured = match p.url.as_deref().filter(|_| probe).map(|u| agent.head(u).call()) {
-            Some(Ok(r)) if r.status().is_success() => r.headers().get("content-length").and_then(|v| v.to_str().ok()?.parse::<u64>().ok()),
+        let measured = match p
+            .url
+            .as_deref()
+            .filter(|_| probe)
+            .map(|u| agent.head(u).call())
+        {
+            Some(Ok(r)) if r.status().is_success() => r
+                .headers()
+                .get("content-length")
+                .and_then(|v| v.to_str().ok()?.parse::<u64>().ok()),
             // Offline or a proxy that does not answer: the other requests would fail the same way.
             Some(Err(_)) => {
                 probe = false;
@@ -100,8 +153,16 @@ pub(crate) fn fill_sizes(packages: &mut [Package], probe: bool, cuda: bool) -> b
 /// `(name, version)` of every distribution installed in the environment's `.venv`.
 pub(crate) fn installed(env_dir: &Path, python: &str) -> BTreeSet<(String, String)> {
     let venv = env_dir.join(".venv");
-    let site = if cfg!(windows) { venv.join("Lib").join("site-packages") } else { venv.join("lib").join(format!("python{python}")).join("site-packages") };
-    let Ok(dir) = std::fs::read_dir(site) else { return BTreeSet::new() };
+    let site = if cfg!(windows) {
+        venv.join("Lib").join("site-packages")
+    } else {
+        venv.join("lib")
+            .join(format!("python{python}"))
+            .join("site-packages")
+    };
+    let Ok(dir) = std::fs::read_dir(site) else {
+        return BTreeSet::new();
+    };
     dir.filter_map(Result::ok)
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().into_owned();
@@ -116,20 +177,38 @@ pub(crate) fn installed(env_dir: &Path, python: &str) -> BTreeSet<(String, Strin
 /// `wheels-v*/index/<hash>/<name>/`, one `<version>-<tags>` entry per wheel): uv will not download them.
 pub(crate) fn cached(cache_dir: &Path) -> BTreeSet<(String, String)> {
     let mut out = BTreeSet::new();
-    let list = |dir: &Path| std::fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|e| e.path()).collect::<Vec<_>>();
+    let list = |dir: &Path| {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .collect::<Vec<_>>()
+    };
     let mut add = |pkg_dir: &Path| {
-        let Some(name) = pkg_dir.file_name().map(|n| normalize(&n.to_string_lossy())) else { return };
+        let Some(name) = pkg_dir.file_name().map(|n| normalize(&n.to_string_lossy())) else {
+            return;
+        };
         for entry in list(pkg_dir) {
-            let file = entry.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+            let file = entry
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default();
             // The pointer to the unpacked archive has no extension; .http/.msgpack/.lock are metadata.
-            if ![".http", ".msgpack", ".lock", ".tmp"].iter().any(|ext| file.ends_with(ext))
+            if ![".http", ".msgpack", ".lock", ".tmp"]
+                .iter()
+                .any(|ext| file.ends_with(ext))
                 && let Some(version) = file.split('-').next().filter(|v| !v.is_empty())
-                    && entry.exists() {
-                        out.insert((name.clone(), version.to_string()));
-                    }
+                && entry.exists()
+            {
+                out.insert((name.clone(), version.to_string()));
+            }
         }
     };
-    for wheels in list(cache_dir).into_iter().filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("wheels-v"))) {
+    for wheels in list(cache_dir).into_iter().filter(|p| {
+        p.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with("wheels-v"))
+    }) {
         for pkg in list(&wheels.join("pypi")) {
             add(&pkg);
         }
@@ -145,12 +224,19 @@ pub(crate) fn cached(cache_dir: &Path) -> BTreeSet<(String, String)> {
 /// Whether `<data>/py` holds a uv-managed CPython of `version` (`3.13`).
 pub(crate) fn python_installed(py_dir: &Path, version: &str) -> bool {
     let prefix = format!("cpython-{version}.");
-    std::fs::read_dir(py_dir).into_iter().flatten().filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.path().is_dir())
+    std::fs::read_dir(py_dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .any(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.path().is_dir())
 }
 
 /// Sizes by package name, for the progress of a sync (from the environment's own lock).
 pub(crate) fn size_map(packages: &[Package]) -> BTreeMap<String, u64> {
-    packages.iter().map(|p| (p.name.clone(), p.bytes.unwrap_or(0))).collect()
+    packages
+        .iter()
+        .map(|p| (p.name.clone(), p.bytes.unwrap_or(0)))
+        .collect()
 }
 
 fn python_tuple(v: &str) -> (u32, u32) {
@@ -165,25 +251,53 @@ fn wheel_score(url: &str, py: (u32, u32)) -> Option<u32> {
     if parts.len() < 5 {
         return None;
     }
-    let (pytag, abi, plat) = (parts[parts.len() - 3], parts[parts.len() - 2], parts[parts.len() - 1]);
+    let (pytag, abi, plat) = (
+        parts[parts.len() - 3],
+        parts[parts.len() - 2],
+        parts[parts.len() - 1],
+    );
     if !plat.split('.').any(platform_fits) {
         return None;
     }
     let cp = format!("cp{}{}", py.0, py.1);
     let py_ok = pytag.split('.').any(|t| {
-        t == cp || t == "py3" || t == format!("py{}{}", py.0, py.1) || (abi == "abi3" && t.strip_prefix("cp3").and_then(|m| m.parse::<u32>().ok()).is_some_and(|m| m <= py.1))
+        t == cp
+            || t == "py3"
+            || t == format!("py{}{}", py.0, py.1)
+            || (abi == "abi3"
+                && t.strip_prefix("cp3")
+                    .and_then(|m| m.parse::<u32>().ok())
+                    .is_some_and(|m| m <= py.1))
     });
     let abi_ok = abi == "none" || abi == "abi3" || abi == cp;
-    (py_ok && abi_ok).then_some(if abi == cp { 3 } else if abi == "abi3" { 2 } else { 1 })
+    (py_ok && abi_ok).then_some(if abi == cp {
+        3
+    } else if abi == "abi3" {
+        2
+    } else {
+        1
+    })
 }
 
 fn platform_fits(tag: &str) -> bool {
     let arch = std::env::consts::ARCH;
     match std::env::consts::OS {
         _ if tag == "any" => true,
-        "linux" => (tag.starts_with("manylinux") || tag.starts_with("linux_")) && tag.ends_with(arch),
-        "windows" => tag == if arch == "aarch64" { "win_arm64" } else { "win_amd64" },
-        "macos" => tag.starts_with("macosx_") && (tag.ends_with(if arch == "aarch64" { "arm64" } else { "x86_64" }) || tag.ends_with("universal2")),
+        "linux" => {
+            (tag.starts_with("manylinux") || tag.starts_with("linux_")) && tag.ends_with(arch)
+        }
+        "windows" => {
+            tag == if arch == "aarch64" {
+                "win_arm64"
+            } else {
+                "win_amd64"
+            }
+        }
+        "macos" => {
+            tag.starts_with("macosx_")
+                && (tag.ends_with(if arch == "aarch64" { "arm64" } else { "x86_64" })
+                    || tag.ends_with("universal2"))
+        }
         _ => false,
     }
 }
@@ -208,15 +322,24 @@ fn tokenize(s: &str) -> Vec<String> {
             out.push(c.to_string());
             i += 1;
         } else if c == '\'' || c == '"' {
-            let end = chars[i + 1..].iter().position(|&d| d == c).map_or(chars.len(), |p| i + 1 + p);
+            let end = chars[i + 1..]
+                .iter()
+                .position(|&d| d == c)
+                .map_or(chars.len(), |p| i + 1 + p);
             out.push(format!("'{}", chars[i + 1..end].iter().collect::<String>()));
             i = end + 1;
         } else if "=!<>~".contains(c) {
-            let end = chars[i..].iter().position(|&d| !"=!<>~".contains(d)).map_or(chars.len(), |p| i + p);
+            let end = chars[i..]
+                .iter()
+                .position(|&d| !"=!<>~".contains(d))
+                .map_or(chars.len(), |p| i + p);
             out.push(chars[i..end].iter().collect());
             i = end;
         } else {
-            let end = chars[i..].iter().position(|&d| d.is_whitespace() || "()'\"=!<>~".contains(d)).map_or(chars.len(), |p| i + p);
+            let end = chars[i..]
+                .iter()
+                .position(|&d| d.is_whitespace() || "()'\"=!<>~".contains(d))
+                .map_or(chars.len(), |p| i + p);
             out.push(chars[i..end].iter().collect());
             i = end;
         }
@@ -270,18 +393,40 @@ fn compare(lhs: &str, op: &str, rhs: &str, py: (u32, u32)) -> bool {
         }
         let os = std::env::consts::OS;
         Some(match s {
-            "sys_platform" => match os { "windows" => "win32", "macos" => "darwin", o => o }.to_string(),
-            "platform_system" => match os { "windows" => "Windows", "macos" => "Darwin", _ => "Linux" }.to_string(),
+            "sys_platform" => match os {
+                "windows" => "win32",
+                "macos" => "darwin",
+                o => o,
+            }
+            .to_string(),
+            "platform_system" => match os {
+                "windows" => "Windows",
+                "macos" => "Darwin",
+                _ => "Linux",
+            }
+            .to_string(),
             "os_name" => if os == "windows" { "nt" } else { "posix" }.to_string(),
-            "platform_machine" => match (os, std::env::consts::ARCH) { ("windows", "x86_64") => "AMD64", ("windows", "aarch64") => "ARM64", ("macos", "aarch64") => "arm64", (_, a) => a }.to_string(),
+            "platform_machine" => match (os, std::env::consts::ARCH) {
+                ("windows", "x86_64") => "AMD64",
+                ("windows", "aarch64") => "ARM64",
+                ("macos", "aarch64") => "arm64",
+                (_, a) => a,
+            }
+            .to_string(),
             "python_version" | "python_full_version" => format!("{}.{}", py.0, py.1),
             "implementation_name" => "cpython".into(),
             "platform_python_implementation" => "CPython".into(),
             _ => return None,
         })
     };
-    let (Some(a), Some(b)) = (value(lhs), value(rhs)) else { return true };
-    let version = |s: &str| s.split('.').map(|p| p.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    let (Some(a), Some(b)) = (value(lhs), value(rhs)) else {
+        return true;
+    };
+    let version = |s: &str| {
+        s.split('.')
+            .map(|p| p.parse::<u32>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
     match op {
         "==" => a == b,
         "!=" => a != b,

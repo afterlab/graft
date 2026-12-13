@@ -15,7 +15,9 @@ pub fn plugin_dirs(root: &Path) -> Vec<PathBuf> {
     if root.join(MANIFEST_FILE).is_file() {
         return vec![root.to_path_buf()];
     }
-    let Ok(read) = fs::read_dir(root) else { return Vec::new() };
+    let Ok(read) = fs::read_dir(root) else {
+        return Vec::new();
+    };
     let mut dirs: Vec<PathBuf> = read
         .flatten()
         .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
@@ -37,7 +39,9 @@ pub fn read_manifest_checked(root: &Path) -> Result<(PluginManifest, bool), Regi
     let text = fs::read_to_string(root.join(MANIFEST_FILE))?;
     let manifest: PluginManifest = serde_json::from_str(&text)?;
     let raw: serde_json::Value = serde_json::from_str(&text)?;
-    let fresh = raw.get("nodes").is_some_and(|n| nodes_hash(n) == manifest.manifest_hash);
+    let fresh = raw
+        .get("nodes")
+        .is_some_and(|n| nodes_hash(n) == manifest.manifest_hash);
     Ok((manifest, fresh))
 }
 
@@ -54,7 +58,9 @@ fn nodes_hash(nodes: &serde_json::Value) -> String {
 }
 
 fn node_id(node: &serde_json::Value) -> &str {
-    node.get("id").and_then(serde_json::Value::as_str).unwrap_or_default()
+    node.get("id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
 }
 
 fn sorted(value: &serde_json::Value) -> serde_json::Value {
@@ -63,7 +69,11 @@ fn sorted(value: &serde_json::Value) -> serde_json::Value {
         Value::Object(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
             keys.sort();
-            Value::Object(keys.into_iter().map(|k| (k.clone(), sorted(&map[k]))).collect())
+            Value::Object(
+                keys.into_iter()
+                    .map(|k| (k.clone(), sorted(&map[k])))
+                    .collect(),
+            )
         }
         Value::Array(items) => Value::Array(items.iter().map(sorted).collect()),
         other => other.clone(),

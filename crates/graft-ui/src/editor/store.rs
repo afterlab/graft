@@ -2,8 +2,8 @@
 //! document table, so the engine, the MCP server and the canvas all edit the same document. The
 //! canvas reaches either through [`Store::with`]; an engine document is closed with its editor.
 
-use graft_core::{DocId, DocSource, EngineApi, LocalEngine};
 use super::Catalog;
+use graft_core::{DocId, DocSource, EngineApi, LocalEngine};
 use graft_graph::{GraphDoc, Session};
 use std::{
     cell::RefCell,
@@ -36,31 +36,55 @@ fn ready<T>(fut: impl Future<Output = T>) -> Option<T> {
 
 impl Store {
     /// Opens `doc` in the engine as a new document and makes it the active one.
-    pub fn open_in_engine(engine: &Arc<LocalEngine>, doc: GraphDoc, path: Option<std::path::PathBuf>, catalog: Arc<Catalog>) -> Result<Store, String> {
-        let id = ready(engine.open_document(DocSource::Json { graph: doc })).ok_or("the engine did not answer")?.map_err(|e| e.to_string())?;
+    pub fn open_in_engine(
+        engine: &Arc<LocalEngine>,
+        doc: GraphDoc,
+        path: Option<std::path::PathBuf>,
+        catalog: Arc<Catalog>,
+    ) -> Result<Store, String> {
+        let id = ready(engine.open_document(DocSource::Json { graph: doc }))
+            .ok_or("the engine did not answer")?
+            .map_err(|e| e.to_string())?;
         if let Some(path) = path {
             engine.with_session(&id, |s| s.mark_saved(path));
         }
-        Ok(Store::Engine { engine: engine.clone(), doc: id, spare: RefCell::new(None), catalog })
+        Ok(Store::Engine {
+            engine: engine.clone(),
+            doc: id,
+            spare: RefCell::new(None),
+            catalog,
+        })
     }
 
     /// A store for a document that is already open in the engine (a client other than this canvas opened it).
     pub fn attach(engine: &Arc<LocalEngine>, doc: DocId, catalog: Arc<Catalog>) -> Option<Store> {
         engine.with_session(&doc, |_| ())?;
-        Some(Store::Engine { engine: engine.clone(), doc, spare: RefCell::new(None), catalog })
+        Some(Store::Engine {
+            engine: engine.clone(),
+            doc,
+            spare: RefCell::new(None),
+            catalog,
+        })
     }
 
     pub fn with<R>(&self, f: impl FnOnce(&mut Session) -> R) -> R {
         match self {
             Store::Local(session) => f(&mut session.borrow_mut()),
-            Store::Engine { engine, doc, spare, catalog } => {
+            Store::Engine {
+                engine,
+                doc,
+                spare,
+                catalog,
+            } => {
                 let mut f = Some(f);
                 if let Some(r) = engine.with_session(doc, |s| (f.take().expect("called once"))(s)) {
                     return r;
                 }
                 let mut spare = spare.borrow_mut();
                 let specs: Arc<dyn graft_graph::SpecSource> = catalog.clone();
-                let session = spare.get_or_insert_with(|| Session::new(GraphDoc::new("Closed"), specs, Arc::new(super::DocModels)).0);
+                let session = spare.get_or_insert_with(|| {
+                    Session::new(GraphDoc::new("Closed"), specs, Arc::new(super::DocModels)).0
+                });
                 (f.take().expect("the engine did not call it"))(session)
             }
         }
@@ -85,9 +109,10 @@ impl Store {
     /// The tab became the one on screen (the MCP default target follows).
     pub fn activate(&self) {
         if let Store::Engine { engine, doc, .. } = self
-            && let Err(e) = engine.set_active_document(doc) {
-                tracing::warn!("could not make document {doc:?} the active one: {e}");
-            }
+            && let Err(e) = engine.set_active_document(doc)
+        {
+            tracing::warn!("could not make document {doc:?} the active one: {e}");
+        }
     }
 }
 

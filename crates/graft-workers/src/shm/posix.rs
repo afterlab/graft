@@ -13,7 +13,8 @@ pub struct Map {
 }
 
 fn c_name(name: &str) -> io::Result<CString> {
-    CString::new(format!("/{name}")).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "NUL in segment name"))
+    CString::new(format!("/{name}"))
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "NUL in segment name"))
 }
 
 fn shm_open(name: &str, flags: libc::c_int, mode: libc::mode_t) -> io::Result<File> {
@@ -49,7 +50,10 @@ impl Map {
     pub fn open(name: &str, len: u64) -> io::Result<Self> {
         let file = shm_open(name, libc::O_RDWR, 0)?;
         if file.metadata()?.len() < len {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, format!("segment {name} is smaller than the {len} bytes announced")));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("segment {name} is smaller than the {len} bytes announced"),
+            ));
         }
         // SAFETY: as in `create`; the length was checked against the segment's size.
         let map = unsafe { MmapOptions::new().len(len as usize).map_mut(&file)? };
@@ -70,7 +74,11 @@ fn reserve(file: &File, len: u64) -> io::Result<()> {
     use std::os::fd::AsRawFd;
     // SAFETY: plain syscall on a descriptor we own. It returns the error code instead of setting errno.
     let rc = unsafe { libc::posix_fallocate(file.as_raw_fd(), 0, len as libc::off_t) };
-    if rc == 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(rc)) }
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::from_raw_os_error(rc))
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -81,7 +89,11 @@ fn reserve(_file: &File, _len: u64) -> io::Result<()> {
 pub fn unlink(name: &str) -> io::Result<()> {
     let c = c_name(name)?;
     // SAFETY: valid NUL-terminated name.
-    if unsafe { libc::shm_unlink(c.as_ptr()) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+    if unsafe { libc::shm_unlink(c.as_ptr()) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 
 const SHM_DIR: &str = "/dev/shm";
@@ -90,7 +102,9 @@ const OLD_HOST_PREFIX: &str = "lx";
 
 /// Linux only: segments are files in `/dev/shm`.
 pub(crate) fn sweep(matches: impl Fn(&str) -> bool) -> usize {
-    let Ok(dir) = std::fs::read_dir(SHM_DIR) else { return 0 };
+    let Ok(dir) = std::fs::read_dir(SHM_DIR) else {
+        return 0;
+    };
     dir.flatten()
         .filter(|e| e.file_name().to_str().is_some_and(&matches))
         .filter(|e| std::fs::remove_file(e.path()).is_ok())
@@ -101,10 +115,21 @@ pub(crate) fn sweep(matches: impl Fn(&str) -> bool) -> usize {
 pub(crate) fn sweep_dead_hosts() -> usize {
     let me = std::process::id();
     sweep(|name| {
-        let Some(rest) = name.strip_prefix(super::HOST_PREFIX).or_else(|| name.strip_prefix(OLD_HOST_PREFIX)) else { return false };
-        let Some((pid, _)) = rest.split_once('-') else { return false };
-        let Ok(pid) = pid.parse::<u32>() else { return false };
+        let Some(rest) = name
+            .strip_prefix(super::HOST_PREFIX)
+            .or_else(|| name.strip_prefix(OLD_HOST_PREFIX))
+        else {
+            return false;
+        };
+        let Some((pid, _)) = rest.split_once('-') else {
+            return false;
+        };
+        let Ok(pid) = pid.parse::<u32>() else {
+            return false;
+        };
         // SAFETY: signal 0 only checks that the process exists.
-        pid != me && unsafe { libc::kill(pid as libc::pid_t, 0) } != 0 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+        pid != me
+            && unsafe { libc::kill(pid as libc::pid_t, 0) } != 0
+            && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
     })
 }

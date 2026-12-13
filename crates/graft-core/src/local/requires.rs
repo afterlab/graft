@@ -1,12 +1,15 @@
 //! `requires.plugins`: recorded on save (source, version, commit of every plugin a workflow uses),
 //! checked on open (missing or different plugins), installed by sync, and vendored into bundles.
 
-use super::{gitplug::{install_source, GitInstall}, LocalEngine};
+use super::{
+    LocalEngine,
+    gitplug::{GitInstall, install_source},
+};
 use crate::{
-    gitsrc::{store, GitSource},
+    GraphSource, Result,
+    gitsrc::{GitSource, store},
     plugin_git::*,
     util::other,
-    GraphSource, Result,
 };
 use graft_graph::{GraphDoc, PluginPin, PluginRequirement, Requires};
 use graft_types::NodeTypeRef;
@@ -38,7 +41,10 @@ impl LocalEngine {
         if root.starts_with(self.config.user_plugin_dir()) {
             return false;
         }
-        name.starts_with("graft.") || crate::builtin_pack_roots().iter().any(|b| root.starts_with(b))
+        name.starts_with("graft.")
+            || crate::builtin_pack_roots()
+                .iter()
+                .any(|b| root.starts_with(b))
     }
 
     /// What `requires.plugins` should say for `doc`: one pin per plugin its nodes use, from what is
@@ -57,14 +63,42 @@ impl LocalEngine {
             let version = p.manifest.version.to_string();
             let root = p.root.as_deref();
             let pin = if let Some((_, e)) = root.and_then(|r| self.store_entry_of(r)) {
-                PluginPin { source: e.source.clone(), version: e.label(), commit: Some(e.commit.clone()), url: e.url.clone(), hash: Some(e.hash.clone()) }
+                PluginPin {
+                    source: e.source.clone(),
+                    version: e.label(),
+                    commit: Some(e.commit.clone()),
+                    url: e.url.clone(),
+                    hash: Some(e.hash.clone()),
+                }
             } else if self.is_builtin(&name, root) {
-                PluginPin { source: "builtin".into(), version, commit: None, url: None, hash: None }
+                PluginPin {
+                    source: "builtin".into(),
+                    version,
+                    commit: None,
+                    url: None,
+                    hash: None,
+                }
             } else {
-                match self.source_for(root).filter(|s| s.kind == crate::SourceKind::Git) {
+                match self
+                    .source_for(root)
+                    .filter(|s| s.kind == crate::SourceKind::Git)
+                {
                     // A folder cloned by an older build: its location and commit.
-                    Some(s) => PluginPin { source: GitSource::parse(&s.location).map_or(s.location.clone(), |g| g.id()), version, commit: s.commit.clone(), url: None, hash: None },
-                    None => PluginPin { source: "local".into(), version, commit: None, url: None, hash: None },
+                    Some(s) => PluginPin {
+                        source: GitSource::parse(&s.location)
+                            .map_or(s.location.clone(), |g| g.id()),
+                        version,
+                        commit: s.commit.clone(),
+                        url: None,
+                        hash: None,
+                    },
+                    None => PluginPin {
+                        source: "local".into(),
+                        version,
+                        commit: None,
+                        url: None,
+                        hash: None,
+                    },
                 }
             };
             out.plugins.insert(name, PluginRequirement::Pinned(pin));
@@ -78,7 +112,12 @@ impl LocalEngine {
     pub(crate) fn requires_kept(&self, doc: &GraphDoc) -> Requires {
         let mut out = self.requires_for(doc);
         for (name, req) in out.plugins.iter_mut() {
-            if let Some(recorded) = doc.requires.plugins.get(name).filter(|r| r.pin().is_some_and(|p| p.commit.is_some())) {
+            if let Some(recorded) = doc
+                .requires
+                .plugins
+                .get(name)
+                .filter(|r| r.pin().is_some_and(|p| p.commit.is_some()))
+            {
                 *req = recorded.clone();
             }
         }
@@ -101,7 +140,19 @@ impl LocalEngine {
                     if installed.is_some() {
                         check.satisfied.push(name.clone());
                     } else {
-                        check.needs.push(PluginNeed { name: name.clone(), state: NeedState::Missing, source: String::new(), version: range.clone(), commit: None, url: None, hash: None, installed_version: None, installed_commit: None, in_store: false, install: None });
+                        check.needs.push(PluginNeed {
+                            name: name.clone(),
+                            state: NeedState::Missing,
+                            source: String::new(),
+                            version: range.clone(),
+                            commit: None,
+                            url: None,
+                            hash: None,
+                            installed_version: None,
+                            installed_commit: None,
+                            in_store: false,
+                            install: None,
+                        });
                     }
                     continue;
                 }
@@ -115,12 +166,20 @@ impl LocalEngine {
                 commit: pin.commit.clone(),
                 url: pin.url.clone(),
                 hash: pin.hash.clone(),
-                installed_version: installed.map(|p| p.source.as_ref().and_then(|s| s.tag.clone().or(s.branch.clone())).unwrap_or_else(|| p.version.clone())),
-                installed_commit: installed.and_then(|p| p.source.as_ref().and_then(|s| s.commit.clone())),
+                installed_version: installed.map(|p| {
+                    p.source
+                        .as_ref()
+                        .and_then(|s| s.tag.clone().or(s.branch.clone()))
+                        .unwrap_or_else(|| p.version.clone())
+                }),
+                installed_commit: installed
+                    .and_then(|p| p.source.as_ref().and_then(|s| s.commit.clone())),
                 in_store,
                 install,
             };
-            let git = (pin.source != "builtin" && pin.source != "local").then(|| GitSource::parse_with_url(&pin.source, pin.url.as_deref()).ok()).flatten();
+            let git = (pin.source != "builtin" && pin.source != "local")
+                .then(|| GitSource::parse_with_url(&pin.source, pin.url.as_deref()).ok())
+                .flatten();
             let (Some(src), Some(commit)) = (git, pin.commit.as_deref()) else {
                 // Built-in, local or unreadable: present is enough.
                 match installed {
@@ -129,14 +188,25 @@ impl LocalEngine {
                 }
                 continue;
             };
-            let same = installed.and_then(|p| p.source.as_ref()).is_some_and(|s| s.commit.as_deref() == Some(commit) && GitSource::parse(&s.location).is_ok_and(|g| g.id() == src.id()));
+            let same = installed.and_then(|p| p.source.as_ref()).is_some_and(|s| {
+                s.commit.as_deref() == Some(commit)
+                    && GitSource::parse(&s.location).is_ok_and(|g| g.id() == src.id())
+            });
             if same {
                 check.satisfied.push(name.clone());
                 continue;
             }
             let in_store = store::entry_dir(&self.config.data_dir, &src, commit).is_dir();
             let cmd = format!("graft plugin add {}@{commit}", install_source(&src));
-            check.needs.push(need(if installed.is_some() { NeedState::Different } else { NeedState::Missing }, Some(cmd), in_store));
+            check.needs.push(need(
+                if installed.is_some() {
+                    NeedState::Different
+                } else {
+                    NeedState::Missing
+                },
+                Some(cmd),
+                in_store,
+            ));
         }
         check
     }
@@ -155,11 +225,25 @@ impl LocalEngine {
         let check = self.check_requires(&graph.requires);
         let mut report = SyncReport::default();
         // What Graft cannot install from the workflow, with what the user can do.
-        report.failed.extend(check.needs.iter().filter(|n| n.install.is_none()).map(|n| (n.name.clone(), n.why_manual())));
+        report.failed.extend(
+            check
+                .needs
+                .iter()
+                .filter(|n| n.install.is_none())
+                .map(|n| (n.name.clone(), n.why_manual())),
+        );
         let mut plans = Vec::new();
         for need in check.needs.iter().filter(|n| n.install.is_some()) {
-            let src = GitSource::parse_with_url(&need.source, need.url.as_deref()).map_err(other)?;
-            let install = GitInstall { src, version: Some(need.version.clone()), commit: need.commit.clone(), expect_hash: need.hash.clone(), replace: true, pin: false };
+            let src =
+                GitSource::parse_with_url(&need.source, need.url.as_deref()).map_err(other)?;
+            let install = GitInstall {
+                src,
+                version: Some(need.version.clone()),
+                commit: need.commit.clone(),
+                expect_hash: need.hash.clone(),
+                replace: true,
+                pin: false,
+            };
             match self.plan(install).await {
                 Ok(p) => plans.push(p),
                 Err(e) => report.failed.push((need.name.clone(), e.to_string())),
@@ -169,7 +253,10 @@ impl LocalEngine {
             self.consent(&req.origin, req.approved, &plans).await?;
             let (names, _) = self.place(plans).await?;
             let infos = self.plugin_infos();
-            report.installed = names.iter().filter_map(|n| infos.iter().find(|p| &p.name == n).cloned()).collect();
+            report.installed = names
+                .iter()
+                .filter_map(|n| infos.iter().find(|p| &p.name == n).cloned())
+                .collect();
         }
         report.remaining = self.check_requires(&graph.requires);
         Ok(report)
@@ -180,7 +267,12 @@ impl LocalEngine {
         let mut files = Vec::new();
         for (name, req) in &requires.plugins {
             let Some(pin) = req.pin() else { continue };
-            let (Ok(src), Some(commit)) = (GitSource::parse_with_url(&pin.source, pin.url.as_deref()), pin.commit.as_deref()) else { continue };
+            let (Ok(src), Some(commit)) = (
+                GitSource::parse_with_url(&pin.source, pin.url.as_deref()),
+                pin.commit.as_deref(),
+            ) else {
+                continue;
+            };
             let dir = store::entry_dir(&self.config.data_dir, &src, commit);
             if !dir.is_dir() {
                 let short: String = commit.chars().take(12).collect();
@@ -190,8 +282,15 @@ impl LocalEngine {
                 )));
             }
             let rel = src.store_rel(commit);
-            let prefix = std::iter::once(VENDOR_DIR.to_owned()).chain(rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned())).collect::<Vec<_>>().join("/");
-            walk(&dir, &dir, &prefix, &mut files).map_err(|e| crate::util::io_err(dir.display(), e))?;
+            let prefix = std::iter::once(VENDOR_DIR.to_owned())
+                .chain(
+                    rel.components()
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned()),
+                )
+                .collect::<Vec<_>>()
+                .join("/");
+            walk(&dir, &dir, &prefix, &mut files)
+                .map_err(|e| crate::util::io_err(dir.display(), e))?;
         }
         Ok(files)
     }
@@ -201,21 +300,38 @@ impl LocalEngine {
     pub(crate) fn adopt_vendored(&self, doc_dir: &Path, requires: &Requires) {
         for (name, req) in &requires.plugins {
             let Some(pin) = req.pin() else { continue };
-            let (Ok(src), Some(commit), Some(hash)) = (GitSource::parse_with_url(&pin.source, pin.url.as_deref()), pin.commit.as_deref(), pin.hash.as_deref()) else { continue };
-            let vendored = src.store_rel(commit).components().fold(doc_dir.join(VENDOR_DIR), |p, c| p.join(c));
+            let (Ok(src), Some(commit), Some(hash)) = (
+                GitSource::parse_with_url(&pin.source, pin.url.as_deref()),
+                pin.commit.as_deref(),
+                pin.hash.as_deref(),
+            ) else {
+                continue;
+            };
+            let vendored = src
+                .store_rel(commit)
+                .components()
+                .fold(doc_dir.join(VENDOR_DIR), |p, c| p.join(c));
             if !vendored.is_dir() {
                 continue;
             }
             match store::adopt(&self.config.data_dir, &src, commit, &vendored, hash) {
-                Ok(dir) => tracing::info!("bundle: vendored {name} {} placed in the plugin store at {}", pin.version, dir.display()),
+                Ok(dir) => tracing::info!(
+                    "bundle: vendored {name} {} placed in the plugin store at {}",
+                    pin.version,
+                    dir.display()
+                ),
                 Err(e) => tracing::warn!("bundle: vendored {name} was not used: {e}"),
             }
         }
     }
-
 }
 
-fn walk(root: &Path, dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) -> std::io::Result<()> {
+fn walk(
+    root: &Path,
+    dir: &Path,
+    prefix: &str,
+    out: &mut Vec<(String, PathBuf)>,
+) -> std::io::Result<()> {
     let mut entries: Vec<_> = std::fs::read_dir(dir)?.flatten().collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
@@ -227,7 +343,13 @@ fn walk(root: &Path, dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>)
                 walk(root, &path, prefix, out)?;
             }
         } else if ty.is_file() && !name.ends_with(".pyc") {
-            let rel = path.strip_prefix(root).unwrap_or(&path).components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/");
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
             out.push((format!("{prefix}/{rel}"), path));
         }
     }

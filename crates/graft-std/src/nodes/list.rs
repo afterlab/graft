@@ -22,19 +22,44 @@ pub(super) fn switch_want(a: &Args<'_>) -> Vec<PortName> {
 
 pub(super) fn switch(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError> {
     let port = selected(a)?;
-    let value = a.0.get(&port).ok_or_else(|| invalid(format!("index {} selects {port}, which is not set", a.int("index").unwrap_or_default())))?;
+    let value = a.0.get(&port).ok_or_else(|| {
+        invalid(format!(
+            "index {} selects {port}, which is not set",
+            a.int("index").unwrap_or_default()
+        ))
+    })?;
     Ok(out("value", value.clone()))
 }
 
 pub(super) fn make_list(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError> {
-    Ok(out("list", RValue::List(a.variadic("items").into_iter().map(|(_, v)| v.clone()).collect())))
+    Ok(out(
+        "list",
+        RValue::List(
+            a.variadic("items")
+                .into_iter()
+                .map(|(_, v)| v.clone())
+                .collect(),
+        ),
+    ))
 }
 
 pub(super) fn list_index(_: &RustCtx<'_>, a: &Args<'_>) -> Result<Outputs, NodeError> {
     let items = a.list("list")?;
     let index = a.int("index")?;
-    let at = if index < 0 { index + items.len() as i64 } else { index };
-    let item = usize::try_from(at).ok().and_then(|at| items.get(at)).ok_or_else(|| invalid(format!("index {index} is outside a list of {}", items.len())))?;
+    let at = if index < 0 {
+        index + items.len() as i64
+    } else {
+        index
+    };
+    let item = usize::try_from(at)
+        .ok()
+        .and_then(|at| items.get(at))
+        .ok_or_else(|| {
+            invalid(format!(
+                "index {index} is outside a list of {}",
+                items.len()
+            ))
+        })?;
     Ok(out("item", item.clone()))
 }
 

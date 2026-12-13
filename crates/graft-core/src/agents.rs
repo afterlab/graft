@@ -6,8 +6,8 @@
 use crate::util::lock;
 use serde::{Deserialize, Serialize};
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering},
     Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
 /// `[agents]`.
@@ -59,7 +59,13 @@ pub struct AgentPresence {
 
 impl AgentPresence {
     pub fn new(allow: bool) -> Self {
-        Self { allow: AtomicBool::new(allow), agents: Mutex::default(), next: AtomicU64::new(1), revision: AtomicU64::new(0), gate: tokio::sync::watch::channel(allow).0 }
+        Self {
+            allow: AtomicBool::new(allow),
+            agents: Mutex::default(),
+            next: AtomicU64::new(1),
+            revision: AtomicU64::new(0),
+            gate: tokio::sync::watch::channel(allow).0,
+        }
     }
 
     pub fn allows_attach(&self) -> bool {
@@ -81,7 +87,11 @@ impl AgentPresence {
     /// A new agent connection; returns its id.
     pub fn attach(&self) -> u64 {
         let id = self.next.fetch_add(1, Ordering::SeqCst);
-        lock(&self.agents).push(AttachedAgent { id, name: None, version: None });
+        lock(&self.agents).push(AttachedAgent {
+            id,
+            name: None,
+            version: None,
+        });
         self.bump();
         id
     }

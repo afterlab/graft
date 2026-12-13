@@ -3,7 +3,6 @@
 use graft_core::{ApprovalKind, ApprovalRequest};
 use graft_graph::Origin;
 
-
 pub struct ApprovalText {
     pub title: String,
     /// The exact action, one fact per line.
@@ -29,7 +28,13 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
     let mut lines = vec![("Asked by", requester(&req.origin))];
     let mut link = None;
     let (title, risk, approve_label) = match &req.kind {
-        ApprovalKind::Download { url_or_repo, bytes, license, link: page, gated } => {
+        ApprovalKind::Download {
+            url_or_repo,
+            bytes,
+            license,
+            link: page,
+            gated,
+        } => {
             lines.push(("Download", url_or_repo.clone()));
             if let Some(b) = bytes {
                 // Decimal units, as the request's summary and the downloads card write them.
@@ -45,26 +50,54 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             if *gated {
                 lines.push(("Gated", "you must have accepted the terms on the source page; your Hugging Face token from the OS keychain is used".to_owned()));
             }
-            ("Download files", "Files from the internet are written to this computer.", "Download")
+            (
+                "Download files",
+                "Files from the internet are written to this computer.",
+                "Download",
+            )
         }
         ApprovalKind::InstallPlugin { name } => {
             lines.push(("Install plugin", name.clone()));
-            let unsafe_found: Vec<String> = req.details["plugins"].as_array().into_iter().flatten().flat_map(|p| p["unsafe_capabilities"].as_array().into_iter().flatten()).filter_map(|c| c.as_str().map(str::to_owned)).collect();
+            let unsafe_found: Vec<String> = req.details["plugins"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|p| p["unsafe_capabilities"].as_array().into_iter().flatten())
+                .filter_map(|c| c.as_str().map(str::to_owned))
+                .collect();
             for c in unsafe_found {
                 lines.push(("Unsafe capability", c));
             }
-            ("Install a plugin", "A plugin runs its own code with your permissions.", "Install")
+            (
+                "Install a plugin",
+                "A plugin runs its own code with your permissions.",
+                "Install",
+            )
         }
         ApprovalKind::SyncEnvironment { env } => {
             lines.push(("Set up environment", env.clone()));
-            ("Set up a Python environment", "Packages are downloaded and installed into a private environment.", "Set up")
+            (
+                "Set up a Python environment",
+                "Packages are downloaded and installed into a private environment.",
+                "Set up",
+            )
         }
         ApprovalKind::SideEffect { node, effect } => {
             lines.push(("Node", node.clone()));
             lines.push(("Effect", effect.clone()));
-            ("Run a node with a side effect", "The node acts outside Graft (it can post, upload or send).", "Allow")
+            (
+                "Run a node with a side effect",
+                "The node acts outside Graft (it can post, upload or send).",
+                "Allow",
+            )
         }
     };
     lines.push(("Summary", req.summary.clone()));
-    ApprovalText { title: title.to_owned(), lines, risk, approve_label, link }
+    ApprovalText {
+        title: title.to_owned(),
+        lines,
+        risk,
+        approve_label,
+        link,
+    }
 }
