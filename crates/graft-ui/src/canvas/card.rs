@@ -83,76 +83,6 @@ fn fold_row(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
         .into_any_element()
 }
 
-fn button(id: ElementId, text: SharedString, primary: bool) -> Stateful<Div> {
-    let (fill, ink) = if primary { (ColorRole::Accent, ColorRole::OnAccent) } else { (ColorRole::Field, ColorRole::Foreground) };
-    div()
-        .id(id)
-        .h(rem_size(Size::NodeControl))
-        .flex_none()
-        .flex()
-        .items_center()
-        .px(rem_space(Space::S))
-        .rounded(rem_radius(Radius::Small))
-        .bg(theme::color(fill))
-        .text_color(theme::color(ink))
-        .cursor_pointer()
-        .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
-        .child(text)
-}
-
-/// The error band: the first banded issue's message, its one-click fix and "Show in log". Missing
-/// required inputs and run failures never come here (a socket ring, a title accent).
-fn issue_band(ix: u32, node: &CanvasNode, actions: &RowActions) -> AnyElement {
-    let Some((at, first, count)) = node.band() else { return div().into_any_element() };
-    let more = count - 1;
-    let (glyph, ink) = if first.error { (Icon::ErrorCircle, ColorRole::Error) } else { (Icon::Warning, ColorRole::Warn) };
-    let message: SharedString = if more > 0 { format!("{} (+{more} more)", first.message).into() } else { first.message.clone() };
-    let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
-    let key = |n: u64| ElementId::NamedInteger("issue".into(), (u64::from(ix) << 8) | n);
-    let (act_log, act_fix) = (actions.act.clone(), actions.act.clone());
-    let (act_locate, act_download) = (actions.act.clone(), actions.act.clone());
-    let download = node.issues.iter().position(|i| i.download.is_some()).map(|n| {
-        button(key(3), "Download…".into(), true).on_click(move |_, window, cx| act_download(RowAct::Download(ix, n), window, cx))
-    });
-    let locate = node.issues.iter().position(|i| i.locate.is_some()).map(|n| {
-        button(key(2), "Locate\u{2026}".into(), first.fix.is_none()).on_click(move |_, window, cx| act_locate(RowAct::Locate(ix, n), window, cx))
-    });
-    let fix = first.fix.as_ref().map(|(text, _)| {
-        button(key(0), text.clone(), true).on_click(move |_, window, cx| act_fix(RowAct::Fix(ix, at), window, cx))
-    });
-    div()
-        .h(rem_of(rows::issue_height()))
-        .flex_none()
-        .flex()
-        .flex_col()
-        .gap(rem_space(Space::Xs))
-        .px(rem_space(Space::S))
-        .py(rem_space(Space::S))
-        .bg(fill)
-        .child(
-            div()
-                .h(rem_of(tk::canvas::ISSUE_LINES as f32 * rows::line()))
-                .flex_none()
-                .flex()
-                .gap(rem_space(Space::Xs))
-                .overflow_hidden()
-                .type_role_rem(tk::canvas::NODE_LABEL_TYPE)
-                .text_color(theme::color(ColorRole::Foreground))
-                .child(icon_rem(glyph, Size::IconSmall, ink).mt(rem_of((rows::line() - tk::size(Size::IconSmall)) / 2.0)))
-                .child(div().flex_1().min_w_0().line_clamp(tk::canvas::ISSUE_LINES).child(message)),
-        )
-        .child(
-            div()
-                .flex()
-                .gap(rem_space(Space::Xs))
-                .children(fix)
-                .children(download)
-                .children(locate)
-                .child(button(key(1), "Show in log".into(), false).on_click(move |_, window, cx| act_log(RowAct::ShowLog, window, cx))),
-        )
-        .into_any_element()
-}
-
 /// A dropped file (or a click on the preview) on a file input sets its path.
 fn drop_target(row: Stateful<Div>, key: controls::Key, actions: &RowActions) -> Stateful<Div> {
     let set = actions.set.clone();
@@ -243,7 +173,7 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
         .rounded(rem_radius(Radius::Medium))
         .bg(body_fill)
         .border_1()
-        .border_color(theme::color(border_role(node, ctx.hovered == Some(ix))))
+        .border_color(theme::color(border_role(ctx.hovered == Some(ix))))
         .overflow_hidden()
         .text_color(theme::color(ColorRole::Foreground))
         .child(title_band(node, ctx.renaming != Some(ix), &fit));
@@ -283,9 +213,6 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
             .overflow_hidden()
             .child(host.clone());
         parts.push((span.top, slot.into_any_element()));
-    }
-    if let Some(band) = node.slots.issues {
-        parts.push((band.top, issue_band(ix, node, ctx.actions)));
     }
     parts.sort_by(|a, b| a.0.total_cmp(&b.0));
     shell.children(parts.into_iter().map(|(_, e)| e)).into_any_element()

@@ -222,8 +222,9 @@ impl CanvasView {
         let lock = !self.all_selected(&ids, |n| n.locked);
         let call = self.shared.graph.borrow().nodes[ix as usize].call.is_some();
         let mut items = Vec::new();
-        // A run failure shows compactly; its one-click fix (a lower memory mode, ...) is offered here.
-        let fix = self.shared.graph.borrow().nodes[ix as usize].issues.iter().position(|i| i.kind == super::model::IssueKind::Runtime && i.fix.is_some());
+        // Issues show calmly (the hover card); the one-click fix of the first one that has one (a lower memory
+        // mode, the found copy of a moved file, ...) is offered here.
+        let fix = self.shared.graph.borrow().nodes[ix as usize].issues.iter().position(|i| i.fix.is_some());
         if let Some(n) = fix {
             items.extend([C::ApplyFix(ix, n), C::Separator]);
         }

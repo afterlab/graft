@@ -247,18 +247,22 @@ pub struct InputRow {
     pub missing: bool,
     /// A model input whose file is not installed: the trigger reads "not found" in muted ink.
     pub unavailable: bool,
+    /// A flow node's body prop (`then`, `else`, `body`) shown as a select of the document's subgraphs:
+    /// no socket, and a pick sets the prop. Holds the subgraph id of each option ("" for None).
+    pub body: Option<Rc<[SharedString]>>,
 }
 
 impl InputRow {
     pub fn new(port: PortSpec, widget: Option<WidgetKind>, value: Value) -> Self {
-        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false }
+        Self { port, widget, value, advanced: false, linked: false, source: None, badge: None, changed: false, seed_mode: SeedMode::Fixed, missing: false, unavailable: false, body: None }
     }
 }
 
-/// What an issue is, which decides how a node shows it.
+/// What an issue is, which decides how a node shows it. No issue ever puts a band on the card: editing
+/// stays calm, and a Run that needs the node is refused with one status line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IssueKind {
-    /// A validation problem: the issue band under the rows.
+    /// A validation problem: the message in the hover card, its one-click fix in the node menu.
     #[default]
     Validation,
     /// A required input with no value or link: only a calm ring on its socket and a line in the hover
@@ -287,13 +291,6 @@ pub struct Issue {
     pub download: Option<(SharedString, SharedString)>,
     /// "Install": the node's type belongs to a plugin that is not installed.
     pub install: bool,
-}
-
-impl Issue {
-    /// Shown as the band under the rows (and the card border).
-    pub fn banded(&self) -> bool {
-        self.kind == IssueKind::Validation
-    }
 }
 
 /// What a Locate action does for a missing input.
@@ -344,6 +341,9 @@ pub struct CanvasNode {
     /// Height of the media slot's content in graph units, from the slot's `preferred_height` (0 while
     /// it has nothing to show); the canvas view sets it, `rows::compute` places it.
     pub media_height: f32,
+    /// Height of the run preview a node without a media slot shows under its rows (the Sampler's live and
+    /// final latent), graph units; 0 for none. The canvas view sets it from the run log, `rows::compute` places it.
+    pub preview: f32,
     /// What the media slot needs besides its picture (loader row, captions, transport, compare rows),
     /// from the slot; a hand-set height keeps room for it and `NodePreviewMin`.
     pub media_overhead: f32,
@@ -355,12 +355,6 @@ pub struct CanvasNode {
 }
 
 impl CanvasNode {
-    /// The first issue the band under the rows shows (its index in `issues`), and how many it holds.
-    pub fn band(&self) -> Option<(usize, &Issue, usize)> {
-        let (n, first) = self.issues.iter().enumerate().find(|(_, i)| i.banded())?;
-        Some((n, first, self.issues.iter().filter(|i| i.banded()).count()))
-    }
-
     /// The node's type is not installed (its plugin is missing): drawn muted with a marker.
     pub fn unavailable(&self) -> bool {
         self.issues.iter().any(|i| i.kind == IssueKind::Unavailable && i.port.is_none())

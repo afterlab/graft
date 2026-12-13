@@ -70,6 +70,7 @@ pub mod model;
 mod node_commands;
 mod overlay;
 mod paint;
+mod place;
 mod runpaths;
 mod palette;
 mod panes;

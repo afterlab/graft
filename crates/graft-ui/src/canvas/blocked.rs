@@ -93,11 +93,10 @@ impl CanvasView {
     }
 
     /// Locate from the status line: the model picker for the input of the blocked node.
-    pub fn locate_blocked(&mut self, node: &str, port: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn locate_blocked(&mut self, node: &str, port: &str, cx: &mut Context<Self>) {
         let target = super::events::InputTarget { node: node.to_owned().into(), port: port.to_owned().into() };
         if let Some(key) = self.key_of(&target) {
-            let at = window.mouse_position();
-            self.request_model(key, at, cx);
+            self.request_model(key, cx);
         }
     }
 

@@ -190,6 +190,7 @@ impl CanvasView {
             .child(div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Faint)).child(node.type_id.clone()))
             // A node that reports run info shows that instead of its description, so the info stays on the card.
             .children((!node.summary.is_empty() && !run.as_ref().is_some_and(|r| r.info.is_some())).then(|| div().type_role(TypeRole::Ui).text_color(theme::color(ColorRole::Muted)).child(node.summary.clone())))
+            .children(node.inputs.iter().filter_map(folder_row))
             .child(run_section(run.as_ref()))
             .children(run.as_ref().and_then(|r| r.info.as_ref()).and_then(info_section))
             .children(node.issues.iter().enumerate().map(|(n, issue)| issue_block(ix, n, issue, cx)))
@@ -242,6 +243,14 @@ fn row(name: &str, value: String, ink: ColorRole) -> Div {
         .type_role(TypeRole::Ui)
         .child(div().text_color(theme::color(ColorRole::Muted)).child(name.to_owned()))
         .child(div().text_color(theme::color(ink)).type_role(TypeRole::Value).child(value))
+}
+
+/// The folder of the file or model an input names (the card shows only the file's name).
+fn folder_row(input: &super::model::InputRow) -> Option<Div> {
+    use super::model::{Value, WidgetKind};
+    let (Some(WidgetKind::File { .. } | WidgetKind::Model { .. }), Value::Text(path), false) = (&input.widget, &input.value, input.linked) else { return None };
+    let (folder, _) = path.rsplit_once(['/', '\\'])?;
+    Some(row(&input.port.label, format!("{folder}/"), ColorRole::Muted))
 }
 
 /// A label with a list of model names, one per line: file names without their folder, cut to the card.
@@ -368,7 +377,7 @@ fn issue_line(issue: &super::model::Issue) -> Div {
         IssueKind::Runtime => format!("Failed: {}", issue.message),
         _ => issue.message.to_string(),
     };
-    let fix = issue.fix.as_ref().filter(|_| issue.kind == IssueKind::Runtime).map(|(label, _)| {
+    let fix = issue.fix.as_ref().map(|(label, _)| {
         div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(format!("Fix in the node menu: {label}"))
     });
     div()

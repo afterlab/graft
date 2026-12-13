@@ -117,6 +117,8 @@ pub struct CanvasView {
     pub(super) hover: Hover,
     pub(super) focus: FocusHandle,
     pub(super) pending_fit: bool,
+    /// Nodes in the order they were added (newest last): they paint and hit above older ones.
+    pub(super) raised: Vec<SharedString>,
     pan_origin: Option<(Instant, Point<f32>)>,
     probed: Option<(Bounds<Pixels>, Viewport, u64, u64)>,
     /// The focused card field last seen (outer None: nothing seen yet).
@@ -234,7 +236,7 @@ impl CanvasView {
     pub fn with_engine(options: CanvasOptions, engine: Option<Arc<graft_core::LocalEngine>>, cx: &mut Context<Self>) -> Self {
         let (editor, problem) = open(&options, engine.as_ref());
         let issues = project::issues_by_node(&editor, editor.scope());
-        let graph = project::project(&editor, &HashSet::new(), &issues);
+        let graph = project::project(&editor, &HashSet::new(), &issues, &[]);
         let mut viewport = Viewport { zoom: options.zoom.unwrap_or(1.0).clamp(zoom::MIN, zoom::MAX), ..Viewport::default() };
         // `--center` names a node, or a graph point as `x,y`.
         let point_given = options.center.as_deref().and_then(|c| {
@@ -250,7 +252,7 @@ impl CanvasView {
         if let Some(v) = saved.filter(|_| centred.is_none() && options.zoom.is_none()) {
             viewport = Viewport { center: point(v.center[0], v.center[1]), zoom: v.zoom.clamp(zoom::MIN, zoom::MAX) };
         }
-        let pending_fit = centred.is_none() && options.zoom.is_none() && saved.is_none() && !graph.is_empty();
+        let pending_fit = centred.is_none() && options.zoom.is_none() && !graph.is_empty();
         let mut stats = FrameStats::default();
         stats.widgets = options.widgets.name();
         let weak = cx.entity().downgrade();
@@ -302,6 +304,7 @@ impl CanvasView {
             hover: Hover::default(),
             focus: cx.focus_handle(),
             pending_fit,
+            raised: Vec::new(),
             pan_origin: None,
             probed: None,
             probed_focus: None,
@@ -360,7 +363,7 @@ impl CanvasView {
         self.shared.graph.borrow().is_empty()
     }
 
-    fn content_bounds(&self) -> Option<Bounds<f32>> {
+    pub(super) fn content_bounds(&self) -> Option<Bounds<f32>> {
         geometry::content_bounds(&self.shared.graph.borrow())
     }
 
@@ -396,18 +399,6 @@ impl CanvasView {
     pub(super) fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
         if let Some(b) = self.shared.bounds.get() {
             self.viewport.zoom_about(b.center(), factor, b);
-            cx.notify();
-        }
-    }
-
-    /// Fit the selected nodes, or the whole graph when none is selected.
-    pub(super) fn fit(&mut self, cx: &mut Context<Self>) {
-        let selected = {
-            let graph = self.shared.graph.borrow();
-            self.sel.nodes.iter().filter_map(|i| graph.nodes.get(*i as usize)).map(geometry::node_bounds).reduce(|a, b| a.union(&b))
-        };
-        if let (Some(content), Some(b)) = (selected.or_else(|| self.content_bounds()), self.shared.bounds.get()) {
-            self.viewport = Viewport::fit(content, b);
             cx.notify();
         }
     }
@@ -575,6 +566,7 @@ impl Render for CanvasView {
         self.sync_widgets(window, cx);
         self.poll_file_issues(cx);
         self.sync_media(cx);
+        self.sync_previews();
         self.track_dwell(cx);
         self.update_palette(cx);
         self.arm_notice_timer(cx);
@@ -586,9 +578,7 @@ impl Render for CanvasView {
         }
         if let Some(b) = bounds.filter(|_| self.pending_fit) {
             self.pending_fit = false;
-            if let Some(content) = self.content_bounds() {
-                self.viewport = Viewport::fit(content, b);
-            }
+            self.fit_on_open(b);
         }
         if self.options.auto_pan {
             self.advance_auto_pan();
@@ -678,7 +668,7 @@ impl Render for CanvasView {
             }));
         self.node_actions(root, cx)
             .child(element)
-            .when(empty, |d| d.child(super::empty_state()))
+            .when(empty && self.palette.is_none() && self.context.is_none(), |d| d.child(super::empty_state()))
             .children(self.tabs_element(cx))
             .children(self.history_element())
             .children(self.notice_element())

@@ -14,11 +14,9 @@ pub struct InputTarget {
 
 #[derive(Clone, Debug)]
 pub enum CanvasEvent {
-    /// An error band's "Show in log".
-    ShowLog,
     /// A model input was clicked: open the picker for this kind of file at a window position.
     PickModel { target: InputTarget, kind: String, folder: bool, current: Option<String>, at: Point<Pixels> },
-    /// An issue band's "Download": a missing model a plugin declares (plugin name, model id).
+    /// The hover card's "Download": a missing model a plugin declares (plugin name, model id).
     DownloadModel { plugin: String, model: String },
     /// A node card's (or the status line's) "Install plugin": the plugins the open workflow needs (the shell
     /// shows the install prompt, or the Plugins window when the workflow records none).

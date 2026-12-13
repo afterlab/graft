@@ -1,4 +1,4 @@
-//! A node at the compact level of detail: its title, category, labels, values, folds and error band
+//! A node at the compact level of detail: its title, category, labels, values and folds
 //! painted from token geometry, with no widget entities. Everything sits where `rows::Slots` and
 //! `geometry` put the full card's parts.
 
@@ -9,7 +9,7 @@ use super::controls::rich::parse_hex;
 use super::curve;
 use super::geometry as geo;
 use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind, slider_frac};
-use super::paint::{self, border_role, rounded, scaled, text, text_fit};
+use super::paint::{self, border_role, chip, rounded, scaled, text, text_fit, text_fit_start};
 use super::prompt;
 use super::rows;
 use super::viewport::Viewport;
@@ -44,7 +44,7 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
     let node = &graph.nodes[ix as usize];
     let pen = Pen { vp, canvas };
     let r = pen.rect(geo::node_bounds(node));
-    paint::card(window, r, vp.zoom, Some(border_role(node, hovered)), node.label);
+    paint::card(window, r, vp.zoom, Some(border_role(hovered)), node.label);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
         header(window, cx, node, title, &pen);
         if node.collapsed {
@@ -62,9 +62,6 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
         }
         if let Some(b) = geo::fold_rect(node) {
             fold(window, cx, node, b, &pen);
-        }
-        if let Some(b) = geo::issue_rect(node) {
-            issues(window, cx, node, b, &pen);
         }
     });
 }
@@ -182,19 +179,29 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
         }
         _ => {
             draw_field(window);
-            let shown: SharedString = match kind {
-                WidgetKind::Mask { .. } if value.is_empty() => "Paint mask".into(),
-                WidgetKind::File { .. } | WidgetKind::Mask { .. } => value.rsplit(['/', '\\']).next().unwrap_or_default().to_owned().into(),
-                _ => value.clone(),
+            // Files show their name only, cut from the start, and models their name without the extension,
+            // cut at the end, as the live card does.
+            let named = matches!(kind, WidgetKind::File { .. } | WidgetKind::Mask { .. });
+            let (shown, faint): (SharedString, bool) = match kind {
+                WidgetKind::Mask { .. } if value.is_empty() => ("Paint mask".into(), false),
+                WidgetKind::Model { .. } if value.is_empty() => ("Choose a model".into(), true),
+                WidgetKind::Model { .. } => (super::controls::rich::model_name(&value).to_owned().into(), row.unavailable),
+                _ if named => (super::controls::rich::leaf(&value).to_owned().into(), row.unavailable),
+                _ => (value.clone(), false),
             };
+            let ink = if faint { theme::color(ColorRole::Faint) } else { value_ink };
+            // The same chip as the live card: "missing" for a model that is not installed, else its architecture.
+            let note: Option<SharedString> = if row.unavailable { Some("missing".into()) } else { row.badge.clone() };
             window.with_content_mask(Some(ContentMask { bounds: field }), |window| {
-                // The value ends in an ellipsis before the badge (or the chevron), never under it.
-                let end = right - pad - tk::size(Size::IconSmall);
-                let badge_w = row.badge.as_ref().map_or(0.0, |b| b.chars().count() as f32 * tk::font(TypeRole::UiSmall).size * tk::canvas::PROSE_ADVANCE + pad);
-                let max = scaled((end - badge_w - left - 2.0 * pad).max(0.0), z);
-                text_fit(window, cx, &shown, value_role, pen.font(value_role), pen.s(point(left + pad, y)), value_ink, false, Some(max));
-                if let Some(badge) = &row.badge {
-                    text(window, cx, badge, TypeRole::UiSmall, pen.font(TypeRole::UiSmall), pen.s(point(end, y)), muted, true);
+                // The value ends before the chip (and the chevron), never under it.
+                let end = pen.s(point(right - pad - tk::size(Size::IconSmall), y));
+                let chip_w = note.as_ref().map_or(Pixels::ZERO, |n| chip(window, cx, n, pen.font(TypeRole::UiSmall), end, z) + scaled(pad, z));
+                let start = pen.s(point(left + pad, y));
+                let max = (end.x - chip_w - start.x).max(Pixels::ZERO);
+                if named {
+                    text_fit_start(window, cx, &shown, value_role, pen.font(value_role), start, ink, max);
+                } else {
+                    text_fit(window, cx, &shown, value_role, pen.font(value_role), start, ink, false, Some(max));
                 }
             });
         }
@@ -210,39 +217,4 @@ fn fold(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pe
     };
     let at = pen.s(point(b.origin.x + geo::row_inset(), b.origin.y + b.size.height / 2.0));
     text(window, cx, &label, role, pen.font(role), at, theme::color(ColorRole::Muted), false);
-}
-
-fn issues(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pen: &Pen) {
-    let Some((_, first, _)) = node.band() else { return };
-    let ink = if first.error { ColorRole::Error } else { ColorRole::Warn };
-    let r = pen.rect(b);
-    let fill = theme::hsla(tk::color(tk::canvas::NODE_BODY_ROLE).mix(tk::color(ink), tk::canvas::ISSUE_FILL));
-    window.paint_quad(fill_quad(r, fill));
-    let role = tk::canvas::NODE_LABEL_TYPE;
-    let pad = tk::space(Space::S);
-    let per_line = ((node.width - 2.0 * pad) / (tk::font(role).size * tk::canvas::PROSE_ADVANCE)).floor().max(1.0) as usize;
-    for (n, line) in prompt::wrap(&first.message, per_line).iter().take(tk::canvas::ISSUE_LINES).enumerate() {
-        let at = pen.s(point(b.origin.x + pad, b.origin.y + pad + rows::line() * (n as f32 + 0.5)));
-        text(window, cx, &line.clone().into(), role, pen.font(role), at, theme::color(ColorRole::Foreground), false);
-    }
-    // The buttons the card shows, as plain chips.
-    let h = tk::size(Size::NodeControl);
-    let top = b.origin.y + b.size.height - pad - h;
-    let mut x = b.origin.x + pad;
-    let locate = node.issues.iter().any(|i| i.locate.is_some()).then(|| (SharedString::from("Locate\u{2026}"), first.fix.is_none()));
-    let download = node.issues.iter().any(|i| i.download.is_some()).then(|| (SharedString::from("Download…"), true));
-    let labels: Vec<(SharedString, bool)> = first.fix.iter().map(|(t, _)| (t.clone(), true)).chain(download).chain(locate).chain([("Show in log".into(), false)]).collect();
-    for (label, primary) in labels {
-        let w = label.chars().count() as f32 * tk::font(role).size * tk::canvas::PROSE_ADVANCE + 2.0 * pad;
-        let chip = Bounds::from_corners(pen.s(point(x, top)), pen.s(point(x + w, top + h)));
-        let fill = if primary { ColorRole::Accent } else { ColorRole::Field };
-        window.paint_quad(rounded(chip, scaled(tk::radius(Radius::Small), pen.vp.zoom), theme::color(fill), None));
-        let ink = if primary { ColorRole::OnAccent } else { ColorRole::Foreground };
-        text(window, cx, &label, role, pen.font(role), pen.s(point(x + pad, top + h / 2.0)), theme::color(ink), false);
-        x += w + tk::space(Space::Xs);
-    }
-}
-
-fn fill_quad(r: Bounds<Pixels>, color: Hsla) -> PaintQuad {
-    quad(r, Corners::default(), color, Edges::default(), transparent_black(), BorderStyle::Solid)
 }

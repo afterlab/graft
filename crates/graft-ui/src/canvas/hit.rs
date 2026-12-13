@@ -61,7 +61,7 @@ fn reach(token: Size, zoom: f32) -> f32 {
 pub fn sockets_of(graph: &CanvasGraph, ix: u32) -> impl Iterator<Item = (Socket, Point<f32>)> + '_ {
     let n = &graph.nodes[ix as usize];
     let outs = (0..n.outputs.len()).map(|k| (Side::Output, k));
-    let ins = (0..n.inputs.len()).filter(|k| geometry::input_visible(n, *k)).map(|k| (Side::Input, k));
+    let ins = (0..n.inputs.len()).filter(|k| geometry::has_socket(n, *k)).map(|k| (Side::Input, k));
     outs.chain(ins).map(move |(side, k)| (Socket { node: ix, side, index: k as u16 }, geometry::socket_anchor(n, side, k)))
 }
 
@@ -79,7 +79,9 @@ impl CanvasView {
         let lod = Lod::for_zoom(vp.zoom);
         let r = reach(Size::SnapRadius, vp.zoom);
         let near = Bounds::new(point(p.x - r, p.y - r), size(2.0 * r, 2.0 * r));
-        let candidates = self.shared.nodes.query(near);
+        // Topmost last, as painted: the selection above the rest.
+        let mut candidates = self.shared.nodes.query(near);
+        candidates.sort_by_key(|i| self.sel.nodes.contains(i));
         let node = candidates.iter().rev().copied().find(|i| geometry::node_bounds(&graph.nodes[*i as usize]).contains(&p));
         let handle = reach(Size::NodeResizeHandle, vp.zoom);
         let sizable = |i: &u32| {
@@ -103,8 +105,8 @@ impl CanvasView {
                         return Hit::Widget((ix, i as u16));
                     }
                 }
-                // The fold row and the error band hold buttons of their own.
-                if geometry::fold_rect(n).into_iter().chain(geometry::issue_rect(n)).any(|b| b.contains(&p)) {
+                // The fold row is a button of its own.
+                if geometry::fold_rect(n).is_some_and(|b| b.contains(&p)) {
                     return Hit::Widget((ix, 0));
                 }
                 // A live media slot (player transport, wipe handle, mode switcher) owns the pointer.

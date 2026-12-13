@@ -1,5 +1,5 @@
-//! Locate: a node whose input names a file or a model that cannot be found shows a Locate button in
-//! its issue band. A missing file is found by the engine's validation (`file.missing`, `file.hash_changed`
+//! Locate: a node whose input names a file or a model that cannot be found offers Locate in its hover
+//! card (and in the status line of a refused Run). A missing file is found by the engine's validation (`file.missing`, `file.hash_changed`
 //! for a document it holds); Locate asks for the file and points the input at it (`locate_file`: a
 //! saved document keeps a copy next to itself). A missing model opens the model picker.
 
@@ -60,7 +60,7 @@ impl CanvasView {
                         message: d.message.into(),
                         port: d.port.map(|p| p.to_string().into()),
                         fix,
-                        kind: super::model::IssueKind::Validation,
+                        kind: super::model::IssueKind::Unavailable,
                         locate: Some(Locate::File),
                         download: None,
                         install: false,
@@ -76,7 +76,7 @@ impl CanvasView {
     }
 
     /// The Locate button of node `ix`'s issue `n`.
-    pub(super) fn locate(&mut self, ix: u32, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn locate(&mut self, ix: u32, n: usize, cx: &mut Context<Self>) {
         let (node, issue) = {
             let graph = self.shared.graph.borrow();
             let Some(node) = graph.nodes.get(ix as usize) else { return };
@@ -86,13 +86,27 @@ impl CanvasView {
         let Some(port) = issue.port.clone() else { return };
         let Some(key) = self.key_of(&super::events::InputTarget { node: node.clone().into(), port: port.clone() }) else { return };
         match issue.locate {
-            Some(Locate::Model) => {
-                let at = window.mouse_position();
-                self.request_model(key, at, cx);
-            }
+            Some(Locate::Model) => self.request_model(key, cx),
             Some(Locate::File) => self.locate_file(node, port.to_string(), key, cx),
             None => {}
         }
+    }
+
+    /// Where a picker for input `key` opens: under its field on the node. A field not fully on screen
+    /// (Locate from the status line, a node near an edge) is brought into view first, as Find Node shows a node.
+    pub(super) fn row_anchor(&mut self, key: super::controls::Key, cx: &mut Context<Self>) -> Option<Point<Pixels>> {
+        let canvas = self.shared.bounds.get()?;
+        let (id, field) = {
+            let graph = self.shared.graph.borrow();
+            let node = graph.nodes.get(key.0 as usize)?;
+            (NodeId::new(node.id.as_ref()), super::geometry::control_rect(node, key.1 as usize))
+        };
+        let on_screen = |r: Bounds<Pixels>| r.left() >= canvas.left() && r.right() <= canvas.right() && r.top() >= canvas.top() && r.bottom() <= canvas.bottom();
+        if !on_screen(self.viewport.rect_to_screen(field, canvas)) {
+            self.show_node(&id, cx);
+        }
+        let r = self.viewport.rect_to_screen(field, canvas);
+        Some(point(r.left(), r.bottom()))
     }
 
     fn locate_file(&mut self, node: String, port: String, key: super::controls::Key, cx: &mut Context<Self>) {

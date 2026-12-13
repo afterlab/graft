@@ -79,6 +79,31 @@ impl CanvasView {
         activity
     }
 
+    /// A node without a media slot that has a run preview (the Sampler's live and final latent) shows it in its
+    /// card under the rows, at the card's width; the node grows by it and pushes the nodes under it clear.
+    pub(super) fn sync_previews(&mut self) {
+        let activity = self.activity();
+        let graph = self.shared.graph.clone();
+        let mut graph = graph.borrow_mut();
+        let mut changed = false;
+        for (ix, node) in graph.nodes.iter_mut().enumerate().filter(|(_, n)| n.media.is_none()) {
+            let want = activity.nodes.get(&(ix as u32)).and_then(|v| v.preview.as_ref()).map_or(0.0, |p| super::geometry::preview_height(node, p.width, p.height));
+            if (node.preview - want).abs() > 0.5 {
+                node.preview = want;
+                super::rows::relayout(node);
+                changed = true;
+            }
+        }
+        if !changed {
+            return;
+        }
+        if !matches!(self.gesture, super::gesture::Gesture::Move(_) | super::gesture::Gesture::Resize(_)) {
+            super::clearance::keep_clear(&mut graph);
+        }
+        drop(graph);
+        self.reindex();
+    }
+
     /// The failures of the latest run as issues, merged into the validation issues the cards show
     /// (compactly: a slim title accent, the message in the hover card, the one-click fix in the node menu).
     pub(super) fn issues_with_failures(&self) -> HashMap<String, Vec<Issue>> {

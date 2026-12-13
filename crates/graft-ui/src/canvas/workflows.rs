@@ -266,7 +266,7 @@ impl CanvasView {
             runs: RunLog::default(),
             agent: AgentMarks::default(),
         };
-        self.pending_fit = saved.is_none();
+        self.pending_fit = true;
         if blank_alone {
             let old = std::mem::take(&mut self.runs);
             self.forget_runs(old);
@@ -281,7 +281,7 @@ impl CanvasView {
         }
         self.flows.parked.push(Some(fresh));
         self.activate_workflow(self.flows.parked.len() - 1, cx);
-        self.pending_fit = saved.is_none();
+        self.pending_fit = true;
     }
 
     fn position_of(&self, path: &Path) -> Option<usize> {

@@ -1,6 +1,5 @@
-//! What a node card's controls ask the canvas view for: open or close the "Advanced" fold, apply
-//! the one-click fix of an error band, show the log, pick a model or a file, launch the mask
-//! painter, edit a prompt. Values themselves go through `commit_value`.
+//! What a node card's controls ask the canvas view for: open or close the "Advanced" fold, locate or
+//! download what an issue names, pick a model or a file, launch the mask painter, edit a prompt. Values themselves go through `commit_value`.
 
 use gpui_kit::*;
 use graft_graph::{EditOp, Transaction};
@@ -30,9 +29,7 @@ impl CanvasView {
     pub(super) fn row_act(&mut self, act: RowAct, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             RowAct::Fold(ix) => self.toggle_fold(ix, cx),
-            RowAct::Fix(ix, n) => self.apply_fix(ix, n, cx),
-            RowAct::Locate(ix, n) => self.locate(ix, n, window, cx),
-            RowAct::ShowLog => cx.emit(CanvasEvent::ShowLog),
+            RowAct::Locate(ix, n) => self.locate(ix, n, cx),
             RowAct::Download(ix, n) => {
                 let what = self.shared.graph.borrow().nodes.get(ix as usize).and_then(|node| node.issues.get(n)).and_then(|i| i.download.clone());
                 if let Some((plugin, model)) = what {
@@ -40,7 +37,7 @@ impl CanvasView {
                     cx.emit(CanvasEvent::DownloadModel { plugin: plugin.to_string(), model: model.to_string() });
                 }
             }
-            RowAct::PickModel(key, at) => self.request_model(key, at, cx),
+            RowAct::PickModel(key) => self.request_model(key, cx),
             RowAct::PickFile(key) => self.pick_file(key, cx),
             RowAct::PaintMask(key) => self.request_mask(key, cx),
             RowAct::CurveDown(key, at, clicks) => self.begin_curve(key, at, clicks, window, cx),
@@ -78,7 +75,9 @@ impl CanvasView {
         }
     }
 
-    pub(super) fn request_model(&mut self, key: Key, at: Point<Pixels>, cx: &mut Context<Self>) {
+    /// The model picker for a model input, opening under the input's field (the node panned into view first).
+    pub(super) fn request_model(&mut self, key: Key, cx: &mut Context<Self>) {
+        let Some(at) = self.row_anchor(key, cx) else { return };
         let (Some(target), Some(row)) = (self.target_of(key), self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).cloned()) else { return };
         let Some(WidgetKind::Model { kind, folder }) = row.widget else { return };
         let current = match &row.value {

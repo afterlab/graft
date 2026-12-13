@@ -260,6 +260,10 @@ impl Shell {
     /// Open the model picker for one loader kind at a window position. The canvas calls this from a
     /// loader node's model field; the choice comes back as a `ModelsEvent::Picked` note on the log.
     pub fn show_model_picker(&mut self, kind: &str, folder: bool, current: Option<String>, at: Point<Pixels>, target: Option<crate::canvas::InputTarget>, window: &mut Window, cx: &mut Context<Self>) {
+        // The picker fits the window: near the right or bottom edge it moves in (never off-screen).
+        let (win, m) = (window.viewport_size(), theme::px_space(tk::Space::S));
+        let (w, h) = (theme::px_size(tk::Size::ModelsDetailWidth), theme::px_size(tk::Size::ModelsDetailHeight));
+        let at = point(at.x.min(win.width - w - m).max(m), at.y.min(win.height - h - m).max(m));
         let bridge = self.bridge.clone();
         let kind = kind.to_owned();
         let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, current, folder, cx));
@@ -286,7 +290,6 @@ impl Shell {
     fn canvas_event(&mut self, event: &crate::canvas::CanvasEvent, window: &mut Window, cx: &mut Context<Self>) {
         use crate::canvas::CanvasEvent;
         match event {
-            CanvasEvent::ShowLog => self.show_panel(PanelKind::Log, window, cx),
             CanvasEvent::PickModel { target, kind, folder, current, at } => self.show_model_picker(kind, *folder, current.clone(), *at, Some(target.clone()), window, cx),
             CanvasEvent::DownloadModel { plugin, model } => self.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
             CanvasEvent::InstallPlugins { .. } => self.install_missing_plugins(window, cx),
@@ -587,7 +590,7 @@ impl Shell {
                     v.push(link("run-blocked-download", "Download…").on_click(cx.listener(move |this, _, _, cx| this.bridge.update(cx, |b, cx| b.download_model(&plugin, &model, cx)))).into_any_element());
                 }
                 let canvas = self.panels.graph().clone();
-                v.push(link("run-blocked-locate", "Locate…").on_click(move |_, window, cx| canvas.update(cx, |c, cx| c.locate_blocked(&node, &port, window, cx))).into_any_element());
+                v.push(link("run-blocked-locate", "Locate…").on_click(move |_, _, cx| canvas.update(cx, |c, cx| c.locate_blocked(&node, &port, cx))).into_any_element());
                 v
             }
             None => Vec::new(),

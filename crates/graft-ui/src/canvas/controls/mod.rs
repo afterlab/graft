@@ -70,16 +70,12 @@ pub enum WidgetState {
 pub enum RowAct {
     /// Open or close a node's "Advanced" fold.
     Fold(u32),
-    /// Apply the one-click fix of a node's issue (node, issue index).
-    Fix(u32, usize),
     /// Locate the file or model a node's issue is about (node, issue index).
     Locate(u32, usize),
     /// Download the declared model a node's issue is about (node, issue index).
     Download(u32, usize),
-    /// Show the log panel.
-    ShowLog,
-    /// Open the model picker for a model input, anchored at a window position.
-    PickModel(Key, Point<Pixels>),
+    /// Open the model picker for a model input (it opens under the input's field).
+    PickModel(Key),
     /// Open the file dialog for a file input.
     PickFile(Key),
     /// Launch the mask painter for a mask input.
@@ -88,7 +84,7 @@ pub enum RowAct {
     CurveDown(Key, Point<Pixels>, usize),
     /// Choose the channel a curve edits.
     CurveChannel(Key, usize),
-    /// Put the keyboard cursor in a prompt field.
+    /// Put the keyboard cursor in a prompt or file field.
     EditPrompt(Key),
 }
 

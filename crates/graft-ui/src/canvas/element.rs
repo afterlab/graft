@@ -126,8 +126,10 @@ impl Element for CanvasElement {
         let vp = self.viewport;
         let vis = vp.visible(bounds);
         let graph = self.shared.graph.borrow();
-        let nodes: Vec<u32> =
+        let mut nodes: Vec<u32> =
             self.shared.nodes.query(vis).into_iter().filter(|i| geometry::node_bounds(&graph.nodes[*i as usize]).intersects(&vis)).collect();
+        // Paint order: newest last (the projection's order), the selection above everything.
+        nodes.sort_by_key(|i| self.decor.selection.nodes.contains(i));
         let wire_bounds = &self.shared.wire_bounds;
         let wires: Vec<u32> = self.shared.wires.query(vis).into_iter().filter(|i| wire_bounds[*i as usize].intersects(&vis)).collect();
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
@@ -206,6 +208,9 @@ impl Element for CanvasElement {
                 }
                 decor::node(window, &graph, ix, &self.decor, &vp, bounds);
                 if let Some(v) = self.activity.nodes.get(&ix) {
+                    if lod != Lod::Silhouette {
+                        activity_paint::preview(window, v, &graph.nodes[ix as usize], &vp, bounds);
+                    }
                     activity_paint::mark(window, cx, &graph.nodes[ix as usize], v, &vp, bounds);
                 }
                 if let Some(s) = self.agent.get(&ix) {
@@ -220,11 +225,10 @@ impl Element for CanvasElement {
                 counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
             }
-            // Tags and previews go over every node, so a preview is never hidden by its neighbour.
+            // Phase tags go over every node, so a tag is never hidden by its neighbour.
             for &ix in &state.nodes {
                 if let Some(v) = self.activity.nodes.get(&ix) {
-                    let blocked = |r: Bounds<f32>| self.shared.nodes.query(r).into_iter().any(|j| j != ix && geometry::node_bounds(&graph.nodes[j as usize]).intersects(&r));
-                    activity_paint::tag_and_preview(window, cx, &graph.nodes[ix as usize], v, &vp, bounds, lod, &blocked);
+                    activity_paint::tag_above(window, cx, &graph.nodes[ix as usize], v, &vp, bounds);
                 }
             }
             decor::temp_wire(window, &self.decor, &vp, bounds, shape);

@@ -68,10 +68,8 @@ pub const TAG_BACKDROP: f32 = 0.94;
 /// Below this zoom a tag is a bare coloured dot (its text would be unreadable).
 pub const TAG_TEXT_MIN_ZOOM: f32 = 0.45;
 
-/// A preview image sits beside its node, in the first free place of below, right, left, above
-/// (see `activity_paint::preview_rect`): gap, longest side (design px), border opacity.
-pub const PREVIEW_GAP: f32 = 8.0;
-pub const PREVIEW_MAX: f32 = 200.0;
+/// A run preview sits in its node, under the rows at the card's width (`geometry::preview_rect`); below
+/// this zoom it is not drawn.
 pub const PREVIEW_MIN_ZOOM: f32 = 0.3;
 
 /// Nodes an agent (an MCP client or the CLI) just edited: their colour, how long the highlight

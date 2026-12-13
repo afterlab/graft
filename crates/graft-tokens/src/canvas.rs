@@ -121,10 +121,6 @@ pub const PROSE_ADVANCE: f32 = 0.54;
 /// The same estimate for menu rows, which sizes a menu to its widest row: medium-weight labels and
 /// shortcut text with capitals and "+" run wider than prose, and a cut label is worse than spare room.
 pub const MENU_ADVANCE: f32 = 0.6;
-/// Lines of an error or warning message shown on a node (the hover card shows all of it).
-pub const ISSUE_LINES: usize = 2;
-/// Fill of an error or warning band on a node, as a share of its colour over the card body.
-pub const ISSUE_FILL: f32 = 0.16;
 /// Rows of a node the curve plot is divided into on each axis (grid lines).
 pub const CURVE_GRID: usize = 4;
 /// Samples of a drawn curve.
