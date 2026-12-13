@@ -66,6 +66,7 @@ fn live_feed(file: PathBuf) -> async_channel::Receiver<EngineEvent> {
             manifest: sidecar_of(&file),
             mime: "image/png".into(),
             meta: serde_json::Value::Null,
+            text: None,
             bytes,
             width: None,
             height: None,
