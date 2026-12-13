@@ -1,5 +1,6 @@
 //! The uv release Graft downloads when no uv is configured (`GRAFT_UV`), bundled next to the
-//! executable or on PATH. This file is the only place the pinned version and its checksums live.
+//! executable or on PATH, and fetching it. This file is the only place the pinned version and its
+//! checksums live.
 //!
 //! To bump uv: choose a release on https://github.com/astral-sh/uv/releases, set [`UV_VERSION`],
 //! and for every row below copy the hash from the release's `<archive>.sha256` file and the archive
@@ -7,6 +8,14 @@
 //! x86_64 archives and check `sha256sum` agrees with the published files. Graft refuses an archive
 //! whose size or hash differs, so a wrong row fails loudly on first use, never silently. A uv that an
 //! older Graft fetched into `<data>/bin` is replaced the next time downloads are allowed.
+
+use super::failure::{self, FailureKind, SetupFailure};
+use graft_registry::download::{self, ErrorKind};
+use std::{
+    fs::{self, File},
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
+};
 
 /// The pinned uv release.
 pub const UV_VERSION: &str = "0.13.12";
@@ -90,4 +99,116 @@ pub fn this_platform() -> Option<&'static UvArchive> {
 pub fn url(archive: &UvArchive) -> String {
     let base = std::env::var("GRAFT_UV_DOWNLOAD_URL").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| UV_RELEASES.to_string());
     format!("{}/{UV_VERSION}/{}", base.trim_end_matches('/'), archive.file)
+}
+
+/// Version file written next to the unpacked uv.
+const VERSION_FILE: &str = "uv.version";
+
+/// The uv executable a previous fetch left in `bin`, if it is the pinned version.
+pub(crate) fn fetched(bin: &Path) -> Option<PathBuf> {
+    let exe = bin.join(crate::platform::exe_name("uv"));
+    let version = fs::read_to_string(bin.join(VERSION_FILE)).ok()?;
+    (exe.is_file() && version.lines().next() == Some(UV_VERSION)).then_some(exe)
+}
+
+/// Any uv a fetch left in `bin` (an older pin included): used when downloads are not allowed.
+pub(crate) fn any_fetched(bin: &Path) -> Option<PathBuf> {
+    let exe = bin.join(crate::platform::exe_name("uv"));
+    exe.is_file().then_some(exe)
+}
+
+/// Downloads the pinned uv into `bin` with Graft's one downloader (resumable, size and sha256
+/// checked before anything is unpacked), then unpacks it. `progress(done, total)` gets the bytes on
+/// disk; `note` one line per retry or resume. Blocking; the manager runs it on a blocking thread.
+pub(crate) fn fetch_uv(bin: &Path, progress: &(dyn Fn(u64, u64) + Sync), note: &(dyn Fn(&str) + Sync)) -> Result<PathBuf, SetupFailure> {
+    let archive = this_platform().ok_or_else(|| {
+        failure::failure(FailureKind::Other, format!("Graft has no pinned uv for {}-{}; set GRAFT_UV to a uv executable", std::env::consts::ARCH, std::env::consts::OS), bin)
+    })?;
+    let io = |what: &str, e: std::io::Error| {
+        let detail = format!("{what}: {e}");
+        failure::failure(failure::classify(&detail), detail, bin)
+    };
+    let staging = bin.join(".download");
+    fs::create_dir_all(&staging).map_err(|e| io("creating the download folder", e))?;
+    let part = staging.join(format!("{UV_VERSION}-{}.part", archive.file));
+    let on_bytes = |done: u64| progress(done, archive.size);
+    let on_note = |line: String| note(&line);
+    let never = AtomicBool::new(false);
+    let sink = download::Sink { progress: &on_bytes, note: &on_note, cancel: &never };
+    download::fetch(&download::agent(), &url(archive), None, &part, archive.size, archive.sha256, &sink).map_err(|e| {
+        let kind = match e.kind {
+            ErrorKind::Offline => FailureKind::Offline,
+            ErrorKind::Proxy => FailureKind::Proxy,
+            ErrorKind::Tls => FailureKind::Certificate,
+            ErrorKind::Checksum => FailureKind::Checksum,
+            ErrorKind::DiskFull => FailureKind::DiskFull,
+            _ => failure::classify(&e.message),
+        };
+        failure::failure(kind, e.message, bin)
+    })?;
+    note(&format!("uv {UV_VERSION} verified: sha256 {}", archive.sha256));
+    let exe = unpack(archive, &part, bin).map_err(|e| io("unpacking uv", e))?;
+    fs::write(bin.join(VERSION_FILE), format!("{UV_VERSION}\n{}\n{}\n", archive.file, archive.sha256)).map_err(|e| io("writing the uv version file", e))?;
+    if let Err(e) = fs::remove_dir_all(&staging) {
+        tracing::warn!("{}: {e}", staging.display());
+    }
+    Ok(exe)
+}
+
+/// Extracts the `uv` executable (only it) and moves it into place atomically.
+fn unpack(archive: &UvArchive, file: &Path, bin: &Path) -> std::io::Result<PathBuf> {
+    let name = crate::platform::exe_name("uv");
+    let tmp = bin.join(format!("{name}.new"));
+    let found = if archive.is_zip() { unpack_zip(file, &name, &tmp)? } else { unpack_tar_gz(file, &name, &tmp)? };
+    if !found {
+        return Err(std::io::Error::other(format!("{} holds no {name}", archive.file)));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))?;
+    }
+    let exe = bin.join(&name);
+    // Windows cannot replace a running executable: move the old one aside first.
+    if exe.exists() {
+        let old = bin.join(format!("{name}.old"));
+        let _ = fs::remove_file(&old);
+        fs::rename(&exe, &old)?;
+    }
+    fs::rename(&tmp, &exe)?;
+    Ok(exe)
+}
+
+fn file_name_is(path: &str, name: &str) -> bool {
+    path.rsplit(['/', '\\']).next() == Some(name)
+}
+
+fn unpack_tar_gz(file: &Path, name: &str, out: &Path) -> std::io::Result<bool> {
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(File::open(file)?));
+    for entry in tar.entries()? {
+        let mut entry = entry?;
+        let path = entry.path()?.to_string_lossy().into_owned();
+        if entry.header().entry_type().is_file() && file_name_is(&path, name) {
+            let mut dst = File::create(out)?;
+            std::io::copy(&mut entry, &mut dst)?;
+            dst.sync_all()?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn unpack_zip(file: &Path, name: &str, out: &Path) -> std::io::Result<bool> {
+    let mut zip = zip::ZipArchive::new(File::open(file)?).map_err(std::io::Error::other)?;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i).map_err(std::io::Error::other)?;
+        let path = entry.name().map(|n| n.into_owned()).unwrap_or_default();
+        if entry.is_file() && file_name_is(&path, name) {
+            let mut dst = File::create(out)?;
+            std::io::copy(&mut entry, &mut dst)?;
+            dst.sync_all()?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

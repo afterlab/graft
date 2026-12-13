@@ -4,9 +4,7 @@
 //! Creating or updating an environment runs under a file lock; uv runs offline unless downloads
 //! were approved, so nothing is fetched behind the user's back.
 
-mod disk;
 mod failure;
-mod fetch;
 mod plan;
 mod progress;
 mod project;

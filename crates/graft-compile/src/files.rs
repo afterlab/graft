@@ -2,11 +2,8 @@
 //! same path never hits a stale entry (`docs/contracts/core-api.md` §6).
 
 use graft_types::{FileRef, Sha256};
-use sha2::{Digest, Sha256 as Hasher};
 use std::{
     collections::HashMap,
-    fs::File,
-    io::Read,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::SystemTime,
@@ -67,15 +64,5 @@ impl InputFiles for InputDir {
 
 /// The SHA-256 of a file, lower-case hex.
 pub fn hash(path: &Path) -> std::io::Result<Sha256> {
-    let mut f = File::open(path)?;
-    let mut hasher = Hasher::new();
-    let mut buf = vec![0u8; 1 << 20];
-    loop {
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Ok(Sha256::new(format!("{:x}", hasher.finalize())))
+    graft_types::fs_util::sha256_file(path, None).map(Sha256::new)
 }

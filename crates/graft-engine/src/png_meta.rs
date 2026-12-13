@@ -82,10 +82,9 @@ pub fn embed(path: &Path, entries: &[(&str, &str)]) -> io::Result<()> {
             keep.insert(t.keyword.clone(), t.get_text().map_err(err)?);
         }
     }
-    let tmp = path.with_extension("png.tmp");
+    let mut out = Vec::new();
     {
-        let file = io::BufWriter::new(File::create(&tmp)?);
-        let mut enc = png::Encoder::new(file, d.info.width, d.info.height);
+        let mut enc = png::Encoder::new(&mut out, d.info.width, d.info.height);
         enc.set_color(d.info.color_type);
         enc.set_depth(d.info.bit_depth);
         if let Some(p) = &d.info.palette {
@@ -103,5 +102,5 @@ pub fn embed(path: &Path, entries: &[(&str, &str)]) -> io::Result<()> {
         w.write_image_data(&d.pixels).map_err(err)?;
         w.finish().map_err(err)?;
     }
-    std::fs::rename(&tmp, path)
+    graft_types::fs_util::write_atomic(path, &out)
 }

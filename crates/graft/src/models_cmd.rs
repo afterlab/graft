@@ -8,7 +8,8 @@ use crate::{
     exit::{self, CliError, CliResult},
 };
 use graft_core::{ApprovalGrant, ApprovalKindTag, CredentialStore, DeclaredModelInfo, EngineEvent, ModelDownloadRequest, HF_TOKEN_ACCOUNT};
-use graft_registry::download::{size_label, DownloadProgress, DownloadState};
+use graft_registry::download::{DownloadProgress, DownloadState};
+use graft_types::fs_util::size_label;
 use std::io::{BufRead, IsTerminal, Write};
 
 pub async fn declared(json: bool) -> CliResult {

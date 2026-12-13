@@ -5,7 +5,6 @@ use super::{memory, regions, rust, store, worker, Fail, Instance, Outs};
 use crate::{
     jobs::*,
     ledger::LedgerEntry,
-    manifest::now_rfc3339,
     outputs,
     value::{digest, hex, run_ident, Value},
     CacheMode,
@@ -139,7 +138,7 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str, keyle
     };
     if let Some(key) = idem {
         let consts = outs.iter().filter_map(|(p, v)| Some((p.as_str().to_owned(), serde_json::to_value(v.as_const()?).ok()?))).collect();
-        let entry = LedgerEntry { key: key.clone(), job: job.id().0.clone(), node: path.to_owned(), at: now_rfc3339(), outputs: consts };
+        let entry = LedgerEntry { key: key.clone(), job: job.id().0.clone(), node: path.to_owned(), at: fs_util::rfc3339_now(), outputs: consts };
         match job.rt.ledger.record(entry) {
             Ok(()) => job.log("info", path, format!("effects ledger: recorded {key}")),
             Err(e) => job.log("error", path, format!("effects ledger: could not record {key}: {e}")),

@@ -66,9 +66,9 @@ pub async fn gc(yes: bool) -> CliResult {
             return Ok(None);
         }
         for e in &plan.entries {
-            println!("{}  {}  {}", e.source, short(&e.commit), graft_registry::download::size_label(e.bytes));
+            println!("{}  {}  {}", e.source, short(&e.commit), graft_types::fs_util::size_label(e.bytes));
         }
-        println!("{} unused version{}, {} ({} in use stay)", plan.entries.len(), if plan.entries.len() == 1 { "" } else { "s" }, graft_registry::download::size_label(plan.bytes), plan.kept);
+        println!("{} unused version{}, {} ({} in use stay)", plan.entries.len(), if plan.entries.len() == 1 { "" } else { "s" }, graft_types::fs_util::size_label(plan.bytes), plan.kept);
         if !confirm("Remove them from the plugin store?", yes) {
             return Ok(None);
         }
@@ -78,7 +78,7 @@ pub async fn gc(yes: bool) -> CliResult {
     session.close().await;
     match result {
         Ok(Some(done)) => {
-            println!("removed {} version{}, freed {}", done.entries.len(), if done.entries.len() == 1 { "" } else { "s" }, graft_registry::download::size_label(done.bytes));
+            println!("removed {} version{}, freed {}", done.entries.len(), if done.entries.len() == 1 { "" } else { "s" }, graft_types::fs_util::size_label(done.bytes));
             Ok(exit::OK)
         }
         Ok(None) => Ok(exit::OK),

@@ -4,7 +4,8 @@
 //! per-step progress ([`SetupProgress`], read from uv's output). The app's setup screen and
 //! `graft env sync` both drive these.
 
-use super::{EnvError, EnvId, EnvInfo, EnvManager, EnvState, fetch, project, sizes, uv_pin};
+use super::{EnvError, EnvId, EnvInfo, EnvManager, EnvState, project, sizes, uv_pin};
+use graft_types::fs_util::size_label;
 pub use super::failure::{FailureKind, SetupFailure};
 use super::failure;
 use std::path::PathBuf;
@@ -126,7 +127,7 @@ impl EnvManager {
 
     /// A uv that is already here: `GRAFT_UV`, bundled, on PATH, or fetched before.
     pub fn find_uv(&self) -> Option<PathBuf> {
-        self.uv.locate().ok().or_else(|| fetch::fetched(&self.bin_dir()))
+        self.uv.locate().ok().or_else(|| uv_pin::fetched(&self.bin_dir()))
     }
 
     /// The uv to run: found, else the pinned release downloaded into `<data>/bin` (when downloads
@@ -138,15 +139,15 @@ impl EnvManager {
             Err(_) => {}
         }
         let bin = self.bin_dir();
-        if let Some(p) = fetch::fetched(&bin) {
+        if let Some(p) = uv_pin::fetched(&bin) {
             return Ok(p);
         }
         if !self.downloads_allowed(env) {
-            return fetch::any_fetched(&bin).ok_or_else(|| EnvError::DownloadRequired { env: env.clone(), step: "download uv".into() });
+            return uv_pin::any_fetched(&bin).ok_or_else(|| EnvError::DownloadRequired { env: env.clone(), step: "download uv".into() });
         }
         let _one = self.uv_fetch.lock().await;
         let _cross_process = super::uv::FileLock::acquire(bin.join("uv.lock")).await?;
-        if let Some(p) = fetch::fetched(&bin) {
+        if let Some(p) = uv_pin::fetched(&bin) {
             return Ok(p);
         }
         let size = uv_pin::this_platform().map_or(0, |a| a.size);
@@ -156,7 +157,7 @@ impl EnvManager {
         let dir = bin.clone();
         let mut job = tokio::task::spawn_blocking(move || {
             let (p, n) = (tx.clone(), tx);
-            fetch::fetch_uv(&dir, &move |done, _| drop(p.send(Ok(done))), &move |line| drop(n.send(Err(line.to_string()))))
+            uv_pin::fetch_uv(&dir, &move |done, _| drop(p.send(Ok(done))), &move |line| drop(n.send(Err(line.to_string()))))
         });
         let result = loop {
             tokio::select! {
@@ -317,14 +318,14 @@ impl EnvManager {
             envs: envs.iter().map(|e| e.id.clone()).collect(),
             download_bytes: download,
             disk_needed,
-            disk_free: super::disk::free_bytes(&self.data_dir),
+            disk_free: graft_registry::download::free_bytes(&self.data_dir),
             disk_path: self.data_dir.clone(),
             notes,
         }
     }
 
     fn empty_plan(&self, notes: Vec<String>) -> SetupPlan {
-        SetupPlan { steps: Vec::new(), envs: Vec::new(), download_bytes: 0, disk_needed: 0, disk_free: super::disk::free_bytes(&self.data_dir), disk_path: self.data_dir.clone(), notes }
+        SetupPlan { steps: Vec::new(), envs: Vec::new(), download_bytes: 0, disk_needed: 0, disk_free: graft_registry::download::free_bytes(&self.data_dir), disk_path: self.data_dir.clone(), notes }
     }
 
     /// Build every environment that is not ready (or `only` those): disk check, uv, then each
@@ -341,7 +342,7 @@ impl EnvManager {
         let plan = self.setup_plan(false, only).await;
         if !plan.disk_ok() {
             let free = plan.disk_free.unwrap_or(0);
-            let detail = format!("needs about {} GB free on {}, {} GB free", gb(plan.disk_needed), plan.disk_path.display(), gb(free));
+            let detail = format!("needs about {} free on {}, {} free", size_label(plan.disk_needed), plan.disk_path.display(), size_label(free));
             return Err(failure::failure(FailureKind::DiskFull, detail, &self.data_dir));
         }
         let targets: Vec<EnvId> = match only {
@@ -370,8 +371,4 @@ impl EnvManager {
             }
         }
     }
-}
-
-fn gb(bytes: u64) -> String {
-    format!("{:.1}", bytes as f64 / 1e9)
 }

@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 graft-types.workspace = true
 graft-protocol.workspace = true
+# Graft's one downloader and free-space check (`download`).
+graft-registry.workspace = true
 tokio.workspace = true
 memmap2.workspace = true
 serde.workspace = true

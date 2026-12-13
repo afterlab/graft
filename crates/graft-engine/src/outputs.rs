@@ -156,13 +156,8 @@ fn embed(job: &JobCtx, rec: &OutputRecord, manifest: &str) {
     }
 }
 
-/// SHA-256 of a file, hex.
-pub(crate) fn sha256_file(path: &Path) -> std::io::Result<String> {
-    use sha2::Digest;
-    let mut h = sha2::Sha256::new();
-    let mut f = std::fs::File::open(path)?;
-    std::io::copy(&mut f, &mut h)?;
-    Ok(h.finalize().iter().map(|b| format!("{b:02x}")).collect())
+fn sha256_file(path: &Path) -> std::io::Result<String> {
+    graft_types::fs_util::sha256_file(path, None)
 }
 
 /// At the end of a job: output hashes and timings into the manifest, that manifest into fresh PNGs, then

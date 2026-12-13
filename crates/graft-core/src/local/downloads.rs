@@ -8,7 +8,8 @@ use crate::{
     ApprovalDecision, ApprovalKind, ApprovalRequest, CoreError, DeclaredModelInfo, DownloadOutcome, EngineEvent, ModelDownloadReport, ModelDownloadRequest, Result, RunConsent,
     HF_TOKEN_ACCOUNT,
 };
-use graft_registry::download::{self, size_label, DownloadError, ErrorKind};
+use graft_registry::download::{self, DownloadError, ErrorKind};
+use graft_types::fs_util::size_label;
 use graft_registry::DeclaredEntry;
 use std::{
     collections::HashMap,

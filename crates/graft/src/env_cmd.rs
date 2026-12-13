@@ -45,18 +45,7 @@ fn no_environments(config: &graft_core::Config) -> String {
     format!("no Python environments: no plugin in {} needs one", if roots.is_empty() { "any plugin folder".into() } else { roots.join(", ") })
 }
 
-pub fn human(bytes: u64) -> String {
-    let b = bytes as f64;
-    if b >= 1e9 {
-        format!("{:.2} GB", b / 1e9)
-    } else if b >= 1e6 {
-        format!("{:.1} MB", b / 1e6)
-    } else if b >= 1e3 {
-        format!("{:.0} kB", b / 1e3)
-    } else {
-        format!("{bytes} B")
-    }
-}
+use graft_types::fs_util::size_label;
 
 fn label(key: StepKey) -> &'static str {
     match key {
@@ -80,19 +69,19 @@ fn print_plan(plan: &SetupPlan) {
         } else if step.bytes == 0 {
             String::new()
         } else if step.exact {
-            human(step.bytes)
+            size_label(step.bytes)
         } else {
-            format!("about {}", human(step.bytes))
+            format!("about {}", size_label(step.bytes))
         };
         eprintln!("  {:<44} {:>16}  {}", step.title, size, step.detail);
     }
-    eprintln!("  {:<44} {:>16}", "Total download", human(plan.download_bytes));
+    eprintln!("  {:<44} {:>16}", "Total download", size_label(plan.download_bytes));
     match plan.disk_free {
         Some(free) => eprintln!(
             "Disk: needs about {} free on {}; {} free{}",
-            human(plan.disk_needed),
+            size_label(plan.disk_needed),
             plan.disk_path.display(),
-            human(free),
+            size_label(free),
             if plan.disk_ok() { "" } else { " (NOT ENOUGH)" }
         ),
         None => eprintln!("Disk: free space on {} could not be read", plan.disk_path.display()),
@@ -141,7 +130,7 @@ impl Printer {
         };
         let bytes = if p.total > 0 {
             let pct = (p.done as f64 / p.total as f64 * 100.0).min(100.0);
-            format!(" {} of {}{} ({pct:.0}%)", human(p.done), if p.exact { "" } else { "about " }, human(p.total))
+            format!(" {} of {}{} ({pct:.0}%)", size_label(p.done), if p.exact { "" } else { "about " }, size_label(p.total))
         } else {
             String::new()
         };

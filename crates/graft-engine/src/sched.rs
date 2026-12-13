@@ -8,6 +8,7 @@
 //! send `trim_vram` first when their estimate exceeds free VRAM.
 
 use graft_protocol::{Descriptor, ModelCmd, ModelState, Tier};
+use graft_types::fs_util::size_label;
 use graft_workers::{EnvId, WorkerHandle};
 use std::{
     cmp::Reverse,
@@ -107,10 +108,6 @@ fn key_of(d: &Descriptor) -> Option<&str> {
 fn all_resident(info: &TaskInfo, ms: Option<&ModelState>) -> bool {
     let mut keys = info.descriptors.iter().filter_map(key_of).peekable();
     keys.peek().is_some() && keys.all(|k| resident(ms, k))
-}
-
-fn mib(bytes: u64) -> u64 {
-    bytes / 1_000_000
 }
 
 fn set_text(models: &[String]) -> String {
@@ -274,8 +271,8 @@ impl Scheduler {
             None => ms.ram.free,
         };
         if need > free {
-            let cap = self.cpu_budget.map_or_else(|| "free RAM".to_owned(), |b| format!("its {} MB budget", mib(b)));
-            return Err(format!("it needs {} MB and the cpu tier has {} MB free ({} MB in use, {cap}); a prefetch never evicts", mib(need), mib(free), mib(used)));
+            let cap = self.cpu_budget.map_or_else(|| "free RAM".to_owned(), |b| format!("its {} budget", size_label(b)));
+            return Err(format!("it needs {} and the cpu tier has {} free ({} in use, {cap}); a prefetch never evicts", size_label(need), size_label(free), size_label(used)));
         }
         Ok(missing)
     }
@@ -288,7 +285,7 @@ impl Scheduler {
         let missing = if !keys.is_empty() && keys.iter().all(|k| resident(Some(&ms), k)) { 0 } else { model_bytes };
         let need = missing + u64::from(hint_mb.unwrap_or(0)) * (1 << 20);
         if need > vram.free {
-            (self.log)("info", format!("env {}: trim_vram to {} MB free (estimate exceeds {} MB free)", self.env, mib(need), mib(vram.free)));
+            (self.log)("info", format!("env {}: trim_vram to {} free (estimate exceeds {} free)", self.env, size_label(need), size_label(vram.free)));
             if let Err(e) = h.model_cmd(ModelCmd::TrimVram { target_free: need }).await {
                 (self.log)("warning", format!("trim_vram failed: {e}"));
             }

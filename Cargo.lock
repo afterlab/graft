@@ -3812,6 +3812,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "smol_str",
  "thiserror 2.0.21",
 ]
@@ -3856,6 +3857,7 @@ dependencies = [
  "blake3",
  "flate2",
  "graft-protocol",
+ "graft-registry",
  "graft-types",
  "libc",
  "memmap2",

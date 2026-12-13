@@ -1,7 +1,8 @@
-//! One file over HTTPS into a `.part` file: resumed with a range request after a dropped connection
-//! (and across runs), hashed while it arrives (the bytes already on disk first), checked against its
-//! size and sha256. A Hugging Face token, when given, is sent only to huggingface.co and never appears
-//! in an error or a log line.
+//! Graft's one downloader (declared models here, the pinned uv in graft-workers): one file over HTTPS
+//! into a `.part` file, resumed with a range request after a dropped connection (and across runs),
+//! hashed while it arrives (the bytes already on disk first), checked against its size and sha256. A
+//! Hugging Face token, when given, is sent only to huggingface.co and never appears in an error or a
+//! log line.
 
 use super::{DownloadError, ErrorKind};
 use sha2::{Digest, Sha256};
@@ -20,7 +21,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 const STALL_TIMEOUT: Duration = Duration::from_secs(45);
 const BUF: usize = 256 * 1024;
 
-pub(super) fn agent() -> ureq::Agent {
+pub fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .timeout_resolve(Some(CONNECT_TIMEOUT))
@@ -33,7 +34,7 @@ pub(super) fn agent() -> ureq::Agent {
 }
 
 /// What one file fetch reports: bytes on disk so far (resumed bytes included).
-pub(super) struct Sink<'a> {
+pub struct Sink<'a> {
     pub progress: &'a dyn Fn(u64),
     pub note: &'a dyn Fn(String),
     pub cancel: &'a AtomicBool,
@@ -41,7 +42,7 @@ pub(super) struct Sink<'a> {
 
 /// Fetches `url` into `part` until it holds `size` bytes with the expected sha256. A part that does
 /// not verify is downloaded once more from scratch before the error is reported.
-pub(super) fn fetch(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, size: u64, sha256: &str, sink: &Sink<'_>) -> Result<(), DownloadError> {
+pub fn fetch(agent: &ureq::Agent, url: &str, token: Option<&str>, part: &Path, size: u64, sha256: &str, sink: &Sink<'_>) -> Result<(), DownloadError> {
     for round in 0..2 {
         let digest = fetch_once(agent, url, token, part, size, sink)?;
         if digest == sha256 {
@@ -109,7 +110,7 @@ fn sleep_unless_cancelled(d: Duration, cancel: &AtomicBool) {
 }
 
 fn hex(h: Sha256) -> String {
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    graft_types::fs_util::hex(&h.finalize())
 }
 
 fn io_error(what: &str, e: std::io::Error) -> DownloadError {

@@ -181,7 +181,7 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
     let models: Vec<String> = m
         .models
         .iter()
-        .map(|r| format!("{} ({}, {}{}{})", r.label, format!("{:?}", r.tier).to_lowercase(), crate::env_cmd::human(r.bytes), if r.in_use { ", in use" } else { "" }, match r.residency {
+        .map(|r| format!("{} ({}, {}{}{})", r.label, format!("{:?}", r.tier).to_lowercase(), graft_types::fs_util::size_label(r.bytes), if r.in_use { ", in use" } else { "" }, match r.residency {
             graft_core::Residency::Auto => "",
             graft_core::Residency::KeepLoaded => ", keep loaded",
             graft_core::Residency::UnloadAfterUse => ", unload after use",
@@ -191,7 +191,7 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
         "memory: VRAM {}, RAM {}, pinned host {}; resident: {}",
         mem(&m.vram),
         mem(&m.ram),
-        crate::env_cmd::human(m.pinned_host_bytes),
+        graft_types::fs_util::size_label(m.pinned_host_bytes),
         if models.is_empty() { "none".to_owned() } else { models.join(", ") }
     )
 }

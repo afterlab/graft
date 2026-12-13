@@ -6,7 +6,7 @@ use super::ModelEntry;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
-    io::{self, Write},
+    io,
     path::Path,
 };
 
@@ -47,26 +47,7 @@ pub fn load(path: &Path, detect_version: u32) -> Loaded {
 }
 
 pub fn save(path: &Path, entries: Vec<ModelEntry>, detect_version: u32, plugin_rules: String) -> io::Result<()> {
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
-        fs::create_dir_all(dir)?;
-    }
     let file = IndexFile { format: FORMAT.into(), version: VERSION, detect_version, plugin_rules, entries };
     let json = serde_json::to_vec_pretty(&file).map_err(io::Error::other)?;
-    // One temporary name per process: two processes saving at once must not rename each other's file.
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-    let mut f = private_file(&tmp)?;
-    f.write_all(&json)?;
-    f.sync_all()?;
-    fs::rename(&tmp, path)
-}
-
-#[cfg(unix)]
-fn private_file(path: &Path) -> io::Result<fs::File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)
-}
-
-#[cfg(not(unix))]
-fn private_file(path: &Path) -> io::Result<fs::File> {
-    fs::File::create(path)
+    graft_types::fs_util::write_atomic_private(path, &json)
 }

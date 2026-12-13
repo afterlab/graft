@@ -2,11 +2,13 @@
 //!
 //! Contracts C1 (types) and C4 (node specs / plugin manifest). The normative prose is in
 //! `docs/contracts/types.md` and `docs/contracts/plugin-manifest.md`; the structs here are the
-//! normative shapes. Everything is plain data: no I/O, no async, no UI toolkit.
+//! normative shapes. Everything is plain data (no async, no UI toolkit), plus the file helpers of
+//! [`fs_util`] every crate shares.
 
 pub mod arch;
 pub mod docfile;
 pub mod assign;
+pub mod fs_util;
 pub mod ids;
 mod macros;
 pub mod models;

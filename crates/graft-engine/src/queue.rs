@@ -193,7 +193,7 @@ fn initial_manifest(inner: &Inner, plan: &Plan, job: &JobId) -> RunManifest {
         format: MANIFEST_FORMAT.into(),
         version: MANIFEST_VERSION,
         job: job.0.clone(),
-        created: now_rfc3339(),
+        created: graft_types::fs_util::rfc3339_now(),
         app: AppInfo::current(),
         graph: serde_json::to_value(&plan.resolved).unwrap_or_default(),
         seeds: plan.seeds.iter().map(|(k, v)| (k.0.clone(), *v)).collect(),
