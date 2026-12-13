@@ -256,8 +256,9 @@ impl Shell {
                 Err(CoreError::Invalid { diagnostics }) => diagnostics,
                 Err(e) => return this.tell(format!("Could not validate: {e}"), cx),
             };
-            let warnings: Vec<String> = diagnostics.0.iter().filter(|d| d.severity == graft_graph::Severity::Warning).map(|d| d.message.clone()).collect();
             let block = this.panels.graph().update(cx, |canvas, cx| canvas.run_blocked(&diagnostics, cx));
+            let canvas = this.panels.graph().read(cx);
+            let warnings: Vec<String> = diagnostics.0.iter().filter(|d| d.severity == graft_graph::Severity::Warning).map(|d| canvas.diagnostic_line(d).1).collect();
             this.bridge.update(cx, |b, cx| {
                 if let Some(block) = &block {
                     b.note(Severity::Error, "validate", format!("Validate: {}", block.text), cx);
