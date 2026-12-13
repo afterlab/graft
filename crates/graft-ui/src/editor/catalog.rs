@@ -190,8 +190,8 @@ fn ordered_bounds(mut spec: NodeSpec) -> NodeSpec {
     spec
 }
 
-/// The model view the editor uses until the engine's model registry is wired in (K7): a model
-/// reference types by the architecture the document caches in it.
+/// The model view of a document's own session: a model reference types by the architecture the
+/// document caches in it.
 pub struct DocModels;
 
 impl ModelTypes for DocModels {

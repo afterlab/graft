@@ -1,4 +1,4 @@
-//! Dev launcher for the A7 panels: model browser, log console, interface and recipe dialog, approval dialogs and the
+//! Dev launcher for the panels: model browser, log console, interface and recipe dialog, approval dialogs and the
 //! start screen, in the whole shell, on a real engine (or a synthetic event feed).
 //!
 //! `cargo run -p graft-ui --example panels_app -- [options]`

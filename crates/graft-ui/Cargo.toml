@@ -38,7 +38,7 @@ toml.workspace = true
 # Preferences writes the user config file in place, keeping its comments and layout (the version toml uses).
 toml_edit = "0.22"
 tracing.workspace = true
-# media (lane app-media): pure-Rust audio decoding and the output device.
+# Media: pure-Rust audio decoding and the output device.
 symphonia = { version = "0.5", default-features = false, features = ["wav", "flac", "mp3", "ogg", "vorbis", "pcm"] }
 cpal = "0.15"
 # File dialogs with file-type filters (src/file_dialog): the window handle for the dialog's parent.

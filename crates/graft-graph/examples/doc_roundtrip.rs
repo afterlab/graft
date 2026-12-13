@@ -1,4 +1,4 @@
-//! Graph document round trip and document helpers (package K1 evidence).
+//! Graph document round trip and document helpers.
 //!
 //! `cargo run -p graft-graph --example doc_roundtrip [graph.graft …]` (defaults to the two
 //! contract examples): each file is loaded, saved and compared with the original JSON. Numbers

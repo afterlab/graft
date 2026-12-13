@@ -1,4 +1,4 @@
-//! Canonical msgpack encoding of constants (package K1 evidence).
+//! Canonical msgpack encoding of constants.
 //!
 //! `cargo run -p graft-compile --example canonical_demo`: prints the canonical bytes of values
 //! that must (or must not) encode alike, and decodes every encoding with an independent msgpack

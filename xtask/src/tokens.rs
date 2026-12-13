@@ -1,4 +1,4 @@
-//! `cargo xtask check-tokens` (owned by the app lane; A8 runs it clean). R§8: no raw design values
+//! `cargo xtask check-tokens`: no raw design values
 //! outside `crates/graft-tokens`. Every `.rs` file under `crates/graft-ui` gets all rules; the
 //! binary `crates/graft` (window start-up, GUI glue) gets the colour and size rules (its CLI timeouts
 //! are not design values). Opacities (`with_alpha(0.4)`, `.opacity(0.4)`) and token multiples

@@ -1,4 +1,4 @@
-//! Compiler evidence (package K4).
+//! Compiler walk-through.
 //!
 //! `cargo run -p graft-compile --example compile_demo`: compiles both contract examples against the
 //! generated plugin manifests and prints the plans; shows that editing one constant changes only the keys downstream of it and that moving a node

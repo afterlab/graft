@@ -1,4 +1,4 @@
-//! Dev launcher for the output viewer (A6): the outputs panel alone in a window, or the whole shell.
+//! Dev launcher for the output viewer: the outputs panel alone in a window, or the whole shell.
 //!
 //! `cargo run -p graft-ui --example viewer_app -- --outputs DIR`
 //!

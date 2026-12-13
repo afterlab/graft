@@ -121,7 +121,7 @@ impl CompareView {
         self.reset();
         self.body = Body::Images(ImagePair::new(a, b));
         self.mode = mode;
-        self.ensure_loaded(cx);
+        self.ensure_loaded();
         cx.notify();
     }
 
@@ -153,7 +153,7 @@ impl CompareView {
         let mode = self.media().map_or(mode, |m| clamp_mode(mode, m));
         if self.mode != mode {
             self.mode = mode;
-            self.ensure_loaded(cx);
+            self.ensure_loaded();
             cx.notify();
         }
     }
@@ -219,7 +219,7 @@ impl CompareView {
     pub(super) fn set_gain(&mut self, gain: Gain, cx: &mut Context<Self>) {
         if self.gain != gain {
             self.gain = gain;
-            self.ensure_loaded(cx);
+            self.ensure_loaded();
             cx.notify();
         }
     }
@@ -289,7 +289,7 @@ impl CompareView {
         if let Body::Video(pair) = &self.body {
             pair.set_visible(active, cx);
         }
-        self.ensure_loaded(cx);
+        self.ensure_loaded();
         cx.notify();
     }
 
@@ -304,7 +304,7 @@ impl CompareView {
             if let Body::Images(pair) = &mut self.body {
                 self.retired.extend(pair.take_posters());
             }
-            self.ensure_loaded(cx);
+            self.ensure_loaded();
             cx.notify();
         }
     }
@@ -421,7 +421,7 @@ impl CompareView {
     }
 
     /// Request what the mode and activity need; release what they do not.
-    fn ensure_loaded(&mut self, cx: &mut Context<Self>) {
+    fn ensure_loaded(&mut self) {
         let (active, mode, gain, generation) =
             (self.shows_picture(), self.mode, self.gain, self.generation);
         let Body::Images(pair) = &mut self.body else {
@@ -456,7 +456,6 @@ impl CompareView {
                 (a.image.clone(), b.image.clone()),
             );
         }
-        let _ = cx;
     }
 
     fn on_event(&mut self, event: Loaded, cx: &mut Context<Self>) {
@@ -502,7 +501,7 @@ impl CompareView {
             Loaded::Diff { .. } => pair.diff_busy = false,
             _ => return,
         }
-        self.ensure_loaded(cx);
+        self.ensure_loaded();
         cx.notify();
     }
 }

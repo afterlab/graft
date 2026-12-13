@@ -1,4 +1,4 @@
-//! Group and ungroup of a subgraph that carries a reroute and a frame (package K2 evidence).
+//! Group and ungroup of a subgraph that carries a reroute and a frame.
 
 use graft_graph::*;
 use graft_types::*;

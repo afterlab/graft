@@ -2,7 +2,7 @@
 //! through a grid index, three levels of detail, wires batched into one path per colour, reroutes
 //! and frames; at the full level of detail node cards hold real controls laid out in rems inside
 //! the rem-zoom wrapper, so they scale with the zoom. Geometry comes from tokens, never from
-//! layout. Every edit is a transaction on the core session (A3): one gesture state machine turns
+//! layout. Every edit is a transaction on the core session: one gesture state machine turns
 //! presses and drags into selections and edits; commands, palette and context menus do the rest.
 //!
 //! | Module | Role |

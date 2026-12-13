@@ -1,4 +1,4 @@
-//! The model browser (A7): every model file the registry knows, with the badges its header gave it
+//! The model browser: every model file the registry knows, with the badges its header gave it
 //! (architecture, prediction type, precision, adapter kind), the rule that matched ("why"), hashing
 //! progress, a details pane, and a drag source that creates a loader node.
 //!

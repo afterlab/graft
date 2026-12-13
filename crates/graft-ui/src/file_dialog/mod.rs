@@ -105,6 +105,7 @@ impl Purpose {
 
 /// Asks for files to open, starting in `dir`. Resolves `None` when the dialog was cancelled or could
 /// not be shown.
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(unused_variables))]
 pub(crate) fn open_files(purpose: Purpose, multiple: bool, dir: &Path, cx: &mut App) -> Task<Option<Vec<PathBuf>>> {
     let (dir, window) = (dir.to_path_buf(), cx.active_window());
     cx.spawn(async move |cx| {
@@ -113,7 +114,6 @@ pub(crate) fn open_files(purpose: Purpose, multiple: bool, dir: &Path, cx: &mut 
             Ok(paths) => return paths,
             Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
         }
-        let _ = (window, dir);
         let options = PathPromptOptions { files: true, directories: false, multiple, prompt: None };
         match cx.update(|cx| cx.prompt_for_paths(options)).await {
             Ok(Ok(paths)) => paths,
@@ -128,6 +128,7 @@ pub(crate) fn open_files(purpose: Purpose, multiple: bool, dir: &Path, cx: &mut 
 
 /// Asks where to save, starting in `dir` with `name` filled in. A name typed without an extension
 /// gets the purpose's (`.graft` for a workflow). Resolves `None` when cancelled.
+#[cfg_attr(not(any(target_os = "linux", windows)), allow(unused_variables))]
 pub(crate) fn save_file(purpose: Purpose, dir: &Path, name: &str, cx: &mut App) -> Task<Option<PathBuf>> {
     let (dir, name, window) = (dir.to_path_buf(), name.to_owned(), cx.active_window());
     cx.spawn(async move |cx| {
@@ -136,7 +137,6 @@ pub(crate) fn save_file(purpose: Purpose, dir: &Path, name: &str, cx: &mut App) 
             Ok(path) => return path.map(|p| with_extension(p, purpose)),
             Err(e) => tracing::info!("no file dialog with filters ({e:#}); using the plain one"),
         }
-        let _ = window;
         match cx.update(|cx| cx.prompt_for_new_path(&dir, Some(&name))).await {
             Ok(Ok(path)) => path.map(|p| with_extension(p, purpose)),
             Ok(Err(e)) => {

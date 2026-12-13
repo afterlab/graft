@@ -1,4 +1,4 @@
-//! Sessions and edits (package K2 evidence).
+//! Sessions and edits.
 //!
 //! `cargo run -p graft-graph --example edit_demo`: an agent-style transaction builds the SDXL contract
 //! example from an empty document; undo-all / redo-all; one slider scrub is one history entry; selection

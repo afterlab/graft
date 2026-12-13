@@ -1,6 +1,6 @@
 //! `cargo xtask schema [all|core|workers]`: write the committed schemas under `protocol/`. Each lane
 //! regenerates the schemas of its own types in the commit that changes them (core: plugin manifest,
-//! graph, edit transaction; workers: worker protocol); X1 runs `schema all` and commits any drift.
+//! graph, edit transaction; workers: worker protocol); `schema all` rewrites them all.
 //! `cargo xtask python-protocol [check]`: generate (or verify) the Python protocol module from the schema.
 //! `cargo xtask check-tokens`: raw design literals check (`tokens.rs`, owned by the app lane).
 //! `cargo xtask check-manifest <file>`: parse a generated plugin manifest with the Rust types.

@@ -1,4 +1,4 @@
-//! Assignability table and node typing (package K1 evidence).
+//! Assignability table and node typing.
 //!
 //! `cargo run -p graft-types --example types_demo`: registers the architectures of the committed
 //! core plugin manifest, prints the port-level assignability table, the snap ranking for one target

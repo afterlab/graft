@@ -1,4 +1,4 @@
-//! Engine facade transcripts (package K7), on the CPU with the diagnostic worker plugin.
+//! Engine facade transcripts, on the CPU with the diagnostic worker plugin.
 //!
 //! `cargo run -p graft-core --example drive -- [scenario…]`; scenarios (default: all, in this order):
 //! `config` (the layers and which one won), `sdxl` (the SDXL example opened with its models missing:

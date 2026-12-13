@@ -1,6 +1,5 @@
-//! The five dockable panels. The graph panel is the node canvas (A2); the others are placeholders
-//! with their real identity (name, title, icon, key context) until later packages replace the body,
-//! keeping `PanelKind` as the stable id that the persisted layout refers to.
+//! The five dockable panels: the node canvas, outputs, queue, models and log. `PanelKind` is the
+//! stable id the persisted layout refers to.
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent, panel_handle};
 use gpui_kit::*;

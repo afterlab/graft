@@ -1,4 +1,4 @@
-//! Runtime evidence (package K6), on the CPU with the diagnostic worker plugin.
+//! Runtime walk-through, on the CPU with the diagnostic worker plugin.
 //!
 //! `cargo run -p graft-engine --example runtime_demo -- [scenario…] [--approve-downloads] [--fresh]`
 //! Scenarios (default: all, in this order): `cache` (run twice: the second run is all cached with the

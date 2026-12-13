@@ -16,7 +16,7 @@ never the tokens. `cargo xtask check-tokens` fails on raw colour, pixel/rem and 
 | `color(ColorRole)` | `Background, Canvas, SurfaceSunken, Surface, SurfaceRaised, Field, Foreground, OnAccent, Muted, Faint, Border, BorderHover, BorderActive, Accent, AccentHover, AccentPressed, Ok, Warn, Error, ViewerCheckerLight/Dark, CanvasBlack/Grey/White, Label(1..=8)` |
 | `SURFACE_LADDER`, `surface(level, State)` | ladder Background → Surface → SurfaceRaised → Field; hover = one step up, pressed = one step down, disabled = 40 % |
 | `hover_of(c)`, `pressed_of(c)`, `Rgba::mix` | recipes for coloured fills (accent, status): hover = 12 % towards white, pressed = 15 % towards black |
-| `selection_wash()`, opacity consts | selected row/header = Accent at 24 % + a 2 px Accent leading edge; marquee fill 15 %; dim 60 %; unconnected optional socket 40 % |
+| `selection_wash()`, opacity consts | selected row/header = Accent at 24 % + a 2 px Accent leading edge; marquee fill 15 %; dim 60 %; chip outline 50 %; unconnected optional socket 40 % |
 | `socket(SocketRole)`, `socket_for(&Type) -> (SocketRole, SocketShape)` | socket palette (§2); `List<T>` → T's colour with the ring shape |
 | `radius(Radius)` | Small 3 (controls, chips, popups), Medium 6 (node cards), Large 12 (dialogs), XLarge 16, Panel 0, Full |
 | `space(Space)` | XXS 2, XS 4, S 8, M 12, L 16, XL 24, XXL 32, plus chrome gaps and paddings |

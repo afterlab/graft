@@ -1,4 +1,4 @@
-//! Rust primitives and the wildcard engine (package K5).
+//! Rust primitives and the wildcard engine.
 //!
 //! `cargo run -p graft-std --example std_demo`: lists the compiled-in manifests, parses banks, compiles
 //! a graph made only of primitives (wildcards over document and folder banks, RandomChoice, template,

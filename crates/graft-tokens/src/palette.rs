@@ -110,6 +110,8 @@ pub(crate) const DISABLED_OPACITY: f32 = 0.40;
 pub(crate) const SELECTION_WASH_OPACITY: f32 = 0.24;
 pub const MARQUEE_FILL_OPACITY: f32 = 0.15;
 pub const DIM_OPACITY: f32 = 0.60;
+/// A chip's outline ("SDXL", "v-pred").
+pub const CHIP_OUTLINE_OPACITY: f32 = 0.50;
 /// The scrim behind a dialog.
 pub const SCRIM_OPACITY: f32 = 0.45;
 /// The theme overlay (popover backdrops).

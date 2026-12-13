@@ -1,8 +1,8 @@
 //! Node-row controls at the full level of detail, in two interchangeable sets:
 //!
 //! - `Kit`: gpui-kit's own Slider, NumberInput, Switch, Select and Input, as they come.
-//! - `Rem`: Graft-owned rem-only slider, number, toggle, select trigger and seed controls (the A2
-//!   fallback for gpui-kit controls whose px paddings and heights do not follow the canvas zoom);
+//! - `Rem`: Graft-owned rem-only slider, number, toggle, select trigger and seed controls (for
+//!   gpui-kit controls whose px paddings and heights do not follow the canvas zoom);
 //!   text entry stays gpui-kit's `Input`, restyled in rems.
 //!
 //! Widget entities (input, slider and select states) live in [`WidgetCache`], keyed by node and

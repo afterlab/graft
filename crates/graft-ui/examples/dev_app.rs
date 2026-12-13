@@ -1,4 +1,4 @@
-//! App-lane launcher until M3 wires the real binary: builds a `LocalEngine` from the layered config
+//! Development launcher (`--features dev`): builds a `LocalEngine` from the layered config
 //! (`GRAFT_DEV_CONFIG`, `GRAFT_DATA_DIR`, …) and opens the UI on it.
 //!
 //! `cargo run -p graft-ui --example dev_app`

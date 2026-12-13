@@ -1,14 +1,10 @@
-//! Small widgets the A7 panels share on top of the viewer's buttons: chips, a progress bar, a
+//! Small widgets the panels share on top of the viewer's buttons: chips, a progress bar, a
 //! section title, the modal frame and a key/value row. Everything reads the design tokens.
 
 use gpui_kit::*;
 use graft_tokens as tk;
 
 use crate::theme::{self, StyledExt};
-
-/// Opacity of a chip outline and of the scrim behind a modal; A8 moves them into the tokens crate.
-const CHIP_OUTLINE_OPACITY: f32 = 0.5;
-const SCRIM_OPACITY: f32 = 0.55;
 
 pub use crate::viewer::ui::{icon_text_button, message, text_button};
 pub use graft_types::fs_util::size_label;
@@ -20,7 +16,7 @@ pub fn chip(label: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
         .px(theme::px_space(tk::Space::Xs))
         .rounded(theme::px_radius(tk::Radius::Small))
         .border_1()
-        .border_color(theme::hsla(tk::color(ink).with_alpha(CHIP_OUTLINE_OPACITY)))
+        .border_color(theme::hsla(tk::color(ink).with_alpha(tk::CHIP_OUTLINE_OPACITY)))
         .text_color(theme::color(ink))
         .type_role(tk::TypeRole::UiSmallStrong)
         .whitespace_nowrap()
@@ -77,7 +73,7 @@ pub fn modal(id: impl Into<ElementId>, width_scale: f32, body: impl IntoElement)
         .flex()
         .items_center()
         .justify_center()
-        .bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(SCRIM_OPACITY)))
+        .bg(theme::hsla(tk::color(tk::ColorRole::CanvasBlack).with_alpha(tk::SCRIM_OPACITY)))
         .occlude()
         .child(
             div()

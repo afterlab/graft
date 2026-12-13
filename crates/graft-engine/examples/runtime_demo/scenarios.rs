@@ -1,4 +1,4 @@
-//! The scenarios added when the K6 gaps were closed: cancel during worker start-up, the job queue with
+//! More scenarios: cancel during worker start-up, the job queue with
 //! a Rust-only job beside two worker jobs, model-set swaps with the worker's own load counts, prefetch
 //! after a worker restart, releases at the end of map elements, the out-of-memory fix transaction (with
 //! the demo's loader stand-in and with the diagnostic memory-mode loader), and whole-type variables bound
