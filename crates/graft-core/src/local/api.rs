@@ -55,18 +55,25 @@ impl EngineApi for LocalEngine {
         self.step_history(&doc, true)
     }
 
+    /// The document checks plus the pre-flight a run makes (the same compile, so a graph that
+    /// validates is not refused by `run`), one diagnostic per code and place at its highest severity.
     async fn validate(&self, src: GraphSource) -> Result<Diagnostics> {
-        match src {
-            GraphSource::Doc { doc } => {
-                let mut d = self.with_session(&doc, |s| s.validate()).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?;
-                let (_, graph) = self.graph_of(&doc)?;
-                d.0.extend(self.file_diagnostics(&graph, self.doc_dir(&doc).as_deref()));
-                d.label_ports(&graph, &*self.specs());
-                Ok(d)
+        let (graph, dir) = self.source_graph(&src)?;
+        let mut all = match &src {
+            GraphSource::Doc { doc } => self.with_session(doc, |s| s.validate()).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })?,
+            _ => self.new_session(graph.clone()).1.diagnostics,
+        };
+        all.0.extend(self.file_diagnostics(&graph, dir.as_deref()));
+        all.0.extend(self.preflight(graph.clone(), dir).await?.0);
+        let mut d = Diagnostics(Vec::with_capacity(all.0.len()));
+        for x in all.0 {
+            match d.0.iter_mut().find(|k| same_problem(k, &x)) {
+                Some(kept) => kept.severity = kept.severity.max(x.severity),
+                None => d.0.push(x),
             }
-            GraphSource::Graph { graph } => Ok(self.new_session(graph).1.diagnostics),
-            GraphSource::Recipe { slug } => Ok(self.new_session(self.recipe_graph(&slug)?.0).1.diagnostics),
         }
+        d.label_ports(&graph, &*self.specs());
+        Ok(d)
     }
 
     async fn run(&self, req: RunRequest) -> Result<Vec<JobId>> {
@@ -202,5 +209,20 @@ impl EngineApi for LocalEngine {
 
     fn subscribe(&self) -> EventStream {
         self.stream()
+    }
+}
+
+/// Whether the document check and the compile found the same problem: same code and place. The compile
+/// reports a node inlined from a plugin's subgraph node (`FaceDetailer`) on the calling node without
+/// a port, its message naming the inner node: it repeats the document check's line for that port.
+fn same_problem(a: &graft_graph::Diagnostic, b: &graft_graph::Diagnostic) -> bool {
+    if (&a.code, &a.scope, &a.node) != (&b.code, &b.scope, &b.node) {
+        return false;
+    }
+    match (&a.port, &b.port) {
+        (Some(p), Some(q)) => p == q,
+        (None, Some(_)) => a.message.contains(&b.message),
+        (Some(_), None) => b.message.contains(&a.message),
+        (None, None) => a.message.contains(&b.message) || b.message.contains(&a.message),
     }
 }

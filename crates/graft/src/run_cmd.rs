@@ -40,6 +40,16 @@ pub async fn run(args: RunArgs) -> CliResult {
         session.close().await;
         return Err(e);
     }
+    // What the run does not stop for (a changed bank or input file), from the pre-flight `graft validate` shares;
+    // ports this command sets are left out, their values are not the file's.
+    if let Ok(found) = session.api.validate(request.source.clone()).await {
+        let overridden = |d: &&graft_core::graph::Diagnostic| {
+            request.set.iter().any(|(target, _)| d.node.as_ref().zip(d.port.as_ref()).is_some_and(|(n, p)| *target == format!("{}:{}", n.0, p.0)))
+        };
+        for d in found.0.iter().filter(|d| d.severity == graft_core::graph::Severity::Warning).filter(|d| !overridden(d)) {
+            eprintln!("{}", crate::diag::line(d));
+        }
+    }
     if !args.json {
         eprintln!("{}", if session.local.is_some() { "running headless" } else if session.app { "attached to the running app" } else { "attached to a running headless engine" });
     }

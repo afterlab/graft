@@ -162,7 +162,8 @@ kind, then hash and pin. A reference is portable: a registry name (relative to a
 separators) or a hash, never an absolute path or one with `..` (validation refuses it as
 `type.mismatch`). A name match with a different hash is a warning ("different file than the
 one this graph was made with"). A missing model keeps the graph loadable and typed, with a
-`model.missing` warning and a "Locate" action; when a loaded plugin declares the model
+`model.missing` warning in the editor and a "Locate" action (`validate` and `run` report it as an
+error: the run could not load it); when a loaded plugin declares the model
 ([plugin-manifest.md §2](plugin-manifest.md) `models`: matched by a `plugin` source, the content hash or
 the install name) the diagnostic carries `download: {plugin, model}` and the app offers "Download". Absolute model paths are never written into
 documents or manifests.

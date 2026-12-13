@@ -8,7 +8,7 @@ use std::{
     fs::File,
     io::Read,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::SystemTime,
 };
 
@@ -22,13 +22,21 @@ pub trait InputFiles: Send + Sync {
 /// again whenever their size or modification time changes.
 pub struct InputDir {
     root: PathBuf,
-    seen: Mutex<HashMap<PathBuf, (u64, Option<SystemTime>, Sha256)>>,
+    seen: Seen,
 }
+
+/// Hash per file with the size and modification time it was taken at; shared by [`InputDir::at`].
+type Seen = Arc<Mutex<HashMap<PathBuf, (u64, Option<SystemTime>, Sha256)>>>;
 
 impl InputDir {
     /// `root`: the document's input folder, which relative paths are read from.
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), seen: Mutex::default() }
+        Self { root: root.into(), seen: Arc::default() }
+    }
+
+    /// The same hashes for another input folder (a file is hashed once however many compiles read it).
+    pub fn at(&self, root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into(), seen: self.seen.clone() }
     }
 
     pub fn path_of(&self, file: &FileRef) -> PathBuf {

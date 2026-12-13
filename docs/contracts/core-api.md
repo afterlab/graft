@@ -98,7 +98,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
 `migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
-`file.missing` (an input file a `File` constant names cannot be found: compile, and `validate` of an open document with a Locate `fix` when a copy is in its input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`),
+`file.missing` (an input file a `File` constant names cannot be found: compile and `validate`, with a Locate `fix` when a copy is in an open document's input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`), `bank.hash_changed` (compile, a warning: a bank file the document references differs from its recorded `sha256`),
 `fold.failed` (compile: a pure Rust node with constant inputs cannot run, e.g. a wildcard naming an unknown bank or a division by zero; reported only when something still reads the node, so a `Switch` that does not select it hides it),
 `node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
 declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called several times resolved
@@ -120,7 +120,12 @@ clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `
 `effect.in_accept` and `migration.applied` (at load). `list.length` (a runtime length check),
 `vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split`,
 `effect.unapproved` and `type.unbound` as an error (a link reading an output whose type is still
-unknown, types.md `type_node_consts`) belong to the compiler and engine. The edit ops refuse the same problems up front
+unknown, types.md `type_node_consts`; not reported when the producing node has an error or is untyped
+because of one, so a missing model gives one line, not one per node after its loader) belong to the
+compiler and engine. `EngineApi::validate` is the pre-flight of a run: `Session::validate`, the input
+files, and the compile a run of every output makes (folding included), one diagnostic per code and place
+at its highest severity, so a graph without errors is not refused by `run` and `model.missing` is an
+error in both. The edit ops refuse the same problems up front
 (`EditError`, including `InterfaceType` for `interface.type`); `Applied.diagnostics` lists the warnings
 and errors an edit newly introduced (a re-typed node whose link no longer fits, a required input that
 lost its link), each with its `fix` where one exists.
@@ -457,7 +462,7 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   returns the open document; a PNG's graph opens as a copy under a new id. `with_session` gives the UI
   synchronous access. Several documents stay open at once (`list_documents` marks the active one); each has
   its own session, revision and undo history. `save` first collects input files (portable inputs); `validate`
-  of an open document adds `file.missing` / `file.hash_changed`; `locate_input`, `export_bundle` and
+  adds `file.missing` / `file.hash_changed` and the run's compile (§4); `locate_input`, `export_bundle` and
   `import_bundle` are the facade's names for the Locate and bundle methods.
 - **Runs.** `run` resolves the source (open document, inline graph or recipe), compiles once to refuse a bad
   graph before queueing (`CoreError::Invalid` with the compile diagnostics), asks for the approvals the plan

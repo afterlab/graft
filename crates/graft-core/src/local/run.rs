@@ -7,7 +7,7 @@ use crate::{
     util::{other, short_id},
     ApprovalKind, ApprovalRequest, CoreError, GraphSource, Result, RunConsent, RunRequest, RunTargets,
 };
-use graft_compile::{compile, CompileOptions, InputDir, Plan, PlanNode, Region, RegionKind, Targets};
+use graft_compile::{compile, CompileOptions, Plan, PlanNode, Region, RegionKind, Targets};
 use graft_engine::{JobId, JobSpec};
 use graft_graph::{Diagnostic, Diagnostics, GraphDoc, Scope, Severity};
 use graft_std::{BankSource, StdFolder};
@@ -61,13 +61,17 @@ impl Facts {
     }
 }
 
+fn root_diagnostic(severity: Severity, code: &str, message: String) -> Diagnostic {
+    Diagnostic { severity, code: code.into(), message, scope: Scope::Root, node: None, port: None, port_label: None, hint: None, fix: None, download: None }
+}
+
 fn engine_gone() -> CoreError {
     other("the engine is shutting down")
 }
 
 impl LocalEngine {
     /// A graph and the folder its relative input files resolve against.
-    fn source_graph(&self, src: &GraphSource) -> Result<(GraphDoc, Option<PathBuf>)> {
+    pub(super) fn source_graph(&self, src: &GraphSource) -> Result<(GraphDoc, Option<PathBuf>)> {
         match src {
             GraphSource::Doc { doc } => self
                 .with_session(doc, |s| ((*s.snapshot()).clone(), s.path().and_then(|p| p.parent()).map(PathBuf::from)))
@@ -81,7 +85,7 @@ impl LocalEngine {
     }
 
     fn compile_plan(&self, input: &CompileInput, run_index: u32) -> std::result::Result<Plan, Diagnostics> {
-        let files = InputDir::new(input.input_dir.clone());
+        let files = self.file_hashes.at(input.input_dir.clone());
         let banks = BankSource::new(self.config.wildcard_folders()).with_document(&input.graph.banks).with_input_dir(input.input_dir.clone());
         let folder = StdFolder::new(banks);
         let (hashes, envs) = (self.runtime.impl_hashes(), self.runtime.environments());
@@ -97,7 +101,26 @@ impl LocalEngine {
             impl_hashes: &hashes,
             environments: &envs,
         };
-        compile(&input.graph, &*self.nodes, &opts)
+        let mut result = compile(&input.graph, &*self.nodes, &opts);
+        // A bank file that differs from the one the document was saved with does not stop a run.
+        let changed = folder.banks().take_warnings().into_iter().map(|message| root_diagnostic(Severity::Warning, "bank.hash_changed", message));
+        match &mut result {
+            Ok(plan) => plan.diagnostics.0.extend(changed),
+            Err(diagnostics) => diagnostics.0.extend(changed),
+        }
+        result
+    }
+
+    /// What a run of this graph (every output, no overrides) would be refused with, or the warnings
+    /// its plan carries: the pre-flight `validate` shares with `run`.
+    pub(crate) async fn preflight(&self, graph: GraphDoc, dir: Option<PathBuf>) -> Result<Diagnostics> {
+        let parts = RunRequestParts { inputs: BTreeMap::new(), set: Vec::new(), targets: Targets::AllOutputs };
+        let input = Arc::new(self.compile_input(graph, dir, &parts)?);
+        match self.compile_blocking(input, 0).await {
+            Ok(plan) => Ok(plan.diagnostics),
+            Err(CoreError::Invalid { diagnostics }) => Ok(diagnostics),
+            Err(e) => Err(e),
+        }
     }
 
     /// Checks a graph the way a run would (compile with the current seed state) without queueing it.
@@ -158,18 +181,7 @@ impl LocalEngine {
             let (weak, job_input) = (me.clone(), input.clone());
             let compile_for_job = Box::new(move || match weak.upgrade() {
                 Some(engine) => engine.compile_plan(&job_input, 0),
-                None => Err(Diagnostics(vec![Diagnostic {
-                    severity: Severity::Error,
-                    code: "engine.stopped".into(),
-                    message: "the engine shut down before the job started".into(),
-                    scope: Scope::Root,
-                    node: None,
-                    port: None,
-                    port_label: None,
-                    hint: None,
-                    fix: None,
-                    download: None,
-                }])),
+                None => Err(Diagnostics(vec![root_diagnostic(Severity::Error, "engine.stopped", "the engine shut down before the job started".into())])),
             });
             self.runtime.enqueue(JobSpec {
                 job: job.clone(),

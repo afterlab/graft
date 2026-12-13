@@ -33,8 +33,10 @@ impl From<CoreError> for CliError {
     fn from(e: CoreError) -> Self {
         let code = if matches!(e, CoreError::Invalid { .. }) { INVALID } else { FAILED };
         let mut message = e.to_string();
+        // The errors: `graft run` printed the warnings before it started (the pre-flight `graft validate` shares).
         if let CoreError::Invalid { diagnostics } = &e {
-            for d in &diagnostics.0 {
+            let errors = diagnostics.has_errors();
+            for d in diagnostics.0.iter().filter(|d| !errors || d.severity == graft_graph::Severity::Error) {
                 message.push_str(&format!("\n  {}", crate::diag::line(d)));
             }
         }
