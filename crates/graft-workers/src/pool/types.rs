@@ -2,7 +2,11 @@
 
 use crate::env::EnvId;
 use graft_protocol::*;
-use std::{fmt, time::Duration};
+use std::{
+    fmt,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 #[derive(Clone, Debug)]
 pub struct WorkersConfig {
@@ -21,6 +25,9 @@ pub struct WorkersConfig {
     pub log_level: String,
     /// Extra variables for every worker (after Graft's own; they cannot unset the offline flags).
     pub extra_env: Vec<(String, String)>,
+    /// Variables read again at every worker start (the media programs), so a change made while Graft
+    /// runs reaches the next worker without a restart.
+    pub live_env: Arc<Mutex<Vec<(String, String)>>>,
 }
 
 impl WorkersConfig {
@@ -45,6 +52,7 @@ impl WorkersConfig {
             dirs,
             log_level: "info".into(),
             extra_env: Vec::new(),
+            live_env: Arc::default(),
         }
     }
 }
