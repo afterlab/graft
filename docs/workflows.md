@@ -1,0 +1,107 @@
+# Workflows
+
+A workflow is a graph of nodes saved as a `.graft` file: plain JSON that the app, the command line and the
+MCP server all read and write. This page covers how workflows are put together, how to run them without the
+app, and how to share them. The exact format is specified in [contracts/graph-format.md](contracts/graph-format.md).
+
+## Nodes, ports and types
+
+Every node has typed input and output ports. An input holds either a constant (shown as a widget on the node)
+or a link from an output; there is no separate "widget" and "input" kind. Types carry the model family:
+`Model<sdxl>` cannot be linked into a node that wants `Model<flux1>`, so a wrong link is refused while
+you edit instead of failing in the middle of a run. A list reaching an input that wants one item runs the
+node once per item.
+
+Other parts of a graph:
+
+- **Subgraphs** (Graph > Convert to Subgraph, Ctrl+G) fold a group of nodes into one node with its own inputs
+  and outputs. Plugins ship node types made this way (the face detailer of `graft.detect` is one).
+- **Control flow**: `graft.flow` has Map, Loop, If and Retry, for example "run the detailer again until the
+  detector finds exactly one face" (`examples/retry-single-face.graft`).
+- **Frames** group nodes visually; **reroutes** shape long wires.
+- **Interface**: named inputs and outputs of the whole workflow (Graph > Interface and Recipe, Ctrl+Alt+I),
+  bound to node ports. They are what `graft run --input` sets and what an agent sees when the workflow is
+  published as a recipe ([MCP and agents](mcp.md#recipes)).
+
+Results are cached per node: change one input and only the nodes downstream of it run again. Expensive
+results (text encodings, decoded images) can also be cached on disk across sessions.
+
+## Running from the command line
+
+```sh
+graft validate examples/sdxl-vpred-basic.graft
+graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoints/my-vpred-model.safetensors", "kind": "checkpoint"}' --input prompt="a red bicycle leaning on a brick wall" --input steps=20
+```
+
+| Option | Meaning |
+|---|---|
+| `--input name=value` | set an interface input of the workflow |
+| `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
+| `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs) |
+| `--count N` | queue the workflow N times (seeds in random or increment mode change each time) |
+| `--out DIR` | write the outputs to this folder |
+| `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
+| `--json` | print one JSON event per line on stdout instead of progress lines |
+| `--logs` | also print worker logs and the memory picture |
+| `--attach` / `--headless` | send the job to the running app, or always run in this process |
+| `--approve kind[=subject]` | approve a download, an install, a side effect or loading a pickle file for this run only |
+
+Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ctrl+C), 4 usage error. File
+paths given with `--set` are not resolved against the current directory yet, so give absolute paths
+(`"$PWD/photo.png"`). Input files named inside a workflow (`inputs/photo.png`) are read relative to the
+workflow file.
+
+`graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
+exits 2 when there is an error; `--json` prints the same as a list.
+
+## Workflows inside images
+
+Every PNG that Save image writes carries the workflow that made it and a run manifest (models with their
+hashes, seeds, timings). Drop such a PNG on the app to open its workflow, or extract it:
+
+```sh
+graft graph from-png ~/.local/share/graft/outputs/sdxl-basic_00001.png -o ~/restored.graft
+graft validate ~/restored.graft
+```
+
+`graft run` and `graft validate` also take the PNG itself.
+
+## Sharing a workflow
+
+A workflow records the plugins its nodes come from (`requires.plugins`: source, version and commit for git
+plugins). Opening it where a plugin is missing offers to install exactly that version; from the command line,
+`graft plugin sync <workflow>` does the same.
+
+To hand a workflow to someone together with the files it reads (input images, masks, wildcard banks), export
+a bundle, a zip file or a new folder:
+
+```sh
+graft graph export examples/sdxl-basic.graft ~/sdxl-basic.zip
+graft graph import ~/sdxl-basic.zip
+```
+
+`import` unpacks next to the zip (or `--into DIR`) and prints the path of the workflow inside. In the app
+these are File > Export Workflow and File > Open. File > Export Workflow with Plugin Sources (and
+`graft graph export --vendor-plugins`) also packs the source of every git plugin the workflow uses, so the
+bundle opens offline. Model files are never put in a bundle; the workflow names them by name and hash.
+
+## The examples
+
+The `examples/` folder holds reference workflows. Model names in them are placeholders: pick your own files
+in the loader nodes (or use `--set`, as above).
+
+| File | Shows |
+|---|---|
+| `sdxl-basic` | the smallest SDXL text-to-image graph |
+| `sdxl-hires-fix` | SDXL with a latent upscale and a second pass |
+| `sdxl-vpred-basic` | a v-prediction SDXL graph with an interface (prompt, seed, steps, CFG) |
+| `sdxl-vpred-ztsnr` | v-prediction with zero-terminal SNR |
+| `sdxl-vpred-full` | LoRAs, wildcards, hires fix, face detailer, tiled upscale and a LUT |
+| `retry-single-face` | Retry: accept an attempt only when the detector finds exactly one face |
+| `flux-schnell-fp8-offload` | FLUX schnell in fp8, sequential offload, T5 on the CPU, 4 steps |
+| `flux-dev-gguf-q4ks` | FLUX dev from a Q4_K_S GGUF transformer |
+| `flux-dev-gguf-sdxl-detail` | a FLUX base pass, an SDXL face detail pass and a model upscale |
+| `flux-free-vram-sdxl` | a FLUX base pass, Free VRAM, then an SDXL img2img refine |
+| `flux-inpaint` | FLUX masked inpainting with a grown, feathered mask |
+
+The built-in packs ship more under `python/plugins/*/examples/` (ControlNet, IP-Adapter, video and audio).

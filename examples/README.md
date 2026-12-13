@@ -1,10 +1,15 @@
-# Example graphs
+# Example workflows
 
-Reference graphs for the node library. Model names are placeholders: pick your own files in the model pickers.
+Reference workflows for the built-in nodes. Model names are placeholders: pick your own files in the loader
+nodes, or set them with `graft run --set` ([docs/workflows.md](../docs/workflows.md#the-examples) describes each
+file and the options).
 
 | file | shows |
 |---|---|
+| `sdxl-basic` | the smallest SDXL text-to-image graph |
+| `sdxl-hires-fix` | SDXL with a latent upscale and a second pass |
 | `sdxl-vpred-basic` | smallest complete v-prediction SDXL graph, recipe interface |
+| `sdxl-vpred-ztsnr` | v-prediction with zero-terminal SNR |
 | `sdxl-vpred-full` | LoRAs, wildcards, hires fix, face detailer, tiled upscale, LUT (contract example) |
 | `retry-single-face` | `Retry`: accept an attempt only when the detector finds exactly one face |
 | `flux-schnell-fp8-offload` | FLUX schnell, fp8, sequential offload, T5 on the CPU, 4 steps |
@@ -13,14 +18,12 @@ Reference graphs for the node library. Model names are placeholders: pick your o
 | `flux-free-vram-sdxl` | FLUX base pass, Free VRAM, SDXL img2img refine (explicit VRAM control between families) |
 | `flux-inpaint` | FLUX masked inpaint: grown and feathered mask, noise mask, composite over the original |
 
-`sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in `docs/contracts/graph-format.md`.
+`sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
+[docs/contracts/graph-format.md](../docs/contracts/graph-format.md). Checks that need no model files:
 
-Checks (no model files needed):
-
+```sh
+graft validate examples/sdxl-basic.graft
+cargo xtask check-graph examples/sdxl-basic.graft
 ```
-cargo xtask check-graph examples/<file>.graft     # parses with the Rust document types
-python3 examples/check_ports.py                          # every node, port, constant and link against the generated manifests
-```
 
-`check_ports.py` reads `python/plugins/*/graft-plugin.json` (regenerate them first after changing nodes). The Rust `graft.std`
-and `graft.flow` nodes have no generated manifest yet, so their ports come from `docs/contracts/std-nodes.md`.
+`plugins/` holds the example plugins of [docs/plugins.md](../docs/plugins.md).

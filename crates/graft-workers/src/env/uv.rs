@@ -19,7 +19,7 @@ pub struct UvLocator {
 impl UvLocator {
     /// `GRAFT_UV` if set, else the search order of [`UvLocator::locate`].
     pub fn from_env() -> Self {
-        Self { explicit: graft_types::legacy::env_var_os("GRAFT_UV").filter(|v| !v.is_empty()).map(PathBuf::from) }
+        Self { explicit: std::env::var_os("GRAFT_UV").filter(|v| !v.is_empty()).map(PathBuf::from) }
     }
 
     pub fn locate(&self) -> Result<PathBuf, EnvError> {

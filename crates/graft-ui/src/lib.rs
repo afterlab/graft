@@ -1,7 +1,6 @@
 //! The native UI on gpui-kit. Draws and turns input into edit operations; it never owns graph state
 //! (the core session does). A menu row, workflow tabs, the graph canvas and one bottom dock (queue,
-//! outputs, log), plus the model browser dialog. See `docs/PLAN.md` lane "app".
-
+//! outputs, log), plus the model browser dialog.
 use gpui_kit::*;
 use graft_core::{EngineApi, EngineEvent, LocalEngine};
 use graft_tokens as tk;

@@ -39,7 +39,7 @@ pub fn recovery_dir(data_dir: &Path) -> PathBuf {
 /// only the current user. An explicit `GRAFT_DATA_DIR` switches every OS to `<data>/run/engine.sock`
 /// (Windows: the pipe name adds a hash of the data dir).
 pub fn endpoint(data_dir: &Path) -> String {
-    let explicit = graft_types::legacy::env_var_os("GRAFT_DATA_DIR").is_some_and(|v| !v.is_empty());
+    let explicit = std::env::var_os("GRAFT_DATA_DIR").is_some_and(|v| !v.is_empty());
     let xdg = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     endpoint_for(data_dir, explicit, xdg.as_deref(), &user_identity())
 }

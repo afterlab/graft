@@ -98,7 +98,7 @@ fn find(
     if let Some(path) = configured {
         return is_file(path).then(|| path.to_path_buf());
     }
-    if let Some(value) = graft_types::legacy::env_var_os(env).filter(|v| !v.is_empty()) {
+    if let Some(value) = std::env::var_os(env).filter(|v| !v.is_empty()) {
         let path = PathBuf::from(value);
         return is_file(&path).then_some(path);
     }

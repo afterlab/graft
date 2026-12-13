@@ -45,10 +45,9 @@ fn filter(label: &str, globs: &[&str]) -> Filter {
     Filter { label: label.to_owned(), globs: globs.iter().map(|g| (*g).to_owned()).collect() }
 }
 
-/// Graft workflows by every name that opens: `.graft`, the first releases' `.graft.json` and the name
-/// from before the rename.
+/// Graft workflows by every name that opens: `.graft` and the first releases' `.graft.json`.
 fn workflows() -> Filter {
-    let globs: Vec<String> = [docfile::SUFFIX, docfile::OLD_SUFFIX, graft_types::legacy::OLD_DOC_SUFFIX].iter().map(|s| format!("*{s}")).collect();
+    let globs: Vec<String> = [docfile::SUFFIX, docfile::OLD_SUFFIX].iter().map(|s| format!("*{s}")).collect();
     Filter { label: format!("Graft workflow ({})", globs.join(", ")), globs }
 }
 

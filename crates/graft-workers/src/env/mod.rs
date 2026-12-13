@@ -156,7 +156,7 @@ const NET_ATTEMPTS: u32 = 4;
 
 impl EnvManager {
     pub fn new(uv: UvLocator, data_dir: PathBuf) -> Self {
-        let cache_dir = graft_types::legacy::env_var_os("GRAFT_UV_CACHE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("uvc"));
+        let cache_dir = std::env::var_os("GRAFT_UV_CACHE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("uvc"));
         Self { uv, python_root: default_python_root(), cache_dir, data_dir, downloads: AtomicBool::new(false), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default(), progress: Fanout::default(), setup_active: AtomicUsize::new(0), uv_fetch: tokio::sync::Mutex::new(()) }
     }
 
@@ -402,7 +402,7 @@ impl EnvManager {
 /// the binary was compiled in; in a release build, a checkout above the executable or the working directory.
 /// Release binaries carry no build-machine paths.
 fn default_python_root() -> PathBuf {
-    if let Some(root) = graft_types::legacy::env_var_os("GRAFT_PYTHON_ROOT").filter(|v| !v.is_empty()) {
+    if let Some(root) = std::env::var_os("GRAFT_PYTHON_ROOT").filter(|v| !v.is_empty()) {
         return PathBuf::from(root);
     }
     let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));

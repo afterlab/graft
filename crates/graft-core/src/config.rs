@@ -146,12 +146,9 @@ pub struct Layers {
 
 impl Layers {
     pub fn discover(cwd: &Path) -> Self {
-        // `LEAXER_*` variables of before the rename count under their new names (the new one wins).
-        let env: BTreeMap<String, OsString> = graft_types::legacy::env_layer();
-        let user_file = directories::ProjectDirs::from("", "", "graft").map(|d| {
-            let dir = graft_types::legacy::old_sibling(d.config_dir()).unwrap_or_else(|| d.config_dir().to_path_buf());
-            dir.join("config.toml")
-        });
+        let env: BTreeMap<String, OsString> =
+            std::env::vars_os().filter_map(|(k, v)| k.into_string().ok().filter(|k| k.starts_with("GRAFT_")).map(|k| (k, v))).collect();
+        let user_file = directories::ProjectDirs::from("", "", "graft").map(|d| d.config_dir().join("config.toml"));
         let dev_file = match env.get("GRAFT_DEV_CONFIG").filter(|v| !v.is_empty()) {
             Some(path) => Some(PathBuf::from(path)),
             None => Some(cwd.join(".graft-dev").join("config.toml")),
@@ -165,10 +162,7 @@ impl Config {
     pub fn defaults() -> Self {
         // Windows: the local (non-roaming) AppData, since environments, caches and outputs run to many GB.
         let data_dir = directories::ProjectDirs::from("", "", "graft")
-            .map(|d| {
-                let dir = if cfg!(windows) { d.data_local_dir() } else { d.data_dir() };
-                graft_types::legacy::old_sibling(dir).unwrap_or_else(|| dir.to_path_buf())
-            })
+            .map(|d| (if cfg!(windows) { d.data_local_dir() } else { d.data_dir() }).to_path_buf())
             .unwrap_or_else(|| std::env::temp_dir().join("graft"));
         Self {
             outputs_dir: data_dir.join("outputs"),

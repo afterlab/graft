@@ -125,7 +125,7 @@ fn device_error(e: impl std::fmt::Display) -> MediaError {
 impl AudioOutput {
     /// Whether `GRAFT_AUDIO_OUT` selects the null sink.
     pub fn null_requested() -> bool {
-        graft_types::legacy::env_var(ENV_OUT).is_ok_and(|v| v.eq_ignore_ascii_case("null"))
+        std::env::var(ENV_OUT).is_ok_and(|v| v.eq_ignore_ascii_case("null"))
     }
 
     /// Start playing `pcm` from `from_s` seconds on the default device (or the null sink).

@@ -3,6 +3,7 @@ name = "graft-std"
 description = "Rust primitive and control-flow nodes (graft.std, graft.flow)."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

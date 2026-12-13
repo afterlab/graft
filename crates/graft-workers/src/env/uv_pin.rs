@@ -88,6 +88,6 @@ pub fn this_platform() -> Option<&'static UvArchive> {
 
 /// The download URL of `archive` (a mirror when `GRAFT_UV_DOWNLOAD_URL` is set).
 pub fn url(archive: &UvArchive) -> String {
-    let base = graft_types::legacy::env_var("GRAFT_UV_DOWNLOAD_URL").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| UV_RELEASES.to_string());
+    let base = std::env::var("GRAFT_UV_DOWNLOAD_URL").ok().filter(|v| !v.trim().is_empty()).unwrap_or_else(|| UV_RELEASES.to_string());
     format!("{}/{UV_VERSION}/{}", base.trim_end_matches('/'), archive.file)
 }

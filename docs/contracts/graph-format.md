@@ -1,11 +1,9 @@
 # Contract: graph document format
 
-Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated). Traces to
-R§5 (one format, versioned node types, named ports, constant-or-link inputs, separate layout,
-subgraphs as functions, structured control flow).
+Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (generated).
 
-One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft` (the content is JSON; plain `.json`, `.graft.json` from the first releases and
-`.leaxer.json` from before the rename still open, and saving one writes `<name>.graft` next to it). Complete examples:
+One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft` (the content is JSON; plain `.json`, `.graft.json` from the first releases still open,
+and saving one writes `<name>.graft` next to it). Complete examples:
 
 - [examples/sdxl-vpred-full.graft](examples/sdxl-vpred-full.graft): v-pred checkpoint,
   decoder-only VAE for the final decode, clip skip 2, a kohya LoRA and a LoCon LoRA stacked, wildcard
@@ -69,8 +67,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
   Generated ids use 6 random characters of the lower-case RFC 4648 base32 alphabet (`a–z`, `2–7`),
   redrawn until unique (`GraphDoc::fresh_node_id`, `fresh_reroute_id`, `fresh_frame_id`,
   `fresh_subgraph_id`); a caller may pass its own entropy for reproducible ids.
-- **Loading and saving.** `GraphDoc::load` refuses a different `format` tag and a newer `version`. Documents saved before the product was renamed (old `format` tag, old plugin ids in node `type` and `requires.plugins`, `.leaxer.json` files, old PNG keys and bundle document names, `LEAXER_*` variables) are read under the new names (`graft_types::legacy`); everything written uses the new ones.
-  Saving leaves out defaulted fields (empty `meta`, `requires`, `subgraphs`, `interface`,
+- **Loading and saving.** `GraphDoc::load` refuses a different `format` tag and a newer `version`.  Saving leaves out defaulted fields (empty `meta`, `requires`, `subgraphs`, `interface`,
   `layout` sections, `constraints`), so a load → save round trip adds nothing but the plugin
   requirements (below) and a second save is byte-identical while the installed plugins stay the same.
 - **Plugin requirements** (`requires.plugins`, plugin name → entry). An entry is either a semver range

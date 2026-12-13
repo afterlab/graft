@@ -8,7 +8,6 @@ pub mod arch;
 pub mod docfile;
 pub mod assign;
 pub mod ids;
-pub mod legacy;
 mod macros;
 pub mod models;
 pub mod spec;

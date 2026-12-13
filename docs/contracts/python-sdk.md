@@ -1,8 +1,7 @@
 # Contract: Python SDK surface
 
 Code: `python/graft-sdk` (package `graft`, no runtime dependencies) and `python/graft-worker`
-(package `graft_worker`, the process that runs nodes). Traces to R§4 (pure-Python SDK, no PyO3,
-built-in pack uses the public SDK, uv environments), R§6 (model manager, previews, cancel).
+(package `graft_worker`, the process that runs nodes).
 
 ## 1. Declaring nodes
 
@@ -169,7 +168,7 @@ Implemented by `graft_worker.models.ModelManager`.
 | `python -I -X utf8 -m graft_worker` | the worker process (the host launches it) |
 | `python -m graft build-manifest <plugin dir> [--out FILE]` | write `graft-plugin.json` (atomic; same declarations, same bytes) |
 | `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
-| `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `graft-plugin.json` — how the nodes lane produces real outputs before the engine lands |
+| `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `graft-plugin.json` |
 
 ## 5a. Diagnostic plugin (`graft.diag`)
 

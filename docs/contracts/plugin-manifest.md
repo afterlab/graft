@@ -1,11 +1,8 @@
 # Contract: plugin manifest
 
-Owner: core lane (the code is in `graft-types`); the SDK generator (`manifest.py`, workers lane) follows
-it, and new fields reach it as an inbox request. Code: `crates/graft-types/src/spec.rs` (`PluginManifest`,
+The Python SDK's generator (`manifest.py`) follows this contract. Code: `crates/graft-types/src/spec.rs` (`PluginManifest`,
 `NodeSpec`, …); schema
 `protocol/plugin-manifest.schema.json`; Python generator `python/graft-sdk/src/graft/manifest.py`.
-Traces to R§4 (static manifests, built-in pack is an ordinary plugin, closed widget set, new media
-types, worker kinds) and R§5 (versioned node types with migrations).
 
 ## 1. Plugin layout
 

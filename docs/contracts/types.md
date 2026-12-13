@@ -1,7 +1,6 @@
 # Contract: type system, values, model detection
 
-Code: `crates/graft-types` (`types.rs`, `value.rs`). Traces to R§4 (model references, widget kinds),
-R§5 (parametric types, lists vs batches), R§7 (model families).
+Code: `crates/graft-types` (`types.rs`, `value.rs`).
 
 ## 1. Types
 
@@ -19,14 +18,14 @@ R§5 (parametric types, lists vs batches), R§7 (model families).
 | `File<mime>` | a file on disk; previewed when a viewer exists, otherwise opened with the system default app |
 | `ModelFile<kind>` | a model file reference by SHA-256 + friendly name (`ModelRef`) |
 | `ModelDir<kind>` | a model folder reference (a Hugging Face or diffusers-style repo: `config.json`, sharded safetensors, tokenizer files, sub-models) by its content hash + friendly name (`ModelRef` with `folder: true`); nodes receive the folder path |
-| `Audio`, `Video` | declared for product scope; the prototype's media are `File<video/*>` / `File<audio/*>` files plus `Image` frame batches with an `fps: Float` (reasons in control-media.md §2) |
+| `Audio`, `Video` | declared for product scope; Graft's media are `File<video/*>` / `File<audio/*>` files plus `Image` frame batches with an `fps: Float` (reasons in control-media.md §2) |
 
 **Text form** (manifests, documents, MCP, UI tooltips; `Display`/`FromStr` round-trip; serde uses it):
 `Int`, `Latent<sdxl>`, `Model<A>`, `Model<A: flux1>`, `List<Image>`, `Opaque<graft.detect.detections>`,
 `File<image/*>`, `ModelFile<lora>`, `ModelDir<text_encoder>`, `T`. An identifier that starts with an upper-case ASCII letter
 (other than a built-in scalar name) is a type variable.
 
-`ModelFile<kind>` is an addition to the R§5 list: loaders, the model picker widget, recipe download
+`ModelFile<kind>` is an addition to the type list: loaders, the model picker widget, recipe download
 lists and manifests all need one hash-addressed value type for "a model file". `ModelDir<kind>` is its
 folder twin for models that ship as a repo rather than one file; the two never assign to each other
 (`ModelDir<k>` → `ModelFile<k>` is `Mismatch::Kind`), and the model picker of a `ModelDir` input lists
@@ -43,7 +42,7 @@ Architecture ids are dotted paths; a descendant is accepted where an ancestor is
 | `flux1` | — | 16 ch, /8 | text encoders, conditioning and latents are family-level; variant-dependent encoding parameters (T5 length 512 dev / 256 schnell) are `auto` inputs resolved at compile time from the variant the value reaches (`PortSpec.arch_defaults`) |
 | `flux1.dev` | `flux1` | inherits | guidance-distilled (guidance embedder present) |
 | `flux1.schnell` | `flux1` | inherits | timestep-distilled, no shift, no guidance |
-| `flux1.fill`, `flux1.depth`, `flux1.canny`, `flux1.kontext` | `flux1` | inherits | registered for product scope; no prototype loader produces them |
+| `flux1.fill`, `flux1.depth`, `flux1.canny`, `flux1.kontext` | `flux1` | inherits | registered for product scope; no loader produces them yet |
 
 **Registry** (`ArchRegistry`, `crates/graft-types/src/arch.rs`): built from the plugin manifests'
 `archs`, parents before children. A declared `parent` must equal the id's dotted prefix and must
@@ -184,11 +183,11 @@ file at any depth) are indexed twice: each weights file as before, and the folde
 |---|---|
 | SDXL checkpoint | `conditioner.embedders.1.model.transformer.resblocks.*` and `label_emb.0.0.weight` with 2816 inputs (the base UNet; the refiner's 2560 is listed unsupported, so is a UNet-only file without text encoders). The embedded VAE (`first_stage_model.*`) gives the checkpoint the VAE capabilities by the VAE rule below, which its `vae` output carries (`caps_from: ckpt`) |
 | v-prediction | marker key `v_pred`; **zero-terminal-SNR** when `ztsnr` is also present |
-| EDM v-prediction | `edm_vpred.sigma_max` (recorded; not a prototype target) |
+| EDM v-prediction | `edm_vpred.sigma_max` (recorded; not supported) |
 | FLUX.1 transformer | `double_blocks.0.img_attn.qkv.weight`; **dev** when `guidance_in.in_layer.weight` exists, else **schnell**; fill/depth by `img_in.weight` input width |
 | weight dtype | header dtypes `F8_E4M3`, `F8_E5M2`, `BF16`, `F16`, `F32`; GGUF tensor types (`Q8_0`, `Q4_K`, …) |
 | SD-family VAE (4 ch) | `decoder.conv_in.weight` shape `[512, 4, 3, 3]` (prefixes `first_stage_model.` / `vae.` optional); capability `decoder`, and `encoder` when `encoder.*` exists and either `quant_conv.*` exists or the file has no `post_quant_conv.*` (the quant conv mixes the encoder's moments: a file with the post quant conv but without the quant conv would encode through random weights) |
-| FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]`; capability `encoder` by the same rule (this autoencoder has no quant convs at all, so `encoder.*` suffices; the registry and the nodes-lane loader use one rule). Other autoencoders (3-D convolutions, other channel counts) are listed unsupported |
+| FLUX autoencoder (16 ch) | `decoder.conv_in.weight` shape `[512, 16, 3, 3]`; capability `encoder` by the same rule (this autoencoder has no quant convs at all, so `encoder.*` suffices; the registry and the core pack's loader use one rule). Other autoencoders (3-D convolutions, other channel counts) are listed unsupported |
 | CLIP-L text encoder | `text_model.encoder.layers.*`, hidden 768; subtype `clip_l` (other hidden sizes are listed unsupported) |
 | T5-XXL encoder | `encoder.block.0.layer.0.SelfAttention.q.weight` (safetensors) or GGUF arch `t5`/`t5encoder`, `d_model` 4096; subtype `t5xxl` |
 | LoRA kohya / LoCon / LoHa / LoKr | `lora_unet_*` / `lora_te{1,2}_*` with `.lora_down.weight`; LoCon when a convolution (kernel > 1) down weight exists; LoHa `hada_w1_a`; LoKr `lokr_w1`. Architecture: `lora_te2_*` keys or cross-attention (`attn2 … to_k`) down weights with 2048 inputs mean `sdxl`; 768 inputs (SD 1.x) or no telling key leaves `arch: None` and the file unsupported |

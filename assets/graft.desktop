@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Afterlab Graft
+Name=Graft
 Comment=Local generative-media node graphs
 Exec=graft %F
 Icon=graft

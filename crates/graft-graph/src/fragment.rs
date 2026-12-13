@@ -24,9 +24,7 @@ pub struct Fragment {
 
 impl Fragment {
     pub fn from_json(text: &str) -> Result<Self, String> {
-        let mut value: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("not a Graft fragment: {e}"))?;
-        graft_types::legacy::upgrade_document(&mut value);
-        let f: Self = serde_json::from_value(value).map_err(|e| format!("not a Graft fragment: {e}"))?;
+        let f: Self = serde_json::from_str(text).map_err(|e| format!("not a Graft fragment: {e}"))?;
         if f.format == FRAGMENT_FORMAT { Ok(f) } else { Err(format!("not a Graft fragment (format {:?})", f.format)) }
     }
 

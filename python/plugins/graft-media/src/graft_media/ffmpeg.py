@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 import graft as lx
-from graft.legacy import getenv
+from os import getenv
 
 log = logging.getLogger("graft.media")
 

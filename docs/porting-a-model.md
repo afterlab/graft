@@ -45,7 +45,8 @@ cd <dev folder>/<publisher>.<name> && git init && git add -A && git commit -m "c
 - [ ] Plugin name: dotted lower case, publisher first (`acme.depth`). It prefixes every node type id.
 - [ ] `[tool.graft] modules` lists every module that declares nodes.
 
-Check: `graft plugin add --link .` then `graft run example.graft` runs the scaffold's Greeting node.
+Check: `graft plugin add --link --yes .` then `graft run example.graft` runs the scaffold's Greeting node and exits
+with code 0.
 
 ## 2. Dependencies and environment
 
@@ -53,13 +54,18 @@ Check: `graft plugin add --link .` then `graft run example.graft` runs the scaff
 - [ ] Choose the environment group. `group = "torch"` shares the built-in packs' environment and worker
       (no second torch, GPU tensors stay in one process); the plugin's pins must then agree with the core
       pack's. A group of its own isolates a plugin whose pins cannot agree.
-- [ ] For the torch group, mirror the core pack's `[tool.uv.sources]` (graft-sdk path, the PyTorch index for
-      `torch`) and `torch_indexes`, then lock with the core pack's lock as the preference so versions agree:
-      `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock --offline`.
+- [ ] For the torch group, mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`
+      and `torch_indexes`), then lock with the core pack's lock as the preference so versions agree:
+      `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock --offline`. The `graft-sdk` source
+      does not need to match; Graft's environment brings the SDK and the worker.
 - [ ] Commit `uv.lock`. Without it Graft warns that the environment cannot be built reproducibly.
+- [ ] `graft plugin reload` does not notice `pyproject.toml` changes yet: after changing the environment
+      group (or any `[tool.graft]` key), run `<env python> -m graft build-manifest .` (step 11), then reload.
 
-Check: `graft env status` lists the plugin in the shared environment (a clash is reported with the package
-that split it off), and `graft env sync <plugin>` ends `ready` without downloading.
+Check: `graft env status` lists the plugin on the same line as `graft.core`. A line of its own means its lock
+disagrees with the core pack's; compare the two `uv.lock` files. `graft env sync <plugin>` ends `Ready`.
+Joining the group changes the shared environment's id, so the next sync rebuilds it once (mostly from
+the uv cache).
 
 ## 3. Architecture id and types
 
@@ -82,14 +88,15 @@ Check: `describe_node` shows the type parameters; linking an SDXL model into the
       shapes that only this family has (`-1` = any size; a name ending in `*` is a prefix). GGUF shapes are
       in torch order. Plugin rules see files no built-in rule supports: unrecognised ones and ones a
       built-in rule lists unsupported.
-- [ ] Rebuild the manifest and reload; the registry re-detects every file when the rules change.
+- [ ] Rebuild the manifest (`<env python> -m graft build-manifest .`), run `graft plugin reload`, then
+      `graft models scan` so the registry detects the files again with the new rules.
 
 - [ ] A model that ships as a repo (config.json, sharded safetensors, tokenizer, sub-models) is a
       `ModelDir<kind>`: add a folder rule (`folder = true`, `config = { model_type = ... }`, `files = [...]`,
       `tensors` across the shards; a sub-model folder's tensors carry its path, `unet/...`).
 
-Check: `graft models list --kind <kind>` shows the files (`--folders`: the folders) with `arch` set and the rule
-"plugin <name>: ...".
+Check: `graft models list --kind <kind>` shows the files (`--folders`: the folders) with `arch` set, and
+`graft models list --kind <kind> --json` names the rule "plugin <name>: ..." in `detected.rule`.
 
 ## 5. Loader
 
@@ -183,8 +190,9 @@ Check: `search_nodes` finds each node by what it does; every input has a sensibl
       `ctx.check_cancelled()` per item, tile or weight shard. Never catch `graft.Cancelled`.
 - [ ] N/A for previews when no intermediate image exists (say so); cancel checks still apply to any loop.
 
-Check: `python -m graft_worker.run_node <plugin> --chain chain.json --out <dir> --preview-ms 500
---cancel-after 3` writes preview PNGs and ends with `cancelled` within a step.
+Check: run a graph with the node in the app and watch the live preview update; cancel it (Run > Cancel Run,
+Ctrl+.) and the node stops within one step. Headless, Ctrl+C during `graft run` cancels the job and exits with
+code 3.
 
 ## 11. Manifest and checks
 
@@ -194,7 +202,8 @@ Check: `python -m graft_worker.run_node <plugin> --chain chain.json --out <dir> 
 ```
 
 - [ ] In a Graft checkout, `cargo xtask check-manifest <plugin>/graft-plugin.json` parses it with the engine's
-      types. `<env python>` is the environment's interpreter (`graft env status` names the environment).
+      types. `<env python>` is the environment's interpreter, `~/.local/share/graft/e/<id>/.venv/bin/python`,
+      where `<id>` is the id `graft env status` prints for the plugin.
 
 Check: both commands print ok; `graft plugin reload` reports no manifest errors.
 
@@ -202,7 +211,7 @@ Check: both commands print ok; `graft plugin reload` reports no manifest errors.
 
 ```sh
 git add -A && git commit -m "feat: <model> nodes"
-graft plugin add <git URL or repository path>      # a copy into the user plugin folder
+graft plugin add --yes <git URL or repository path>   # into the plugin store, at the exact commit
 graft plugin list                                  # version, source, environment ready, node count, 0 errors
 ```
 

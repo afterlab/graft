@@ -1,0 +1,99 @@
+# Models
+
+Graft runs models from files you already have. It reads every file header to tell what a file is (kind,
+architecture, storage type) instead of trusting file names, keeps an index of what it found, and never moves,
+renames or writes model files.
+
+## What runs today
+
+| Family | Files Graft loads |
+|---|---|
+| SDXL | single-file checkpoints with eps, v-prediction or v-prediction with zero-terminal SNR (detected from the file), SD-family VAEs including decoder-only files |
+| FLUX.1 dev and schnell | transformers as bf16 or fp8 safetensors or GGUF; CLIP-L and T5-XXL text encoders as fp16, fp8 or GGUF; the FLUX autoencoder |
+| LoRA | kohya, LyCORIS LoCon (with Tucker), LoHa, LoKr, full diff and DoRA, for SDXL and FLUX (kohya, XLabs and diffusers or ai-toolkit layouts) |
+| ControlNet | SDXL ControlNets (including union models) and FLUX ControlNets, with Canny, depth (Depth Anything V2), line art, soft edge (HED), pose (DWPose) and tile preprocessors |
+| IP-Adapter | SDXL IP-Adapters with a CLIP vision encoder, and the XLabs FLUX IP-Adapter |
+| Upscalers | ESRGAN, SwinIR and the other architectures [spandrel](https://github.com/chaiNNer-org/spandrel) reads |
+| Detection | ultralytics box and segmentation detectors, Segment Anything |
+| Colour | `.cube` LUTs |
+
+Other families (for example other diffusion transformers saved as checkpoints) are indexed and listed as
+`unsupported` with the reason, so a picker never offers a file that would fail. New families come as plugins;
+see [Porting a model](porting-a-model.md).
+
+## Model folders
+
+Add your folders to `~/.config/graft/config.toml` (on Windows `%APPDATA%\graft\config\config.toml`):
+
+```toml
+[[models.roots]]
+path = "/path/to/ComfyUI/models"
+
+[[models.roots]]
+path = "/mnt/models/flux"
+layout = "flat"
+```
+
+| Key | Meaning |
+|---|---|
+| `path` | the folder; everything below it is indexed |
+| `layout` | `comfy` (default): the first folder name hints the kind (`checkpoints`, `loras`, `vae`, `diffusion_models` or `unet`, `text_encoders` or `clip`, `upscale_models`, `controlnet`, `ipadapter`, `clip_vision`, `sams`, `ultralytics/bbox`, `ultralytics/segm`, `annotators`, `luts`). `flat`: the header alone decides |
+| `read_only` | `true` (default); Graft never writes to a model folder either way |
+
+The header decides the architecture in both layouts; the folder only decides the kind of files whose format is
+never parsed (pickles, `.cube` files) and of files no rule recognises.
+
+Graft also has a folder of its own, `~/.local/share/graft/models`, which is always indexed and is where
+downloaded models go. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
+separated by `:` (`;` on Windows); it replaces the configured list for that process.
+
+The app keeps the index current while it runs. From the command line, index the folders and list the result:
+
+```sh
+graft models scan
+graft models list
+graft models list --kind checkpoint
+graft models list --kind lora --json
+```
+
+A model is named by its path inside its folder, as `graft models list` prints it
+(`checkpoints/my-sdxl-model.safetensors`). `--json` adds the detected prediction type, storage type,
+capabilities and the rule that matched. Files are hashed (SHA-256) when a run first needs them; workflows
+record the hash, so a renamed or moved file is still found.
+
+## Pickle files
+
+Some model formats (`.pt`, `.pth`, `.ckpt`) are Python pickles, which can run code when loaded. Graft loads
+them with weights-only unpickling where the format allows. A file that needs full unpickling (some
+ultralytics detectors) is loaded only after you approve that exact file: the app asks, and can remember the
+answer (Window > Remembered Approvals). A headless run takes the approval on its command line:
+`graft run <workflow> --approve load_unsafe_model=<sha256>`.
+
+## Models that plugins declare
+
+A plugin can declare the weights its nodes need (source, licence, size and SHA-256 of every file). Graft
+shows them as "Available to download" in the model picker and in Window > Models, and from the command line:
+
+```sh
+graft models declared
+```
+
+`graft models download <plugin> <model>` asks first (size, source, licence), then downloads resumably with
+hash checks into `~/.local/share/graft/models/<kind>/<plugin>/`. For gated Hugging Face repositories,
+`graft models token set` stores your token in the OS keychain; it is sent to huggingface.co only. None of the
+built-in packs declares a model, so this matters only with plugins that do.
+
+## Memory
+
+`[workers]` in the config file controls how models use GPU memory:
+
+```toml
+[workers]
+memory_mode = "auto"      # auto | gpu | model_offload | sequential_offload
+idle_timeout = 600        # seconds before an idle worker exits and frees its memory
+```
+
+`auto` picks a mode from the free VRAM. Loaded models stay resident between runs, so a second run with the
+same models starts at once. Run > Free VRAM (Ctrl+Shift+M) and Run > Unload All Models give memory back
+without quitting, and the `Free VRAM` node does it between two stages of one workflow (see
+`examples/flux-free-vram-sdxl.graft`).

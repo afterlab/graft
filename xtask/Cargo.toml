@@ -3,6 +3,7 @@ name = "xtask"
 description = "Developer tasks: schema generation and the token literal check."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

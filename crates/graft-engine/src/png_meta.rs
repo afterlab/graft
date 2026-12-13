@@ -52,21 +52,16 @@ pub fn read_text_chunks(path: &Path) -> io::Result<BTreeMap<String, String>> {
     Ok(out)
 }
 
-/// The key a PNG made before the rename holds the same text under.
-fn legacy_key(key: &str) -> Option<String> {
-    graft_types::legacy::old_dotted(key)
-}
-
 /// Read `graft.graph` from a PNG (drop-to-restore, `graft graph from-png`).
 pub fn graph_from_png(path: &Path) -> io::Result<Option<String>> {
     let mut chunks = read_text_chunks(path)?;
-    Ok(chunks.remove(PNG_KEY_GRAPH).or_else(|| legacy_key(PNG_KEY_GRAPH).and_then(|k| chunks.remove(&k))))
+    Ok(chunks.remove(PNG_KEY_GRAPH))
 }
 
 /// Read `graft.manifest` from a PNG.
 pub fn manifest_from_png(path: &Path) -> io::Result<Option<String>> {
     let mut chunks = read_text_chunks(path)?;
-    Ok(chunks.remove(PNG_KEY_MANIFEST).or_else(|| legacy_key(PNG_KEY_MANIFEST).and_then(|k| chunks.remove(&k))))
+    Ok(chunks.remove(PNG_KEY_MANIFEST))
 }
 
 /// Width and height from the PNG header.

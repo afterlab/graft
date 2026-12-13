@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import graft as lx
-from graft.legacy import getenv
+from os import getenv
 import numpy as np
 import torch
 

@@ -44,8 +44,6 @@ impl WorkerLaunch {
         }
         cmd.envs(config.extra_env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
         // Configs are vendored and nothing gated is fetched: nodes never download silently.
-        // Variables of before the rename reach the worker under their new names.
-        cmd.envs(graft_types::legacy::env_layer());
         cmd.envs([("PYTHONNOUSERSITE", "1"), ("PYTHONUTF8", "1"), ("HF_HUB_OFFLINE", "1"), ("TRANSFORMERS_OFFLINE", "1"), ("GRAFT_WORKER", "1")]);
         if cfg!(target_os = "linux") {
             cmd.env("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True");

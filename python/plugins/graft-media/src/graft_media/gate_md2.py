@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path
 
 import graft as lx
-from graft.legacy import getenv
+from os import getenv
 import numpy as np
 import torch
 from graft_worker import _protocol as p

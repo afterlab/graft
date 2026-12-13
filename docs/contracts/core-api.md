@@ -2,8 +2,7 @@
 
 Code: `crates/graft-graph` (documents, sessions, edits), `crates/graft-compile` (plans, cache keys),
 `crates/graft-engine` (jobs, outputs, manifests), `crates/graft-core` (`EngineApi`, events, config,
-approvals). Traces to R§4 (core owns document, edit ops, undo, validation, selection), R§5 (compile,
-cache, seeds, manifests, side effects), R§6 (scheduler, cancel, queue), R§9 (one API for UI/CLI/MCP).
+approvals).
 
 ## 1. Principles
 
@@ -317,7 +316,7 @@ job as `ExecHints.approved_models` (sha256 and file names).
 - **Queue.** `Queued → Compiling → Running → Succeeded | Failed | Cancelled`. A job is compiled when it
   reaches the head (latest seed state and model index). GPU jobs run one at a time; jobs of only Rust
   nodes (or fully cached) run immediately alongside.
-- **Placement and co-location.** All prototype GPU node families (core pack, detect plugin) share the
+- **Placement and co-location.** All built-in GPU node families (core pack, detect plugin) share the
   `torch` environment group, so a loader → encode → sample → decode → detail chain lands in one worker
   and tensors never leave the GPU (CUDA IPC is never used, on any OS). An edge that would cross
   environments gets an export/import pair through shared memory and a `chain.split` warning.
@@ -348,7 +347,7 @@ job as `ExecHints.approved_models` (sha256 and file names).
   only on final outputs: in a `Retry` body its task is held until that attempt's `accept` resolves and
   runs only for the accepted attempt (or for the returned last attempt with `on_exhausted: last`);
   rejected attempts never run it, and `accept` may not depend on an effect node (`effect.in_accept`). In
-  `Map` and `Loop` bodies it runs per element or iteration once that element's other outputs exist. No prototype node is a side-effect
+  `Map` and `Loop` bodies it runs per element or iteration once that element's other outputs exist. No built-in node is a side-effect
   node; `SaveImage` is an ordinary output.
 - **Determinism.** Seeds are resolved and recorded by the core; noise is drawn on the CPU from an
   explicit generator (worker protocol §Noise), so a seed gives the same composition on any GPU.

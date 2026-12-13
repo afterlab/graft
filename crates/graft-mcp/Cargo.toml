@@ -3,6 +3,7 @@ name = "graft-mcp"
 description = "MCP server over stdio (rmcp), generic over EngineApi; recipe tools."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

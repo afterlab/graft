@@ -73,8 +73,6 @@ pub fn read_png_meta(path: &Path) -> io::Result<PngMeta> {
                 reader.read_exact(&mut body)?;
                 reader.seek(SeekFrom::Current(4))?;
                 if let Some((keyword, text)) = parse_itxt(&body)? {
-                    // PNGs made before the rename hold the same texts under the old keys.
-                    let keyword = graft_types::legacy::new_dotted(&keyword).unwrap_or(keyword);
                     match keyword.as_str() {
                         PNG_KEY_MANIFEST => meta.manifest = Some(text),
                         PNG_KEY_GRAPH => meta.graph = Some(text),

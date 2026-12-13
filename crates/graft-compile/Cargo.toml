@@ -3,6 +3,7 @@ name = "graft-compile"
 description = "Compiler: inline, modes, type check, implicit maps, seeds, folding, pruning, cache keys, placement."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
