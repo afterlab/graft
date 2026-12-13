@@ -96,6 +96,7 @@ impl Shell {
             return self.unsaved.is_some();
         }
         self.unsaved = None;
+        self.cancel_update_restart(cx);
         self.focus_canvas(window, cx);
         cx.notify();
         true

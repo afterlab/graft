@@ -60,6 +60,9 @@ actions!(
         ShowSetup,
         ShowAbout,
         OpenDocumentation,
+        // Help > Check for Updates… and the status bar's update notice.
+        CheckForUpdates,
+        RestartToUpdate,
         // Floating overlays (Models dialog, loader picker).
         CloseOverlay,
         PickLoaderModel,

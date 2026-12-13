@@ -255,6 +255,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 ),
                 sep(),
                 item("Welcome", ShowStart),
+                item("Check for Updates…", CheckForUpdates),
                 item("About Graft", ShowAbout),
             ],
         ),

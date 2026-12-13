@@ -125,6 +125,11 @@ impl SetupScreen {
         self.open
     }
 
+    /// A setup is downloading or installing now.
+    pub fn is_running(&self) -> bool {
+        matches!(self.stage, Stage::Running)
+    }
+
     /// The status bar text while the screen is hidden: setup progress, or that setup is needed.
     pub fn status(&self) -> Option<(String, tk::ColorRole)> {
         match &self.stage {

@@ -73,6 +73,8 @@ pub fn start(files: Vec<PathBuf>) -> CliResult {
         server.shutdown().await;
         local.shutdown().await;
     });
+    // The workers are stopped: Restart to Update may hand over to the updater now.
+    graft_ui::apply_on_exit();
     Ok(exit::OK)
 }
 

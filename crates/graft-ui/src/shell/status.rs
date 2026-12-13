@@ -69,6 +69,14 @@ impl Shell {
                     .child(chrome::status_divider())
                     .child(b)
             }))
+            .children(self.update_badge(cx).map(|b| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::px_space(tk::Space::S))
+                    .child(chrome::status_divider())
+                    .child(b)
+            }))
             .children(self.agent_badge(cx).map(|b| {
                 div()
                     .flex()

@@ -63,6 +63,8 @@ pub struct Shell {
     approvals: Entity<ApprovalCenter>,
     /// The first-run Python setup screen (also opened by runs that need Python).
     pub(crate) setup: Entity<SetupScreen>,
+    /// Updates of an installed copy (Help > Check for Updates, the status-bar notice).
+    pub(crate) updates: Entity<crate::updates::Updates>,
     start: Entity<StartScreen>,
     start_open: bool,
     /// The About box, while open.
@@ -105,6 +107,7 @@ impl Shell {
 
         let approvals = cx.new(|cx| ApprovalCenter::new(bridge.clone(), cx));
         let setup = cx.new(|cx| SetupScreen::new(bridge.clone(), cx));
+        let updates = cx.new(crate::updates::Updates::new);
         let recent = RecentStore::in_dir(
             store
                 .path()
@@ -132,6 +135,10 @@ impl Shell {
             ),
             cx.observe(&approvals, |_, _, cx| cx.notify()),
             cx.observe(&setup, |_, _, cx| cx.notify()),
+            cx.observe(&updates, |_, _, cx| cx.notify()),
+            cx.subscribe(&updates, |this, _, n: &crate::updates::UpdateNotice, cx| {
+                this.tell(n.0.clone(), cx)
+            }),
             cx.subscribe_in(
                 &setup,
                 window,
@@ -162,6 +169,7 @@ impl Shell {
             cx.observe_in(&bridge, window, |this, _, window, cx| {
                 this.open_dock_on_activity(window, cx);
                 this.follow_until(cx);
+                this.restart_if_idle(window, cx);
                 cx.notify();
             }),
         ];
@@ -203,6 +211,7 @@ impl Shell {
             plugin_prompt: None,
             approvals,
             setup,
+            updates,
             start,
             start_open: false,
             about_open: false,
@@ -390,6 +399,7 @@ impl Shell {
 
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
         self.write_layout(cx);
+        self.updates.update(cx, |u, _| u.on_quit());
         cx.quit();
     }
 }
@@ -529,6 +539,12 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|_, _: &actions::OpenDocumentation, _, cx| {
                 cx.open_url(crate::about::DOCUMENTATION)
+            }))
+            .on_action(cx.listener(|this, _: &actions::CheckForUpdates, w, cx| {
+                this.check_for_updates(w, cx)
+            }))
+            .on_action(cx.listener(|this, _: &actions::RestartToUpdate, w, cx| {
+                this.restart_to_update(w, cx)
             }))
             .on_action(cx.listener(|this, _: &actions::ShowSetup, _, cx| {
                 this.setup.update(cx, |s, cx| s.show(cx))

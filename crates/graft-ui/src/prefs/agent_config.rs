@@ -62,6 +62,10 @@ impl AgentSetup {
 
 /// This executable when it is Graft's; else the `graft` beside it (a development launcher), else this one.
 fn graft_exe() -> PathBuf {
+    // An AppImage runs from a temporary mount: the AppImage file itself is what stays.
+    if let Some(appimage) = std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file()) {
+        return appimage;
+    }
     let me = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("graft"));
     let name = if cfg!(windows) { "graft.exe" } else { "graft" };
     if me.file_name().is_some_and(|n| n == name) {

@@ -45,6 +45,7 @@ mod shell;
 mod theme_map;
 mod titlebar;
 mod unsaved;
+mod updates;
 mod widgets;
 
 #[cfg(feature = "dev")]
@@ -52,6 +53,7 @@ pub use bridge::EngineBridge;
 use bridge::EngineBridge as Bridge;
 pub use bridge::set_log_file;
 use shell::Shell;
+pub use updates::apply_on_exit;
 
 /// What the app opens with besides the engine.
 #[derive(Default)]
