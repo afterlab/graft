@@ -84,6 +84,7 @@ actions!(
         GroupNodes,
         UngroupNodes,
         FrameSelection,
+        AlignToGrid,
         BypassNodes,
         MuteNodes,
         // Node menu (canvas context).

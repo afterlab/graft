@@ -1,8 +1,9 @@
-//! Snap to grid: node, reroute and frame moves, frame resizes, pasted and added nodes and the
-//! keyboard nudge land on the dotted grid (`Size::NodeGrid`) while snapping is on. Alt held during
-//! a drag bypasses it. A multi-selection snaps its anchor (the first node, else reroute, else
-//! frame) and keeps every relative offset. Node sizes are multiples of the grid too
-//! (`round_up`), so snapped edges line up.
+//! Snap to grid: node, reroute and frame moves, frame resizes, new and fitted frames, pasted and added
+//! nodes and the keyboard nudge land on the dotted grid (`Size::NodeGrid`) while snapping is on. Alt
+//! held during a drag bypasses it. A multi-selection snaps its anchor (the first frame, else node, else
+//! reroute) and keeps every relative offset. Node sizes are multiples of the grid too (`round_up`), a
+//! frame's padding is one cell and a fitted frame rounds outward, so frames, card edges and the dots
+//! share one lattice. Graph > Align to Grid (`align.rs`) puts what is off it back on it.
 
 use gpui_kit::*;
 use graft_graph::{EditOp, Transaction};
@@ -26,6 +27,17 @@ pub fn round_up(v: f32) -> f32 {
     (v / cell() - 1e-4).ceil() * cell()
 }
 
+/// The grid line at or below `v`.
+pub fn round_down(v: f32) -> f32 {
+    (v / cell() + 1e-4).floor() * cell()
+}
+
+/// The smallest rectangle on the grid that holds `r` (x, y, width, height).
+pub fn outward(r: [f32; 4]) -> [f32; 4] {
+    let (x, y) = (round_down(r[0]), round_down(r[1]));
+    [x, y, round_up(r[0] + r[2]) - x, round_up(r[1] + r[3]) - y]
+}
+
 /// The move `d` of something at `origin`, adjusted so it ends on the grid.
 pub fn snapped_delta(origin: Point<f32>, d: Point<f32>) -> Point<f32> {
     point(snap(origin.x + d.x) - origin.x, snap(origin.y + d.y) - origin.y)
@@ -35,6 +47,15 @@ impl CanvasView {
     /// Whether moves snap right now: the setting, unless Alt is held.
     pub(super) fn snapping(&self) -> bool {
         self.settings.snap_to_grid && !self.snap_bypass
+    }
+
+    /// A frame's rectangle around content `b` (graph units): one grid cell of padding, the title band above,
+    /// and outward to the grid while snapping is on, so frames around similar content line up.
+    pub(super) fn frame_around(&self, b: Bounds<f32>) -> [f32; 4] {
+        let pad = cell();
+        let top = super::geometry::title_band() + pad;
+        let rect = [b.origin.x - pad, b.origin.y - top, b.size.width + 2.0 * pad, b.size.height + top + pad];
+        if self.settings.snap_to_grid { outward(rect) } else { rect }
     }
 
     /// A position for something placed (pasted, added): on the grid while snapping is on.

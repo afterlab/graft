@@ -196,6 +196,7 @@ pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
                 item("Convert to Subgraph", GroupNodes),
                 item("Unpack Subgraph", UngroupNodes),
                 item("Frame Selection", FrameSelection),
+                item("Align to Grid", AlignToGrid),
                 sep(),
                 item("Bypass", BypassNodes),
                 item("Mute", MuteNodes),

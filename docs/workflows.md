@@ -18,7 +18,11 @@ Other parts of a graph:
   and outputs. Plugins ship node types made this way (the face detailer of `graft.detect` is one).
 - **Control flow**: `graft.flow` has Map, Loop, If and Retry, for example "run the detailer again until the
   detector finds exactly one face" (`examples/retry-single-face.graft`).
-- **Frames** group nodes visually; **reroutes** shape long wires.
+- **Frames** group nodes visually; **reroutes** shape long wires. With Snap to Grid on (View menu, or the dots
+  button beside the zoom percentage) nodes, frames and reroutes land on the canvas's dot grid, and a new or
+  fitted frame rounds outward to it, so frames around similar nodes line up. Graph > Align to Grid puts the
+  selection, or everything when nothing is selected, back on the grid in one undoable step; opening a file never
+  moves anything.
 - **Interface**: named inputs and outputs of the whole workflow (Graph > Interface and Recipe, Ctrl+Alt+I),
   bound to node ports. They are what `graft run --input` sets and what an agent sees when the workflow is
   published as a recipe ([MCP and agents](mcp.md#recipes)).

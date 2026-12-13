@@ -318,7 +318,7 @@ impl CanvasView {
             Gesture::Marquee { to, .. } => *to = p,
             Gesture::Move(m) => {
                 m.delta = point(p.x - m.start.x, p.y - m.start.y);
-                if snapping && let Some(anchor) = m.nodes.first().map(|n| n.1).or_else(|| m.reroutes.first().map(|r| r.1)).or_else(|| m.frames.first().map(|f| f.1.origin)) {
+                if snapping && let Some(anchor) = m.frames.first().map(|f| f.1.origin).or_else(|| m.nodes.first().map(|n| n.1)).or_else(|| m.reroutes.first().map(|r| r.1)) {
                     m.delta = super::snap::snapped_delta(anchor, m.delta);
                 }
                 let d = m.delta;
@@ -466,9 +466,9 @@ fn room(graph: &super::model::CanvasGraph, ix: u32, origin: Bounds<f32>) -> (f32
     (fit(w).max(origin.size.width), fit(h).max(origin.size.height))
 }
 
-/// A resized frame keeps at least a title band and a node's minimum width.
+/// A resized frame keeps at least a title band and a node's minimum width (whole grid cells).
 pub fn resized(r: &ResizeDrag) -> Bounds<f32> {
-    let min = size(tk::size(Size::NodeMinWidth), geometry::title_band() * 2.0);
+    let min = size(super::snap::round_up(tk::size(Size::NodeMinWidth)), super::snap::round_up(geometry::title_band() * 2.0));
     let s = size((r.origin.size.width + r.delta.x).max(min.width), (r.origin.size.height + r.delta.y).max(min.height));
     Bounds::new(r.origin.origin, s)
 }

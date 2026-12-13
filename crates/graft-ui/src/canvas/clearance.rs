@@ -7,7 +7,7 @@
 //! horizontally and was clear of it in the saved layout (its rows ended above this node's top) keeps
 //! the saved gap between them, up to `NodeRowGap`, under its grown and pushed bottom. Nodes that
 //! overlapped in the saved layout stay as they were. A frame that held a grown or pushed node grows the
-//! same way, so the node stays inside it.
+//! same way, so the node stays inside it, by whole grid cells (its bottom stays on the grid).
 
 use graft_graph::{EditOp, Scope};
 use graft_tokens::{self as tk, Size};
@@ -121,7 +121,8 @@ pub fn keep_clear(graph: &mut CanvasGraph) -> bool {
         }
     }
     for (frame, saved) in graph.frames.iter_mut().zip(&frames) {
-        let grown = saved.shown_bottom(&base, &pushers, gap) - saved.bottom;
+        let shown = saved.shown_bottom(&base, &pushers, gap);
+        let grown = if shown > saved.bottom + 0.01 { super::snap::round_up(shown - saved.top) - (saved.bottom - saved.top) } else { 0.0 };
         if (frame.grown - grown).abs() > 0.01 {
             frame.bounds.size.height = saved.bottom - saved.top + grown;
             frame.grown = grown;

@@ -55,6 +55,7 @@ The first public version.
 - `graft env status` prints each environment's interpreter, and `graft env plan` names the package that keeps a
   plugin out of the shared environment.
 - MCP progress notifications while a run or a recipe call waits.
+- Graph > Align to Grid snaps the selection, or the whole graph, onto the canvas grid in one step.
 
 ### Changed
 
@@ -75,6 +76,9 @@ The first public version.
 - The canvas: a darker flat background with a dot grid that fades towards the edges of the view, node cards
   and frames with larger rounded corners and a 3 px border, quieter zoom controls (Snap, Fit and the zoom
   percentage with a menu) and a flatter Run widget.
+- Frames respect the grid: with Snap to Grid on, frames are placed, moved, resized, fitted and grown by whole
+  grid cells, and the grid, snap step and frame padding share one 25-unit cell; the shipped examples and
+  templates are aligned to it.
 
 ### Fixed
 

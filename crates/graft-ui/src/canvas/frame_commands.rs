@@ -5,7 +5,7 @@
 
 use gpui_kit::*;
 use graft_graph::{EditOp, Frame as DocFrame, Item, SelectOp, Transaction};
-use graft_tokens::{self as tk, Space};
+use graft_tokens as tk;
 use graft_types::{FrameId, NodeId, SubgraphId, TokenName};
 
 use super::geometry;
@@ -54,7 +54,8 @@ impl CanvasView {
         self.transact(Transaction { ops: vec![op], label: Some(label), coalesce: None }, cx);
     }
 
-    /// Fit to Contents: the frame hugs the nodes inside it, with room for its title band.
+    /// Fit to Contents: the frame hugs the nodes inside it, with room for its title band, rounded outward to
+    /// the grid while snapping is on.
     pub(super) fn fit_frame(&mut self, ix: u32, cx: &mut Context<Self>) {
         let ids = self.frame_contents(ix);
         let bounds = {
@@ -65,9 +66,7 @@ impl CanvasView {
             self.notice("The frame holds no nodes");
             return;
         };
-        let pad = tk::space(Space::L);
-        let top = geometry::title_band() + pad;
-        let rect = [b.origin.x - pad, b.origin.y - top, b.size.width + 2.0 * pad, b.size.height + top + pad];
+        let rect = self.frame_around(b);
         let label = format!("Fit {} to its contents", self.frame_title(ix));
         self.update_frame(ix, label, |f| f.rect = rect, cx);
     }

@@ -4,7 +4,7 @@
 
 use gpui_kit::*;
 use graft_graph::{EditOp, Fragment, Frame as DocFrame, Item, NodeMode, Scope, SelectOp, Transaction};
-use graft_tokens::{self as tk, Size, Space};
+use graft_tokens::{self as tk, Size};
 use graft_types::{FrameId, NodeId, RerouteId, SubgraphId, TokenName};
 use std::collections::BTreeMap;
 
@@ -271,9 +271,7 @@ impl CanvasView {
             self.notice("Select nodes to frame");
             return;
         };
-        let pad = tk::space(Space::L);
-        let top = geometry::title_band() + pad;
-        let rect = [b.origin.x - pad, b.origin.y - top, b.size.width + 2.0 * pad, b.size.height + top + pad];
+        let rect = self.frame_around(b);
         let scope = self.editor.scope().clone();
         let id: FrameId = self.editor.doc().fresh_frame_id(&scope);
         let frame = DocFrame { rect, title: "Frame".into(), color: TokenName::new(format!("label{label_n}")), locked: false };

@@ -32,6 +32,7 @@ impl CanvasView {
             .on_action(cx.listener(|this, _: &actions::ToggleMinimap, _, cx| this.toggle_minimap(cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleSnap, _, cx| this.toggle_snap(cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleGrid, _, cx| this.toggle_grid(cx)))
+            .on_action(cx.listener(|this, _: &actions::AlignToGrid, _, cx| this.align_to_grid(cx)))
             .on_action(cx.listener(|this, _: &actions::NudgeLeft, _, cx| this.nudge(-1.0, 0.0, cx)))
             .on_action(cx.listener(|this, _: &actions::NudgeRight, _, cx| this.nudge(1.0, 0.0, cx)))
             .on_action(cx.listener(|this, _: &actions::NudgeUp, _, cx| this.nudge(0.0, -1.0, cx)))
