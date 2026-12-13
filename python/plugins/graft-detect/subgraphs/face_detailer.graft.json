@@ -352,7 +352,7 @@
       {
         "name": "threshold",
         "type": "Float",
-        "label": "Detection threshold",
+        "label": "Min confidence",
         "default": 0.5,
         "constraints": {
           "min": 0.0,
