@@ -3,7 +3,7 @@
 //! the marquee rectangle. Everything is placed through the viewport from token geometry.
 
 use gpui_kit::*;
-use graft_tokens::{self as tk, ColorRole, Radius, Size, SocketRole};
+use graft_tokens::{self as tk, ColorRole, Size, SocketRole};
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -44,7 +44,7 @@ fn edge() -> Pixels {
 pub fn node(window: &mut Window, graph: &CanvasGraph, ix: u32, d: &Decor, vp: &Viewport, canvas: Bounds<Pixels>) {
     let n = &graph.nodes[ix as usize];
     let r = vp.rect_to_screen(geometry::node_bounds(n), canvas);
-    let radius = px(tk::radius(Radius::Medium) * vp.zoom);
+    let radius = px(tk::canvas::NODE_RADIUS * vp.zoom);
     if n.dimmed {
         window.paint_quad(quad(r, Corners::all(radius), theme::hsla(tk::color(ColorRole::Canvas).with_alpha(tk::DIM_OPACITY)), Edges::default(), transparent_black(), BorderStyle::Solid));
     }
@@ -57,7 +57,7 @@ pub fn frame_selected(window: &mut Window, graph: &CanvasGraph, d: &Decor, vp: &
     for &f in d.selection.frames.iter() {
         let Some(frame) = graph.frames.get(f as usize) else { continue };
         let r = vp.rect_to_screen(frame.bounds, canvas);
-        outline(window, r, px(tk::radius(Radius::Medium) * vp.zoom), edge(), theme::color(ColorRole::Accent));
+        outline(window, r, px(tk::canvas::NODE_RADIUS * vp.zoom), edge(), theme::color(ColorRole::Accent));
     }
 }
 

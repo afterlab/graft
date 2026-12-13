@@ -123,39 +123,50 @@ pub(super) fn rounded(bounds: Bounds<Pixels>, radius: Pixels, bg: Hsla, border: 
     quad(bounds, Corners::all(radius), bg, Edges::all(width), color, BorderStyle::Solid)
 }
 
-/// The canvas background: a dotted grid. Dots grow with the zoom (within the token limits) and
-/// fade out towards far zoom; every `GRID_MAJOR_EVERY`-th dot is larger and brighter.
+/// The canvas background: a flat fill and one dot per grid cell (every second, fourth, … cell when the
+/// cells get too close on screen). The dots fade with a vignette fixed to the viewport (full strength in
+/// the middle, nothing at the edges, elliptical with the viewport's aspect) and towards far zoom. Dots sit
+/// on whole device pixels so they stay crisp.
 pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport, dots: bool) {
     window.paint_quad(fill(canvas, theme::color(ColorRole::Canvas)));
     let fade = tk::canvas::grid_fade(vp.zoom);
     if fade <= 0.0 || !dots {
         return;
     }
-    let cell = tk::size(Size::NodeGrid);
-    let major = cell * tk::canvas::GRID_MAJOR_EVERY as f32;
-    let min_gap = tk::canvas::GRID_MINOR_MIN_SPACING;
-    let mut step = if cell * vp.zoom >= min_gap { cell } else { major };
-    while step * vp.zoom < min_gap {
+    let mut step = tk::size(Size::NodeGrid);
+    while step * vp.zoom < tk::canvas::GRID_MINOR_MIN_SPACING {
         step *= 2.0;
     }
+    let scale = window.scale_factor();
+    let side = (tk::canvas::GRID_DOT * scale).round().max(1.0) / scale;
+    let device = |v: Pixels| px((f32::from(v) * scale).round() / scale);
+    let (cx, cy) = (f32::from(canvas.center().x), f32::from(canvas.center().y));
+    let (hw, hh) = (f32::from(canvas.size.width) / 2.0, f32::from(canvas.size.height) / 2.0);
+    let outer = tk::canvas::GRID_VIGNETTE_OUTER;
     let vis = vp.visible(canvas);
-    let dot = tk::canvas::grid_dot_px(vp.zoom);
-    let (minor_ink, major_ink) =
-        (theme::hsla(tk::canvas::grid_minor().with_alpha(tk::canvas::GRID_MINOR_ALPHA * fade)), theme::hsla(tk::canvas::grid_major().with_alpha(tk::canvas::GRID_MAJOR_ALPHA * fade)));
-    let is_major = |v: f32| (v / major).round() * major == v;
     let mut y = (vis.origin.y / step).floor() * step;
     while y <= vis.origin.y + vis.size.height {
-        let mut x = (vis.origin.x / step).floor() * step;
-        while x <= vis.origin.x + vis.size.width {
-            let at = vp.to_screen(point(x, y), canvas);
-            let big = is_major(x) && is_major(y);
-            let d = if big { dot * tk::canvas::GRID_MAJOR_DOT_SCALE } else { dot };
-            let ink = if big { major_ink } else { minor_ink };
-            let r = px(d);
-            window.paint_quad(quad(Bounds::new(point(at.x - r / 2.0, at.y - r / 2.0), size(r, r)), Corners::all(r / 2.0), ink, Edges::all(Pixels::ZERO), transparent_black(), BorderStyle::Solid));
-            x += step;
-        }
+        let sy = vp.to_screen(point(0.0, y), canvas).y;
+        let v = (f32::from(sy) - cy) / hh;
         y += step;
+        if v.abs() >= outer {
+            continue;
+        }
+        // Only the stretch of the row inside the vignette's outer ellipse.
+        let reach = hw * (outer * outer - v * v).sqrt();
+        let (left, right) = (vp.to_graph(point(px(cx - reach), sy), canvas).x, vp.to_graph(point(px(cx + reach), sy), canvas).x);
+        let mut x = (left.max(vis.origin.x) / step).ceil() * step;
+        while x <= right.min(vis.origin.x + vis.size.width) {
+            let at = vp.to_screen(point(x, y - step), canvas);
+            x += step;
+            let strength = tk::canvas::grid_vignette((f32::from(at.x) - cx) / hw, v) * fade;
+            if strength < 0.01 {
+                continue;
+            }
+            let ink = theme::hsla(tk::canvas::GRID_DOT_INK.with_alpha(strength));
+            let r = Bounds::new(point(device(at.x - px(side / 2.0)), device(at.y - px(side / 2.0))), size(px(side), px(side)));
+            window.paint_quad(fill(r, ink));
+        }
     }
 }
 
@@ -163,13 +174,10 @@ pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport, dots: bo
 pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, title: bool, vp: &Viewport, canvas: Bounds<Pixels>) {
     let r = vp.rect_to_screen(f.bounds, canvas);
     let label = tk::color(ColorRole::Label(f.label));
-    let radius = scaled(tk::radius(Radius::Medium), vp.zoom);
-    window.paint_quad(rounded(
-        r,
-        radius,
-        theme::hsla(label.with_alpha(tk::canvas::FRAME_FILL_OPACITY)),
-        Some(theme::hsla(label.with_alpha(tk::canvas::FRAME_BORDER_OPACITY))),
-    ));
+    let radius = scaled(tk::canvas::NODE_RADIUS, vp.zoom);
+    let fill = theme::hsla(label.with_alpha(tk::canvas::FRAME_FILL_OPACITY));
+    let line = theme::hsla(label.with_alpha(tk::canvas::FRAME_BORDER_OPACITY));
+    window.paint_quad(quad(r, Corners::all(radius), fill, Edges::all(border_width(vp.zoom)), line, BorderStyle::Solid));
     let size = theme::zoomed_font_px(TypeRole::UiSmallStrong, vp.zoom).max(px(tk::canvas::FRAME_TITLE_MIN_PX));
     let pad = scaled(tk::space(Space::S), vp.zoom);
     let at = point(r.origin.x + pad, r.origin.y + scaled(title_band() / 2.0, vp.zoom));
@@ -189,7 +197,7 @@ pub fn frame(window: &mut Window, cx: &mut App, f: &Frame, title: bool, vp: &Vie
 /// A node's title band and body fills: the surface roles, tinted by its colour when it has one. A
 /// bypassed node's title band takes the bypass label colour instead, so it reads apart from a muted one.
 pub fn fills(node: &CanvasNode) -> (Hsla, Hsla) {
-    let (mut title, mut body) = (tk::color(tk::canvas::NODE_TITLE_ROLE), tk::color(tk::canvas::NODE_BODY_ROLE));
+    let (mut title, mut body) = (tk::color(tk::canvas::NODE_TITLE_ROLE), tk::canvas::NODE_FILL);
     if let Some(n) = node.label {
         let c = tk::color(ColorRole::Label(n));
         (title, body) = (title.mix(c, tk::canvas::NODE_TINT_TITLE), body.mix(c, tk::canvas::NODE_TINT_BODY));
@@ -200,28 +208,31 @@ pub fn fills(node: &CanvasNode) -> (Hsla, Hsla) {
     (theme::hsla(title), theme::hsla(body))
 }
 
-/// The card body and title band (every painted level of detail starts with this). A collapsed
-/// node is all title band.
-/// The border of a card: the state colour. Issues never colour it while editing (the hover card
+/// The border of a card: brighter while hovered. Issues never colour it while editing (the hover card
 /// explains them; a refused Run names the node in the status line).
-pub fn border_role(hovered: bool) -> ColorRole {
-    if hovered {
-        ColorRole::BorderHover
-    } else {
-        ColorRole::Border
-    }
+pub fn border_ink(hovered: bool) -> Hsla {
+    theme::hsla(if hovered { tk::canvas::NODE_BORDER_HOVER } else { tk::canvas::NODE_BORDER_INK })
 }
 
-pub(super) fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: Option<ColorRole>, node: &CanvasNode) {
-    let radius = scaled(tk::radius(Radius::Medium), zoom);
-    let border = border.map(theme::color);
+/// The width of a card's or frame's border on screen: `NODE_BORDER` at the zoom, never under a hairline.
+pub fn border_width(zoom: f32) -> Pixels {
+    px((tk::canvas::NODE_BORDER * zoom).max(tk::size(Size::Hairline)))
+}
+
+/// The card body and title band (every painted level of detail starts with this), then the border over
+/// both. A collapsed node is all title band.
+pub(super) fn card(window: &mut Window, r: Bounds<Pixels>, zoom: f32, border: Option<Hsla>, node: &CanvasNode) {
+    let radius = scaled(tk::canvas::NODE_RADIUS, zoom);
     let (title, body) = fills(node);
-    window.paint_quad(rounded(r, radius, body, border));
+    window.paint_quad(rounded(r, radius, body, None));
     let band_h = scaled(title_band(), zoom);
     let low = if band_h >= r.size.height { radius } else { Pixels::ZERO };
     let band = Bounds::new(r.origin, size(r.size.width, band_h.min(r.size.height)));
     let corners = Corners { top_left: radius, top_right: radius, bottom_left: low, bottom_right: low };
     window.paint_quad(quad(band, corners, title, Edges::default(), transparent_black(), BorderStyle::Solid));
+    if let Some(ink) = border {
+        window.paint_quad(quad(r, Corners::all(radius), transparent_black(), Edges::all(border_width(zoom)), ink, BorderStyle::Solid));
+    }
 }
 
 pub fn silhouette(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas: Bounds<Pixels>) {
@@ -233,7 +244,7 @@ pub fn shadow(window: &mut Window, node: &CanvasNode, selected: bool, vp: &Viewp
     let level = if selected { tk::Elevation::NodeSelected } else { tk::Elevation::Node };
     let Some(s) = tk::shadow(level) else { return };
     let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
-    let radius = scaled(tk::radius(Radius::Medium), vp.zoom);
+    let radius = scaled(tk::canvas::NODE_RADIUS, vp.zoom);
     let shadow = BoxShadow {
         color: theme::hsla(s.color),
         offset: point(Pixels::ZERO, scaled(s.offset_y, vp.zoom)),
@@ -271,7 +282,7 @@ pub fn fail_accent(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas
         return;
     }
     let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
-    let radius = scaled(tk::radius(Radius::Medium), vp.zoom);
+    let radius = scaled(tk::canvas::NODE_RADIUS, vp.zoom);
     let h = scaled(tk::activity::FAIL_ACCENT, vp.zoom).max(px(tk::activity::FAIL_ACCENT / 2.0));
     let strip = Bounds::new(r.origin, size(r.size.width, h));
     let corners = Corners { top_left: radius, top_right: radius, bottom_left: Pixels::ZERO, bottom_right: Pixels::ZERO };
@@ -339,7 +350,7 @@ fn dot(window: &mut Window, c: Point<Pixels>, d: f32, shape: SocketShape, ink: H
             window.paint_quad(rounded(r, round, ink, None));
             let (nw, nh) = (d * socket::NOTCH_WIDTH, d * socket::NOTCH_DEPTH);
             let notch = Bounds::new(point(c.x - px(nw / 2.0), r.origin.y), size(px(nw), px(nh)));
-            window.paint_quad(fill(notch, theme::color(tk::canvas::NODE_BODY_ROLE)));
+            window.paint_quad(fill(notch, theme::hsla(tk::canvas::NODE_FILL)));
         }
     }
 }

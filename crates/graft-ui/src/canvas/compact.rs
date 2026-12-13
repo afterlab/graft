@@ -9,7 +9,7 @@ use super::controls::rich::parse_hex;
 use super::curve;
 use super::geometry as geo;
 use super::model::{CanvasGraph, CanvasNode, InputRow, Value, WidgetKind, slider_frac};
-use super::paint::{self, border_role, chip, rounded, scaled, text, text_fit, text_fit_start};
+use super::paint::{self, border_ink, chip, rounded, scaled, text, text_fit, text_fit_start};
 use super::prompt;
 use super::rows;
 use super::viewport::Viewport;
@@ -44,7 +44,7 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
     let node = &graph.nodes[ix as usize];
     let pen = Pen { vp, canvas };
     let r = pen.rect(geo::node_bounds(node));
-    paint::card(window, r, vp.zoom, Some(border_role(hovered)), node);
+    paint::card(window, r, vp.zoom, Some(border_ink(hovered)), node);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
         header(window, cx, node, title, &pen);
         if node.collapsed {

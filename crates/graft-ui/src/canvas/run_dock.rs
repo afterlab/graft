@@ -129,11 +129,11 @@ impl CanvasView {
         } else {
             Pixels::ZERO
         };
-        // The zoom controls: a row of controls with the panel's padding and border; their width is the
-        // percentage, four buttons and the gaps (Snap drops out on a narrow canvas).
-        let zoom_h = px_size(Size::Control) + px_space(Space::Xxs) * 2.0 + px(2.0);
+        // The zoom controls: one row of quiet buttons; their width is the percentage with its chevron, the
+        // Fit and Snap buttons and the gaps (Snap drops out on a narrow canvas).
+        let zoom_h = px_size(Size::Control);
         let zoom_w = px_size(Size::ZoomPercent)
-            + px_size(Size::Control) * if self.canvas_narrow() { 3.5 } else { 5.0 }
+            + px_size(Size::Control) * if self.canvas_narrow() { 2.0 } else { 3.0 }
             + px_space(Space::S) * 4.0;
         let corner_h = m + minimap + zoom_h;
         let mut out = vec![Bounds::new(

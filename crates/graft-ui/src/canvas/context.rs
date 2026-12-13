@@ -61,6 +61,10 @@ pub enum Command {
     Minimap,
     Snap,
     FitView,
+    /// The zoom controls' menu (the percentage's chevron).
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
     /// The one-click fix of a node's run failure (node, issue index).
     ApplyFix(u32, usize),
     /// The frame menu: its colour submenu (the eight node label colours) and its commands.
@@ -110,6 +114,9 @@ impl Command {
             Command::Minimap => "Minimap",
             Command::Snap => "Snap to Grid",
             Command::FitView => "Zoom to Fit",
+            Command::ZoomIn => "Zoom In",
+            Command::ZoomOut => "Zoom Out",
+            Command::ZoomReset => "Zoom to 100%",
             Command::ApplyFix(..) => "Apply Fix",
             Command::FrameColourMenu => "Colour",
             Command::FrameColour(_, n) => return tk::canvas::LABEL_NAMES[(n.clamp(1, 8) - 1) as usize].to_owned(),
@@ -196,6 +203,22 @@ impl CanvasView {
         menu.levels.push(root);
         self.context = Some(menu);
         self.log_menu();
+        cx.notify();
+    }
+
+    /// The zoom controls' menu above the percentage: zoom steps, 100 %, Fit, Snap to Grid and the minimap.
+    pub(super) fn open_zoom_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        use Command as C;
+        self.close_palette(window, cx);
+        self.close_menu(window, cx);
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let win = window.viewport_size();
+        let mut menu = ContextMenu { stack: Stack::new(at, focus, win), tree: CatTree { cats: vec![Default::default()] }, paste: false };
+        let items = vec![C::ZoomIn, C::ZoomOut, C::ZoomReset, C::FitView, C::Separator, C::Snap, C::Minimap];
+        let root = self.layout_level(items, at, None, true, win, &menu.tree);
+        menu.levels.push(root);
+        self.context = Some(menu);
         cx.notify();
     }
 
@@ -372,6 +395,9 @@ impl CanvasView {
             Command::Minimap => self.toggle_minimap(cx),
             Command::Snap => self.toggle_snap(cx),
             Command::FitView => self.fit(cx),
+            Command::ZoomIn => self.zoom_step(true, cx),
+            Command::ZoomOut => self.zoom_step(false, cx),
+            Command::ZoomReset => self.zoom_reset(cx),
             Command::ApplyFix(ix, n) => self.apply_fix(ix, n, cx),
             Command::FrameColour(f, n) => self.colour_frame(f, n, cx),
             Command::FitFrame(f) => self.fit_frame(f, cx),

@@ -1,43 +1,47 @@
 //! Node-canvas tokens: grid, wires, frames, level-of-detail text, node controls and the frame-time
 //! overlay. Values are design px (graph units at zoom 1) unless a comment says screen px.
 
-use crate::{ColorRole, Rgba, color};
+use crate::{ColorRole, Rgba};
 
-/// A major grid line every this many grid cells (`Size::NodeGrid`).
-pub const GRID_MAJOR_EVERY: u32 = 8;
-/// Minor grid lines are hidden when they would be closer than this on screen (screen px).
+/// The grid is one dot per `Size::NodeGrid` cell, the lattice frames, node origins and node sizes snap to.
+/// Dots closer than this on screen skip to every second cell, then every fourth, … (screen px).
 pub const GRID_MINOR_MIN_SPACING: f32 = 10.0;
 
-/// The grid is dots: the ink of a dot and its opacity at full strength (before the far-zoom fade).
-pub fn grid_minor() -> Rgba {
-    color(ColorRole::Muted)
-}
+/// A dot at full strength: its ink (opaque over `ColorRole::Canvas`) and its side (screen px, whole device
+/// pixels).
+pub const GRID_DOT_INK: Rgba = Rgba::hex(0x505050);
+pub const GRID_DOT: f32 = 1.0;
+/// The dots fade like a vignette fixed to the canvas viewport: full strength inside this share of the
+/// viewport's half-width and half-height (an ellipse with the viewport's aspect), fading smoothly to
+/// nothing at the outer share. Only the dots fade; the background stays flat.
+pub const GRID_VIGNETTE_INNER: f32 = 0.3;
+pub const GRID_VIGNETTE_OUTER: f32 = 0.88;
 
-pub fn grid_major() -> Rgba {
-    color(ColorRole::Muted)
-}
-
-pub const GRID_MINOR_ALPHA: f32 = 0.30;
 /// Height of one column of the synthetic fixture layout and radius of the dev auto-pan circle (graph units).
 pub const LAYOUT_COLUMN_SPAN: f32 = 2176.0;
-pub const GRID_MAJOR_ALPHA: f32 = 0.55;
-/// Dot diameter at zoom 1 (screen px), its scaling with the zoom and its limits.
-pub(crate) const GRID_DOT: f32 = 1.6;
-pub(crate) const GRID_DOT_MIN: f32 = 1.0;
-pub(crate) const GRID_DOT_MAX: f32 = 3.2;
-/// A major dot is this much larger than a minor one.
-pub const GRID_MAJOR_DOT_SCALE: f32 = 1.5;
 /// The dots fade out between these zooms (invisible at the first, full strength at the second).
 pub(crate) const GRID_FADE_FROM: f32 = 0.18;
 pub(crate) const GRID_FADE_TO: f32 = 0.45;
 
-pub fn grid_dot_px(zoom: f32) -> f32 {
-    (GRID_DOT * zoom.sqrt()).clamp(GRID_DOT_MIN, GRID_DOT_MAX)
-}
-
 pub fn grid_fade(zoom: f32) -> f32 {
     ((zoom - GRID_FADE_FROM) / (GRID_FADE_TO - GRID_FADE_FROM)).clamp(0.0, 1.0)
 }
+
+/// The vignette's strength (0 to 1) at a point `u`, `v` of the viewport, each in half-extents from its
+/// centre (-1 to 1 at the edges).
+pub fn grid_vignette(u: f32, v: f32) -> f32 {
+    let t = ((u.hypot(v) - GRID_VIGNETTE_INNER) / (GRID_VIGNETTE_OUTER - GRID_VIGNETTE_INNER)).clamp(0.0, 1.0);
+    1.0 - t * t * (3.0 - 2.0 * t)
+}
+
+/// Node cards and frames: the corner radius (of the outer edge; the inner curve is the radius less the
+/// border) and border width (graph units, so both scale with the zoom), the border ink at rest and hovered,
+/// and the card fill.
+pub const NODE_RADIUS: f32 = 22.0;
+pub const NODE_BORDER: f32 = 3.0;
+pub const NODE_BORDER_INK: Rgba = Rgba::hex(0x444444);
+pub const NODE_BORDER_HOVER: Rgba = Rgba::hex(0x5c5c5c);
+pub const NODE_FILL: Rgba = Rgba::hex(0x1a1a1a);
 
 /// Bézier handle length as a share of the horizontal distance between the two ends …
 pub const WIRE_HANDLE_RATIO: f32 = 0.5;
@@ -101,9 +105,8 @@ pub const HISTORY_ROWS: usize = 24;
 /// Widget entities kept for nodes that scrolled out of view before the least recently used go.
 pub const WIDGET_CACHE_MAX: usize = 400;
 
-/// Node title band fill and card body fill on the surface ladder.
+/// Node title band fill on the surface ladder (the body is `NODE_FILL`).
 pub const NODE_TITLE_ROLE: ColorRole = ColorRole::SurfaceRaised;
-pub const NODE_BODY_ROLE: ColorRole = ColorRole::Surface;
 
 /// Type roles of node text: the title, the muted category at the title's right, row labels and
 /// the painted values. Row labels use the interface role, not the small one, so they stay readable
@@ -185,9 +188,12 @@ pub mod run_pill {
     pub const ITEMS: usize = 3;
     pub const FILL: Rgba = Rgba::hex(0x191919);
     pub const BORDER: Rgba = Rgba::hex(0x1e1e1e);
-    /// The Run button: a white circle with a dark icon.
+    /// The Run button: a white circle with a dark icon; the other items are light on the pill.
     pub const BUTTON_FILL: Rgba = Rgba::hex(0xffffff);
     pub const BUTTON_ICON: Rgba = Rgba::hex(0x101010);
+    pub const ITEM_INK: Rgba = Rgba::hex(0xeaeaea);
+    /// The Run button with no engine attached.
+    pub const DISABLED_ALPHA: f32 = 0.4;
     /// The empty places the widget can snap to while it is dragged.
     pub const TARGET_ALPHA: f32 = 0.35;
 

@@ -29,7 +29,7 @@ fn ink(phase: ActivityPhase) -> Hsla {
 }
 
 fn radius(zoom: f32) -> Pixels {
-    px(tk::radius(Radius::Medium) * zoom)
+    px(tk::canvas::NODE_RADIUS * zoom)
 }
 
 /// The running node's glow, painted before its card so the card sits on it.

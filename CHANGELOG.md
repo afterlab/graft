@@ -72,6 +72,9 @@ The first public version.
 - Plugin code imports the SDK as `import graft as g`.
 - Log sizes use decimal units everywhere.
 - `flux-free-vram-sdxl` is laid out so a run fits without moving a node.
+- The canvas: a darker flat background with a dot grid that fades towards the edges of the view, node cards
+  and frames with larger rounded corners and a 3 px border, quieter zoom controls (Snap, Fit and the zoom
+  percentage with a menu) and a flatter Run widget.
 
 ### Fixed
 

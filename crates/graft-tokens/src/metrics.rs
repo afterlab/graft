@@ -226,7 +226,7 @@ pub fn size(s: Size) -> f32 {
         SetupDetailsMaxHeight => 240.0,
         SettingsLabelWidth => 150.0,
         ValueCellMin => 72.0,
-        NodeGrid => 16.0,
+        NodeGrid => 25.0,
         NodeCardWidth => 272.0,
         NodeMinWidth => 160.0,
         NodeTitleBand => 32.0,

@@ -10,7 +10,7 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size, Space};
 use super::controls::{self, RowAct, RowActions, RowCtx, WidgetCache, WidgetSet, rich};
 use super::geometry;
 use super::model::{CanvasGraph, CanvasNode, MediaSpec, Value, WidgetKind};
-use super::paint::{border_role, fills};
+use super::paint::{border_ink, fills};
 use super::rows;
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_of, rem_radius, rem_size, rem_space};
@@ -28,8 +28,13 @@ pub struct CardCtx<'a> {
 
 fn title_band(node: &CanvasNode, title: bool, fit: &super::header::HeaderFit) -> Div {
     let (fill, _) = fills(node);
+    // The card clips its children to its box, not its rounded corners: the band rounds its own top corners
+    // (all four when the node is collapsed to it).
+    let radius = rem_of(tk::canvas::NODE_RADIUS);
     div()
         .h(rem_size(Size::NodeTitleBand))
+        .rounded_t(radius)
+        .when(node.collapsed, |d| d.rounded_b(radius))
         .flex_none()
         .flex()
         .items_center()
@@ -181,15 +186,21 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
         .size_full()
         .flex()
         .flex_col()
-        .rounded(rem_radius(Radius::Medium))
+        .relative()
+        .rounded(rem_of(tk::canvas::NODE_RADIUS))
         .bg(body_fill)
-        .border_1()
-        .border_color(theme::color(border_role(ctx.hovered == Some(ix))))
         .overflow_hidden()
         .text_color(theme::color(ColorRole::Foreground))
         .child(title_band(node, ctx.renaming != Some(ix), &fit));
+    // The border is drawn over the content, so it takes no layout room and the rows keep the geometry's places.
+    let border = div()
+        .absolute()
+        .inset_0()
+        .rounded(rem_of(tk::canvas::NODE_RADIUS))
+        .border(rem_of(tk::canvas::NODE_BORDER))
+        .border_color(border_ink(ctx.hovered == Some(ix)));
     if node.collapsed {
-        return shell.into_any_element();
+        return shell.child(border).into_any_element();
     }
     let mut parts: Vec<(f32, AnyElement)> = Vec::new();
     for (i, p) in node.outputs.iter().enumerate() {
@@ -226,5 +237,5 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
         parts.push((span.top, slot.into_any_element()));
     }
     parts.sort_by(|a, b| a.0.total_cmp(&b.0));
-    shell.children(parts.into_iter().map(|(_, e)| e)).into_any_element()
+    shell.children(parts.into_iter().map(|(_, e)| e)).child(border).into_any_element()
 }

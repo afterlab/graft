@@ -37,7 +37,7 @@ pub fn color(role: ColorRole) -> Rgba {
     use ColorRole::*;
     Rgba::hex(match role {
         Background => 0x111111,
-        Canvas => 0x131313,
+        Canvas => 0x101010,
         SurfaceSunken => 0x0b0b0b,
         Surface => 0x181818,
         SurfaceRaised => 0x222222,

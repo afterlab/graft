@@ -73,6 +73,8 @@ icons! {
     StepForward => "skip-forward",
     Shuffle => "shuffle",
     SortUp => "sort-ascending",
+    Fit => "corners-out",
+    Grid => "dots-nine",
 }
 
 impl Icon {

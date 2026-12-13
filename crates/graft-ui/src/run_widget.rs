@@ -203,7 +203,7 @@ impl Render for RunWidget {
             (true, _) => (tk::color(ColorRole::Error), pill::BUTTON_FILL, Icon::Stop),
             (false, true) => (pill::BUTTON_FILL, pill::BUTTON_ICON, Icon::Play),
             (false, false) => (
-                pill::BUTTON_FILL.with_alpha(0.4),
+                pill::BUTTON_FILL.with_alpha(pill::DISABLED_ALPHA),
                 pill::BUTTON_ICON,
                 Icon::Play,
             ),
@@ -237,11 +237,7 @@ impl Render for RunWidget {
             |d: Stateful<Div>| d.hover(|s| s.bg(theme::hsla(tk::surface(3, tk::State::Hover))));
         let count_slot = hover(slot("run-widget-count"))
             .type_role(TypeRole::Value)
-            .text_color(theme::color(if count > 1 {
-                ColorRole::Foreground
-            } else {
-                ColorRole::Muted
-            }))
+            .text_color(theme::hsla(pill::ITEM_INK))
             .child(format!("×{count}"))
             .tooltip(|window, cx| {
                 Tooltip::new("Run count (click to choose, scroll to change)").build(window, cx)
@@ -257,7 +253,11 @@ impl Render for RunWidget {
                 }
             }));
         let menu = hover(slot("run-widget-menu"))
-            .child(icon(Icon::CaretDown, Size::Icon, ColorRole::Muted).size(px(pill::ICON)))
+            .child(
+                icon(Icon::CaretDown, Size::Icon, ColorRole::Foreground)
+                    .size(px(pill::ICON))
+                    .text_color(theme::hsla(pill::ITEM_INK)),
+            )
             .tooltip(|window, cx| Tooltip::new("Run menu").build(window, cx))
             .on_click(cx.listener(|this, _, window, cx| this.open_menu(false, window, cx)));
         let pill_el = div()
@@ -277,7 +277,6 @@ impl Render for RunWidget {
             .bg(theme::hsla(pill::FILL))
             .border_1()
             .border_color(theme::hsla(pill::BORDER))
-            .elevation(tk::Elevation::Popup)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, e: &MouseDownEvent, _, cx| {
