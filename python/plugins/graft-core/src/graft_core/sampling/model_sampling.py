@@ -90,6 +90,10 @@ class ModelSampling:
         """The continuous table index of model time `t` in (0, 1)."""
         raise NotImplementedError
 
+    def partial_sigma_max(self) -> float:
+        """The top of the karras and exponential curves that a partial-denoise run is cut from."""
+        return float(self.sigma_max)
+
     def percent_to_sigma(self, percent: float) -> float:
         """The sigma at `percent` of the schedule in model time (start / end windows): p <= 0 is +inf (active from the
         first step), p >= 1 is 0 (to the end); otherwise the sigma at time `t = 1 - p` (discrete: continuous table index
@@ -129,6 +133,9 @@ class DiscreteSchedule(ModelSampling):
         if prediction not in ("eps", "v"):
             raise ValueError(f"prediction must be eps or v, got {prediction!r}")
         ac = scaled_linear_alphas_cumprod(n)
+        # A partial run's karras / exponential curve tops out at the sigma_max of the table without the rescale
+        # (~14.61): cut from a curve to 4518.76, denoise 0.3 would start near sigma 10 and redraw the picture.
+        self._partial_top = float((((1.0 - ac) / ac) ** 0.5).float()[-1])
         if ztsnr:
             ac = rescale_zero_terminal_snr(ac)
         self.prediction, self.ztsnr = prediction, ztsnr
@@ -158,6 +165,9 @@ class DiscreteSchedule(ModelSampling):
 
     def percent_index(self, t: float) -> float:
         return t * (len(self.table) - 1)
+
+    def partial_sigma_max(self) -> float:
+        return self._partial_top
 
     def c_in(self, sigma):
         return 1.0 / (sigma**2 + 1.0).sqrt()

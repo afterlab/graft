@@ -183,6 +183,11 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   `linspace(1, 0)` shifted), `karras` (ρ = 7), `exponential` (log-uniform), `beta` (table indices at
   `scipy.stats.beta.ppf(1 − k/n)`, α = β = 0.6, repeated indices dropped); all append 0. `denoise < 1`:
   build `round(steps/denoise)` steps and keep the last `steps`; `denoise = 0` returns the latent unchanged.
+  On zero-terminal-SNR models the `karras` and `exponential` curves of a run with `denoise < 1` end at the σ_max of
+  the table without the rescale (≈ 14.61) instead of ≈ 4518.8, so a low-denoise pass (hires fix, tiled upscale,
+  img2img) starts at the same σ as on other SDXL models (karras, 20 steps at 0.3: σ ≈ 0.33). ComfyUI cuts these
+  passes from the 4518.8 curve and starts them near σ 10, close to pure noise, which redraws the picture. A full
+  run (`denoise = 1`) keeps σ_max ≈ 4518.8.
 - **Samplers** (`samplers.py`, ported from k-diffusion, MIT, with attribution): `euler`, `euler_ancestral`,
   `dpmpp_2m`, `dpmpp_2m_sde` (midpoint), `dpmpp_sde` (two stages, r = ½), `dpmpp_3m_sde`, `ddim` (the
   deterministic first-order step — the same update as Euler in σ-space, kept as a named choice), `uni_pc`

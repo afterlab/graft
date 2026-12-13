@@ -3,7 +3,9 @@
 normal (uniform in table index), sgm_uniform (uniform over steps + 1 points, last dropped), simple
 (strided picks from the table), karras (Karras et al. 2022, rho = 7), exponential (log-uniform), beta
 (table indices at the quantiles of Beta(0.6, 0.6), Lee et al. 2024, repeated indices dropped).
-`denoise < 1` builds round(steps / denoise) steps and keeps the last `steps`. `discard_penultimate` (UniPC)
+`denoise < 1` builds round(steps / denoise) steps and keeps the last `steps`; its karras and exponential curves top
+out at `ms.partial_sigma_max()`, which on zero-terminal-SNR models is the sigma_max without the rescale (14.61, not
+4518.76), so a low-denoise pass starts at a low sigma as on other SDXL models. `discard_penultimate` (UniPC)
 builds one step more and drops the second-to-last sigma before slicing.
 """
 
@@ -49,12 +51,13 @@ def karras_sigmas(sigma_min: float, sigma_max: float, steps: int, rho: float = 7
     return append_zero(((hi + ramp * (lo - hi)) ** rho).float())
 
 
-def karras(ms: ModelSampling, steps: int) -> torch.Tensor:
-    return karras_sigmas(float(ms.sigma_min), float(ms.sigma_max), steps)
+def karras(ms: ModelSampling, steps: int, top: float | None = None) -> torch.Tensor:
+    return karras_sigmas(float(ms.sigma_min), float(ms.sigma_max) if top is None else top, steps)
 
 
-def exponential(ms: ModelSampling, steps: int) -> torch.Tensor:
-    logs = torch.linspace(math.log(float(ms.sigma_max)), math.log(float(ms.sigma_min)), steps, dtype=torch.float64)
+def exponential(ms: ModelSampling, steps: int, top: float | None = None) -> torch.Tensor:
+    top = float(ms.sigma_max) if top is None else top
+    logs = torch.linspace(math.log(top), math.log(float(ms.sigma_min)), steps, dtype=torch.float64)
     return append_zero(logs.exp().float())
 
 
@@ -82,7 +85,11 @@ def make_sigmas(ms: ModelSampling, scheduler: str, steps: int, denoise: float = 
     if not 0.0 < denoise <= 1.0:
         raise ValueError("denoise must be in (0, 1]")
     total = steps if denoise >= 1.0 else int(round(steps / denoise))
-    sigmas = _BY_NAME[scheduler](ms, total + int(discard_penultimate))
+    n = total + int(discard_penultimate)
+    if denoise < 1.0 and scheduler in ("karras", "exponential"):
+        sigmas = _BY_NAME[scheduler](ms, n, ms.partial_sigma_max())
+    else:
+        sigmas = _BY_NAME[scheduler](ms, n)
     if discard_penultimate and len(sigmas) > 2:
         sigmas = torch.cat([sigmas[:-2], sigmas[-1:]])
     return sigmas[-(steps + 1) :]
