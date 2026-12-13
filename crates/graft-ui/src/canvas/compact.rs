@@ -179,9 +179,9 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
         }
         _ => {
             draw_field(window);
-            // Files show their name only, cut from the start, and models their name without the extension,
-            // cut at the end, as the live card does.
-            let named = matches!(kind, WidgetKind::File { .. } | WidgetKind::Mask { .. });
+            // Files show their name only and models their name without the extension, both cut from the
+            // start so the end of the name stays visible, as the live card does.
+            let named = matches!(kind, WidgetKind::File { .. } | WidgetKind::Mask { .. } | WidgetKind::Model { .. });
             let (shown, faint): (SharedString, bool) = match kind {
                 WidgetKind::Mask { .. } if value.is_empty() => ("Paint mask".into(), false),
                 WidgetKind::Model { .. } if value.is_empty() => ("Choose a model".into(), true),

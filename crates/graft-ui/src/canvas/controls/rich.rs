@@ -198,7 +198,8 @@ fn mask(row: &RowCtx) -> AnyElement {
         .into_any_element()
 }
 
-/// The model trigger: the chosen model's name (no folder or extension; cut at the end), its architecture as a
+/// The model trigger: the chosen model's name (no folder or extension; cut from the start like a file name, so
+/// its end stays visible), its architecture as a
 /// small chip ("missing" instead when the file is not installed: the compact level paints the same), a caret.
 fn model_trigger(row: &RowCtx) -> AnyElement {
     let name = text_of(row.value);
@@ -208,7 +209,7 @@ fn model_trigger(row: &RowCtx) -> AnyElement {
     } else {
         // A model that is not installed keeps its name, muted (the hover card has Download and Locate).
         let ink = if row.row.unavailable { ColorRole::Faint } else { ColorRole::Foreground };
-        div().flex_1().min_w_0().truncate().text_color(theme::color(ink)).child(model_name(&name).to_owned())
+        file_name(model_name(&name)).flex_1().text_color(theme::color(ink))
     };
     let note = if row.row.unavailable { Some("missing".into()) } else { row.row.badge.clone() };
     field(false)
