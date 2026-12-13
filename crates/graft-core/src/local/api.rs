@@ -13,7 +13,7 @@ use std::path::PathBuf;
 #[async_trait::async_trait]
 impl EngineApi for LocalEngine {
     async fn search_nodes(&self, q: NodeQuery) -> Result<Vec<NodeSummary>> {
-        self.nodes.get().try_search(&q).map_err(|e| other(e.to_string()))
+        self.nodes.get().try_search(&q, &*self.model_types()).map_err(|e| other(e.to_string()))
     }
 
     async fn describe_node(&self, ty: NodeTypeRef) -> Result<NodeSpec> {

@@ -1,6 +1,6 @@
 # Nodes
 
-Graft ships 112 nodes in 7 built-in packs: `graft.control` (8), `graft.core` (38), `graft.detect` (3), `graft.flow` (4), `graft.media` (11), `graft.std` (19), `graft.utils` (29). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
+Graft ships 113 nodes in 7 built-in packs: `graft.control` (8), `graft.core` (38), `graft.detect` (4), `graft.flow` (4), `graft.media` (11), `graft.std` (19), `graft.utils` (29). `graft.std` and `graft.flow` are written in Rust and run inside the engine; the others are Python plugins that run in a worker.
 
 This page is generated from the node catalog (`graft nodes list --json`) and follows the categories of the Add Node menu. For the ports, types and defaults of a node, run `graft nodes describe <type>`, for example:
 
@@ -231,6 +231,10 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Split detections | `graft.detect@1.0/SplitDetections` | One mask per detected instance, as a list: ordered left to right, by area (largest first) or by confidence, keeping at most `limit` (0 keeps all). |
 
 ## Detail and Restore
+
+| Node | Type | What it does |
+|---|---|---|
+| Face detailer | `graft.detect@1.1/FaceDetailer` | Find every face, redraw each one at a higher resolution with an inpainting pass and paste it back. |
 
 ### Crop and Stitch
 

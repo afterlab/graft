@@ -181,13 +181,9 @@ impl NodeRegistry {
             .collect()
     }
 
-    pub fn search(&self, q: &NodeQuery) -> Vec<NodeSummary> {
-        self.try_search(q).unwrap_or_default()
-    }
-
-    /// [`Self::search`] that reports a type filter it cannot parse instead of matching nothing.
-    pub fn try_search(&self, q: &NodeQuery) -> Result<Vec<NodeSummary>, RegistryError> {
-        search::run(self, q)
+    /// Every node a query matches, plugin subgraph nodes included; a type filter that does not parse is an error.
+    pub fn try_search(&self, q: &NodeQuery, models: &dyn graft_graph::ModelTypes) -> Result<Vec<NodeSummary>, RegistryError> {
+        search::run(self, q, models)
     }
 
     pub fn arch(&self, id: &ArchId) -> Option<&ArchSpec> {

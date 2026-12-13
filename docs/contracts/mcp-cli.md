@@ -52,7 +52,7 @@ not protocol errors.
 
 | Tool | Input | Result |
 |---|---|---|
-| `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries: full type id, title, category, port signature |
+| `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries (plugin subgraph nodes such as `FaceDetailer` included): full type id, title, category, port signature |
 | `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs |
 | `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
 | `open_graph` | `{path?, new_title?, png?}` | `{doc}` |

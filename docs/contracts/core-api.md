@@ -251,7 +251,7 @@ hit equals a miss.
 
 | Method | Notes |
 |---|---|
-| `search_nodes(NodeQuery)` | fuzzy over title/id/category; `accepts` / `produces` filter by type (palette, MCP) |
+| `search_nodes(NodeQuery)` | fuzzy over title/id/category, plugin subgraph nodes included; `accepts` / `produces` filter by type (palette, MCP, `graft nodes list`) |
 | `describe_node(NodeTypeRef)` | full `NodeSpec` |
 | `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle; saving makes input files portable (graph-format.md §2) |
 | `close_document(doc)`, `set_active_document(doc)` | several documents (tabs) are open at once, each with its own history; closing the active one activates the newest remaining |
