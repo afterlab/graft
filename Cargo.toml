@@ -4,7 +4,7 @@ members = ["crates/*", "xtask"]
 default-members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -65,6 +65,8 @@ toml = "0.8"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid = { version = "1", features = ["v7", "serde"] }
+# Installer and updates (Velopack); the version matches the `vpk` tool the release workflow packs with.
+velopack = "=1.2.161"
 
 [profile.dev]
 opt-level = 1
