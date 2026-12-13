@@ -89,10 +89,13 @@ impl PluginCheck {
                 NeedState::Missing => "is not installed".to_owned(),
                 NeedState::Different => format!("is installed at {} ({}), the workflow uses {}", n.installed_version.as_deref().unwrap_or("?"), short(n.installed_commit.as_deref()), n.version),
             };
-            out.push_str(&format!("plugin {} {what}: {} {} {}\n", n.name, n.source, n.version, short(n.commit.as_deref())));
+            match n.source.as_str() {
+                "" => out.push_str(&format!("plugin {} {what} (version {})\n", n.name, n.version)),
+                source => out.push_str(&format!("plugin {} {what}: {source} {} {}\n", n.name, n.version, short(n.commit.as_deref()))),
+            }
             match &n.install {
                 Some(cmd) => out.push_str(&format!("  {cmd}\n")),
-                None => out.push_str("  (Graft cannot install it from the workflow: install that plugin yourself)\n"),
+                None => out.push_str(&format!("  {}\n", n.why_manual())),
             }
         }
         if let Some(path) = workflow.filter(|_| self.needs.iter().any(|n| n.install.is_some())) {
@@ -102,13 +105,27 @@ impl PluginCheck {
     }
 }
 
+impl PluginNeed {
+    /// Why Graft cannot install it from the workflow, and what the user can do (for a need without
+    /// `install`).
+    pub fn why_manual(&self) -> String {
+        let name = &self.name;
+        match self.source.as_str() {
+            "" => format!("{name} has no recorded source (the workflow asks only for version {}): install it with `graft plugin add <folder or git source>`", self.version),
+            "local" => format!("{name} was a plugin folder on the computer that saved the workflow: install that folder with `graft plugin add <folder>`"),
+            "builtin" => format!("{name} is built into Graft {} and this Graft does not have it: use a Graft that ships it", self.version),
+            other => format!("{name} records {other} without a commit Graft can install: install it with `graft plugin add {other}`"),
+        }
+    }
+}
+
 fn short(commit: Option<&str>) -> String {
     commit.map_or_else(|| "-".to_owned(), |c| c.chars().take(12).collect())
 }
 
 /// The version "update" moves a git plugin to: its branch's newest commit, the newest tag of the
-/// major or minor it asked for (`v1`, `v1.2`), else the newest tag (or the default branch). A pinned
-/// plugin is not updated.
+/// major or minor it asked for (`v1`, `v1.2`), else (`latest`) the newest tag or the default branch.
+/// `Err` says why it stays where it is: it is pinned, or it was installed at an exact tag or commit.
 pub fn update_target(pinned: bool, branch: Option<&str>, requested: &str) -> Result<String, String> {
     if pinned {
         return Err(format!("it is pinned at {requested}: `graft plugin pin <name> <version>` moves the pin, `graft plugin update <name> --to <version>` unpins it"));
@@ -121,7 +138,10 @@ pub fn update_target(pinned: bool, branch: Option<&str>, requested: &str) -> Res
     if (1..=2).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
         return Ok(requested.to_owned());
     }
-    Ok("latest".into())
+    if requested.is_empty() || requested == "latest" {
+        return Ok("latest".into());
+    }
+    Err(format!("it was installed at exactly {requested}, so there is nothing newer to move to: `graft plugin update <name> --to <version>` moves it (`--to latest` follows new releases)"))
 }
 
 /// `sync_plugins`: install every plugin a workflow needs, as recorded.

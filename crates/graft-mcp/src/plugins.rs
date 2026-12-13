@@ -82,7 +82,13 @@ pub async fn plugin_gc(c: &Call<'_>, a: Args) -> ToolResult {
 pub async fn check_plugins(c: &Call<'_>, a: Args) -> ToolResult {
     let a: Workflow = parse("check_plugins", a)?;
     let src = workflow(c, a).await?;
-    Ok(Reply::json(&c.engine.check_plugins(src).await?))
+    let check = c.engine.check_plugins(src).await?;
+    let mut reply = Reply::json(&check);
+    if !check.needs.is_empty() {
+        // The commands that install what is missing, and why the others need the user.
+        reply.content.push(rmcp::model::ContentBlock::text(check.hint(None)));
+    }
+    Ok(reply)
 }
 
 /// Resolves first so the answer names the exact commit, then asks the user (the engine raises the

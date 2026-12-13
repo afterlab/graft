@@ -151,8 +151,8 @@ impl LocalEngine {
     pub async fn add_plugin_from(&self, req: AddPlugin) -> Result<PluginAction> {
         // Git sources (paths, URLs, local repositories) go to the commit-addressed store; plain
         // folders are copied and links point at the developer's folder, as before.
-        let local = Path::new(&req.source);
-        let plain_folder = local.is_dir() && !crate::gitsrc::store::is_git_repo(local);
+        // `/repo//plugins/x` names a folder of a local repository: a git source, not a folder copy.
+        let plain_folder = Path::new(&req.source).is_dir() && crate::gitsrc::local_repo(&req.source).is_none();
         if !plain_folder && !req.link {
             let (src, at) = crate::gitsrc::from_user_input(&req.source).map_err(other)?;
             return self.add_git_plugin(req, src, at).await;

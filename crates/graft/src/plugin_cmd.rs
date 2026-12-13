@@ -16,7 +16,7 @@ pub async fn run(cmd: PluginCmd) -> CliResult {
         PluginCmd::List { json } => list(json).await,
         PluginCmd::Add { source, link, version, pin, yes } => {
             let source = local_source(&source);
-            let folder = Path::new(&source).is_dir() && !graft_core::gitsrc::store::is_git_repo(Path::new(&source));
+            let folder = Path::new(&source).is_dir() && graft_core::gitsrc::local_repo(&source).is_none();
             if folder || link {
                 if !crate::plugin_git_cmd::confirm(&format!("Install the plugin folder {source}{}?", if link { " (linked)" } else { "" }), yes) {
                     return Ok(exit::FAILED);
@@ -40,13 +40,26 @@ pub async fn run(cmd: PluginCmd) -> CliResult {
     }
 }
 
-/// A path on the command line is made absolute (the engine may be another process); URLs stay as given.
+/// A path on the command line is made absolute (the engine may be another process), keeping a
+/// `//subdir` and an `@version`; URLs and git paths stay as given.
 fn local_source(source: &str) -> String {
-    let p = Path::new(source);
-    if !source.contains("://") && !source.starts_with("git@") && p.exists() {
-        return std::path::absolute(p).map_or_else(|_| source.to_owned(), |a| a.to_string_lossy().into_owned());
+    if source.contains("://") || source.starts_with("git@") || !graft_core::gitsrc::is_local_path(source) {
+        return source.to_owned();
     }
-    source.to_owned()
+    let (path, version) = graft_core::gitsrc::split_version(source);
+    let (repo, subdir) = match path.split_once("//") {
+        Some((repo, sub)) if !repo.is_empty() => (repo, Some(sub)),
+        _ => (path, None),
+    };
+    let Ok(abs) = std::path::absolute(repo) else { return source.to_owned() };
+    let mut out = abs.to_string_lossy().into_owned();
+    if let Some(sub) = subdir {
+        out = format!("{out}//{sub}");
+    }
+    if let Some(v) = version {
+        out = format!("{out}@{v}");
+    }
+    out
 }
 
 enum AddOrName {

@@ -56,15 +56,22 @@ fn tag_at(remote: &RemoteVersions, commit: &str) -> Option<String> {
 }
 
 /// Plans one install: what commit, with which tag or branch. A known commit that is in the store
-/// already needs no network at all (a vendored or earlier install).
+/// already needs no network (a vendored or earlier install): the remote is asked only for the tag of
+/// a request that does not name one (`latest`, `v1`), and an unreachable remote is no error then.
 fn plan_blocking(data_dir: &Path, install: GitInstall) -> std::result::Result<Planned, String> {
     let version = install.version.clone();
     if let Some(commit) = install.commit.clone().filter(|c| versions::is_full_commit(c)) {
         let offline = Resolution { requested: version.clone().unwrap_or_else(|| commit.clone()), tag: version.clone().filter(|v| versions::tag_semver(v).is_some()), branch: None, commit: commit.clone() };
-        if store::entry_dir(data_dir, &install.src, &commit).is_dir() {
+        let in_store = store::entry_dir(data_dir, &install.src, &commit).is_dir();
+        let names_commit = version.as_deref().is_none_or(|v| commit.starts_with(&v.to_ascii_lowercase()));
+        if in_store && (offline.tag.is_some() || names_commit) {
             return Ok(Planned { install, resolution: offline });
         }
-        let remote = versions::list(&install.src.url)?;
+        let remote = match versions::list(&install.src.url) {
+            Ok(remote) => remote,
+            Err(_) if in_store => return Ok(Planned { install, resolution: offline }),
+            Err(e) => return Err(e),
+        };
         let tag = version.as_deref().and_then(|v| remote.tags.iter().find(|t| t.name == v && t.commit == commit)).map(|t| t.name.clone()).or_else(|| tag_at(&remote, &commit));
         let branch = version.as_deref().and_then(|v| remote.branches.iter().find(|b| b.name == v && b.commit == commit)).map(|b| b.name.clone());
         return Ok(Planned { install, resolution: Resolution { tag, branch, ..offline } });
@@ -133,6 +140,8 @@ impl LocalEngine {
             return Ok(());
         }
         let summary = plans.iter().map(Planned::summary).collect::<Vec<_>>().join("; ");
+        // Reading the capabilities fetches into the store; a denial removes what was fetched for it.
+        let fetched: Vec<_> = plans.iter().map(|p| store::entry_dir(&self.config.data_dir, &p.install.src, &p.resolution.commit)).filter(|d| !d.is_dir()).collect();
         let mut shown = Vec::new();
         for p in plans {
             let caps = self.plugin_capabilities_of(crate::CapabilityRequest { source: p.install.src.install_arg(), commit: p.resolution.commit.clone() }).await.ok();
@@ -146,6 +155,11 @@ impl LocalEngine {
         match self.request_approval_with(req, None).await? {
             ApprovalDecision::Approved { .. } => Ok(()),
             ApprovalDecision::Denied { reason } => {
+                for dir in fetched.iter().filter(|d| d.is_dir()) {
+                    if let Err(e) = store::remove_entry(dir) {
+                        tracing::warn!("plugin store {}: {e}", dir.display());
+                    }
+                }
                 let commands = plans.iter().map(|p| format!("graft plugin add {}@{}", install_source(&p.install.src), p.resolution.commit)).collect::<Vec<_>>().join("; ");
                 Err(CoreError::Denied { reason: format!("{} (to install it yourself: {commands}, or Window > Plugins in the app)", reason.unwrap_or_else(|| "not approved".into())) })
             }
@@ -154,7 +168,7 @@ impl LocalEngine {
 
     /// Fetches every planned plugin into the store, checks its manifest and makes it active in
     /// `plugins.lock`; then reloads once. Returns the names installed.
-    pub(crate) async fn place(&self, plans: Vec<Planned>, approved: Option<Vec<String>>) -> Result<(Vec<String>, crate::ReloadReport)> {
+    pub(crate) async fn place(&self, plans: Vec<Planned>) -> Result<(Vec<String>, crate::ReloadReport)> {
         let _ops = self.plugin_ops.lock().await;
         let data = self.config.data_dir.clone();
         let mut lock_file = lock::read(&data);
@@ -174,16 +188,6 @@ impl LocalEngine {
                     return Err(e);
                 }
             };
-            if let Some(approved) = &approved {
-                let caps = crate::plugin_caps::scan_plugin(&root, Some(&planned.resolution.commit));
-                let missing: Vec<String> = caps.map(|c| c.risky_ids()).unwrap_or_default().into_iter().filter(|id| !approved.contains(id)).collect();
-                if !missing.is_empty() {
-                    if fresh {
-                        let _ = store::remove_entry(&dir);
-                    }
-                    return Err(CoreError::Denied { reason: format!("{} has unsafe capabilities that were not approved ({}): review them and approve again", planned.install.src.id(), missing.join(", ")) });
-                }
-            }
             let name = manifest.name.to_string();
             self.check_name_free(&name, &lock_file, planned.install.replace)?;
             let src = &planned.install.src;
@@ -236,7 +240,7 @@ impl LocalEngine {
         let install = GitInstall { src, version: req.version.clone().or(at), commit: req.commit.clone(), expect_hash: None, replace: req.replace, pin: req.pin };
         let planned = self.plan(install).await?;
         self.consent(&req.origin, req.commit.is_some(), std::slice::from_ref(&planned)).await?;
-        let (names, report) = self.place(vec![planned], req.approved_capabilities.clone()).await?;
+        let (names, report) = self.place(vec![planned]).await?;
         Ok(PluginAction { plugin: names.first().and_then(|n| self.plugin_infos().into_iter().find(|p| &p.name == n)), report })
     }
 
@@ -250,7 +254,7 @@ impl LocalEngine {
             return Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report });
         }
         self.consent(&Origin::System, false, std::slice::from_ref(&planned)).await?;
-        let (_, report) = self.place(vec![planned], None).await?;
+        let (_, report) = self.place(vec![planned]).await?;
         Ok(PluginAction { plugin: self.plugin_infos().into_iter().find(|p| p.name == name), report })
     }
 

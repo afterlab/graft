@@ -141,6 +141,8 @@ impl LocalEngine {
         let graph = self.graph_for(&req.graph).await?;
         let check = self.check_requires(&graph.requires);
         let mut report = SyncReport::default();
+        // What Graft cannot install from the workflow, with what the user can do.
+        report.failed.extend(check.needs.iter().filter(|n| n.install.is_none()).map(|n| (n.name.clone(), n.why_manual())));
         let mut plans = Vec::new();
         for need in check.needs.iter().filter(|n| n.install.is_some()) {
             let src = GitSource::parse_with_url(&need.source, need.url.as_deref()).map_err(other)?;
@@ -152,7 +154,7 @@ impl LocalEngine {
         }
         if !plans.is_empty() {
             self.consent(&req.origin, req.approved, &plans).await?;
-            let (names, _) = self.place(plans, None).await?;
+            let (names, _) = self.place(plans).await?;
             let infos = self.plugin_infos();
             report.installed = names.iter().filter_map(|n| infos.iter().find(|p| &p.name == n).cloned()).collect();
         }
