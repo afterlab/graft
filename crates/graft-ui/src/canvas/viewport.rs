@@ -50,12 +50,13 @@ impl Viewport {
         self.center = point(self.center.x - f32::from(delta.x) / self.zoom, self.center.y - f32::from(delta.y) / self.zoom);
     }
 
-    /// The viewport that shows `content` whole inside `canvas` with the fit margin.
+    /// The viewport that shows `content` whole inside `canvas` with the fit margin, never zoomed in past
+    /// 100 %: a small graph shows at its real size, centred.
     pub fn fit(content: Bounds<f32>, canvas: Bounds<Pixels>) -> Self {
         let margin = 2.0 * tk::canvas::FIT_MARGIN;
         let w = (f32::from(canvas.size.width) - margin).max(1.0) / content.size.width.max(1.0);
         let h = (f32::from(canvas.size.height) - margin).max(1.0) / content.size.height.max(1.0);
-        Self { center: content.center(), zoom: w.min(h).clamp(zoom::MIN, zoom::MAX) }
+        Self { center: content.center(), zoom: w.min(h).clamp(zoom::MIN, 1.0) }
     }
 }
 
