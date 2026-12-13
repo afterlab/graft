@@ -127,10 +127,10 @@ impl EngineBridge {
             _task: task,
             _memory_poll: memory_poll,
         };
-        let status = if connected { "attached to the engine event stream" } else { "no engine attached" };
+        let status = if connected { "Engine attached" } else { "No engine is attached" };
         bridge.push_log(Severity::Info, "ui", status);
         if let Some((_, path)) = LOG_FILE.get() {
-            bridge.push_log(Severity::Info, "ui", format!("this log is also written to {}", path.display()));
+            bridge.push_log(Severity::Info, "ui", format!("This log is also written to {}", path.display()));
         }
         bridge
     }
@@ -270,19 +270,24 @@ impl EngineBridge {
                 }
             }
             EngineEvent::DocChanged { label, origin, .. } => {
-                let what = label.as_deref().unwrap_or("edit");
-                self.push_log(Severity::Info, "doc", format!("{what} ({origin:?})"));
+                let what = label.as_deref().unwrap_or("Edit");
+                let by = match origin {
+                    graft_core::graph::Origin::Mcp { client } => format!(" (by the agent {client})"),
+                    graft_core::graph::Origin::Cli => " (from the command line)".to_owned(),
+                    _ => String::new(),
+                };
+                self.push_log(Severity::Info, "doc", format!("{what}{by}"));
             }
-            EngineEvent::DocOpened { .. } => self.push_log(Severity::Info, "doc", "document opened"),
-            EngineEvent::DocClosed { .. } => self.push_log(Severity::Info, "doc", "document closed"),
-            EngineEvent::ModelsChanged => self.push_log(Severity::Info, "models", "model list changed"),
-            EngineEvent::RecipesChanged => self.push_log(Severity::Info, "recipes", "recipes changed"),
-            EngineEvent::PluginsChanged => self.push_log(Severity::Info, "plugins", "plugins changed"),
+            EngineEvent::DocOpened { .. } => self.push_log(Severity::Info, "doc", "Opened a workflow"),
+            EngineEvent::DocClosed { .. } => self.push_log(Severity::Info, "doc", "Closed a workflow"),
+            EngineEvent::ModelsChanged => self.push_log(Severity::Info, "models", "The model list changed"),
+            EngineEvent::RecipesChanged => self.push_log(Severity::Info, "recipes", "The recipes changed"),
+            EngineEvent::PluginsChanged => self.push_log(Severity::Info, "plugins", "The plugins changed"),
             EngineEvent::ApprovalRequested { req } => {
-                self.push_log(Severity::Warn, "approval", format!("requested: {}", req.summary));
+                self.push_log(Severity::Warn, "approval", format!("Asks for approval: {}", req.summary));
             }
             EngineEvent::ApprovalResolved { id, .. } => {
-                self.push_log(Severity::Info, "approval", format!("resolved {id}"));
+                self.push_log(Severity::Info, "approval", format!("Approval {id} answered"));
             }
             EngineEvent::ModelDownload { progress } => {
                 if let Some(m) = &progress.message {
@@ -319,7 +324,7 @@ impl EngineBridge {
                 self.jobs_active = self.jobs_active.saturating_sub(1);
                 self.jobs_finished += 1;
                 if let Some(e) = error {
-                    self.push_log(Severity::Error, "run", format!("job failed: {}", e.message));
+                    self.push_log(Severity::Error, "run", format!("The run failed: {}", e.message));
                 }
             }
             RunEvent::Log { level, source, message } => {
