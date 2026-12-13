@@ -37,7 +37,7 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 |---|---|
 | `--input name=value` | set an interface input of the workflow |
 | `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
-| `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs) |
+| `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
 | `--count N` | queue the workflow N times (seeds in random or increment mode change each time) |
 | `--out DIR` | write the outputs to this folder |
 | `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |

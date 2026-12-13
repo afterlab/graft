@@ -165,8 +165,14 @@ impl LocalEngine {
         };
         let title = doc_title.unwrap_or_else(|| if graph.meta.title.is_empty() { "Untitled".to_owned() } else { graph.meta.title.clone() });
         let parts = RunRequestParts::of(&req);
-        let input = Arc::new(self.compile_input(graph, dir, &parts)?);
-        let plan = self.compile_blocking(input.clone(), 0).await?;
+        let mut input = Arc::new(self.compile_input(graph, dir, &parts)?);
+        let mut plan = self.compile_blocking(input.clone(), 0).await?;
+        if matches!(parts.targets, Targets::Interface) {
+            // The interface outputs are written by nodes added for them; the run targets those.
+            let (graph, targets) = super::iface::sinks(&input.graph, &plan, &self.nodes.get()).map_err(other)?;
+            input = Arc::new(CompileInput { graph, targets: Targets::Nodes(targets), inputs: input.inputs.clone(), set: input.set.clone(), input_dir: input.input_dir.clone() });
+            plan = self.compile_blocking(input.clone(), 0).await?;
+        }
         let consent = RunConsent { origin: req.origin.clone(), grants: req.approvals.clone() };
         let downloads = self.approve_plan(&plan, &req, &consent).await?;
 

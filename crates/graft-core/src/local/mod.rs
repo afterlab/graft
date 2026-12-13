@@ -11,6 +11,7 @@ mod docs;
 mod downloads;
 mod gitgc;
 mod gitplug;
+mod iface;
 mod install;
 mod requires;
 mod plugins;
