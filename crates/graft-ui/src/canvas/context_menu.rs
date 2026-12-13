@@ -15,11 +15,12 @@ use super::view::CanvasView;
 use crate::menu::{self, Entry, Hover, Level, Spec, Stack, margin, overlap};
 use crate::theme::{self, StyledExt, px_radius, px_size, px_space};
 
-/// The open context menu: its levels and the category tree behind "Add Node" (built when the
-/// canvas menu opens).
+/// The open context menu: its levels, the category tree behind "Add Node" (built when the
+/// canvas menu opens) and whether Paste has something to paste.
 pub struct ContextMenu {
     pub stack: Stack<Command>,
     pub tree: CatTree,
+    pub paste: bool,
 }
 
 impl Deref for ContextMenu {
@@ -50,7 +51,7 @@ impl CanvasView {
         if cmd == Command::Separator {
             return Spec::separator();
         }
-        Spec { label: self.command_label(cmd, tree), shortcut: cmd.shortcut(), mark: self.mark(cmd), submenu: cmd.opens_submenu(), separator: false }
+        Spec { label: self.command_label(cmd, tree), shortcut: cmd.shortcut(), mark: self.mark(cmd), submenu: cmd.opens_submenu(), separator: false, enabled: self.command_enabled(cmd) }
     }
 
     /// A level for `items`: the root at `at`, or beside `parent`'s row `row`.

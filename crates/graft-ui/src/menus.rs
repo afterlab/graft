@@ -1,6 +1,6 @@
-//! The menu bar's content: File, Edit, View, Graph, Window and Help, each item one action of the
+//! The menu bar's content: File, Edit, View, Graph, Run, Window and Help, each item one action of the
 //! keymap (the menus show the shortcuts bound to their actions). Installed once at start-up; the
-//! menu bar (`menubar`) draws them.
+//! menu bar (`menubar`) draws them and greys the rows that would do nothing now.
 
 use gpui_kit::*;
 
@@ -17,7 +17,7 @@ fn menu(name: &'static str, items: Vec<MenuItem>) -> Menu {
 }
 
 pub fn install(cx: &mut App) {
-    cx.set_menus(menus(&[]));
+    cx.set_menus(menus(&[], 0));
 }
 
 /// File > Open Recent: the recent workflows by file name (with the folder when two share a name).
@@ -40,8 +40,16 @@ fn open_recent(recent: &[Recent]) -> MenuItem {
     MenuItem::submenu(menu("Open Recent", items))
 }
 
-pub(crate) fn menus(recent: &[Recent]) -> Vec<Menu> {
+/// The menus; `live` is how many jobs the Run button started are queued or running (the Run menu and
+/// the Run button's dropdown show it).
+pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
     let sep = MenuItem::separator;
+    let run = if live > 0 { "Queue Another Run" } else { "Run" };
+    let cancel = match live {
+        0 => "Cancel Run".to_owned(),
+        1 => "Cancel Run (1 job)".to_owned(),
+        n => format!("Cancel Run ({n} jobs)"),
+    };
     vec![
         menu(
             "File",
@@ -74,7 +82,8 @@ pub(crate) fn menus(recent: &[Recent]) -> Vec<Menu> {
                 item("Delete", Delete),
                 sep(),
                 item("Select All", SelectAll),
-                item("Find Node…", OpenPalette),
+                item("Add Node…", OpenPalette),
+                item("Find Node…", FindNode),
                 sep(),
                 item("Preferences…", ShowPreferences { page: Page::General }),
             ],
@@ -84,7 +93,7 @@ pub(crate) fn menus(recent: &[Recent]) -> Vec<Menu> {
             vec![
                 item("Zoom In", ZoomIn),
                 item("Zoom Out", ZoomOut),
-                item("Zoom to 100 %", ZoomReset),
+                item("Zoom to 100%", ZoomReset),
                 item("Zoom to Fit", FitView),
                 sep(),
                 item("Snap to Grid", ToggleSnap),
@@ -97,7 +106,7 @@ pub(crate) fn menus(recent: &[Recent]) -> Vec<Menu> {
                     vec![item("Spline", WireStyleSpline), item("Angled", WireStyleAngled), item("Straight", WireStyleStraight)],
                 )),
                 sep(),
-                item("Toggle Bottom Panel", ToggleBottomDock),
+                item("Bottom Panel", ToggleBottomDock),
             ],
         ),
         menu(
@@ -121,8 +130,8 @@ pub(crate) fn menus(recent: &[Recent]) -> Vec<Menu> {
         menu(
             "Run",
             vec![
-                item("Run", RunGraph),
-                item("Cancel Run", CancelRun),
+                item(run, RunGraph),
+                MenuItem::action(cancel, CancelRun),
                 sep(),
                 item("Free VRAM", FreeVram),
                 item("Unload All Models", UnloadAllModels),

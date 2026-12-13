@@ -108,7 +108,8 @@ impl Shell {
             cx.observe(&area, |_, _, cx| cx.notify()),
             cx.observe(&bridge, |_, _, cx| cx.notify()),
         ];
-        let menu_bar = cx.new(|cx| crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), cx));
+        let shell_handle = cx.weak_entity();
+        let menu_bar = cx.new(|cx| crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), shell_handle, cx));
         // File dialogs start in the folder of the last workflow used.
         let last_dir = start.read(cx).recent().first().and_then(|r| r.path.parent().map(std::path::Path::to_path_buf));
         panels.graph().update(cx, |c, _| c.set_last_dir(last_dir));
@@ -203,6 +204,11 @@ impl Shell {
             .ok();
         })
         .detach();
+    }
+
+    /// View > Bottom Panel's check.
+    pub(crate) fn bottom_dock_open(&self, cx: &App) -> bool {
+        self.area.read(cx).is_dock_open(DockPlacement::Bottom)
     }
 
     fn toggle(&mut self, placement: DockPlacement, window: &mut Window, cx: &mut Context<Self>) {

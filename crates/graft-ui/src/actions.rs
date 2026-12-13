@@ -92,8 +92,9 @@ actions!(
         ResetNodeDefaults,
         CollapseNodes,
         DissolveNodes,
-        // Canvas navigation.
+        // Canvas navigation: Add Node… (the catalog) and Find Node… (the nodes of the graph on screen).
         OpenPalette,
+        FindNode,
         ZoomIn,
         ZoomOut,
         ZoomReset,
@@ -147,18 +148,19 @@ macro_rules! shortcut {
 /// The default keymap, one row per binding.
 pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("secondary-q", None, "Quit", Quit),
-    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
+    // Menus show an action's first row: File > New shows Ctrl+N; Ctrl+T works too.
     shortcut!("secondary-n", Some(ctx::SHELL), "New graph", NewDocument),
+    shortcut!("secondary-t", Some(ctx::SHELL), "New graph", NewDocument),
     shortcut!("secondary-o", Some(ctx::SHELL), "Open", OpenDocument),
     shortcut!("secondary-s", Some(ctx::SHELL), "Save", SaveDocument),
     shortcut!("secondary-shift-s", Some(ctx::SHELL), "Save as", SaveDocumentAs),
-    shortcut!("secondary-j", Some(ctx::SHELL), "Toggle bottom dock", ToggleBottomDock),
-    shortcut!("secondary-shift-0", Some(ctx::SHELL), "Reset layout", ResetLayout),
+    shortcut!("secondary-j", Some(ctx::SHELL), "Bottom panel", ToggleBottomDock),
+    // The Window menu's order: Graph, Queue, Outputs, Log, then Models.
     shortcut!("secondary-1", Some(ctx::SHELL), "Show graph", ShowGraph),
+    shortcut!("secondary-2", Some(ctx::SHELL), "Show queue", ShowQueue),
     shortcut!("secondary-3", Some(ctx::SHELL), "Show outputs", ShowOutputs),
-    shortcut!("secondary-4", Some(ctx::SHELL), "Show queue", ShowQueue),
+    shortcut!("secondary-4", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-5", Some(ctx::SHELL), "Show models", ShowModels),
-    shortcut!("secondary-6", Some(ctx::SHELL), "Show log", ShowLog),
     shortcut!("secondary-w", Some(ctx::SHELL), "Close workflow", CloseWorkflow),
     shortcut!("ctrl-tab", Some(ctx::SHELL), "Next workflow", NextWorkflow),
     shortcut!("ctrl-shift-tab", Some(ctx::SHELL), "Previous workflow", PreviousWorkflow),
@@ -199,9 +201,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("shift-delete", Some(ctx::CANVAS_KEYS), "Dissolve", DissolveNodes),
     shortcut!("shift-a", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
     shortcut!("space", Some(ctx::CANVAS_KEYS), "Add node", OpenPalette),
+    shortcut!("secondary-f", Some(ctx::CANVAS), "Find node", FindNode),
     shortcut!("secondary-=", Some(ctx::CANVAS), "Zoom in", ZoomIn),
     shortcut!("secondary--", Some(ctx::CANVAS), "Zoom out", ZoomOut),
-    shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100 %", ZoomReset),
+    shortcut!("secondary-0", Some(ctx::CANVAS), "Zoom to 100%", ZoomReset),
     shortcut!("f", Some(ctx::CANVAS_KEYS), "Fit view", FitView),
     shortcut!("secondary-alt-m", Some(ctx::CANVAS), "Minimap", ToggleMinimap),
     shortcut!("secondary-alt-g", Some(ctx::CANVAS), "Snap to grid", ToggleSnap),
@@ -218,11 +221,10 @@ pub fn keys_text(keys: &str) -> String {
     let part = |p: &str| match p {
         "secondary" if cfg!(target_os = "macos") => "Cmd".to_owned(),
         "secondary" => "Ctrl".to_owned(),
-        // Named keys as short names or symbols, so a menu never repeats an item's label ("Delete").
+        // Named keys as short names, so a menu never repeats an item's label ("Delete").
         "delete" => "Del".to_owned(),
-        "backspace" => "⌫".to_owned(),
+        "backspace" => "Backspace".to_owned(),
         "escape" => "Esc".to_owned(),
-        "enter" => "↵".to_owned(),
         other => {
             let mut c = other.chars();
             c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()

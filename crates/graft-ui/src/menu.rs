@@ -29,18 +29,20 @@ pub enum Mark {
     Swatch(Option<u8>),
 }
 
-/// Everything a row shows.
+/// Everything a row shows. A disabled row is drawn muted, never lights up, and its host ignores
+/// clicks and Enter on it.
 pub struct Spec {
     pub label: String,
     pub shortcut: Option<String>,
     pub mark: Mark,
     pub submenu: bool,
     pub separator: bool,
+    pub enabled: bool,
 }
 
 impl Spec {
     pub fn separator() -> Self {
-        Self { label: String::new(), shortcut: None, mark: Mark::None, submenu: false, separator: true }
+        Self { label: String::new(), shortcut: None, mark: Mark::None, submenu: false, separator: true, enabled: false }
     }
 }
 
@@ -298,6 +300,8 @@ pub fn separator() -> AnyElement {
 /// A row: the reserved icon column, the label, then the shortcut or the submenu chevron. The host
 /// adds the pointer listeners.
 pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
+    let lit = lit && spec.enabled;
+    let (ink, faint) = if spec.enabled { (ColorRole::Foreground, ColorRole::Muted) } else { (ColorRole::Muted, ColorRole::Faint) };
     let side = px_size(Size::Icon);
     let lead = div().size(side).flex_none().flex().items_center().justify_center();
     let lead = match spec.mark {
@@ -314,7 +318,7 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
     let trail = if spec.submenu {
         Some(icon(Icon::CaretRight, Size::IconSmall, ColorRole::Muted).into_any_element())
     } else {
-        spec.shortcut.clone().map(|s| div().type_role(TypeRole::UiSmall).text_color(theme::color(ColorRole::Muted)).child(s).into_any_element())
+        spec.shortcut.clone().map(|s| div().type_role(TypeRole::UiSmall).text_color(theme::color(faint)).child(s).into_any_element())
     };
     div()
         .id(id)
@@ -324,10 +328,10 @@ pub fn row(id: ElementId, spec: &Spec, lit: bool) -> Stateful<Div> {
         .items_center()
         .gap(px_space(Space::S))
         .rounded(px_radius(Radius::Small))
-        .cursor_pointer()
+        .when(spec.enabled, |d| d.cursor_pointer())
         .when(lit, |d| d.bg(theme::hsla(tk::surface(3, tk::State::Hover))))
         .child(lead)
-        .child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).child(spec.label.clone()))
+        .child(div().flex_1().min_w_0().truncate().type_role(TypeRole::Ui).text_color(theme::color(ink)).child(spec.label.clone()))
         .children(trail)
 }
 

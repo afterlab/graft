@@ -1,5 +1,5 @@
 //! The floating zoom controls in the canvas's bottom-right corner, above the minimap: zoom out, the
-//! zoom percentage (click: back to 100 %), zoom in and Fit (the selection, or the whole graph). They
+//! zoom percentage (click: back to 100%), zoom in and Fit (the selection, or the whole graph). They
 //! run the same commands as the View actions and their shortcuts.
 
 use gpui_kit::prelude::FluentBuilder;
@@ -43,7 +43,7 @@ impl CanvasView {
     }
 
     pub(super) fn zoom_controls_element(&self, cx: &mut Context<Self>) -> AnyElement {
-        let percent = format!("{:.0} %", self.viewport.zoom * 100.0);
+        let percent = format!("{:.0}%", self.viewport.zoom * 100.0);
         let gap = px_space(Space::S);
         let narrow = self.canvas_narrow();
         let above_minimap = if self.minimap_shown() { px_size(Size::MinimapHeight) + gap } else { Pixels::ZERO };

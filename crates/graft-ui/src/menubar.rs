@@ -3,7 +3,10 @@
 //! submenus (hover delay, safe triangle, edge flip) and Left/Right/Up/Down/Enter/Escape keys as the
 //! canvas context menus. Left and Right on the root level step between menus; hovering another
 //! menu's name while one is open switches to it. Closing hands focus back to the canvas, so an
-//! item's keymap action reaches the canvas (and, above it, the shell).
+//! item's keymap action reaches the canvas (and, above it, the shell). A row whose action would do
+//! nothing now (Undo with no history, Paste with nothing to paste, Cancel Run with nothing running)
+//! is greyed and ignores clicks; the state is read from the shell when a menu opens. The Run
+//! button's dropdown is the Run menu, opened under the button.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,6 +19,7 @@ use crate::actions::{CloseOverlay, action_shortcut};
 use crate::canvas::CanvasView;
 use crate::menu::{self, Entry, Hover, Level, Mark, Nav, Spec, Stack};
 use crate::menus;
+use crate::shell::Shell;
 use crate::start::StartScreen;
 use crate::theme::{self, StyledExt, px_radius, px_space};
 
@@ -37,7 +41,8 @@ impl Entry for Item {
 }
 
 enum Node {
-    Action { name: SharedString, action: Box<dyn Action> },
+    /// `enabled` and `checked` are read when the menu opens (`Shell::menu_state`).
+    Action { name: SharedString, action: Box<dyn Action>, enabled: bool, checked: Option<bool> },
     Submenu { name: SharedString, items: Vec<Item> },
 }
 
@@ -53,6 +58,8 @@ pub struct MenuBar {
     canvas: Entity<CanvasView>,
     /// Holds the recent list File > Open Recent shows.
     start: Entity<StartScreen>,
+    /// What greys and checks the rows, and the Run menu's job count.
+    shell: WeakEntity<Shell>,
     open: Option<Open>,
     /// Each menu name's bounds in the window, measured while painting.
     bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
@@ -61,20 +68,31 @@ pub struct MenuBar {
 }
 
 impl MenuBar {
-    pub fn new(canvas: Entity<CanvasView>, start: Entity<StartScreen>, cx: &mut Context<Self>) -> Self {
-        let mut bar = Self { nodes: Vec::new(), tops: Vec::new(), canvas, start, open: None, bounds: Rc::default(), pointer: Point::default() };
-        bar.rebuild(cx);
+    pub fn new(canvas: Entity<CanvasView>, start: Entity<StartScreen>, shell: WeakEntity<Shell>, cx: &mut Context<Self>) -> Self {
+        let mut bar = Self { nodes: Vec::new(), tops: Vec::new(), canvas, start, shell, open: None, bounds: Rc::default(), pointer: Point::default() };
+        // The shell is still being built: every row starts enabled until a menu opens.
+        bar.rebuild(false, cx);
         bar.bounds.borrow_mut().resize(bar.tops.len(), Bounds::default());
         bar
     }
 
-    /// The menus as they are now (File > Open Recent follows the recent list).
-    fn rebuild(&mut self, cx: &App) {
+    /// The menus as they are now (File > Open Recent follows the recent list, the Run menu the jobs),
+    /// with each row's enabled and checked state (`state`: read them from the shell).
+    fn rebuild(&mut self, state: bool, cx: &App) {
         self.nodes.clear();
         self.tops.clear();
-        for menu in menus::menus(self.start.read(cx).recent()) {
+        let shell = self.shell.upgrade().filter(|_| state);
+        let live = shell.as_ref().map_or(0, |s| s.read(cx).live_jobs(cx));
+        for menu in menus::menus(self.start.read(cx).recent(), live) {
             let items = self.add_items(menu.items);
             self.tops.push((menu.name, items));
+        }
+        let Some(shell) = shell else { return };
+        let shell = shell.read(cx);
+        for node in &mut self.nodes {
+            if let Node::Action { action, enabled, checked, .. } = node {
+                (*enabled, *checked) = shell.menu_state(action.as_ref(), cx);
+            }
         }
     }
 
@@ -84,7 +102,7 @@ impl MenuBar {
             match item {
                 MenuItem::Separator => out.push(Item::Separator),
                 MenuItem::Action { name, action, .. } => {
-                    self.nodes.push(Node::Action { name, action });
+                    self.nodes.push(Node::Action { name, action, enabled: true, checked: None });
                     out.push(Item::Action(self.nodes.len() - 1));
                 }
                 MenuItem::Submenu(menu) => {
@@ -99,37 +117,48 @@ impl MenuBar {
     }
 
     /// What a row shows: the name, the keymap's shortcut and, for a toggle, its check.
-    fn spec(&self, item: Item, cx: &App) -> Spec {
+    fn spec(&self, item: Item) -> Spec {
         match item {
             Item::Separator => Spec::separator(),
             Item::Action(i) => {
-                let Node::Action { name, action } = &self.nodes[i] else { return Spec::separator() };
-                let checked = self.canvas.read(cx).menu_checked(action.as_ref());
-                Spec { label: name.to_string(), shortcut: action_shortcut(action.as_ref()), mark: Mark::Check(checked.unwrap_or(false)), submenu: false, separator: false }
+                let Node::Action { name, action, enabled, checked } = &self.nodes[i] else { return Spec::separator() };
+                let mark = Mark::Check(checked.unwrap_or(false));
+                Spec { label: name.to_string(), shortcut: action_shortcut(action.as_ref()), mark, submenu: false, separator: false, enabled: *enabled }
             }
             Item::Submenu(i) => {
                 let Node::Submenu { name, .. } = &self.nodes[i] else { return Spec::separator() };
-                Spec { label: name.to_string(), shortcut: None, mark: Mark::None, submenu: true, separator: false }
+                Spec { label: name.to_string(), shortcut: None, mark: Mark::None, submenu: true, separator: false, enabled: true }
             }
         }
     }
 
-    fn level(&self, items: Vec<Item>, at: Point<Pixels>, parent: Option<(&Level<Item>, usize)>, prefer_left: bool, window: menu::Size2, cx: &App) -> Level<Item> {
-        let specs: Vec<Spec> = items.iter().map(|i| self.spec(*i, cx)).collect();
+    fn level(&self, items: Vec<Item>, at: Point<Pixels>, parent: Option<(&Level<Item>, usize)>, prefer_left: bool, window: menu::Size2) -> Level<Item> {
+        let specs: Vec<Spec> = items.iter().map(|i| self.spec(*i)).collect();
         menu::layout(items, &specs, at, parent, prefer_left, window)
     }
 
     /// Opens (or switches to) the menu at name `top`.
     fn open_top(&mut self, top: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bounds) = self.bounds.borrow().get(top).copied() else { return };
+        self.open_at(top, point(bounds.left(), bounds.bottom()), window, cx);
+    }
+
+    /// The Run button's dropdown: the Run menu under the button (`at`: its bottom-left corner; the
+    /// menu moves left to stay in the window).
+    pub fn open_run_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(top) = self.tops.iter().position(|(name, _)| name.as_ref() == "Run") {
+            self.open_at(top, at, window, cx);
+        }
+    }
+
+    fn open_at(&mut self, top: usize, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.open = None;
-        self.rebuild(cx);
+        self.rebuild(true, cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        let at = point(bounds.left(), bounds.bottom());
         let win = window.viewport_size();
         let mut stack = Stack::new(at, focus, win);
-        let root = self.level(self.tops[top].1.clone(), at, None, false, win, cx);
+        let root = self.level(self.tops[top].1.clone(), at, None, false, win);
         stack.levels.push(root);
         self.open = Some(Open { top, stack });
         cx.notify();
@@ -162,7 +191,7 @@ impl MenuBar {
             return;
         }
         let stack = &open.stack;
-        let child = self.level(items, stack.at, Some((&stack.levels[depth], row)), stack.prefer_left(depth), window.viewport_size(), cx);
+        let child = self.level(items, stack.at, Some((&stack.levels[depth], row)), stack.prefer_left(depth), window.viewport_size());
         if let Some(open) = self.open.as_mut() {
             open.stack.push_child(depth, row, child, first);
         }
@@ -176,7 +205,7 @@ impl MenuBar {
             Item::Separator => {}
             Item::Submenu(_) => self.open_child(depth, row, true, window, cx),
             Item::Action(i) => {
-                let Node::Action { action, .. } = &self.nodes[i] else { return };
+                let Node::Action { action, enabled: true, .. } = &self.nodes[i] else { return };
                 let action = action.boxed_clone();
                 self.close(window, cx);
                 window.dispatch_action(action, cx);
@@ -206,7 +235,7 @@ impl MenuBar {
         let Some(item) = open.stack.levels.get(depth).and_then(|l| l.items.get(row)).copied() else { return };
         let items = self.items_of(item);
         let stack = &open.stack;
-        let child = self.level(items, stack.at, Some((&stack.levels[depth], row)), stack.prefer_left(depth), stack.window, cx);
+        let child = self.level(items, stack.at, Some((&stack.levels[depth], row)), stack.prefer_left(depth), stack.window);
         if let Some(open) = self.open.as_mut() {
             open.stack.push_child(depth, row, child, false);
         }
@@ -233,7 +262,7 @@ impl MenuBar {
     }
 
     fn level_element(&self, depth: usize, level: &Level<Item>, focus: &FocusHandle, cx: &mut Context<Self>) -> AnyElement {
-        let specs: Vec<Spec> = level.items.iter().map(|i| self.spec(*i, cx)).collect();
+        let specs: Vec<Spec> = level.items.iter().map(|i| self.spec(*i)).collect();
         let rows: Vec<AnyElement> = specs
             .iter()
             .enumerate()

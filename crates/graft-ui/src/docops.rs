@@ -208,7 +208,10 @@ impl Shell {
             Ok(jobs) => {
                 this.panels.graph().update(cx, |canvas, _| canvas.run_accepted(&jobs));
                 this.bridge.update(cx, |b, cx| b.name_jobs(&jobs, &title, cx));
-                this.jobs = jobs;
+                // Queue Another Run adds to the jobs Cancel Run stops; finished ones are dropped.
+                let board = this.bridge.read(cx).board();
+                this.jobs.retain(|j| board.job(j).is_none_or(|r| r.live()));
+                this.jobs.extend(jobs);
             }
             Err(e) => {
                 this.panels.graph().update(cx, |canvas, _| canvas.run_refused());
@@ -271,10 +274,12 @@ impl Shell {
         });
     }
 
-    /// Stops the jobs the Run button started.
+    /// Stops the jobs the Run button started that are still queued or running.
     pub(crate) fn cancel_run(&mut self, cx: &mut Context<Self>) {
         let Some(engine) = self.bridge.read(cx).engine().cloned() else { return };
-        for job in std::mem::take(&mut self.jobs) {
+        let board = self.bridge.read(cx).board();
+        let live: Vec<_> = std::mem::take(&mut self.jobs).into_iter().filter(|j| board.job(j).is_none_or(|r| r.live())).collect();
+        for job in live {
             let engine = engine.clone();
             rt::call(cx, async move { engine.cancel(job).await }, |this, result, cx| {
                 if let Err(e) = result {
