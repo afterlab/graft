@@ -181,6 +181,7 @@ impl Detected {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ModelQuery {
     #[serde(default)]
     pub kind: Option<String>,

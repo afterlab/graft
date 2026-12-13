@@ -37,7 +37,13 @@ pub async fn nodes(cmd: NodesCmd) -> CliResult {
             }
         }),
         NodesCmd::Describe { ty } => {
-            let ty = ty.parse().map_err(|e| CliError::usage(format!("{ty:?}: not a node type id ({e})")))?;
+            let ty = match graft_core::resolve_node_type(&*session.api, &ty).await {
+                Ok(t) => t,
+                Err(e) => {
+                    session.close().await;
+                    return Err(CliError::usage(format!("{ty:?}: {e}")));
+                }
+            };
             session.api.describe_node(ty).await.map(|spec| print_json(&spec))
         }
     };

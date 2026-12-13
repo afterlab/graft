@@ -53,9 +53,9 @@ not protocol errors.
 | Tool | Input | Result |
 |---|---|---|
 | `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries (plugin subgraph nodes such as `FaceDetailer` included): full type id, title, category, port signature |
-| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs |
+| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs; `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
 | `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
-| `open_graph` | `{path?, new_title?, png?}` | `{doc}` |
+| `open_graph` | `{path?, new_title?, png?}` | `{doc}`; a `path` to a Graft PNG restores its graph like `png`, a `.zip` opens a bundle |
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked) |
 | `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
@@ -67,7 +67,7 @@ not protocol errors.
 | `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | PNG image content blocks (≤ `max_side`, default 512) + JSON with paths, mime, size, manifest paths (large media by path only) |
 | `close_document` | `{doc?}` | `{closed}`; not saved (call `save_graph` first); the newest remaining document becomes active |
 | `set_active_document` | `{doc?}` | `{active}`: the document the user is looking at and the default target of every tool |
-| `export_workflow` | `{doc?, path, vendor_plugins?: bool}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes, plugins?}`; `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing. The document records its plugins (`requires.plugins`); `vendor_plugins` also carries the source of every git plugin it pins (`plugins/<host>/<path>@<commit>/`), listed in `plugins` |
+| `export_workflow` | `{doc?, path, vendor_plugins?: bool}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes, plugins?}` (`files`: `workflow.graft` first, then every input file; `bytes` their total); `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing. The document records its plugins (`requires.plugins`); `vendor_plugins` also carries the source of every git plugin it pins (`plugins/<host>/<path>@<commit>/`), listed in `plugins` |
 | `list_plugins` | `{}` | `PluginInfo[]` (core-api.md §7) |
 | `reload_plugins` | `{plugins?: string[], regenerate?: bool}` | `ReloadReport`: what changed, manifests rebuilt, workers stopped, problems per plugin. Open documents see the new node specs at once (`describe_node`, `search_nodes`, `validate_graph`); the tool list is unchanged |
 | `plugin_versions` | `{source}` | `PluginVersions {source, url, versions: {tags[{name, kind, commit}], branches[…], default_branch?, head?}}`: tags newest semver first. `source`: a git path (`github.com/owner/repo`, `owner/repo`, any `host/path`, `//subdir`) or a URL (`https`, `http`, `ssh`, `git`, `file`, `user@host:path`) |
@@ -126,7 +126,7 @@ graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--tar
                        [--approve <kind>[=<subject>]]…
 graft validate <graph> [--json]
 graft mcp [--attach-only | --headless]
-graft nodes list [--json] | graft nodes describe <type>
+graft nodes list [--json] | graft nodes describe <type>     (a full id or a unique short one: Sampler)
 graft models scan | list [--kind K] [--folders | --files] [--json] | hash <file|folder>
 graft models declared [--json]                       what plugins declare: size, source, licence, installed or not
 graft models download <plugin> [<model>] [--yes] [--json]   prompt (size, source, licence), then resumable, hash-checked download

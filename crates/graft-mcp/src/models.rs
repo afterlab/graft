@@ -22,7 +22,8 @@ struct Download {
 }
 
 /// Every declared model with its state, sizes, source and licence.
-pub async fn list_declared_models(c: &Call<'_>) -> ToolResult {
+pub async fn list_declared_models(c: &Call<'_>, a: Args) -> ToolResult {
+    let _: crate::args::NoArgs = parse("list_declared_models", a)?;
     let models = c.engine.list_declared_models().await?;
     let rows: Vec<Value> = models
         .iter()

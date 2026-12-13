@@ -51,7 +51,10 @@ impl LocalEngine {
             }
         }
         let target = std::path::absolute(target).map_err(|e| io_err(target.display(), e))?;
-        bundle::write(&target, &graph.to_json_pretty(), &files).map_err(|e| io_err(target.display(), e))?;
+        let doc = graph.to_json_pretty();
+        bundle::write(&target, &doc, &files).map_err(|e| io_err(target.display(), e))?;
+        let sha = { use sha2::Digest; graft_types::Sha256::new(format!("{:x}", sha2::Sha256::digest(doc.as_bytes()))) };
+        report.insert(0, BundleFile { path: bundle::BUNDLE_DOC.to_owned(), sha256: sha, bytes: doc.len() as u64 });
         let bytes = report.iter().map(|f| f.bytes).sum();
         Ok(BundleReport { path: target, files: report, bytes, plugins })
     }

@@ -290,3 +290,23 @@ pub trait EngineApi: Send + Sync {
         Err(unsupported("export_workflow_with"))
     }
 }
+
+/// A node type written in full (`graft.core@1.0/Sampler`) or by a unique short id (`Sampler`), as
+/// `graft nodes describe` and MCP `describe_node` take it.
+pub async fn resolve_node_type(api: &dyn EngineApi, text: &str) -> std::result::Result<NodeTypeRef, String> {
+    if text.contains('/') {
+        return text.parse();
+    }
+    let q = NodeQuery { query: text.to_owned(), limit: Some(1000), ..NodeQuery::default() };
+    let found: Vec<String> = api.search_nodes(q).await.map_err(|e| e.to_string())?.into_iter().map(|n| n.ty).collect();
+    let id = |t: &String| t.rsplit('/').next().unwrap_or_default().to_owned();
+    let mut same: Vec<&String> = found.iter().filter(|t| id(t) == text).collect();
+    if same.is_empty() {
+        same = found.iter().filter(|t| id(t).eq_ignore_ascii_case(text)).collect();
+    }
+    match same.as_slice() {
+        [one] => one.parse(),
+        [] => Err(format!("no node type is called {text:?}")),
+        many => Err(format!("{text:?} names several node types: {}", many.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))),
+    }
+}

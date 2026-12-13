@@ -93,6 +93,7 @@ pub struct NodeSummary {
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct NodeQuery {
     #[serde(default)]
     pub query: String,
