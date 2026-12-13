@@ -66,9 +66,6 @@ pub struct JobSpec {
     pub approve_effects: bool,
     /// The document's input folder: relative `File` constants and `bank_file`s resolve against it.
     pub input_dir: Option<PathBuf>,
-    /// Model files the user approved for this job (`load_unsafe_model`: sha256 digests and file names);
-    /// every worker task of the job sees them as `ctx.approved_models`.
-    pub approved_models: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]

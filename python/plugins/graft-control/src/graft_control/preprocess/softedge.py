@@ -59,7 +59,7 @@ def hed_edge(net: torch.nn.Module, frame: np.ndarray, device: torch.device, safe
     category="control/preprocessors",
     keywords=["HEDPreprocessor", "hed", "pidinet", "soft edge"],
     description="HED soft edge map for ControlNets, white edges on black. Safe mode quantises and blurs the edges like the "
-                "reference preprocessor. Weights are read as plain tensors; a file that needs code to load is refused.",
+                "reference preprocessor. Pickle and safetensors weights both load, with no approval.",
     inputs=[
         c.image_input(),
         c.model_input("model", "HED annotator weights."),

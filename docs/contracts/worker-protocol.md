@@ -42,15 +42,14 @@ host:   init {worker_id, env_id, plugins[{name, version, root, manifest_hash}], 
               path_map, shm_prefix, log_level}
 worker: ready {nodes, warnings}        (or init_failed: e.g. a plugin's manifest hash is stale)
 host:   execute {task, job, node_path, node_type, entry, inputs, want, cache_key, preview, hints, sink?, effect?}
-        hints: {memory_mode?, device_index?, dtype?, oom_retry, approved_models[]}
+        hints: {memory_mode?, device_index?, dtype?, oom_retry}
 worker: started → progress* / preview* / log* → result | failed | cancelled
 worker: model_state
 ```
 
 At `init` the worker imports each plugin by path (`sys.path` insertion of `<plugin>/src`), re-derives
 its declarations and refuses a plugin whose manifest hash differs from the one the host sent (the hash orders the
-nodes by id, so the import order does not matter). `hints.approved_models` lists the model files the user approved
-for the job (`load_unsafe_model`: sha256 digests and file names); a node sees it as `ctx.approved_models`. A task
+nodes by id, so the import order does not matter). Pickle model files need no approval, so no hint names them. A task
 on a CUDA worker initialises CUDA before it resets the peak-memory statistics, so a CPU node may be a fresh
 worker's first task.
 

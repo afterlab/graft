@@ -211,10 +211,10 @@ async fn attached(c: &mut Client, work: PathBuf) -> R<()> {
     c.call("recipe_doc_recipe", json!({"strength": 0.8})).await?;
 
     heading("attached approval: the run waits for the app, then proceeds");
-    c.call("open_graph", json!({"new_title": "unsafe detector graph"})).await?;
+    c.call("open_graph", json!({"new_title": "side effect graph"})).await?;
     let docs = Client::text(&c.call("list_documents", json!({})).await?);
-    let unsafe_doc = docs.as_array().and_then(|d| d.iter().find(|d| d["title"] == "unsafe detector graph")).map(|d| d["doc"].clone()).ok_or("no unsafe doc")?;
-    c.call_progress("run", json!({"doc": unsafe_doc, "wait": true}), 3).await?;
+    let effect_doc = docs.as_array().and_then(|d| d.iter().find(|d| d["title"] == "side effect graph")).map(|d| d["doc"].clone()).ok_or("no side effect doc")?;
+    c.call_progress("run", json!({"doc": effect_doc, "wait": true}), 3).await?;
 
     heading("client cancellation: job_status(wait) is cancelled mid-run and the job is cancelled with it");
     let job = Client::text(&c.call("run", json!({"count": 1})).await?)["job_ids"][0].clone();
@@ -231,11 +231,11 @@ async fn attached(c: &mut Client, work: PathBuf) -> R<()> {
 async fn headless(c: &mut Client) -> R<()> {
     heading("initialize (headless instructions)");
     c.initialize().await?;
-    heading("a graph that loads a pickle model: the headless run is denied with its explanation");
-    let doc = Client::text(&c.call("open_graph", json!({"new_title": "unsafe detector graph"})).await?)["doc"].clone();
+    heading("a graph with a side-effect node: the headless run is denied with its explanation");
+    let doc = Client::text(&c.call("open_graph", json!({"new_title": "side effect graph"})).await?)["doc"].clone();
     c.call_progress("run", json!({"doc": doc, "wait": true}), 1).await?;
     heading("an agent cannot grant itself consent: an unknown argument is refused");
-    c.call("run", json!({"doc": doc, "approvals": [{"kind": "load_unsafe_model"}]})).await?;
+    c.call("run", json!({"doc": doc, "approvals": [{"kind": "side_effect"}]})).await?;
     Ok(())
 }
 

@@ -10,7 +10,6 @@ import graft as lx
 import torch
 from graft_core.image.gate_host import SinkHost
 from graft_core.image.tensors import to_pil
-from graft_worker.context import TaskContext
 from PIL import Image
 
 from graft_detect.gate_graph import GraphRun
@@ -22,12 +21,7 @@ CROP = "Opaque<graft.core.crop>"
 
 
 class LoudSiLU(torch.nn.SiLU):
-    """A layer class outside the loader's allowlist, so a file that holds it can only be read with approval."""
-
-
-class Evil:
-    def __reduce__(self):
-        return (print, ("the checkpoint ran code",))
+    """A layer class outside the restricted loader's allowlist, so a file that holds it loads with the full unpickler."""
 
 
 class MoreSections:
@@ -137,24 +131,11 @@ class MoreSections:
         net.model[0].act = LoudSiLU()
         custom = work / "custom-layer.pt"
         torch.save({"model": net}, custom)
-        evil = work / "evil.pt"
-        torch.save({"model": Evil()}, evil)
-        for label, path in (("a layer class outside the allowlist", custom), ("a pickle that calls print", evil)):
-            try:
-                self.run(self.detect, "Detect", image=self.src(), model=self.model("detector", path), threshold=0.5, labels="", max_detections=5)
-                print(f"  {label}: LOADED (unexpected)")
-            except Exception as exc:  # noqa: BLE001
-                print(f"  {label}, not approved: refused: {SinkHost.why(exc)[:230]}")
-        TaskContext.approved_models = frozenset({"custom-layer.pt"})
         try:
             o = self.run(self.detect, "Detect", image=self.src(), model=self.model("detector", custom), threshold=0.5, labels="", max_detections=5)
-            print(f"  custom layer file with approved_models granting its name: loaded, {len(o['detections'])} face(s) found")
-            try:
-                self.run(self.detect, "Detect", image=self.src(), model=self.model("detector", evil), threshold=0.5, labels="", max_detections=5)
-            except Exception as exc:  # noqa: BLE001
-                print(f"  the other file stays refused (approval is per file): {SinkHost.why(exc)[:100]}")
-        finally:
-            del TaskContext.approved_models
+            print(f"  a layer class outside the allowlist: loaded in full (no approval), {len(o['detections'])} face(s) found")
+        except Exception as exc:  # noqa: BLE001
+            print(f"  a layer class outside the allowlist: FAILED (unexpected): {SinkHost.why(exc)[:230]}")
 
     def detailer_section(self) -> None:
         print("== FaceDetailer subgraph (the shipped file, node by node)")

@@ -1,7 +1,7 @@
 [project]
 name = "graft-detect-nodes"
 version = "0.1.0"
-description = "Graft detection nodes: ultralytics bbox/segm detectors and SAM segmentation. Separate plugin to keep the AGPL-3.0 ultralytics dependency and pickle-format approval explicit."
+description = "Graft detection nodes: ultralytics bbox/segm detectors and SAM segmentation. Separate plugin to keep the AGPL-3.0 ultralytics dependency explicit."
 requires-python = ">=3.13,<3.14"
 dependencies = [
     "graft-sdk",

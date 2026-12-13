@@ -2,14 +2,14 @@
 
 Every preprocessor takes `image` and `resolution` (the short side the annotator runs at; 0 = the input size),
 returns `map` (an RGB image of the input's size and batch) and may run on the CPU or the GPU (`device`).
-Annotator weights are `ModelFile<annotator>` inputs: plain state dicts are read with
-`torch.load(weights_only=True)` (anything that needs code is refused) or safetensors, and the built network
+Annotator weights are `ModelFile<annotator>` inputs: safetensors, or torch (pickle) files read weights-only when
+they allow it and with the full unpickler otherwise (no approval, one Info line), and the built network
 is a model-manager entry keyed by the file, so it is kept, moved and offloaded like every other model.
 """
 
 from __future__ import annotations
 
-import re
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -118,23 +118,29 @@ def torch_device(ctx: lx.Context, choice: str) -> torch.device:
     return torch.device(ctx.device)
 
 
+def load_pickle(path: Path) -> Any:
+    """A torch file: weights-only when it allows that, else the full unpickler (one Info line, no approval)."""
+    try:
+        return torch.load(path, map_location="cpu", weights_only=True)
+    except Exception:  # noqa: BLE001 - torch raises several types when a file holds more than plain weights
+        pass
+    logging.getLogger("graft.node").info("%s holds more than plain weights: loading it as a full pickle", path.name)
+    return torch.load(path, map_location="cpu", weights_only=False)
+
+
 def read_weights(path: Path) -> dict[str, torch.Tensor]:
-    """A plain state dict of tensors: safetensors, or a torch file read with `weights_only=True`. A pickle that
-    needs code (a custom class, a callable) is refused with a message saying so; nothing is ever unpickled in full."""
+    """A state dict of tensors from a safetensors or torch (pickle) file."""
     try:
         if path.suffix.lower() == ".safetensors":
             from safetensors.torch import load_file
 
             raw: Any = load_file(str(path))
         else:
-            raw = torch.load(path, map_location="cpu", weights_only=True)
-    except Exception as exc:  # noqa: BLE001 - torch raises several types for a refused pickle
-        hit = re.search(r"(Unsupported (?:global|operand)[^\n]{0,120})", str(exc))
-        reason = hit.group(1) if hit else type(exc).__name__
-        raise lx.ModelLoadError(
-            f"{path.name} was refused: it is not a weights-only file ({reason}). "
-            "Files that need code to load are never executed; use a safetensors or plain state-dict file."
-        ) from exc
+            raw = load_pickle(path)
+    except Exception as exc:  # noqa: BLE001
+        raise lx.ModelLoadError(f"{path.name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
+    if isinstance(raw, torch.nn.Module):
+        raw = raw.state_dict()
     for key in ("state_dict", "model", "params"):
         if isinstance(raw, dict) and isinstance(raw.get(key), dict):
             raw = raw[key]

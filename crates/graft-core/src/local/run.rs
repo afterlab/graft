@@ -10,7 +10,6 @@ use crate::{
 use graft_compile::{compile, CompileOptions, InputDir, Plan, PlanNode, Region, RegionKind, Targets};
 use graft_engine::{JobId, JobSpec};
 use graft_graph::{Diagnostic, Diagnostics, GraphDoc, Scope, Severity};
-use graft_registry::ModelQuery;
 use graft_std::{BankSource, StdFolder};
 use graft_types::{InPortRef, PortName};
 use graft_workers::{EnvId, EnvState};
@@ -34,7 +33,6 @@ struct CompileInput {
 struct Facts {
     /// Node type → (effect kind, requires approval).
     effects: BTreeMap<String, (String, bool)>,
-    models: BTreeSet<String>,
     envs: BTreeSet<String>,
 }
 
@@ -50,7 +48,6 @@ impl Facts {
             if let Some(effect) = &n.spec.effect {
                 self.effects.insert(n.ty.to_string(), (effect.kind.clone(), effect.requires_approval));
             }
-            self.models.extend(n.resources.models.iter().map(ToString::to_string));
             if let graft_compile::ExecTarget::Worker { env, .. } = &n.exec {
                 self.envs.insert(env.clone());
             }
@@ -148,7 +145,7 @@ impl LocalEngine {
         let input = Arc::new(self.compile_input(graph, dir, &parts)?);
         let plan = self.compile_blocking(input.clone(), 0).await?;
         let consent = RunConsent { origin: req.origin.clone(), grants: req.approvals.clone() };
-        let (downloads, approved_models) = self.approve_plan(&plan, &req, &consent).await?;
+        let downloads = self.approve_plan(&plan, &req, &consent).await?;
 
         let me = self.me.clone();
         let mut ids = Vec::new();
@@ -182,7 +179,6 @@ impl LocalEngine {
                 cache: req.cache,
                 approve_effects: req.approve_effects,
                 input_dir: Some(input.input_dir.clone()),
-                approved_models: approved_models.clone(),
             });
             ids.push(job);
         }
@@ -192,32 +188,16 @@ impl LocalEngine {
         Ok(ids)
     }
 
-    /// Asks for what the plan needs: side effects (only when the run asked for them), pickle model
-    /// files, environment builds. Returns whether a build that may download was approved, and the
-    /// approved pickle files (sha256 and file name) the workers see as `ctx.approved_models`.
-    async fn approve_plan(&self, plan: &Plan, req: &RunRequest, consent: &RunConsent) -> Result<(bool, Vec<String>)> {
+    /// Asks for what the plan needs: side effects (only when the run asked for them) and environment
+    /// builds. Model files, pickle formats included, need no approval. Returns whether a build that may
+    /// download was approved.
+    async fn approve_plan(&self, plan: &Plan, req: &RunRequest, consent: &RunConsent) -> Result<bool> {
         let facts = Facts::of(plan);
         if req.approve_effects {
             for (ty, (kind, requires)) in &facts.effects {
                 if *requires {
                     let summary = format!("{ty} has a side effect ({kind}) and this run asks to perform it");
                     self.ask(req, consent, ApprovalKind::SideEffect { node: ty.clone(), effect: kind.clone() }, summary).await?;
-                }
-            }
-        }
-        let mut approved = Vec::new();
-        if !facts.models.is_empty() {
-            for e in self.models.list(&ModelQuery::default()) {
-                let sha = e.sha256.as_ref().map(ToString::to_string);
-                if e.format == graft_registry::FileFormat::Pickle && sha.as_ref().is_some_and(|s| facts.models.contains(s)) {
-                    let summary = format!("{} is a pickle file: loading it can run code", e.name);
-                    let sha = sha.unwrap_or_default();
-                    self.ask(req, consent, ApprovalKind::LoadUnsafeModel { name: e.name.clone(), sha256: sha.clone() }, summary).await?;
-                    approved.push(sha);
-                    approved.push(e.name.clone());
-                    if let Some(file) = e.path.file_name() {
-                        approved.push(file.to_string_lossy().into_owned());
-                    }
                 }
             }
         }
@@ -236,9 +216,7 @@ impl LocalEngine {
                 }
             }
         }
-        approved.sort();
-        approved.dedup();
-        Ok((downloads, approved))
+        Ok(downloads)
     }
 
     async fn ask(&self, run: &RunRequest, consent: &RunConsent, kind: ApprovalKind, summary: String) -> Result<()> {

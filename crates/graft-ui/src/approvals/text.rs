@@ -69,11 +69,6 @@ pub fn describe(req: &ApprovalRequest) -> ApprovalText {
             lines.push(("Effect", effect.clone()));
             ("Run a node with a side effect", "The node acts outside Graft (it can post, upload or send).", "Allow")
         }
-        ApprovalKind::LoadUnsafeModel { name, sha256 } => {
-            lines.push(("Model file", name.clone()));
-            lines.push(("Sha256", sha256.clone()));
-            ("Load a pickle model file", "A pickle file can run code when it is loaded.", "Load it")
-        }
     };
     lines.push(("Summary", req.summary.clone()));
     ApprovalText { title: title.to_owned(), lines, risk, approve_label, link }

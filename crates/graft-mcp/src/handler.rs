@@ -11,8 +11,8 @@ use rmcp::{
     service::{NotificationContext, RequestContext},
 };
 
-const INSTRUCTIONS_ATTACHED: &str = "Graft node-graph editor. The user's editor is open: your edits appear in it live and share its undo history; use set_selection to point at things. Read first (search_nodes, describe_node, get_graph), then edit_graph with typed ops, validate_graph, run. Risky actions (downloads, installs, side-effect nodes, pickle model files) raise an approval dialog in the app and the call waits for the user; you cannot approve them yourself.";
-const INSTRUCTIONS_HEADLESS: &str = "Graft node-graph engine, headless (the editor is not open). Read first (search_nodes, describe_node, get_graph), then edit_graph with typed ops, validate_graph, run. Risky actions (downloads, installs, side-effect nodes, pickle model files) are denied unless already approved: the user can approve once in the Graft app with \"remember\", or run the graph with graft run --approve <kind>. You cannot approve them yourself; a denied run explains this.";
+const INSTRUCTIONS_ATTACHED: &str = "Graft node-graph editor. The user's editor is open: your edits appear in it live and share its undo history; use set_selection to point at things. Read first (search_nodes, describe_node, get_graph), then edit_graph with typed ops, validate_graph, run. Risky actions (downloads, installs, side-effect nodes) raise an approval dialog in the app and the call waits for the user; you cannot approve them yourself.";
+const INSTRUCTIONS_HEADLESS: &str = "Graft node-graph engine, headless (the editor is not open). Read first (search_nodes, describe_node, get_graph), then edit_graph with typed ops, validate_graph, run. Risky actions (downloads, installs, side-effect nodes) are denied unless already approved: the user can approve once in the Graft app with \"remember\", or run the graph with graft run --approve <kind>. You cannot approve them yourself; a denied run explains this.";
 
 impl GraftMcp {
     fn call_ctx<'a>(&'a self, ctx: &'a RequestContext<RoleServer>) -> Call<'a> {

@@ -189,11 +189,6 @@ pub struct ExecHints {
     /// Set by the host's one automatic retry after `OutOfMemory` in auto mode.
     #[serde(default)]
     pub oom_retry: bool,
-    /// Model files the user approved for this job (`load_unsafe_model`): sha256 hex digests and file
-    /// names. A node that would load a pickle file outside its restricted loader checks this list
-    /// (`ctx.approved_models`); empty means nothing beyond the safe loaders is approved.
-    #[serde(default)]
-    pub approved_models: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

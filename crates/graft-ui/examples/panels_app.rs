@@ -9,7 +9,7 @@
 //! - `--template N`: open the Nth template (0 = first) as the engine's active document before the
 //!   window opens (model slots are filled from the engine's model registry), `--graph FILE` opens a file.
 //! - `--approval KIND`: after `--approval-after N` (units of the dev feed interval, default 10) the engine is asked for an approval of
-//!   KIND (`download`, `install_plugin`, `sync_environment`, `side_effect`, `load_unsafe_model`) from origin
+//!   KIND (`download`, `install_plugin`, `sync_environment`, `side_effect`) from origin
 //!   `--origin ui|mcp:NAME|cli`.
 //! - `--check-templates`: validate every template against the engine's node and model registries, print the
 //!   diagnostics and exit.
@@ -122,7 +122,6 @@ fn approval_kind(name: &str) -> ApprovalKind {
         "install_plugin" => ApprovalKind::InstallPlugin { name: "example.plugin".into() },
         "sync_environment" => ApprovalKind::SyncEnvironment { env: "core".into() },
         "side_effect" => ApprovalKind::SideEffect { node: "n_post".into(), effect: "post_to_service".into() },
-        "load_unsafe_model" => ApprovalKind::LoadUnsafeModel { name: "detector.pt".into(), sha256: "9f2c4a1d5be077a3c8e41f0b66d2a9ce5f31b7a0c4d8e2f1a6b93c7d05e4f812".into() },
         other => usage_error(&format!("--approval {other:?} is not a kind")),
     }
 }

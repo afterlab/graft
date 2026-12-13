@@ -269,7 +269,6 @@ impl Demo {
             cache,
             approve_effects,
             input_dir: Some(input_dir),
-            approved_models: Vec::new(),
         }
     }
 

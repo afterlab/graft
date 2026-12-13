@@ -69,7 +69,7 @@ fn host_messages() -> Vec<HostMsg> {
         want: vec![PortName::new("latent")],
         cache_key: Some("k".repeat(8)),
         preview: PreviewSpec { enabled: true, max_side: 320, min_interval_ms: 250 },
-        hints: ExecHints { memory_mode: Some("model_offload".into()), device_index: None, dtype: Some("bf16".into()), oom_retry: true, approved_models: vec!["0".repeat(64), "detector.pt".into()] },
+        hints: ExecHints { memory_mode: Some("model_offload".into()), device_index: None, dtype: Some("bf16".into()), oom_retry: true },
         sink: Some(SinkCtx { manifest_json: "{}".into(), graph_json: "{\"nodes\":{}}".into(), output_dir: "<outputs>".into(), filename_prefix: "graft".into() }),
         effect: Some(EffectCtx { idempotency_key: "idem-1".into(), approved: false }),
     };

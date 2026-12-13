@@ -109,7 +109,7 @@ impl Row {
             badges.push(Badge::new("decoder only", tk::ColorRole::Muted));
         }
         if entry.format == FileFormat::Pickle {
-            badges.push(Badge::new("pickle", tk::ColorRole::Warn));
+            badges.push(Badge::new("pickle", tk::ColorRole::Muted));
         }
         if let Some(f) = &entry.folder {
             badges.push(Badge::new(format!("folder · {} files", f.files), tk::ColorRole::Muted));

@@ -2243,7 +2243,7 @@
       "version": "1.0",
       "title": "Load upscale model",
       "category": "loaders/upscale-model",
-      "description": "Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). Only plain weights are read; files that need arbitrary code to load are refused.",
+      "description": "Read an image upscaling model (ESRGAN family, SwinIR, and the other architectures spandrel supports). Safetensors and pickle (.pth, .pt) files both load, with no approval.",
       "inputs": [
         {
           "name": "file",
@@ -4318,6 +4318,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "bdb951942abc73715800edf8b833a95ac99002a66709b5577971fbd4432e669c",
-  "code_hash": "1bc86a1aed28755f3eb3813ce3423f3f15be47e5c67b3f41d471d2bc6aad8040"
+  "manifest_hash": "b6d0bd0d9ea64fd2f5b9ba15b88b6c861fcced5bf4663c0045b50341212a08f7",
+  "code_hash": "38a93b7d7e69f8d0e1109dcf1fe08a87cccc715971ee3af24f28f45ddfd486fb"
 }

@@ -172,8 +172,9 @@ documents or manifests.
 
 The registry reads only headers: safetensors (8-byte little-endian length + JSON header) and GGUF
 (magic, version, metadata, tensor infos). Pickle formats (`.pt`, `.pth`, `.ckpt`, `.bin`) are never
-parsed; their kind comes from the folder and they are flagged `unsafe_format` (allowed in the detector,
-SAM, upscale and annotator folders, unsupported elsewhere). `.onnx` graphs are never parsed either (they run
+parsed by the registry; their kind comes from the folder (detector, SAM, upscale and annotator folders,
+unsupported elsewhere) and their format is shown as plain information. They load normally, like any other
+model file: no approval is asked in the app, the CLI or MCP. `.onnx` graphs are never parsed either (they run
 no arbitrary code; onnxruntime executes them): kind from the folder, unsupported outside `annotators/`.
 Model folders (a folder, not a root, with a `config.json` or `model_index.json` and at least one weights
 file at any depth) are indexed twice: each weights file as before, and the folder as a whole (§6a). Key prefixes
