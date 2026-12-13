@@ -76,6 +76,7 @@ impl StartScreen {
 
     /// Read a graph file the user picked: bounded, parsed, remembered.
     pub fn open_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let path = graft_types::docfile::canonical(path);
         let loaded = read_bounded(&path, MAX_GRAPH_BYTES, "a graph").and_then(|text| GraphDoc::load(&text).map_err(|e| format!("{}: {e}", path.display())));
         match loaded {
             Ok(graph) => {

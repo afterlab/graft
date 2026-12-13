@@ -129,7 +129,9 @@ impl Session {
         &self.selection
     }
     pub fn mark_saved(&mut self, path: PathBuf) {
-        self.path = Some(path);
+        // Relative inputs resolve against the document's folder: a relative path (`graft x.graft`) would
+        // otherwise resolve against whatever folder the worker runs in.
+        self.path = Some(std::path::absolute(&path).unwrap_or(path));
         self.dirty = false;
     }
 

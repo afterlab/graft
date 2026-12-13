@@ -16,6 +16,7 @@ use std::time::Duration;
 const HANDOVER_WAIT: Duration = Duration::from_secs(1200);
 
 pub fn start(files: Vec<PathBuf>) -> CliResult {
+    let files: Vec<PathBuf> = files.iter().map(graft_types::docfile::canonical).collect();
     let config = engine::load_config()?;
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -83,8 +84,8 @@ async fn open_in_app(data_dir: &Path, files: Vec<PathBuf>) -> CliResult {
         .ok_or_else(|| CliError::failed("the running app did not answer"))?;
     let mut failed = Vec::new();
     for file in files {
-        // The app compares paths to find a file it has open already.
-        let path = std::fs::canonicalize(&file).unwrap_or(file);
+        // The app compares paths to find a file it has open already (`start` made them canonical).
+        let path = file;
         let png = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("png"));

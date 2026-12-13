@@ -42,6 +42,8 @@ impl RecentStore {
 
     /// Put `path` first (once) and write the list; a failed write only loses the history.
     pub fn push(&self, path: &Path, title: &str) -> Vec<Recent> {
+        let path = graft_types::docfile::canonical(path);
+        let path = path.as_path();
         let mut list = self.load();
         list.retain(|r| r.path != path);
         let opened = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());

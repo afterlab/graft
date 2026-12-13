@@ -27,6 +27,16 @@ pub fn is_workflow_file(path: &Path) -> bool {
     name.ends_with(SUFFIX) || name.ends_with(OLD_SUFFIX)
 }
 
+/// The path a document is known by: canonical (absolute, symlinks resolved) when the file exists, else
+/// absolute. A document opened by a relative path (`graft x.graft`) resolves its relative inputs against
+/// its own folder this way, and the same file opened twice is found as one tab.
+pub fn canonical(path: impl AsRef<Path>) -> PathBuf {
+    let path = path.as_ref();
+    std::fs::canonicalize(path)
+        .or_else(|_| std::path::absolute(path))
+        .unwrap_or_else(|_| path.to_path_buf())
+}
+
 /// A file's name for titles: a workflow loses its whole extension (`.graft`, or an old `.graft.json`), any
 /// other file its last one.
 pub fn stem(path: impl AsRef<Path>) -> Option<String> {

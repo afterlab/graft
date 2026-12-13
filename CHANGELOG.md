@@ -105,6 +105,8 @@ The first public version.
   piping output into `head` exits quietly.
 - Graft never rewrites the manifest of a built-in pack in a checkout or an install, or of a configured plugin
   folder: a stale one is rebuilt into the data folder and used from there.
+- A workflow opened by a relative path (`graft x.graft`, a forwarded open or a recent file) reads its relative
+  input files from its own folder.
 
 ### Removed
 

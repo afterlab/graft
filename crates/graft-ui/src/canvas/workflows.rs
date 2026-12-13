@@ -216,6 +216,7 @@ impl CanvasView {
 
     /// Adds a workflow at the end of the tab row and shows it. A lone untouched blank workflow is replaced.
     pub fn open_workflow(&mut self, doc: GraphDoc, path: Option<PathBuf>, cx: &mut Context<Self>) {
+        let path = path.map(graft_types::docfile::canonical);
         if let Some(p) = &path
             && let Some(i) = self.position_of(p)
         {
@@ -407,6 +408,7 @@ impl CanvasView {
 
     /// Reads a graph file into a new tab; says why when it cannot.
     pub fn open_workflow_path(&mut self, path: PathBuf, cx: &mut Context<Self>) -> bool {
+        let path = graft_types::docfile::canonical(path);
         let loaded = read_bounded(&path, MAX_GRAPH_BYTES, "a graph").and_then(|t| GraphDoc::load(&t).map_err(|e| format!("{}: {e}", path.display())));
         match loaded {
             Ok(doc) => {
