@@ -107,7 +107,8 @@ pub const NODE_TITLE_TYPE: crate::TypeRole = crate::TypeRole::Title;
 pub const NODE_CATEGORY_TYPE: crate::TypeRole = crate::TypeRole::UiSmall;
 pub const NODE_LABEL_TYPE: crate::TypeRole = crate::TypeRole::Ui;
 
-/// The header's category is at most this share of the card width.
+/// The header's category always gets at least this share of the header; it takes whatever more the
+/// title leaves free, and a path that still does not fit drops whole leading segments.
 pub const CATEGORY_SHARE: f32 = 0.4;
 
 /// A prompt field is this many text lines tall at least and at most; it grows with its text in

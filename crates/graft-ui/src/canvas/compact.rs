@@ -78,21 +78,19 @@ fn header(window: &mut Window, cx: &mut App, node: &CanvasNode, title: bool, pen
         let r = Bounds::from_corners(pen.s(point(node.pos.x + x0, node.pos.y)), pen.s(point(node.pos.x + x1, node.pos.y + geo::title_band())));
         ContentMask { bounds: r }
     };
-    let split = node.width * (1.0 - tk::canvas::CATEGORY_SHARE);
-    let has_category = !node.category.is_empty();
-    let title_end = if has_category { split } else { node.width - pad - lock };
-    // Both texts end in an ellipsis where they do not fit, as the live card's do.
+    // The same split as the live card's header; both texts end in an ellipsis where they do not fit.
+    let fit = super::header::fit(window, node);
+    let title_end = pad + fit.title_width;
+    let cat_end = node.width - pad - lock;
     let z = pen.vp.zoom;
     if title {
         window.with_content_mask(Some(band(0.0, title_end)), |window| {
-            let max = scaled((title_end - pad - if has_category { pad } else { 0.0 }).max(0.0), z);
-            text_fit(window, cx, &node.title, title_role, pen.font(title_role), pen.at(node, pad, y), theme::color(ColorRole::Foreground), false, Some(max));
+            text_fit(window, cx, &node.title, title_role, pen.font(title_role), pen.at(node, pad, y), theme::color(ColorRole::Foreground), false, Some(scaled(fit.title_width, z)));
         });
     }
-    if has_category {
-        window.with_content_mask(Some(band(split, node.width - pad - lock)), |window| {
-            let max = scaled((node.width - pad - lock - split).max(0.0), z);
-            text_fit(window, cx, &node.category, cat_role, pen.font(cat_role), pen.at(node, node.width - pad - lock, y), theme::color(ColorRole::Muted), true, Some(max));
+    if !fit.category.is_empty() {
+        window.with_content_mask(Some(band(cat_end - fit.category_width - pad / 2.0, cat_end + pad / 2.0)), |window| {
+            text_fit(window, cx, &fit.category, cat_role, pen.font(cat_role), pen.at(node, cat_end, y), theme::color(ColorRole::Muted), true, Some(scaled(fit.category_width, z)));
         });
     }
 }

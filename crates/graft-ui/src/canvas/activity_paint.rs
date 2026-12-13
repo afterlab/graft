@@ -99,8 +99,9 @@ fn progress(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, r:
         let font = theme::zoomed_font_px(tk::TypeRole::Value, vp.zoom);
         let pad = px(tk::space(tk::Space::S) * vp.zoom);
         let width = text_width(window, &text, tk::TypeRole::Value, font);
-        // The category sits in the same spot (at most CATEGORY_SHARE of the card): cover all of it.
-        let reach = px(node.width * tk::canvas::CATEGORY_SHARE * vp.zoom).max(width + pad * 2.0);
+        // The category sits in the same spot: cover all of it.
+        let shown = super::header::fit(window, node).category_width;
+        let reach = px(shown * vp.zoom).max(width + pad * 2.0);
         let cover = Bounds::new(point(r.right() - reach - pad, r.origin.y + rad / 3.0), size(reach + pad - rad / 3.0, band - h - rad / 3.0));
         window.paint_quad(fill(cover, fills(node.label).0));
         let at = point(r.right() - pad, r.origin.y + (band - h) / 2.0);

@@ -26,7 +26,7 @@ pub struct CardCtx<'a> {
     pub renaming: Option<u32>,
 }
 
-fn title_band(node: &CanvasNode, title: bool) -> Div {
+fn title_band(node: &CanvasNode, title: bool, fit: &super::header::HeaderFit) -> Div {
     let (fill, _) = fills(node.label);
     div()
         .h(rem_size(Size::NodeTitleBand))
@@ -38,15 +38,15 @@ fn title_band(node: &CanvasNode, title: bool) -> Div {
         .bg(fill)
         .text_color(theme::color(ColorRole::Foreground))
         .child(div().flex_1().min_w_0().truncate().type_role_rem(tk::canvas::NODE_TITLE_TYPE).when(title, |d| d.child(node.title.clone())))
-        .when(!node.category.is_empty(), |d| {
+        .when(!fit.category.is_empty(), |d| {
             d.child(
                 div()
                     .flex_none()
-                    .max_w(rem_of(node.width * tk::canvas::CATEGORY_SHARE))
+                    .max_w(rem_of(fit.category_width))
                     .truncate()
                     .type_role_rem(tk::canvas::NODE_CATEGORY_TYPE)
                     .text_color(theme::color(ColorRole::Muted))
-                    .child(node.category.clone()),
+                    .child(fit.category.clone()),
             )
         })
         .children(node.locked.then(|| icon_rem(Icon::Lock, Size::IconSmall, ColorRole::Muted)))
@@ -228,6 +228,7 @@ pub fn media_only(ix: u32, host: &Entity<crate::media::NodeMedia>) -> AnyElement
 pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
     let node = &ctx.graph.nodes[ix as usize];
     let (_, body_fill) = fills(node.label);
+    let fit = super::header::fit(window, node);
     let shell = div()
         .id(ElementId::NamedInteger("node".into(), u64::from(ix)))
         .size_full()
@@ -239,7 +240,7 @@ pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window
         .border_color(theme::color(border_role(node, ctx.hovered == Some(ix))))
         .overflow_hidden()
         .text_color(theme::color(ColorRole::Foreground))
-        .child(title_band(node, ctx.renaming != Some(ix)));
+        .child(title_band(node, ctx.renaming != Some(ix), &fit));
     if node.collapsed {
         return shell.into_any_element();
     }

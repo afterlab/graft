@@ -16,7 +16,7 @@
 //! | `blocked` | a Run refused for a needed node: the status line, the socket pulse, the Log lines |
 //! | `activity`, `activity_paint`, `activity_edge`, `runinfo` | the run look of nodes (glow, outline, progress, tags, previews), the off-screen indicator, what the engine reported per node |
 //! | `minimap`, `zoom_controls`, `settings` | minimap, floating zoom controls, settings kept between sessions |
-//! | `geometry` | node, row and socket positions from tokens |
+//! | `geometry`, `header` | node, row and socket positions from tokens; the header's title and category split |
 //! | `media_slots`, `clearance` | previews, compares and loader files in node bodies; grown nodes push the nodes below them clear |
 //! | `viewport` | pan/zoom transform and level-of-detail bands |
 //! | `index` | uniform-grid spatial index for culling |
@@ -47,6 +47,7 @@ mod decor;
 mod element;
 mod events;
 mod finish;
+mod header;
 mod frame_commands;
 pub mod fixture;
 pub mod fixture_doc;

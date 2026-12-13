@@ -116,8 +116,9 @@ impl CanvasView {
         let (origin, width, height, role, ink, min_px) = match &r.target {
             RenameTarget::Node(id) => {
                 let n = &graph.nodes[graph.find(id.as_str())? as usize];
-                let split = if n.category.is_empty() { n.width } else { n.width * (1.0 - tk::canvas::CATEGORY_SHARE) };
-                (point(n.pos.x + edge + pad, n.pos.y + edge), split - 2.0 * pad, band, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
+                // The title's room in the header the card laid out (the category keeps its place).
+                let room = super::header::cached(n).map_or_else(|| super::header::fallback_title_width(n), |f| f.title_width);
+                (point(n.pos.x + edge + pad, n.pos.y + edge), room, band, tk::canvas::NODE_TITLE_TYPE, theme::color(ColorRole::Foreground), 0.0)
             }
             RenameTarget::Frame(id) => {
                 let f = graph.frames.iter().find(|f| f.id.as_ref() == id.as_str())?;
