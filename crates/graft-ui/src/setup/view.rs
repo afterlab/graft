@@ -1,21 +1,29 @@
-//! The setup screen's view: the steps with sizes and live progress, the disk check, a failure with
-//! what to do, and the buttons (start, retry, continue in the background, later).
+//! The setup screen's view: a title and one line, one row per step (name, size, status or progress),
+//! the disk check in one line, a failure in one sentence, Details (notes, paths, uv's output, the
+//! error detail) behind a toggle, and the buttons: Later and Set up, Hide while it runs, Done.
 
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use graft_core::{PlanStep, StepKey, StepState};
 use graft_tokens as tk;
 
-use super::{SetupScreen, Stage, StepView};
+use super::{SetupScreen, Stage};
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
 use crate::widgets::{chip, modal, progress_bar, text_button};
+
+/// The dialog's width (560 px) as the multiple of the panel minimum `modal` takes; narrower windows shrink it.
+fn width_scale() -> f32 {
+    tk::dock::DIALOG_WIDTH / tk::size(tk::Size::PanelMinWidth)
+}
+/// Lines of the error detail Details shows.
+const DETAIL_LINES: usize = 12;
 
 /// Bytes as the plan shows them (decimal units, like download sites).
 pub(crate) fn size(bytes: u64) -> String {
     let b = bytes as f64;
     if b >= 1e9 {
-        format!("{:.2} GB", b / 1e9)
+        format!("{:.1} GB", b / 1e9)
     } else if b >= 1e6 {
         format!("{:.0} MB", b / 1e6)
     } else if b >= 1e3 {
@@ -25,8 +33,24 @@ pub(crate) fn size(bytes: u64) -> String {
     }
 }
 
-fn muted(text: impl Into<SharedString>) -> Div {
-    div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(text.into())
+/// One line that ends in an ellipsis instead of wrapping.
+fn clipped(text: impl Into<SharedString>) -> Div {
+    div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(text.into())
+}
+
+fn small(text: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
+    clipped(text).type_role(tk::TypeRole::UiSmall).text_color(theme::color(ink))
+}
+
+/// The step's short name: no descriptions, no paths.
+fn step_name(step: &PlanStep) -> String {
+    match step.key {
+        StepKey::Uv => "Installer (uv)".into(),
+        StepKey::Python => step.title.split(" (").next().unwrap_or("Python").to_string(),
+        StepKey::Torch => "PyTorch".into(),
+        StepKey::Packages => "Plugin packages".into(),
+        StepKey::Install => "Install".into(),
+    }
 }
 
 impl SetupScreen {
@@ -39,206 +63,223 @@ impl SetupScreen {
             StepState::Failed => (Icon::ErrorCircle, tk::ColorRole::Error),
             StepState::Waiting => (Icon::Clock, tk::ColorRole::Faint),
         };
-        let size_text = match view.state {
-            StepState::Skipped => "already here".to_string(),
-            _ if step.key == StepKey::Install => String::new(),
-            _ if view.total == 0 && step.bytes == 0 => String::new(),
-            _ => {
-                let total = if view.total > 0 { view.total } else { step.bytes };
-                if view.exact && step.exact { size(total) } else { format!("about {}", size(total)) }
-            }
+        let total = if view.total > 0 { view.total } else { step.bytes };
+        let approx = if view.exact && step.exact { "" } else { "~" };
+        let (value, value_ink) = match view.state {
+            StepState::Skipped => ("Already here".to_string(), tk::ColorRole::Faint),
+            StepState::Failed => ("Failed".to_string(), tk::ColorRole::Error),
+            StepState::Running if total > 0 => (format!("{} / {approx}{}", size(view.done.min(total)), size(total)), tk::ColorRole::Muted),
+            StepState::Running => ("Working".to_string(), tk::ColorRole::Accent),
+            StepState::Done if total > 0 && step.key != StepKey::Install => (size(total), tk::ColorRole::Muted),
+            StepState::Done => ("Done".to_string(), tk::ColorRole::Muted),
+            StepState::Waiting if total > 0 => (format!("{approx}{}", size(total)), tk::ColorRole::Muted),
+            StepState::Waiting => (String::new(), tk::ColorRole::Muted),
         };
-        let mut row = div()
-            .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .py(theme::px_space(tk::Space::Xs))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::px_space(tk::Space::S))
-                    .child(icon(glyph, tk::Size::IconSmall, ink))
-                    .child(div().flex_1().min_w_0().type_role(tk::TypeRole::UiSmallStrong).child(step.title.clone()))
-                    .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(size_text)),
-            )
-            .child(div().pl(theme::px_size(tk::Size::IconSmall) + theme::px_space(tk::Space::S)).child(muted(step.detail.clone())));
-        if matches!(view.state, StepState::Running | StepState::Failed) || (view.state == StepState::Done && self.stage == Stage::Running) {
-            row = row.child(self.progress_line(&view));
-        }
-        row
-    }
-
-    fn progress_line(&self, view: &StepView) -> Div {
-        let fraction = if view.total > 0 { view.done as f32 / view.total as f32 } else if view.state == StepState::Done { 1.0 } else { 0.0 };
-        let bytes = if view.total > 0 { format!("{} of {}", size(view.done.min(view.total)), size(view.total)) } else { String::new() };
-        let text = match (&view.current, bytes.is_empty()) {
-            (Some(c), false) => format!("{bytes} - {c}"),
-            (Some(c), true) => c.clone(),
-            (None, _) => bytes,
-        };
-        let ink = if view.state == StepState::Failed { tk::ColorRole::Error } else { tk::ColorRole::Accent };
+        let fraction = if total > 0 { view.done.min(total) as f32 / total as f32 } else { 0.0 };
+        let strong = !matches!(view.state, StepState::Skipped);
         div()
-            .pl(theme::px_size(tk::Size::IconSmall) + theme::px_space(tk::Space::S))
             .flex()
-            .flex_col()
-            .gap(theme::px_space(tk::Space::Xxs))
-            .child(progress_bar(fraction, ink))
-            .child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).overflow_hidden().text_ellipsis().whitespace_nowrap().child(text))
+            .items_center()
+            .gap(theme::px_space(tk::Space::S))
+            .py(theme::px_space(tk::Space::Xs))
+            .child(div().flex_none().child(icon(glyph, tk::Size::IconSmall, ink)))
+            .child(
+                clipped(step_name(step))
+                    .flex_1()
+                    .type_role(tk::TypeRole::UiSmallStrong)
+                    .text_color(theme::color(if strong { tk::ColorRole::Foreground } else { tk::ColorRole::Muted })),
+            )
+            .when(view.state == StepState::Running, |row| {
+                row.child(div().flex_none().w(theme::px_size(tk::Size::PropertiesLabelWidth) * 1.5).child(progress_bar(fraction, tk::ColorRole::Accent)))
+            })
+            .child(div().flex_none().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(value_ink)).child(value))
     }
 
+    /// "Needs 2.2 GB, 72 GB free" (no path: that is in Details).
     fn disk_line(&self) -> Option<Div> {
         let plan = self.plan.as_ref()?;
-        if plan.is_ready() {
+        if plan.is_ready() || matches!(self.stage, Stage::Done) {
             return None;
         }
         let ok = plan.disk_ok();
         let text = match plan.disk_free {
-            Some(free) => format!("Needs about {} free on {} - {} free", size(plan.disk_needed), plan.disk_path.display(), size(free)),
-            None => format!("Needs about {} free on {} (free space unknown)", size(plan.disk_needed), plan.disk_path.display()),
+            Some(free) if ok => format!("Needs {}, {} free", size(plan.disk_needed), size(free)),
+            Some(free) => format!("Needs {}, only {} free", size(plan.disk_needed), size(free)),
+            None => format!("Needs {}", size(plan.disk_needed)),
         };
         Some(
             div()
                 .flex()
                 .items_center()
                 .gap(theme::px_space(tk::Space::S))
-                .child(icon(if ok { Icon::Check } else { Icon::Warning }, tk::Size::IconSmall, if ok { tk::ColorRole::Ok } else { tk::ColorRole::Error }))
-                .child(div().flex_1().min_w_0().type_role(tk::TypeRole::UiSmall).text_color(theme::color(if ok { tk::ColorRole::Muted } else { tk::ColorRole::Error })).child(text)),
+                .child(div().flex_none().child(icon(if ok { Icon::Info } else { Icon::Warning }, tk::Size::IconSmall, if ok { tk::ColorRole::Faint } else { tk::ColorRole::Error })))
+                .child(small(text, if ok { tk::ColorRole::Muted } else { tk::ColorRole::Error }).flex_1()),
         )
     }
 
-    fn failure_panel(&self) -> Option<Div> {
+    /// A failure: one sentence. What to do and the technical detail are in Details.
+    fn failure_line(&self) -> Option<Div> {
         let Stage::Failed(f) = &self.stage else { return None };
-        let lines: Vec<&str> = f.detail.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
-        let detail = lines[lines.len().saturating_sub(5)..].join("\n");
+        let sentence = if f.title.ends_with('.') { f.title.clone() } else { format!("{}.", f.title) };
         Some(
             div()
                 .flex()
-                .flex_col()
-                .gap(theme::px_space(tk::Space::Xs))
-                .p(theme::px_space(tk::Space::S))
-                .rounded(theme::px_radius(tk::Radius::Medium))
-                .border_1()
-                .border_color(theme::color(tk::ColorRole::Error))
-                .bg(theme::color(tk::ColorRole::SurfaceSunken))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(theme::px_space(tk::Space::S))
-                        .child(icon(Icon::ErrorCircle, tk::Size::IconSmall, tk::ColorRole::Error))
-                        .child(div().type_role(tk::TypeRole::UiSmallStrong).text_color(theme::color(tk::ColorRole::Error)).child(f.title.clone())),
-                )
-                .child(div().type_role(tk::TypeRole::Ui).child(f.hint.clone()))
-                .when(!detail.is_empty(), |d| d.child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Faint)).overflow_hidden().child(detail))),
+                .items_center()
+                .gap(theme::px_space(tk::Space::S))
+                .child(div().flex_none().child(icon(Icon::ErrorCircle, tk::Size::IconSmall, tk::ColorRole::Error)))
+                .child(clipped(sentence).flex_1().type_role(tk::TypeRole::UiSmallStrong).text_color(theme::color(tk::ColorRole::Error))),
         )
     }
 
     fn header(&self) -> Div {
         let (label, ink) = match &self.stage {
-            Stage::Planning => ("Measuring downloads".to_string(), tk::ColorRole::Muted),
-            Stage::Ready => ("Not set up yet".to_string(), tk::ColorRole::Warn),
-            Stage::Running => (format!("Setting up - {:.0}%", self.fraction() * 100.0), tk::ColorRole::Accent),
+            Stage::Planning => ("Checking".to_string(), tk::ColorRole::Muted),
+            Stage::Ready => ("Not set up".to_string(), tk::ColorRole::Warn),
+            Stage::Running => (format!("{:.0}%", self.fraction() * 100.0), tk::ColorRole::Accent),
             Stage::Done => ("Ready".to_string(), tk::ColorRole::Ok),
             Stage::Failed(_) => ("Stopped".to_string(), tk::ColorRole::Error),
         };
+        let line = if self.requests.is_empty() {
+            "Graft installs its own Python. Nothing on your system changes."
+        } else {
+            "Your graph needs it. Graft installs its own Python; nothing on your system changes."
+        };
         div()
             .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(icon(Icon::Brand, tk::Size::IconLarge, tk::ColorRole::Accent))
-            .child(div().type_role(tk::TypeRole::Title).child("Set up Python for Graft"))
-            .child(div().flex_1())
-            .child(chip(label, ink))
-    }
-
-    fn intro(&self) -> Div {
-        let mut text = String::from(
-            "Graft's model nodes (SDXL, FLUX, ControlNet, detection) run in a private Python environment that Graft downloads and manages itself. A Python installed on this computer is never used or changed. Graphs of built-in nodes keep working while this runs.",
-        );
-        if !self.requests.is_empty() {
-            text.insert_str(0, "The graph you ran needs this environment. ");
-        }
-        div().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(text)
-    }
-
-    fn footer(&mut self, cx: &mut Context<Self>) -> Div {
-        let total = self.plan.as_ref().map_or(0, |p| p.download_bytes);
-        let (secondary, primary): (Option<&str>, Option<(String, bool)>) = match &self.stage {
-            Stage::Planning => (Some("Later"), Some(("Measuring...".into(), false))),
-            Stage::Ready => (Some("Later"), Some((format!("Download and set up ({})", size(total)), true))),
-            Stage::Running => (None, Some(("Continue in background".into(), true))),
-            Stage::Failed(_) => (Some("Later"), Some(("Retry".into(), true))),
-            Stage::Done => (None, Some(("Close".into(), true))),
-        };
-        let status = match (&self.stage, self.started, self.finished) {
-            (Stage::Running, Some(t), _) => format!("{} s - {}", t.elapsed().as_secs(), self.last_line.clone().unwrap_or_default()),
-            (Stage::Done, _, Some(d)) => format!("Finished in {} s. Python is ready.", d.as_secs()),
-            (Stage::Done, _, None) => "Python is ready.".into(),
-            _ => String::new(),
-        };
-        let mut row = div()
-            .flex()
-            .items_center()
-            .gap(theme::px_space(tk::Space::S))
-            .child(div().flex_1().min_w_0().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).overflow_hidden().text_ellipsis().whitespace_nowrap().child(status));
-        if let Some(label) = secondary {
-            row = row.child(text_button("setup-later", label, false, true).border_1().border_color(theme::color(tk::ColorRole::Border)).on_click(cx.listener(|this, _, _, cx| this.close(cx))));
-        }
-        if let Some((label, enabled)) = primary {
-            row = row.child(
-                text_button("setup-primary", label, true, enabled)
-                    .border_1()
-                    .border_color(theme::color(tk::ColorRole::Accent))
-                    .when(enabled, |b| b.on_click(cx.listener(|this, _, _, cx| this.primary(cx)))),
-            );
-        }
-        row
-    }
-
-    /// Nothing to do: the environments that are ready, instead of an empty plan.
-    fn ready_summary(&self, cx: &App) -> Div {
-        let envs = self.bridge.read(cx).engine().map(|e| e.environments()).unwrap_or_default();
-        let mut list = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs)).child(div().type_role(tk::TypeRole::Ui).child("Python is set up. Every node can run."));
-        for env in envs {
-            let plugins: Vec<String> = env.plugins.iter().map(|p| p.name.clone()).collect();
-            let torch = env.torch_index.as_deref().map(|s| format!("PyTorch {} build", graft_core::torch_set_label(s))).unwrap_or_else(|| "no PyTorch".into());
-            let state = format!("{:?}", env.state);
-            list = list.child(
+            .flex_col()
+            .gap(theme::px_space(tk::Space::Xxs))
+            .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
-                    .child(icon(Icon::Check, tk::Size::IconSmall, tk::ColorRole::Ok))
-                    .child(div().flex_1().min_w_0().type_role(tk::TypeRole::UiSmallStrong).child(plugins.join(", ")))
-                    .child(div().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(format!("Python {} - {torch} - {state}", env.python_version))),
-            );
+                    .child(div().flex_none().child(icon(Icon::Brand, tk::Size::IconLarge, tk::ColorRole::Accent)))
+                    .child(clipped("Python setup").flex_1().type_role(tk::TypeRole::Title))
+                    .child(chip(label, ink)),
+            )
+            .child(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(line))
+    }
+
+    /// Notes, paths, uv's last line and the error detail: wrapped or clipped, scrolled when long.
+    fn details_panel(&self) -> Option<Stateful<Div>> {
+        if !self.details {
+            return None;
         }
-        list
+        let mut lines: Vec<Div> = Vec::new();
+        if let Stage::Failed(f) = &self.stage {
+            lines.push(div().type_role(tk::TypeRole::UiSmall).child(f.hint.clone()));
+            let detail: Vec<&str> = f.detail.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+            for l in &detail[detail.len().saturating_sub(DETAIL_LINES)..] {
+                lines.push(clipped(l.to_string()).type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Faint)));
+            }
+        }
+        if let Some(line) = self.last_line.clone().filter(|_| self.stage == Stage::Running) {
+            lines.push(small(line, tk::ColorRole::Faint));
+        }
+        let done = self.stage == Stage::Done;
+        if done {
+            for env in &self.env_lines {
+                lines.push(small(env.clone(), tk::ColorRole::Muted));
+            }
+        }
+        if let Some(plan) = &self.plan {
+            for note in &plan.notes {
+                lines.push(div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Muted)).child(note.clone()));
+            }
+            for step in plan.steps.iter().filter(|s| s.needed && !s.detail.is_empty() && !done) {
+                lines.push(small(format!("{}: {}", step_name(step), step.detail), tk::ColorRole::Muted));
+            }
+            lines.push(small(format!("Folder: {}", plan.disk_path.display()), tk::ColorRole::Muted));
+        }
+        Some(
+            div()
+                .id("setup-details")
+                .flex()
+                .flex_col()
+                .gap(theme::px_space(tk::Space::Xxs))
+                .max_h(theme::px_size(tk::Size::PanelMinWidth) * 0.8)
+                .min_h_0()
+                .overflow_y_scroll()
+                .p(theme::px_space(tk::Space::S))
+                .rounded(theme::px_radius(tk::Radius::Medium))
+                .bg(theme::color(tk::ColorRole::SurfaceSunken))
+                .children(lines),
+        )
+    }
+
+    fn details_toggle(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        div()
+            .id("setup-details-toggle")
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::px_space(tk::Space::Xxs))
+            .cursor_pointer()
+            .text_color(theme::color(tk::ColorRole::Muted))
+            .hover(|d| d.text_color(theme::color(tk::ColorRole::Foreground)))
+            .child(icon(if self.details { Icon::CaretDown } else { Icon::CaretRight }, tk::Size::IconSmall, tk::ColorRole::Muted))
+            .child(div().type_role(tk::TypeRole::UiSmall).child("Details"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.details = !this.details;
+                cx.notify();
+            }))
+    }
+
+    fn footer(&mut self, cx: &mut Context<Self>) -> Div {
+        let total = self.plan.as_ref().map_or(0, |p| p.download_bytes);
+        let set_up = if total > 0 { format!("Set up ({})", size(total)) } else { "Set up".to_string() };
+        let (secondary, primary): (Option<&str>, (String, bool)) = match &self.stage {
+            Stage::Planning => (Some("Later"), ("Set up".into(), false)),
+            Stage::Ready => (Some("Later"), (set_up, self.plan.as_ref().is_none_or(|p| p.disk_ok()))),
+            Stage::Running => (None, ("Hide".into(), true)),
+            Stage::Failed(_) => (Some("Later"), ("Retry".into(), true)),
+            Stage::Done => (None, ("Done".into(), true)),
+        };
+        let status = match (&self.stage, self.started, self.finished) {
+            (Stage::Running, Some(t), _) => format!("{} s", t.elapsed().as_secs()),
+            (Stage::Done, _, Some(d)) => format!("Done in {} s", d.as_secs()),
+            _ => String::new(),
+        };
+        let (label, enabled) = primary;
+        div()
+            .flex()
+            .items_center()
+            .gap(theme::px_space(tk::Space::S))
+            .child(self.details_toggle(cx))
+            .child(clipped(status).flex_1().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Faint)))
+            .when_some(secondary, |row, label| {
+                row.child(text_button("setup-later", label, false, true).flex_none().border_1().border_color(theme::color(tk::ColorRole::Border)).on_click(cx.listener(|this, _, _, cx| this.close(cx))))
+            })
+            .child(
+                text_button("setup-primary", label, true, enabled)
+                    .flex_none()
+                    .border_1()
+                    .border_color(theme::color(tk::ColorRole::Accent))
+                    .when(enabled, |b| b.on_click(cx.listener(|this, _, _, cx| this.primary(cx)))),
+            )
     }
 
     fn body(&mut self, cx: &mut Context<Self>) -> Div {
         let mut steps = div().flex().flex_col();
         match &self.plan {
-            Some(plan) if plan.is_ready() && self.started.is_none() => steps = steps.child(self.ready_summary(cx)),
             Some(plan) => {
                 for step in plan.steps.iter().filter(|s| s.needed || s.key != StepKey::Uv) {
                     steps = steps.child(self.step_row(step));
                 }
             }
-            None => steps = steps.child(muted("Reading the plugins' lockfiles and measuring downloads...")),
+            None => steps = steps.child(small("Checking what is needed...", tk::ColorRole::Muted)),
         }
-        let notes: Vec<String> = self.plan.as_ref().map(|p| p.notes.clone()).unwrap_or_default();
         div()
+            .w_full()
+            .min_w_0()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::M))
             .child(self.header())
-            .child(self.intro())
             .child(steps)
             .children(self.disk_line())
-            .children(notes.into_iter().map(|n| div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(tk::ColorRole::Faint)).child(n)))
-            .children(self.failure_panel())
+            .children(self.failure_line())
+            .children(self.details_panel())
             .child(self.footer(cx))
     }
 }
@@ -259,13 +300,17 @@ impl Render for SetupScreen {
             .absolute()
             .inset_0()
             .child(
-                modal("setup-screen", 2.6, body)
+                modal("setup-screen", width_scale(), body)
                     .key_context("Setup")
                     .track_focus(&self.focus)
                     .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                         match event.keystroke.key.as_str() {
                             "escape" => this.close(cx),
                             "enter" => this.primary(cx),
+                            "d" => {
+                                this.details = !this.details;
+                                cx.notify();
+                            }
                             _ => {}
                         }
                         cx.stop_propagation();

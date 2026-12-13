@@ -1,9 +1,10 @@
-//! The first-run setup screen. It replaces the bare "Set up a Python environment" approval: it lists
-//! what will be downloaded (uv when none is found, the managed Python, PyTorch for this GPU, the
-//! plugins' packages) with sizes and the disk check, starts the setup when the user agrees, shows
-//! live progress per step, explains a failure (offline, proxy, disk full) with a Retry button, and
-//! can be hidden while the setup runs: graphs of built-in nodes keep working meanwhile. A run that
-//! needs an environment asks through this screen; its approval is answered by Start or Later.
+//! The first-run Python setup screen. It replaces the bare "Set up a Python environment" approval:
+//! one row per step (uv when none is found, the managed Python, PyTorch for this GPU, the plugins'
+//! packages, the install) with its size and live progress, the disk check in one line, a failure
+//! as one sentence with Retry, and everything technical (plan notes, paths, uv's output, the error
+//! detail) behind Details. It can be hidden while the setup runs: graphs of built-in nodes keep
+//! working meanwhile. A run that needs an environment asks through this screen; its approval is
+//! answered by Set up or Later. Opened by the app itself, it closes on its own after a success.
 
 mod view;
 
@@ -49,6 +50,14 @@ pub struct SetupScreen {
     pub(crate) last_line: Option<String>,
     pub(crate) focus: FocusHandle,
     pub(crate) was_open: bool,
+    /// Opened by the app (first run, a run that needs Python), not by the user: closes itself after a success.
+    pub(crate) auto_opened: bool,
+    /// The Details section is expanded.
+    pub(crate) details: bool,
+    /// One line per environment for Details (Python version, PyTorch build, plugins).
+    pub(crate) env_lines: Vec<String>,
+    /// The status bar says "Python ready" until then (after the screen closed itself).
+    ready_note_until: Option<Instant>,
     /// Refreshes elapsed time and progress text once a second while the setup runs.
     ticker: Option<Task<()>>,
     _tasks: Vec<Task<()>>,
@@ -92,6 +101,10 @@ impl SetupScreen {
             last_line: None,
             focus: cx.focus_handle(),
             was_open: false,
+            auto_opened: open,
+            details: false,
+            env_lines: Vec::new(),
+            ready_note_until: None,
             ticker: None,
             _tasks: tasks,
             _subscription: subscription,
@@ -115,6 +128,7 @@ impl SetupScreen {
         match &self.stage {
             Stage::Running => Some((format!("Python setup {:.0}%", self.fraction() * 100.0), tk::ColorRole::Accent)),
             Stage::Failed(f) => Some((format!("Python setup failed: {}", f.title), tk::ColorRole::Error)),
+            Stage::Done if self.ready_note_until.is_some_and(|t| Instant::now() < t) => Some(("Python ready".into(), tk::ColorRole::Ok)),
             Stage::Ready | Stage::Planning if self.plan.as_ref().is_none_or(|p| !p.is_ready()) && !self.open && self.needs_setup_hint() => {
                 Some(("Python setup needed".into(), tk::ColorRole::Warn))
             }
@@ -126,9 +140,23 @@ impl SetupScreen {
         self.plan.as_ref().is_some_and(|p| !p.is_ready())
     }
 
-    /// Open the screen (status bar, a run that needs Python, the Run menu).
+    /// Open the screen at the user's request (status bar, the Run menu).
     pub fn show(&mut self, cx: &mut Context<Self>) {
+        self.auto_opened = false;
+        self.open_screen(cx);
+    }
+
+    /// Open the screen because a run needs Python: it closes itself after a success.
+    fn show_auto(&mut self, cx: &mut Context<Self>) {
+        if !self.open {
+            self.auto_opened = true;
+        }
+        self.open_screen(cx);
+    }
+
+    fn open_screen(&mut self, cx: &mut Context<Self>) {
         self.open = true;
+        self.ready_note_until = None;
         // A finished setup keeps showing what it did; otherwise measure again (plugins may differ).
         if matches!(self.stage, Stage::Ready | Stage::Planning) || (self.stage == Stage::Done && self.started.is_none()) {
             self.refresh_plan(cx);
@@ -148,6 +176,7 @@ impl SetupScreen {
                 if matches!(s.stage, Stage::Planning) {
                     s.stage = if plan.is_ready() { Stage::Done } else { Stage::Ready };
                 }
+                s.refresh_env_lines(cx);
                 s.plan = Some(plan);
                 cx.notify();
             })
@@ -191,7 +220,11 @@ impl SetupScreen {
                     Ok(Ok(_)) => {
                         // The plan stays: every step it listed now shows done, with what it took.
                         s.stage = Stage::Done;
+                        s.refresh_env_lines(cx);
                         s.bridge.update(cx, |b, cx| b.note(Severity::Info, "setup", "Python setup finished", cx));
+                        if s.open && s.auto_opened {
+                            s.close_after_success(cx);
+                        }
                     }
                     Ok(Err(f)) => {
                         s.bridge.update(cx, |b, cx| b.note(Severity::Error, "setup", format!("Python setup failed: {}", f.title), cx));
@@ -222,6 +255,40 @@ impl SetupScreen {
         cx.notify();
     }
 
+    /// One line per environment for Details: Python version, the PyTorch build once built, plugins.
+    fn refresh_env_lines(&mut self, cx: &mut Context<Self>) {
+        let envs = self.bridge.read(cx).engine().map(|e| e.environments()).unwrap_or_default();
+        self.env_lines = envs
+            .iter()
+            .map(|env| {
+                let torch = env.torch_index.as_deref().map(|t| format!(", PyTorch {}", graft_core::torch_set_label(t))).unwrap_or_default();
+                let plugins: Vec<&str> = env.plugins.iter().map(|p| p.name.as_str()).collect();
+                format!("Python {}{torch}: {}", env.python_version, plugins.join(", "))
+            })
+            .collect();
+    }
+
+    /// Opened by the app: show the finished screen a moment, close it, and leave a note in the status bar.
+    fn close_after_success(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(tk::timing::SETUP_AUTO_CLOSE).await;
+            let closed = this.update(cx, |s, cx| {
+                if !(s.open && s.auto_opened && s.stage == Stage::Done) {
+                    return false;
+                }
+                s.close(cx);
+                s.ready_note_until = Some(Instant::now() + tk::timing::TOAST);
+                cx.notify();
+                true
+            });
+            if closed.unwrap_or(false) {
+                cx.background_executor().timer(tk::timing::TOAST).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            }
+        })
+        .detach();
+    }
+
     /// Enter: start, retry, or close when finished.
     pub(crate) fn primary(&mut self, cx: &mut Context<Self>) {
         match self.stage {
@@ -250,7 +317,7 @@ impl SetupScreen {
                                     engine.resolve_approval(&req.id, ApprovalDecision::Approved { remember: false });
                                 }
                             } else {
-                                s.show(cx);
+                                s.show_auto(cx);
                             }
                             cx.notify();
                         }
