@@ -136,6 +136,10 @@ impl ModelRegistry {
             };
             next.insert(c.path.clone(), entry);
         }
+        // A folder no rule claims is no second row beside the recognised weights file inside it (a
+        // diffusers-layout ControlNet, a CLIP vision folder): that file is the model.
+        let claimed: Vec<PathBuf> = next.values().filter(|e| !e.is_folder() && e.detected.unsupported.is_none()).map(|e| e.path.clone()).collect();
+        next.retain(|path, e| !(e.is_folder() && e.detected.unsupported.is_some() && claimed.iter().any(|f| f.starts_with(path))));
         report.removed = old.keys().filter(|p| !next.contains_key(*p)).count();
         {
             let mut s = self.inner.state.write().expect("registry state");
