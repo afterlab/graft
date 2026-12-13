@@ -72,7 +72,8 @@ needed. Only load pickle files you trust.
 ## Models that plugins declare
 
 A plugin can declare the weights its nodes need (source, licence, size and SHA-256 of every file). Graft
-shows them as "Available to download" in the model picker and in Window > Models, and from the command line:
+shows them as "Available to download" in the model picker and in Window > Models, each with its size, source and
+licence; Download there starts it without a second question. From the command line:
 
 ```sh
 graft models declared

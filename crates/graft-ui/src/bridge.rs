@@ -161,6 +161,16 @@ impl EngineBridge {
     /// Downloads a model a plugin declares: the engine asks for consent (the approval dialog shows the
     /// size, source and licence), then progress arrives as events and fills the downloads card.
     pub fn download_model(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
+        self.download(plugin, model, false, cx);
+    }
+
+    /// The Models window's Download button: its row showed the size, source and licence, so the click is
+    /// the consent and no second dialog asks again.
+    pub fn download_model_clicked(&mut self, plugin: &str, model: &str, cx: &mut Context<Self>) {
+        self.download(plugin, model, true, cx);
+    }
+
+    fn download(&mut self, plugin: &str, model: &str, asked: bool, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else {
             self.push_log(Severity::Warn, "models", "no engine is attached: nothing can be downloaded");
             cx.notify();
@@ -172,7 +182,7 @@ impl EngineBridge {
         let title = engine.declared_models().into_iter().find(|d| d.plugin == plugin && d.model.id == model).map_or_else(|| model.to_owned(), |d| d.model.title);
         self.downloads.requested(plugin, model, &title);
         self.push_log(Severity::Info, "models", format!("download of {plugin}/{model} asked for"));
-        let req = graft_core::ModelDownloadRequest { plugin: plugin.into(), model: Some(model.into()), origin: graft_core::graph::Origin::Ui, approvals: Vec::new(), asked: false };
+        let req = graft_core::ModelDownloadRequest { plugin: plugin.into(), model: Some(model.into()), origin: graft_core::graph::Origin::Ui, approvals: Vec::new(), asked };
         let (plugin, model) = (plugin.to_owned(), model.to_owned());
         crate::rt::call(cx, async move { graft_core::EngineApi::download_models(&*engine, req).await }, move |bridge: &mut Self, answer, cx| {
             let result = match answer {

@@ -294,7 +294,7 @@ impl Shell {
                 }
             }
             ModelsEvent::Closed => this.close_picker(window, cx),
-            ModelsEvent::Download { plugin, model } => this.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
+            ModelsEvent::Download { plugin, model } => this.bridge.update(cx, |b, cx| b.download_model_clicked(plugin, model, cx)),
             ModelsEvent::AddLoader(_) => {}
         }));
         let focus = panel.read(cx).focus_handle(cx);
