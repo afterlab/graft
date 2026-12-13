@@ -7,18 +7,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-SAMPLERS = [
-    "euler",
-    "euler_ancestral",
-    "dpmpp_2m",
-    "dpmpp_2m_sde",
-    "dpmpp_sde",
-    "dpmpp_3m_sde",
-    "ddim",
-    "uni_pc",
-]
-SCHEDULERS = ["normal", "karras", "exponential", "sgm_uniform", "simple", "beta"]
-
 _REGISTRY: list[dict[str, Any]] = []
 
 

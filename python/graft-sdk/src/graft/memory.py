@@ -1,8 +1,8 @@
 """Model residency: how long a loaded model stays in the worker. Every loader declares it the same way:
 
-    @lx.node(..., inputs=[..., lx.residency_input()])
+    @g.node(..., inputs=[..., g.residency_input()])
     def load(ctx, file, residency="auto"):
-        descriptor = lx.with_residency({...}, residency)
+        descriptor = g.with_residency({...}, residency)
         ctx.models.get(key, load=..., residency=residency)
 
 - `auto`: the model manager places and evicts the model as it sees fit (the default).

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import graft as lx
+import graft as g
 from graft import opaque_registry
 
 from graft_worker import _protocol as p
@@ -52,7 +52,7 @@ class ValueStore:
             return known
         if not isinstance(descriptor, dict) or not descriptor.get("key"):
             raise ValueMissing(f"value {vid} of worker {worker} is gone and has no descriptor to rebuild it from")
-        handle = lx.ModelHandle(descriptor=descriptor, key=str(descriptor["key"]), arch=str(descriptor.get("arch") or ""))
+        handle = g.ModelHandle(descriptor=descriptor, key=str(descriptor["key"]), arch=str(descriptor.get("arch") or ""))
         with self._lock:
             self._rebuilt[(worker, vid)] = handle
         return handle
@@ -103,13 +103,13 @@ def _inline(value: Any, ty: str) -> Any:
     base, arg = split_type(ty)
     if base == "ModelFile":
         if not isinstance(value, dict) or not value.get("path"):
-            raise lx.UserError("a model file input arrived without a resolved path")
-        return lx.ModelFileRef(path=Path(value["path"]), sha256=value.get("sha256"), name=value.get("name", ""),
+            raise g.UserError("a model file input arrived without a resolved path")
+        return g.ModelFileRef(path=Path(value["path"]), sha256=value.get("sha256"), name=value.get("name", ""),
                                kind=value.get("kind", arg or ""), arch=value.get("arch"))
     if base == "ModelDir":
         if not isinstance(value, dict) or not value.get("path"):
-            raise lx.UserError("a model folder input arrived without a resolved path")
-        return lx.ModelDirRef(path=Path(value["path"]), sha256=value.get("sha256"), name=value.get("name", ""),
+            raise g.UserError("a model folder input arrived without a resolved path")
+        return g.ModelDirRef(path=Path(value["path"]), sha256=value.get("sha256"), name=value.get("name", ""),
                               kind=value.get("kind", arg or ""), arch=value.get("arch"))
     if base == "File":
         return _file(value, arg)
@@ -118,20 +118,20 @@ def _inline(value: Any, ty: str) -> Any:
     return value
 
 
-def _file(value: Any, mime: str | None) -> lx.FileValue:
+def _file(value: Any, mime: str | None) -> g.FileValue:
     if not isinstance(value, dict) or not value.get("path"):
-        raise lx.UserError("a file input arrived without a path")
+        raise g.UserError("a file input arrived without a path")
     meta = value.get("meta") if isinstance(value.get("meta"), dict) else {}
     return _file_value(value["path"], meta, mime)
 
 
-def _file_value(path: str, meta: Any, declared: str | None) -> lx.FileValue:
+def _file_value(path: str, meta: Any, declared: str | None) -> g.FileValue:
     """A file with the mime and metadata its producer gave (`ValueRepr::File.meta`); the concrete mime in
     the metadata wins over the declared pattern (`video/*`)."""
     meta = dict(meta) if isinstance(meta, dict) else {}
     own = meta.pop("mime", None)
     mime = own if isinstance(own, str) and own and not own.endswith("/*") else declared
-    return lx.FileValue(path=Path(path), mime=mime or "application/octet-stream", meta=meta)
+    return g.FileValue(path=Path(path), mime=mime or "application/octet-stream", meta=meta)
 
 
 def decode(desc: p.ValueDesc, store: ValueStore) -> Any:
@@ -148,7 +148,7 @@ def decode(desc: p.ValueDesc, store: ValueStore) -> Any:
         return [decode(item, store) for item in r.items]
     if isinstance(r, p.ValueReprFile):
         return _file_value(r.path, r.meta, split_type(desc.ty)[1])
-    raise lx.Unsupported(f"{type(r).__name__} values are not readable by this worker yet")
+    raise g.Unsupported(f"{type(r).__name__} values are not readable by this worker yet")
 
 
 # ---- Python → wire ----
@@ -160,19 +160,19 @@ def _shape(t: Any) -> tuple[int, ...]:
 
 def meta_of(value: Any, ty: str) -> p.ValueMeta:
     base = split_type(ty)[0]
-    if isinstance(value, lx.ImageValue):
+    if isinstance(value, g.ImageValue):
         b, h, w, c = _shape(value.tensor)
         return p.ValueMetaImage(batch=b, height=h, width=w, channels=c)
-    if isinstance(value, lx.MaskValue):
+    if isinstance(value, g.MaskValue):
         b, h, w = _shape(value.tensor)
         return p.ValueMetaMask(batch=b, height=h, width=w)
-    if isinstance(value, lx.LatentValue):
+    if isinstance(value, g.LatentValue):
         b, c, h, w = _shape(value.samples)
         return p.ValueMetaLatent(arch=value.arch, batch=b, channels=c, height=h, width=w, noise_mask=value.noise_mask is not None)
-    if isinstance(value, lx.ConditioningValue):
+    if isinstance(value, g.ConditioningValue):
         tokens = int(value.entries[0].cross_attn.shape[1]) if value.entries else 0
         return p.ValueMetaConditioning(arch=value.arch, entries=len(value.entries), tokens=tokens)
-    if isinstance(value, lx.ModelHandle):
+    if isinstance(value, g.ModelHandle):
         d = value.descriptor
         if base == "Vae":
             return p.ValueMetaVae(arch=value.arch, can_encode=bool(d.get("can_encode", True)))
@@ -203,21 +203,14 @@ def media_meta(meta: dict[str, Any]) -> p.ValueMeta:
     return p.ValueMetaNone()
 
 
-def _scalar_type(value: Any) -> str | None:
-    for py, name in ((bool, "Bool"), (int, "Int"), (float, "Float"), (str, "String")):
-        if isinstance(value, py):
-            return name
-    return None
-
-
 def _wrap_tensor(value: Any, ty: str) -> Any:
     """A bare tensor returned for an Image or Mask port is wrapped in its value class."""
     if hasattr(value, "shape") and hasattr(value, "dtype"):
         base = split_type(ty)[0]
         if base == "Image":
-            return lx.ImageValue(value)
+            return g.ImageValue(value)
         if base == "Mask":
-            return lx.MaskValue(value)
+            return g.MaskValue(value)
     return value
 
 
@@ -228,18 +221,18 @@ def encode(value: Any, ty: str, worker_id: str, store: ValueStore) -> p.ValueDes
     if isinstance(value, (list, tuple)):
         inner = split_type(ty)[1] or "Any"
         return p.ValueDesc(ty=ty, repr=p.ValueReprList(items=[encode(v, inner, worker_id, store) for v in value]))
-    if isinstance(value, (lx.ModelFileRef, lx.ModelDirRef)):
+    if isinstance(value, (g.ModelFileRef, g.ModelDirRef)):
         body = {"path": str(value.path), "sha256": value.sha256, "name": value.name, "kind": value.kind, "arch": value.arch}
-        if isinstance(value, lx.ModelDirRef):
+        if isinstance(value, g.ModelDirRef):
             body["folder"] = True
         return p.ValueDesc(ty=ty, repr=p.ValueReprInline(value=body))
-    if isinstance(value, lx.FileValue):
+    if isinstance(value, g.FileValue):
         meta = {**value.meta, "mime": value.mime}
         return p.ValueDesc(ty=ty, meta=media_meta(meta), repr=p.ValueReprFile(path=str(value.path), delete_after=False, meta=meta))
     if isinstance(value, dict) and _is_json(value):
         return p.ValueDesc(ty=ty, repr=p.ValueReprInline(value=value))
     value = _wrap_tensor(value, ty)
-    descriptor = value.descriptor if isinstance(value, lx.ModelHandle) else None
+    descriptor = value.descriptor if isinstance(value, g.ModelHandle) else None
     vid = store.put(value, ty)
     return p.ValueDesc(ty=ty, meta=meta_of(value, ty),
                        repr=p.ValueReprResident(id=vid, worker=worker_id, descriptor=descriptor))

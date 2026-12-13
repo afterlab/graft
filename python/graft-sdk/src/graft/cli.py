@@ -28,8 +28,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         if args.cmd == "build-manifest":
-            path = manifest.build(args.plugin_dir, args.out)
-            built = manifest.collect(args.plugin_dir)
+            path, built = manifest.build(args.plugin_dir, args.out)
             print(f"{path}: {built['name']} {built['version']}, {len(built['nodes'])} node(s), manifest_hash {built['manifest_hash'][:12]}")
             return 0
         report = manifest_check.check(args.plugin_dir)

@@ -384,10 +384,10 @@ graft run examples/plugins/hello-image/vignette.graft --set "n_load:file={\"path
 ```
 
 The graph is LoadImage (core) -> Vignette -> SaveImage (core): plugin nodes and built-in nodes mix freely
-because they share types. The plugin asks for the `torch` environment group, but its `uv.lock` pins a few
-versions the core pack does not, so today it gets an environment of its own (`graft env status` lists it
-separately) and the image crosses processes between the nodes. Re-lock a plugin from the core pack's lock, as
-described in [Environments](#environments), to share the core environment.
+because they share types. The plugin asks for the `torch` environment group and its `uv.lock` was made from
+the core pack's lock, so it joins the core environment (`graft env status` lists it beside the built-in packs) and the image
+stays in one worker between the nodes. A plugin whose lock differs gets an environment of its own; re-lock it from the core
+pack's lock, as described in [Environments](#environments), to share.
 
 ## Worked example 2: a new model architecture
 

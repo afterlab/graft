@@ -177,11 +177,13 @@ def render(manifest: dict[str, Any]) -> str:
     return json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"
 
 
-def build(plugin_dir: Path, out: Path | None = None) -> Path:
-    """Write the manifest (default: `<plugin dir>/graft-plugin.json`) atomically; same input, same bytes."""
-    text = render(collect(plugin_dir))
+def build(plugin_dir: Path, out: Path | None = None) -> tuple[Path, dict[str, Any]]:
+    """Write the manifest (default: `<plugin dir>/graft-plugin.json`) atomically; same input, same bytes.
+    Returns the path and the manifest."""
+    built = collect(plugin_dir)
+    text = render(built)
     target = out or plugin_dir / MANIFEST_FILE
     tmp = target.with_name(target.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")
     os.replace(tmp, target)
-    return target
+    return target, built

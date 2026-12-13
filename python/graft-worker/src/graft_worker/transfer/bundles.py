@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-import graft as lx
+import graft as g
 from graft import opaque_registry
 
 FORMAT = 1
@@ -20,28 +20,28 @@ def _is_tensor(v: Any) -> bool:
 def to_bundle(value: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     """Named tensors and the JSON metadata that rebuilds `value`."""
     meta: dict[str, Any] = {"format": FORMAT}
-    if isinstance(value, lx.ImageValue):
+    if isinstance(value, g.ImageValue):
         return {"image": value.tensor}, {**meta, "value": "image"}
-    if isinstance(value, lx.MaskValue):
+    if isinstance(value, g.MaskValue):
         return {"mask": value.tensor}, {**meta, "value": "mask"}
-    if isinstance(value, lx.LatentValue):
+    if isinstance(value, g.LatentValue):
         tensors = {"samples": value.samples}
         if value.noise_mask is not None:
             tensors["noise_mask"] = value.noise_mask
         return tensors, {**meta, "value": "latent", "arch": value.arch, "batch_index": value.batch_index}
-    if isinstance(value, lx.ConditioningValue):
+    if isinstance(value, g.ConditioningValue):
         return _conditioning_out(value, meta)
-    if isinstance(value, lx.ModelHandle):
-        raise lx.Unsupported("a model is a descriptor: it moves without bytes and is never exported")
+    if isinstance(value, g.ModelHandle):
+        raise g.Unsupported("a model is a descriptor: it moves without bytes and is never exported")
     if opaque_registry.kind_of(value):
         b = opaque_registry.to_bundle(value)
         return b.tensors, {**meta, "value": "opaque", "kind": b.kind, "bundle": b.meta}
     if _is_tensor(value):
         return {"tensor": value}, {**meta, "value": "tensor"}
-    raise lx.Unsupported(f"a {type(value).__name__} cannot be transferred as a tensor bundle")
+    raise g.Unsupported(f"a {type(value).__name__} cannot be transferred as a tensor bundle")
 
 
-def _conditioning_out(value: lx.ConditioningValue, meta: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _conditioning_out(value: g.ConditioningValue, meta: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     tensors: dict[str, Any] = {}
     entries: list[dict[str, Any]] = []
     for i, e in enumerate(value.entries):
@@ -55,7 +55,7 @@ def _conditioning_out(value: lx.ConditioningValue, meta: dict[str, Any]) -> tupl
         try:
             json.dumps(plain, allow_nan=False)
         except (TypeError, ValueError) as err:
-            raise lx.Unsupported(f"conditioning entry {i} has extras that are neither tensors nor JSON: {err}") from None
+            raise g.Unsupported(f"conditioning entry {i} has extras that are neither tensors nor JSON: {err}") from None
         entries.append({"pooled": e.pooled is not None, "tensor_extras": tensor_extras, "extras": plain})
     return tensors, {**meta, "value": "conditioning", "arch": value.arch, "entries": entries}
 
@@ -63,18 +63,18 @@ def _conditioning_out(value: lx.ConditioningValue, meta: dict[str, Any]) -> tupl
 def from_bundle(tensors: dict[str, Any], meta: Any) -> Any:
     """The value a bundle describes."""
     if not isinstance(meta, dict) or meta.get("format") != FORMAT:
-        raise lx.UserError("the bundle has no recognisable metadata")
+        raise g.UserError("the bundle has no recognisable metadata")
     kind = meta.get("value")
     try:
         if kind == "image":
-            return lx.ImageValue(tensors["image"])
+            return g.ImageValue(tensors["image"])
         if kind == "mask":
-            return lx.MaskValue(tensors["mask"])
+            return g.MaskValue(tensors["mask"])
         if kind == "latent":
             index = meta.get("batch_index")
             if index is not None and not (isinstance(index, list) and all(isinstance(i, int) for i in index)):
-                raise lx.UserError("latent batch_index must be a list of integers")
-            return lx.LatentValue(samples=tensors["samples"], arch=str(meta["arch"]), noise_mask=tensors.get("noise_mask"), batch_index=index)
+                raise g.UserError("latent batch_index must be a list of integers")
+            return g.LatentValue(samples=tensors["samples"], arch=str(meta["arch"]), noise_mask=tensors.get("noise_mask"), batch_index=index)
         if kind == "conditioning":
             return _conditioning_in(tensors, meta)
         if kind == "opaque":
@@ -82,15 +82,15 @@ def from_bundle(tensors: dict[str, Any], meta: Any) -> Any:
         if kind == "tensor":
             return tensors["tensor"]
     except KeyError as e:
-        raise lx.UserError(f"the {kind} bundle lacks {e.args[0]!r}") from None
-    raise lx.UserError(f"unknown bundle value {kind!r}")
+        raise g.UserError(f"the {kind} bundle lacks {e.args[0]!r}") from None
+    raise g.UserError(f"unknown bundle value {kind!r}")
 
 
-def _conditioning_in(tensors: dict[str, Any], meta: dict[str, Any]) -> lx.ConditioningValue:
+def _conditioning_in(tensors: dict[str, Any], meta: dict[str, Any]) -> g.ConditioningValue:
     entries = []
     for i, e in enumerate(meta["entries"]):
         extras = dict(e.get("extras") or {})
         for k in e.get("tensor_extras", []):
             extras[k] = tensors[f"{i}.x.{k}"]
-        entries.append(lx.CondEntry(cross_attn=tensors[f"{i}.cross_attn"], pooled=tensors[f"{i}.pooled"] if e.get("pooled") else None, extras=extras))
-    return lx.ConditioningValue(arch=str(meta["arch"]), entries=entries)
+        entries.append(g.CondEntry(cross_attn=tensors[f"{i}.cross_attn"], pooled=tensors[f"{i}.pooled"] if e.get("pooled") else None, extras=extras))
+    return g.ConditioningValue(arch=str(meta["arch"]), entries=entries)

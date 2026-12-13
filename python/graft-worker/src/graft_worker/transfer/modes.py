@@ -1,6 +1,4 @@
-"""Which transfer modes this worker offers in `hello`. Shared memory is probed once with a throw-away
-segment. `GRAFT_TRANSFER_DISABLE` (comma list of `shm`, `chunked`, `file`) turns modes off, which is how a
-host without shared memory (a worker in another OS instance) is simulated on one machine."""
+"""Which transfer modes this worker offers in `hello`. Shared memory is probed once with a throw-away segment."""
 
 from __future__ import annotations
 
@@ -10,17 +8,13 @@ from functools import cache
 ALL = ("inline", "shm", "chunked", "file")
 
 
-def disabled() -> set[str]:
-    return {m.strip() for m in os.environ.get("GRAFT_TRANSFER_DISABLE", "").split(",") if m.strip()}
-
-
 @cache
 def shm_works() -> bool:
     """A 4 KiB segment can be created, written and removed."""
     try:
         from multiprocessing import shared_memory
 
-        seg = shared_memory.SharedMemory(name=f"lxprobe-{os.getpid()}", create=True, size=4096, track=False)
+        seg = shared_memory.SharedMemory(name=f"grprobe-{os.getpid()}", create=True, size=4096, track=False)
         try:
             seg.buf[0] = 1
         finally:
@@ -32,5 +26,4 @@ def shm_works() -> bool:
 
 
 def available_modes() -> list[str]:
-    off = disabled()
-    return [m for m in ALL if m not in off and (m != "shm" or shm_works())]
+    return [m for m in ALL if m != "shm" or shm_works()]

@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-import graft as lx
+import graft as g
 
 from graft_worker import _protocol as p
 from graft_worker import values
@@ -46,12 +46,12 @@ class Transfers:
 
     def _require_torch(self) -> Any:
         if self._torch is None:
-            raise lx.Dependency("this environment has no torch, so it holds no tensors to transfer")
+            raise g.Dependency("this environment has no torch, so it holds no tensors to transfer")
         return self._torch
 
     def _require_mode(self, mode: str) -> None:
         if mode not in modes.available_modes():
-            raise lx.Unsupported(f"this worker does not offer the {mode} transfer mode")
+            raise g.Unsupported(f"this worker does not offer the {mode} transfer mode")
 
     # -- worker to host --
 
@@ -60,7 +60,7 @@ class Transfers:
         self._require_mode(msg.mode)
         value, ty = self._store.get(msg.value), self._store.type_of(msg.value)
         if msg.mode == "inline":
-            raise lx.Unsupported("tensors cannot travel inline: use shm, chunked or file")
+            raise g.Unsupported("tensors cannot travel inline: use shm, chunked or file")
         tensors, meta = bundles.to_bundle(value)
         views, total = layout.plan(torch, tensors)
         desc_meta = values.meta_of(value, ty)
@@ -146,14 +146,14 @@ class Transfers:
         s = self._streams.get(msg.stream)
         if s is None:
             if len(self._streams) >= MAX_OPEN_STREAMS:
-                raise lx.UserError("too many unfinished chunk streams")
+                raise g.UserError("too many unfinished chunk streams")
             s = self._streams[msg.stream] = _Stream()
         if msg.seq != s.next_seq or s.done:
             self._streams.pop(msg.stream, None)
-            raise lx.UserError(f"chunk {msg.seq} of stream {msg.stream} is out of order")
+            raise g.UserError(f"chunk {msg.seq} of stream {msg.stream} is out of order")
         if len(s.data) + len(msg.data) > layout.MAX_BUNDLE_BYTES:
             self._streams.pop(msg.stream, None)
-            raise lx.UserError(f"stream {msg.stream} exceeds the transfer size limit")
+            raise g.UserError(f"stream {msg.stream} exceeds the transfer size limit")
         s.data += msg.data
         s.next_seq += 1
         s.done = msg.last
@@ -170,7 +170,7 @@ class Transfers:
             self._require_mode("file")
             tensors, meta = self._read_file(torch, r)
         else:
-            raise lx.Unsupported("an import carries a shared-memory, chunked or bundle-file value")
+            raise g.Unsupported("an import carries a shared-memory, chunked or bundle-file value")
         value = bundles.from_bundle(tensors, meta)
         self._store.put_at(msg.value, value, msg.desc.ty)
         self._send(p.WorkerImported(req=msg.req, value=msg.value))
@@ -189,16 +189,16 @@ class Transfers:
         s = self._streams.pop(r.stream, None)
         self._require_mode("chunked")
         if s is None or not s.done:
-            raise lx.UserError(f"chunk stream {r.stream} is missing or unfinished")
+            raise g.UserError(f"chunk stream {r.stream} is missing or unfinished")
         if len(s.data) != r.bytes:
-            raise lx.UserError(f"chunk stream {r.stream} holds {len(s.data)} bytes, {r.bytes} were announced")
+            raise g.UserError(f"chunk stream {r.stream} holds {len(s.data)} bytes, {r.bytes} were announced")
         layout.validate(r.tensors, r.bytes)
         return {v.name: self._view(torch, s.data, v) for v in r.tensors}, r.meta
 
     def _read_file(self, torch: Any, r: p.ValueReprFile) -> tuple[dict[str, Any], Any]:
         path = Path(r.path)
         if path.is_symlink() or not path.resolve().is_relative_to(self._temp.resolve()):
-            raise lx.UserError("a bundle file must be a plain file in the temp folder")
+            raise g.UserError("a bundle file must be a plain file in the temp folder")
         try:
             data = bytearray(path.stat().st_size)
             with open(path, "rb") as f:

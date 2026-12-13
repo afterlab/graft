@@ -1,6 +1,6 @@
 """Model loaders: how a model descriptor becomes a module again.
 
-`@lx.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`. A descriptor whose
+`@g.model_loader("myplugin.checkpoint")` registers `fn(descriptor: dict) -> module`. A descriptor whose
 `"loader"` names it (plus `"key"`, `"arch"`, and optionally `"name"` and `"bytes"`) can be rebuilt by any worker
 of the environment: after a worker restart, for `prefetch`, or when the model manager dropped the module to
 its `mmap` tier. The function should load weights memory-mapped (safetensors `safe_open`, `torch.load(...,

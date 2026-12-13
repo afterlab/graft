@@ -17,7 +17,7 @@ from graft import In, Out
         In("negative", "Conditioning<A>", optional=True), In("latent", "Latent<A>"),
         In("seed", "Seed", default=lx.seed("random"), widget=lx.w.seed()),
         In("steps", "Int", default=28, min=1, max=200, widget=lx.w.slider()),
-        In("sampler", "String", default="euler", choices=lx.SAMPLERS),
+        In("sampler", "String", default="euler", choices=["euler", "dpmpp_2m"]),
     ],
     outputs=[Out("latent", "Latent<A>")],
     device="gpu", models=["model"], chain=True, cache="disk",
@@ -169,7 +169,7 @@ Implemented by `graft_worker.models.ModelManager`.
 |---|---|
 | `python -I -X utf8 -m graft_worker` | the worker process (the host launches it) |
 | `python -m graft build-manifest <plugin dir> [--out FILE]` | write `graft-plugin.json` (atomic; same declarations, same bytes) |
-| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
+| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning), architecture ids (port types, bounds, model rules, model filters) that neither the plugin nor graft.core declares (detection sub-types such as `clip_l` and `t5xxl` are accepted as a model filter; a warning when graft.core is not installed or the plugin `requires` others). Exit 1 on problems |
 | `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `graft-plugin.json` |
 
 ## 5a. Diagnostic plugin (`graft.diag`)
@@ -201,7 +201,7 @@ index as an explicit uv index for `torch*`; `uv lock` then `uv sync --frozen`. P
 editing plugin code never touches the environment. Updates stop the environment's worker first
 (Windows file locks), run under an environment lock file, and are approval-gated when they download.
 Development: each project here is a uv project with its own `uv.lock`
-(`uv lock --project python/plugins/graft-core`).
+(`uv lock --project python/plugins/graft-core-nodes`).
 
 Implemented in `crates/graft-workers/src/env` (`EnvManager`):
 

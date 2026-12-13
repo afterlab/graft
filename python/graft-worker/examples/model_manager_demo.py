@@ -13,7 +13,7 @@ from pathlib import Path
 
 import torch
 
-import graft as lx
+import graft as g
 from graft_worker.models import ModelManager, SimulatedBackend
 
 MIB = 1 << 20

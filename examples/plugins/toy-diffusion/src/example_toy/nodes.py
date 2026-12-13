@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from graft import In, Out
 
 from example_toy import files
@@ -14,14 +14,14 @@ CATEGORY = "examples/toy"
 LOADER = "example_toy.denoiser"  # the model_loader id: dotted, namespaced by the plugin
 
 
-@lx.model_loader(LOADER)
+@g.model_loader(LOADER)
 def build(descriptor: dict):
     """Descriptor -> module. The model manager calls this through the entry's `load` and again whenever it has
     to rebuild the module: after a worker restart, for a prefetch, or after dropping it to the mmap tier."""
     return files.load(Path(descriptor["path"]))
 
 
-def identity(ref: lx.ModelFileRef, path: Path) -> str:
+def identity(ref: g.ModelFileRef, path: Path) -> str:
     """The registry's content hash; a path + size + mtime stand-in while the file is not hashed yet."""
     if ref.sha256:
         return ref.sha256
@@ -29,25 +29,25 @@ def identity(ref: lx.ModelFileRef, path: Path) -> str:
     return f"{path}|{st.st_size}|{st.st_mtime_ns}"
 
 
-@lx.node(
+@g.node(
     id="LoadToyModel",
     version="1.0",
     title="Load toy denoiser",
     category=CATEGORY,
     description="Load a toy denoiser file: bf16 / fp16 / fp32 or fp8 safetensors, or a GGUF with Q8_0 weights. "
                 "The weights keep their storage format; nothing is converted.",
-    type_params={"A": lx.arch(from_model_file="file")},  # A = the arch the registry detected for the file
+    type_params={"A": g.arch(from_model_file="file")},  # A = the arch the registry detected for the file
     inputs=[
-        In("file", "ModelFile<toy_denoiser>", widget=lx.w.model("toy_denoiser"), label="Model file"),
-        lx.residency_input(),
+        In("file", "ModelFile<toy_denoiser>", widget=g.w.model("toy_denoiser"), label="Model file"),
+        g.residency_input(),
     ],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
 )
-def load_toy_model(ctx: lx.Context, *, file: lx.ModelFileRef, residency: str = "auto") -> dict:
+def load_toy_model(ctx: g.Context, *, file: g.ModelFileRef, residency: str = "auto") -> dict:
     path = ctx.resolve_model(file)
     info = files.inspect(path)  # header only: cheap, and a wrong file fails here with ModelLoadError
-    descriptor = lx.with_residency({
+    descriptor = g.with_residency({
         "loader": LOADER,
         "key": f"{LOADER}:{identity(file, path)}",
         "arch": file.arch or "toydiff",
@@ -61,10 +61,10 @@ def load_toy_model(ctx: lx.Context, *, file: lx.ModelFileRef, residency: str = "
     ctx.models.get(descriptor["key"], load=lambda: build(descriptor), bytes_hint=info.nbytes,
                    label=descriptor["name"], arch=descriptor["arch"], residency=residency)
     ctx.log.info("toy denoiser %s: %s, %s weights, hidden %d", descriptor["name"], info.format, info.storage, info.hidden)
-    return {"model": lx.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch=descriptor["arch"])}
+    return {"model": g.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch=descriptor["arch"])}
 
 
-@lx.node(
+@g.node(
     id="LoadToyLoRA",
     version="1.0",
     title="Load toy LoRA",
@@ -72,41 +72,41 @@ def load_toy_model(ctx: lx.Context, *, file: lx.ModelFileRef, residency: str = "
     description="Add a LoRA to a toy denoiser. The base weights are not touched: the returned model carries the "
                 "patch in its descriptor and the sampler installs it as a side path for its own call. Chain several "
                 "to stack them.",
-    type_params={"A": lx.arch(bound="toydiff")},
+    type_params={"A": g.arch(bound="toydiff")},
     inputs=[
         In("model", "Model<A>"),
-        In("lora", "ModelFile<lora>", widget=lx.w.model("lora", arch="toydiff"), label="LoRA"),
-        In("strength", "Float", default=1.0, min=-2.0, max=2.0, step=0.05, widget=lx.w.slider()),
+        In("lora", "ModelFile<lora>", widget=g.w.model("lora", arch="toydiff"), label="LoRA"),
+        In("strength", "Float", default=1.0, min=-2.0, max=2.0, step=0.05, widget=g.w.slider()),
     ],
     outputs=[Out("model", "Model<A>")],
     device="cpu",
     models=["model"],
 )
-def load_toy_lora(ctx: lx.Context, *, model: lx.ModelHandle, lora: lx.ModelFileRef, strength: float) -> dict:
+def load_toy_lora(ctx: g.Context, *, model: g.ModelHandle, lora: g.ModelFileRef, strength: float) -> dict:
     path = ctx.resolve_model(lora)
     down, up, _ = files.read_lora(path)
     hidden = files.inspect(Path(model.descriptor["path"])).hidden
     if down.shape[1] != hidden or up.shape[0] != 3:
-        raise lx.UserError(f"{lora.name or path.name}: made for hidden size {down.shape[1]}, the model has {hidden}")
+        raise g.UserError(f"{lora.name or path.name}: made for hidden size {down.shape[1]}, the model has {hidden}")
     patch = {"path": str(path), "sha256": identity(lora, path), "strength": float(strength)}
     descriptor = {**model.descriptor, "loras": [*model.descriptor.get("loras", []), patch]}
     ctx.log.info("toy LoRA %s, rank %d, strength %g", lora.name or path.name, down.shape[0], strength)
     # Same key: the base entry stays shared by every handle derived from it; only the descriptor differs.
-    return {"model": lx.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)}
+    return {"model": g.ModelHandle(descriptor=descriptor, key=model.key, arch=model.arch)}
 
 
-@lx.node(
+@g.node(
     id="ToySample",
     version="1.0",
     title="Toy sampler",
     category=CATEGORY,
     description="Grow an image out of seeded noise with the toy denoiser (Euler steps on its x0 estimate). Reports "
                 "progress per step, sends a live preview and stops at once when the run is cancelled.",
-    type_params={"A": lx.arch(bound="toydiff")},
+    type_params={"A": g.arch(bound="toydiff")},
     inputs=[
         In("model", "Model<A>"),
-        In("seed", "Seed", default=lx.seed("random"), widget=lx.w.seed()),
-        In("steps", "Int", default=24, min=1, max=200, widget=lx.w.slider()),
+        In("seed", "Seed", default=g.seed("random"), widget=g.w.seed()),
+        In("steps", "Int", default=24, min=1, max=200, widget=g.w.slider()),
         In("width", "Int", default=512, min=64, max=2048, step=8),
         In("height", "Int", default=512, min=64, max=2048, step=8),
         In("sigma_max", "Float", default=1.0, min=0.1, max=4.0, step=0.05, advanced=True, label="Sigma max",
@@ -118,7 +118,7 @@ def load_toy_lora(ctx: lx.Context, *, model: lx.ModelHandle, lora: lx.ModelFileR
     device="any",
     models=["model"],
 )
-def toy_sample(ctx: lx.Context, *, model: lx.ModelHandle, seed: int, steps: int, width: int, height: int,
+def toy_sample(ctx: g.Context, *, model: g.ModelHandle, seed: int, steps: int, width: int, height: int,
                sigma_max: float, delay_ms: int) -> dict:
     import torch
 
@@ -145,4 +145,4 @@ def toy_sample(ctx: lx.Context, *, model: lx.ModelHandle, seed: int, steps: int,
                 if delay_ms:
                     time.sleep(delay_ms / 1000)
                 step(i, x0)  # raises graft.Cancelled when the user cancelled: never catch it
-    return {"image": lx.ImageValue(x.clamp(0.0, 1.0).movedim(1, -1).float().contiguous())}
+    return {"image": g.ImageValue(x.clamp(0.0, 1.0).movedim(1, -1).float().contiguous())}
