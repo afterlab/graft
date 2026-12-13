@@ -115,6 +115,8 @@ The first public version.
 - Add Node and the palette fold a category that holds a single node into its parent (Loaders > Checkpoint).
 - The Queue names a run the same way wherever it started (app, command line, agent): the graph's title, else
   its file name.
+- Preferences > Models says in one sentence when the OS keychain is not available; the error itself goes to the
+  Log.
 
 ### Removed
 

@@ -11,13 +11,22 @@ use super::ui::{group, heading, note, row, text_button};
 use super::{store, Field, PrefsWindow};
 use crate::theme;
 
+/// What the page says when the OS keychain does not answer; the error itself goes to the Log.
+const KEYCHAIN_DOWN: &str = "The OS keychain is not available, so Graft cannot store or read the token (the Log has the details).";
+
 impl PrefsWindow {
+    /// Puts a keychain error in the Log (the page shows one plain sentence).
+    fn log_keychain(&self, what: &str, error: &str, cx: &mut Context<Self>) {
+        let line = format!("Hugging Face token: {what}: {error}");
+        self.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Error, "models", line, cx));
+    }
+
     pub(super) fn models_page(&mut self, cx: &mut Context<Self>) -> Div {
         let (status, ink) = match &self.token_state {
             None => ("Checking the keychain…".to_owned(), tk::ColorRole::Muted),
             Some(Ok(true)) => ("Stored in the OS keychain.".to_owned(), tk::ColorRole::Ok),
             Some(Ok(false)) => ("No token. Gated models need one.".to_owned(), tk::ColorRole::Muted),
-            Some(Err(e)) => (e.clone(), tk::ColorRole::Error),
+            Some(Err(_)) => (KEYCHAIN_DOWN.to_owned(), tk::ColorRole::Error),
         };
         let have = matches!(self.token_state, Some(Ok(true)));
         let token = group("Hugging Face token")
@@ -71,7 +80,14 @@ impl PrefsWindow {
     pub(super) fn refresh_token(&mut self, cx: &mut Context<Self>) {
         let Some(store) = self.engine(cx).map(|e| e.credentials().clone()) else { return };
         crate::rt::call(cx, async move { store.get(HF_TOKEN_ACCOUNT) }, |this, got, cx| {
-            this.token_state = Some(got.map(|t| t.is_some_and(|t| !t.trim().is_empty())).map_err(|e| e.to_string()));
+            let state = got.map(|t| t.is_some_and(|t| !t.trim().is_empty())).map_err(|e| e.to_string());
+            // Logged once per new error, not on every refresh.
+            if let Err(e) = &state
+                && this.token_state.as_ref().and_then(|s| s.as_ref().err()) != Some(e)
+            {
+                this.log_keychain("cannot read the keychain", e, cx);
+            }
+            this.token_state = Some(state);
             cx.notify();
         });
     }
@@ -90,7 +106,10 @@ impl PrefsWindow {
                     this.refill.push((Field::Token, String::new()));
                     this.say("Stored the Hugging Face token in the OS keychain.", tk::ColorRole::Ok, cx);
                 }
-                Err(e) => this.say(e.to_string(), tk::ColorRole::Error, cx),
+                Err(e) => {
+                    this.log_keychain("cannot store the token", &e.to_string(), cx);
+                    this.say(KEYCHAIN_DOWN, tk::ColorRole::Error, cx);
+                }
             }
             this.refresh_token(cx);
         });
@@ -103,7 +122,10 @@ impl PrefsWindow {
             this.busy = false;
             match done {
                 Ok(removed) => this.say(if removed { "Removed the Hugging Face token." } else { "No Hugging Face token was stored." }, tk::ColorRole::Ok, cx),
-                Err(e) => this.say(e.to_string(), tk::ColorRole::Error, cx),
+                Err(e) => {
+                    this.log_keychain("cannot remove the token", &e.to_string(), cx);
+                    this.say(KEYCHAIN_DOWN, tk::ColorRole::Error, cx);
+                }
             }
             this.refresh_token(cx);
         });
