@@ -158,7 +158,13 @@ impl LocalEngine {
         engine.spawn_memory_forwarder();
         engine.spawn_autosave();
         engine.start_watchers();
-        engine.spawn_model_scan();
+        if headless {
+            // A command reads the index right away: bring it up to date with the model folders and the
+            // plugins' rules first (cheap when nothing changed), so no `graft models scan` is needed.
+            engine.scan_now();
+        } else {
+            engine.spawn_model_scan();
+        }
         Ok(engine)
     }
 
@@ -312,6 +318,13 @@ impl LocalEngine {
             }
         };
         *lock(&self.model_watch) = watcher;
+    }
+
+    fn scan_now(&self) {
+        match self.models.scan() {
+            Ok(_) => drop(self.models.start_hashing(2, |_| {})),
+            Err(e) => tracing::warn!("model scan: {e}"),
+        }
     }
 
     fn spawn_model_scan(&self) {

@@ -66,8 +66,9 @@ impl ModelRegistry {
     /// Opens the registry and loads the persisted index (a missing or foreign one is just empty).
     pub fn open(roots: Vec<ModelRoot>, index_path: PathBuf) -> Result<Self, io::Error> {
         let loaded = index::load(&index_path, DETECT_VERSION);
+        // Entries of a folder that is no longer a root are gone at once, before any scan.
         let state = State {
-            entries: loaded.entries.into_iter().map(|e| (e.path.clone(), e)).collect(),
+            entries: loaded.entries.into_iter().filter(|e| roots.iter().any(|r| e.path.starts_with(&r.path))).map(|e| (e.path.clone(), e)).collect(),
             redetect: !loaded.detection_current,
             rules: Arc::default(),
             detected_rules: loaded.plugin_rules,

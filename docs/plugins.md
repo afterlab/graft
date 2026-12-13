@@ -287,8 +287,8 @@ tensors = [{ name = "smooth.weight", shape = [3, 1, -1, -1] }, { name = "mix.out
 Every tensor must be present (under one of the prefixes), with the shape when one is given (`-1` is any size;
 GGUF shapes are in torch order). Rules apply to files no built-in rule supports: unrecognised files and files a
 built-in rule names but lists as unsupported. A file the built-in nodes load keeps its built-in answer. After
-installing a plugin or changing its rules, run `graft models scan` so the registry detects the files again;
-`graft models list --kind <kind>` then shows them, and `--json` adds the rule that matched.
+installing a plugin or changing its rules, the registry detects the files again by itself (the app at once, a
+command when it starts); `graft models list --kind <kind>` then shows them, and `--json` adds the rule that matched.
 
 A model that ships as a repo (`config.json`, sharded safetensors, tokenizer files, sub-model folders) is a
 `ModelDir<kind>`, and a folder rule tells the registry which folders are yours. It sees the folder's

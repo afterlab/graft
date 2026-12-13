@@ -88,8 +88,8 @@ Check: `describe_node` shows the type parameters; linking an SDXL model into the
       shapes that only this family has (`-1` = any size; a name ending in `*` is a prefix). GGUF shapes are
       in torch order. Plugin rules see files no built-in rule supports: unrecognised ones and ones a
       built-in rule lists unsupported.
-- [ ] Rebuild the manifest (`<env python> -m graft build-manifest .`), run `graft plugin reload`, then
-      `graft models scan` so the registry detects the files again with the new rules.
+- [ ] Rebuild the manifest (`<env python> -m graft build-manifest .`) and run `graft plugin reload`; the
+      registry detects the files again with the new rules (`graft models list --kind <kind>` shows them).
 
 - [ ] A model that ships as a repo (config.json, sharded safetensors, tokenizer, sub-models) is a
       `ModelDir<kind>`: add a folder rule (`folder = true`, `config = { model_type = ... }`, `files = [...]`,

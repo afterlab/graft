@@ -439,8 +439,8 @@ them back.
 Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --example drive`.
 
 - **Start.** `LocalEngine::start(config, headless)` builds the node registry (`graft.std`, `graft.flow`
-  and the plugin roots: `Config::plugin_roots()` = the configured `plugin_dirs` / `GRAFT_PLUGIN_DIRS`, else the built-in packs found without configuration (`plugins` or `../share/graft/plugins` next to the executable, `python/plugins` above the executable or the working directory, in a development build the checkout it was built in), then the user's folder `<data>/plugins` when it exists), the model registry (index in
-  `<data>/model-index.json`, scanned and watched in the background; `scan_models()` awaits a scan), the worker
+  and the plugin roots: `Config::plugin_roots()` = the configured `plugin_dirs` / `GRAFT_PLUGIN_DIRS`, else `python/plugins` of the Python root (`graft_workers::find_python_root`: `GRAFT_PYTHON_ROOT`, else `python` beside the executable, `../share/graft/python`, `python` in a folder above the executable, then the checkout it was built from while it exists; `Config::missing_packs()` names the folders searched when nothing is found, as an error diagnostic in the registry), then the user's folder `<data>/plugins` when it exists), the model registry (index in
+  `<data>/model-index.json`; a headless start scans before it returns, the app scans in the background; both watch the folders; `scan_models()` awaits a scan), the worker
   pool (idle timeout, memory mode, device index and the RAM / VRAM budgets from `[workers]`) and the runtime,
   and loads the JSON seed store `<data>/seed-state.json`. It owns a multi-thread tokio runtime, so it can be
   started inside or outside another runtime; `shutdown()` writes a last recovery pass and stops the workers.

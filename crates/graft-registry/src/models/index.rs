@@ -52,7 +52,8 @@ pub fn save(path: &Path, entries: Vec<ModelEntry>, detect_version: u32, plugin_r
     }
     let file = IndexFile { format: FORMAT.into(), version: VERSION, detect_version, plugin_rules, entries };
     let json = serde_json::to_vec_pretty(&file).map_err(io::Error::other)?;
-    let tmp = path.with_extension("tmp");
+    // One temporary name per process: two processes saving at once must not rename each other's file.
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
     let mut f = private_file(&tmp)?;
     f.write_all(&json)?;
     f.sync_all()?;

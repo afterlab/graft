@@ -39,8 +39,10 @@ loader node, or pass it with `--set`. A model is named by its path inside its mo
 **My model is listed as `unsupported`.** The reason follows on the same line: it is a family Graft does not run
 yet, or a file it cannot read. `graft models list --json` shows what the header check found.
 
-**A new file does not show up.** The app watches the model folders while it runs. From the command line, run
-`graft models scan`; do the same after installing a plugin that adds registry rules.
+**A new file does not show up.** The app watches the model folders while it runs, and every command started
+without the app brings the index up to date (new, changed and removed files, a plugin's new rules) before it
+reads it. If a file is still missing, `graft models scan` prints what it found, and `graft models list --json`
+why a file is unsupported.
 
 **Python setup fails or wants to download too much.** `graft env plan` shows what a sync would download, with
 sizes and the disk check, without downloading. `graft env sync -v` prints uv's own output. Environments live
