@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from graft import In, Out
 
 from graft_core.image.save import next_path, png_info, safe_prefix
@@ -26,7 +26,7 @@ def save_kwargs(fmt: str, quality: int) -> dict:
     return {"quality": quality, "lossless": quality >= 95}
 
 
-@lx.node(
+@g.node(
     id="CompressAndSave", version="1.0", title="Compress and save",
     category="image/io",
     keywords=["jpeg", "webp", "save compressed", "quality", "SaveImage"], description="Save every image of the batch to the output folder as `<filename>_NNNNN.<ext>` in JPEG, PNG or WebP. Quality is 1-100: "
@@ -41,10 +41,10 @@ def save_kwargs(fmt: str, quality: int) -> dict:
     outputs=[Out("files", "List<File<image/*>>"), Out("report", "String")],
     device="cpu", cache="none", output_node=True,
 )
-def compress_and_save(ctx: lx.Context, *, images, filename, format, quality) -> dict:
+def compress_and_save(ctx: g.Context, *, images, filename, format, quality) -> dict:
     sink = ctx.sink()
     if sink is None:
-        raise lx.UserError("Compress and save is an output node; the host gave it no output folder")
+        raise g.UserError("Compress and save is an output node; the host gave it no output folder")
     ext, mime = FORMATS[format]
     sub, stem = safe_prefix(filename, sink.get("filename_prefix") or "graft")
     folder = Path(sink["output_dir"]) / sub if sub else Path(sink["output_dir"])

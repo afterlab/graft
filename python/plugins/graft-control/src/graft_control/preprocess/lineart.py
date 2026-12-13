@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 import numpy as np
 import torch
 from graft import In, Out
@@ -22,17 +22,17 @@ TAG = "lineart"
 def build(path: Path) -> torch.nn.Module:
     state = c.read_weights(path)
     if "model0.1.weight" not in state or "model4.1.weight" not in state:
-        raise lx.UserError(f"{path.name} is not a lineart generator (expected model0.1 .. model4.1 tensors)")
+        raise g.UserError(f"{path.name} is not a lineart generator (expected model0.1 .. model4.1 tensors)")
     net = LineartGenerator(LineartGenerator.blocks_in(state))
     try:
         net.load_state_dict(state, strict=True)
     except RuntimeError as exc:
-        raise lx.ModelLoadError(f"{path.name} does not fit the lineart generator: {str(exc).splitlines()[0][:200]}") from exc
+        raise g.ModelLoadError(f"{path.name} does not fit the lineart generator: {str(exc).splitlines()[0][:200]}") from exc
     return net.eval().requires_grad_(False)
 
 
 def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, device: torch.device, invert: bool,
-                   ctx: lx.Context) -> np.ndarray:
+                   ctx: g.Context) -> np.ndarray:
     def run(frame: np.ndarray) -> np.ndarray:
         x = torch.from_numpy(frame.astype(np.float32) / 255.0).permute(2, 0, 1)[None].to(device)
         line = net(x)[0, 0].float().cpu().numpy()  # dark lines on white
@@ -41,7 +41,7 @@ def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, de
     return c.per_frame(frames, resolution, run, multiple=4, ctx=ctx, activity="lineart")
 
 
-@lx.node(
+@g.node(
     id="Lineart",
     version="1.0",
     title="Line art",
@@ -55,12 +55,12 @@ def lineart_frames(net: torch.nn.Module, frames: np.ndarray, resolution: int, de
         In("invert", "Bool", default=True, description="White lines on black (the ControlNet convention); off = dark lines on white."),
         c.resolution_input(),
         c.device_input(),
-        lx.residency_input(),
+        g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
     device="gpu",
 )
-def lineart(ctx: lx.Context, *, image, model, invert, resolution, device, residency: str = "auto") -> dict:
+def lineart(ctx: g.Context, *, image, model, invert, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)
     dev = c.torch_device(ctx, device)
     frames = c.frames_u8(image)

@@ -140,7 +140,7 @@ fn start_engine() -> Arc<LocalEngine> {
     let cwd = std::env::current_dir().expect("cwd");
     let (mut config, _): (Config, _) = Config::load_from(&Layers::discover(&cwd)).expect("configuration");
     let root = root();
-    config.plugin_dirs = ["python/plugins/graft-core", "python/plugins/graft-detect"].map(|p| root.join(p)).to_vec();
+    config.plugin_dirs = ["python/plugins/graft-core-nodes", "python/plugins/graft-detect"].map(|p| root.join(p)).to_vec();
     LocalEngine::start(config, false).expect("engine start")
 }
 

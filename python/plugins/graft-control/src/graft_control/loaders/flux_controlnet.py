@@ -24,7 +24,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control.loaders.controlnet import FP8, PREFIXES, Detected, _shape, _strip, file_hash, manager_key
@@ -112,7 +112,7 @@ def _check(name: str, config: dict[str, Any], mapped: Mapping[str, Any], unmatch
     if problems:
         shown = "; ".join(problems[:12]) + (f"; ... {len(problems) - 12} more" if len(problems) > 12 else "")
         count = f"{len(problems)} problem{'s' if len(problems) > 1 else ''}"
-        raise lx.ModelLoadError(f"{name}: the FLUX ControlNet's tensors do not fill the module ({count}): {shown}")
+        raise g.ModelLoadError(f"{name}: the FLUX ControlNet's tensors do not fill the module ({count}): {shown}")
 
 
 def _sibling(path: Path) -> dict[str, Any] | None:
@@ -142,11 +142,11 @@ def flux_controlnet_descriptor(path: str | Path, *, sha256: str | None = None, d
     path = Path(path)
     dtype = "bf16" if dtype == "auto" else dtype
     if dtype not in (*DTYPES, FP8):
-        raise lx.UserError(f"dtype must be auto, {', '.join(DTYPES)} or {FP8}; got {dtype!r}")
+        raise g.UserError(f"dtype must be auto, {', '.join(DTYPES)} or {FP8}; got {dtype!r}")
     header, _ = read_header(path)
     detected = detect_flux_controlnet(header)
     if detected is None:
-        raise lx.UserError(f"{path.name} is not a FLUX.1 ControlNet (XLabs or diffusers layout)")
+        raise g.UserError(f"{path.name} is not a FLUX.1 ControlNet (XLabs or diffusers layout)")
     shapes = _strip(header, detected.prefix)
     config, source = resolve_flux_config(path, detected, shapes)
     identity = file_hash(path, sha256)
@@ -172,7 +172,7 @@ def flux_controlnet_descriptor(path: str | Path, *, sha256: str | None = None, d
     }
 
 
-@lx.model_loader(LOADER)
+@g.model_loader(LOADER)
 def load_flux_controlnet(descriptor: dict[str, Any]) -> torch.nn.Module:
     """Rebuild the FLUX ControlNet of a descriptor on the CPU in its dtype."""
     from diffusers import FluxControlNetModel
@@ -190,5 +190,5 @@ def load_flux_controlnet(descriptor: dict[str, Any]) -> torch.nn.Module:
         else:
             assign_weights(module, mapped, device="cpu", dtype=compute)
     except LoadError as err:
-        raise lx.ModelLoadError(f"{name}: {err}") from err
+        raise g.ModelLoadError(f"{name}: {err}") from err
     return module.eval().requires_grad_(False)

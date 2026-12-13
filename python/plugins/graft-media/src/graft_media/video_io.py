@@ -10,7 +10,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from os import getenv
 import numpy as np
 import torch
@@ -64,10 +64,10 @@ def target_size(info: ff.MediaInfo, req: DecodeRequest) -> tuple[int, int]:
         nw = req.width if req.width > 0 else max(round(w * req.height / h), 1)
         nh = req.height if req.height > 0 else max(round(h * req.width / w), 1)
     else:
-        raise lx.UserError(f"resize {req.resize!r} needs a positive {'height' if req.resize == 'to_height' else 'width'}"
+        raise g.UserError(f"resize {req.resize!r} needs a positive {'height' if req.resize == 'to_height' else 'width'}"
                            f"{' or height' if req.resize == 'to_size' else ''}")
     if nw > ff.MAX_SIDE or nh > ff.MAX_SIDE:
-        raise lx.UserError(f"the resized video would be {nw}x{nh}; a side may not exceed {ff.MAX_SIDE} pixels")
+        raise g.UserError(f"the resized video would be {nw}x{nh}; a side may not exceed {ff.MAX_SIDE} pixels")
     return nw, nh
 
 
@@ -82,20 +82,20 @@ def plan_frames(info: ff.MediaInfo, req: DecodeRequest) -> int:
     return min(n, req.count) if req.count > 0 else n
 
 
-def decode(ctx: lx.Context, info: ff.MediaInfo, req: DecodeRequest) -> tuple[torch.Tensor, float]:
+def decode(ctx: g.Context, info: ff.MediaInfo, req: DecodeRequest) -> tuple[torch.Tensor, float]:
     """Decode the requested frames. Returns `(frames, fps)` where fps = effective source fps / every_nth."""
     if not info.has_video:
-        raise lx.UserError(f"{info.path.name!r} has no video stream")
+        raise g.UserError(f"{info.path.name!r} has no video stream")
     if req.start < 0 or req.count < 0 or req.nth < 1:
-        raise lx.UserError("start_frame and frame_count must be >= 0 and every_nth >= 1")
+        raise g.UserError("start_frame and frame_count must be >= 0 and every_nth >= 1")
     width, height = target_size(info, req)
     fps_src = req.force_fps or info.fps or 24.0
     expect = plan_frames(info, req)
     if info.frames_exact and expect <= 0:
-        raise lx.UserError(f"start_frame {req.start} is beyond the end of the clip ({info.frames} frames)")
+        raise g.UserError(f"start_frame {req.start} is beyond the end of the clip ({info.frames} frames)")
     limit = memory_budget()
     if expect and batch_bytes(expect, width, height) > limit:
-        raise lx.UserError(
+        raise g.UserError(
             f"decoding {expect} frames of {width}x{height} needs {_mb(batch_bytes(expect, width, height))} of memory "
             f"(limit {_mb(limit)}). Lower frame_count, raise every_nth, or use resize; "
             f"or raise GRAFT_MEDIA_MEMORY_MB.")
@@ -126,19 +126,19 @@ def decode(ctx: lx.Context, info: ff.MediaInfo, req: DecodeRequest) -> tuple[tor
                 data += proc.read(frame_bytes - len(data) % frame_bytes)
             if len(data) % frame_bytes:
                 proc.kill()
-                raise lx.UserError(f"the decoder stopped in the middle of a frame of {info.path.name!r}")
+                raise g.UserError(f"the decoder stopped in the middle of a frame of {info.path.name!r}")
             n = len(data) // frame_bytes
             chunks.append(np.frombuffer(data, dtype=np.uint8).reshape(n, height, width, 3))
             got += n
             if batch_bytes(got, width, height) > limit:
                 proc.kill()
-                raise lx.UserError(f"the clip is longer than expected: more than {got} frames of {width}x{height} "
+                raise g.UserError(f"the clip is longer than expected: more than {got} frames of {width}x{height} "
                                    f"exceed the {_mb(limit)} limit. Lower frame_count or raise every_nth.")
             ctx.progress(got, max(expect, got), "decode")
             ctx.check_cancelled()
         proc.finish("decoding the video", ctx)
     if not got:
-        raise lx.UserError(f"no frames were decoded from {info.path.name!r} (start_frame {req.start} past the end?)")
+        raise g.UserError(f"no frames were decoded from {info.path.name!r} (start_frame {req.start} past the end?)")
     out = torch.empty(got, height, width, 3, dtype=torch.float32)
     at = 0
     for c in chunks:
@@ -178,16 +178,16 @@ def choose(fmt: str, codec: str) -> Chosen:
         return next((e for e in FAMILIES[family] if e in have), None)
 
     if fmt not in CONTAINERS:
-        raise lx.UserError(f"format must be mp4 or webm, got {fmt!r}")
+        raise g.UserError(f"format must be mp4 or webm, got {fmt!r}")
     if codec != "auto":
         if codec not in FAMILIES:
-            raise lx.UserError(f"codec must be auto, h264, h265, vp9 or av1, got {codec!r}")
+            raise g.UserError(f"codec must be auto, h264, h265, vp9 or av1, got {codec!r}")
         if codec not in CONTAINERS[fmt]:
             ok = ", ".join(sorted(CONTAINERS[fmt]))
-            raise lx.UserError(f"{codec} cannot go into {fmt}; use {ok} for {fmt}")
+            raise g.UserError(f"{codec} cannot go into {fmt}; use {ok} for {fmt}")
         enc = pick(codec)
         if enc is None:
-            raise lx.UserError(f"this ffmpeg build has no {codec} encoder ({', '.join(FAMILIES[codec])}); choose another codec or install a fuller ffmpeg build")
+            raise g.UserError(f"this ffmpeg build has no {codec} encoder ({', '.join(FAMILIES[codec])}); choose another codec or install a fuller ffmpeg build")
         return Chosen(fmt, codec, enc)
     for family in AUTO_ORDER[fmt]:
         if enc := pick(family):
@@ -197,7 +197,7 @@ def choose(fmt: str, codec: str) -> Chosen:
         if enc := pick(family):
             ff.log.warning("no encoder for %s in this ffmpeg build; writing %s (%s) instead", fmt, other, enc)
             return Chosen(other, family, enc)
-    raise lx.UserError("this ffmpeg build has no usable video encoder (libx264, libx265, libvpx-vp9 or an AV1 encoder)")
+    raise g.UserError("this ffmpeg build has no usable video encoder (libx264, libx265, libvpx-vp9 or an AV1 encoder)")
 
 
 def _codec_args(c: Chosen, crf: int, preset: str) -> list[str]:
@@ -218,17 +218,17 @@ def to_uint8(frames: torch.Tensor) -> np.ndarray:
     return (frames.detach().float().clamp_(0.0, 1.0) * 255.0 + 0.5).to(torch.uint8).cpu().numpy()
 
 
-def encode(ctx: lx.Context, frames: torch.Tensor, fps: float, out: Path, *, chosen: Chosen, crf: int, preset: str = "medium",
+def encode(ctx: g.Context, frames: torch.Tensor, fps: float, out: Path, *, chosen: Chosen, crf: int, preset: str = "medium",
            pix_fmt: str = "yuv420p", audio: Path | None = None, audio_kbps: int = 192) -> float:
     """Pipe `[F, H, W, 3]` frames into ffmpeg and write `out`. Returns the video length in seconds. Odd sizes are padded
     to even (4:2:0 needs it); audio is muxed and cut to the video length (silence pads a short track)."""
     if not (fps > 0 and math.isfinite(fps)):
-        raise lx.UserError(f"fps must be positive, got {fps}")
+        raise g.UserError(f"fps must be positive, got {fps}")
     n, h, w, _ = frames.shape
     if n < 1:
-        raise lx.UserError("there are no frames to encode")
+        raise g.UserError("there are no frames to encode")
     if pix_fmt not in ("yuv420p", "yuv444p"):
-        raise lx.UserError(f"pixel_format must be yuv420p or yuv444p, got {pix_fmt!r}")
+        raise g.UserError(f"pixel_format must be yuv420p or yuv444p, got {pix_fmt!r}")
     length = n / fps
     argv = [ff.find("ffmpeg"), *ff.BASE, "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-framerate", f"{fps:.6f}", "-i", "pipe:0"]
     if audio is not None:

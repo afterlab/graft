@@ -9,7 +9,6 @@ dependencies = [
     "torch>=2.9",
     "diffusers==0.43.*",
     "safetensors>=0.6",
-    "accelerate>=1.10",
     "opencv-python-headless>=4.10",
     # CPU or CUDA provider: the GPU build carries both; macOS has the CPU build only.
     "onnxruntime-gpu>=1.22; sys_platform == 'linux' or sys_platform == 'win32'",
@@ -17,12 +16,11 @@ dependencies = [
     "transformers>=4.57",
     "blake3>=1.0",
     "numpy>=2.2",
-    "pillow>=11",
 ]
 
 [tool.uv.sources]
 graft-sdk = { path = "../../graft-sdk", editable = true }
-graft-core-nodes = { path = "../graft-core", editable = true }
+graft-core-nodes = { path = "../graft-core-nodes", editable = true }
 graft-worker = { path = "../../graft-worker", editable = true }
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
 torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]

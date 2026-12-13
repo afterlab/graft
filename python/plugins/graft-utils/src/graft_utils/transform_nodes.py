@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-import graft as lx
+import graft as g
 import numpy as np
 import torch
 from graft import In, Out
@@ -39,16 +39,16 @@ def apply_geometry(image, mask, geometry: Callable[[Image.Image], Image.Image]) 
         imgs, masks = broadcast_batch(imgs, mask_of(mask), "the mask and the image")
     out_i = [torch.stack([plane(frame[..., c], geometry) for c in range(3)], dim=-1) for frame in imgs]
     out_m = [plane(m, geometry) for m in masks]
-    return {"image": lx.ImageValue(torch.stack(out_i)), "mask": lx.MaskValue(torch.stack(out_m))}
+    return {"image": g.ImageValue(torch.stack(out_i)), "mask": g.MaskValue(torch.stack(out_m))}
 
 
-@lx.node(id="Flip", version="1.0", title="Flip",
+@g.node(id="Flip", version="1.0", title="Flip",
          category="image/transform",
          keywords=["ImageFlip", "mirror", "flip horizontal"],
          device="cpu", description="Mirror the image horizontally, vertically or both.",
          inputs=[In("image", "Image"), MASK_IN, In("direction", "String", default="horizontal", choices=["horizontal", "vertical", "both"])],
          outputs=OUTS)
-def flip(ctx: lx.Context, *, image, mask, direction) -> dict:
+def flip(ctx: g.Context, *, image, mask, direction) -> dict:
     def geo(im: Image.Image) -> Image.Image:
         if direction in ("horizontal", "both"):
             im = im.transpose(Image.FLIP_LEFT_RIGHT)
@@ -58,7 +58,7 @@ def flip(ctx: lx.Context, *, image, mask, direction) -> dict:
     return apply_geometry(image, mask, geo)
 
 
-@lx.node(id="Rotate", version="1.0", title="Rotate",
+@g.node(id="Rotate", version="1.0", title="Rotate",
          category="image/transform",
          keywords=["ImageRotate", "rotate image", "turn"],
          device="cpu", description="Rotate counter-clockwise by an angle in degrees around the centre. The corners "
@@ -66,7 +66,7 @@ def flip(ctx: lx.Context, *, image, mask, direction) -> dict:
          inputs=[In("image", "Image"), MASK_IN, In("angle", "Float", default=0.0, min=-360.0, max=360.0, step=0.1, widget=slider()),
                  In("expand", "Bool", default=False), In("resample", "String", default="bilinear", choices=["nearest", "bilinear", "bicubic"])],
          outputs=OUTS)
-def rotate(ctx: lx.Context, *, image, mask, angle, expand, resample) -> dict:
+def rotate(ctx: g.Context, *, image, mask, angle, expand, resample) -> dict:
     if angle == 0:
         return apply_geometry(image, mask, lambda im: im)
     return apply_geometry(image, mask, lambda im: im.rotate(angle, resample=RESAMPLE[resample], expand=bool(expand)))
@@ -78,7 +78,7 @@ def shifted(im: Image.Image, dx: int, dy: int) -> Image.Image:
     return canvas
 
 
-@lx.node(id="Transform", version="1.0", title="Transform",
+@g.node(id="Transform", version="1.0", title="Transform",
          category="image/transform",
          keywords=["affine", "warp", "scale rotate translate"],
          device="cpu", description="Scale about the image size (Lanczos), rotate around the centre (bicubic, same canvas) "
@@ -88,7 +88,7 @@ def shifted(im: Image.Image, dx: int, dy: int) -> Image.Image:
                  In("translate_x", "Int", default=0, min=-8192, max=8192, step=1, label="translate x"),
                  In("translate_y", "Int", default=0, min=-8192, max=8192, step=1, label="translate y")],
          outputs=OUTS)
-def transform(ctx: lx.Context, *, image, mask, angle, scale, translate_x, translate_y) -> dict:
+def transform(ctx: g.Context, *, image, mask, angle, scale, translate_x, translate_y) -> dict:
     ih, iw = rgb_of(image).shape[1:3]
     nw, nh = max(1, int(iw * scale)), max(1, int(ih * scale))
     check_side(nw, nh, "the scaled image")
@@ -104,7 +104,7 @@ def transform(ctx: lx.Context, *, image, mask, angle, scale, translate_x, transl
     return apply_geometry(image, mask, geo)
 
 
-@lx.node(id="Translate", version="1.0", title="Translate",
+@g.node(id="Translate", version="1.0", title="Translate",
          category="image/transform",
          keywords=["move", "offset", "shift image", "pan"],
          device="cpu", description="Move the image by (x_offset, y_offset) pixels on a same-size black canvas; "
@@ -112,5 +112,5 @@ def transform(ctx: lx.Context, *, image, mask, angle, scale, translate_x, transl
          inputs=[In("image", "Image"), MASK_IN, In("x_offset", "Int", default=0, min=-8192, max=8192, step=1, label="x offset"),
                  In("y_offset", "Int", default=0, min=-8192, max=8192, step=1, label="y offset")],
          outputs=OUTS)
-def translate(ctx: lx.Context, *, image, mask, x_offset, y_offset) -> dict:
+def translate(ctx: g.Context, *, image, mask, x_offset, y_offset) -> dict:
     return apply_geometry(image, mask, lambda im: shifted(im, x_offset, y_offset) if (x_offset or y_offset) else im)

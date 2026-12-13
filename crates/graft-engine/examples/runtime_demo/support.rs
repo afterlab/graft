@@ -190,7 +190,7 @@ impl ModelTypes for NoModels {
 fn registry() -> NodeRegistry {
     let root = repo_root();
     let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest(), demo_manifest()];
-    let roots = [root.join("python/plugins/graft-core"), root.join("python/graft-worker/plugins/graft-diag")];
+    let roots = [root.join("python/plugins/graft-core-nodes"), root.join("python/graft-worker/plugins/graft-diag")];
     NodeRegistry::load(builtin, &roots).expect("plugin roots are readable")
 }
 

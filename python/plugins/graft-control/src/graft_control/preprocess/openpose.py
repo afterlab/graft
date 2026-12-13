@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 import numpy as np
 from graft import In, Out
 
@@ -26,7 +26,7 @@ def analyse(det, pos, frame: np.ndarray, height: int, width: int, *, body: bool,
     return draw.draw(people, height, width, body=body, hands=hands, face=face), people
 
 
-@lx.node(
+@g.node(
     id="OpenPose",
     version="1.0",
     title="OpenPose (DWPose)",
@@ -43,15 +43,15 @@ def analyse(det, pos, frame: np.ndarray, height: int, width: int, *, body: bool,
         In("face", "Bool", default=True, description="Draw the face points."),
         c.resolution_input(),
         c.device_input("auto uses onnxruntime's CUDA provider when it is installed, else the CPU."),
-        lx.residency_input(),
+        g.residency_input(),
     ],
     outputs=[Out("map", "Image"), Out("keypoints", "String")],
     device="cpu",
 )
-def open_pose(ctx: lx.Context, *, image, detector, pose, body, hands, face, resolution, device, residency: str = "auto") -> dict:
+def open_pose(ctx: g.Context, *, image, detector, pose, body, hands, face, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)
     if device not in c.DEVICES:
-        raise lx.UserError(f"device must be one of {c.DEVICES}, got {device!r}")
+        raise g.UserError(f"device must be one of {c.DEVICES}, got {device!r}")
     provider = session.provider_for(device)
     ctx.log.info("DWPose runs on %s", provider)
     frames = c.frames_u8(image)

@@ -16,7 +16,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control.ipadapter.weights import WEIGHT_TYPES
@@ -44,23 +44,23 @@ class IpAdapter:
 
 def _check(a: IpAdapter) -> None:
     if a.weight_type not in WEIGHT_TYPES:
-        raise lx.UserError(f"weight_type must be one of {list(WEIGHT_TYPES)}, got {a.weight_type!r}")
+        raise g.UserError(f"weight_type must be one of {list(WEIGHT_TYPES)}, got {a.weight_type!r}")
     if not 0.0 <= a.start_percent <= a.end_percent <= 1.0:
-        raise lx.UserError(f"need 0 <= start_percent <= end_percent <= 1, got {a.start_percent} and {a.end_percent}")
+        raise g.UserError(f"need 0 <= start_percent <= end_percent <= 1, got {a.start_percent} and {a.end_percent}")
     if a.tokens.ndim != 3 or a.tokens.shape[0] != 1:
-        raise lx.UserError(f"IP-Adapter tokens must be [1, n, dim], got {tuple(a.tokens.shape)}")
+        raise g.UserError(f"IP-Adapter tokens must be [1, n, dim], got {tuple(a.tokens.shape)}")
     if a.mask is not None and (a.mask.ndim != 3 or a.mask.shape[0] != 1):
-        raise lx.UserError(f"an IP-Adapter mask must be [1, height, width], got {tuple(a.mask.shape)}")
+        raise g.UserError(f"an IP-Adapter mask must be [1, height, width], got {tuple(a.mask.shape)}")
 
 
-def _records(entry: lx.CondEntry) -> list[dict[str, Any]]:
+def _records(entry: g.CondEntry) -> list[dict[str, Any]]:
     raw = (entry.extras or {}).get(KEY)
     if raw is None:
         return []
     return json.loads(raw) if isinstance(raw, (str, bytes)) else list(raw)
 
 
-def with_adapter(entry: lx.CondEntry, adapter: IpAdapter) -> lx.CondEntry:
+def with_adapter(entry: g.CondEntry, adapter: IpAdapter) -> g.CondEntry:
     """A copy of `entry` with `adapter` appended to its list."""
     _check(adapter)
     extras = dict(entry.extras or {})
@@ -70,21 +70,21 @@ def with_adapter(entry: lx.CondEntry, adapter: IpAdapter) -> lx.CondEntry:
     extras[f"{KEY}.{i}.tokens"] = adapter.tokens.detach().to("cpu", torch.float32).contiguous()
     if adapter.mask is not None:
         extras[f"{KEY}.{i}.mask"] = adapter.mask.detach().to("cpu", torch.float32).contiguous()
-    return lx.CondEntry(cross_attn=entry.cross_attn, pooled=entry.pooled, extras=extras)
+    return g.CondEntry(cross_attn=entry.cross_attn, pooled=entry.pooled, extras=extras)
 
 
-def with_adapter_all(cond: lx.ConditioningValue, adapter: IpAdapter) -> lx.ConditioningValue:
-    return lx.ConditioningValue(arch=cond.arch, entries=[with_adapter(e, adapter) for e in cond.entries])
+def with_adapter_all(cond: g.ConditioningValue, adapter: IpAdapter) -> g.ConditioningValue:
+    return g.ConditioningValue(arch=cond.arch, entries=[with_adapter(e, adapter) for e in cond.entries])
 
 
-def adapters_of(entry: lx.CondEntry) -> list[IpAdapter]:
+def adapters_of(entry: g.CondEntry) -> list[IpAdapter]:
     """The adapters of an entry, in application order."""
     extras = entry.extras or {}
     out = []
     for i, r in enumerate(_records(entry)):
         tokens = extras.get(f"{KEY}.{i}.tokens")
         if tokens is None:
-            raise lx.UserError(f"conditioning IP-Adapter {i} has no tokens ({KEY}.{i}.tokens)")
+            raise g.UserError(f"conditioning IP-Adapter {i} has no tokens ({KEY}.{i}.tokens)")
         mask = extras.get(f"{KEY}.{i}.mask")
         out.append(IpAdapter(model=r["model"], family=r["family"], tokens=torch.as_tensor(tokens), weight=float(r.get("weight", 1.0)),
                              weight_type=r.get("weight_type", "linear"), weight_composition=float(r.get("weight_composition", 1.0)),

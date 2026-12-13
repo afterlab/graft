@@ -31,7 +31,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control.ipadapter.attention import IpRun
@@ -54,11 +54,11 @@ def check_fit(network: torch.nn.Module, names: list[str], modules: Mapping[str, 
     attns = [network.get_submodule(n[: -len(".processor")]) for n in names]
     for key, layers in modules.items():
         if len(layers.layers) != len(attns):
-            raise lx.ModelLoadError(f"this FLUX IP-Adapter has {len(layers.layers)} layers but the transformer has {len(attns)} double "
+            raise g.ModelLoadError(f"this FLUX IP-Adapter has {len(layers.layers)} layers but the transformer has {len(attns)} double "
                                     "blocks")
         for number, layer, attn in zip(layers.numbers, layers.layers, attns):
             if layer.to_k_ip.out_features != _inner(attn) or layer.to_k_ip.in_features != token_dims[key]:
-                raise lx.ModelLoadError(f"FLUX IP-Adapter layer {number} ({layer.to_k_ip.in_features}->{layer.to_k_ip.out_features}) does "
+                raise g.ModelLoadError(f"FLUX IP-Adapter layer {number} ({layer.to_k_ip.in_features}->{layer.to_k_ip.out_features}) does "
                                         f"not fit the block's attention ({_inner(attn)} wide) or the image tokens ({token_dims[key]} wide)")
 
 

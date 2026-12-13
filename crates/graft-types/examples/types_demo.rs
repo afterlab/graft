@@ -42,7 +42,7 @@ fn spec(id: &str, inputs: &[(&str, &str)], outputs: &[(&str, &str)], params: ser
 }
 
 fn archs() {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../python/plugins/graft-core/graft-plugin.json");
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../python/plugins/graft-core-nodes/graft-plugin.json");
     let manifest: PluginManifest = serde_json::from_str(&std::fs::read_to_string(path).expect("core manifest")).expect("manifest parses");
     let (mut reg, errors) = ArchRegistry::from_manifests([&manifest]);
     println!("== arch registry (from the {} {} manifest)", manifest.name, manifest.version);

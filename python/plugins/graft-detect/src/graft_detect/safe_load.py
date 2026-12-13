@@ -15,7 +15,7 @@ import types
 from pathlib import Path
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 ULTRALYTICS_BLOCKS = {
@@ -77,13 +77,13 @@ _PICKLE.__dict__.update(Unpickler=_Restricted, load=_restricted_load, Unpickling
                         dump=pickle.dump, dumps=pickle.dumps, loads=pickle.loads)
 
 
-def approved(ctx: lx.Context, ref: lx.ModelFileRef) -> bool:
+def approved(ctx: g.Context, ref: g.ModelFileRef) -> bool:
     """Whether the host reported a `load_unsafe_model` approval for this file (by sha256 or file name)."""
     grants = getattr(ctx, "approved_models", None) or ()
     return bool(ref.sha256 and ref.sha256 in grants) or ref.name in grants
 
 
-def load_checkpoint(ctx: lx.Context, ref: lx.ModelFileRef, path: Path) -> Any:
+def load_checkpoint(ctx: g.Context, ref: g.ModelFileRef, path: Path) -> Any:
     """Weights only when the file allows it, else the restricted unpickler, else (approved files only) the full one."""
     name = ref.name or path.name
     try:
@@ -95,11 +95,11 @@ def load_checkpoint(ctx: lx.Context, ref: lx.ModelFileRef, path: Path) -> Any:
     except UnsafeCheckpoint as exc:
         refusal = exc.what
     except Exception as exc:  # noqa: BLE001
-        raise lx.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
+        raise g.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
     if approved(ctx, ref):
         ctx.log.warning("%s needs more than plain weights (%s); loading it in full because load_unsafe_model was approved for it", name, refusal)
         return torch.load(path, map_location="cpu", weights_only=False)
-    raise lx.ModelLoadError(f"{name} needs {refusal} to load, which is more than plain weights. Loading it runs code from the file, "
+    raise g.ModelLoadError(f"{name} needs {refusal} to load, which is more than plain weights. Loading it runs code from the file, "
                             "so it needs the load_unsafe_model approval (approve it in the app and tick remember, or "
                             "run with --approve load_unsafe_model=<sha256>)")
 

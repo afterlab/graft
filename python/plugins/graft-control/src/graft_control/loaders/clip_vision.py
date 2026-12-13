@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control.loaders.controlnet import file_hash, manager_key
@@ -52,7 +52,7 @@ def _derived(shapes: Mapping[str, Any]) -> dict[str, Any]:
     patch = _shape(shapes, "vision_model.embeddings.patch_embedding.weight")
     positions = _shape(shapes, "vision_model.embeddings.position_embedding.weight")
     if patch is None or positions is None:
-        raise lx.UserError("this CLIP vision file has no patch or position embedding")
+        raise g.UserError("this CLIP vision file has no patch or position embedding")
     grid = round((positions[0] - 1) ** 0.5)
     depth = 1 + max(int(k.split(".")[3]) for k in shapes if k.startswith("vision_model.encoder.layers."))
     _, heads, act = KNOWN.get(hidden, ("vit", max(1, hidden // 64), "gelu"))
@@ -87,11 +87,11 @@ def clip_vision_descriptor(path: str | Path, *, sha256: str | None = None, dtype
     """The descriptor of a CLIP vision file (header only; nothing is loaded)."""
     path = Path(path)
     if dtype not in DTYPES:
-        raise lx.UserError(f"CLIP vision dtype must be one of {list(DTYPES)}, got {dtype!r}")
+        raise g.UserError(f"CLIP vision dtype must be one of {list(DTYPES)}, got {dtype!r}")
     header, _ = read_header(path)
     subtype = detect_clip_vision(header)
     if subtype is None:
-        raise lx.UserError(f"{path.name} is not a CLIP vision encoder in the Hugging Face layout (vision_model.* + visual_projection)")
+        raise g.UserError(f"{path.name} is not a CLIP vision encoder in the Hugging Face layout (vision_model.* + visual_projection)")
     config, source = resolve_config(path, header)
     vision = [k for k in header if not k.startswith(SKIPPED)]
     nbytes = sum(torch.Size(header[k].shape).numel() for k in vision) * DTYPES[dtype].itemsize
@@ -101,7 +101,7 @@ def clip_vision_descriptor(path: str | Path, *, sha256: str | None = None, dtype
             "subtype": subtype, "config_source": source, "config": config}
 
 
-@lx.model_loader(LOADER)
+@g.model_loader(LOADER)
 def load_clip_vision(descriptor: dict[str, Any]) -> torch.nn.Module:
     """Rebuild the vision tower of a descriptor on the CPU in its dtype (SDPA attention)."""
     from transformers import CLIPVisionConfig, CLIPVisionModelWithProjection
@@ -113,5 +113,5 @@ def load_clip_vision(descriptor: dict[str, Any]) -> torch.nn.Module:
     try:
         assign_weights(module, state, device="cpu", dtype=DTYPES[descriptor["dtype"]], allow_missing=OPTIONAL, ignore_unexpected=OPTIONAL)
     except LoadError as err:
-        raise lx.ModelLoadError(f"{descriptor.get('name', 'CLIP vision')}: {err}") from err
+        raise g.ModelLoadError(f"{descriptor.get('name', 'CLIP vision')}: {err}") from err
     return module.eval().requires_grad_(False)

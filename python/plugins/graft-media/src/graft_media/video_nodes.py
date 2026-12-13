@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from graft import In, Out
 
 from graft_media import audio_io, common, sinks
@@ -14,7 +14,7 @@ from graft_media import video_io as vio
 SILENT_RATE = 44100
 
 
-@lx.node(
+@g.node(
     id="LoadVideo",
     version="1.0",
     title="Load video",
@@ -25,7 +25,7 @@ SILENT_RATE = 44100
                 "as FLAC, or a silent track of the same length when the file has no audio (has_audio is false). A batch above the memory "
                 "budget is refused with a message naming every_nth, frame_count and resize.",
     inputs=[
-        In("file", "File<video/*>", widget=lx.w.video()),
+        In("file", "File<video/*>", widget=g.w.video()),
         In("start_frame", "Int", default=0, min=0, step=1, description="First source frame to keep."),
         In("frame_count", "Int", default=0, min=0, step=1, description="Frames to keep after every_nth; 0 = to the end."),
         In("every_nth", "Int", default=1, min=1, step=1, description="Keep one frame out of this many (the output fps is divided by it)."),
@@ -38,7 +38,7 @@ SILENT_RATE = 44100
              Out("duration", "Float"), Out("audio", "File<audio/*>"), Out("has_audio", "Bool"), Out("source", "File<video/*>")],
     device="cpu",
 )
-def load_video(ctx: lx.Context, *, file, start_frame, frame_count, every_nth, resize, width, height, force_fps) -> dict:
+def load_video(ctx: g.Context, *, file, start_frame, frame_count, every_nth, resize, width, height, force_fps) -> dict:
     src = Path(file.path)
     info = ff.probe(src)
     req = vio.DecodeRequest(int(start_frame), int(frame_count), int(every_nth), resize, int(width), int(height), float(force_fps))
@@ -56,13 +56,13 @@ def load_video(ctx: lx.Context, *, file, start_frame, frame_count, every_nth, re
         rate, channels = SILENT_RATE, 2
     audio_meta = {"mime": "audio/flac", "duration_ms": int(round(span * 1000)), "sample_rate": rate, "channels": channels, "codec": "flac", "has_audio": info.has_audio}
     return {
-        "frames": lx.ImageValue(frames), "fps": float(fps), "frame_count": int(n), "width": int(w), "height": int(h), "duration": float(span),
+        "frames": g.ImageValue(frames), "fps": float(fps), "frame_count": int(n), "width": int(w), "height": int(h), "duration": float(span),
         "audio": ctx.emit_file(audio_path, "audio/flac", meta=audio_meta), "has_audio": bool(info.has_audio),
         "source": ctx.emit_file(src, common.video_mime(info), meta=ff.file_meta(info, common.video_mime(info))),
     }
 
 
-@lx.node(
+@g.node(
     id="SaveVideo",
     version="1.0",
     title="Save video",
@@ -86,7 +86,7 @@ def load_video(ctx: lx.Context, *, file, start_frame, frame_count, every_nth, re
     cache="none",
     output_node=True,
 )
-def save_video(ctx: lx.Context, *, frames, fps, audio, filename_prefix, format, quality, codec, pixel_format) -> dict:
+def save_video(ctx: g.Context, *, frames, fps, audio, filename_prefix, format, quality, codec, pixel_format) -> dict:
     batch = common.frames_of(frames)
     chosen = vio.choose(format, codec)
     path = sinks.output_path(ctx, "SaveVideo", filename_prefix, chosen.container)
@@ -101,7 +101,7 @@ def save_video(ctx: lx.Context, *, frames, fps, audio, filename_prefix, format, 
     return {"file": ctx.emit_file(path, mime, meta=ff.file_meta(info, mime, codec=chosen.encoder))}
 
 
-@lx.node(
+@g.node(
     id="PreviewVideo",
     version="1.0",
     title="Preview video",
@@ -115,6 +115,6 @@ def save_video(ctx: lx.Context, *, frames, fps, audio, filename_prefix, format, 
     cache="none",
     output_node=True,
 )
-def preview_video(ctx: lx.Context, *, frames, fps, audio) -> dict:
+def preview_video(ctx: g.Context, *, frames, fps, audio) -> dict:
     batch = common.frames_of(frames)
     return {"file": common.encode_preview(ctx, batch, float(fps), Path(audio.path) if audio is not None else None)}

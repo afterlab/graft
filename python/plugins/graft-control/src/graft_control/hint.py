@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-import graft as lx
+import graft as g
 import torch
 import torch.nn.functional as F
 
@@ -40,7 +40,7 @@ def planes(image: torch.Tensor) -> torch.Tensor:
     if image.ndim == 3:
         image = image.unsqueeze(-1)
     if image.ndim != 4:
-        raise lx.UserError(f"a hint must be [batch, height, width, channels], got {tuple(image.shape)}")
+        raise g.UserError(f"a hint must be [batch, height, width, channels], got {tuple(image.shape)}")
     return image.permute(0, 3, 1, 2).float()
 
 
@@ -54,7 +54,7 @@ def resize(x: torch.Tensor, width: int, height: int) -> torch.Tensor:
 def fit(x: torch.Tensor, width: int, height: int, mode: str) -> torch.Tensor:
     """`[B, C, H, W]` to exactly `width` x `height` by one of RESIZE_MODES (module docstring)."""
     if mode not in RESIZE_MODES:
-        raise lx.UserError(f"resize must be one of {list(RESIZE_MODES)}, got {mode!r}")
+        raise g.UserError(f"resize must be one of {list(RESIZE_MODES)}, got {mode!r}")
     src_h, src_w = x.shape[-2:]
     if mode == "stretch" or (src_w * height == src_h * width):
         return resize(x, width, height)
@@ -97,7 +97,7 @@ def batch_rows(x: torch.Tensor, b: int, what: str = "hint") -> torch.Tensor:
         return x
     if x.shape[0] == 1:
         return x.expand(b, *x.shape[1:])
-    raise lx.UserError(f"the {what} has a batch of {x.shape[0]} but the latent has {b} (a batch of 1 repeats)")
+    raise g.UserError(f"the {what} has a batch of {x.shape[0]} but the latent has {b} (a batch of 1 repeats)")
 
 
 def describe(region: Any) -> str:

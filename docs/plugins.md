@@ -4,7 +4,7 @@ A Graft plugin is a folder with a Python package and a generated manifest. The m
 (ports, types, defaults, widgets), so the app, the CLI and MCP can list, search, type-check and draw them without
 starting Python. The node bodies run in a worker process Graft starts in the plugin's environment. Plugins never
 ship UI code: they choose from the app's widget kinds and viewers. The built-in node packs
-(`python/plugins/graft-core`, `graft-detect`, `graft-control`, `graft-media`) are ordinary plugins written
+(`python/plugins/graft-core-nodes`, `graft-detect`, `graft-control`, `graft-media`) are ordinary plugins written
 with the same SDK and are the best reference.
 
 This guide covers the layout, the SDK (decorators, types, widgets, errors), environments and the manifest, then
@@ -237,7 +237,7 @@ environment with its id, state and the plugins in it.
 - `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
   (tensors cannot be shared across processes on Windows). Mirror the core pack's PyTorch index (its
   `[tool.uv.sources]` entry for `torch` and `torch_indexes`), and lock with the core pack's `uv.lock` as the
-  starting point so versions agree: `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock`. The
+  starting point so versions agree: `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`. The
   `graft-sdk` source does not need to match: Graft's environment brings the SDK and the worker itself.
 - A group of its own (the scaffold's default) keeps a small plugin's environment small.
 - List only what your nodes import besides `graft-sdk`; the environment brings the SDK and the worker.
@@ -248,7 +248,7 @@ environment with its id, state and the plugins in it.
 ## The manifest
 
 - `<env python> -m graft build-manifest <plugin>` writes `graft-plugin.json` (same declarations, same bytes).
-- `<env python> -m graft check <plugin>` reports a stale manifest, duplicate ids, bad entries, ports and opaque types.
+- `<env python> -m graft check <plugin>` reports a stale manifest, duplicate ids, bad entries, ports, opaque types and architecture ids no plugin declares.
 - `cargo xtask check-manifest <plugin>/graft-plugin.json`, in a Graft checkout, parses it with the engine's types.
 
 For the toy example below:

@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import cv2
-import graft as lx
+import graft as g
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -26,12 +26,12 @@ SAFE_SIGMA = 1.5  # at a 1024 short side; scaled with the frame
 def build(path: Path) -> torch.nn.Module:
     state = c.read_weights(path)
     if "norm" not in state or "block1.convs.0.weight" not in state:
-        raise lx.UserError(f"{path.name} is not a HED annotator (expected norm and block1..block5 tensors)")
+        raise g.UserError(f"{path.name} is not a HED annotator (expected norm and block1..block5 tensors)")
     net = HedNet()
     try:
         net.load_state_dict(state, strict=True)
     except RuntimeError as exc:
-        raise lx.ModelLoadError(f"{path.name} does not fit the HED network: {str(exc).splitlines()[0][:200]}") from exc
+        raise g.ModelLoadError(f"{path.name} does not fit the HED network: {str(exc).splitlines()[0][:200]}") from exc
     return net.eval().requires_grad_(False)
 
 
@@ -52,7 +52,7 @@ def hed_edge(net: torch.nn.Module, frame: np.ndarray, device: torch.device, safe
     return edge
 
 
-@lx.node(
+@g.node(
     id="SoftEdge",
     version="1.0",
     title="Soft edges (HED)",
@@ -66,12 +66,12 @@ def hed_edge(net: torch.nn.Module, frame: np.ndarray, device: torch.device, safe
         In("safe", "Bool", default=True, description="Quantise and blur the edges (fewer noisy fine edges)."),
         c.resolution_input(),
         c.device_input(),
-        lx.residency_input(),
+        g.residency_input(),
     ],
     outputs=[Out("map", "Image")],
     device="gpu",
 )
-def soft_edge(ctx: lx.Context, *, image, model, safe, resolution, device, residency: str = "auto") -> dict:
+def soft_edge(ctx: g.Context, *, image, model, safe, resolution, device, residency: str = "auto") -> dict:
     resolution = c.check_resolution(resolution)
     dev = c.torch_device(ctx, device)
     frames = c.frames_u8(image)

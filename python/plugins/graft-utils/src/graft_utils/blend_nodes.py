@@ -6,7 +6,7 @@ blend modes; the colour nodes work on 8-bit RGB frames through Pillow and numpy.
 
 from __future__ import annotations
 
-import graft as lx
+import graft as g
 import numpy as np
 from graft import In, Out
 from PIL import Image
@@ -19,7 +19,7 @@ from graft_utils.common import map_frames, slider
 BLEND_MODES = ["normal", "multiply", "screen", "add", "subtract", "difference", "lighten", "darken"]
 
 
-@lx.node(
+@g.node(
     id="Blend", version="1.0", title="Blend images",
     category="image/blend",
     keywords=["blend", "mix", "multiply", "screen", "overlay", "ImageBlend", "layer blend"],
@@ -31,14 +31,14 @@ BLEND_MODES = ["normal", "multiply", "screen", "add", "subtract", "difference", 
             In("opacity", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=slider())],
     outputs=[Out("image", "Image")],
 )
-def blend(ctx: lx.Context, *, image_a, image_b, blend_mode, opacity) -> dict:
+def blend(ctx: g.Context, *, image_a, image_b, blend_mode, opacity) -> dict:
     if blend_mode not in BLEND_MODES:
-        raise lx.UserError(f"blend_mode must be one of {BLEND_MODES}, got {blend_mode!r}")
+        raise g.UserError(f"blend_mode must be one of {BLEND_MODES}, got {blend_mode!r}")
     a, b = broadcast_batch(rgb_of(image_a, "image_a"), rgb_of(image_b, "image_b"), "Blend")
     h, w = a.shape[1:3]
     if tuple(b.shape[1:3]) != (h, w):
         b = resize_image(b, w, h, "lanczos")
-    return {"image": lx.ImageValue(composite(a, b, 0, 0, blend=blend_mode, opacity=float(opacity)))}
+    return {"image": g.ImageValue(composite(a, b, 0, 0, blend=blend_mode, opacity=float(opacity)))}
 
 
 RAMPS = {
@@ -49,7 +49,7 @@ RAMPS = {
 }
 
 
-@lx.node(
+@g.node(
     id="ColorRamp", version="1.0", title="Color ramp",
     category="image/adjust",
     keywords=["gradient map", "color gradient"],
@@ -59,7 +59,7 @@ RAMPS = {
             In("intensity", "Float", default=1.0, min=0.0, max=1.0, step=0.01, widget=slider())],
     outputs=[Out("image", "Image")],
 )
-def color_ramp(ctx: lx.Context, *, image, preset, intensity) -> dict:
+def color_ramp(ctx: g.Context, *, image, preset, intensity) -> dict:
     start, end = (np.array(c, dtype=np.float32) for c in RAMPS[preset])
 
     def run(img: Image.Image) -> Image.Image:
@@ -72,7 +72,7 @@ def color_ramp(ctx: lx.Context, *, image, preset, intensity) -> dict:
     return {"image": map_frames(image, run)}
 
 
-@lx.node(
+@g.node(
     id="SimpleLevels", version="1.0", title="Levels",
     category="image/adjust",
     keywords=["levels", "black point", "white point", "gamma"],
@@ -84,9 +84,9 @@ def color_ramp(ctx: lx.Context, *, image, preset, intensity) -> dict:
             In("gamma", "Float", default=1.0, min=0.1, max=3.0, step=0.01, widget=slider())],
     outputs=[Out("image", "Image")],
 )
-def levels(ctx: lx.Context, *, image, black_point, white_point, gamma) -> dict:
+def levels(ctx: g.Context, *, image, black_point, white_point, gamma) -> dict:
     if white_point <= black_point:
-        raise lx.UserError("white_point must be greater than black_point")
+        raise g.UserError("white_point must be greater than black_point")
 
     def run(img: Image.Image) -> Image.Image:
         arr = (np.asarray(img, dtype=np.float32) / 255.0 - black_point) / (white_point - black_point)
@@ -101,7 +101,7 @@ TINTS = {"warm": (255, 200, 150), "cool": (150, 200, 255), "yellow": (255, 255, 
          "red": (255, 100, 100), "green": (100, 255, 100)}
 
 
-@lx.node(
+@g.node(
     id="SplitToning", version="1.0", title="Split toning",
     category="image/adjust",
     keywords=["shadows highlights tint", "color grade", "toning"],
@@ -114,7 +114,7 @@ TINTS = {"warm": (255, 200, 150), "cool": (150, 200, 255), "yellow": (255, 255, 
             In("balance", "Float", default=0.5, min=0.0, max=1.0, step=0.01, widget=slider())],
     outputs=[Out("image", "Image")],
 )
-def split_toning(ctx: lx.Context, *, image, highlight_color, shadow_color, intensity, balance) -> dict:
+def split_toning(ctx: g.Context, *, image, highlight_color, shadow_color, intensity, balance) -> dict:
     hi, lo = np.array(TINTS[highlight_color], dtype=np.float32), np.array(TINTS[shadow_color], dtype=np.float32)
 
     def run(img: Image.Image) -> Image.Image:

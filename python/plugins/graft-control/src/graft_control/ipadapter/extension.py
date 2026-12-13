@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control import hint as hints
@@ -35,7 +35,7 @@ def _could_change(a: Any) -> bool:
     return a.weight != 0.0 or (a.weight_type == "style_and_composition" and a.weight_composition != 0.0)
 
 
-def active_descriptors(entries: list[lx.CondEntry]) -> list[dict[str, Any]]:
+def active_descriptors(entries: list[g.CondEntry]) -> list[dict[str, Any]]:
     """The distinct adapter layer descriptors of the adapters that could change the output (first-use order)."""
     seen: dict[str, dict[str, Any]] = {}
     for e in entries:
@@ -50,7 +50,7 @@ class IpAdapterExtension:
         self.info, self.descriptors = info, descriptors
         self.flux = info.arch.startswith("flux1")
         models = info.ctx.models
-        self._entries = [models.materialize(lx.ModelHandle(descriptor=d, key=d["key"], arch=d["arch"])) for d in descriptors]
+        self._entries = [models.materialize(g.ModelHandle(descriptor=d, key=d["key"], arch=d["arch"])) for d in descriptors]
         self.run: attention.IpRun | None = None
         self.originals: dict[str, Any] | None = None
         self.regional: flux_regional.RegionalComposite | None = None
@@ -83,7 +83,7 @@ class IpAdapterExtension:
         info.ctx.log.info("ip_adapter: %d adapter(s) on %s, %s: %s", len(modules), where, hints.describe(info.region),
                           ", ".join(f"{d.get('name', d['key'][:12])} ({d['family']}, {d['dtype']})" for d in self.descriptors))
 
-    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[lx.CondEntry]) -> dict[str, Any]:
+    def kwargs(self, x_in: torch.Tensor, t: torch.Tensor, sigma: torch.Tensor, rows: list[g.CondEntry]) -> dict[str, Any]:
         if self.run is None:
             raise RuntimeError("the ip_adapter extension was called before install()")
         self.run.plan(x_in, sigma, rows)
@@ -108,7 +108,7 @@ class IpAdapterExtension:
         self.run = None
 
 
-def ip_adapter_factory(info: Any, entries: list[lx.CondEntry]) -> IpAdapterExtension | None:
+def ip_adapter_factory(info: Any, entries: list[g.CondEntry]) -> IpAdapterExtension | None:
     """The `ip_adapter` extension for one sampler run, or None when no adapter would change it."""
     descriptors = active_descriptors(entries)
     if not descriptors:
@@ -116,7 +116,7 @@ def ip_adapter_factory(info: Any, entries: list[lx.CondEntry]) -> IpAdapterExten
     families = {d["family"] for d in descriptors}
     allowed = {FLUX_XLABS} if info.arch.startswith("flux1") else set(SDXL_FAMILIES) if info.arch == "sdxl" else set()
     if not families <= allowed:
-        raise lx.Unsupported(f"{', '.join(sorted(families))} IP-Adapters cannot drive a {info.arch} model in this build")
+        raise g.Unsupported(f"{', '.join(sorted(families))} IP-Adapters cannot drive a {info.arch} model in this build")
     return IpAdapterExtension(info, descriptors)
 
 

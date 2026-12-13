@@ -10,7 +10,7 @@ diffusers layout take their hint as a VAE latent, so they need the `vae` input (
 
 from __future__ import annotations
 
-import graft as lx
+import graft as g
 import torch
 from graft import In, Out
 
@@ -25,13 +25,13 @@ from graft_core.image.tensors import mask_of, rgb_of
 CONTROL_TYPES = ["auto", *UNION_TYPES]
 
 
-def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.ConditioningValue | None:
+def _conditioning(value: g.ConditioningValue | None, side: str) -> g.ConditioningValue | None:
     if value is not None and not value.entries:
-        raise lx.UserError(f"the {side} conditioning has no entries")
+        raise g.UserError(f"the {side} conditioning has no entries")
     return value
 
 
-@lx.node(
+@g.node(
     id="ApplyControlNet",
     version="1.0",
     title="Apply ControlNet",
@@ -39,14 +39,14 @@ def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.Condition
     keywords=["ControlNetApply", "ControlNetApplyAdvanced", "controlnet", "control net"],
     description="Guide sampling with a ControlNet and a control map. Chain the node to stack controls; the same "
                 "conditioning works in hires passes, tiled upscales and detailers (the map is cut to each tile or crop).",
-    type_params={"A": lx.arch(from_model_file="control_net")},
+    type_params={"A": g.arch(from_model_file="control_net")},
     inputs=[
         In("positive", "Conditioning<A>"),
         In("negative", "Conditioning<A>", optional=True,
            description="Receives the same control (the reference behaviour); leave unwired for FLUX without CFG."),
-        In("control_net", "ModelFile<controlnet>", label="ControlNet", widget=lx.w.model("controlnet")),
+        In("control_net", "ModelFile<controlnet>", label="ControlNet", widget=g.w.model("controlnet")),
         In("image", "Image", description="The control map in frame space (from a preprocessor or a pre-made map)."),
-        In("strength", "Float", default=1.0, min=0.0, max=2.0, step=0.01, widget=lx.w.slider()),
+        In("strength", "Float", default=1.0, min=0.0, max=2.0, step=0.01, widget=g.w.slider()),
         In("start_percent", "Float", default=0.0, min=0.0, max=1.0, step=0.01,
            description="The control starts at this share of the schedule (in model time)."),
         In("end_percent", "Float", default=1.0, min=0.0, max=1.0, step=0.01),
@@ -61,28 +61,28 @@ def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.Condition
         In("dtype", "String", default="auto", choices=list(CHOICES), advanced=True,
            description="ControlNet weights: auto = fp16 (SDXL) or bf16 (FLUX); fp8_e4m3fn stores linear weights in fp8 and "
                        "casts them per call."),
-        lx.residency_input(),
+        g.residency_input(),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>")],
     device="cpu",
     models=["control_net"],
-    comfy=lx.comfy("ControlNetApplyAdvanced", widgets=["strength", "start_percent", "end_percent"], outputs=["positive", "negative"]),
+    comfy=g.comfy("ControlNetApplyAdvanced", widgets=["strength", "start_percent", "end_percent"], outputs=["positive", "negative"]),
 )
-def apply_controlnet(ctx: lx.Context, *, positive, negative, control_net: lx.ModelFileRef, image, strength, start_percent,
+def apply_controlnet(ctx: g.Context, *, positive, negative, control_net: g.ModelFileRef, image, strength, start_percent,
                      end_percent, control_type, vae, mask, resize, dtype, residency: str = "auto") -> dict:
     if not sampling.REGISTERED:
-        raise lx.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
+        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
                              "a control would be ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     path = ctx.resolve_model(control_net)
     descriptor = describe_controlnet(path, sha256=control_net.sha256, dtype=dtype, name=control_net.name or path.name)
-    descriptor = lx.with_residency(descriptor, residency)
+    descriptor = g.with_residency(descriptor, residency)
     if positive.arch != descriptor["arch"]:
-        raise lx.UserError(f"an {descriptor['arch']} ControlNet cannot guide {positive.arch} conditioning")
+        raise g.UserError(f"an {descriptor['arch']} ControlNet cannot guide {positive.arch} conditioning")
     vae_desc = None
     if descriptor["family"] == FAMILY_DIFFUSERS:
         if vae is None:
-            raise lx.UserError("vae: this FLUX ControlNet (diffusers layout) encodes its map with the VAE; wire the FLUX VAE to vae")
+            raise g.UserError("vae: this FLUX ControlNet (diffusers layout) encodes its map with the VAE; wire the FLUX VAE to vae")
         vae_desc = vae.descriptor
     elif vae is not None:
         ctx.log.info("vae is not used by a %s ControlNet", descriptor["family"])
