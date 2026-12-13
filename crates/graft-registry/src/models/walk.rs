@@ -136,13 +136,12 @@ fn walk(dir: &Path, relative: &Path, root: usize, depth: usize, in_model: bool, 
                 continue;
             }
             let mut model = in_model;
-            if !in_model && is_model_folder(&path) {
-                if let Some(files) = folder_files(&path).filter(|f| f.iter().any(|f| is_weights(&f.rel))) {
+            if !in_model && is_model_folder(&path)
+                && let Some(files) = folder_files(&path).filter(|f| f.iter().any(|f| is_weights(&f.rel))) {
                     let (size, mtime_ns) = folder_stamp(&files);
                     out.push(Candidate { root, path: path.clone(), relative: rel.clone(), size, mtime_ns, format: FileFormat::Folder, files });
                     model = true;
                 }
-            }
             walk(&path, &rel, root, depth + 1, model, seen, out);
         } else if meta.is_file() {
             let Some(format) = path.extension().and_then(|e| e.to_str()).and_then(FileFormat::from_extension) else { continue };

@@ -122,13 +122,11 @@ pub(crate) fn cached(cache_dir: &Path) -> BTreeSet<(String, String)> {
         for entry in list(pkg_dir) {
             let file = entry.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
             // The pointer to the unpacked archive has no extension; .http/.msgpack/.lock are metadata.
-            if ![".http", ".msgpack", ".lock", ".tmp"].iter().any(|ext| file.ends_with(ext)) {
-                if let Some(version) = file.split('-').next().filter(|v| !v.is_empty()) {
-                    if entry.exists() {
+            if ![".http", ".msgpack", ".lock", ".tmp"].iter().any(|ext| file.ends_with(ext))
+                && let Some(version) = file.split('-').next().filter(|v| !v.is_empty())
+                    && entry.exists() {
                         out.insert((name.clone(), version.to_string()));
                     }
-                }
-            }
         }
     };
     for wheels in list(cache_dir).into_iter().filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("wheels-v"))) {

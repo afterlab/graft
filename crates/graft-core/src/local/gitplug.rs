@@ -35,9 +35,7 @@ impl Planned {
     }
 }
 
-fn blocking<T: Send + 'static>(f: impl FnOnce() -> std::result::Result<T, String> + Send + 'static) -> impl std::future::Future<Output = Result<T>> {
-    async move { tokio::task::spawn_blocking(f).await.map_err(|e| other(e.to_string()))?.map_err(other) }
-}
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> std::result::Result<T, String> + Send + 'static) -> Result<T> { tokio::task::spawn_blocking(f).await.map_err(|e| other(e.to_string()))?.map_err(other) }
 
 /// Resolves a version against a remote (blocking: runs git).
 fn resolve_blocking(data_dir: &Path, src: &GitSource, remote: &RemoteVersions, version: Option<&str>) -> std::result::Result<Resolution, String> {

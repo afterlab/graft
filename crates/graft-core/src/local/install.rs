@@ -37,7 +37,7 @@ fn git(args: &[&str], cwd: Option<&Path>) -> Result<String> {
         return Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned());
     }
     let err = String::from_utf8_lossy(&out.stderr);
-    Err(other(format!("git {}: {}", args.first().copied().unwrap_or_default(), err.lines().filter(|l| !l.trim().is_empty()).last().unwrap_or("failed"))))
+    Err(other(format!("git {}: {}", args.first().copied().unwrap_or_default(), err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("failed"))))
 }
 
 fn head_commit(dir: &Path) -> Option<String> {

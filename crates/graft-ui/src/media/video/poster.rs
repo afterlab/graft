@@ -29,7 +29,7 @@ pub fn load_png(path: &Path) -> Result<DecodedFrame, MediaError> {
     let rgba = decoded.into_rgba8();
     let (width, height) = rgba.dimensions();
     let mut bgra = rgba.into_raw();
-    for pixel in bgra.chunks_exact_mut(4) {
+    for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Ok(DecodedFrame {

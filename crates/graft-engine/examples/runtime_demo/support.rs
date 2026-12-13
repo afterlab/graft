@@ -239,7 +239,7 @@ impl Demo {
                     targets: Targets::AllOutputs,
                     inputs: BTreeMap::new(),
                     set: Vec::new(),
-                    seeds: &*seeds,
+                    seeds: &seeds,
                     run_index: 0,
                     models: &NoModels,
                     files: &files,

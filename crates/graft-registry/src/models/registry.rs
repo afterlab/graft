@@ -176,12 +176,11 @@ impl ModelRegistry {
             None => (detect_with(c.format, None, &hint, rules), true),
         };
         // A downloaded single-file model no rule claims takes what its plugin declares.
-        if readable && d.unsupported.is_some() && !d.rule.starts_with("plugin ") {
-            if let Some(mut decl) = from_declaration(&c.name(), false, declared) {
+        if readable && d.unsupported.is_some() && !d.rule.starts_with("plugin ")
+            && let Some(mut decl) = from_declaration(&c.name(), false, declared) {
                 decl.dtype = d.dtype.take();
                 d = decl;
             }
-        }
         (d, readable, None)
     }
 
@@ -226,11 +225,10 @@ impl ModelRegistry {
     /// The entry and whether it is the exact file the reference names.
     fn lookup(&self, model: &ModelRef) -> Option<(ModelEntry, bool)> {
         let s = self.inner.state.read().expect("registry state");
-        if let Some(hash) = &model.sha256 {
-            if let Some(e) = s.entries.values().find(|e| e.sha256.as_ref() == Some(hash)) {
+        if let Some(hash) = &model.sha256
+            && let Some(e) = s.entries.values().find(|e| e.sha256.as_ref() == Some(hash)) {
                 return Some((e.clone(), true));
             }
-        }
         let e = s.entries.values().find(|e| e.name == model.name && e.detected.kind == model.kind)?;
         let same = match (&model.sha256, &e.sha256) {
             (Some(want), Some(have)) => want == have,
@@ -245,11 +243,10 @@ impl ModelRegistry {
     pub fn hash_now(&self, path: &Path) -> Result<Sha256, io::Error> {
         let entry = self.inner.state.read().expect("registry state").entries.get(path).cloned();
         let entry = entry.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "not an indexed model file"))?;
-        if let Some(h) = &entry.sha256 {
-            if walk::stamp(path) == Some((entry.size, entry.mtime_ns)) {
+        if let Some(h) = &entry.sha256
+            && walk::stamp(path) == Some((entry.size, entry.mtime_ns)) {
                 return Ok(h.clone());
             }
-        }
         let hash = self.hash_entry(&entry, None)?;
         if !self.store_hash(&entry, hash.clone()) {
             return Err(io::Error::other("the file changed since the last scan; rescan first"));

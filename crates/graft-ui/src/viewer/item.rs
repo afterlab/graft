@@ -123,7 +123,7 @@ pub fn sidecar_of(path: &Path) -> PathBuf {
 /// RGBA pixels to a GPUI image (BGRA in memory).
 pub fn render_image(rgba: &RgbaImage) -> Arc<RenderImage> {
     let mut bgra = rgba.clone();
-    for pixel in bgra.chunks_exact_mut(4) {
+    for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     Arc::new(RenderImage::new(vec![Frame::new(bgra)]))

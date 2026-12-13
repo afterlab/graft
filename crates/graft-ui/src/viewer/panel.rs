@@ -321,11 +321,10 @@ impl OutputsPanel {
         let Some(options) = self.startup.take() else { return };
         let pick = |n: Option<usize>| n.and_then(|n| self.items.get(n)).map(|i| i.id);
         let (a, b) = (pick(options.select_a), pick(options.select_b));
-        if self.a.is_none() {
-            if let Some(a) = a {
+        if self.a.is_none()
+            && let Some(a) = a {
                 self.select_a(a, cx);
             }
-        }
         if let Some(b) = b {
             self.select_b(b, cx);
         }
@@ -355,14 +354,13 @@ impl OutputsPanel {
             self.request(record.path.clone(), Some(record.clone()), seq, After::Nothing, cx);
         }
         // A finished run shows its newest output, unless the person picked another one meanwhile.
-        if matches!(run, RunEvent::JobFinished { .. }) && !self.user_picked {
-            if let Some(path) = self.job_last.take() {
+        if matches!(run, RunEvent::JobFinished { .. }) && !self.user_picked
+            && let Some(path) = self.job_last.take() {
                 match self.items.iter().find(|i| i.path == path).map(|i| i.id) {
                     Some(id) => self.select_a(id, cx),
                     None => self.newest = Some(path),
                 }
             }
-        }
     }
 
     /// Open `path` for painting a mask: select it and switch to the mask painter (nothing is restored).

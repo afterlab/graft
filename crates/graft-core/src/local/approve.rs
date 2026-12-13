@@ -44,11 +44,10 @@ impl LocalEngine {
     /// here and only here.
     pub fn resolve_approval(&self, id: &str, decision: ApprovalDecision) -> bool {
         let Some(p) = lock(&self.pending).remove(id) else { return false };
-        if matches!(decision, ApprovalDecision::Approved { remember: true }) {
-            if let Err(e) = self.remembered.remember(&p.req.kind, &p.req.summary) {
+        if matches!(decision, ApprovalDecision::Approved { remember: true })
+            && let Err(e) = self.remembered.remember(&p.req.kind, &p.req.summary) {
                 tracing::warn!("approvals.json: {e}; the approval was not remembered");
             }
-        }
         p.answer.send(decision).is_ok()
     }
 

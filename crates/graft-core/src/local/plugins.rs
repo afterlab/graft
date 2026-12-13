@@ -224,7 +224,7 @@ impl LocalEngine {
         let mut done = Vec::new();
         for p in reg.plugins() {
             let (Some(root), name) = (p.root.clone(), p.manifest.name.to_string()) else { continue };
-            let named = only.iter().any(|o| *o == name);
+            let named = only.contains(&name);
             if !only.is_empty() && !named {
                 continue;
             }

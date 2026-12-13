@@ -147,7 +147,7 @@ pub fn decode_track(path: &Path) -> Result<Pcm, MediaError> {
         return Err(failed(e));
     }
     let samples: Vec<i16> = bytes
-        .chunks_exact(4)
+        .as_chunks::<4>().0.iter()
         .flat_map(|f| {
             [
                 i16::from_le_bytes([f[0], f[1]]),

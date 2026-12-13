@@ -80,6 +80,6 @@ pub fn run(args: &[&str], cwd: Option<&Path>, timeout: Duration) -> Result<Strin
         return Ok(String::from_utf8_lossy(&stdout).trim().to_owned());
     }
     let text = String::from_utf8_lossy(&stderr);
-    let last = text.lines().map(str::trim).filter(|l| !l.is_empty()).last().unwrap_or("failed");
+    let last = text.lines().map(str::trim).rfind(|l| !l.is_empty()).unwrap_or("failed");
     Err(format!("git {what}: {last}"))
 }

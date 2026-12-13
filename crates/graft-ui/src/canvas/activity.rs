@@ -46,11 +46,10 @@ impl CanvasView {
     /// The activity of the nodes in view (rebuilt only when a run event, the graph or the scope changed).
     pub(super) fn activity(&mut self) -> Rc<Activity> {
         let key = (self.runs.generation(), self.shared.generation.get(), self.editor.scope().clone());
-        if let Some((k, a)) = &self.activity_cache {
-            if *k == key {
+        if let Some((k, a)) = &self.activity_cache
+            && *k == key {
                 return a.clone();
             }
-        }
         let prefixes = self.run_prefixes();
         let mut activity = Activity::default();
         {

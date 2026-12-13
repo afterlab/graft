@@ -84,11 +84,10 @@ impl Store {
 
     /// The tab became the one on screen (the MCP default target follows).
     pub fn activate(&self) {
-        if let Store::Engine { engine, doc, .. } = self {
-            if let Err(e) = engine.set_active_document(doc) {
+        if let Store::Engine { engine, doc, .. } = self
+            && let Err(e) = engine.set_active_document(doc) {
                 tracing::warn!("could not make document {doc:?} the active one: {e}");
             }
-        }
     }
 }
 

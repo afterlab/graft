@@ -135,7 +135,7 @@ impl CanvasView {
 
 /// A tab's title: the file name without extension, else the graph title, else "Untitled".
 pub(super) fn title_of(editor: &Editor) -> String {
-    if let Some(stem) = editor.path().and_then(|p| graft_types::docfile::stem(p)) {
+    if let Some(stem) = editor.path().and_then(graft_types::docfile::stem) {
         return stem;
     }
     let doc = editor.doc();

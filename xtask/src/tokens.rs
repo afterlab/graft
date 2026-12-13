@@ -66,7 +66,7 @@ pub fn check(root: &Path) -> anyhow::Result<()> {
                 let mut hits: Vec<&str> =
                     rules.iter().filter(|r| (ui || !r.ui_only) && r.re.is_match(code)).map(|r| r.name).collect();
                 let nonzero = size.captures_iter(code).any(|c| {
-                    c[1].replace('_', "").parse::<f64>().map_or(true, |v| v != 0.0)
+                    c[1].replace('_', "").parse::<f64>() != Ok(0.0)
                 });
                 if nonzero {
                     hits.push("numeric size");

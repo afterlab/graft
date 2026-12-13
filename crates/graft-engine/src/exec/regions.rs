@@ -100,7 +100,7 @@ impl Cx<'_> {
                 self.child(&self.r.body, ps, e as u64, &format!("[{e}]"))
             })
             .collect();
-        let results = futures::future::join_all(children.iter().map(|c| run_child(c))).await;
+        let results = futures::future::join_all(children.iter().map(run_child)).await;
         let mut per: Vec<BTreeMap<PortName, Value>> = Vec::with_capacity(len);
         for r in results {
             per.push(r?);

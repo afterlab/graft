@@ -268,13 +268,12 @@ impl RunLog {
                 }
                 self.active = None;
                 // A cancel is not a failure: the node it stopped reports Cancelled, the rest Skipped.
-                if let Some(error) = error.as_ref().filter(|_| *status != graft_engine::JobStatus::Cancelled) {
-                    if let Some(node) = &error.node {
+                if let Some(error) = error.as_ref().filter(|_| *status != graft_engine::JobStatus::Cancelled)
+                    && let Some(node) = &error.node {
                         let fix = error.fix.as_ref().map(|tx| (SharedString::from(tx.label.clone().unwrap_or_else(|| "Apply fix".into())), Rc::new(tx.clone())));
                         let message: SharedString = error.message.clone().into();
                         self.failures.insert(node.clone(), Failure { message, fix });
                     }
-                }
                 // A cancelled or failed run leaves nodes that never finished: they stop looking busy.
                 // A node still waiting when the run succeeded was not needed: its result came from the cache.
                 let succeeded = *status == graft_engine::JobStatus::Succeeded;
@@ -325,7 +324,7 @@ fn render_rgb(width: u32, height: u32, rgb: &[u8]) -> Option<Arc<RenderImage>> {
         return None;
     }
     let mut bgra = Vec::with_capacity(width as usize * height as usize * 4);
-    for p in rgb.chunks_exact(3) {
+    for p in rgb.as_chunks::<3>().0 {
         bgra.extend_from_slice(&[p[2], p[1], p[0], u8::MAX]);
     }
     let image = RgbaImage::from_raw(width, height, bgra)?;

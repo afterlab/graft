@@ -93,7 +93,7 @@ impl LocalEngine {
             targets: input.targets.clone(),
             inputs: input.inputs.clone(),
             set: input.set.clone(),
-            seeds: &*self.seeds,
+            seeds: &self.seeds,
             run_index,
             models: &*self.resolver,
             files: &files,
@@ -159,7 +159,7 @@ impl LocalEngine {
         // The queue names a job like the workflow's tab: the graph's title, else its document's file name.
         let doc_title = match &req.source {
             GraphSource::Doc { doc } if graph.meta.title.is_empty() || graph.meta.title == "Untitled" => {
-                crate::util::lock(&self.docs).docs.get(doc).and_then(|e| e.session.path().and_then(|p| graft_types::docfile::stem(p)))
+                crate::util::lock(&self.docs).docs.get(doc).and_then(|e| e.session.path().and_then(graft_types::docfile::stem))
             }
             _ => None,
         };

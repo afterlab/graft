@@ -88,11 +88,7 @@ impl NodeRegistry {
                 Some(format!("manifest version {} (this build reads {MANIFEST_VERSION})", m.manifest_version))
             } else if !is_plugin_name(m.name.as_str()) {
                 Some(format!("{:?} is not a dotted lower-case plugin name", m.name.as_str()))
-            } else if let Some(v) = opts.sdk_version.as_ref().filter(|v| !m.sdk.matches(v)) {
-                Some(format!("needs SDK {}, this build speaks {v}", m.sdk))
-            } else {
-                None
-            };
+            } else { opts.sdk_version.as_ref().filter(|v| !m.sdk.matches(v)).map(|v| format!("needs SDK {}, this build speaks {v}", m.sdk)) };
             match problem {
                 Some(reason) => self.disable(c, reason),
                 None => ok.push(c),

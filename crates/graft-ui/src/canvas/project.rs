@@ -70,7 +70,7 @@ fn node_view(editor: &Editor, doc: &GraphDoc, scope: &Scope, id: &NodeId, node: 
     let generic = spec.as_ref().is_none_or(|s| {
         s.ports_from.is_some() || s.inputs.iter().any(|p| p.ty.concrete().is_none()) || s.outputs.iter().any(|p| p.ty.concrete().is_none())
     });
-    let resolved = generic.then(|| editor.with(|s| s.port_types(scope, id))).unwrap_or_default();
+    let resolved = if generic { editor.with(|s| s.port_types(scope, id)) } else { Default::default() };
     let mut inputs = Vec::new();
     let mut outputs = Vec::new();
     match &spec {

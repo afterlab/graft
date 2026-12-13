@@ -244,11 +244,10 @@ impl StillViewer {
             let picture = item.kind.is_picture();
             let want_full =
                 is_selected && visible && lod != Lod::Silhouette && (!picture || lod == Lod::Full);
-            if picture && !want_full && matches!(item.full, Full::Pic(_)) {
-                if let Full::Pic(t) = std::mem::replace(&mut item.full, Full::Idle) {
+            if picture && !want_full && matches!(item.full, Full::Pic(_))
+                && let Full::Pic(t) = std::mem::replace(&mut item.full, Full::Idle) {
                     retired.push(t.image);
                 }
-            }
             if want_full
                 && matches!(item.full, Full::Idle)
                 && !matches!(

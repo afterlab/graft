@@ -30,7 +30,7 @@ fn socket(role: tk::SocketRole) -> Hsla {
 
 /// The full gpui-kit colour set for the dark Graft theme.
 pub fn colors() -> ThemeColor {
-    let mut t = (*ThemeColor::dark()).clone();
+    let mut t = *ThemeColor::dark();
     let clear = hsla(tk::color(R::Background).with_alpha(0.0));
     let wash = hsla(tk::selection_wash());
 

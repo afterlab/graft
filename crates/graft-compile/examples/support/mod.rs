@@ -79,7 +79,7 @@ impl ModelResolver for Models {
         if m.name.contains("missing") {
             return None;
         }
-        let sha256 = Sha256::new(blake3::hash(m.name.as_bytes()).to_hex().to_string());
+        let sha256 = Sha256::new(blake3::hash(m.name.as_bytes()).to_hex());
         let arch = if m.name.contains("schnell") { Some(ArchId::new("flux1.schnell")) } else { m.arch.clone() };
         let size: u64 = match m.kind.as_str() {
             "checkpoint" => 6_938_000_000,

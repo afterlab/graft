@@ -42,11 +42,10 @@ fn model_slots(graph: &GraphDoc) -> Vec<(String, String, Option<String>)> {
     let mut out = Vec::new();
     for node in graph.nodes.values() {
         for (port, input) in &node.inputs {
-            if let Input::Const { value } = input {
-                if let (Some(kind), Some(_)) = (value.get("kind").and_then(Value::as_str), value.get("name")) {
+            if let Input::Const { value } = input
+                && let (Some(kind), Some(_)) = (value.get("kind").and_then(Value::as_str), value.get("name")) {
                     out.push((port.to_string(), kind.to_owned(), value.get("arch").and_then(Value::as_str).map(str::to_owned)));
                 }
-            }
         }
     }
     out

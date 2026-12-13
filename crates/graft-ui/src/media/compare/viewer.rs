@@ -434,12 +434,11 @@ impl CompareView {
         if pair.is_empty() {
             return;
         }
-        if !pair.ready() && !pair.loading && pair.error.is_none() {
-            if let Some(paths) = pair.paths() {
+        if !pair.ready() && !pair.loading && pair.error.is_none()
+            && let Some(paths) = pair.paths() {
                 pair.loading = true;
                 images::request_pair(self.events.clone(), generation, pair.index, paths);
             }
-        }
         let stale = pair.diff.as_ref().map(|d| d.gain) != Some(gain);
         if mode == CompareMode::Difference
             && pair.ready()

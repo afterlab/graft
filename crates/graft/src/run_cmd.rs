@@ -283,7 +283,7 @@ impl Printer {
         if !self.json {
             return;
         }
-        let run = RunEvent::JobFinished { job: snap.job.clone(), status: snap.status.clone(), outputs: snap.outputs.clone(), error: snap.error.clone() };
+        let run = RunEvent::JobFinished { job: snap.job.clone(), status: snap.status, outputs: snap.outputs.clone(), error: snap.error.clone() };
         if let Ok(line) = serde_json::to_string(&EngineEvent::Run { run }) {
             println!("{line}");
         }
