@@ -491,9 +491,10 @@ any of them and lists: nodes that act outside Graft (`effect`), pickle model loa
 programs and native libraries (these four are "unsafe": the answer approves them by name, and the install is refused
 when the plugin has an unsafe capability that was not shown), plus its Python environment and the models it offers to
 download (information). `graft plugin add --yes` is the consent for exactly what it printed. In the app, Window >
-Plugins (Ctrl+Alt+P) does the same: paste a URL or git path, List versions, pick a tag (or `latest`, a branch),
-check the repository, version, commit and capabilities, then "Approve and install" (a plugin with no unsafe
-capability just says Install); installed git plugins have Update (reviewed again, so a new unsafe capability in the
+Plugins (Ctrl+Alt+P) does the same: paste a URL or git path and press Install for its newest tagged version (the
+default branch when it has no tags; Other version… lists the tags and branches to pick from), check the repository,
+version, commit and capabilities, then "Approve and install" (a plugin with no unsafe capability just says Install;
+the result says so when models were unloaded to load the new plugin); installed git plugins have Update (reviewed again, so a new unsafe capability in the
 newer version is shown), Pin… and Remove, and the list shows each plugin's source, version and commit, its
 environment state (a failed build shows its error) and node count. MCP: `plugin_capabilities` returns the review; an
 `install_plugin` request puts the unsafe capabilities into the approval the user answers.
