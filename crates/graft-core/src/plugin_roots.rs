@@ -65,6 +65,27 @@ impl Config {
         roots
     }
 
+    /// Where manifests rebuilt for plugin folders Graft must not write into are kept (`<data>/manifests`):
+    /// the built-in packs (in a checkout or an install) and configured plugin folders.
+    pub(crate) fn manifest_cache_dir(&self) -> PathBuf {
+        self.data_dir.join("manifests")
+    }
+
+    /// True when Graft may rebuild the manifest inside the plugin folder `root`: only the folders the
+    /// user installed (`<data>/plugins`: copies, and links to the developer's own folder) and the one
+    /// `graft plugin new` just wrote (`manifest_in_place`), and only when they are writable.
+    pub(crate) fn manifest_writable_in_place(&self, root: &Path) -> bool {
+        let ours = root.starts_with(self.user_plugin_dir())
+            || self.manifest_in_place.iter().any(|d| root.starts_with(d));
+        if !ours {
+            return false;
+        }
+        let probe = root.join(".graft-write-probe");
+        let ok = std::fs::write(&probe, b"").is_ok();
+        let _ = std::fs::remove_file(&probe);
+        ok
+    }
+
     /// The folder `graft plugin add` installs into (`<data>/plugins`).
     pub(crate) fn user_plugin_dir(&self) -> PathBuf {
         user_plugin_root(&self.data_dir)

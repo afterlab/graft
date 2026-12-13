@@ -400,6 +400,8 @@ async fn build(name: &str, folder: &Path) -> CliResult {
     let mut roots = config.plugin_roots();
     roots.push(folder.to_path_buf());
     config.plugin_dirs = roots;
+    // The new folder is the author's: its manifest is built in it (the scaffold commits it).
+    config.manifest_in_place.push(folder.to_path_buf());
     let local = engine::local_only(config)?;
     let envs = local.runtime().workers.envs.clone();
     if let Some(env) = envs.env_of(name) {

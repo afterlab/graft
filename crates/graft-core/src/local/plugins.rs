@@ -6,9 +6,7 @@ use crate::{
     plugins::*,
     util::{io_err, other},
 };
-use graft_registry::{
-    NodeRegistry, Severity, pyproject_newer, python_code_hash, read_manifest_checked,
-};
+use graft_registry::{NodeRegistry, Severity, cached_manifest_path, read_plugin_manifest};
 use graft_workers::{EnvId, EnvInfo, EnvState};
 use std::{collections::BTreeMap, path::Path, time::Duration};
 
@@ -333,12 +331,9 @@ impl LocalEngine {
             let Some(env) = envs.env_of(&name) else {
                 continue;
             };
-            let stale = match read_manifest_checked(&root) {
-                Ok((m, fresh)) => {
-                    !fresh
-                        || python_code_hash(&root).is_some_and(|h| h != m.code_hash)
-                        || pyproject_newer(&root)
-                }
+            let cache = self.config.manifest_cache_dir();
+            let stale = match read_plugin_manifest(&root, Some(&cache)) {
+                Ok(m) => !m.current,
                 Err(_) => continue,
             };
             // The store is immutable: a git plugin ships the manifest its author built.
@@ -364,7 +359,11 @@ impl LocalEngine {
                     continue;
                 }
             };
-            match build_manifest(&info.python, &root).await {
+            // Built-in packs (a checkout or an install) and configured plugin folders are not ours to
+            // change: their rebuilt manifest goes to the data folder, and the registry loads it from there.
+            let out = (!self.config.manifest_writable_in_place(&root))
+                .then(|| cached_manifest_path(&cache, &root));
+            match build_manifest(&info.python, &root, out.as_deref()).await {
                 Ok(line) => {
                     tracing::info!("plugin {name}: {line}");
                     done.push(name);
@@ -379,12 +378,17 @@ impl LocalEngine {
     }
 }
 
-/// `python -m graft build-manifest <root>` with the plugin environment's interpreter.
-async fn build_manifest(python: &Path, root: &Path) -> Result<String> {
+/// `python -m graft build-manifest <root> [--out <file>]` with the plugin environment's interpreter.
+async fn build_manifest(python: &Path, root: &Path, out: Option<&Path>) -> Result<String> {
     let mut cmd = tokio::process::Command::new(python);
-    cmd.args(["-m", "graft", "build-manifest"])
-        .arg(root)
-        .env("PYTHONDONTWRITEBYTECODE", "1")
+    cmd.args(["-m", "graft", "build-manifest"]).arg(root);
+    if let Some(file) = out {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| io_err(dir.display(), e))?;
+        }
+        cmd.arg("--out").arg(file);
+    }
+    cmd.env("PYTHONDONTWRITEBYTECODE", "1")
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
     let out = tokio::time::timeout(REGENERATE_TIMEOUT, cmd.output())

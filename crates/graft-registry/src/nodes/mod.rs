@@ -7,8 +7,11 @@ mod load;
 mod search;
 mod shared;
 
-pub use code_hash::{pyproject_newer, python_code_hash};
-pub use discover::{MANIFEST_FILE, plugin_dirs, read_manifest, read_manifest_checked};
+pub use code_hash::{pyproject_newer, pyproject_newer_than, python_code_hash};
+pub use discover::{
+    MANIFEST_FILE, PluginManifestFile, cached_manifest_path, plugin_dirs, read_manifest,
+    read_manifest_checked, read_plugin_manifest,
+};
 pub(crate) use impl_hash::{builtin_impl_hash, source_tree_hash};
 pub use impl_hash::{impl_hash, lock_hash};
 pub use load::{LoadOptions, is_plugin_name};

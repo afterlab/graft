@@ -48,6 +48,10 @@ pub struct Config {
     /// `[agents]`: whether agents may attach to the running app (Preferences > Agents).
     #[serde(default)]
     pub agents: crate::AgentsSection,
+    /// Plugin folders, besides `<data>/plugins`, whose manifest Graft rebuilds in the folder itself: the one
+    /// `graft plugin new` just wrote. Never read from a config file.
+    #[serde(skip)]
+    pub manifest_in_place: Vec<PathBuf>,
 }
 
 /// `[media]`: optional paths of the ffmpeg and ffprobe binaries. The app reads them; workers get
@@ -218,6 +222,7 @@ impl Config {
             media: MediaSection::default(),
             approvals: crate::ApprovalsSection::default(),
             agents: crate::AgentsSection::default(),
+            manifest_in_place: Vec::new(),
         }
     }
 

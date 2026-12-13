@@ -103,6 +103,8 @@ The first public version.
   longer ask twice.
 - `graft graph from-png` refuses to overwrite an existing file, every command and flag has a help line, and
   piping output into `head` exits quietly.
+- Graft never rewrites the manifest of a built-in pack in a checkout or an install, or of a configured plugin
+  folder: a stale one is rebuilt into the data folder and used from there.
 
 ### Removed
 

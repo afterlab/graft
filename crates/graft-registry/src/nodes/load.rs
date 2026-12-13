@@ -1,8 +1,9 @@
 //! Building a [`NodeRegistry`]: discovery, manifest checks, version clashes, requirements.
 
 use super::{
-    DisabledPlugin, LoadedPlugin, NodeRegistry, PluginDiagnostic, Severity, SubgraphNode,
-    builtin_impl_hash, impl_hash, lock_hash, plugin_dirs, read_manifest_checked, source_tree_hash,
+    DisabledPlugin, LoadedPlugin, NodeRegistry, PluginDiagnostic, PluginManifestFile, Severity,
+    SubgraphNode, builtin_impl_hash, impl_hash, lock_hash, plugin_dirs, read_plugin_manifest,
+    source_tree_hash,
 };
 use crate::RegistryError;
 use graft_types::*;
@@ -17,6 +18,9 @@ pub struct LoadOptions {
     /// The SDK version this build speaks; a plugin whose `sdk` range excludes it is disabled.
     /// `None` skips the check.
     pub sdk_version: Option<semver::Version>,
+    /// The folder of rebuilt manifests (see [`super::cached_manifest_path`]): a plugin folder whose own
+    /// manifest is out of date loads the current copy from here when there is one.
+    pub manifest_cache: Option<PathBuf>,
 }
 
 struct Candidate {
@@ -40,10 +44,18 @@ impl NodeRegistry {
             .collect();
         for root in roots {
             for dir in plugin_dirs(root) {
-                match read_manifest_checked(&dir) {
-                    Ok((manifest, fresh)) => {
+                match read_plugin_manifest(&dir, opts.manifest_cache.as_deref()) {
+                    Ok(PluginManifestFile {
+                        manifest,
+                        fresh,
+                        cached,
+                        ..
+                    }) => {
                         if !fresh {
                             reg.note(Severity::Warning, Some(&manifest.name), "manifest_hash does not match its nodes: the manifest is stale, rebuild it with the SDK".into());
+                        }
+                        if let Some(copy) = cached {
+                            reg.note(Severity::Info, Some(&manifest.name), format!("the manifest in its folder is out of date; using the one Graft rebuilt in {}", copy.display()));
                         }
                         cands.push(Candidate {
                             manifest,

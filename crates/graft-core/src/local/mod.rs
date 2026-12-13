@@ -258,7 +258,8 @@ impl LocalEngine {
         for d in nodes.diagnostics() {
             match d.severity {
                 graft_registry::Severity::Error => tracing::error!("plugins: {}", d.message),
-                _ => tracing::warn!("plugins: {}", d.message),
+                graft_registry::Severity::Warning => tracing::warn!("plugins: {}", d.message),
+                graft_registry::Severity::Info => tracing::info!("plugins: {}", d.message),
             }
         }
         for d in nodes.disabled() {
@@ -377,7 +378,11 @@ impl Drop for LocalEngine {
 pub(crate) fn load_nodes(config: &Config) -> crate::Result<NodeRegistry> {
     let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
     let roots = config.plugin_roots();
-    let mut registry = NodeRegistry::load(builtin, &roots)
+    let opts = graft_registry::LoadOptions {
+        manifest_cache: Some(config.manifest_cache_dir()),
+        ..Default::default()
+    };
+    let mut registry = NodeRegistry::load_with(builtin, &roots, &opts)
         .map_err(|e| crate::util::other(format!("plugins: {e}")))?;
     // The UI shows this note (registry diagnostics); the CLI refuses to start without the packs.
     if let Some(message) = config.missing_packs() {

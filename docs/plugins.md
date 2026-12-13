@@ -262,7 +262,11 @@ PY=$(graft env status | grep example.toy | cut -f4)
 (id, state, Python version, interpreter path, plugins), so `cut -f4` of the plugin's line is the path.
 
 `graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code or
-`pyproject.toml` changed (a `pyproject.toml` saved after the manifest was built). Nodes are written ordered
+`pyproject.toml` changed (a `pyproject.toml` saved after the manifest was built). Graft writes the rebuilt
+manifest into the plugin folder only for plugins you installed (`graft plugin add`, copied or linked); for the
+built-in packs and configured plugin folders (a Graft checkout or install, `GRAFT_PLUGIN_DIRS`) it writes it to
+`manifests/` in the data folder and uses that copy while the folder's own manifest is out of date, so it never
+changes files in a checkout or an install. Nodes are written ordered
 by id and hashed (`manifest_hash`); a worker refuses a plugin whose manifest no longer matches its code, so
 commit the manifest with the code. Migrations between majors are declarative (`rename_input`, `map_value`,
 `retype`, ...) and run in the engine without Python.

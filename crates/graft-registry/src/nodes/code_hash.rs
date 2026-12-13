@@ -34,12 +34,16 @@ pub fn python_code_hash(plugin_root: &Path) -> Option<String> {
 /// declared models, labels) feeds the manifest but not the `code_hash`. The slack keeps files that
 /// were copied or checked out together from looking changed.
 pub fn pyproject_newer(plugin_root: &Path) -> bool {
-    let modified = |name: &str| {
-        std::fs::metadata(plugin_root.join(name))
-            .and_then(|m| m.modified())
-            .ok()
-    };
-    match (modified("pyproject.toml"), modified(super::MANIFEST_FILE)) {
+    pyproject_newer_than(plugin_root, &plugin_root.join(super::MANIFEST_FILE))
+}
+
+/// [`pyproject_newer`] against the manifest file `manifest` (a rebuilt copy kept outside the folder).
+pub fn pyproject_newer_than(plugin_root: &Path, manifest: &Path) -> bool {
+    let modified = |path: &Path| std::fs::metadata(path).and_then(|m| m.modified()).ok();
+    match (
+        modified(&plugin_root.join("pyproject.toml")),
+        modified(manifest),
+    ) {
         (Some(project), Some(manifest)) => project
             .duration_since(manifest)
             .is_ok_and(|d| d > std::time::Duration::from_secs(2)),

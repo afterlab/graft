@@ -173,6 +173,7 @@ fn main() {
         &[a.clone(), b.clone()],
         &LoadOptions {
             sdk_version: Some("0.3.0".parse().unwrap()),
+            ..LoadOptions::default()
         },
     )
     .unwrap();
