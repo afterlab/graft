@@ -14,8 +14,8 @@ From the checkout (`tools/make_weights.py` writes the four files; nothing is dow
 ```sh
 graft plugin add --link --yes examples/plugins/toy-diffusion
 graft env sync example.toy
-ENV=$(graft env status | grep example.toy | cut -f1)
-~/.local/share/graft/e/$ENV/.venv/bin/python examples/plugins/toy-diffusion/tools/make_weights.py ~/.local/share/graft/models/toy
+PY=$(graft env status | grep example.toy | cut -f4)
+"$PY" examples/plugins/toy-diffusion/tools/make_weights.py "${GRAFT_DATA_DIR:-$HOME/.local/share/graft}"/models/toy
 graft models scan
 graft models list --kind toy_denoiser
 graft run examples/plugins/toy-diffusion/toy-basic.graft

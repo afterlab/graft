@@ -60,12 +60,12 @@ decides them (Ask, the default, or Allow).
 A workflow with an interface (named inputs and outputs) and `meta.recipe.publish` set becomes a tool of its
 own, `recipe_<slug>`, whose input schema is the interface: a prompt becomes a string, a seed an integer or
 `"random"`, a model input an enum of matching models. A call runs the workflow, waits and returns its
-interface outputs: images and audio saved into the outputs folder (image blocks too), text inline. Publish a workflow by saving it into the recipes folder,
-`~/.local/share/graft/recipes/`, or by keeping it open in the app; Graft sends `tools/list_changed` when the
+interface outputs: images and audio saved into the outputs folder (image blocks too), text inline. Publish a workflow by saving it into the recipes folder
+(`recipes` in the data folder: `GRAFT_DATA_DIR`, else `~/.local/share/graft`), or by keeping it open in the app; Graft sends `tools/list_changed` when the
 set changes. `examples/sdxl-vpred-basic.graft` is set up this way (prompt, negative prompt, checkpoint, seed, steps, CFG):
 
 ```sh
-cp examples/sdxl-vpred-basic.graft ~/.local/share/graft/recipes/
+cp examples/sdxl-vpred-basic.graft "${GRAFT_DATA_DIR:-$HOME/.local/share/graft}/recipes/"
 ```
 
 Graph > Interface and Recipe (Ctrl+Alt+I) edits the interface and the recipe settings in the app.

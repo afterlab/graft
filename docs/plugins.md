@@ -253,14 +253,13 @@ environment with its id, state and the plugins in it.
 For the toy example below:
 
 ```sh
-ENV=$(graft env status | grep example.toy | cut -f1)
-~/.local/share/graft/e/$ENV/.venv/bin/python -m graft build-manifest examples/plugins/toy-diffusion
-~/.local/share/graft/e/$ENV/.venv/bin/python -m graft check examples/plugins/toy-diffusion
+PY=$(graft env status | grep example.toy | cut -f4)
+"$PY" -m graft build-manifest examples/plugins/toy-diffusion
+"$PY" -m graft check examples/plugins/toy-diffusion
 ```
 
-`<env python>` is the interpreter of the plugin's environment: `~/.local/share/graft/e/<id>/.venv/bin/python`
-(`%LOCALAPPDATA%\graft\data\e\<id>\.venv\Scripts\python.exe` on Windows), where `<id>` is the environment id
-`graft env status` prints next to the plugin.
+`<env python>` is the interpreter of the plugin's environment: `graft env status` prints one line per environment
+(id, state, Python version, interpreter path, plugins), so `cut -f4` of the plugin's line is the path.
 
 `graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code or
 `pyproject.toml` changed (a `pyproject.toml` saved after the manifest was built). Nodes are written ordered
@@ -398,14 +397,16 @@ every piece is what a real port needs. Install it, then make its weight files wi
 ```sh
 graft plugin add --link --yes examples/plugins/toy-diffusion
 graft env sync example.toy
-ENV=$(graft env status | grep example.toy | cut -f1)
-~/.local/share/graft/e/$ENV/.venv/bin/python examples/plugins/toy-diffusion/tools/make_weights.py ~/.local/share/graft/models/toy
+PY=$(graft env status | grep example.toy | cut -f4)
+"$PY" examples/plugins/toy-diffusion/tools/make_weights.py "${GRAFT_DATA_DIR:-$HOME/.local/share/graft}"/models/toy
 graft models scan
 graft models list --kind toy_denoiser
 graft run examples/plugins/toy-diffusion/toy-basic.graft
 ```
 
-`models list` shows three files of kind `toy_denoiser` with arch `toydiff`.
+The weights go to `models/toy` in Graft's data folder (`GRAFT_DATA_DIR` when it is set, else `~/.local/share/graft`;
+see [Troubleshooting](troubleshooting.md#where-things-are)), a model folder Graft always indexes. `models list` shows
+three files of kind `toy_denoiser` with arch `toydiff`.
 
 1. **Architecture id.** `archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]`.
    Its nodes type models as `Model<A>`, so a toy model can never reach an SDXL sampler and vice versa.

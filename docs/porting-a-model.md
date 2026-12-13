@@ -202,8 +202,8 @@ code 3.
 ```
 
 - [ ] In a Graft checkout, `cargo xtask check-manifest <plugin>/graft-plugin.json` parses it with the engine's
-      types. `<env python>` is the environment's interpreter, `~/.local/share/graft/e/<id>/.venv/bin/python`,
-      where `<id>` is the id `graft env status` prints for the plugin.
+      types. `<env python>` is the environment's interpreter, the fourth column `graft env status` prints
+      on the plugin's line (`graft env status | grep <name> | cut -f4`).
 
 Check: both commands print ok; `graft plugin reload` reports no manifest errors.
 
