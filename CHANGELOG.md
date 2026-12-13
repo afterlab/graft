@@ -110,6 +110,7 @@ The first public version.
 - Every workflow opened together (at launch or forwarded to the running app) is fitted to its content when its
   tab is first shown, not only the active one.
 - Model fields cut a long model name from the start, so its end stays visible, on the card and at compact zoom.
+- The Log's source tags read as names: a worker's output by what it serves, a node by its title.
 
 ### Removed
 

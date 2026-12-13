@@ -4,7 +4,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::panel::{LEVELS, LogPanel, clock, level_ink, level_name, source_ink, source_label};
+use super::panel::{LEVELS, LogPanel, clock, level_ink, level_name, source_ink};
 use crate::actions::ctx;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
@@ -36,12 +36,19 @@ impl LogPanel {
                 text_button("log-source-all", "All sources", self.source.is_none(), true)
                     .on_click(cx.listener(|this, _, _, cx| this.set_source(None, cx))),
             );
-        for (ix, (source, count)) in self.sources.iter().take(SOURCE_TAGS).enumerate() {
+        let bridge = self.bridge.read(cx);
+        let labels: Vec<String> = self
+            .sources
+            .iter()
+            .take(SOURCE_TAGS)
+            .map(|(s, _)| bridge.source_name(s))
+            .collect();
+        for (ix, ((source, count), label)) in self.sources.iter().zip(labels).enumerate() {
             let name = source.clone();
             sources = sources.child(
                 text_button(
                     ("log-source", ix),
-                    format!("{} {count}", source_label(source)),
+                    format!("{label} {count}"),
                     self.source.as_ref() == Some(source),
                     true,
                 )
@@ -137,7 +144,7 @@ impl LogPanel {
                     .text_ellipsis()
                     .whitespace_nowrap()
                     .text_color(theme::color(source_ink(&line.source)))
-                    .child(source_label(&line.source)),
+                    .child(bridge.source_name(&line.source)),
             )
             .child(
                 div()

@@ -31,7 +31,7 @@ pub(super) fn level_name(s: Severity) -> &'static str {
 
 /// A log source as people read it: "doc" is "Workflow", "setup" is "Python setup", a worker's module
 /// path keeps its last part. The filter and search still match the source tag itself.
-pub(super) fn source_label(source: &str) -> String {
+pub(crate) fn source_label(source: &str) -> String {
     let known = match source {
         "doc" => "Workflow",
         "setup" => "Python setup",
@@ -216,7 +216,7 @@ impl LogPanel {
                     "{} {:7} {} {}",
                     clock(l.at),
                     level_name(l.severity),
-                    source_label(&l.source),
+                    bridge.source_name(&l.source),
                     l.message
                 )
             })

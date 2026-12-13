@@ -54,6 +54,8 @@ pub struct BridgeEvent(pub Arc<EngineEvent>);
 pub struct EngineBridge {
     engine: Option<Arc<LocalEngine>>,
     log: VecDeque<LogLine>,
+    /// The readable name of each log source tag seen (worker environments and node paths resolved once).
+    source_names: std::collections::HashMap<String, String>,
     events_seen: u64,
     /// The jobs the engine reported, with their nodes and timings (Queue panel, status bar).
     board: RunBoard,
@@ -123,6 +125,7 @@ impl EngineBridge {
         let mut bridge = Self {
             engine,
             log: VecDeque::new(),
+            source_names: Default::default(),
             events_seen: 0,
             board: RunBoard::default(),
             memory: None,
@@ -307,6 +310,14 @@ impl EngineBridge {
         self.log.len()
     }
 
+    /// The name the log shows for the source tag `source` ("Toy Diffusion worker", a node's title).
+    pub fn source_name(&self, source: &str) -> String {
+        self.source_names
+            .get(source)
+            .cloned()
+            .unwrap_or_else(|| crate::logs::source_name(None, source))
+    }
+
     /// The `index`-th line still in the ring (0 = oldest).
     pub fn log_line(&self, index: usize) -> Option<&LogLine> {
         self.log.get(index)
@@ -333,10 +344,15 @@ impl EngineBridge {
         if self.log.len() == LOG_CAPACITY {
             self.log.pop_front();
         }
+        let source: String = source.into();
+        if !self.source_names.contains_key(&source) {
+            let name = crate::logs::source_name(self.engine.as_deref(), &source);
+            self.source_names.insert(source.clone(), name);
+        }
         let line = LogLine {
             at: std::time::SystemTime::now(),
             severity,
-            source: source.into(),
+            source,
             message: message.into(),
         };
         if let Some((file, _)) = LOG_FILE.get() {
