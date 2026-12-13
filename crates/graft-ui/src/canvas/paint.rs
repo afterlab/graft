@@ -143,6 +143,7 @@ pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport, dots: bo
     let (cx, cy) = (f32::from(canvas.center().x), f32::from(canvas.center().y));
     let (hw, hh) = (f32::from(canvas.size.width) / 2.0, f32::from(canvas.size.height) / 2.0);
     let outer = tk::canvas::GRID_VIGNETTE_OUTER;
+    let ink = theme::hsla(tk::canvas::GRID_DOT_INK);
     let vis = vp.visible(canvas);
     let mut y = (vis.origin.y / step).floor() * step;
     while y <= vis.origin.y + vis.size.height {
@@ -163,9 +164,8 @@ pub fn grid(window: &mut Window, canvas: Bounds<Pixels>, vp: &Viewport, dots: bo
             if strength < 0.01 {
                 continue;
             }
-            let ink = theme::hsla(tk::canvas::GRID_DOT_INK.with_alpha(strength));
             let r = Bounds::new(point(device(at.x - px(side / 2.0)), device(at.y - px(side / 2.0))), size(px(side), px(side)));
-            window.paint_quad(fill(r, ink));
+            window.paint_quad(fill(r, ink.opacity(strength)));
         }
     }
 }

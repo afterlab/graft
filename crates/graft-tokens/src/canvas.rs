@@ -5,7 +5,7 @@ use crate::{ColorRole, Rgba};
 
 /// The grid is one dot per `Size::NodeGrid` cell, the lattice frames, node origins and node sizes snap to.
 /// Dots closer than this on screen skip to every second cell, then every fourth, … (screen px).
-pub const GRID_MINOR_MIN_SPACING: f32 = 10.0;
+pub const GRID_MINOR_MIN_SPACING: f32 = 12.0;
 
 /// A dot at full strength: its ink (opaque over `ColorRole::Canvas`) and its side (screen px, whole device
 /// pixels).
