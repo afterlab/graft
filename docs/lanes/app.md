@@ -5,6 +5,8 @@ package id, what was built, evidence paths under `$GRAFT_EVIDENCE_DIR/<package>/
 the contracts, the inbox requests it handled or rejected (and why), open items. Requests to other lanes
 are not written here: they go to the owning lane's inbox, `$GRAFT_INBOX/<owning lane>.md`.
 
+Wording note (item 26): where the sections below say "Group" (group node, Group tab, "Group 2 nodes", Ctrl+G grouping, `group()` / `ungroup()`) they describe screenshots and code taken before the rename. The product says "Subgraph" in every user-visible string; the old name survives only in these notes, in the engine's `group` op and in the `a5-group` fixture file name.
+
 ## A1: tokens, theme, shell
 
 Built (crates `graft-tokens`, `graft-ui`, `assets/`):
