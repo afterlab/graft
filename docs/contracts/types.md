@@ -242,7 +242,9 @@ folders, the `config.json` `model_type · architectures[0]` or pipeline `_class_
   loads folders, so without a matching rule a folder a plugin declares takes that declaration's kind and arch
   (rule `declared by plugin <p>: <id>`); anything else gets the folder hint's kind (else `folder`) and
   `unsupported`: "model folder (<config>, N shards, M tensors) that no plugin rule recognises". A shard whose
-  header cannot be read (an unfinished copy) makes the folder unsupported with that reason.
+  header cannot be read (an unfinished copy) makes the folder unsupported with that reason. An unsupported
+  folder that holds a recognised weights file (a diffusers-layout ControlNet, a CLIP vision folder) is not
+  listed: that file is its one entry.
 - Sub-model folders inside a model folder are part of it, never listed as folders of their own. Hidden files
   and folders (unfinished downloads) are never part of a folder.
 

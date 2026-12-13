@@ -231,11 +231,12 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   failures are `EnvError::Setup(SetupFailure)` (kind, title, what to do, uv's error lines). A uv step that fails
   on the network is run again up to four times (5, 15, 30 s apart); uv keeps finished wheels in its cache, so a
   retry continues where the connection dropped.
-- **uv download** (`fetch.rs`, pins in `uv_pin.rs`, the only place the version and checksums live, with how to
-  bump them): when no uv is found and downloads are allowed, the pinned release archive for this platform (Linux
-  and Windows x86_64 and aarch64, macOS) is fetched into `<data>/bin/.download/` with HTTP range requests (a
-  dropped connection resumes from the bytes on disk; 15 s connect and 45 s stall timeouts; four attempts), its
-  size and sha256 checked against the compiled-in values (a mismatch is deleted and fetched once more), and only
+- **uv download** (`uv_pin.rs`: the pins, the only place the version and checksums live, with how to bump them,
+  and the fetch): when no uv is found and downloads are allowed, the pinned release archive for this platform
+  (Linux and Windows x86_64 and aarch64, macOS) is fetched into `<data>/bin/.download/` by the same downloader
+  as declared models (graft-registry `download::fetch`: HTTP range requests, so a dropped connection or a killed
+  process resumes from the bytes on disk; 20 s connect and 45 s stall timeouts; six attempts), its size and
+  sha256 checked against the compiled-in values (a mismatch is deleted and fetched once more), and only
   the `uv` executable unpacked into `<data>/bin` with `uv.version` beside it. Proxies come from
   `HTTPS_PROXY` / `ALL_PROXY` / `HTTP_PROXY` (as uv reads them); `GRAFT_UV_DOWNLOAD_URL` names a mirror. An
   explicit `GRAFT_UV` that does not exist is an error, never replaced by a download.
