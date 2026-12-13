@@ -279,6 +279,7 @@ fn run_section(run: Option<&NodeRun>) -> Div {
         // The message itself is the issue line below ("Failed: ..."), wrapped to the card.
         Some(NodeRunState::Failed { .. }) => ("failed".to_owned(), ColorRole::Error),
         Some(NodeRunState::Skipped) => ("skipped".to_owned(), ColorRole::Faint),
+        Some(NodeRunState::Cancelled) => ("cancelled".to_owned(), ColorRole::Faint),
         None => ("not run yet".to_owned(), ColorRole::Faint),
     };
     let mut section = section.child(row("Run", state, ink));
