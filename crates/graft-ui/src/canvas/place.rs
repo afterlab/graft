@@ -71,7 +71,26 @@ impl CanvasView {
         };
         if let (Some(content), Some(b)) = (selected.or_else(|| self.content_bounds()), self.shared.bounds.get()) {
             self.viewport = self.fit_clear(content, b);
+            self.auto_fit = (selected.is_none()).then_some(self.viewport);
             cx.notify();
+        }
+    }
+
+    /// Each frame: the canvas changed size by `shift` (graph units) last frame, or a workflow just opened.
+    /// A view nobody moved since it was fitted is fitted again for the new size (the window settling at
+    /// its real size right after opening, a dock opening); any other view keeps its content where it was
+    /// on screen.
+    pub(super) fn follow_resize(&mut self, shift: Point<f32>, canvas: Bounds<Pixels>) {
+        if shift != point(0.0, 0.0) {
+            if self.auto_fit == Some(self.viewport) {
+                self.pending_fit = true;
+            } else {
+                self.viewport.center = point(self.viewport.center.x + shift.x, self.viewport.center.y + shift.y);
+            }
+        }
+        if std::mem::take(&mut self.pending_fit) {
+            self.fit_on_open(canvas);
+            self.auto_fit = Some(self.viewport);
         }
     }
 

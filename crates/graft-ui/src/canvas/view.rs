@@ -117,6 +117,8 @@ pub struct CanvasView {
     pub(super) hover: Hover,
     pub(super) focus: FocusHandle,
     pub(super) pending_fit: bool,
+    /// The view the last fit chose: while it is unchanged, a new canvas size fits again (place.rs).
+    pub(super) auto_fit: Option<Viewport>,
     /// Nodes in the order they were added (newest last): they paint and hit above older ones.
     pub(super) raised: Vec<SharedString>,
     pan_origin: Option<(Instant, Point<f32>)>,
@@ -304,6 +306,7 @@ impl CanvasView {
             hover: Hover::default(),
             focus: cx.focus_handle(),
             pending_fit,
+            auto_fit: None,
             raised: Vec::new(),
             pan_origin: None,
             probed: None,
@@ -571,14 +574,9 @@ impl Render for CanvasView {
         self.update_palette(cx);
         self.arm_notice_timer(cx);
         let bounds = self.shared.bounds.get();
-        // The canvas changed size last frame: keep the content where it was on screen.
         let shift = self.shared.resize_shift.replace(point(0.0, 0.0));
-        if shift != point(0.0, 0.0) {
-            self.viewport.center = point(self.viewport.center.x + shift.x, self.viewport.center.y + shift.y);
-        }
-        if let Some(b) = bounds.filter(|_| self.pending_fit) {
-            self.pending_fit = false;
-            self.fit_on_open(b);
+        if let Some(b) = bounds {
+            self.follow_resize(shift, b);
         }
         if self.options.auto_pan {
             self.advance_auto_pan();
