@@ -35,6 +35,8 @@ pub struct NodeRun {
     pub total_ms: u64,
     /// Run info beyond the state that the engine reported for the node (Free VRAM: what it freed and what is left).
     pub info: Option<serde_json::Value>,
+    /// The seed the node's last run used (its run manifest's `seeds`): a random seed field shows it.
+    pub seed: Option<u64>,
 }
 
 /// A preview the engine sent for a node (an RGB frame, at most 512 px on a side).
@@ -126,6 +128,11 @@ impl RunLog {
     }
 
     /// The engine's run info for node `path` (from the finished job's snapshot).
+    pub fn set_seed(&mut self, path: &str, seed: u64) {
+        self.nodes.entry(path.to_owned()).or_default().seed = Some(seed);
+        self.generation += 1;
+    }
+
     pub fn set_info(&mut self, path: &str, info: serde_json::Value) {
         self.nodes.entry(path.to_owned()).or_default().info = Some(info);
         self.generation += 1;

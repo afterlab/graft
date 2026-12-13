@@ -121,6 +121,17 @@ impl CanvasView {
         issues
     }
 
+    /// Random seed fields show the seed their node's last run used; the document keeps its own value.
+    pub(super) fn show_run_seeds(&self, graph: &mut super::model::CanvasGraph) {
+        use super::model::{SEED_MAX, SeedMode, Value, WidgetKind};
+        for node in &mut graph.nodes {
+            let Some(seed) = self.node_run(&node.id).and_then(|r| r.seed) else { continue };
+            for row in node.inputs.iter_mut().filter(|r| matches!(r.widget, Some(WidgetKind::Seed)) && r.seed_mode == SeedMode::Random && !r.linked) {
+                row.value = Value::Int(seed.min(SEED_MAX as u64) as i64);
+            }
+        }
+    }
+
     /// The run records of the node `id` of the scope on screen (under every path it can have).
     pub(super) fn node_run(&self, id: &str) -> Option<super::runinfo::NodeRun> {
         let paths: Vec<String> = self.run_prefixes().iter().map(|p| join(p, id)).collect();

@@ -5,6 +5,7 @@
 
 use gpui_kit::*;
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
@@ -131,7 +132,9 @@ impl Element for CanvasElement {
         // Paint order: newest last (the projection's order), the selection above everything.
         nodes.sort_by_key(|i| self.decor.selection.nodes.contains(i));
         let wire_bounds = &self.shared.wire_bounds;
-        let wires: Vec<u32> = self.shared.wires.query(vis).into_iter().filter(|i| wire_bounds[*i as usize].intersects(&vis)).collect();
+        // The wire picked up from its input is not drawn (nor hit-tested) while it is dragged.
+        let hidden = self.decor.hidden_wire;
+        let wires: Vec<u32> = self.shared.wires.query(vis).into_iter().filter(|i| Some(*i) != hidden && wire_bounds[*i as usize].intersects(&vis)).collect();
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (ix, card) in &mut self.cards {
                 let r = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[*ix as usize]), bounds);
@@ -169,9 +172,12 @@ impl Element for CanvasElement {
             }
             decor::frame_selected(window, &graph, &self.decor, &vp, bounds);
             counts.wires = state.wires.len();
-            let shown: Vec<u32> = state.wires.iter().copied().filter(|w| Some(*w) != self.decor.hidden_wire).collect();
+            let shown = &state.wires;
+            // Each painted node finds its card (and media card) in one lookup, not a scan of every card.
+            let cards: HashMap<u32, usize> = self.cards.iter().enumerate().map(|(i, (ix, _))| (*ix, i)).collect();
+            let media_cards: HashMap<u32, usize> = self.media_cards.iter().enumerate().map(|(i, (ix, _))| (*ix, i)).collect();
             if !far {
-                counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
+                counts.paths = paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
                 decor::reroutes_selected(window, &graph, &self.decor, &vp, bounds);
             }
@@ -187,7 +193,7 @@ impl Element for CanvasElement {
                 }
                 // Full LOD has a card for every visible node; compact LOD only for live nodes
                 // (pointer, focus, slider drag, open option list); the rest are painted.
-                let card = self.cards.iter_mut().find(|(c, _)| *c == ix);
+                let card = cards.get(&ix).map(|&i| &mut self.cards[i]);
                 match (lod, card) {
                     (Lod::Silhouette, _) => paint::silhouette(window, &graph.nodes[ix as usize], &vp, bounds),
                     (_, Some((_, card))) => {
@@ -196,7 +202,7 @@ impl Element for CanvasElement {
                     }
                     (_, None) => {
                         compact::compact(window, cx, &graph, ix, self.hovered_node == Some(ix), self.renaming.0 != Some(ix), &vp, bounds);
-                        if let Some((_, media)) = self.media_cards.iter_mut().find(|(c, _)| *c == ix) {
+                        if let Some((_, media)) = media_cards.get(&ix).map(|&i| &mut self.media_cards[i]) {
                             let clip = vp.rect_to_screen(geometry::node_bounds(&graph.nodes[ix as usize]), bounds);
                             window.with_content_mask(Some(ContentMask { bounds: clip }), |window| media.paint(window, cx));
                         }
@@ -222,7 +228,7 @@ impl Element for CanvasElement {
                 }
             }
             if far {
-                counts.paths = paint_wires(window, &graph, &shown, self.hovered_wire, &vp, bounds, shape);
+                counts.paths = paint_wires(window, &graph, shown, self.hovered_wire, &vp, bounds, shape);
                 decor::wires(window, &graph, &self.decor, &vp, bounds, shape);
             }
             // Phase tags go over every node, so a tag is never hidden by its neighbour.

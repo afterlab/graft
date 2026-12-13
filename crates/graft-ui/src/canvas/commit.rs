@@ -229,7 +229,8 @@ impl CanvasView {
             let excess = self.raised.len().saturating_sub(RAISED_MAX);
             self.raised.drain(..excess);
         }
-        let graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
+        let mut graph = project::project(&self.editor, &self.folds, &self.issues_with_failures(), &self.raised);
+        self.show_run_seeds(&mut graph);
         let mut remap: HashMap<Key, Key> = HashMap::new();
         for (oi, (id, ports)) in old.iter().enumerate() {
             let Some(ni) = graph.find(id) else { continue };

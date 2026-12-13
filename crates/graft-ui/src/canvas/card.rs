@@ -27,7 +27,7 @@ pub struct CardCtx<'a> {
 }
 
 fn title_band(node: &CanvasNode, title: bool, fit: &super::header::HeaderFit) -> Div {
-    let (fill, _) = fills(node.label);
+    let (fill, _) = fills(node);
     div()
         .h(rem_size(Size::NodeTitleBand))
         .flex_none()
@@ -163,7 +163,7 @@ pub fn media_only(ix: u32, host: &Entity<crate::media::NodeMedia>) -> AnyElement
 
 pub fn card(ctx: &CardCtx, ix: u32, cache: &mut WidgetCache, window: &mut Window, cx: &mut App) -> AnyElement {
     let node = &ctx.graph.nodes[ix as usize];
-    let (_, body_fill) = fills(node.label);
+    let (_, body_fill) = fills(node);
     let fit = super::header::fit(window, node);
     let shell = div()
         .id(ElementId::NamedInteger("node".into(), u64::from(ix)))

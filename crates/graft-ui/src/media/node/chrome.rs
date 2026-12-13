@@ -108,7 +108,7 @@ impl MediaHost {
                 .items_center()
                 .gap(side)
                 .py(side)
-                .child(div().flex_1().min_w_0().overflow_hidden().child(label(name, role)))
+                .child(div().flex_1().min_w_0().overflow_hidden().child(label(name, role).whitespace_nowrap().text_ellipsis_start()))
                 .child(
                     button("choose-file", false)
                         .child(label("Choose file", tk::ColorRole::Foreground))

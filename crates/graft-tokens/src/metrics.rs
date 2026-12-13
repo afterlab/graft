@@ -149,6 +149,8 @@ pub enum Size {
     NodeStepButton,
     /// Value cell beside a node slider.
     NodeSliderValue,
+    /// The zoom controls' percentage button: wide enough for "100%" in the mono face, so it never changes width.
+    ZoomPercent,
     ToggleTrackWidth,
     ToggleTrackHeight,
     ToggleKnob,
@@ -263,6 +265,7 @@ pub fn size(s: Size) -> f32 {
         CompareRoomyWidth => 450.0,
         NodeStepButton => 16.0,
         NodeSliderValue => 40.0,
+        ZoomPercent => 48.0,
         ToggleTrackWidth => 28.0,
         ToggleTrackHeight => 16.0,
         ToggleKnob => 12.0,
@@ -354,8 +357,9 @@ pub fn shadow(e: Elevation) -> Option<Shadow> {
         Elevation::Popup => Some(Shadow { offset_y: 0.0, blur: 8.0, color: black.with_alpha(0.45) }),
         Elevation::Dialog => Some(Shadow { offset_y: 12.0, blur: 40.0, color: black.with_alpha(0.60) }),
         Elevation::Drag => Some(Shadow { offset_y: 18.0, blur: 48.0, color: black.with_alpha(0.55) }),
-        Elevation::Node => Some(Shadow { offset_y: 4.0, blur: 14.0, color: black.with_alpha(0.45) }),
-        Elevation::NodeSelected => Some(Shadow { offset_y: 8.0, blur: 24.0, color: black.with_alpha(0.65) }),
+        // The canvas is near black: a node's shadow needs a strong, offset black to read at scales 1.0 and 1.5.
+        Elevation::Node => Some(Shadow { offset_y: 6.0, blur: 18.0, color: black.with_alpha(0.85) }),
+        Elevation::NodeSelected => Some(Shadow { offset_y: 12.0, blur: 30.0, color: black.with_alpha(1.0) }),
     }
 }
 

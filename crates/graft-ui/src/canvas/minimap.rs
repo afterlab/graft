@@ -125,6 +125,11 @@ impl CanvasView {
         self.settings.minimap && !self.canvas_narrow() && !self.is_empty()
     }
 
+    /// The minimap's corner is reserved (its setting is on and the canvas is wide enough), drawn yet or not.
+    pub(super) fn minimap_room(&self) -> bool {
+        self.settings.minimap && !self.canvas_narrow()
+    }
+
     /// The canvas is narrower than `MINIMAP_MIN_CANVAS` logical px.
     pub(super) fn canvas_narrow(&self) -> bool {
         self.shared.bounds.get().is_some_and(|b| f32::from(b.size.width) < tk::canvas::MINIMAP_MIN_CANVAS)

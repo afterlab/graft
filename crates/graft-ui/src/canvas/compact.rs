@@ -44,7 +44,7 @@ pub fn compact(window: &mut Window, cx: &mut App, graph: &CanvasGraph, ix: u32, 
     let node = &graph.nodes[ix as usize];
     let pen = Pen { vp, canvas };
     let r = pen.rect(geo::node_bounds(node));
-    paint::card(window, r, vp.zoom, Some(border_role(hovered)), node.label);
+    paint::card(window, r, vp.zoom, Some(border_role(hovered)), node);
     window.with_content_mask(Some(ContentMask { bounds: r }), |window| {
         header(window, cx, node, title, &pen);
         if node.collapsed {
@@ -208,13 +208,20 @@ fn input(window: &mut Window, cx: &mut App, node: &CanvasNode, i: usize, row: &I
     }
 }
 
+/// The "Advanced" fold row: the same caret glyph and text as the live card's.
 fn fold(window: &mut Window, cx: &mut App, node: &CanvasNode, b: Bounds<f32>, pen: &Pen) {
     let role = tk::canvas::NODE_LABEL_TYPE;
-    let label: SharedString = match (node.fold_open, node.slots.hidden) {
-        (false, n) if n > 0 => format!("> Advanced ({n})").into(),
-        (true, _) => "v Advanced".into(),
-        _ => "> Advanced".into(),
+    let label: SharedString = match node.slots.hidden {
+        n if n > 0 => format!("Advanced ({n})").into(),
+        _ => "Advanced".into(),
     };
-    let at = pen.s(point(b.origin.x + geo::row_inset(), b.origin.y + b.size.height / 2.0));
-    text(window, cx, &label, role, pen.font(role), at, theme::color(ColorRole::Muted), false);
+    let (x, y) = (b.origin.x + geo::row_inset(), b.origin.y + b.size.height / 2.0);
+    let side = tk::size(Size::IconSmall);
+    let muted = theme::color(ColorRole::Muted);
+    if side * pen.vp.zoom >= tk::canvas::MIN_TEXT_PX {
+        let glyph = if node.fold_open { crate::icons::Icon::CaretDown } else { crate::icons::Icon::CaretRight };
+        let r = pen.rect(Bounds::new(point(x, y - side / 2.0), size(side, side)));
+        window.paint_svg(r, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), muted, cx).ok();
+    }
+    text(window, cx, &label, role, pen.font(role), pen.s(point(x + side + tk::space(Space::Xs), y)), muted, false);
 }
