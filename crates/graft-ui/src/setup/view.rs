@@ -203,7 +203,8 @@ impl SetupScreen {
                 .p(theme::px_space(tk::Space::S))
                 .rounded(theme::px_radius(tk::Radius::Medium))
                 .bg(theme::color(tk::ColorRole::SurfaceSunken))
-                .children(lines),
+                // Lines keep their height; the panel scrolls instead.
+                .children(lines.into_iter().map(|line| line.flex_none())),
         )
     }
 
@@ -269,18 +270,20 @@ impl SetupScreen {
             }
             None => steps = steps.child(small("Checking what is needed...", tk::ColorRole::Muted)),
         }
+        // In a short window only Details gives up height (it scrolls); everything else keeps its own.
         div()
             .w_full()
             .min_w_0()
+            .min_h_0()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::M))
-            .child(self.header())
-            .child(steps)
-            .children(self.disk_line())
-            .children(self.failure_line())
+            .child(self.header().flex_none())
+            .child(steps.flex_none())
+            .children(self.disk_line().map(|d| d.flex_none()))
+            .children(self.failure_line().map(|d| d.flex_none()))
             .children(self.details_panel())
-            .child(self.footer(cx))
+            .child(self.footer(cx).flex_none())
     }
 }
 
