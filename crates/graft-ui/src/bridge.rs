@@ -132,7 +132,18 @@ impl EngineBridge {
         if let Some((_, path)) = LOG_FILE.get() {
             bridge.push_log(Severity::Info, "ui", format!("this log is also written to {}", path.display()));
         }
+        if let Some(message) = bridge.missing_packs() {
+            bridge.push_log(Severity::Error, "plugins", message);
+        }
         bridge
+    }
+
+    /// The engine found none of the built-in node packs (only the Rust nodes load): its message, naming
+    /// the folders it searched.
+    pub fn missing_packs(&self) -> Option<String> {
+        let registry = self.engine.as_ref()?.registry();
+        let note = registry.diagnostics().iter().find(|d| d.plugin.is_none() && d.root.is_none() && d.severity == graft_registry::Severity::Error)?;
+        Some(note.message.clone())
     }
 
     pub fn engine(&self) -> Option<&Arc<LocalEngine>> {

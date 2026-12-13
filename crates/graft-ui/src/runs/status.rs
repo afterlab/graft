@@ -11,6 +11,16 @@ use crate::chrome::status_text;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, px_radius, px_size, px_space};
 
+/// The status bar's warning when the built-in node packs were not found; a click opens the Log, which
+/// names the folders searched.
+pub fn packs_missing() -> Stateful<Div> {
+    crate::chrome::status_item("packs-missing")
+        .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Only the Rust nodes loaded. The Log says where Graft looked.").build(window, cx))
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::actions::ShowLog), cx))
+        .child(icon(Icon::Warning, Size::IconSmall, ColorRole::Warn))
+        .child(status_text("Built-in nodes not found").text_color(theme::color(ColorRole::Warn)))
+}
+
 /// What a running node is doing: "decode 3/10" or "step 3/10" with a step count, else its activity,
 /// else "running" (a node that just started reports no activity yet).
 pub fn running_words(step: u32, total: u32, activity: &str) -> String {

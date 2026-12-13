@@ -529,6 +529,7 @@ impl Shell {
             (_, false) if bridge.events_seen() > 0 => Some(("Engine stopped", tk::ColorRole::Warn)),
             _ => Some(("No engine", tk::ColorRole::Faint)),
         };
+        let packs = bridge.missing_packs().map(|_| div().flex().items_center().gap(theme::px_space(tk::Space::S)).child(runs::packs_missing()).child(chrome::status_divider()));
         let (run, blocked) = (self.run_segment(cx), self.blocked_segment(cx));
         // The engine text is the first thing to go when a narrow bar needs the room for a message.
         let counter = !(self.breakpoint == Breakpoint::Narrow && (run.is_some() || blocked.is_some()));
@@ -536,6 +537,7 @@ impl Shell {
         chrome::bar(false)
             .h(chrome::status_bar_height())
             .children(engine)
+            .children(packs)
             // What is running or why Run is blocked takes the room that is left and ends in an ellipsis; the
             // memory readings and labels on the right always keep their full text.
             .child(div().flex_1().min_w_0().overflow_hidden().flex().items_center().gap(theme::px_space(tk::Space::S)).children(run).children(blocked))
