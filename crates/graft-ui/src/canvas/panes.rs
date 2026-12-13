@@ -133,7 +133,7 @@ impl CanvasView {
                 .absolute()
                 .left_0()
                 .right_0()
-                .bottom(px_space(Space::L))
+                .bottom(self.notice_lift())
                 .px(px_space(Space::M))
                 .flex()
                 .justify_center()

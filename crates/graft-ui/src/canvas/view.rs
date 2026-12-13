@@ -135,6 +135,8 @@ pub struct CanvasView {
     pub(super) refused: Option<(Key, super::model::Value)>,
     /// Wire style and minimap, kept between sessions.
     pub(super) settings: CanvasSettings,
+    /// The floating Run widget the shell made; the canvas places it in its dock.
+    pub(super) run_widget: Option<AnyView>,
     /// Alt is held during a drag: snapping is bypassed.
     pub(super) snap_bypass: bool,
     /// The open workflows (tabs); the active one is in the fields above.
@@ -290,6 +292,7 @@ impl CanvasView {
             focus: cx.focus_handle(),
             pending_fit,
             auto_fit: None,
+            run_widget: None,
             raised: Vec::new(),
             probed_focus: None,
             menu: None,
@@ -637,6 +640,7 @@ impl Render for CanvasView {
             .children(self.hover_card_element(cx))
             .children(self.edge_indicator_element(cx))
             .child(self.zoom_controls_element(cx))
+            .children(self.run_widget_slot())
             .children(self.rename_element(cx))
     }
 }

@@ -1,9 +1,9 @@
 //! Shell commands that work on whole documents: open (graph files, PNGs with an embedded graph,
-//! workflow bundles), import from PNG, export a bundle, and Run / Cancel for the active workflow.
+//! workflow bundles), import from PNG, export a bundle and Validate (Run and Stop are `batch`).
 
 use gpui_kit::*;
-use graft_core::{CoreError, DocSource, EngineApi, RunRequest, RunTargets};
-use graft_graph::{GraphDoc, Origin};
+use graft_core::{CoreError, DocSource, EngineApi};
+use graft_graph::GraphDoc;
 use std::path::{Path, PathBuf};
 
 use crate::bridge::Severity;
@@ -214,85 +214,6 @@ impl Shell {
         .detach();
     }
 
-    /// The Run button and Ctrl+Enter: queue the active workflow.
-    pub(crate) fn run_graph(&mut self, cx: &mut Context<Self>) {
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
-            self.tell("No engine is attached.", cx);
-            return;
-        };
-        // Nothing feeds an output node: the engine would queue a job that runs no node and says nothing.
-        if !self.panels.graph().read(cx).runs_anything() {
-            self.tell("Nothing to run: add a Save or Preview node", cx);
-            return;
-        }
-        // The workflow on screen claims the jobs this Run starts (their events show on its tab).
-        let ticket = self
-            .panels
-            .graph()
-            .update(cx, |canvas, _| canvas.begin_run());
-        self.blocked = None;
-        let title = ticket.title;
-        let req = RunRequest {
-            source: ticket.source,
-            inputs: Default::default(),
-            set: Vec::new(),
-            targets: RunTargets::AllOutputs,
-            count: 1,
-            priority: 0,
-            approvals: Vec::new(),
-            cache: Default::default(),
-            origin: Origin::Ui,
-        };
-        rt::call(
-            cx,
-            async move { engine.run(req).await },
-            move |this, result, cx| match result {
-                Ok(jobs) => {
-                    this.panels
-                        .graph()
-                        .update(cx, |canvas, _| canvas.run_accepted(&jobs));
-                    this.bridge
-                        .update(cx, |b, cx| b.name_jobs(&jobs, &title, cx));
-                    // Queue Another Run adds to the jobs Cancel Run stops; finished ones are dropped.
-                    let board = this.bridge.read(cx).board();
-                    this.jobs.retain(|j| board.job(j).is_none_or(|r| r.live()));
-                    this.jobs.extend(jobs);
-                }
-                Err(e) => {
-                    this.panels
-                        .graph()
-                        .update(cx, |canvas, _| canvas.run_refused());
-                    let block = match &e {
-                        CoreError::Invalid { diagnostics } => this
-                            .panels
-                            .graph()
-                            .update(cx, |canvas, cx| canvas.run_blocked(diagnostics, cx)),
-                        _ => None,
-                    };
-                    match block {
-                        // A needed node lacks an input (or has another error): one status line, the details in the Log.
-                        Some(block) => {
-                            this.bridge.update(cx, |b, cx| {
-                                b.note(
-                                    Severity::Error,
-                                    "run",
-                                    format!("Not run: {}", block.text),
-                                    cx,
-                                );
-                                for line in &block.details {
-                                    b.note(Severity::Info, "run", line.clone(), cx);
-                                }
-                            });
-                            this.blocked = Some(block);
-                            cx.notify();
-                        }
-                        None => this.tell(format!("Not run: {e}"), cx),
-                    }
-                }
-            },
-        );
-    }
-
     /// Graph > Validate: the checks Run makes (types, links, models, files), without running. Errors take the
     /// status line a refused Run takes (a click pans to the node), every diagnostic goes to the Log.
     pub(crate) fn validate_graph(&mut self, cx: &mut Context<Self>) {
@@ -355,29 +276,5 @@ impl Shell {
                 cx.notify();
             },
         );
-    }
-
-    /// Stops the jobs the Run button started that are still queued or running.
-    pub(crate) fn cancel_run(&mut self, cx: &mut Context<Self>) {
-        let Some(engine) = self.bridge.read(cx).engine().cloned() else {
-            return;
-        };
-        let board = self.bridge.read(cx).board();
-        let live: Vec<_> = std::mem::take(&mut self.jobs)
-            .into_iter()
-            .filter(|j| board.job(j).is_none_or(|r| r.live()))
-            .collect();
-        for job in live {
-            let engine = engine.clone();
-            rt::call(
-                cx,
-                async move { engine.cancel(job).await },
-                |this, result, cx| {
-                    if let Err(e) = result {
-                        this.tell(format!("Could not cancel: {e}"), cx);
-                    }
-                },
-            );
-        }
     }
 }

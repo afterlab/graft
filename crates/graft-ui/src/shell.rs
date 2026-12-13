@@ -44,6 +44,12 @@ pub struct Shell {
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
     /// The jobs the Run button started (Cancel stops them).
     pub(crate) jobs: Vec<graft_engine::JobId>,
+    /// Run Until Cancelled, while it goes.
+    pub(crate) until: Option<crate::batch::Until>,
+    /// Run requests sent and not answered yet, and a count Cancel Run bumps: a request answered after a
+    /// cancel has its jobs cancelled at once (a Stop pressed right after Run still stops it).
+    pub(crate) pending_runs: usize,
+    pub(crate) run_epoch: u64,
     /// The last Run the engine refused: one status-bar line (a click pans to the node).
     pub(crate) blocked: Option<crate::canvas::RunBlock>,
     /// The interface and recipe dialog, while open.
@@ -155,6 +161,7 @@ impl Shell {
             cx.observe(&area, |_, _, cx| cx.notify()),
             cx.observe_in(&bridge, window, |this, _, window, cx| {
                 this.open_dock_on_activity(window, cx);
+                this.follow_until(cx);
                 cx.notify();
             }),
         ];
@@ -186,6 +193,9 @@ impl Shell {
             focus: cx.focus_handle(),
             menu_bar,
             jobs: Vec::new(),
+            until: None,
+            pending_runs: 0,
+            run_epoch: 0,
             blocked: None,
             interface: None,
             prefs: None,
@@ -206,6 +216,14 @@ impl Shell {
             _picker_subscription: None,
             _subscriptions: subscriptions,
         };
+        // The floating Run widget lives in the canvas, which places it in its dock.
+        let me = cx.entity();
+        let (graph, bridge) = (shell.panels.graph().clone(), shell.bridge.clone());
+        let widget = cx.new(|cx| crate::run_widget::RunWidget::new(&me, graph, bridge, cx));
+        shell
+            .panels
+            .graph()
+            .update(cx, |c, _| c.set_run_widget(widget.into()));
         shell.install(shell.breakpoint, window, cx);
         shell.watch_agents(cx);
         // The canvas holds focus from the start, so the menus' editing actions reach it.
@@ -562,6 +580,19 @@ impl Render for Shell {
                 }),
             )
             .on_action(cx.listener(|this, _: &actions::RunGraph, _, cx| this.run_graph(cx)))
+            .on_action(cx.listener(|this, _: &actions::RunUntilCancelled, _, cx| {
+                this.run_until_cancelled(cx)
+            }))
+            .on_action(
+                cx.listener(|this, a: &actions::SetRunCount, _, cx| {
+                    this.set_run_count(a.count, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, a: &actions::SetRunDock, _, cx| {
+                let dock = a.dock;
+                this.graph_do(cx, |c, cx| c.set_run_dock(dock, cx));
+                cx.notify();
+            }))
             .on_action(cx.listener(|this, _: &actions::CancelRun, _, cx| this.cancel_run(cx)))
             .on_action(cx.listener(|this, _: &actions::FreeVram, _, cx| this.free_vram(cx)))
             .on_action(

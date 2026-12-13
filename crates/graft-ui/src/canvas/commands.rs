@@ -186,6 +186,9 @@ impl CanvasView {
             self.close_menu(window, cx);
         } else if !self.editor.selection().items.is_empty() {
             self.select(SelectOp::Clear, cx);
+        } else {
+            // Nothing on the canvas wanted it: Esc stops the runs (the shell decides).
+            cx.emit(super::events::CanvasEvent::EscapeUnused);
         }
     }
 

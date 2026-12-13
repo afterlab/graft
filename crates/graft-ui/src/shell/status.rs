@@ -100,6 +100,14 @@ impl Shell {
             .read(cx)
             .job_node_title(&running.job, &running.node)
             .map_or_else(|| running.node.clone(), |t| t.to_string());
+        // A run of a batch says which: "Run 3 of 10 · Sampler · step 12/28".
+        let title = match board.job(&running.job).and_then(|j| j.batch) {
+            Some(tag) => match tag.total {
+                Some(n) => format!("Run {} of {n} · {title}", tag.index),
+                None => format!("Run {} · {title}", tag.index),
+            },
+            None => title,
+        };
         let waiting = board.waiting();
         let (node, job) = (running.node.clone(), running.job.clone());
         let graph = self.panels.graph().clone();

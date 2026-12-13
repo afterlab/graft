@@ -26,6 +26,24 @@ Other parts of a graph:
 Results are cached per node: change one input and only the nodes downstream of it run again. Expensive
 results (text encodings, decoded images) can also be cached on disk across sessions.
 
+## Batch runs in the app
+
+The Run widget floats in the canvas (bottom centre at first; drag it to any edge or corner, or pick a place in
+View > Run Widget Position). Its play button runs the workflow on screen; the number beside it ("×4") is the
+Run count, 1 to 100: click it to pick one (also Run > Run Count), or scroll over it. Run and Ctrl+Enter queue
+that many runs at once, each with its own seeds by the same rule as `--count`. Each workflow keeps its own
+count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Cancelled (also in the
+widget's menu) queues one run, then the next whenever the last one finishes, for an overnight batch; it
+stops at Stop or when a run fails. The Queue groups a batch under one row ("portrait: 3 of 10") with a row
+per run, the status bar reads "Run 3 of 10", and every run saves its own outputs, each with its manifest and
+seed, in Outputs.
+
+While runs go, the play button becomes Stop (a red square). Stop, Run > Cancel Run (Ctrl+.), Cancel in the
+Queue, and Esc on the canvas (when nothing else there takes Esc) all do the same: they stop the running job
+mid-node (between sampler steps or upscale tiles, within about a second), drop the rest of the batch and end
+Run Until Cancelled. A node that does not stop within 5 seconds has its worker stopped and restarted. Queue
+Another Run (and Queue N More Runs) is in the widget's menu.
+
 ## Running from the command line
 
 ```sh
@@ -38,7 +56,7 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 | `--input name=value` | set an interface input of the workflow |
 | `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
 | `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
-| `--count N` | queue the workflow N times (seeds in random or increment mode change each time) |
+| `--count N` | queue the workflow N times, 1 to 100: a random seed is new every run, an increment seed goes up by one per run, a fixed seed stays |
 | `--out DIR` | write the outputs to this folder |
 | `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
 | `--json` | print one JSON event per line on stdout instead of progress lines |

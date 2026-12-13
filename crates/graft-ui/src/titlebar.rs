@@ -1,8 +1,6 @@
-//! The window's top rows. Row one: the Graft glyph and name, the menus (File, Edit, View, Graph, Run,
-//! Window, Help) and, at the far right, the Run button: a click always runs (queues another run while
-//! one is going), and its chevron opens the Run menu (Run or Queue Another Run, Cancel Run with the
-//! job count, memory items). Row two: one tab per open workflow with its title, an unsaved dot and a
-//! close button; "+" opens a blank workflow, middle-click closes, tabs drag to reorder, an overflow
+//! The window's top rows. Row one: the Graft glyph and name and the menus (File, Edit, View, Graph, Run,
+//! Window, Help); Run itself is the floating Run widget in the canvas (`run_widget`). Row two: one tab
+//! per open workflow with its title, an unsaved dot and a close button; "+" opens a blank workflow, middle-click closes, tabs drag to reorder, an overflow
 //! menu lists every tab, and Ctrl+Tab, Ctrl+W and Ctrl+N (or Ctrl+T) work from the keymap.
 
 use gpui_kit::component::tab::{Tab, TabBar};
@@ -46,22 +44,45 @@ impl Render for TabGhost {
 
 impl Shell {
     /// How many jobs the Run button started are still queued or running (a job the engine has not
-    /// reported on yet counts).
+    /// reported on yet counts, and so does a Run whose jobs the engine has not named yet).
     pub(crate) fn live_jobs(&self, cx: &App) -> usize {
         let board = self.bridge.read(cx).board();
-        self.jobs
-            .iter()
-            .filter(|j| board.job(j).is_none_or(|r| r.live()))
-            .count()
+        self.pending_runs
+            + self
+                .jobs
+                .iter()
+                .filter(|j| board.job(j).is_none_or(|r| r.live()))
+                .count()
+    }
+
+    /// What the Run menu and the Run widget show now.
+    pub(crate) fn run_state(&self, cx: &App) -> crate::menus::RunState {
+        crate::menus::RunState {
+            live: self.live_jobs(cx),
+            count: self.run_count(cx),
+            until: self.until.is_some(),
+        }
     }
 
     /// A menu bar row's state: whether its action would do anything now, and its check for a toggle.
     pub(crate) fn menu_state(&self, action: &dyn Action, cx: &App) -> (bool, Option<bool>) {
         let is = |other: &dyn Action| action.partial_eq(other);
         let engine = self.bridge.read(cx).engine().is_some();
+        if let Some(a) = action.as_any().downcast_ref::<actions::SetRunCount>() {
+            return (true, Some(a.count == self.run_count(cx)));
+        }
+        if let Some(a) = action.as_any().downcast_ref::<actions::SetRunDock>() {
+            return (
+                true,
+                Some(a.dock == self.panels.graph().read(cx).run_dock()),
+            );
+        }
         match () {
             _ if is(&NoAction) => (false, None),
-            _ if is(&actions::CancelRun) => (self.live_jobs(cx) > 0, None),
+            _ if is(&actions::CancelRun) => (self.stoppable(cx), None),
+            _ if is(&actions::RunUntilCancelled) => {
+                (engine && self.until.is_none(), Some(self.until.is_some()))
+            }
             _ if is(&actions::RunGraph) || is(&actions::ValidateGraph) => (engine, None),
             _ if is(&actions::ToggleBottomDock) => (true, Some(self.bottom_dock_open(cx))),
             _ => {
@@ -71,27 +92,7 @@ impl Shell {
         }
     }
 
-    pub(crate) fn render_menu_row(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let has_engine = self.bridge.read(cx).engine().is_some();
-        let live = self.live_jobs(cx);
-        let tip = match (has_engine, live) {
-            (false, _) => "No engine is attached".to_owned(),
-            (true, 0) => "Run the graph (Ctrl+Enter)".to_owned(),
-            (true, n) => format!("Queue another run (Ctrl+Enter); {n} queued or running"),
-        };
-        let button = icon_button("run", Icon::Play, live > 0, has_engine)
-            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-            .on_click(cx.listener(|this, _, _, cx| this.run_graph(cx)));
-        // The dropdown opens after this click is handled (the menu bar reads the shell to grey its rows).
-        let chevron = icon_button("run-menu", Icon::CaretDown, false, true).on_click(cx.listener(
-            |this, e: &ClickEvent, window, cx| {
-                let at = point(e.position().x, chrome::title_bar_height());
-                let bar = this.menu_bar.clone();
-                window.defer(cx, move |window, cx| {
-                    bar.update(cx, |bar, cx| bar.open_run_menu(at, window, cx))
-                });
-            },
-        ));
+    pub(crate) fn render_menu_row(&self, _cx: &mut Context<Self>) -> impl IntoElement {
         chrome::bar(true)
             .h(chrome::title_bar_height())
             .child(icon(Icon::Brand, tk::Size::Icon, tk::ColorRole::Foreground))
@@ -105,7 +106,6 @@ impl Shell {
                     .items_center()
                     .child(self.menu_bar.clone()),
             )
-            .child(div().flex().items_center().child(button).child(chevron))
     }
 
     /// The workflow tab row: gpui-kit's folder tabs (the active tab joins the canvas below, thin

@@ -1,6 +1,6 @@
 //! The Queue panel: the node running now with its step, a progress bar, ETA and Cancel, then the
-//! jobs newest first, each with its status and (for the open one) a per-node timeline. Clicking a
-//! node's name pans the canvas to it.
+//! jobs newest first, each with its status and (for the open one) a per-node timeline. The runs of a
+//! batch sit under one row ("title: 3 of 10"), newest first. Clicking a node's name pans the canvas to it.
 
 use gpui_kit::component::dock::{BasePanel, Panel, PanelControl, PanelEvent};
 use gpui_kit::*;
@@ -8,7 +8,7 @@ use graft_engine::{JobId, JobStatus, NodeRunState};
 use graft_tokens::activity::{self as act, ActivityPhase};
 use graft_tokens::{self as tk, ColorRole, Radius, Size, Space, TypeRole};
 
-use super::board::{JobRun, NodeEntry, RunBoard};
+use super::board::{BatchTag, JobRun, NodeEntry, RunBoard};
 use super::status::running_text;
 use crate::actions::{self, ctx};
 use crate::bridge::EngineBridge;
@@ -21,8 +21,10 @@ pub struct QueuePanel {
     focus: FocusHandle,
     bridge: Entity<EngineBridge>,
     canvas: Entity<CanvasView>,
-    /// The job whose timeline shows (the newest until one is clicked).
+    /// The job whose timeline shows (the running one, else the newest, until one is clicked).
     open: Option<JobId>,
+    /// Batches whose run rows are folded away.
+    folded: std::collections::HashSet<u64>,
     _watch: Subscription,
 }
 
@@ -40,6 +42,7 @@ impl QueuePanel {
             bridge,
             canvas,
             open: None,
+            folded: Default::default(),
             _watch: watch,
         }
     }
@@ -77,6 +80,22 @@ fn job_phase(status: JobStatus) -> ActivityPhase {
         JobStatus::Succeeded => ActivityPhase::Done,
         JobStatus::Failed => ActivityPhase::Failed,
         JobStatus::Cancelled => ActivityPhase::Cancelled,
+    }
+}
+
+/// A batch's state: running while a run runs, queued while runs wait, else failed, cancelled or done.
+fn batch_status(runs: &[&JobRun]) -> JobStatus {
+    let any = |s: &[JobStatus]| runs.iter().any(|j| s.contains(&j.status));
+    if any(&[JobStatus::Running]) {
+        JobStatus::Running
+    } else if any(&[JobStatus::Queued, JobStatus::Compiling]) {
+        JobStatus::Queued
+    } else if any(&[JobStatus::Failed]) {
+        JobStatus::Failed
+    } else if any(&[JobStatus::Cancelled]) {
+        JobStatus::Cancelled
+    } else {
+        JobStatus::Succeeded
     }
 }
 
@@ -217,12 +236,114 @@ impl QueuePanel {
         .child(bar)
     }
 
+    /// A batch: "title: 3 of 10" (or "title: run 3, until cancelled"), the runs done, and its state; a click
+    /// folds its run rows.
+    fn batch_row(&self, runs: &[&JobRun], board: &RunBoard, cx: &Context<Self>) -> Stateful<Div> {
+        let Some(tag) = runs.first().and_then(|j| j.batch) else {
+            return div().id("batch-none");
+        };
+        let title = runs
+            .iter()
+            .map(|j| j.title.as_str())
+            .find(|t| !t.is_empty())
+            .unwrap_or("Workflow");
+        // The furthest run that started: a batch stopped at run 2 of 10 keeps saying "2 of 10".
+        let reached = runs
+            .iter()
+            .filter(|j| j.started.is_some())
+            .filter_map(|j| j.batch)
+            .map(|t| t.index)
+            .max()
+            .unwrap_or(0)
+            .max(1);
+        let progress = BatchTag {
+            index: reached,
+            ..tag
+        };
+        let label = match tag.total {
+            Some(_) => format!("{title}: {}", progress.progress()),
+            None => format!("{title}: {}, until cancelled", progress.progress()),
+        };
+        let done = board.batch_done(tag.id);
+        let status = batch_status(runs);
+        let folded = self.folded.contains(&tag.id);
+        let caret = if folded {
+            Icon::CaretRight
+        } else {
+            Icon::CaretDown
+        };
+        div()
+            .id(SharedString::from(format!("batch-{}", tag.id)))
+            .flex()
+            .items_center()
+            .gap(px_space(Space::S))
+            .h(px_size(Size::ListRow))
+            .px(px_space(Space::M))
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Hover))))
+            .child(icon(caret, Size::IconSmall, ColorRole::Muted))
+            .child(chip(job_phase(status)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .type_role(TypeRole::Title)
+                    .child(label),
+            )
+            .child(muted(format!("{done} done")))
+            .child(
+                div()
+                    .w(px_size(Size::QueueStatusColumn))
+                    .type_role(TypeRole::Ui)
+                    .text_color(theme::color(act::phase_role(job_phase(status))))
+                    .child(status_word(status)),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.folded.remove(&tag.id) {
+                    this.folded.insert(tag.id);
+                }
+                cx.notify();
+            }))
+    }
+
+    /// A job's row, and its node timeline and failure when it is the open one.
+    fn job_rows(
+        &self,
+        mut list: Stateful<Div>,
+        job: &JobRun,
+        open: &Option<JobId>,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let is_open = open.as_ref() == Some(&job.id);
+        list = list.child(self.job_row(job, is_open, cx));
+        if is_open {
+            let total = job.elapsed_ms().unwrap_or(1).max(1) as f32;
+            for n in &job.nodes {
+                list = list.child(self.node_row(job, n, total, cx));
+            }
+            if let Some(e) = &job.error {
+                list = list.child(
+                    div()
+                        .pl(px_space(Space::Xl))
+                        .pr(px_space(Space::M))
+                        .py(px_space(Space::S))
+                        .type_role(TypeRole::Ui)
+                        .text_color(theme::color(ColorRole::Error))
+                        .child(e.message.clone()),
+                );
+            }
+        }
+        list
+    }
+
     fn job_row(&self, job: &JobRun, open: bool, cx: &Context<Self>) -> Stateful<Div> {
         let id = job.id.clone();
-        let title = if job.title.is_empty() {
-            "Workflow".to_owned()
-        } else {
-            job.title.clone()
+        // A run of a batch is "Run 3" under the batch's row.
+        let title = match (job.batch, job.title.is_empty()) {
+            (Some(tag), _) => format!("Run {}", tag.index),
+            (None, true) => "Workflow".to_owned(),
+            (None, false) => job.title.clone(),
         };
         let counts = format!("{}/{} nodes", job.done_count(), job.nodes.len());
         let time = job
@@ -240,7 +361,12 @@ impl QueuePanel {
             .items_center()
             .gap(px_space(Space::S))
             .h(px_size(Size::ListRow))
-            .px(px_space(Space::M))
+            .pl(if job.batch.is_some() {
+                px_space(Space::Xl)
+            } else {
+                px_space(Space::M)
+            })
+            .pr(px_space(Space::M))
             .cursor_pointer()
             .hover(|s| s.bg(theme::hsla(tk::surface(1, tk::State::Hover))))
             .child(icon(caret, Size::IconSmall, ColorRole::Muted))
@@ -375,26 +501,33 @@ impl Render for QueuePanel {
             );
         }
         let root = root.child(self.now_card(board, cx));
-        let newest = board.jobs().next().map(|j| j.id.clone());
-        let open = self.open.clone().or(newest);
-        for job in board.jobs() {
-            let is_open = open.as_ref() == Some(&job.id);
-            list = list.child(self.job_row(job, is_open, cx));
-            if is_open {
-                let total = job.elapsed_ms().unwrap_or(1).max(1) as f32;
-                for n in &job.nodes {
-                    list = list.child(self.node_row(job, n, total, cx));
-                }
-                if let Some(e) = &job.error {
-                    list = list.child(
-                        div()
-                            .pl(px_space(Space::Xl))
-                            .pr(px_space(Space::M))
-                            .py(px_space(Space::S))
-                            .type_role(TypeRole::Ui)
-                            .text_color(theme::color(ColorRole::Error))
-                            .child(e.message.clone()),
-                    );
+        let jobs: Vec<&JobRun> = board.jobs().collect();
+        let running = board.running().map(|r| r.job);
+        let open = self
+            .open
+            .clone()
+            .or(running)
+            .or_else(|| jobs.first().map(|j| j.id.clone()));
+        let mut shown = std::collections::HashSet::new();
+        for job in &jobs {
+            let Some(tag) = job.batch else {
+                list = self.job_rows(list, job, &open, cx);
+                continue;
+            };
+            // A batch shows once, where its newest run is, with its runs under it, newest first.
+            if !shown.insert(tag.id) {
+                continue;
+            }
+            let mut runs: Vec<&JobRun> = jobs
+                .iter()
+                .copied()
+                .filter(|j| j.batch.map(|t| t.id) == Some(tag.id))
+                .collect();
+            runs.sort_by_key(|j| std::cmp::Reverse(j.batch.map(|t| t.index)));
+            list = list.child(self.batch_row(&runs, board, cx));
+            if !self.folded.contains(&tag.id) {
+                for run in runs {
+                    list = self.job_rows(list, run, &open, cx);
                 }
             }
         }

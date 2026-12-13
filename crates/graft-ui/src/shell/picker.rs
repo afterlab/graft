@@ -116,6 +116,11 @@ impl Shell {
                 self.focus_canvas(window, cx);
             }
             CanvasEvent::DocumentArrived => {}
+            CanvasEvent::EscapeUnused => {
+                if self.stoppable(cx) {
+                    self.cancel_run(cx);
+                }
+            }
             CanvasEvent::PaintMask { image, target } => {
                 self.panels.set_mask_target(Some(target.clone()));
                 // The mask painter lives in the output viewer: open the node's image there.

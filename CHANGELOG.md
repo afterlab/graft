@@ -43,7 +43,13 @@ The first public version.
   when none is installed.
 - Examples and templates ask for a kind of model instead of a file name, and opening one fills each loader with
   an installed model of that kind.
-- Graph > Validate, File > Open Recent, Find Node (Ctrl+F) and a Run button dropdown with the queued jobs.
+- Graph > Validate, File > Open Recent and Find Node (Ctrl+F).
+- Batch runs in the app: a floating Run widget in the canvas (drag it to any edge or corner, or View > Run
+  Widget Position) with a Run count of 1 to 100 kept per workflow, Run Until Cancelled, batches grouped in
+  the Queue with "run i of N" in the status bar. The CLI's `--count` and MCP's `count` take the same 1 to 100.
+- Stop: while runs go the Run widget's button stops them (also Esc on the canvas, Ctrl+., Cancel in the Queue):
+  the running job, whoever started it, the rest of a batch and Run Until Cancelled. Before, Cancel Run missed
+  the running job after a second Run, a Run still being submitted, and jobs an agent or the command line started.
 - Empty model pickers and an empty Models window show Graft's model folder, Open Folder and Add model folder….
 - The Outputs panel shows each file's path with Show in folder.
 - `graft env status` prints each environment's interpreter, and `graft env plan` names the package that keeps a

@@ -62,13 +62,50 @@ pub struct RunTicket {
 }
 
 impl CanvasView {
-    /// The workflow on screen is about to be run: what to send, and a claim on the jobs it starts.
-    pub fn begin_run(&mut self) -> RunTicket {
-        let doc = self.editor.doc();
-        self.owners.claims.push_back(self.editor.uid());
+    /// The workflow on screen is about to be run `count` times: what to send, and a claim on each job it starts.
+    pub fn begin_run(&mut self, count: u32) -> RunTicket {
+        let uid = self.editor.uid();
+        self.begin_run_of(uid, count).expect("the workflow on screen is open")
+    }
+
+    /// The same for the workflow `uid`, on screen or not (Run Until Cancelled queues its next run); none
+    /// once it has been closed.
+    pub fn begin_run_of(&mut self, uid: u64, count: u32) -> Option<RunTicket> {
+        let editor = self.editor_of(uid)?;
+        let source = match editor.doc_id() {
+            Some(id) => GraphSource::Doc { doc: id.clone() },
+            None => GraphSource::Graph { graph: (*editor.doc()).clone() },
+        };
         // The queue names the run like its tab (file name, else graph title).
-        let title = super::workflows::title_of(&self.editor);
-        RunTicket { source: self.graph_source(&doc), title }
+        let title = super::workflows::title_of(editor);
+        for _ in 0..count {
+            self.owners.claims.push_back(uid);
+        }
+        Some(RunTicket { source, title })
+    }
+
+    /// The workflow on screen.
+    pub fn active_uid(&self) -> u64 {
+        self.editor.uid()
+    }
+
+    /// How many runs Run queues for the workflow on screen (its document's `layout.root.run_count`).
+    pub fn run_count(&self) -> u32 {
+        self.editor.doc().scope_layout(&graft_graph::Scope::Root).and_then(|l| l.run_count).unwrap_or(1).clamp(1, graft_graph::MAX_RUN_COUNT)
+    }
+
+    /// Sets the Run count of the workflow on screen: kept in its document like the viewport (saved with it,
+    /// never an undo step or an unsaved change of its own).
+    pub fn set_run_count(&mut self, count: u32, cx: &mut Context<Self>) {
+        let count = count.clamp(1, graft_graph::MAX_RUN_COUNT);
+        if count == self.run_count() {
+            return;
+        }
+        let tx = graft_graph::Transaction { ops: vec![graft_graph::EditOp::SetRunCount { count }], ..Default::default() };
+        if let Err(e) = self.editor.apply(tx) {
+            self.notice(format!("Run count: {e}"));
+        }
+        cx.notify();
     }
 
     /// Whether a Run of the workflow on screen would run any node (`runpaths::runs_anything`).
@@ -100,9 +137,11 @@ impl CanvasView {
         }
     }
 
-    /// The engine refused the Run.
-    pub fn run_refused(&mut self) {
-        self.owners.claims.pop_back();
+    /// The engine refused the Run of `count` jobs.
+    pub fn run_refused(&mut self, count: u32) {
+        for _ in 0..count {
+            self.owners.claims.pop_back();
+        }
     }
 
     fn spend_claim(&mut self, uid: u64) {

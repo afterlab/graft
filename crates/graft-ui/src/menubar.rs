@@ -6,7 +6,7 @@
 //! item's keymap action reaches the canvas (and, above it, the shell). A row whose action would do
 //! nothing now (Undo with no history, Paste with nothing to paste, Cancel Run with nothing running)
 //! is greyed and ignores clicks; the state is read from the shell when a menu opens. The Run
-//! button's dropdown is the Run menu, opened under the button.
+//! widget's chevron opens the Run menu beside the widget, its count the Run Count submenu.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -106,8 +106,10 @@ impl MenuBar {
         self.nodes.clear();
         self.tops.clear();
         let shell = self.shell.upgrade().filter(|_| state);
-        let live = shell.as_ref().map_or(0, |s| s.read(cx).live_jobs(cx));
-        for menu in menus::menus(self.start.read(cx).recent(), live) {
+        let run = shell
+            .as_ref()
+            .map_or_else(menus::RunState::default, |s| s.read(cx).run_state(cx));
+        for menu in menus::menus(self.start.read(cx).recent(), run) {
             let items = self.add_items(menu.items);
             self.tops.push((menu.name, items));
         }
@@ -214,21 +216,74 @@ impl MenuBar {
         self.open_at(top, point(bounds.left(), bounds.bottom()), window, cx);
     }
 
-    /// The Run button's dropdown: the Run menu under the button (`at`: its bottom-left corner; the
-    /// menu moves left to stay in the window).
+    /// The Run widget's dropdown: the Run menu beside the widget (`anchor`), on whichever side has room.
     pub fn open_run_menu(
         &mut self,
-        at: Point<Pixels>,
+        anchor: Bounds<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(top) = self
+        self.open_run(anchor, false, window, cx);
+    }
+
+    /// The Run widget's count: Run > Run Count on its own beside the widget.
+    pub fn open_run_count(
+        &mut self,
+        anchor: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_run(anchor, true, window, cx);
+    }
+
+    fn open_run(
+        &mut self,
+        anchor: Bounds<Pixels>,
+        count_only: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.rebuild(true, cx);
+        let Some(top) = self
             .tops
             .iter()
             .position(|(name, _)| name.as_ref() == "Run")
-        {
-            self.open_at(top, at, window, cx);
+        else {
+            return;
+        };
+        let items = if count_only {
+            let counts = self.tops[top].1.iter().copied().find(|i| matches!(i, Item::Submenu(n) if matches!(&self.nodes[*n], Node::Submenu { name, .. } if name.as_ref() == "Run Count")));
+            match counts {
+                Some(sub) => self.items_of(sub),
+                None => return,
+            }
+        } else {
+            self.tops[top].1.clone()
+        };
+        self.open_items(top, items, anchor.origin, window, cx);
+        // Below, above, right of or left of the widget: the first side the whole menu fits on.
+        let win = window.viewport_size();
+        if let Some(level) = self.open.as_mut().and_then(|o| o.stack.levels.first_mut()) {
+            let (sz, gap) = (level.size, menu::margin());
+            let x = anchor.origin.x.min(win.width - sz.width - gap).max(gap);
+            let y = anchor.origin.y.min(win.height - sz.height - gap).max(gap);
+            let sides = [
+                point(x, anchor.bottom() + gap),
+                point(x, anchor.origin.y - gap - sz.height),
+                point(anchor.right() + gap, y),
+                point(anchor.origin.x - gap - sz.width, y),
+            ];
+            let fits = |p: &Point<Pixels>| {
+                p.x >= Pixels::ZERO
+                    && p.y >= Pixels::ZERO
+                    && p.x + sz.width <= win.width
+                    && p.y + sz.height <= win.height
+            };
+            if let Some(p) = sides.into_iter().find(fits) {
+                level.origin = p;
+            }
         }
+        cx.notify();
     }
 
     fn open_at(
@@ -238,13 +293,25 @@ impl MenuBar {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open = None;
         self.rebuild(true, cx);
+        let items = self.tops[top].1.clone();
+        self.open_items(top, items, at, window, cx);
+    }
+
+    fn open_items(
+        &mut self,
+        top: usize,
+        items: Vec<Item>,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open = None;
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let win = window.viewport_size();
         let mut stack = Stack::new(at, focus, win);
-        let root = self.level(self.tops[top].1.clone(), at, None, false, win);
+        let root = self.level(items, at, None, false, win);
         stack.levels.push(root);
         self.open = Some(Open { top, stack });
         cx.notify();

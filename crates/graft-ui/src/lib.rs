@@ -17,6 +17,7 @@ dev_pub!(actions, assets, canvas, media, prefs, start, theme, viewer);
 mod about;
 mod approvals;
 mod arrangement;
+mod batch;
 mod bridge;
 mod chrome;
 #[cfg(feature = "dev")]
@@ -37,6 +38,7 @@ mod models;
 mod panels;
 mod plugins;
 mod rt;
+mod run_widget;
 mod runs;
 mod setup;
 mod shell;

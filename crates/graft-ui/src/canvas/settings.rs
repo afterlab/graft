@@ -1,6 +1,6 @@
-//! Canvas settings kept between sessions: the wire style and whether the minimap shows, in a JSON
-//! file under the data directory (`ui/canvas.json`). An unreadable file gives the defaults, never
-//! an error; writes are atomic.
+//! Canvas settings kept between sessions: the wire style, whether the minimap shows and where the Run
+//! widget sits, in a JSON file under the data directory (`ui/canvas.json`). An unreadable file gives
+//! the defaults, never an error; writes are atomic.
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -19,6 +19,9 @@ pub struct CanvasSettings {
     /// The dotted grid shows (View > Show Grid).
     #[serde(default = "shown")]
     pub show_grid: bool,
+    /// Where the floating Run widget sits (dragged there, or View > Run Widget Position).
+    #[serde(default)]
+    pub run_widget: super::run_dock::RunDock,
 }
 
 fn shown() -> bool {
@@ -27,7 +30,7 @@ fn shown() -> bool {
 
 impl Default for CanvasSettings {
     fn default() -> Self {
-        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: false, show_grid: shown() }
+        Self { wire_style: WireStyle::default(), minimap: shown(), snap_to_grid: false, show_grid: shown(), run_widget: Default::default() }
     }
 }
 

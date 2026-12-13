@@ -21,7 +21,53 @@ fn menu(name: &'static str, items: Vec<MenuItem>) -> Menu {
 }
 
 pub fn install(cx: &mut App) {
-    cx.set_menus(menus(&[], 0));
+    cx.set_menus(menus(&[], RunState::default()));
+}
+
+/// What the Run menu shows: jobs the Run button started that are queued or running, the Run count of the
+/// workflow on screen, and whether Run Until Cancelled is going.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RunState {
+    pub live: usize,
+    pub count: u32,
+    pub until: bool,
+}
+
+impl Default for RunState {
+    fn default() -> Self {
+        Self {
+            live: 0,
+            count: 1,
+            until: false,
+        }
+    }
+}
+
+/// The Run Count submenu's numbers (and the current count when it is none of them).
+pub(crate) const RUN_COUNTS: [u32; 9] = [1, 2, 3, 4, 5, 10, 20, 50, 100];
+
+/// Run > Run Count (also what the Run widget's count opens).
+pub(crate) fn run_count_menu(count: u32) -> Menu {
+    let mut counts = RUN_COUNTS.to_vec();
+    if !counts.contains(&count) {
+        counts.push(count);
+        counts.sort_unstable();
+    }
+    let items = counts
+        .into_iter()
+        .map(|n| MenuItem::action(format!("×{n}"), SetRunCount { count: n }))
+        .collect();
+    menu("Run Count", items)
+}
+
+/// "Run", "Run 4 Times", or while jobs run "Queue Another Run" / "Queue 4 More Runs".
+pub(crate) fn run_label(live: usize, count: u32) -> String {
+    match (live > 0, count) {
+        (false, 1) => "Run".to_owned(),
+        (false, n) => format!("Run {n} Times"),
+        (true, 1) => "Queue Another Run".to_owned(),
+        (true, n) => format!("Queue {n} More Runs"),
+    }
 }
 
 /// File > Open Recent: the recent workflows by file name (with the folder when two share a name).
@@ -57,12 +103,12 @@ fn open_recent(recent: &[Recent]) -> MenuItem {
     MenuItem::submenu(menu("Open Recent", items))
 }
 
-/// The menus; `live` is how many jobs the Run button started are queued or running (the Run menu and
-/// the Run button's dropdown show it).
-pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
+/// The menus; `run` is what the Run menu (and the Run widget's dropdown) shows.
+pub(crate) fn menus(recent: &[Recent], run: RunState) -> Vec<Menu> {
     let sep = MenuItem::separator;
-    let run = if live > 0 { "Queue Another Run" } else { "Run" };
+    let RunState { live, count, until } = run;
     let cancel = match live {
+        _ if until => "Cancel Run (until cancelled)".to_owned(),
         0 => "Cancel Run".to_owned(),
         1 => "Cancel Run (1 job)".to_owned(),
         n => format!("Cancel Run ({n} jobs)"),
@@ -124,6 +170,13 @@ pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
                 item("Snap to Grid", ToggleSnap),
                 item("Show Grid", ToggleGrid),
                 item("Minimap", ToggleMinimap),
+                MenuItem::submenu(menu(
+                    "Run Widget Position",
+                    crate::canvas::RunDock::ALL
+                        .into_iter()
+                        .map(|dock| item(dock.label(), SetRunDock { dock }))
+                        .collect(),
+                )),
                 sep(),
                 MenuItem::submenu(menu(
                     "Wire Style",
@@ -158,8 +211,11 @@ pub(crate) fn menus(recent: &[Recent], live: usize) -> Vec<Menu> {
         menu(
             "Run",
             vec![
-                item(run, RunGraph),
+                MenuItem::action(run_label(live, count), RunGraph),
+                item("Run Until Cancelled", RunUntilCancelled),
                 MenuItem::action(cancel, CancelRun),
+                sep(),
+                MenuItem::submenu(run_count_menu(count)),
                 sep(),
                 item("Free VRAM", FreeVram),
                 item("Unload All Models", UnloadAllModels),

@@ -91,7 +91,7 @@ impl CanvasView {
     }
 
     /// The editor of the workflow with this number, on screen or parked.
-    fn editor_of(&self, uid: u64) -> Option<&Editor> {
+    pub(super) fn editor_of(&self, uid: u64) -> Option<&Editor> {
         if self.editor.uid() == uid {
             return Some(&self.editor);
         }

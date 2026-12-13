@@ -268,6 +268,17 @@ impl EngineBridge {
         cx.notify();
     }
 
+    /// The jobs of one batch, in run order from `tag.index`.
+    pub fn tag_jobs(
+        &mut self,
+        jobs: &[graft_engine::JobId],
+        tag: crate::runs::BatchTag,
+        cx: &mut Context<Self>,
+    ) {
+        self.board.set_batch(jobs, tag);
+        cx.notify();
+    }
+
     /// The latest memory picture (none until the engine answered once).
     pub fn memory(&self) -> Option<&MemoryState> {
         self.memory.as_ref()

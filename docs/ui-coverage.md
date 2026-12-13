@@ -9,7 +9,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | Command | Where in the app |
 |---|---|
 | `graft [WORKFLOW]...` | Opens the files in the app (what a file manager passes for a `.graft` file), each in a tab of the app already running if there is one; File > Open… (Ctrl+O), File > Open Recent. |
-| `graft run` | The Run button, Run > Run (Ctrl+Enter); Run > Cancel Run, or the Run button's dropdown, stops it. `--attach` is the app itself. |
+| `graft run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `--count` is the widget's count (Run > Run Count). The widget's Stop, Run > Cancel Run (Ctrl+.) or Esc on the canvas stops it. `--attach` is the app itself. |
 | `graft validate` | Graph > Validate: the status line names the first error (a click pans to the node), the Log lists every diagnostic. |
 | `graft mcp` | Preferences > Agents (MCP): the Claude Code, Codex or generic stdio configuration (picked in a selector) with Copy, who is attached, and the switch that lets agents attach. The status bar shows "Agent: <client>" while one is. |
 | `graft nodes list` | Edit > Add Node… (Space, Shift+A, double-click the canvas): the Add Node palette and its category tree. Edit > Find Node… (Ctrl+F) finds a node already in the graph. |
@@ -52,9 +52,9 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `set_selection` | Selecting on the canvas (click, drag a box, Ctrl+A). |
 | `validate_graph` | Graph > Validate. |
 | `save_graph` | File > Save (Ctrl+S) and Save As… (Ctrl+Shift+S). |
-| `run` | The Run button, Run > Run (Ctrl+Enter). |
+| `run` | The Run widget in the canvas, Run > Run (Ctrl+Enter); `count` is the widget's count (Run > Run Count), and Run > Run Until Cancelled keeps going. |
 | `job_status` | The Queue panel (Window > Queue) and the status bar's running segment; node badges on the canvas. |
-| `cancel_job` | Run > Cancel Run (Ctrl+.), Cancel in the Queue panel. |
+| `cancel_job` | The Run widget's Stop, Run > Cancel Run (Ctrl+.), Esc on the canvas, Cancel in the Queue panel. |
 | `get_outputs` | The Outputs panel (Window > Outputs) and the image in Save and Preview nodes. |
 | `close_document` | The tab's close button, File > Close Workflow (Ctrl+W). |
 | `set_active_document` | Clicking a tab, Ctrl+Tab and Ctrl+Shift+Tab. |

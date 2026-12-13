@@ -29,6 +29,27 @@ pub struct JobRun {
     pub nodes: Vec<NodeEntry>,
     pub error: Option<ErrorSummary>,
     pub outputs: usize,
+    /// The batch this job is one run of (a Run with a count above 1, or Run Until Cancelled).
+    pub batch: Option<BatchTag>,
+}
+
+/// One run of a batch: the batch, the run's number from 1, and how many runs the batch has (none: Run
+/// Until Cancelled).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BatchTag {
+    pub id: u64,
+    pub index: u32,
+    pub total: Option<u32>,
+}
+
+impl BatchTag {
+    /// "3 of 10", or "run 3" for Run Until Cancelled.
+    pub fn progress(&self) -> String {
+        match self.total {
+            Some(n) => format!("{} of {n}", self.index),
+            None => format!("run {}", self.index),
+        }
+    }
 }
 
 impl JobRun {
@@ -42,6 +63,7 @@ impl JobRun {
             nodes: Vec::new(),
             error: None,
             outputs: 0,
+            batch: None,
         }
     }
 
@@ -112,6 +134,10 @@ pub struct RunBoard {
     jobs: VecDeque<JobRun>,
     /// Titles given before the engine's first event for the job arrived.
     titles: Vec<(JobId, String)>,
+    /// Batch tags given before the engine's first event for the job arrived.
+    tags: Vec<(JobId, BatchTag)>,
+    /// Runs of each batch that finished well (kept when old runs drop off the list).
+    batch_done: std::collections::HashMap<u64, u32>,
 }
 
 impl RunBoard {
@@ -143,6 +169,25 @@ impl RunBoard {
             match self.jobs.iter_mut().find(|j| j.id == *id) {
                 Some(job) => job.title = title.to_owned(),
                 None => self.titles.push((id.clone(), title.to_owned())),
+            }
+        }
+    }
+
+    /// How many runs of batch `id` finished well.
+    pub fn batch_done(&self, id: u64) -> u32 {
+        self.batch_done.get(&id).copied().unwrap_or(0)
+    }
+
+    /// Tags the jobs of one batch, numbering them from `tag.index`.
+    pub fn set_batch(&mut self, jobs: &[JobId], tag: BatchTag) {
+        for (k, id) in jobs.iter().enumerate() {
+            let tag = BatchTag {
+                index: tag.index + k as u32,
+                ..tag
+            };
+            match self.jobs.iter_mut().find(|j| j.id == *id) {
+                Some(job) => job.batch = Some(tag),
+                None => self.tags.push((id.clone(), tag)),
             }
         }
     }
@@ -203,6 +248,9 @@ impl RunBoard {
                 if let Some(at) = self.titles.iter().position(|(j, _)| j == id) {
                     job.title = self.titles.swap_remove(at).1;
                 }
+                if let Some(at) = self.tags.iter().position(|(j, _)| j == id) {
+                    job.batch = Some(self.tags.swap_remove(at).1);
+                }
                 self.jobs.push_front(job);
                 // A live job that dropped off would come back on its next event without its start and
                 // earlier nodes, so only finished ones go.
@@ -261,6 +309,12 @@ impl RunBoard {
                 outputs,
                 error,
             } => {
+                let j = self.job_mut(job);
+                if let (Some(tag), JobStatus::Succeeded, false) =
+                    (j.batch, status, j.finished.is_some())
+                {
+                    *self.batch_done.entry(tag.id).or_default() += 1;
+                }
                 let j = self.job_mut(job);
                 j.status = *status;
                 j.finished = Some(Instant::now());

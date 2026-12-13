@@ -85,7 +85,7 @@ Graft cannot run is listed as `unsupported` with the reason. [Models](models.md)
    also offers ready-made templates.)
 2. The examples ask for a kind of model, not a file: opening one fills each loader with an installed file of
    that kind. Click a loader's field to pick another.
-3. Run (Ctrl+Enter, or the play button at the top right).
+3. Run (Ctrl+Enter, or the play button of the Run widget at the bottom of the canvas).
 
 Progress shows on the nodes and in the Queue panel at the bottom. The image appears inside the Save image
 node and in the Outputs panel, and the file is written to `~/.local/share/graft/outputs/`. Every PNG Graft

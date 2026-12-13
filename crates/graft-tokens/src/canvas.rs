@@ -171,3 +171,28 @@ pub mod socket {
     pub const MISSING_PULSE_COUNT: f32 = 3.0;
     pub const MISSING_PULSE_GROWTH: f32 = 2.4;
 }
+
+/// The floating Run widget: a pill inside the canvas (screen px). Its thickness, its distance from the
+/// canvas edge, the Run button's filled circle, the icon size, the pitch between items, and its colours.
+pub mod run_pill {
+    use crate::Rgba;
+    pub const THICKNESS: f32 = 52.0;
+    pub const INSET: f32 = 27.0;
+    pub const BUTTON: f32 = 40.0;
+    pub const ICON: f32 = 18.0;
+    pub const PITCH: f32 = 45.0;
+    /// Run, the count and the menu chevron.
+    pub const ITEMS: usize = 3;
+    pub const FILL: Rgba = Rgba::hex(0x191919);
+    pub const BORDER: Rgba = Rgba::hex(0x1e1e1e);
+    /// The Run button: a white circle with a dark icon.
+    pub const BUTTON_FILL: Rgba = Rgba::hex(0xffffff);
+    pub const BUTTON_ICON: Rgba = Rgba::hex(0x101010);
+    /// The empty places the widget can snap to while it is dragged.
+    pub const TARGET_ALPHA: f32 = 0.35;
+
+    /// The pill's length along its axis.
+    pub const fn length() -> f32 {
+        (THICKNESS - BUTTON) + BUTTON + PITCH * (ITEMS as f32 - 1.0)
+    }
+}

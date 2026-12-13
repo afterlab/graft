@@ -54,6 +54,7 @@ icons! {
     Minus => "minus",
     Pause => "pause",
     Play => "play",
+    Stop => "stop",
     Plus => "plus",
     Sliders => "sliders-horizontal",
     Stack => "stack",

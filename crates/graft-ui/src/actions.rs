@@ -65,6 +65,7 @@ actions!(
         PickLoaderModel,
         // Run.
         RunGraph,
+        RunUntilCancelled,
         CancelRun,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
         FreeVram,
@@ -120,6 +121,20 @@ actions!(
 #[action(namespace = graft, no_json)]
 pub struct ShowPreferences {
     pub page: crate::prefs::Page,
+}
+
+/// Run > Run Count > a number, and the Run widget's count: how many runs Run queues for the workflow on screen.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct SetRunCount {
+    pub count: u32,
+}
+
+/// View > Run Widget Position > a place: where the floating Run widget sits.
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct SetRunDock {
+    pub dock: crate::canvas::RunDock,
 }
 
 /// File > Open Recent > a workflow: opens it like File > Open (the tab it already has, if any).

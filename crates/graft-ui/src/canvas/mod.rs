@@ -89,6 +89,7 @@ mod reset;
 mod row_acts;
 mod runinfo;
 pub mod rows;
+pub mod run_dock;
 mod seed_mode;
 mod select_menu;
 mod snap;
@@ -106,6 +107,8 @@ pub use runinfo::duration_text;
 #[cfg(feature = "dev")]
 pub use controls::WidgetSet;
 pub use events::{CanvasEvent, InputTarget};
+pub use jobs::RunTicket;
+pub use run_dock::RunDock;
 pub use wires::WireStyle;
 pub use workflows::WorkflowInfo;
 pub use view::{CanvasOptions, CanvasView};

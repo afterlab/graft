@@ -34,4 +34,7 @@ pub enum CanvasEvent {
     /// A document opened from outside the window (`graft <file>` while the app runs, an agent) got its
     /// tab: the start screen closes so the tab shows.
     DocumentArrived,
+    /// Esc reached the canvas and nothing there used it (no gesture, menu, palette or selection): it stops
+    /// the runs the Run widget started, like Stop.
+    EscapeUnused,
 }

@@ -118,9 +118,12 @@ impl Element for CanvasElement {
             self.viewport.center = point(self.viewport.center.x + shift.x, self.viewport.center.y + shift.y);
         }
         if self.shared.bounds.get() != Some(bounds) {
-            // The view chose its cards for other bounds: draw this frame, rebuild for the next.
+            // The view chose its cards (and placed the Run widget) for other bounds: draw this frame,
+            // rebuild for the next. A notify while drawing schedules no frame, so it waits for one.
             self.shared.bounds.set(Some(bounds));
             cx.notify(self.view.entity_id());
+            let view = self.view.entity_id();
+            window.on_next_frame(move |_, cx| cx.notify(view));
         }
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         let vp = self.viewport;
