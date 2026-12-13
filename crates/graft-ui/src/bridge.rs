@@ -161,7 +161,7 @@ impl EngineBridge {
         let title = engine.declared_models().into_iter().find(|d| d.plugin == plugin && d.model.id == model).map_or_else(|| model.to_owned(), |d| d.model.title);
         self.downloads.requested(plugin, model, &title);
         self.push_log(Severity::Info, "models", format!("download of {plugin}/{model} asked for"));
-        let req = graft_core::ModelDownloadRequest { plugin: plugin.into(), model: Some(model.into()), origin: graft_core::graph::Origin::Ui, approvals: Vec::new() };
+        let req = graft_core::ModelDownloadRequest { plugin: plugin.into(), model: Some(model.into()), origin: graft_core::graph::Origin::Ui, approvals: Vec::new(), asked: false };
         let (plugin, model) = (plugin.to_owned(), model.to_owned());
         crate::rt::call(cx, async move { graft_core::EngineApi::download_models(&*engine, req).await }, move |bridge: &mut Self, answer, cx| {
             let result = match answer {
