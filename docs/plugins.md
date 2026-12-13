@@ -15,12 +15,19 @@ checklist in [porting-a-model.md](porting-a-model.md). The exact contracts are i
 ## Quick start
 
 ```sh
-graft plugin new acme.hello                   # scaffold: pyproject.toml, src/acme_hello/nodes.py, example graph, README
-graft plugin add --link acme.hello            # install this folder as it is (without --link: a copy; a git repo: see Sharing)
-graft run acme.hello/example.graft       # the example node runs
-# edit src/acme_hello/nodes.py, then:
-graft plugin reload                           # rebuilds the manifest when the code changed, restarts the worker
+graft plugin new acme.hello
+graft plugin add --link --yes acme.hello
+graft run acme.hello/example.graft
+graft plugin reload
 ```
+
+`plugin new` writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), an example graph, a README and
+the manifest, and builds the plugin's environment. `plugin add --link` installs the folder where it is, for
+development (without `--link` it copies the folder; for git repositories see [Sharing](#sharing-a-plugin-git-go-style));
+`--yes` answers the confirmation prompt. Edit `src/acme_hello/nodes.py`, then `plugin reload` rebuilds the
+manifest when the code changed and restarts the plugin's worker. After changing `pyproject.toml` (the
+`[tool.graft]` table, model rules, declared models), rebuild the manifest yourself first (see
+[The manifest](#the-manifest)): reload does not notice those changes yet.
 
 Reload also exists as an app action (Window > Reload Plugins) and as the MCP tool `reload_plugins`; open graphs see
 the new node specs at once, with no restart: the app reads the engine's new registry, so a node you added shows in Add
@@ -224,12 +231,14 @@ with ctx.models.use(entry, workspace=activation_bytes):   # pinned and placed fo
 
 Graft builds Python environments with uv from the plugins' `pyproject.toml` and `uv.lock`; system Python is
 never used. Plugins with the same `environment.group` share an environment and one worker when their locked
-versions agree; a plugin that clashes gets an environment of its own, and `graft env status` names the clash.
+versions agree; a plugin whose lock disagrees gets an environment of its own. `graft env status` lists every
+environment with its id, state and the plugins in it.
 
 - `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
-  (tensors cannot be shared across processes on Windows). Mirror the core pack's `[tool.uv.sources]` and
-  `torch_indexes`, and lock with the core pack's `uv.lock` as the starting point so versions agree:
-  `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock`.
+  (tensors cannot be shared across processes on Windows). Mirror the core pack's PyTorch index (its
+  `[tool.uv.sources]` entry for `torch` and `torch_indexes`), and lock with the core pack's `uv.lock` as the
+  starting point so versions agree: `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock`. The
+  `graft-sdk` source does not need to match: Graft's environment brings the SDK and the worker itself.
 - A group of its own (the scaffold's default) keeps a small plugin's environment small.
 - List only what your nodes import besides `graft-sdk`; the environment brings the SDK and the worker.
 - Builds run offline unless the user approved downloads; `graft env sync <plugin>` builds one environment.
@@ -238,13 +247,24 @@ versions agree; a plugin that clashes gets an environment of its own, and `graft
 
 ## The manifest
 
+- `<env python> -m graft build-manifest <plugin>` writes `graft-plugin.json` (same declarations, same bytes).
+- `<env python> -m graft check <plugin>` reports a stale manifest, duplicate ids, bad entries, ports and opaque types.
+- `cargo xtask check-manifest <plugin>/graft-plugin.json`, in a Graft checkout, parses it with the engine's types.
+
+For the toy example below:
+
 ```sh
-<env python> -m graft build-manifest <plugin>     # writes graft-plugin.json: same declarations, same bytes
-<env python> -m graft check <plugin>              # stale manifest, duplicate ids, entries, ports, opaque types
-cargo xtask check-manifest <plugin>/graft-plugin.json   # in a Graft checkout: parse with the engine's types
+ENV=$(graft env status | grep example.toy | cut -f1)
+~/.local/share/graft/e/$ENV/.venv/bin/python -m graft build-manifest examples/plugins/toy-diffusion
+~/.local/share/graft/e/$ENV/.venv/bin/python -m graft check examples/plugins/toy-diffusion
 ```
 
-`graft plugin reload` and `graft plugin add` rebuild it for you when the code changed. Nodes are written ordered
+`<env python>` is the interpreter of the plugin's environment: `~/.local/share/graft/e/<id>/.venv/bin/python`
+(`%LOCALAPPDATA%\graft\data\e\<id>\.venv\Scripts\python.exe` on Windows), where `<id>` is the environment id
+`graft env status` prints next to the plugin.
+
+`graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code changed; after a
+change to `pyproject.toml` run `build-manifest` yourself. Nodes are written ordered
 by id and hashed (`manifest_hash`); a worker refuses a plugin whose manifest no longer matches its code, so
 commit the manifest with the code. Migrations between majors are declarative (`rename_input`, `map_value`,
 `retype`, ...) and run in the engine without Python.
@@ -266,9 +286,9 @@ tensors = [{ name = "smooth.weight", shape = [3, 1, -1, -1] }, { name = "mix.out
 
 Every tensor must be present (under one of the prefixes), with the shape when one is given (`-1` is any size;
 GGUF shapes are in torch order). Rules apply to files no built-in rule supports: unrecognised files and files a
-built-in rule names but lists as unsupported. A file the built-in nodes load keeps its built-in answer. The
-registry detects every file again when the installed rules change; `graft models list --kind <kind>` shows the
-result and the rule that matched.
+built-in rule names but lists as unsupported. A file the built-in nodes load keeps its built-in answer. After
+installing a plugin or changing its rules, run `graft models scan` so the registry detects the files again;
+`graft models list --kind <kind>` then shows them, and `--json` adds the rule that matched.
 
 A model that ships as a repo (`config.json`, sharded safetensors, tokenizer files, sub-model folders) is a
 `ModelDir<kind>`, and a folder rule tells the registry which folders are yours. It sees the folder's
@@ -342,11 +362,9 @@ it to a workflow or a log.
 Users get declared models from the picker ("Available to download"), from a node whose model is missing
 ("Download" in its issue band), from Window > Models, or from the command line and MCP:
 
-```sh
-graft models declared                        # what plugins declare: size, source, licence, installed or not
-graft models download acme.text all-minilm-l6-v2   # prompt, then progress; Ctrl+C keeps what arrived
-graft models download acme.text all-minilm-l6-v2   # resumes where it stopped
-```
+- `graft models declared`: what the installed plugins declare, with size, source, licence and whether it is installed.
+- `graft models download <plugin> <model>`: asks, then downloads with progress; Ctrl+C keeps what arrived and the
+  same command resumes where it stopped. Without `<model>` it downloads every missing model of the plugin.
 
 A run of a workflow whose declared model is missing fails with the exact `graft models download` command;
 MCP agents see `download: {plugin, model}` on the `model.missing` diagnostic and call `download_models` (the
@@ -356,31 +374,39 @@ user still approves it in the app).
 
 `examples/plugins/hello-image` is the `example.image` plugin with one node, `Vignette`
 (`src/example_image/nodes.py`). It shows the basics: typed inputs with ranges and widgets, a `UserError` for a
-bad colour, batch-aware tensor code that runs on whatever device the image is on, and a log line.
+bad colour, batch-aware tensor code that runs on whatever device the image is on, and a log line. From the
+checkout, with a picture named `photo.png` in the current folder:
 
 ```sh
-graft plugin add --link examples/plugins/hello-image
-graft run examples/plugins/hello-image/vignette.graft --set 'n_load:file={"path": "photo.png"}'
+graft plugin add --link --yes examples/plugins/hello-image
+graft env sync example.image
+graft run examples/plugins/hello-image/vignette.graft --set "n_load:file={\"path\": \"$PWD/photo.png\"}"
 ```
 
 The graph is LoadImage (core) -> Vignette -> SaveImage (core): plugin nodes and built-in nodes mix freely
-because they share types. The plugin joins the `torch` environment group, so the image never leaves the worker
-between the three nodes.
+because they share types. The plugin asks for the `torch` environment group, but its `uv.lock` pins a few
+versions the core pack does not, so today it gets an environment of its own (`graft env status` lists it
+separately) and the image crosses processes between the nodes. Re-lock a plugin from the core pack's lock, as
+described in [Environments](#environments), to share the core environment.
 
 ## Worked example 2: a new model architecture
 
 `examples/plugins/toy-diffusion` (`example.toy`) brings a new architecture end to end. The model is a toy (a
-pixel-space denoiser with fixed, untrained weights) so the example runs anywhere in seconds, but every piece is
-what a real port needs. Make its weight files first; nothing is downloaded:
+pixel-space denoiser with fixed, untrained weights) so the example runs anywhere in seconds, on the CPU too, but
+every piece is what a real port needs. Install it, then make its weight files with the plugin's own Python
+(nothing is downloaded) in Graft's model folder, and index them:
 
 ```sh
-<env python> examples/plugins/toy-diffusion/tools/make_weights.py <models-dir>/toy
-graft plugin add --link examples/plugins/toy-diffusion
-graft models list --kind toy_denoiser          # three files, arch toydiff, rule "plugin example.toy: ..."
+graft plugin add --link --yes examples/plugins/toy-diffusion
+graft env sync example.toy
+ENV=$(graft env status | grep example.toy | cut -f1)
+~/.local/share/graft/e/$ENV/.venv/bin/python examples/plugins/toy-diffusion/tools/make_weights.py ~/.local/share/graft/models/toy
+graft models scan
+graft models list --kind toy_denoiser
 graft run examples/plugins/toy-diffusion/toy-basic.graft
 ```
 
-(`<models-dir>` must be a model root: add it to `[models] roots` in the config or to `GRAFT_MODEL_DIRS`.)
+`models list` shows three files of kind `toy_denoiser` with arch `toydiff`.
 
 1. **Architecture id.** `archs = [{ id = "toydiff", title = "Toy denoiser", latent = { channels = 3, downscale = 1 } }]`.
    Its nodes type models as `Model<A>`, so a toy model can never reach an SDXL sampler and vice versa.
@@ -395,9 +421,8 @@ graft run examples/plugins/toy-diffusion/toy-basic.graft
 5. **Progress, preview and cancel.** `step = ctx.step_callback(steps, arch=model.arch)` and `step(i, x0)` after
    every step: the app shows progress, the x0 estimate as a live preview (through `preview_matrices.json`, an
    identity map for this RGB-space model), and the run stops within one step when cancelled. `toy-cancel.graft`
-   slows each step to 200 ms so you can watch it and cancel it. Outside the app:
-   `python -m graft_worker.run_node examples/plugins/toy-diffusion --chain chain.json --out out --preview-ms 500
-   --cancel-after 3` writes the previews as PNG files and ends with `cancelled`.
+   slows each step to 200 ms so you can watch the preview and cancel it: Run > Cancel Run (Ctrl+.) in the app, or
+   Ctrl+C in `graft run` (exit code 3).
 
 ## Worked example 3: LoRA hooks and quantised variants
 
@@ -413,37 +438,52 @@ The same plugin shows both, with the real families' code as the reference:
 - **Quantised variants** (`toy-quant.graft`). `make_weights.py` writes the same weights as bf16, fp8 e4m3fn
   and GGUF Q8_0. The loader keeps each storage format: `StoredLinear` casts fp8 per call and dequantises Q8_0
   blocks per call (scale + int8, 34 bytes per 32 values), so nothing is expanded in memory. The registry shows the
-  dtype badge (`bf16`, `fp8_e4m3fn`, `Q8_0`). The three images from one seed share palette and structure; Q8_0
-  stays closer to bf16 than fp8 e4m3fn (3 mantissa bits), which a mean pixel difference shows (about 4 and 10 of 255
-  here, since the toy sampler amplifies small weight differences). For real models on
-  the core environment reuse `graft_core.loading.quant.load_quantized` (fp8 and GGUF linear layers) and
-  `graft_core.loading.gguf`.
+  dtype (`bf16`, `fp8_e4m3fn`, `Q8_0`). The three images from one seed share palette and structure; Q8_0
+  stays closer to bf16 than fp8 e4m3fn (3 mantissa bits), which a mean pixel difference shows (about 4 and 10 of 255,
+  since the toy sampler amplifies small weight differences). For real models on the core environment reuse
+  `graft_core.loading.quant.load_quantized` (fp8 and GGUF linear layers) and `graft_core.loading.gguf`.
+
+```sh
+graft run examples/plugins/toy-diffusion/toy-lora.graft
+graft run examples/plugins/toy-diffusion/toy-quant.graft
+```
 
 ## Testing what you wrote
 
 - `graft run <graph> --logs` prints node states, worker logs and the memory picture; `--json` prints events.
-- `python -m graft_worker.run_node <plugin> <node> --inputs inputs.json --out <dir>` (or `--chain`) runs nodes
-  with a fake host and writes previews and results, without the engine.
+- `graft validate <graph>` type-checks a graph that uses your nodes without running it.
 - Over MCP (`graft mcp`): `search_nodes`, `describe_node`, `edit_graph`, `run`, `job_status`, `get_outputs`; an
-  agent can build and run graphs with your nodes exactly as a user would.
+  agent can build and run graphs with your nodes exactly as a user would ([MCP and agents](mcp.md)).
 
 ## Sharing a plugin: git, Go style
 
 There is no registry. A plugin is published by pushing its repository anywhere git can reach and tagging
-releases `vX.Y.Z`; it is named by its git path, and every install is an exact commit.
+releases `vX.Y.Z`; it is named by its git path, and every install is an exact commit. A source is written as:
+
+| Source | Means |
+|---|---|
+| `github.com/acme/graft-hello` | the newest release tag, else the default branch |
+| `acme/graft-hello@v1.2` | GitHub shorthand; the newest `v1.2.x` tag |
+| `https://git.example.com/acme/hello.git@v1.2.3` | any git URL (https, ssh, git, file), an exact tag |
+| `github.com/acme/tools//plugins/hello` | a plugin in a folder of a bigger repository |
+| `./hello.git@main` | a local repository, a branch |
+| `github.com/acme/graft-hello@5d12b26` | a commit |
+
+The example plugins of this repository install this way, as a folder of a bigger repository (if you linked
+`example.image` for worked example 1, run `graft plugin remove example.image` first: a plugin name comes from one
+place at a time):
 
 ```sh
-graft plugin add github.com/acme/graft-hello            # newest release tag (else the default branch)
-graft plugin add acme/graft-hello@v1.2                  # GitHub shorthand; newest v1.2.x
-graft plugin add https://git.example.com/acme/hello.git@v1.2.3
-graft plugin add github.com/acme/tools//plugins/hello   # a plugin in a folder of a bigger repository
-graft plugin add ./hello.git@main                       # a local repository (file://), a branch
-graft plugin add github.com/acme/graft-hello@5d12b26    # a commit
-graft plugin versions acme/graft-hello                  # its tags and branches
-graft plugin update acme.hello                          # newest version the request allows (v1.2 → newest v1.2.x)
-graft plugin pin acme.hello v1.2.0                      # stay there (update leaves it alone)
-graft plugin remove acme.hello
+graft plugin versions afterlab/graft
+graft plugin add github.com/afterlab/graft//examples/plugins/hello-image
+graft plugin list
+graft plugin update example.image
+graft plugin pin example.image main
+graft plugin remove example.image
 ```
+
+`update` moves to the newest version the request allows (`v1.2` -> the newest `v1.2.x`); `pin` installs one
+version and keeps it there.
 
 Every command shows the repository, the version and the exact commit, then what the plugin can do, and asks before
 anything is installed (`--yes` answers for scripts). The capability review reads the plugin's files without running
@@ -457,6 +497,10 @@ capability just says Install); installed git plugins have Update (reviewed again
 newer version is shown), Pin… and Remove, and the list shows each plugin's source, version and commit, its
 environment state (a failed build shows its error) and node count. MCP: `plugin_capabilities` returns the review; an
 `install_plugin` request puts the unsafe capabilities into the approval the user answers.
+
+<p align="center">
+  <img src="images/plugins-window.jpg" alt="The Plugins window listing the built-in packs with their environments and node counts">
+</p>
 
 `graft plugin gc` (Window > Plugins > "Remove unused versions…", MCP `plugin_gc`) lists the store versions that
 `plugins.lock` does not name and no open workflow records, with their size, asks, and deletes them. MCP `plugin_gc`
