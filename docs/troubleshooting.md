@@ -8,6 +8,7 @@
 | Data folder (environments, index, caches, plugins) | `~/.local/share/graft` | `%LOCALAPPDATA%\graft\data` |
 | Outputs | `~/.local/share/graft/outputs` | `%LOCALAPPDATA%\graft\data\outputs` |
 | Graft's own model folder | `~/.local/share/graft/models` | `%LOCALAPPDATA%\graft\data\models` |
+| Wildcard bank files | `~/.local/share/graft/wildcards` | `%LOCALAPPDATA%\graft\data\wildcards` |
 | Logs | `~/.local/share/graft/logs` | `%LOCALAPPDATA%\graft\data\logs` |
 
 ## Environment variables

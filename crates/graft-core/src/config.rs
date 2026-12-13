@@ -26,6 +26,7 @@ pub struct Config {
     /// Plugin folders: a folder holding `graft-plugin.json`, or one holding such folders.
     #[serde(default)]
     pub plugin_dirs: Vec<PathBuf>,
+    /// Extra wildcard folders, searched before `<data>/wildcards`.
     #[serde(default)]
     pub wildcard_dirs: Vec<PathBuf>,
     /// Defaults to `<data>/recipes`.
@@ -265,6 +266,21 @@ impl Config {
 
     pub fn recipes_folder(&self) -> PathBuf {
         self.recipes_dir.clone().unwrap_or_else(|| self.data_dir.join("recipes"))
+    }
+
+    /// Graft's own wildcard folder (`<data>/wildcards`): bank files put there are found by name.
+    pub fn wildcards_folder(&self) -> PathBuf {
+        self.data_dir.join("wildcards")
+    }
+
+    /// Where bank files are looked up: the configured `wildcard_dirs`, then Graft's own folder.
+    pub fn wildcard_folders(&self) -> Vec<PathBuf> {
+        let mut dirs = self.wildcard_dirs.clone();
+        let own = self.wildcards_folder();
+        if !dirs.contains(&own) {
+            dirs.push(own);
+        }
+        dirs
     }
 }
 

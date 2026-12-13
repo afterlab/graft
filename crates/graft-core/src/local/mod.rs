@@ -98,7 +98,7 @@ impl LocalEngine {
     /// (event forwarding, recovery autosave, recipe and model watchers). Safe to call from inside or
     /// outside a tokio runtime: the engine runs on a multi-thread runtime of its own.
     pub fn start(config: Config, headless: bool) -> crate::anyhow_like::Result<Arc<Self>> {
-        for dir in [&config.data_dir, &config.outputs_dir, &config.models_folder()] {
+        for dir in [&config.data_dir, &config.outputs_dir, &config.models_folder(), &config.wildcards_folder()] {
             std::fs::create_dir_all(dir).map_err(|e| crate::util::io_err(dir.display(), e))?;
         }
         let owned = tokio::runtime::Builder::new_multi_thread()
@@ -120,7 +120,7 @@ impl LocalEngine {
         let mut rc = RuntimeConfig::new(&config.data_dir, config.outputs_dir.clone());
         rc.disk_cache_bytes = config.cache.disk_gb << 30;
         rc.memory_cache_entries = config.cache.memory_entries;
-        rc.wildcard_dirs = config.wildcard_dirs.clone();
+        rc.wildcard_dirs = config.wildcard_folders();
         let runtime = Runtime::with_registry(rc, nodes.clone(), models.clone(), pool);
         let seeds = Arc::new(JsonSeedState::open(config.data_dir.join("seed-state.json")).map_err(|e| crate::util::io_err("seed state", e))?);
         runtime.set_seed_state(seeds.clone());

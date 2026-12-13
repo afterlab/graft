@@ -56,8 +56,8 @@ was a cache hit.
 
 Sources, in order: the document's `banks` section ([graph-format.md §2](graph-format.md); embedded
 entries as written, or a referenced file looked up by its `name` in the wildcard folders, a changed
-content hash being a warning), then `<folder>/<name>.txt` in the configured wildcard folders, first
-folder first (`animals/cats` is `animals/cats.txt`).
+content hash being a warning), then `<folder>/<name>.txt` in the wildcard folders (the configured `wildcard_dirs`, then
+`<data>/wildcards`), first folder first (`animals/cats` is `animals/cats.txt`).
 
 Bank syntax (files, `RandomChoice.bank`, `RandomChoice.bank_file`):
 
