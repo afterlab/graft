@@ -11,6 +11,8 @@ use serde_json::Value as Json;
 use std::path::{Path, PathBuf};
 
 const OCTET: &str = "application/octet-stream";
+/// Text outputs up to this size are carried in their record (`OutputRecord.text`).
+const TEXT_INLINE: u64 = 64 * 1024;
 
 /// One output file: path, concrete mime, the file metadata the producer gave (`FileValue.meta`).
 struct Found {
@@ -121,6 +123,7 @@ pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh:
             };
             let duration_ms = meta.get("duration_ms").and_then(Json::as_u64);
             let kind = if path.starts_with(&job.rt.config.temp_dir) { OutputKind::Preview } else { OutputKind::Saved };
+            let text = (mime == "text/plain" && bytes <= TEXT_INLINE).then(|| std::fs::read_to_string(&path).ok()).flatten();
             let rec = OutputRecord {
                 job: job.id().clone(),
                 node: node.to_owned(),
@@ -135,6 +138,7 @@ pub(crate) fn record(job: &JobCtx, n: &PlanNode, node: &str, outs: &Outs, fresh:
                 duration_ms,
                 kind,
                 meta,
+                text,
             };
             recorded.push(rec.clone());
             crate::lock(&job.outputs).push((rec, fresh));

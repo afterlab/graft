@@ -419,7 +419,8 @@ Runtime details (`crates/graft-engine`):
 ## 9. Outputs
 
 `OutputRecord { job, node, port, index, path, mime, bytes, width?, height?, duration_ms?, kind:
-saved|preview, manifest, meta }`. `mime` is the concrete type: a worker's `FileValue.meta.mime` wins over
+saved|preview, manifest, meta, text? }`; `text` is the content of a `text/plain` output up to 64 KiB (Preview
+Text), so the CLI and agents read text results without the file. `mime` is the concrete type: a worker's `FileValue.meta.mime` wins over
 the declared pattern (`File<video/*>` → `video/mp4`), then a concrete declared type (a Rust node's file
 takes its port's mime), then the type the file's extension names inside the declared family (png,
 jpg/jpeg, webp, gif, mp4, webm, wav, flac, mp3: `File<image/*>` + `.png` → `image/png`), else

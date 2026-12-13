@@ -67,10 +67,6 @@ or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](mo
 **The window does not open on Linux.** GPUI needs a working Vulkan driver and a Wayland or X11 session. Run
 `GRAFT_LOG=info graft` from a terminal to see the error. The command-line commands work without a window.
 
-**`graft run` prints a path for a text result that does not exist afterwards.** Text previews are written to a
-temporary session folder that is removed when the command exits, so for now read text results in the app, where
-Preview text shows them on the node and in Outputs.
-
 ## Reporting a bug
 
 Open an issue on [GitHub](https://github.com/afterlab/graft/issues) with the Graft version (`graft --version`),

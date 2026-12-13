@@ -162,6 +162,7 @@ impl StubEngine {
             manifest: path.with_extension("png.graft-manifest.json"),
             path,
             mime: "image/png".into(),
+            text: None,
             bytes,
             width: Some(w),
             height: Some(h),

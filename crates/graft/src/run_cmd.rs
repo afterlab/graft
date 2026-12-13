@@ -116,7 +116,9 @@ fn finished(snap: &JobSnapshot) -> bool {
 
 async fn report(api: &Arc<dyn EngineApi>, ids: &[JobId], session: &Session, args: &RunArgs) -> CliResult {
     let (mut failed, mut cancelled) = (false, false);
-    let mut paths = Vec::new();
+    // Saved files by path; text results (Preview Text) by their text. Other previews live in the
+    // session folder, which goes away with the command, so they are only in --json.
+    let mut lines = Vec::new();
     for id in ids {
         let snap = api.job_status(id.clone()).await?;
         match snap.status {
@@ -139,12 +141,16 @@ async fn report(api: &Arc<dyn EngineApi>, ids: &[JobId], session: &Session, args
             _ => {}
         }
         for out in &snap.outputs {
-            paths.push(copy_if_attached(&out.path, args, session)?);
+            match (out.kind, &out.text) {
+                (graft_core::OutputKind::Saved, _) => lines.push(copy_if_attached(&out.path, args, session)?.display().to_string()),
+                (_, Some(text)) => lines.push(format!("{}: {text}", out.node)),
+                _ => {}
+            }
         }
     }
     if !args.json {
-        for p in paths {
-            println!("{}", p.display());
+        for l in lines {
+            println!("{l}");
         }
     }
     Ok(if failed {
@@ -239,6 +245,7 @@ impl Printer {
                 let Some(t) = self.tag(job) else { return };
                 match state {
                     NodeRunState::Cached => eprintln!("{t}{node}: cached"),
+                    NodeRunState::Running { activity, .. } if activity.is_empty() => eprintln!("{t}{node}: running"),
                     NodeRunState::Running { activity, .. } => eprintln!("{t}{node}: running ({activity})"),
                     NodeRunState::Done { ms } => eprintln!("{t}{node}: done in {ms} ms"),
                     NodeRunState::Failed { message } => eprintln!("{t}{node}: failed: {message}"),

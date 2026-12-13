@@ -134,7 +134,7 @@ fn forward(inst: Arc<Instance>, path: String, mut rx: mpsc::UnboundedReceiver<Ta
         let job = &inst.job;
         while let Some(ev) = rx.recv().await {
             match ev {
-                TaskEvent::Started => job.set_node(&path, NodeRunState::Running { step: 0, total: 0, activity: "started".into() }),
+                TaskEvent::Started => job.set_node(&path, NodeRunState::Running { step: 0, total: 0, activity: String::new() }),
                 TaskEvent::Progress(p) => job.progress(&path, p.step, p.total, p.activity, p.message),
                 TaskEvent::Preview(p) => job.emit(RunEvent::NodePreview { job: job.id().clone(), node: path.clone(), step: p.step, width: p.width, height: p.height, rgb: p.rgb }),
                 TaskEvent::Log(l) => job.log(&l.level, &format!("node:{path}"), l.message),

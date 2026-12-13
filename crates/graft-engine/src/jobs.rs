@@ -93,6 +93,10 @@ pub struct OutputRecord {
     /// `null` when none.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub meta: serde_json::Value,
+    /// The content of a small text output (`text/plain`, up to 64 KiB), so the CLI and agents can read
+    /// a text result without the file (a preview's file goes away with the session).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
