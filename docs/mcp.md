@@ -43,12 +43,13 @@ fix, not protocol errors. The full list of tools, inputs and results is in
 
 ## Approvals
 
-Some actions need your consent: downloading models or Python packages, installing plugins, nodes with side
-effects. An agent can never grant these itself.
+Some actions an agent asks for need your consent: downloading models or Python packages, installing plugins,
+runs with side-effect nodes. An agent can never grant these itself; "Agent actions" in Preferences > Approvals
+decides them (Ask, the default, or Allow).
 
 - Attached to the app, the app shows the request and the tool call waits for your answer.
-- Headless, a request is denied unless you approved the same thing earlier in the app with "remember"
-  (Window > Remembered Approvals). The denial says how to approve it.
+- Headless, a request is denied unless "Agent actions" is set to Allow or you approved the same thing earlier
+  in the app with "remember". The denial says how to approve it.
 
 ## Recipes
 

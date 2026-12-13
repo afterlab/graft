@@ -97,7 +97,7 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 `type.arch`, `type.unbound`, `input.required`, `input.range`, `input.choice`, `model.missing`,
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
-`migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
+`migration.applied`, `chain.split` (a GPU chain would span environments),
 `file.missing` (an input file a `File` constant names cannot be found: compile and `validate`, with a Locate `fix` when a copy is in an open document's input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`), `bank.hash_changed` (compile, a warning: a bank file the document references differs from its recorded `sha256`),
 `fold.failed` (compile: a pure Rust node with constant inputs cannot run, e.g. a wildcard naming an unknown bank or a division by zero; reported only when something still reads the node, so a `Switch` that does not select it hides it),
 `node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
@@ -119,7 +119,7 @@ clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `
 (inside a scope and through subgraph calls), `flow.interface`, `interface.bind`, `interface.type`,
 `effect.in_accept` and `migration.applied` (at load). `list.length` (a runtime length check),
 `vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split`,
-`effect.unapproved` and `type.unbound` as an error (a link reading an output whose type is still
+and `type.unbound` as an error (a link reading an output whose type is still
 unknown, types.md `type_node_consts`; not reported when the producing node has an error or is untyped
 because of one, so a missing model gives one line, not one per node after its loader) belong to the
 compiler and engine. `EngineApi::validate` is the pre-flight of a run: `Session::validate`, the input
@@ -280,11 +280,11 @@ hit equals a miss.
 | `add_plugin(AddPlugin { source, link, version?, commit?, replace, pin, origin }) -> PluginAction` | a git source (git path, URL, local repository; §7a) is resolved, agreed to and fetched into the commit-addressed store and activated in `plugins.lock`; a plain folder is copied into `<data>/plugins/<plugin name>/` (`link`: symlinked) with `.graft-source.json` recording where it came from. The environment is built through the usual approval at the first run (or `graft env sync`); installing never downloads Python packages by itself |
 | `update_plugin(name)`, `remove_plugin(name)` | git: the newest version the recorded request allows (asks through the approval queue; the CLI and the app resolve and ask themselves, then call `add_plugin` with `replace`); remove takes it out of `plugins.lock` (the store keeps the files). Folders: copy again from the recorded source; remove deletes the folder and the environment nobody else uses. Only plugins installed by the user can be updated or removed |
 | `plugin_versions(source) -> PluginVersions`, `resolve_plugin(ResolvePlugin { source, version? }) -> ResolvedPlugin` | the tags and branches of a repository; what a version resolves to (`repo`, `subdir`, `url`, `resolution {requested, tag?, branch?, commit}`, `in_store`) without installing |
-| `plugin_capabilities(CapabilityRequest { source, commit }) -> PluginCapabilities`, `plugin_gc(apply, origin) -> PluginGcReport` | what the plugin at that commit can do (fetched into the store, read, never run; `AddPlugin.approved_capabilities` lists the unsafe ones the user approved and `place` refuses an install with one more); the store versions nothing uses, deleted only with `apply` (UI and CLI ask themselves, any other origin goes through the approval queue, kind `remove_plugin_versions`) |
+| `plugin_capabilities(CapabilityRequest { source, commit }) -> PluginCapabilities`, `plugin_gc(apply, origin) -> PluginGcReport` | what the plugin at that commit can do (fetched into the store, read, never run; information inside the one install consent, `AddPlugin.approved_capabilities` is ignored; a denied install removes what it fetched); the store versions nothing uses, deleted only with `apply`, with no approval from any origin (UI and CLI show the list first) |
 | `check_plugins(GraphSource) -> PluginCheck`, `sync_plugins(PluginSync { graph, approved, origin }) -> SyncReport` | the plugins a workflow records that are missing or different (with the exact install command); install them exactly as recorded, after one question |
 | `export_workflow_with(doc, target, ExportOptions { vendor_plugins })` | `export_workflow`, optionally carrying the git plugins' sources |
 | `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated) |
-| `download_models(ModelDownloadRequest { plugin, model?, origin, approvals }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into Graft's model folder (`[models] download_dir`, default `<data>/models`, always one of the registry's roots). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
+| `download_models(ModelDownloadRequest { plugin, model?, origin, approvals, asked }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into Graft's model folder (`[models] download_dir`, default `<data>/models`, always one of the registry's roots). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, Preferences > Approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied unless "Agent actions" allows it; origin `ui` with `asked: true` is the app's Download click and needs none), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
 | `cancel_model_download(plugin, model) -> bool` | stops a running download; what arrived is kept and the next download resumes it |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
@@ -346,8 +346,8 @@ queued and nothing about them travels in `ExecHints`.
 - **Cancel.** Queued tasks dropped; running worker tasks get `Cancel` (kill after the grace period);
   Rust tasks stop between items. The job ends `Cancelled` only after every task acknowledged or its
   worker was killed. Produced values stay cached.
-- **Side-effect nodes** (`effect` in the spec) are never cached, run only when the request has
-  `approve_effects` (and the approval passed), and get `idempotency_key = blake3(graph id ‖ node path ‖
+- **Side-effect nodes** (`effect` in the spec) are never cached, run on every run that was queued (an
+  agent's run asks first, see `run` below; `RunRequest.approve_effects` is ignored), and get `idempotency_key = blake3(graph id ‖ node path ‖
   input keys)`; an effects ledger skips keys that already succeeded. Inside regions an effect node runs
   only on final outputs: in a `Retry` body its task is held until that attempt's `accept` resolves and
   runs only for the accepted attempt (or for the returned last attempt with `on_exhausted: last`);
@@ -400,8 +400,8 @@ Runtime details (`crates/graft-engine`):
   beyond `disk_cache_bytes`; a hit is imported into the worker that reads it.
 - **States.** The node that failed is `Failed`; nodes that could not run because of it are `Skipped`;
   a running node of a cancelled job ends `Failed { message: "cancelled" }`.
-- **Side effects.** Without `approve_effects` an effect node is `Skipped` (log `effect.unapproved`), as
-  is whatever reads it; the job still succeeds. The run-time idempotency key is
+- **Side effects.** An effect node of a queued job runs (the approval, when one was needed, came before
+  queueing). The run-time idempotency key is
   `blake3(plan idempotency key ‖ instance path ‖ input identity)`, the identity being a digest of the
   node type and its inputs' identities, without the fresh nonce a `cache: none` node's run identity
   carries, so the same effect on the same inputs keeps its key in every run. The ledger
@@ -475,8 +475,9 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   needs, then queues `count` jobs; each job compiles again at the head of the queue (every run uses
   `run_index` 0: the engine commits a job's increment seeds when it has compiled it, so the next job already
   starts one past them). Approvals asked before queueing: `side_effect` per effect node that requires approval
-  (only when `approve_effects`) and `sync_environment` per
-  environment that is not ready (an approval lets environment builds download while the job is unfinished;
+  when the run's origin is neither `ui` nor `cli` (an agent's run: the "Agent actions" row of Preferences >
+  Approvals) and `sync_environment` per
+  environment that is not ready (an approval lets that environment's next build download;
   a disabled environment is refused with the way out). Model files, pickle formats included, need no approval. A denial is `CoreError::Denied` with the explanation.
 - **Approvals.** Order: remembered (`<data>/approvals.json`, read on every check, written only by
   `resolve_approval` with "remember") → headless: the grants of the requesting run, valid only when run and

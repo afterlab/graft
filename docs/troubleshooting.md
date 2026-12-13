@@ -54,8 +54,8 @@ folder and holds its lock. Use Window > Python Setup in the app, or close the ap
 data folder at a time; `GRAFT_DATA_DIR` gives a command a separate one.
 
 **A plugin's nodes are missing or marked broken.** `graft plugin list` shows every plugin with its environment
-state and its number of errors; Window > Plugins shows the messages. After editing a plugin's `pyproject.toml`,
-rebuild its manifest (see [Plugins](plugins.md#the-manifest)), then `graft plugin reload`.
+state and its number of errors; Window > Plugins shows the messages. After editing a plugin's code or
+`pyproject.toml`, `graft plugin reload` rebuilds its manifest.
 
 **Out of GPU memory.** Graft retries a node once more conservatively after an out-of-memory error. If it still
 fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config, use GGUF

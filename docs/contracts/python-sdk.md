@@ -219,7 +219,8 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
 - **Build** (`ensure`): under `<data>/e/<id>.lock` (and `<data>/py.lock` for the Python install): `uv python
   install --no-bin --no-registry <ver>` (no shims on PATH, no Windows registry entry), `uv lock`, `uv sync
   --frozen`; uv runs with `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`,
-  `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless downloads were approved (`set_downloads_approved`): a build that
+  `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless the user approved this environment's build (`allow_downloads(env)`,
+  used up by the next `ensure`) or a setup runs: a build that
   needs the network fails with `DownloadRequired` (the approval prompt), never fetches silently. `graft-env.json`
   records the hash of the generated project, the lock hash (blake3, `EnvInfo.lock_hash`) and the wheel set; an
   environment built from the same inputs is reused without running uv. `plan` regenerates the project for the
