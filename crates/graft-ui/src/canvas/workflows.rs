@@ -222,10 +222,7 @@ impl CanvasView {
             self.activate_workflow(i, cx);
             return;
         }
-        if !doc.requires.plugins.is_empty() {
-            let title = path.as_ref().and_then(|p| graft_types::docfile::stem(p)).unwrap_or_else(|| if doc.meta.title.is_empty() { "This workflow".into() } else { doc.meta.title.clone() });
-            cx.emit(CanvasEvent::WorkflowOpened { graph: Arc::new(doc.clone()), title });
-        }
+        Self::check_plugins(&doc, path.as_deref(), cx);
         let editor = self.make_editor(doc, path);
         self.show_editor(editor, cx);
     }
@@ -238,7 +235,18 @@ impl CanvasView {
         let Some(engine) = self.engine.clone() else { return };
         let Some(editor) = Editor::attach(&engine, doc.clone(), self.editor.catalog().clone()) else { return };
         self.log(format_args!("document {doc:?} opened by another client: shown as a tab"));
+        Self::check_plugins(&editor.doc(), editor.path().as_deref(), cx);
         self.show_editor(editor, cx);
+        cx.emit(CanvasEvent::DocumentArrived);
+    }
+
+    /// A workflow that records plugins: the shell checks them (and offers to install what is missing).
+    fn check_plugins(doc: &GraphDoc, path: Option<&Path>, cx: &mut Context<Self>) {
+        if doc.requires.plugins.is_empty() {
+            return;
+        }
+        let title = path.and_then(graft_types::docfile::stem).unwrap_or_else(|| if doc.meta.title.is_empty() { "This workflow".into() } else { doc.meta.title.clone() });
+        cx.emit(CanvasEvent::WorkflowOpened { graph: Arc::new(doc.clone()), title });
     }
 
     /// Shows every engine document that has no tab yet (documents opened before the window).

@@ -31,4 +31,7 @@ pub enum CanvasEvent {
     ConfirmClose { uid: u64 },
     /// A workflow was opened in a tab (the shell checks the plugins it records).
     WorkflowOpened { graph: std::sync::Arc<graft_graph::GraphDoc>, title: String },
+    /// A document opened from outside the window (`graft <file>` while the app runs, an agent) got its
+    /// tab: the start screen closes so the tab shows.
+    DocumentArrived,
 }

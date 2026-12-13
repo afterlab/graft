@@ -314,6 +314,11 @@ impl Shell {
             CanvasEvent::ConfirmClose { uid } => self.ask_close(*uid, window, cx),
             CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
             CanvasEvent::WorkflowOpened { graph, title } => self.check_workflow_plugins(graph.clone(), title.clone(), cx),
+            CanvasEvent::DocumentArrived if self.start_open => {
+                self.set_start(false, cx);
+                self.focus_canvas(window, cx);
+            }
+            CanvasEvent::DocumentArrived => {}
             CanvasEvent::PaintMask { image, target } => {
                 self.panels.set_mask_target(Some(target.clone()));
                 // The mask painter lives in the output viewer: open the node's image there.
