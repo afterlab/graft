@@ -279,6 +279,7 @@ impl CanvasView {
             wire_bounds: Rc::new(Vec::new()),
             stats: Rc::new(RefCell::new(stats)),
             bounds: Rc::new(Cell::new(None)),
+            resize_shift: Rc::new(Cell::new(point(0.0, 0.0))),
             drawn_wires: Rc::new(RefCell::new(Vec::new())),
             generation: Rc::new(Cell::new(0)),
             minimap: Rc::new(RefCell::new(None)),
@@ -578,6 +579,11 @@ impl Render for CanvasView {
         self.update_palette(cx);
         self.arm_notice_timer(cx);
         let bounds = self.shared.bounds.get();
+        // The canvas changed size last frame: keep the content where it was on screen.
+        let shift = self.shared.resize_shift.replace(point(0.0, 0.0));
+        if shift != point(0.0, 0.0) {
+            self.viewport.center = point(self.viewport.center.x + shift.x, self.viewport.center.y + shift.y);
+        }
         if let Some(b) = bounds.filter(|_| self.pending_fit) {
             self.pending_fit = false;
             if let Some(content) = self.content_bounds() {

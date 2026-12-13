@@ -164,15 +164,21 @@ fn drop_target(row: Stateful<Div>, key: controls::Key, actions: &RowActions) -> 
     })
 }
 
-/// The changed-from-default dot itself.
-fn dot() -> Div {
-    div().flex_none().size(rem_size(Size::NodeChangedDot)).rounded(rem_radius(Radius::Full)).bg(theme::color(ColorRole::Accent))
+/// The changed-from-default dot itself; hovering it says what it means.
+fn dot(ix: u32, input: usize) -> Stateful<Div> {
+    div()
+        .id(ElementId::NamedInteger("changed-dot".into(), (u64::from(ix) << 16) | input as u64))
+        .flex_none()
+        .size(rem_size(Size::NodeChangedDot))
+        .rounded(rem_radius(Radius::Full))
+        .bg(theme::color(ColorRole::Accent))
+        .tooltip(|window, cx| gpui_kit::component::tooltip::Tooltip::new("Changed from the default").build(window, cx))
 }
 
 /// The changed-from-default marker: a small accent dot between the label and the control (it takes
 /// no layout room, so the card keeps the painted rows' geometry).
-fn changed_dot(node: &CanvasNode, input: usize) -> Div {
-    div().absolute().left(rem_of(geometry::changed_dot_left(node, input))).top_0().bottom_0().flex().items_center().child(dot())
+fn changed_dot(node: &CanvasNode, ix: u32, input: usize) -> Div {
+    div().absolute().left(rem_of(geometry::changed_dot_left(node, input))).top_0().bottom_0().flex().items_center().child(dot(ix, input))
 }
 
 /// One input row (or captioned input: the label line, then the full-width control).
@@ -201,7 +207,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
                     .justify_between()
                     .px(rem_space(Space::M))
                     // A full-width control's marker sits right after its caption.
-                    .child(div().min_w_0().flex().items_center().gap(rem_space(Space::Xs)).child(name).children(input.changed.then(dot)))
+                    .child(div().min_w_0().flex().items_center().gap(rem_space(Space::Xs)).child(name).children(input.changed.then(|| dot(ix, i))))
                     .children(chips),
             )
             .child(div().px(rem_space(Space::M)).children(control))
@@ -214,7 +220,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     } else {
         label(input.port.label.clone(), Some(label_width))
     };
-    let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).relative().children(input.changed.then(|| changed_dot(node, i))).child(name);
+    let first = div().h(rem_size(Size::NodeRow)).flex_none().flex().items_center().gap(rem_space(Space::S)).px(rem_space(Space::M)).relative().children(input.changed.then(|| changed_dot(node, ix, i))).child(name);
     let first = first.children(control.map(|(_, e)| e));
     let frame = frame.child(first);
     if matches!(live, Some(WidgetKind::File { .. })) { drop_target(frame, key, ctx.actions).into_any_element() } else { frame.into_any_element() }

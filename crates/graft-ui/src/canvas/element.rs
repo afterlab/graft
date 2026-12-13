@@ -34,6 +34,9 @@ pub struct Shared {
     pub stats: Rc<RefCell<FrameStats>>,
     /// The canvas bounds of the last prepaint (window coordinates).
     pub bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// How far the view's centre must move (graph units) to keep the content where it was on screen after
+    /// the canvas changed size (the dock collapsed or opened); the view takes it at its next render.
+    pub resize_shift: Rc<Cell<Point<f32>>>,
     /// Wires drawn last frame (hover hit-testing looks only at these).
     pub drawn_wires: Rc<RefCell<Vec<u32>>>,
     /// Bumped whenever the view-model's geometry changes (projection, drag step): the minimap
@@ -106,6 +109,14 @@ impl Element for CanvasElement {
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) -> Prepaint {
         let started = self.started;
+        if let Some(old) = self.shared.bounds.get().filter(|old| *old != bounds) {
+            // The content keeps its place on screen: the view's centre follows the canvas's top-left corner.
+            let z = self.viewport.zoom;
+            let shift = point(f32::from(bounds.size.width - old.size.width) / (2.0 * z), f32::from(bounds.size.height - old.size.height) / (2.0 * z));
+            let total = self.shared.resize_shift.get();
+            self.shared.resize_shift.set(point(total.x + shift.x, total.y + shift.y));
+            self.viewport.center = point(self.viewport.center.x + shift.x, self.viewport.center.y + shift.y);
+        }
         if self.shared.bounds.get() != Some(bounds) {
             // The view chose its cards for other bounds: draw this frame, rebuild for the next.
             self.shared.bounds.set(Some(bounds));
