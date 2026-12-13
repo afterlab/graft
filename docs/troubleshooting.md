@@ -7,6 +7,8 @@ Open Folder.
 
 | What | Linux | Windows |
 |---|---|---|
+| The program (installed) | the AppImage, where you keep it | `%LOCALAPPDATA%\graft-app` |
+| Downloaded updates | `/var/tmp/velopack/graft-app` | `%LOCALAPPDATA%\graft-app\packages` |
 | Config file | `~/.config/graft/config.toml` | `%APPDATA%\graft\config\config.toml` |
 | Data folder (environments, index, caches, plugins) | `~/.local/share/graft` | `%LOCALAPPDATA%\graft\data` |
 | Outputs | `~/.local/share/graft/outputs` | `%LOCALAPPDATA%\graft\data\outputs` |

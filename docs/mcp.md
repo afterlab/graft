@@ -9,14 +9,16 @@ results, with the same engine and the same rules as a person in the app.
 In the app, Help > Connect an AI Agent (MCP)… (also Edit > Preferences… > Agents) shows a ready-to-paste
 configuration for Claude Code, Codex or another stdio client (pick one in its selector) with Copy, whether an
 agent is attached now, and a switch that lets agents attach to the window; the status bar names the attached
-agent. By hand: register the command `graft mcp` with your MCP client, with the absolute path of the binary. Most clients take
+agent. By hand: register the command `graft mcp` with your MCP client, with the absolute path of the program
+(`%LOCALAPPDATA%\graft-app\current\graft.exe` in an installed Windows copy, the AppImage on Linux,
+`target/release/graft` in a checkout). Most clients take
 a JSON entry like this:
 
 ```json
 {
   "mcpServers": {
     "graft": {
-      "command": "/path/to/graft/target/release/graft",
+      "command": "/path/to/graft",
       "args": ["mcp"]
     }
   }

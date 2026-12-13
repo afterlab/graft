@@ -2,14 +2,14 @@
 
 | | |
 |---|---|
-| [Getting started](getting-started.md) | Build, first run, point Graft at your models, run an example |
+| [Getting started](getting-started.md) | Install, first run, point Graft at your models, run an example, updates |
 | [Models](models.md) | Supported families, model folders, pickle files, downloads, GPU memory |
 | [Workflows](workflows.md) | Nodes and types, running from the command line, PNG metadata, bundles, the examples |
 | [Nodes](nodes.md) | Every built-in node, by category |
 | [Plugins](plugins.md) | Installing plugins from git, writing your own nodes, environments, versions |
 | [Porting a model](porting-a-model.md) | A step-by-step checklist for bringing a new model family to Graft |
 | [MCP and agents](mcp.md) | Connecting an AI agent, the tools, approvals, recipes |
-| [Building](building.md) | Linux builds, development checks, cross-compiling for Windows |
+| [Building](building.md) | Building from source, development checks, Windows builds, packages and releases |
 | [Troubleshooting](troubleshooting.md) | Paths, environment variables, common problems, reporting bugs |
 
 ## Reference

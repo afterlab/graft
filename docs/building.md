@@ -11,8 +11,9 @@ cargo build --release -p graft
 ```
 
 `target/release/graft` is the app and the command line in one binary. It looks for the built-in node packs
-(`python/plugins`) and the Python runtime projects (`python/`) in the checkout it was built from, so run it
-from there or keep the checkout in place. For development:
+(`python/plugins`) and the Python runtime projects (`python/`) beside itself first, as an installed copy has
+them ([Packages](#packages)), then in the checkout it was built from, so a source build runs from anywhere as
+long as the checkout stays in place. For development:
 
 ```sh
 cargo build --workspace
@@ -42,7 +43,9 @@ uv lock --check --offline --project python/plugins/graft-core-nodes
 
 ## Windows
 
-`graft.exe` is cross-compiled from Linux for `x86_64-pc-windows-msvc` with
+On Windows, with Rust and the Visual Studio C++ build tools (MSVC and the Windows SDK) installed,
+`cargo build --release -p graft` builds `graft.exe` natively; the release workflow does exactly that. From Linux,
+`graft.exe` is cross-compiled for `x86_64-pc-windows-msvc` with
 [cargo-xwin](https://github.com/rust-cross/cargo-xwin). It downloads the Microsoft CRT and Windows SDK on first
 use; set `XWIN_ACCEPT_LICENSE=1` once you have accepted their licence. The C runtime is linked statically
 (`.cargo/config.toml`), so the exe needs no redistributable.
@@ -80,3 +83,59 @@ Notes:
   `CFLAGS="/clang:-ffile-prefix-map=$HOME=/build"` for bundled C code.
 - Under Wine the command line works for a quick check (`wine graft.exe --version`), but the window does not
   open: Wine's DirectWrite lacks calls GPUI's Windows text system needs. Check the window on Windows.
+
+## Packages
+
+An installed copy is the program with these beside it (`packaging/stage.sh <program> <folder>` copies them from
+the checkout, tracked files only):
+
+```
+graft (graft.exe)
+python/graft-sdk, python/graft-worker   the Python SDK and the worker every environment installs
+python/plugins/*                        the built-in node packs
+examples/                               the example workflows (File > Open starts there on a fresh start)
+LICENSE, assets/fonts/LICENSE-*         licences
+```
+
+[Velopack](https://velopack.io) turns that folder into the release packages. The package id is `graft-app`, not
+`graft`: Windows installs into `%LOCALAPPDATA%\graft-app` and removes that whole folder on uninstall, so it must
+never be the data folder (`%LOCALAPPDATA%\graft\data`). With the `vpk` tool (`dotnet tool install -g vpk`, the
+same version as the `velopack` crate in `Cargo.toml`) and `squashfs-tools` on Linux:
+
+```sh
+cargo build --release -p graft
+packaging/stage.sh target/release/graft dist/graft
+packaging/notes.sh 0.1.0-alpha.1 > dist/notes.md
+vpk pack --packId graft-app --packTitle Graft --packVersion 0.1.0-alpha.1 --runtime linux-x64 \
+  --packDir dist/graft --mainExe graft --icon assets/icon.png --releaseNotes dist/notes.md -o Releases
+```
+
+On Windows the same command with `--runtime win-x64 --mainExe graft.exe --icon assets/icon.ico` makes
+`graft-app-win-Setup.exe`, a portable zip and the full package; on Linux it makes `graft-app.AppImage` and the full
+package. `releases.<channel>.json` is the update feed the app reads. The app's own side (the start-up hook, Help >
+Check for Updates, the restart) is in `crates/graft/src/install.rs` and `crates/graft-ui/src/updates/`.
+
+## Releases
+
+`.github/workflows/release.yml` builds, packs and publishes. On pull requests and on pushes to branches other than
+main it builds both platforms and packs them, keeping the packages as workflow artifacts for a week. On a tag
+`v<version>` it also downloads the newest earlier release (so the packages include a delta), and a last job
+creates the GitHub Release with every package of both platforms and the version's CHANGELOG section as its notes.
+Versions with `-alpha`, `-beta` or `-rc` are published as pre-releases, which alpha copies follow.
+
+To release:
+
+1. Set `version` in the root `Cargo.toml` (`graft --version` prints it) and run `cargo build` so `Cargo.lock`
+   follows.
+2. In `CHANGELOG.md`, move the Unreleased entries into a new `## [<version>] - <date>` section and update the
+   compare links at the bottom.
+3. Commit, then tag and push: `git tag v<version> && git push origin v<version>`. The workflow refuses a tag that
+   does not match the version in `Cargo.toml`.
+
+### Signing
+
+The packages are not code-signed yet. The workflow signs `graft.exe` and `Setup.exe` with Azure Trusted Signing
+once these repository secrets are set, and skips signing while they are not: `AZURE_TENANT_ID`,
+`AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` (an app registration with the Trusted Signing Certificate Profile
+Signer role), `AZURE_SIGNING_ENDPOINT` (for example `https://weu.codesigning.azure.net`),
+`AZURE_SIGNING_ACCOUNT` and `AZURE_SIGNING_PROFILE`.

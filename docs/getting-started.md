@@ -1,38 +1,49 @@
 # Getting started
 
-This page takes you from a clean machine to a first image: build Graft, let it set up Python, point it at
-your models and run an example workflow, first in the app and then from the command line.
+This page takes you from a clean machine to a first image: install Graft, let it set up Python, point it at your
+models and run an example workflow, first in the app and then from the command line.
 
 ## What you need
 
-- **Linux** (x86_64, Wayland or X11) with a Vulkan driver. Windows builds exist but are cross-compiled from
-  Linux; see [Building](building.md#windows).
+- **64-bit Windows 10 or 11, or 64-bit Linux** (Wayland or X11) with a Vulkan driver.
 - **An NVIDIA GPU** for the model nodes. Graft picks a memory mode from the free VRAM and can offload models
   to system memory, and FLUX runs from GGUF or fp8 weights, so smaller cards work at some cost in speed. Nodes
   that do not need a GPU (image, text and media utilities) run on the CPU.
-- **Rust** through [rustup](https://rustup.rs). The repository pins the toolchain in `rust-toolchain.toml`,
-  so rustup installs the right version on the first build.
-- **git** and a C compiler.
 - **ffmpeg** on `PATH`, only for the video and audio nodes.
 
 You do not need Python. Graft downloads [uv](https://github.com/astral-sh/uv), a private Python 3.13 and
 PyTorch into its own data folder, and never touches a Python installed on the system.
 
-## Build
+## Install
 
-```sh
-git clone https://github.com/afterlab/graft.git
-cd graft
-cargo build --release -p graft
-```
+Download the installer for your system from the [latest release](https://github.com/afterlab/graft/releases).
 
-The binary is `target/release/graft`. It finds the built-in node packs in the checkout it was built from, so
-keep the checkout where it is. The rest of the docs call it `graft`; put it on your `PATH` for the current
-shell with:
+- **Windows:** run `graft-app-win-Setup.exe`. It installs Graft for your user (no administrator rights) in
+  `%LOCALAPPDATA%\graft-app`, adds a Start menu entry, makes `.graft` files open in Graft and starts it. The alpha
+  is not code-signed yet: when SmartScreen says "Windows protected your PC", choose **More info**, then
+  **Run anyway**. Uninstall from Settings > Apps > Installed apps.
+- **Linux:** `graft-app.AppImage` is the whole program in one file. Make it executable and start it:
 
-```sh
-export PATH="$PWD/target/release:$PATH"
-```
+  ```sh
+  chmod +x graft-app.AppImage
+  ./graft-app.AppImage
+  ```
+
+  It needs FUSE 2, like most AppImages (`libfuse2` on Debian and Ubuntu, `fuse2` on Arch, `fuse-libs` on
+  Fedora), and runs on Ubuntu 22.04 and newer.
+
+Both carry the built-in node packs, the Python SDK and the worker, and the example workflows, beside the
+program. Installed copies update themselves ([Updates](#updates)). To build from source instead, see
+[Building](building.md); a source build finds the same files in its checkout.
+
+### The command line of an installed copy
+
+The rest of the docs call the program `graft`. In an installed copy it is:
+
+- **Windows:** `%LOCALAPPDATA%\graft-app\current\graft.exe`. Started from a terminal with a command, it prints
+  to that terminal; started without one, it opens the app.
+- **Linux:** the AppImage itself: `./graft-app.AppImage run workflow.graft`. An alias makes it `graft`:
+  `alias graft="$HOME/Applications/graft-app.AppImage"` (with the path where you keep it).
 
 ## First run
 
@@ -61,7 +72,8 @@ graft env status
 
 Graft reads model files where they already are; it never copies or moves them. In the app, add each folder in
 Edit > Preferences… > General > Model folders (type the path or Browse…, then Add Folder). Or create
-`~/.config/graft/config.toml` with one `[[models.roots]]` table per folder:
+`~/.config/graft/config.toml` (`%APPDATA%\graft\config\config.toml` on Windows) with one `[[models.roots]]`
+table per folder:
 
 ```toml
 [[models.roots]]
@@ -81,14 +93,16 @@ Graft cannot run is listed as `unsupported` with the reason. [Models](models.md)
 
 ## Run an example in the app
 
-1. File > Open (Ctrl+O) and pick `examples/sdxl-basic.graft` from the checkout. (The start screen, Help > Welcome,
-   also offers ready-made templates.)
+1. File > Open (Ctrl+O). On a fresh start it shows the shipped examples folder (beside the program, or
+   `examples/` in a checkout): pick `sdxl-basic.graft`. (The start screen, Help > Welcome, also offers
+   ready-made templates.)
 2. The examples ask for a kind of model, not a file: opening one fills each loader with an installed file of
    that kind. Click a loader's field to pick another.
 3. Run (Ctrl+Enter, or the play button of the Run widget at the bottom of the canvas).
 
 Progress shows on the nodes and in the Queue panel at the bottom. The image appears inside the Save image
-node and in the Outputs panel, and the file is written to `~/.local/share/graft/outputs/`. Every PNG Graft
+node and in the Outputs panel, and the file is written to the `outputs` folder of Graft's data folder
+(`~/.local/share/graft/outputs/` on Linux, `%LOCALAPPDATA%\graft\data\outputs` on Windows). Every PNG Graft
 saves carries the workflow that made it: drop it on the window, or use File > Import Workflow from PNG, to get
 the graph back.
 
@@ -106,7 +120,10 @@ view to the graph.
 
 ## Run it from the command line
 
-`graft validate` checks a workflow without running it, and `graft run` runs it headless. `--set` changes one
+`graft validate` checks a workflow without running it, and `graft run` runs it headless. The commands below
+use a checkout's `examples/`; the shipped examples of an installed copy are in
+`%LOCALAPPDATA%\graft-app\current\examples` on Windows and `~/.local/share/graft-app/<version>/examples` with
+the AppImage (File > Open shows the folder). `--set` changes one
 input of one node (`node:port=value`, the value as JSON). Here it picks the checkpoint by the name
 `graft models list` shows for it:
 
@@ -118,6 +135,16 @@ graft run examples/sdxl-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoints/my-
 `graft run` prints each node's progress and, at the end, the paths of the files it saved and the text of text
 results (Preview Text). When the app is
 open, the same command sends the job to the app's queue instead, and the result shows in its Outputs panel.
+
+## Updates
+
+An installed copy looks for a newer release shortly after it starts and every 12 hours while it runs, and
+downloads it in the background. When it is ready, the status bar shows **Update … · Restart**; click it, or
+Help > Check for Updates, to install it. Graft never updates while something runs: Restart waits for the queue
+and a Python setup to finish, asks about unsaved work, stops the Python workers, then installs the update and
+starts Graft again. The data folder (Python environments, models, plugins, settings) is never touched. Alpha
+versions follow the pre-releases. A copy built from source has no updates: Help > Check for Updates says that
+they come with the installed app.
 
 ## Next
 
