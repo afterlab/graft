@@ -221,7 +221,9 @@ impl Session {
             .retain(|op| !matches!(op, EditOp::SetViewport { .. }));
         let label = tx.label.clone().unwrap_or_else(|| describe(&recorded));
         let applied = self.install(out.doc, out.id_map, out.inverse.clone());
-        if !out.inverse.ops.is_empty() {
+        // The viewport follows the user around and is never an edit: a pan, a zoom or opening a subgraph
+        // changes the document's saved view without making it modified or adding an undo step.
+        if !recorded.ops.is_empty() && !out.inverse.ops.is_empty() {
             self.dirty = true;
             recorded.label = Some(label.clone());
             self.history.record(
