@@ -307,6 +307,9 @@ pub struct ScopeLayout {
     pub frames: BTreeMap<FrameId, Frame>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub viewport: Option<Viewport>,
+    /// How many runs the app's Run button queues for this document (root scope only; absent = 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_count: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]

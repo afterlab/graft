@@ -1,4 +1,4 @@
-//! Layout ops: node positions, reroutes, routes, frames, viewport.
+//! Layout ops: node positions, reroutes, routes, frames, viewport, run count.
 
 use super::*;
 
@@ -408,5 +408,17 @@ pub(super) fn set_viewport(
 ) -> Result<Inverse, EditError> {
     w.scope_ok(scope)?;
     w.doc.scope_layout_mut(scope).viewport = Some(viewport);
+    Ok(Vec::new())
+}
+
+/// Never recorded in history either; 1 (the default) is stored as nothing.
+pub(super) fn set_run_count(w: &mut Work, count: u32) -> Result<Inverse, EditError> {
+    if !(1..=crate::MAX_RUN_COUNT).contains(&count) {
+        return Err(w.bad(format!(
+            "run count {count} is outside 1 to {}",
+            crate::MAX_RUN_COUNT
+        )));
+    }
+    w.doc.scope_layout_mut(&Scope::Root).run_count = (count > 1).then_some(count);
     Ok(Vec::new())
 }

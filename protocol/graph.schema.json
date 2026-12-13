@@ -673,6 +673,15 @@
             }
           }
         },
+        "run_count": {
+          "description": "How many runs the app's Run button queues for this document (root scope only; absent = 1).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
         "viewport": {
           "anyOf": [
             {

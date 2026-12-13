@@ -30,7 +30,7 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
   history carries every generated id, so redo recreates exactly the same ids.
 - **No-ops.** A transaction that leaves the document unchanged does not bump the revision and is not
   recorded (setting a slider to the value it has is not an undo step). A transaction of only `SetViewport`
-  ops bumps the revision but is not recorded and does not mark the document dirty.
+  or `SetRunCount` ops bumps the revision but is not recorded and does not mark the document dirty.
 - **Optimistic concurrency.** `apply(tx, origin, base)`: when `base` is given and differs from the
   current revision → `StaleRevision { expected, actual }`; MCP passes the revision it read, the UI passes
   `None`.
@@ -41,7 +41,7 @@ applied transaction, undo/redo included), history, selection, path, dirty flag.
   scopes, re-typed nodes (an arch variable resolved), changed subgraphs, interface and meta flags. The UI invalidates only what changed; MCP returns it.
 - **Gestures commit once.** Node/reroute/frame drags, resizes and wire drags are transient UI state;
   one `MoveNodes` / `Connect` is committed on release. Esc discards the gesture; nothing reaches the
-  document, so there is nothing to undo. `SetViewport` is never recorded in history.
+  document, so there is nothing to undo. `SetViewport` and `SetRunCount` are never recorded in history.
 
 Edit operations (`EditOp`, JSON `{"op": "<snake_case>", …}`; full list in `ops.rs`): `add_node`,
 `remove_nodes` (`reconnect` splices through like bypass), `connect` (replaces an existing link on the
@@ -52,7 +52,7 @@ target), `disconnect`, `set_input`, `reset_input`, `insert_on_link`, `set_node_m
 fits it, the bypass rule; one undo step, the new links are in `links_added`), `add_reroute`, `move_reroutes`, `remove_reroutes`, `set_route`, `add_frame`,
 `update_frame`, `remove_frames`, `collapse_to_subgraph` ("Convert to Subgraph"), `expand_subgraph_call` ("Unpack Subgraph"),
 `set_subgraph_interface`, `remove_subgraph`, `expose_input`, `unexpose_input`, `expose_output`,
-`unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `paste` (`at`: where the
+`unexpose_output`, `set_meta`, `set_requires`, `set_bank`, `set_viewport`, `set_run_count` (the app's Run count, 1 to 100, in `layout.root.run_count`), `paste` (`at`: where the
 fragment's top-left lands, absent keeps its coordinates; ids that collide are remapped and links from
 outside the fragment dropped), `restore` (the inverse of structural edits: puts scopes and the interface
 back as snapshotted). `set_node_layout` with `layout: null` removes a node's layout; a `width` or `height` that is not a positive
@@ -268,7 +268,7 @@ hit equals a miss.
 | `set_selection(doc, SelectOp, origin) -> Selection` | outside undo; emits `selection_changed` |
 | `undo`, `redo` | |
 | `validate(GraphSource) -> Diagnostics` | `GraphSource`: open doc / inline graph / recipe slug |
-| `run(RunRequest) -> Vec<JobId>` | `count` queues N jobs; seeds advance per `run_index` |
+| `run(RunRequest) -> Vec<JobId>` | `count` (1 to `MAX_RUN_COUNT` = 100, else refused) queues N jobs; each job compiles when it starts, so a random seed is drawn per run and an increment seed advances by one per run; fixed seeds stay |
 | `cancel`, `job_status`, `outputs` | |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |

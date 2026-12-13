@@ -244,6 +244,7 @@ pub(crate) fn apply_op(w: &mut Work, op: &mut EditOp) -> Result<Inverse, EditErr
             meta: std::mem::replace(&mut w.doc.meta, meta.clone()),
         }]),
         E::SetViewport { scope, viewport } => layout::set_viewport(w, scope, *viewport),
+        E::SetRunCount { count } => layout::set_run_count(w, *count),
         E::SetRequires { plugins } => Ok(vec![E::SetRequires {
             plugins: std::mem::replace(&mut w.doc.requires.plugins, plugins.clone()),
         }]),

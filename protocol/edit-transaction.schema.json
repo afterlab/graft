@@ -1061,6 +1061,25 @@
           ]
         },
         {
+          "description": "The app's Run count for the document (`layout.root.run_count`, 1 to 100; 1 clears it). Never\nrecorded in history, like the viewport.",
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "op": {
+              "type": "string",
+              "const": "set_run_count"
+            }
+          },
+          "required": [
+            "op",
+            "count"
+          ]
+        },
+        {
           "description": "Ids are remapped on collision; the mapping is returned in `Applied::id_map`. `at` is where the\nfragment's top-left corner lands; `None` keeps the fragment's own coordinates.",
           "type": "object",
           "properties": {
@@ -1741,6 +1760,15 @@
               "type": "string"
             }
           }
+        },
+        "run_count": {
+          "description": "How many runs the app's Run button queues for this document (root scope only; absent = 1).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         },
         "viewport": {
           "anyOf": [

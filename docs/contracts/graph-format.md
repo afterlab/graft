@@ -117,7 +117,8 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model i
   loaders with an inline preview) keep a `height`, other cards follow their content; a card is never
   smaller than its content, and no size means the default), `collapsed`, `color` (a label-colour token such as `label3`, or
   `#RRGGBB`; tints the card) and `locked` (the node refuses moves and deletes until unlocked,
-  [core-api.md §2](core-api.md)); the engine ignores all three. Locks written by interim builds into
+  [core-api.md §2](core-api.md)); the engine ignores all three. The root scope may carry `run_count` (1 to 100;
+  absent means 1): how many runs the app's Run button queues for this document (`set_run_count`). Locks written by interim builds into
   `meta.locked_nodes` (`{"<scope>": [node ids]}`) move into `locked` when the document is opened
   (`graft_graph::migrate_layout`, document marked dirty). Frames are visual boxes (title, label colour token, rectangle, and `locked`, written only
   when true: a locked frame does not move or resize; membership by containment when dragged).

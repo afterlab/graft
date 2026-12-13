@@ -157,6 +157,17 @@ fn main() {
             s.history().undo.len(),
             s.is_dirty()
         );
+        // The Run count is kept like the viewport: in the document, never an undo step.
+        let (undo, dirty) = (s.history().undo.len(), s.is_dirty());
+        s.apply(tx("Run count", vec![EditOp::SetRunCount { count: 5 }]), ui(), None).expect("run count");
+        let root = s.snapshot().scope_layout(&Scope::Root).and_then(|l| l.run_count);
+        assert_eq!((root, s.history().undo.len(), s.is_dirty()), (Some(5), undo, dirty));
+        for bad in [0, graft_graph::MAX_RUN_COUNT + 1] {
+            assert!(s.apply(tx("Run count", vec![EditOp::SetRunCount { count: bad }]), ui(), None).is_err());
+        }
+        s.apply(tx("Run count", vec![EditOp::SetRunCount { count: 1 }]), ui(), None).expect("run count 1");
+        assert_eq!(s.snapshot().scope_layout(&Scope::Root).and_then(|l| l.run_count), None);
+        println!("   set_run_count: kept in the layout (5), 0 and 101 refused, 1 clears it; never in history");
     }
     sessions::run(&mut s, &example);
     selection_refusals::run(&mut s);

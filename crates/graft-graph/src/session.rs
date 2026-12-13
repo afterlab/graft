@@ -218,7 +218,7 @@ impl Session {
         let mut recorded = out.resolved;
         recorded
             .ops
-            .retain(|op| !matches!(op, EditOp::SetViewport { .. }));
+            .retain(|op| !matches!(op, EditOp::SetViewport { .. } | EditOp::SetRunCount { .. }));
         let label = tx.label.clone().unwrap_or_else(|| describe(&recorded));
         let applied = self.install(out.doc, out.id_map, out.inverse.clone());
         // The viewport follows the user around and is never an edit: a pan, a zoom or opening a subgraph

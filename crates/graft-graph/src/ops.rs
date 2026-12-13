@@ -12,6 +12,9 @@ use std::collections::BTreeMap;
 /// Document revision: +1 per applied transaction (undo and redo included).
 pub type Revision = u64;
 
+/// The most runs one request queues (the app's Run count, `graft run --count`, MCP `run` count).
+pub const MAX_RUN_COUNT: u32 = 100;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Transaction {
     pub ops: Vec<EditOp>,
@@ -230,6 +233,11 @@ pub enum EditOp {
     SetViewport {
         scope: Scope,
         viewport: Viewport,
+    },
+    /// The app's Run count for the document (`layout.root.run_count`, 1 to 100; 1 clears it). Never
+    /// recorded in history, like the viewport.
+    SetRunCount {
+        count: u32,
     },
     /// Ids are remapped on collision; the mapping is returned in `Applied::id_map`. `at` is where the
     /// fragment's top-left corner lands; `None` keeps the fragment's own coordinates.
