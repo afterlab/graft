@@ -140,9 +140,7 @@ impl StillViewer {
     /// The compact level of detail: the cached poster, or a painted summary; no widgets.
     fn poster_body(&self, item: &Item, height: f32) -> Div {
         if item.kind.is_picture() {
-            return self
-                .picture(item, height, true)
-                .child(badge(item.kind.label()));
+            return self.picture(item, height, true);
         }
         let mut lines: Vec<(String, tk::ColorRole)> = Vec::new();
         match &item.full {
