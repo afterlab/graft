@@ -4,7 +4,7 @@
 use crate::{
     gitsrc::{lock, store, versions, GitSource},
     util::other,
-    ApprovalDecision, ApprovalKind, ApprovalRequest, CoreError, PluginGcEntry, PluginGcReport, Result,
+    PluginGcEntry, PluginGcReport, Result,
 };
 use graft_graph::{Origin, PluginRequirement};
 use std::{
@@ -82,9 +82,9 @@ impl LocalEngine {
         keep
     }
 
-    /// Lists the unused store versions; with `apply` deletes them. The app and the user's own command
-    /// line ask the user first (and send `apply` only after the answer); any other origin goes
-    /// through the approval queue.
+    /// Lists the unused store versions; with `apply` deletes them. Nothing asks: they are a cache that
+    /// nothing uses (a workflow that records one fetches it again). The app and the command line show
+    /// the list first.
     pub async fn plugin_gc_run(&self, apply: bool, origin: Origin) -> Result<PluginGcReport> {
         let keep = self.kept_entries().await;
         let root = store::store_root(&self.config.data_dir);
@@ -106,22 +106,7 @@ impl LocalEngine {
         if !apply || report.entries.is_empty() {
             return Ok(report);
         }
-        if !matches!(origin, Origin::Ui | Origin::Cli) {
-            let summary = format!("Remove {} unused plugin version(s), {} bytes", report.entries.len(), report.bytes);
-            let req = ApprovalRequest {
-                id: crate::util::short_id('a'),
-                kind: ApprovalKind::RemovePluginVersions { count: report.entries.len() as u32, bytes: report.bytes },
-                summary,
-                details: serde_json::json!({"entries": report.entries}),
-                origin,
-            };
-            match self.request_approval_with(req, None).await? {
-                ApprovalDecision::Approved { .. } => {}
-                ApprovalDecision::Denied { reason } => {
-                    return Err(CoreError::Denied { reason: format!("{} (to do it yourself: graft plugin gc, or Window > Plugins in the app)", reason.unwrap_or_else(|| "not approved".into())) });
-                }
-            }
-        }
+        tracing::info!("plugin gc ({origin:?}): removing {} unused plugin version(s)", report.entries.len());
         let _ops = self.plugin_ops.lock().await;
         for path in paths {
             store::remove_entry(&path).map_err(|e| other(format!("{}: {e}", path.display())))?;

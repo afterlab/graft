@@ -1,5 +1,6 @@
 """Group offloading for sequential memory mode: only one group of blocks of a module sits on the
-accelerator at a time. Diffusers modules use diffusers' own implementation (block level, CUDA streams);
+accelerator at a time. Diffusers modules use diffusers' own implementation (block level with CUDA streams,
+leaf level when the blocks would take more than half the accelerator memory free at the time);
 any other `torch.nn.Module` gets the generic hooks here, which move a group in before its first block runs
 and out after its last block ran. `install` is the manager's group-offload hook; replace
 `ModelManager.group_offload_hook` to use another.
@@ -77,29 +78,50 @@ def _groups(torch: Any, module: Any, per_group: int) -> list[list[Any]]:
 
 
 class DiffusersGroupOffload:
-    """Diffusers' block-level group offloading (CUDA streams when the onload device is CUDA). Diffusers
-    cannot take the hooks off again, so `remove` says no and the manager reloads the entry instead.
-    `low_cpu_mem_usage` pins a group's host copy when it is moved in instead of pinning a copy of the whole
-    model up front (which torch's host allocator kept after the model was gone)."""
+    """Diffusers' group offloading (CUDA streams when the onload device is CUDA): block level, or leaf level
+    (one layer at a time) when `leaf`. Diffusers cannot take the hooks off again, so `remove` says no and
+    the manager reloads the entry instead. `low_cpu_mem_usage` pins a group's host copy when it is moved in
+    instead of pinning a copy of the whole model up front (which torch's host allocator kept after the model
+    was gone)."""
 
     removable = False
 
-    def __init__(self, module: Any, onload: Any, offload: Any, blocks_per_group: int) -> None:
-        module.enable_group_offload(onload_device=onload, offload_device=offload, offload_type="block_level",
-                                    num_blocks_per_group=blocks_per_group, use_stream=getattr(onload, "type", "") == "cuda",
-                                    low_cpu_mem_usage=True)
+    def __init__(self, module: Any, onload: Any, offload: Any, blocks_per_group: int, leaf: bool = False) -> None:
+        self.level = "leaf" if leaf else "block"
+        module.enable_group_offload(onload_device=onload, offload_device=offload, offload_type=f"{self.level}_level",
+                                    num_blocks_per_group=None if leaf else blocks_per_group,
+                                    use_stream=getattr(onload, "type", "") == "cuda", low_cpu_mem_usage=True)
 
     def remove(self) -> bool:
         return False
 
     def describe(self) -> str:
-        return "diffusers block-level group offloading"
+        return f"diffusers {self.level}-level group offloading"
+
+
+def _nbytes(module: Any) -> int:
+    return sum(t.numel() * t.element_size() for t in [*module.parameters(), *module.buffers()])
+
+
+def _blocks_too_big(torch: Any, module: Any, onload: Any) -> bool:
+    """Whether diffusers' block-level offloading would want more than half the accelerator memory free now.
+    It keeps the modules outside the block lists on the card for the whole call and, with a stream, loads the
+    next block while one runs: those plus two of the largest block. (An SDXL UNet needs about 5 GiB of it, a
+    FLUX transformer well under 1 GiB.)"""
+    if getattr(onload, "type", "") != "cuda":
+        return False
+    blocks = [b for c in module.children() if isinstance(c, (torch.nn.ModuleList, torch.nn.Sequential)) for b in c]
+    need = _nbytes(module) - sum(_nbytes(b) for b in blocks) + 2 * max(map(_nbytes, blocks), default=0)
+    free, _ = torch.cuda.mem_get_info(onload)
+    return need > (free + torch.cuda.memory_reserved(onload) - torch.cuda.memory_allocated(onload)) // 2
 
 
 def install(torch: Any, module: Any, onload: Any, offload: Any, blocks_per_group: int = 1) -> Any:
-    """The default group-offload hook: diffusers' implementation for diffusers modules, else the generic one."""
+    """The default group-offload hook: diffusers' implementation for diffusers modules (leaf level when the
+    blocks are too big for the memory free now, e.g. while another program holds most of the card), else the
+    generic one."""
     if hasattr(module, "enable_group_offload"):
-        return DiffusersGroupOffload(module, onload, offload, blocks_per_group)
+        return DiffusersGroupOffload(module, onload, offload, blocks_per_group, leaf=_blocks_too_big(torch, module, onload))
     if not hasattr(module, "register_forward_pre_hook"):
         raise TypeError(f"{type(module).__name__} is not a torch module; sequential offload needs one")
     return GroupOffload(torch, module, onload, offload, blocks_per_group)

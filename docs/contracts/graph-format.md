@@ -5,15 +5,16 @@ Code: `crates/graft-graph/src/doc.rs`; schema `protocol/graph.schema.json` (gene
 One JSON format for the editor, the engine, the CLI and MCP. Extension `.graft` (the content is JSON; plain `.json`, `.graft.json` from the first releases still open,
 and saving one writes `<name>.graft` next to it). Complete examples:
 
-- [examples/sdxl-vpred-full.graft](examples/sdxl-vpred-full.graft): v-pred checkpoint,
+- [examples/sdxl-vpred-full.graft](../../examples/sdxl-vpred-full.graft): v-pred checkpoint,
   decoder-only VAE for the final decode, clip skip 2, a kohya LoRA and a LoCon LoRA stacked, wildcard
   banks + `BREAK` + weighted prompts, hires fix (latent upscale + second pass), face detailer, tiled
   upscale with an upscale model, LUT, save; published as a recipe with three interface inputs.
-- [examples/flux-dev-gguf-sdxl-detail.graft](examples/flux-dev-gguf-sdxl-detail.graft):
-  FLUX.1-dev GGUF Q8_0 base pass at 1024² with a FLUX LoRA, dynamic shift and distilled guidance 3.5
+- [examples/flux-dev-gguf-sdxl-detail.graft](../../examples/flux-dev-gguf-sdxl-detail.graft):
+  FLUX.1-dev GGUF Q8_0 base pass at 1024² with dynamic shift and distilled guidance 3.5
   → decode → SDXL face-detail pass → model upscale → save. The scheduler swaps FLUX out for SDXL once.
 
-Both parse with the Rust types (`cargo xtask check-graph <file>`).
+Both parse with the Rust types (`cargo xtask check-graph <file>`). Their model inputs are open slots
+([types.md §5](types.md)): kind, architecture and a file-name pattern, filled with installed files on open.
 
 ## 1. Shape
 
@@ -106,7 +107,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
 - **`banks`** (optional) carries the wildcard banks a graph references so a recipe is one file:
   `{"<name>": {"entries": ["…", "…"]}}` (embedded) or `{"<name>": {"sha256": "…", "name": "poses.txt",
   "sources": [...]}}` (a reference resolved like a `ModelRef`). `__name__` looks here first, then in the
-  configured wildcard folders. Saving a recipe for sharing embeds the banks it uses.
+  wildcard folders (`wildcard_dirs`, then `<data>/wildcards`). Saving a recipe for sharing embeds the banks it uses.
 - **`layout`** is per scope (`"root"` or a subgraph id) and is ignored by validation, compile, cache
   keys and graph identity. Coordinates are graph units (logical pixels at zoom 1 with the default rem
   size). Reroutes are layout only: a link is identified by its destination port and `routes` lists the

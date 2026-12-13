@@ -111,7 +111,10 @@ pub fn sweep_prefix(prefix: &str) -> usize {
     platform::sweep(|name| name.starts_with(prefix))
 }
 
-/// Remove segments of hosts that no longer run (names `lx<pid>-…` with a dead pid). Run once at start.
+/// Segment names start with this and the host's pid: `gr<pid>-<worker id>-…`.
+pub const HOST_PREFIX: &str = "gr";
+
+/// Remove segments of hosts that no longer run (names `gr<pid>-…` or `lx<pid>-…` with a dead pid). Run once at start.
 pub fn sweep_stale_hosts() -> usize {
     platform::sweep_dead_hosts()
 }

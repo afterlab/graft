@@ -17,7 +17,7 @@ from graft import In, Out
         In("negative", "Conditioning<A>", optional=True), In("latent", "Latent<A>"),
         In("seed", "Seed", default=lx.seed("random"), widget=lx.w.seed()),
         In("steps", "Int", default=28, min=1, max=200, widget=lx.w.slider()),
-        In("sampler", "String", default="euler", choices=lx.SAMPLERS),
+        In("sampler", "String", default="euler", choices=["euler", "dpmpp_2m"]),
     ],
     outputs=[Out("latent", "Latent<A>")],
     device="gpu", models=["model"], chain=True, cache="disk",
@@ -34,7 +34,7 @@ def sampler(ctx: lx.Context, *, model, positive, negative, latent, seed, steps, 
   `lx.comfy(class_type, inputs, outputs, widgets)`, `In(..., requires=["encoder"])`, `Out(..., caps_from="vae")`,
   `In(..., variadic=(min, max))`, `node(..., view=lx.views.compare(a, b, media="image"|"video", mode_input=None))`
   (plugin-manifest.md §3), `node(..., category_labels={"io": "I/O"})`, `node(..., keywords=["KSampler"])` (search words, sorted and de-duplicated in the manifest).
-- Residency (`graft.memory`): every model loader declares `lx.residency_input()` (input `residency`: `auto |
+- Residency (`graft.memory`): every model loader declares `lx.residency_input()` (advanced input `residency`: `auto |
   keep_loaded | unload_after_use`), stores the choice in its descriptors with `lx.with_residency(descriptor,
   residency)` and passes it to `ctx.models.get(…, residency=residency)`. `auto`: the manager decides.
   `keep_loaded`: stays loaded across runs (never dropped from the worker or to `mmap`, skipped by Free VRAM and the
@@ -133,13 +133,15 @@ Implemented by `graft_worker.models.ModelManager`.
 - **Memory modes** (`ctx.memory_mode`, `auto | gpu | model_offload | sequential_offload`): `gpu` keeps models on the
   accelerator after the call (offloaded only to make room), `model_offload` moves the whole module there for the call
   and back to the CPU after it, `sequential_offload` leaves the module on the CPU and runs it through group-offload
-  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading
+  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading,
+  leaf level when the blocks would take more than half the accelerator memory free at the time,
   with CUDA streams, any other `torch.nn.Module` the generic hooks in `models/offload.py`; replace
   `ModelManager.group_offload_hook` to use another). `auto` takes `gpu` when the call's models plus its workspace fit
-  in the card minus the reserve (a tenth of the card, at least 512 MiB) minus models in use elsewhere, else
+  in the accelerator's free memory (what other programs hold is not free) plus what this worker's idle models hold,
+  minus the reserve (a tenth of the card, at least 512 MiB), never more than the card minus the reserve minus models in use elsewhere, else
   `sequential_offload` (`model_offload` would hold the same bytes during the call, and models joined in one call
   cannot be placed by it); explicit `model_offload` also goes sequential for joined models that do not fit together.
-  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) moves the choice one step down. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
+  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) runs the call in `sequential_offload`. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
   for one entry (`none`: the manager only pins and reloads it; the node places it). Diffusers' hooks cannot be taken
   off, so an entry that leaves sequential mode is dropped and rebuilt through its loader. Without an accelerator
   (the CPU-only worker) models stay in the `cpu` tier and only `mmap` moves happen.
@@ -165,7 +167,7 @@ Implemented by `graft_worker.models.ModelManager`.
 |---|---|
 | `python -I -X utf8 -m graft_worker` | the worker process (the host launches it) |
 | `python -m graft build-manifest <plugin dir> [--out FILE]` | write `graft-plugin.json` (atomic; same declarations, same bytes) |
-| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning). Exit 1 on problems |
+| `python -m graft check <plugin dir>` | import + consistency, no GPU: stale manifest, duplicate node ids or ports, entry that does not resolve or does not accept every input, `resources.models` / `caps_from` naming a missing input, opaque classes not listed in `[tool.graft].opaque_types` (declared but not yet registered is a warning), architecture ids (port types, bounds, model rules, model filters) that neither the plugin nor graft.core declares (detection sub-types such as `clip_l` and `t5xxl` are accepted as a model filter; a warning when graft.core is not installed or the plugin `requires` others). Exit 1 on problems |
 | `python -m graft_worker.run_node <plugin dir> <node id> --inputs inputs.json --out <dir>` | run one node, or `--chain chain.json` (steps whose inputs may be `{"$from": "<step>.<port>"}`, kept resident in the worker), outside the app. The fake host starts the real worker as a child process, speaks the protocol, prints a transcript, writes previews as PNG, results as JSON and output-node files under `<out>/files`. Options: `--cancel-after`, `--cancel-grace`, `--ping-every`, `--preview-ms`, `--repeat`, `--manifest-hash`. Needs the plugin's built `graft-plugin.json` |
 
 ## 5a. Diagnostic plugin (`graft.diag`)
@@ -197,7 +199,7 @@ index as an explicit uv index for `torch*`; `uv lock` then `uv sync --frozen`. P
 editing plugin code never touches the environment. Updates stop the environment's worker first
 (Windows file locks), run under an environment lock file, and are approval-gated when they download.
 Development: each project here is a uv project with its own `uv.lock`
-(`uv lock --project python/plugins/graft-core`).
+(`uv lock --project python/plugins/graft-core-nodes`).
 
 Implemented in `crates/graft-workers/src/env` (`EnvManager`):
 
@@ -219,7 +221,8 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
 - **Build** (`ensure`): under `<data>/e/<id>.lock` (and `<data>/py.lock` for the Python install): `uv python
   install --no-bin --no-registry <ver>` (no shims on PATH, no Windows registry entry), `uv lock`, `uv sync
   --frozen`; uv runs with `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`,
-  `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless downloads were approved (`set_downloads_approved`): a build that
+  `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless the user approved this environment's build (`allow_downloads(env)`,
+  used up by the next `ensure`) or a setup runs: a build that
   needs the network fails with `DownloadRequired` (the approval prompt), never fetches silently. `graft-env.json`
   records the hash of the generated project, the lock hash (blake3, `EnvInfo.lock_hash`) and the wheel set; an
   environment built from the same inputs is reused without running uv. `plan` regenerates the project for the
@@ -230,11 +233,12 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   failures are `EnvError::Setup(SetupFailure)` (kind, title, what to do, uv's error lines). A uv step that fails
   on the network is run again up to four times (5, 15, 30 s apart); uv keeps finished wheels in its cache, so a
   retry continues where the connection dropped.
-- **uv download** (`fetch.rs`, pins in `uv_pin.rs`, the only place the version and checksums live, with how to
-  bump them): when no uv is found and downloads are allowed, the pinned release archive for this platform (Linux
-  and Windows x86_64 and aarch64, macOS) is fetched into `<data>/bin/.download/` with HTTP range requests (a
-  dropped connection resumes from the bytes on disk; 15 s connect and 45 s stall timeouts; four attempts), its
-  size and sha256 checked against the compiled-in values (a mismatch is deleted and fetched once more), and only
+- **uv download** (`uv_pin.rs`: the pins, the only place the version and checksums live, with how to bump them,
+  and the fetch): when no uv is found and downloads are allowed, the pinned release archive for this platform
+  (Linux and Windows x86_64 and aarch64, macOS) is fetched into `<data>/bin/.download/` by the same downloader
+  as declared models (graft-registry `download::fetch`: HTTP range requests, so a dropped connection or a killed
+  process resumes from the bytes on disk; 20 s connect and 45 s stall timeouts; six attempts), its size and
+  sha256 checked against the compiled-in values (a mismatch is deleted and fetched once more), and only
   the `uv` executable unpacked into `<data>/bin` with `uv.version` beside it. Proxies come from
   `HTTPS_PROXY` / `ALL_PROXY` / `HTTP_PROXY` (as uv reads them); `GRAFT_UV_DOWNLOAD_URL` names a mirror. An
   explicit `GRAFT_UV` that does not exist is an error, never replaced by a download.
@@ -252,6 +256,6 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   `graft env sync` (text progress; `-v` adds uv's lines) drive these. The run approval `sync_environment` in
   the app is answered by that screen (Download and set up / Later), not by the generic approval dialog.
 - **Locations**: `GRAFT_UV` → `uv` next to the executable → PATH → `<data>/bin`; `GRAFT_PYTHON_ROOT` overrides where
-  `graft-sdk` / `graft-worker` come from; `GRAFT_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
+  `graft-sdk` / `graft-worker` and the built-in packs (`plugins`) come from (the lookup without it: core-api.md §Start); `GRAFT_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
   an existing uv cache instead of downloading wheels again).
 - Updating an environment stops its worker first: `WorkerPool::sync_env`.

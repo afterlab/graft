@@ -21,7 +21,8 @@ use std::{
     path::{Path, PathBuf},
     sync::{atomic::{AtomicU64, Ordering}, Arc, Mutex},
 };
-use tokio::sync::{broadcast, Notify, Semaphore};
+use graft_workers::fanout::Fanout;
+use tokio::sync::{broadcast, mpsc, Notify, Semaphore};
 
 #[derive(Clone, Debug)]
 pub struct RuntimeConfig {
@@ -63,7 +64,6 @@ pub struct JobSpec {
     pub compile: Box<dyn FnOnce() -> Result<Plan, graft_graph::Diagnostics> + Send>,
     pub priority: i32,
     pub cache: CacheMode,
-    pub approve_effects: bool,
     /// The document's input folder: relative `File` constants and `bank_file`s resolve against it.
     pub input_dir: Option<PathBuf>,
 }
@@ -92,12 +92,15 @@ pub(crate) struct Inner {
     pub nodes: Arc<SharedRegistry>,
     pub models: Arc<ModelRegistry>,
     pub pool: Arc<WorkerPool>,
-    pub events: broadcast::Sender<RunEvent>,
+    /// Unbounded: a job's terminal events must reach every subscriber, however far behind it is.
+    pub events: Fanout<RunEvent>,
     /// The memory picture after every change (`Runtime::subscribe_memory`).
     pub mem_tx: broadcast::Sender<crate::memory::MemoryState>,
     pub memory: MemoryCache,
     pub disk: DiskCache,
     pub ledger: EffectsLedger,
+    /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
+    pub saved: crate::exec::saved::SavedOutputs,
     pub gpu: Arc<Semaphore>,
     /// One job with worker nodes runs at a time.
     pub gpu_jobs: Arc<Semaphore>,
@@ -110,11 +113,13 @@ pub(crate) struct Inner {
     rust_nodes: Mutex<Option<RustNodes>>,
     task_seq: AtomicU64,
     pub job_seq: AtomicU64,
+    /// Held while this runtime uses its session folder (`session::claim`).
+    _session_lock: Option<std::fs::File>,
 }
 
 impl Inner {
     pub fn log(&self, level: &str, source: &str, message: String) {
-        let _ = self.events.send(RunEvent::Log { level: level.into(), source: source.into(), message });
+        self.events.send(RunEvent::Log { level: level.into(), source: source.into(), message });
     }
 
     pub fn scheduler(self: &Arc<Self>, env: &EnvId) -> Arc<Scheduler> {
@@ -215,15 +220,17 @@ impl Runtime {
 
     /// A runtime over a registry the caller keeps a handle to (the engine swaps it on a plugin reload).
     pub fn with_registry(config: RuntimeConfig, nodes: Arc<SharedRegistry>, models: Arc<ModelRegistry>, workers: Arc<WorkerPool>) -> Self {
-        let (events, _) = broadcast::channel(4096);
+        let events = Fanout::default();
         let (memory, _) = broadcast::channel(64);
         for dir in [&config.outputs_dir, &config.temp_dir, &config.cache_dir] {
             let _ = std::fs::create_dir_all(dir);
         }
+        let session_lock = crate::session::claim(&config.temp_dir);
         let inner = Arc::new(Inner {
             memory: MemoryCache::new(config.memory_cache_entries),
             disk: DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
+            saved: crate::exec::saved::SavedOutputs::open(config.cache_dir.join("saved-outputs.jsonl")),
             config: config.clone(),
             nodes: nodes.clone(),
             models: models.clone(),
@@ -241,6 +248,7 @@ impl Runtime {
             rust_nodes: Mutex::default(),
             task_seq: AtomicU64::new(0),
             job_seq: AtomicU64::new(0),
+            _session_lock: session_lock,
         });
         let rt = Self { config, nodes, models, workers, inner };
         rt.plan_environments();
@@ -282,7 +290,7 @@ impl Runtime {
                     // Its models are gone with it.
                     let _ = inner.mem_tx.send(inner.memory_state());
                 }
-                let _ = inner.events.send(RunEvent::WorkerState { env: env.0.clone(), state: state.to_string() });
+                inner.events.send(RunEvent::WorkerState { env: env.0.clone(), state: state.to_string() });
             }
         });
         let mut logs = self.workers.subscribe_logs();
@@ -305,7 +313,7 @@ impl Runtime {
         *crate::lock(&self.inner.rust_nodes) = Some(Arc::new(f));
     }
 
-    pub fn subscribe(&self) -> broadcast::Receiver<RunEvent> {
+    pub fn subscribe(&self) -> mpsc::UnboundedReceiver<RunEvent> {
         self.inner.events.subscribe()
     }
 
@@ -315,7 +323,7 @@ impl Runtime {
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
         let seq = self.inner.job_seq.fetch_add(1, Ordering::Relaxed);
         crate::lock(&self.inner.queue).push(Queued { spec: job, state, seq });
-        let _ = self.inner.events.send(RunEvent::JobQueued { job: id.clone() });
+        self.inner.events.send(RunEvent::JobQueued { job: id.clone() });
         self.inner.queue_wake.notify_one();
         id
     }
@@ -398,8 +406,9 @@ impl Runtime {
         self.inner.unload_model(&EnvId(env.to_owned()), key).await
     }
 
-    /// Stop every worker (application exit).
+    /// Stop every worker (application exit) and remove the session folder (previews).
     pub async fn shutdown(&self) {
         self.workers.shutdown().await;
+        let _ = std::fs::remove_dir_all(&self.config.temp_dir);
     }
 }

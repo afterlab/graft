@@ -33,6 +33,9 @@ pub struct Plan {
     pub seeds: BTreeMap<NodePath, u64>,
     /// Warnings and infos only (errors fail the compile).
     pub diagnostics: Diagnostics,
+    /// Root nodes the compiler evaluated (constant folding) whose values the plan reads: they never
+    /// run, and the engine reports them finished.
+    pub folded: Vec<NodePath>,
 }
 
 /// The nodes of one region body (or of a whole plan): topologically ordered, with the regions their

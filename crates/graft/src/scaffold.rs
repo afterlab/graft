@@ -1,5 +1,6 @@
 //! `graft plugin new`: the files of a minimal working plugin. The environment brings the SDK and the
-//! worker itself, so the plugin lists only what its own nodes import (here: nothing).
+//! worker itself, so the plugin lists only what its own nodes import (here: nothing). The build step
+//! writes its `uv.lock`.
 
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -16,17 +17,20 @@ pub struct Names {
     pub dist: String,
     /// `acme/hello`
     pub category: String,
-    /// `Acme hello`
+    /// `Acme Hello`
     pub title: String,
 }
 
 impl Names {
     pub fn new(plugin: &str) -> Self {
-        let words = plugin.replace(['.', '_'], " ");
-        let mut chars = words.chars();
-        let title = chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default();
+        let title = plugin.split(['.', '_']).filter(|w| !w.is_empty()).map(capitalised).collect::<Vec<_>>().join(" ");
         Self { plugin: plugin.into(), package: plugin.replace('.', "_"), dist: plugin.replace(['.', '_'], "-"), category: plugin.replace('.', "/"), title }
     }
+}
+
+fn capitalised(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map(|c| c.to_uppercase().collect::<String>() + chars.as_str()).unwrap_or_default()
 }
 
 /// Every file of the new plugin as (relative path, content).
@@ -55,8 +59,8 @@ version = "0.1.0"
 description = "{title}: Graft nodes."
 requires-python = ">=3.13,<3.14"
 # Graft's environment brings graft-sdk and graft-worker itself. List what the nodes import besides
-# them (numpy, pillow, torch, ...) and run `graft env sync {plugin}` once.
-dependencies = ["graft-sdk"]
+# them (numpy, pillow, torch, ...); `uv lock` then updates uv.lock, and `graft env sync {plugin}` builds.
+dependencies = []
 
 [tool.graft]
 name = "{plugin}"
@@ -88,11 +92,11 @@ fn nodes_py(n: &Names) -> String {
 
 from __future__ import annotations
 
-import graft as lx
+import graft as g
 from graft import In, Out
 
 
-@lx.node(
+@g.node(
     id="Greeting",
     version="1.0",
     title="Greeting",
@@ -106,7 +110,7 @@ from graft import In, Out
     outputs=[Out("text", "String")],
     device="cpu",
 )
-def greeting(ctx: lx.Context, *, name, repeat, shout):
+def greeting(ctx: g.Context, *, name, repeat, shout):
     ctx.log.info("greeting %r x%d", name, repeat)
     text = " ".join([f"Hello, {{name}}!"] * repeat)
     return {{"text": text.upper() if shout else text}}
@@ -116,10 +120,8 @@ def greeting(ctx: lx.Context, *, name, repeat, shout):
 }
 
 fn example_graph(n: &Names) -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let id = format!("{:08x}-{:04x}-7{:03x}-8{:03x}-{:012x}", (nanos >> 64) as u32, (nanos >> 48) as u16, (nanos >> 36) as u16 & 0xfff, (nanos >> 24) as u16 & 0xfff, nanos as u64 & 0xffff_ffff_ffff);
     let graph = json!({
-        "format": "graft.graph", "version": 1, "id": id,
+        "format": "graft.graph", "version": 1, "id": graft_graph::GraphDoc::new("").id,
         "meta": {"title": format!("{} example", n.title), "description": "The Greeting node into a text preview. Run it: graft run example.graft"},
         "requires": {"plugins": {n.plugin.clone(): "^0.1"}},
         "nodes": {
@@ -146,8 +148,9 @@ graft run example.graft       # Greeting -> Preview text
 
 ## Change it
 
-Edit `src/{package}/nodes.py`: declare more nodes with `@lx.node(...)`, import more modules in
-`pyproject.toml` (`[tool.graft] modules`), list extra Python packages in `dependencies`. Then
+Edit `src/{package}/nodes.py`: declare more nodes with `@g.node(...)`, import more modules in
+`pyproject.toml` (`[tool.graft] modules`), list extra Python packages in `dependencies` (then run
+`uv lock` so `uv.lock` pins them). Then
 
 ```sh
 graft plugin reload                # rebuilds graft-plugin.json when the code changed, restarts the worker

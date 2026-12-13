@@ -4,7 +4,7 @@ A Graft plugin is a folder with a Python package and a generated manifest. The m
 (ports, types, defaults, widgets), so the app, the CLI and MCP can list, search, type-check and draw them without
 starting Python. The node bodies run in a worker process Graft starts in the plugin's environment. Plugins never
 ship UI code: they choose from the app's widget kinds and viewers. The built-in node packs
-(`python/plugins/graft-core`, `graft-detect`, `graft-control`, `graft-media`) are ordinary plugins written
+(`python/plugins/graft-core-nodes`, `graft-detect`, `graft-control`, `graft-media`) are ordinary plugins written
 with the same SDK and are the best reference.
 
 This guide covers the layout, the SDK (decorators, types, widgets, errors), environments and the manifest, then
@@ -22,12 +22,11 @@ graft plugin reload
 ```
 
 `plugin new` writes `pyproject.toml`, `src/acme_hello/nodes.py` (one example node), an example graph, a README and
-the manifest, and builds the plugin's environment. `plugin add --link` installs the folder where it is, for
+the manifest, and builds the plugin's environment, its manifest and its `uv.lock`. `plugin add --link` installs the folder where it is, for
 development (without `--link` it copies the folder; for git repositories see [Sharing](#sharing-a-plugin-git-go-style));
 `--yes` answers the confirmation prompt. Edit `src/acme_hello/nodes.py`, then `plugin reload` rebuilds the
-manifest when the code changed and restarts the plugin's worker. After changing `pyproject.toml` (the
-`[tool.graft]` table, model rules, declared models), rebuild the manifest yourself first (see
-[The manifest](#the-manifest)): reload does not notice those changes yet.
+manifest when the code or `pyproject.toml` (the `[tool.graft]` table, model rules, declared models) changed and
+restarts the plugin's worker.
 
 Reload also exists as an app action (Window > Reload Plugins) and as the MCP tool `reload_plugins`; open graphs see
 the new node specs at once, with no restart: the app reads the engine's new registry, so a node you added shows in Add
@@ -237,7 +236,7 @@ environment with its id, state and the plugins in it.
 - `group = "torch"` joins the built-in packs: no second copy of torch, and GPU tensors stay in one process
   (tensors cannot be shared across processes on Windows). Mirror the core pack's PyTorch index (its
   `[tool.uv.sources]` entry for `torch` and `torch_indexes`), and lock with the core pack's `uv.lock` as the
-  starting point so versions agree: `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock`. The
+  starting point so versions agree: `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock`. The
   `graft-sdk` source does not need to match: Graft's environment brings the SDK and the worker itself.
 - A group of its own (the scaffold's default) keeps a small plugin's environment small.
 - List only what your nodes import besides `graft-sdk`; the environment brings the SDK and the worker.
@@ -248,7 +247,7 @@ environment with its id, state and the plugins in it.
 ## The manifest
 
 - `<env python> -m graft build-manifest <plugin>` writes `graft-plugin.json` (same declarations, same bytes).
-- `<env python> -m graft check <plugin>` reports a stale manifest, duplicate ids, bad entries, ports and opaque types.
+- `<env python> -m graft check <plugin>` reports a stale manifest, duplicate ids, bad entries, ports, opaque types and architecture ids no plugin declares.
 - `cargo xtask check-manifest <plugin>/graft-plugin.json`, in a Graft checkout, parses it with the engine's types.
 
 For the toy example below:
@@ -263,8 +262,8 @@ ENV=$(graft env status | grep example.toy | cut -f1)
 (`%LOCALAPPDATA%\graft\data\e\<id>\.venv\Scripts\python.exe` on Windows), where `<id>` is the environment id
 `graft env status` prints next to the plugin.
 
-`graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code changed; after a
-change to `pyproject.toml` run `build-manifest` yourself. Nodes are written ordered
+`graft plugin reload` and `graft plugin add` rebuild the manifest for you when the Python code or
+`pyproject.toml` changed (a `pyproject.toml` saved after the manifest was built). Nodes are written ordered
 by id and hashed (`manifest_hash`); a worker refuses a plugin whose manifest no longer matches its code, so
 commit the manifest with the code. Migrations between majors are declarative (`rename_input`, `map_value`,
 `retype`, ...) and run in the engine without Python.
@@ -287,8 +286,8 @@ tensors = [{ name = "smooth.weight", shape = [3, 1, -1, -1] }, { name = "mix.out
 Every tensor must be present (under one of the prefixes), with the shape when one is given (`-1` is any size;
 GGUF shapes are in torch order). Rules apply to files no built-in rule supports: unrecognised files and files a
 built-in rule names but lists as unsupported. A file the built-in nodes load keeps its built-in answer. After
-installing a plugin or changing its rules, run `graft models scan` so the registry detects the files again;
-`graft models list --kind <kind>` then shows them, and `--json` adds the rule that matched.
+installing a plugin or changing its rules, the registry detects the files again by itself (the app at once, a
+command when it starts); `graft models list --kind <kind>` then shows them, and `--json` adds the rule that matched.
 
 A model that ships as a repo (`config.json`, sharded safetensors, tokenizer files, sub-model folders) is a
 `ModelDir<kind>`, and a folder rule tells the registry which folders are yours. It sees the folder's
@@ -384,10 +383,10 @@ graft run examples/plugins/hello-image/vignette.graft --set "n_load:file={\"path
 ```
 
 The graph is LoadImage (core) -> Vignette -> SaveImage (core): plugin nodes and built-in nodes mix freely
-because they share types. The plugin asks for the `torch` environment group, but its `uv.lock` pins a few
-versions the core pack does not, so today it gets an environment of its own (`graft env status` lists it
-separately) and the image crosses processes between the nodes. Re-lock a plugin from the core pack's lock, as
-described in [Environments](#environments), to share the core environment.
+because they share types. The plugin asks for the `torch` environment group and its `uv.lock` was made from
+the core pack's lock, so it joins the core environment (`graft env status` lists it beside the built-in packs) and the image
+stays in one worker between the nodes. A plugin whose lock differs gets an environment of its own; re-lock it from the core
+pack's lock, as described in [Environments](#environments), to share.
 
 ## Worked example 2: a new model architecture
 
@@ -488,15 +487,20 @@ version and keeps it there.
 Every command shows the repository, the version and the exact commit, then what the plugin can do, and asks before
 anything is installed (`--yes` answers for scripts). The capability review reads the plugin's files without running
 any of them and lists: nodes that act outside Graft (`effect`), pickle model loading, network use, starting other
-programs and native libraries (these four are "unsafe": the answer approves them by name, and the install is refused
-when the plugin has an unsafe capability that was not shown), plus its Python environment and the models it offers to
-download (information). `graft plugin add --yes` is the consent for exactly what it printed. In the app, Window >
+programs and native libraries (these four are marked "unsafe"), plus its Python environment and the models it offers
+to download. The review is information for the one question; it cannot prove what code does, and an installed plugin
+runs with your permissions. `graft plugin add --yes` is the consent for exactly what it printed. A path (starting
+with `/`, `.`, `~` or a drive letter) is always a folder on this computer, never a git path; a local repository
+with `//subdir` installs that folder from git at a commit. `add` refuses a plugin installed from the same source
+before it asks (use `update` or `pin`), and a cancelled `add` leaves nothing in the store. `update` leaves a
+pinned plugin and one installed at an exact tag or commit where they are, with a note (exit 0); `--to` moves them. In the app, Window >
 Plugins (Ctrl+Alt+P) does the same: paste a URL or git path, List versions, pick a tag (or `latest`, a branch),
 check the repository, version, commit and capabilities, then "Approve and install" (a plugin with no unsafe
 capability just says Install); installed git plugins have Update (reviewed again, so a new unsafe capability in the
 newer version is shown), Pin… and Remove, and the list shows each plugin's source, version and commit, its
 environment state (a failed build shows its error) and node count. MCP: `plugin_capabilities` returns the review; an
-`install_plugin` request puts the unsafe capabilities into the approval the user answers.
+`install_plugin` request shows the same review in the approval the user answers (Preferences > Approvals,
+"Agent actions").
 
 <p align="center">
   <img src="images/plugins-window.jpg" alt="The Plugins window listing the built-in packs with their environments and node counts">
@@ -504,7 +508,8 @@ environment state (a failed build shows its error) and node count. MCP: `plugin_
 
 `graft plugin gc` (Window > Plugins > "Remove unused versions…", MCP `plugin_gc`) lists the store versions that
 `plugins.lock` does not name and no open workflow records, with their size, asks, and deletes them. MCP `plugin_gc`
-without `apply` only lists; with `apply` the user is asked in the app.
+without `apply` only lists; with `apply` it deletes them (unused copies: a workflow that records one fetches it
+again).
 
 Installs live in an immutable store, one folder per repository and commit
 (`<data>/plugins/store/<host>/<path>@<commit>/`, read-only, several versions side by side);
@@ -515,9 +520,11 @@ Workflows remember their plugins. Saving a workflow records each plugin its node
 (source, version, commit; built-in packs as `builtin`). Opening it where a plugin is missing or installed at
 another commit shows one prompt listing repository, version and commit, with Install. `graft run` on such a
 workflow stops with the exact `graft plugin add <source>@<commit>` lines, and `graft plugin sync <workflow>`
-installs everything it records; MCP has `check_plugins` and `sync_plugins` (always asked in the app). An exported
-bundle records the commits; "Export Workflow with Plugin Sources" (`graft graph export --vendor-plugins`) also
-carries the plugins' files, so it opens and installs offline.
+installs everything it records; MCP has `check_plugins` and `sync_plugins` (always asked in the app). A
+requirement Graft cannot install (no recorded source, a local folder) is listed with what to do. An exported
+bundle keeps the commits the workflow records, whatever is installed; "Export Workflow with Plugin Sources"
+(`graft graph export --vendor-plugins`) also carries those commits' files from the store, so it opens and installs
+offline (a recorded commit missing from the store refuses the export: `graft plugin sync` fetches it).
 
 For the author: commit `graft-plugin.json` (and `uv.lock` when the manifest names one) so an installed copy works
 as it is; Graft never rebuilds the manifest of a store copy. Git runs without prompts and with timeouts, and

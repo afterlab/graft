@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from graft import In, Out
 
 
@@ -16,10 +16,10 @@ BOMS = [(b"\xef\xbb\xbf", "utf-8-sig"), (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "
 def read_text(path: Path, encoding: str) -> str:
     """The file as text; `auto` honours a BOM, then tries UTF-8, then falls back to Latin-1 (which decodes any bytes)."""
     if not path.is_file():
-        raise lx.UserError(f"text file {path.name!r} does not exist")
+        raise g.UserError(f"text file {path.name!r} does not exist")
     size = path.stat().st_size
     if size > MAX_BYTES:
-        raise lx.UserError(f"text file {path.name!r} is {size // 1024} KiB; the limit is {MAX_BYTES // 1024} KiB")
+        raise g.UserError(f"text file {path.name!r} is {size // 1024} KiB; the limit is {MAX_BYTES // 1024} KiB")
     raw = path.read_bytes()
     if encoding == "auto":
         for mark, name in BOMS:
@@ -32,7 +32,7 @@ def read_text(path: Path, encoding: str) -> str:
     try:
         return raw.decode({"utf-8": "utf-8-sig"}.get(encoding, encoding))
     except UnicodeDecodeError as exc:
-        raise lx.UserError(f"{path.name!r} is not valid {encoding}: {exc.reason} at byte {exc.start}") from exc
+        raise g.UserError(f"{path.name!r} is not valid {encoding}: {exc.reason} at byte {exc.start}") from exc
 
 
 def split_lines(text: str, skip_empty: bool, comment_prefix: str) -> list[str]:
@@ -48,17 +48,17 @@ def split_lines(text: str, skip_empty: bool, comment_prefix: str) -> list[str]:
     return out
 
 
-@lx.node(
+@g.node(
     id="LoadText",
     version="1.0",
     title="Load text",
     category="text/load",
-    keywords=["text file", "read text", "import text"],
+    keywords=["text file", "read text", "import text", "LoadTextFile", "load text file", "read file", "prompt file"],
     description="Read a text file (txt, md, json, csv) and/or pasted text. The text output is the file's text, then the pasted text after a "
                 "newline; at least one of the two must be given. The lines output splits it into lines, dropping comment lines "
                 "(starting with the comment prefix) and, when skip_empty is on, blank lines.",
     inputs=[
-        In("file", "File<text/*>", optional=True, widget=lx.w.text_file(*TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS),
+        In("file", "File<text/*>", optional=True, widget=g.w.text_file(*TEXT_EXTENSIONS), extensions=TEXT_EXTENSIONS),
         In("text", "String", optional=True, multiline=True, description="Pasted text, appended after the file's text."),
         In("skip_empty", "Bool", default=True, description="Drop blank lines from the lines output."),
         In("comment_prefix", "String", default="#", description="Lines starting with this are dropped from the lines output; empty keeps them."),
@@ -67,13 +67,13 @@ def split_lines(text: str, skip_empty: bool, comment_prefix: str) -> list[str]:
     outputs=[Out("text", "String"), Out("lines", "List<String>")],
     device="cpu",
 )
-def load_text(ctx: lx.Context, *, file, text, skip_empty, comment_prefix, encoding) -> dict:
+def load_text(ctx: g.Context, *, file, text, skip_empty, comment_prefix, encoding) -> dict:
     parts = []
     if file is not None:
         parts.append(read_text(Path(file.path), encoding))
     if text:
         parts.append(text)
     if not parts:
-        raise lx.UserError("input.required: LoadText needs a file or pasted text; set `file` or `text`")
+        raise g.UserError("input.required: LoadText needs a file or pasted text; set `file` or `text`")
     joined = "\n".join(parts)
     return {"text": joined, "lines": split_lines(joined, bool(skip_empty), comment_prefix or "")}

@@ -22,7 +22,7 @@ pub const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on 
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
     Hello { protocol: String, version: (u16, u16), token: String, client: String },
-    Request { id: u64, call: ApiCall },
+    Request { id: u64, call: Box<ApiCall> },
     Subscribe,
     /// Sent by a starting GUI to a headless engine holding the lock.
     Handover,
@@ -151,13 +151,7 @@ pub async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_
         ApiCall::Undo { doc, origin } => value(engine.undo(doc, origin).await?),
         ApiCall::Redo { doc, origin } => value(engine.redo(doc, origin).await?),
         ApiCall::Validate { src } => value(engine.validate(src).await?),
-        ApiCall::Run { mut req } => {
-            // Defence in depth: only the user's own CLI invocation may carry consent (core checks too).
-            if !matches!(req.origin, graph::Origin::Cli) {
-                req.approvals.clear();
-            }
-            value(engine.run(req).await?)
-        }
+        ApiCall::Run { req } => value(engine.run(req).await?),
         ApiCall::Cancel { job } => value(engine.cancel(job).await?),
         ApiCall::JobStatus { job } => value(engine.job_status(job).await?),
         ApiCall::Outputs { job } => value(engine.outputs(job).await?),
@@ -175,13 +169,7 @@ pub async fn call_engine(engine: &dyn EngineApi, call: ApiCall) -> Result<serde_
         ApiCall::UpdatePlugin { name } => value(engine.update_plugin(name).await?),
         ApiCall::RemovePlugin { name } => value(engine.remove_plugin(name).await?),
         ApiCall::ListDeclaredModels => value(engine.list_declared_models().await?),
-        ApiCall::DownloadModels { mut req } => {
-            // Only the user's own CLI invocation may carry consent (core checks too).
-            if !matches!(req.origin, graph::Origin::Cli) {
-                req.approvals.clear();
-            }
-            value(engine.download_models(req).await?)
-        }
+        ApiCall::DownloadModels { req } => value(engine.download_models(req).await?),
         ApiCall::CancelModelDownload { plugin, model } => value(engine.cancel_model_download(plugin, model).await?),
         ApiCall::PluginVersions { source } => value(engine.plugin_versions(source).await?),
         ApiCall::ResolvePlugin { req } => value(engine.resolve_plugin(req).await?),

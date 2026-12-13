@@ -13,11 +13,13 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, mut flat: Flat, tgts: &[Tgt]) ->
     prune::report_needed(&mut flat, &mut st.diags);
     let typed = check::run(cx, st, &mut flat);
     seeds::resolve(cx, st, &mut flat, &typed);
-    let failed = fold::run(cx, &mut flat, &typed, tgts);
+    let (failed, folded) = fold::run(cx, &mut flat, &typed, tgts);
     prune::keep_reachable(&mut flat, tgts);
     fold::report(st, &flat, failed);
     let groups = maps::group(&flat, &typed);
-    assemble::build(cx, st, &flat, &typed, &groups, tgts)
+    let mut built = assemble::build(cx, st, &flat, &typed, &groups, tgts);
+    built.folded = fold::needed(&flat, &folded);
+    built
 }
 
 /// A flow node's body: inlined with its inputs as region parameters, compiled for its outputs (and

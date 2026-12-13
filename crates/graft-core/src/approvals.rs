@@ -1,5 +1,7 @@
-//! Risky actions (downloads, installs, environment syncs, side-effect nodes) require approval.
-//! Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) load like any other model and ask nothing. Policy (normative prose: `docs/contracts/mcp-cli.md` §2 Approvals):
+//! Downloads, plugin installs from git and environment builds ask first; so do an agent's runs with
+//! side-effect nodes (your own runs from the app or the command line perform them). Pickle model files
+//! (`.pt`, `.pth`, `.ckpt`, `.bin`) load like any other model and ask nothing. Policy (normative
+//! prose: `docs/contracts/mcp-cli.md` §2 Approvals):
 //!
 //! 1. **App engine** (GUI): the app shows the request and waits; the user approves or denies, and may
 //!    tick "remember".
@@ -8,9 +10,12 @@
 //! 3. **The user's own CLI invocation** may grant consent: `graft run --approve <kind>[=<subject>]`
 //!    puts [`ApprovalGrant`]s into `RunRequest.approvals`; a headless engine honours them only when the
 //!    request's origin is `Origin::Cli`, for that invocation only (never persisted).
-//! 4. **Everything else on a headless engine is denied** with an explanation, headless MCP included: an
-//!    agent can never grant itself consent (MCP has no approval input; grants with an MCP origin are
-//!    ignored).
+//! 4. **Everything else on a headless engine is denied** with an explanation, headless MCP included:
+//!    MCP requests cannot carry grants (MCP has no approval input; grants with an MCP origin are
+//!    ignored). Preferences > Approvals (`approval_policy.rs`) can allow a kind without a question.
+//!
+//! Origins are what the client says it is; they are policy for well-behaved clients, not a security
+//! boundary (any process of the user can run `graft` itself).
 
 use graft_graph::Origin;
 use serde::{Deserialize, Serialize};

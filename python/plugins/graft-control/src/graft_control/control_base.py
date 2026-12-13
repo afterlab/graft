@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-import graft as lx
+import graft as g
 import torch
 import torch.nn.functional as F
 
@@ -45,20 +45,20 @@ class ControlsBase:
         self.modules, self.ms, self.device, self.dtype, self.region = dict(modules), ms, torch.device(device), dtype, region
         self.dtypes, self.out_dtype = dict(dtypes or {}), out_dtype
         self.sizes: set[tuple[int, int]] = set()  # hint sizes prepared in this run (evidence and logs)
-        self._parsed: dict[int, tuple[lx.CondEntry, list[Control]]] = {}
+        self._parsed: dict[int, tuple[g.CondEntry, list[Control]]] = {}
         self._windows: dict[tuple[float, float], Window] = {}
         self._prepared: dict[tuple, torch.Tensor] = {}
         self.forwards = 0
 
-    def _controls(self, entry: lx.CondEntry) -> list[Control]:
+    def _controls(self, entry: g.CondEntry) -> list[Control]:
         hit = self._parsed.get(id(entry))
         if hit is None or hit[0] is not entry:
             controls = controls_of(entry)
             for c in controls:
                 if c.family not in self.families:
-                    raise lx.UserError(f"a {c.family} ControlNet cannot drive this {self.network}")
+                    raise g.UserError(f"a {c.family} ControlNet cannot drive this {self.network}")
                 if c.strength != 0.0 and c.model["key"] not in self.modules:
-                    raise lx.ModelLoadError(f"ControlNet {c.model.get('name', c.model['key'])} is not loaded for this run")
+                    raise g.ModelLoadError(f"ControlNet {c.model.get('name', c.model['key'])} is not loaded for this run")
             hit = self._parsed[id(entry)] = (entry, controls)
         return hit[1]
 
@@ -73,7 +73,7 @@ class ControlsBase:
     def dtype_of(self, c: Control) -> torch.dtype:
         return self.dtypes.get(c.model["key"], self.dtype)
 
-    def groups(self, rows: list[lx.CondEntry], sigma: torch.Tensor) -> list[Group]:
+    def groups(self, rows: list[g.CondEntry], sigma: torch.Tensor) -> list[Group]:
         """The active controls of the call's entries, grouped by the control they share (first-use order)."""
         out: dict[tuple, Group] = {}
         for r, entry in enumerate(rows):

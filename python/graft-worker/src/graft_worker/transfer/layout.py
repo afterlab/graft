@@ -11,7 +11,7 @@ from __future__ import annotations
 from math import prod
 from typing import Any
 
-import graft as lx
+import graft as g
 
 from graft_worker import _protocol as p
 
@@ -34,7 +34,7 @@ def torch_dtype(torch: Any, name: str) -> Any:
     entry = DTYPES.get(name)
     dtype = getattr(torch, entry[0], None) if entry else None
     if dtype is None:
-        raise lx.Unsupported(f"tensor dtype {name} is not supported by this worker")
+        raise g.Unsupported(f"tensor dtype {name} is not supported by this worker")
     return dtype
 
 
@@ -42,7 +42,7 @@ def dtype_name(torch: Any, dtype: Any) -> str:
     for name, (attr, _) in DTYPES.items():
         if getattr(torch, attr, None) is dtype:
             return name
-    raise lx.Unsupported(f"tensor dtype {dtype} cannot be transferred")
+    raise g.Unsupported(f"tensor dtype {dtype} cannot be transferred")
 
 
 def align(n: int) -> int:
@@ -61,9 +61,9 @@ def size_class(n: int) -> int:
 def nbytes(dtype: str, shape: list[int]) -> int:
     entry = DTYPES.get(dtype)
     if entry is None:
-        raise lx.Unsupported(f"tensor dtype {dtype} is not supported by this worker")
+        raise g.Unsupported(f"tensor dtype {dtype} is not supported by this worker")
     if any(not isinstance(d, int) or d < 0 for d in shape):
-        raise lx.UserError(f"invalid tensor shape {shape}")
+        raise g.UserError(f"invalid tensor shape {shape}")
     return prod(shape) * entry[1]
 
 
@@ -78,19 +78,19 @@ def plan(torch: Any, tensors: dict[str, Any]) -> tuple[list[p.TensorView], int]:
         offset = align(offset + nbytes(dtype, shape))
     total = offset
     if total > MAX_BUNDLE_BYTES:
-        raise lx.UserError(f"a value of {total >> 20} MiB is too large to transfer")
+        raise g.UserError(f"a value of {total // 1_000_000} MB is too large to transfer")
     return views, total
 
 
 def validate(views: list[p.TensorView], length: int) -> None:
     """Every view lies inside the bundle, is aligned, has a known dtype and a sane shape."""
     if length < 0 or length > MAX_BUNDLE_BYTES:
-        raise lx.UserError(f"bundle length {length} is out of range")
+        raise g.UserError(f"bundle length {length} is out of range")
     seen: set[str] = set()
     for v in views:
         if not v.name or v.name in seen:
-            raise lx.UserError(f"bundle tensor name {v.name!r} is empty or repeated")
+            raise g.UserError(f"bundle tensor name {v.name!r} is empty or repeated")
         seen.add(v.name)
         size = nbytes(v.dtype, v.shape)
         if v.offset < 0 or v.offset % ALIGN or v.offset + size > length:
-            raise lx.UserError(f"tensor {v.name} (offset {v.offset}, {size} bytes) does not fit a bundle of {length} bytes")
+            raise g.UserError(f"tensor {v.name} (offset {v.offset}, {size} bytes) does not fit a bundle of {length} bytes")

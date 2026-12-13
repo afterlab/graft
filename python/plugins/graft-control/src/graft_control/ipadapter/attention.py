@@ -25,7 +25,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 import torch.nn.functional as F
 
@@ -68,7 +68,7 @@ class IpRun:
         self.parts: list[Part] = []
         self.latent = (0, 0)
         self.sigma, self.entries, self.b = 0.0, [], 1  # of the current call (the FLUX regional composite reads them)
-        self._parsed: dict[int, tuple[lx.CondEntry, list[IpAdapter]]] = {}
+        self._parsed: dict[int, tuple[g.CondEntry, list[IpAdapter]]] = {}
         self._windows: dict[tuple[float, float], Window] = {}
         self._weights: dict[tuple[str, float, float], torch.Tensor] = {}
         self._tokens: dict[tuple, torch.Tensor] = {}
@@ -77,7 +77,7 @@ class IpRun:
 
     # -- planning, once per network call --
 
-    def _adapters(self, entry: lx.CondEntry) -> list[IpAdapter]:
+    def _adapters(self, entry: g.CondEntry) -> list[IpAdapter]:
         hit = self._parsed.get(id(entry))
         if hit is None or hit[0] is not entry:
             hit = self._parsed[id(entry)] = (entry, adapters_of(entry))
@@ -101,7 +101,7 @@ class IpRun:
             self._tokens[key] = a.tokens.to(self.device, dtype)
         return self._tokens[key]
 
-    def plan(self, x_in: torch.Tensor, sigma: torch.Tensor, rows: list[lx.CondEntry]) -> None:
+    def plan(self, x_in: torch.Tensor, sigma: torch.Tensor, rows: list[g.CondEntry]) -> None:
         """Which adapter applies to which rows of this call (`x_in` is `[len(rows) * B, C, h, w]`)."""
         self.calls += 1
         b = x_in.shape[0] // len(rows)
@@ -114,7 +114,7 @@ class IpRun:
                 key = a.model["key"]
                 j, seen[key] = seen[key], seen[key] + 1
                 if key not in self.modules:
-                    raise lx.ModelLoadError(f"IP-Adapter {a.model.get('name', key[:12])} is not loaded for this run")
+                    raise g.ModelLoadError(f"IP-Adapter {a.model.get('name', key[:12])} is not loaded for this run")
                 if self._active(a, sigma) and bool(self._layer_weights(a).any()):
                     slots.setdefault((key, j, a.tokens.shape[1]), []).append((r, a))
         parts = []
@@ -215,13 +215,13 @@ def check_fit(network: torch.nn.Module, names: list[str], modules: Mapping[str, 
     attns = [network.get_submodule(n[: -len(".processor")]) for n in names]
     for key, layers in modules.items():
         if len(layers.layers) != len(attns):
-            raise lx.ModelLoadError(f"this IP-Adapter has {len(layers.layers)} attention layers but the UNet has {len(attns)} "
+            raise g.ModelLoadError(f"this IP-Adapter has {len(layers.layers)} attention layers but the UNet has {len(attns)} "
                                     "cross-attention layers (another base model family?)")
         for name, layer, attn in zip(layers.numbers, layers.layers, attns):
             if attn.spatial_norm is not None or attn.group_norm is not None:
-                raise lx.Unsupported("IP-Adapter layers on attention with spatial or group norm are not supported")
+                raise g.Unsupported("IP-Adapter layers on attention with spatial or group norm are not supported")
             if layer.to_k_ip.out_features != attn.to_q.out_features or layer.to_k_ip.in_features != attn.to_k.in_features:
-                raise lx.ModelLoadError(f"IP-Adapter layer {name} ({layer.to_k_ip.in_features}->{layer.to_k_ip.out_features}) does not "
+                raise g.ModelLoadError(f"IP-Adapter layer {name} ({layer.to_k_ip.in_features}->{layer.to_k_ip.out_features}) does not "
                                         f"fit the UNet's cross attention ({attn.to_k.in_features}->{attn.to_q.out_features})")
 
 

@@ -14,6 +14,7 @@ mod hash;
 mod header;
 mod hint;
 mod index;
+mod open_slots;
 mod registry;
 mod walk;
 pub mod download;
@@ -25,6 +26,7 @@ pub use hash::{hash_file, hash_folder, HashJob, HashProgress, HashReport};
 pub use walk::{folder_files, FolderFile};
 pub use header::{read_gguf_header, read_safetensors_header, GgufInfo, Header, TensorMeta};
 pub use hint::{folder_hint, FolderHint};
+pub use open_slots::{fill_open_slots, is_pattern};
 pub use registry::{ModelRegistry, ModelWatcher};
 
 use graft_types::*;
@@ -181,6 +183,7 @@ impl Detected {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ModelQuery {
     #[serde(default)]
     pub kind: Option<String>,

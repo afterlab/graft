@@ -4,12 +4,8 @@
   "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718294",
   "meta": {
     "title": "SDXL v-prediction (zero-terminal SNR) text to image",
-    "description": "A v-prediction + zero-terminal-SNR SDXL checkpoint (prediction detected from the file), positive and negative prompts, 1024x1024, dpmpp_2m karras 25 steps, fixed seed, decode, save. Model names are placeholders.",
-    "tags": [
-      "sdxl",
-      "v-prediction",
-      "example"
-    ]
+    "description": "A v-prediction + zero-terminal-SNR SDXL checkpoint (prediction detected from the file), positive and negative prompts, 1024x1024, dpmpp_2m karras 25 steps, fixed seed, decode, save.",
+    "tags": ["sdxl", "v-prediction", "example", "v-pred"]
   },
   "requires": {
     "plugins": {
@@ -22,7 +18,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-vpred-ztsnr.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -135,7 +131,7 @@
           "from": "n_dec:image"
         },
         "filename_prefix": {
-          "value": "sdxl-vpred"
+          "value": "sdxl-vpred-ztsnr"
         },
         "format": {
           "value": "png"
@@ -147,52 +143,31 @@
     "root": {
       "nodes": {
         "n_ckpt": {
-          "pos": [
-            -720,
-            0
-          ],
+          "pos": [0, 20],
           "width": 288
         },
         "n_pos": {
-          "pos": [
-            -360,
-            -160
-          ],
+          "pos": [380, 0],
           "width": 320
         },
         "n_neg": {
-          "pos": [
-            -360,
-            120
-          ],
+          "pos": [380, 270],
           "width": 320
         },
         "n_latent": {
-          "pos": [
-            -360,
-            360
-          ],
+          "pos": [380, 520],
           "width": 288
         },
         "n_samp": {
-          "pos": [
-            20,
-            0
-          ],
+          "pos": [790, 110],
           "width": 288
         },
         "n_dec": {
-          "pos": [
-            360,
-            0
-          ],
+          "pos": [1180, 110],
           "width": 240
         },
         "n_save": {
-          "pos": [
-            640,
-            0
-          ],
+          "pos": [1510, 40],
           "width": 288
         }
       }

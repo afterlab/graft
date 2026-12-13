@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import cv2
-import graft as lx
+import graft as g
 import numpy as np
 from graft import In, Out
 
@@ -21,7 +21,7 @@ def tile_frame(frame: np.ndarray, downscale: float, blur: float) -> np.ndarray:
     return out
 
 
-@lx.node(
+@g.node(
     id="TileResample",
     version="1.0",
     title="Tile resample",
@@ -39,12 +39,12 @@ def tile_frame(frame: np.ndarray, downscale: float, blur: float) -> np.ndarray:
     outputs=[Out("map", "Image")],
     device="cpu",
 )
-def tile_resample(ctx: lx.Context, *, image, downscale, blur, resolution, device) -> dict:
+def tile_resample(ctx: g.Context, *, image, downscale, blur, resolution, device) -> dict:
     resolution = c.check_resolution(resolution)
     if downscale < 1.0:
-        raise lx.UserError(f"downscale must be at least 1, got {downscale}")
+        raise g.UserError(f"downscale must be at least 1, got {downscale}")
     if blur < 0.0:
-        raise lx.UserError(f"blur must not be negative, got {blur}")
+        raise g.UserError(f"blur must not be negative, got {blur}")
     if downscale == 1.0 and blur == 0.0:
         return {"map": c.rgb_map_value(c.frames_u8(image))}
     frames = c.frames_u8(image)

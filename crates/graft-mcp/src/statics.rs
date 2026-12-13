@@ -21,11 +21,12 @@ pub async fn search_nodes(c: &Call<'_>, a: Args) -> ToolResult {
 
 pub async fn describe_node(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::DescribeNode = parse("describe_node", a)?;
-    let ty: NodeTypeRef = a.ty.parse().map_err(|e| bad_args("describe_node", e))?;
+    let ty: NodeTypeRef = graft_core::resolve_node_type(&**c.engine, &a.ty).await.map_err(|e| bad_args("describe_node", e))?;
     Ok(Reply::json(&c.engine.describe_node(ty).await?))
 }
 
-pub async fn list_documents(c: &Call<'_>) -> ToolResult {
+pub async fn list_documents(c: &Call<'_>, a: Args) -> ToolResult {
+    let _: args::NoArgs = parse("list_documents", a)?;
     Ok(Reply::json(&c.engine.list_documents().await?))
 }
 
@@ -128,7 +129,8 @@ pub async fn export_workflow(c: &Call<'_>, a: Args) -> ToolResult {
 }
 
 /// Every installed plugin with its environment, node count and problems.
-pub async fn list_plugins(c: &Call<'_>) -> ToolResult {
+pub async fn list_plugins(c: &Call<'_>, a: Args) -> ToolResult {
+    let _: args::NoArgs = parse("list_plugins", a)?;
     Ok(Reply::json(&c.engine.list_plugins().await?))
 }
 

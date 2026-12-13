@@ -32,7 +32,7 @@ impl Shell {
 
     /// File > Open: pick files (graphs, PNGs, bundles) and open each in a tab.
     pub(crate) fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let dir = self.panels.graph().read(cx).workflow_dir();
+        let dir = crate::start::open_dir(self.panels.graph().read(cx).workflow_dir());
         let chosen = file_dialog::open_files(Purpose::OpenWorkflow, true, &dir, cx);
         cx.spawn(async move |this, cx| {
             if let Some(paths) = chosen.await {

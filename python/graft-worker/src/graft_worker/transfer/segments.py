@@ -11,7 +11,7 @@ import re
 from multiprocessing import shared_memory
 from typing import Any
 
-import graft as lx
+import graft as g
 
 from graft_worker.transfer.layout import size_class
 
@@ -23,7 +23,7 @@ _NAME = re.compile(r"^[A-Za-z0-9_.-]{1,200}$")
 def check_name(name: str, prefix: str) -> None:
     """A segment name from the host is one of ours: right prefix, no path characters."""
     if not _NAME.match(name) or not name.startswith(prefix):
-        raise lx.UserError(f"shared-memory segment {name!r} is not one this worker may open")
+        raise g.UserError(f"shared-memory segment {name!r} is not one this worker may open")
 
 
 def _release_views(shm: shared_memory.SharedMemory) -> None:
@@ -86,7 +86,7 @@ class SegmentPool:
         try:
             shm = shared_memory.SharedMemory(name=name, create=True, size=size, track=False)
         except OSError as e:
-            raise lx.Unsupported(f"cannot create a {size >> 20} MiB shared-memory segment: {e}") from None
+            raise g.Unsupported(f"cannot create a {size // 1_000_000} MB shared-memory segment: {e}") from None
         fd = getattr(shm, "_fd", -1)
         if fd >= 0 and hasattr(os, "posix_fallocate"):
             try:
@@ -94,7 +94,7 @@ class SegmentPool:
             except OSError as e:
                 shm.close()
                 shm.unlink()
-                raise lx.Unsupported(f"not enough shared memory for {size >> 20} MiB: {e}") from None
+                raise g.Unsupported(f"not enough shared memory for {size // 1_000_000} MB: {e}") from None
         return Segment(name, shm, size)
 
     def release(self, name: str) -> bool:
@@ -104,20 +104,20 @@ class SegmentPool:
             return False
         free = self._free.setdefault(seg.size, [])
         held = sum(s.size for group in self._free.values() for s in group)
-        if sum(len(g) for g in self._free.values()) >= MAX_FREE or held + seg.size > MAX_FREE_BYTES:
+        if sum(len(grp) for grp in self._free.values()) >= MAX_FREE or held + seg.size > MAX_FREE_BYTES:
             seg.destroy()
         else:
             free.append(seg)
         return True
 
     def close(self) -> None:
-        for seg in [*self._busy.values(), *(s for g in self._free.values() for s in g)]:
+        for seg in [*self._busy.values(), *(s for grp in self._free.values() for s in grp)]:
             seg.destroy()
         self._busy.clear()
         self._free.clear()
 
     def stats(self) -> str:
-        free = sum(len(g) for g in self._free.values())
+        free = sum(len(grp) for grp in self._free.values())
         return f"{self.created} created, {self.reused} reused, {len(self._busy)} in flight, {free} pooled"
 
 
@@ -127,10 +127,10 @@ def open_host_segment(name: str, prefix: str, length: int) -> shared_memory.Shar
     try:
         shm = shared_memory.SharedMemory(name=name, track=False)
     except (FileNotFoundError, OSError) as e:
-        raise lx.UserError(f"shared-memory segment {name} cannot be opened: {e}") from None
+        raise g.UserError(f"shared-memory segment {name} cannot be opened: {e}") from None
     if shm.size < length:
         _release_views(shm)
-        raise lx.UserError(f"segment {name} holds {shm.size} bytes, the bundle needs {length}")
+        raise g.UserError(f"segment {name} holds {shm.size} bytes, the bundle needs {length}")
     return shm
 
 

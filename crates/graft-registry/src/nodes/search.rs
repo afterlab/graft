@@ -4,14 +4,16 @@ use super::{NodeQuery, NodeRegistry, NodeSummary};
 use crate::RegistryError;
 use graft_types::*;
 
-pub fn run(reg: &NodeRegistry, q: &NodeQuery) -> Result<Vec<NodeSummary>, RegistryError> {
+/// Manifest nodes and plugin subgraph nodes (`FaceDetailer`); `models` types the ports of the latter.
+pub fn run(reg: &NodeRegistry, q: &NodeQuery, models: &dyn graft_graph::ModelTypes) -> Result<Vec<NodeSummary>, RegistryError> {
     let accepts = parse_type(q.accepts.as_deref(), "accepts")?;
     let produces = parse_type(q.produces.as_deref(), "produces")?;
     let words: Vec<String> = q.query.split_whitespace().map(str::to_lowercase).collect();
     let category = q.category.as_ref().map(|c| c.to_lowercase());
 
     let mut hits: Vec<(u32, NodeSummary)> = Vec::new();
-    for (plugin, spec) in reg.latest_nodes() {
+    let subgraphs = reg.subgraph_specs(models);
+    for (plugin, spec) in reg.latest_nodes().chain(subgraphs.iter().map(|(p, s)| (p, s))) {
         if spec.deprecated.is_some() {
             continue;
         }

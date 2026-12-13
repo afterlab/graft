@@ -86,8 +86,7 @@ Error kinds (`ErrorInfo.kind`): `invalid_input`, `out_of_memory`, `cancelled`, `
   leave `reply_to` empty, so the host never mistakes a task's trailing state for a command's answer. Not served (answered with `req_error unsupported`): `query values` (the protocol has no reply message
   for a value listing).
 - `hello.transfer` lists what the worker offers: `inline`, `chunked`, `file`, and `shm` when a probe segment can be
-  created. `GRAFT_TRANSFER_DISABLE=shm,chunked,file` (comma list) turns modes off, which is how a host without
-  shared memory is simulated on one machine. `export` / `import` are served on the executor thread, so they wait
+  created. `export` / `import` are served on the executor thread, so they wait
   for a running task; see §4 for what they do.
 - Preview matrices: a plugin may ship `preview_matrices.json` in its root
   (`{"<arch>": {"factors": [[r, g, b], ...], "bias": [r, g, b], "layers": [...]}}`, output read as 0..1); lookup walks the
@@ -161,8 +160,8 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
 - **Choosing a mode.** The host offers shm → chunked → file, limited to `hello.transfer`, and falls through to the
   next mode when one fails (`WorkerHandle::export_auto` / `import_auto`); `export` / `import` take an explicit mode.
 - **Leftovers.** When a worker exits (crash included) the host unlinks its own segments and, on Linux, removes every
-  `/dev/shm` entry that starts with the worker's prefix; the pool also removes segments of dead hosts (`lx<pid>-…`
-  with no such process) once at start. A worker removes its own pool and bundle files on a clean shutdown.
+  `/dev/shm` entry that starts with the worker's prefix; the pool also removes segments of dead hosts (`gr<pid>-…`,
+  and `lx<pid>-…` from earlier builds, with no such process) once at start. Host segment prefixes are `gr<pid>`. A worker removes its own pool and bundle files on a clean shutdown.
 - Fallbacks: `chunked` or `file` when `shm` is not in `hello.transfer` (WSL2).
 
 ## 5. Progress, previews, cancel, liveness
@@ -186,7 +185,7 @@ values go through the SDK registry (`to_bundle` / `from_bundle`), never pickle. 
   `worker_crashed` (exit code or signal + last stderr lines); the job fails cleanly with that message.
 - Resident values of the dead worker are invalidated; descriptor-backed ones stay valid.
 - Restart is lazy (next task for that environment) with backoff 1 s → 2 s → 5 s; three crashes within
-  60 s disable the environment until the user re-enables it.
+  60 s disable the environment until the user's next run, which starts it again.
 - Idle shutdown: no task for `idle_timeout` (default 10 min) → `shutdown {grace_ms: 5000}` → kill if still
   alive. `model_cmd unload_all` is the cooperative alternative; killing the worker is the fallback
   unload for uncooperative code.

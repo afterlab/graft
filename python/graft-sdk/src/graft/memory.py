@@ -1,8 +1,8 @@
 """Model residency: how long a loaded model stays in the worker. Every loader declares it the same way:
 
-    @lx.node(..., inputs=[..., lx.residency_input()])
+    @g.node(..., inputs=[..., g.residency_input()])
     def load(ctx, file, residency="auto"):
-        descriptor = lx.with_residency({...}, residency)
+        descriptor = g.with_residency({...}, residency)
         ctx.models.get(key, load=..., residency=residency)
 
 - `auto`: the model manager places and evicts the model as it sees fit (the default).
@@ -29,7 +29,7 @@ def residency_input(default: str = "auto") -> In:
     """The `residency` input of a loader node: auto | keep_loaded | unload_after_use."""
     if default not in RESIDENCY:
         raise ValueError(f"residency must be one of {', '.join(RESIDENCY)}, got {default!r}")
-    return In(PORT, "String", default=default, choices=list(RESIDENCY), label="Residency",
+    return In(PORT, "String", default=default, choices=list(RESIDENCY), label="Residency", advanced=True,
               description="auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). "
                           "unload_after_use: unloaded once the last node of the run that uses it has finished.")
 

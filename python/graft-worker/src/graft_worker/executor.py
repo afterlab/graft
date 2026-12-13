@@ -10,7 +10,7 @@ import threading
 import time
 from typing import Any, Callable
 
-import graft as lx
+import graft as g
 
 from graft_worker import _protocol as p
 from graft_worker import errors, values
@@ -49,7 +49,7 @@ def check_scalar(name: str, ty: str, value: Any) -> Any:
         return value
     ok = isinstance(value, allowed) and (ty == "Bool" or not isinstance(value, bool) or ty == "Bool")
     if not ok:
-        raise lx.UserError(f"input {name} expects {ty}, got {type(value).__name__} {value!r}"[:200])
+        raise g.UserError(f"input {name} expects {ty}, got {type(value).__name__} {value!r}"[:200])
     return float(value) if ty == "Float" else value
 
 
@@ -90,7 +90,7 @@ class Executor:
         try:
             node = self._plugins.by_entry.get(msg.entry)
             if node is None:
-                raise lx.Unsupported(f"this worker does not serve {msg.node_type} (entry {msg.entry})")
+                raise g.Unsupported(f"this worker does not serve {msg.node_type} (entry {msg.entry})")
             if cancel.is_set():
                 self._send(p.WorkerCancelled(task=msg.task))
                 return
@@ -100,7 +100,7 @@ class Executor:
             outputs = self._call(node, ctx, kwargs)
             described = self._encode(node, msg, outputs)
             self._send(p.WorkerResult(task=msg.task, outputs=described, stats=self._stats(msg, started)))
-        except lx.Cancelled:
+        except g.Cancelled:
             self._send(p.WorkerCancelled(task=msg.task))
         except BaseException as e:  # noqa: BLE001 - the loop must survive any node failure
             if isinstance(e, (KeyboardInterrupt, SystemExit)):
@@ -122,7 +122,7 @@ class Executor:
             elif port.get("optional"):
                 kwargs[name] = None
             else:
-                raise lx.UserError(f"input {name} of {msg.node_path} is not connected and has no default")
+                raise g.UserError(f"input {name} of {msg.node_path} is not connected and has no default")
         return kwargs
 
     def _context(self, msg: p.Execute, cancel: threading.Event) -> TaskContext:
@@ -153,7 +153,7 @@ class Executor:
         described: dict[str, p.ValueDesc] = {}
         for name in msg.want:
             if name not in declared:
-                raise lx.UserError(f"{node.node_type} has no output {name}")
+                raise g.UserError(f"{node.node_type} has no output {name}")
             if name not in outputs:
                 raise TypeError(f"{node.node_type} did not return its output {name}")
             value = outputs[name]

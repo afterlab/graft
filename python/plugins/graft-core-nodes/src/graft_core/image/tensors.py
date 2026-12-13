@@ -1,0 +1,66 @@
+"""Shared helpers of the image nodes: value checks, device placement and PIL conversion.
+
+Images are `[B, H, W, 3]` float32 in 0..1 (sRGB, no premultiplied alpha), masks `[B, H, W]`.
+"""
+
+from __future__ import annotations
+
+import graft as g
+import numpy as np
+import torch
+from PIL import Image
+
+MAX_SIDE = 16384
+
+
+def rgb_of(value: g.ImageValue | torch.Tensor, name: str = "image") -> torch.Tensor:
+    """The `[B, H, W, 3]` float tensor of an image input (a fourth channel is dropped)."""
+    t = value.tensor if isinstance(value, g.ImageValue) else value
+    if t.ndim == 3:
+        t = t.unsqueeze(0)
+    if t.ndim != 4 or t.shape[-1] < 3:
+        raise g.UserError(f"{name} must be an image of shape [batch, height, width, 3], got {tuple(t.shape)}")
+    return t[..., :3].float()
+
+
+def mask_of(value: g.MaskValue | torch.Tensor, name: str = "mask") -> torch.Tensor:
+    t = value.tensor if isinstance(value, g.MaskValue) else value
+    if t.ndim == 2:
+        t = t.unsqueeze(0)
+    if t.ndim != 3:
+        raise g.UserError(f"{name} must be a mask of shape [batch, height, width], got {tuple(t.shape)}")
+    return t.float()
+
+
+def check_side(width: int, height: int, what: str = "the result") -> None:
+    if width < 1 or height < 1:
+        raise g.UserError(f"{what} would be {width}x{height}; both sides must be at least 1")
+    if width > MAX_SIDE or height > MAX_SIDE:
+        raise g.UserError(f"{what} would be {width}x{height}; a side may not exceed {MAX_SIDE} pixels")
+
+
+def compute_device(ctx: g.Context) -> torch.device:
+    return torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
+
+
+def broadcast_batch(a: torch.Tensor, b: torch.Tensor, what: str) -> tuple[torch.Tensor, torch.Tensor]:
+    """Give two batched tensors a common batch size; a batch of one repeats."""
+    na, nb = a.shape[0], b.shape[0]
+    if na == nb:
+        return a, b
+    if na == 1:
+        return a.expand(nb, *a.shape[1:]), b
+    if nb == 1:
+        return a, b.expand(na, *b.shape[1:])
+    raise g.UserError(f"{what}: batch sizes {na} and {nb} do not match (a batch of 1 repeats)")
+
+
+def to_pil(frame: torch.Tensor) -> Image.Image:
+    """One `[H, W, 3]` float frame as an 8-bit RGB image (rounded, clamped)."""
+    arr = (frame.detach().float().clamp(0.0, 1.0) * 255.0 + 0.5).to(torch.uint8).cpu().numpy()
+    return Image.fromarray(arr, "RGB")
+
+
+def pil_to_tensor(image: Image.Image) -> torch.Tensor:
+    """An RGB PIL image as a `[H, W, 3]` float32 tensor in 0..1."""
+    return torch.from_numpy(np.asarray(image.convert("RGB"), dtype=np.uint8).copy()).float().div_(255.0)

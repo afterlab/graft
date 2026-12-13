@@ -329,7 +329,7 @@ pub enum EditError {
     #[error("node {node} has no port {port}")]
     UnknownPort { node: NodeId, port: PortName },
     #[error("cannot connect {from} to {to}: {reason}")]
-    TypeMismatch { from: OutPortRef, to: InPortRef, found: Type, expected: TypeExpr, reason: Mismatch },
+    TypeMismatch { from: OutPortRef, to: InPortRef, found: Box<Type>, expected: Box<TypeExpr>, reason: Box<Mismatch> },
     #[error("the link would create a cycle through {}", .path.iter().map(ToString::to_string).collect::<Vec<_>>().join(" -> "))]
     Cycle { path: Vec<NodeId> },
     #[error("node {id} in {scope} is locked; unlock it before moving or deleting it (node.locked)")]

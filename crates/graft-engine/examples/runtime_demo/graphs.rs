@@ -176,7 +176,7 @@ pub fn oom_fix() -> GraphDoc {
 
 /// The diagnostic memory-mode loader (a 1536 MiB fake model, `memory_mode` = `mode`) feeding a node
 /// that runs it on a pretend 1024 MiB card: `gpu` needs all of it (out of memory), `model_offload`
-/// half, `auto` tries `gpu` and on the host's one retry `model_offload`.
+/// half, `auto` tries `gpu` and on the host's one retry `sequential_offload`.
 pub fn oom_diag(mode: &str) -> GraphDoc {
     doc(14, "K6 out of memory with the diagnostic memory-mode loader", json!({
         "n_load": node(format!("{DIAG}/FakeMemoryModelLoad"), json!({"name": v(json!("fake-big-model")), "size_mb": v(json!(1536)), "memory_mode": v(json!(mode))})),

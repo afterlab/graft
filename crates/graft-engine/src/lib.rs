@@ -13,6 +13,7 @@ pub mod png_meta;
 mod queue;
 pub mod runtime;
 mod sched;
+mod session;
 mod value;
 
 pub use jobs::*;

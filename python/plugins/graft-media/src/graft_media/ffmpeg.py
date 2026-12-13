@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, BinaryIO
 
-import graft as lx
+import graft as g
 from os import getenv
 
 log = logging.getLogger("graft.media")
@@ -54,7 +54,7 @@ def _from_env(tool: str) -> Path | None:
     elif sys.platform == "win32" and not p.suffix and not p.is_file():
         p = p.with_name(p.name + ".exe")  # `C:\tools\ffmpeg` for `ffmpeg.exe`
     if not p.is_file():
-        raise lx.UserError(f"GRAFT_{tool.upper()} points to {value!r}, which is not a file; {_CONFIG_HINT[tool]}")
+        raise g.UserError(f"GRAFT_{tool.upper()} points to {value!r}, which is not a file; {_CONFIG_HINT[tool]}")
     return p
 
 
@@ -84,7 +84,7 @@ def find(tool: str) -> str:
             if cand.is_file():
                 found, where = cand, "next to ffmpeg"
     if found is None:
-        raise lx.UserError(f"{tool} was not found: {_CONFIG_HINT[tool]}")
+        raise g.UserError(f"{tool} was not found: {_CONFIG_HINT[tool]}")
     exe = str(found)
     log.info("%s: %s (%s), %s", tool, exe, where, _version(exe))
     return exe
@@ -94,7 +94,7 @@ def _has(tool: str) -> bool:
     try:
         find(tool)
         return True
-    except lx.UserError:
+    except g.UserError:
         return False
 
 
@@ -138,7 +138,7 @@ def url(path: Path) -> str:
 def check_input(path: Path, what: str = "file") -> Path:
     path = Path(path)
     if not path.is_file():
-        raise lx.UserError(f"the {what} {path.name!r} does not exist or is not a regular file")
+        raise g.UserError(f"the {what} {path.name!r} does not exist or is not a regular file")
     return path
 
 
@@ -152,7 +152,7 @@ def seconds(value: float) -> str:
 class Proc:
     """One child process with optional stdin/stdout pipes, stderr in a temp file and a cancel watchdog."""
 
-    def __init__(self, argv: list[str], *, stdin: bool = False, capture: bool = False, ctx: lx.Context | None = None):
+    def __init__(self, argv: list[str], *, stdin: bool = False, capture: bool = False, ctx: g.Context | None = None):
         self.argv = argv
         self._err: BinaryIO = tempfile.TemporaryFile()
         self.p = subprocess.Popen(
@@ -166,7 +166,7 @@ class Proc:
         if ctx is not None:
             threading.Thread(target=self._watch, args=(ctx,), daemon=True, name="ffmpeg-cancel").start()
 
-    def _watch(self, ctx: lx.Context) -> None:
+    def _watch(self, ctx: g.Context) -> None:
         while not self._done.wait(0.1):
             if ctx.cancelled:
                 self.kill()
@@ -198,7 +198,7 @@ class Proc:
         data = self.p.stdout.read(limit + 1)  # type: ignore[union-attr]
         if len(data) > limit:
             self.kill()
-            raise lx.UserError(f"{Path(self.argv[0]).name} produced more than {limit} bytes of output")
+            raise g.UserError(f"{Path(self.argv[0]).name} produced more than {limit} bytes of output")
         self.wait()
         return data
 
@@ -227,13 +227,13 @@ class Proc:
         text = self._err.read().decode("utf-8", "replace").strip()
         return text[-MAX_STDERR:] if text else "no error output"
 
-    def finish(self, what: str, ctx: lx.Context | None = None) -> None:
+    def finish(self, what: str, ctx: g.Context | None = None) -> None:
         """Wait for the exit; a cancel raises `Cancelled`, a failure a user error with ffmpeg's own words."""
         code = self.wait()
         if ctx is not None:
             ctx.check_cancelled()
         if code != 0:
-            raise lx.UserError(f"{what} failed (exit {code}): {self.error()}")
+            raise g.UserError(f"{what} failed (exit {code}): {self.error()}")
 
     def __enter__(self) -> "Proc":
         return self
@@ -244,7 +244,7 @@ class Proc:
         self._err.close()
 
 
-def run(argv: list[str], what: str, ctx: lx.Context | None = None) -> None:
+def run(argv: list[str], what: str, ctx: g.Context | None = None) -> None:
     """Run a command that reads and writes only files."""
     with Proc(argv, ctx=ctx) as proc:
         proc.finish(what, ctx)
@@ -304,11 +304,11 @@ def probe(path: Path) -> MediaInfo:
     with Proc(argv, capture=True) as proc:
         raw = proc.read_all(MAX_PROBE_BYTES)
         if proc.p.returncode != 0:
-            raise lx.UserError(f"cannot read {path.name!r} as media: {proc.error()}")
+            raise g.UserError(f"cannot read {path.name!r} as media: {proc.error()}")
     try:
         data = json.loads(raw)
     except ValueError as exc:
-        raise lx.UserError(f"ffprobe gave no usable answer for {path.name!r}") from exc
+        raise g.UserError(f"ffprobe gave no usable answer for {path.name!r}") from exc
     streams = data.get("streams") or []
     fmt = data.get("format") or {}
     info = MediaInfo(path=path, format_name=str(fmt.get("format_name", "")), duration=_num(fmt.get("duration")))
@@ -319,7 +319,7 @@ def probe(path: Path) -> MediaInfo:
         if _rotation(video) in (90, 270):
             w, h = h, w
         if not (0 < w <= MAX_SIDE and 0 < h <= MAX_SIDE):
-            raise lx.UserError(f"{path.name!r} is {w}x{h}; sides must be between 1 and {MAX_SIDE}")
+            raise g.UserError(f"{path.name!r} is {w}x{h}; sides must be between 1 and {MAX_SIDE}")
         info.has_video, info.width, info.height = True, w, h
         info.fps = _ratio(video.get("avg_frame_rate")) or _ratio(video.get("r_frame_rate"))
         info.video_codec = str(video.get("codec_name", ""))

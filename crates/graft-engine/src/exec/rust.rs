@@ -43,7 +43,7 @@ fn value_meta(v: &Value) -> Option<serde_json::Value> {
 pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, entry: &str, mut inputs: BTreeMap<PortName, Value>, path: &str, ident: Ident) -> Result<Outs, Fail> {
     let job = inst.job.clone();
     let node = job.rt.rust_node(entry).ok_or_else(|| Fail::error(path, "unsupported", format!("no Rust implementation for {entry}")))?;
-    job.set_node(path, NodeRunState::Running { step: 0, total: 1, activity: "other".into() });
+    job.set_node(path, NodeRunState::Running { step: 0, total: 1, activity: String::new() });
     let lazy: Vec<&PortName> = n.inputs.iter().filter(|(_, pi)| matches!(pi, PlanInput::Lazy(_))).map(|(p, _)| p).collect();
     if !lazy.is_empty() {
         let mut table = Vec::new();
@@ -61,8 +61,9 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, entry: &str, mut inp
         let st = job2.state.clone();
         let cancelled = move || st.cancel.is_set();
         let describe = move |h: HandleId| handles.get(h.0 as usize).and_then(value_meta);
+        let temp = job2.temp_dir();
         let mut ctx = RustCtx::new(&path2, &job2.banks, &cancelled);
-        ctx.temp_dir = Some(&job2.rt.config.temp_dir);
+        ctx.temp_dir = Some(&temp);
         ctx.describe = Some(&describe);
         node.run(&ctx, rin)
     })

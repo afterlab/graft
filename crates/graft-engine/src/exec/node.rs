@@ -5,7 +5,6 @@ use super::{memory, regions, rust, store, worker, Fail, Instance, Outs};
 use crate::{
     jobs::*,
     ledger::LedgerEntry,
-    manifest::now_rfc3339,
     outputs,
     value::{digest, hex, run_ident, Value},
     CacheMode,
@@ -40,8 +39,16 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
         job.count(false);
     }
     let t0 = Instant::now();
-    match execute(&inst, i, n, &path).await {
-        Ok(outs) => {
+    match execute(&inst, i, n, &path, key.is_none()).await {
+        // An identical earlier run saved these files and they still exist: nothing is written again.
+        Ok((outs, true)) => {
+            let outs = Arc::new(outs);
+            job.set_node(&path, NodeRunState::Cached);
+            outputs::record(&job, n, &path, &outs, false, inst.element());
+            memory::after_use(&inst, i, &outs);
+            Ok(outs)
+        }
+        Ok((outs, false)) => {
             let outs = Arc::new(outs);
             match key {
                 Some(k) if job.cache != CacheMode::Off => {
@@ -70,12 +77,25 @@ pub(crate) async fn run(inst: Arc<Instance>, i: usize) -> Result<Arc<Outs>, Fail
     }
 }
 
-async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str) -> Result<Outs, Fail> {
+/// The key under which a Save's files are remembered (`saved::SavedOutputs`): its path, the folder it
+/// writes into and its inputs' identities. Only keyless output nodes that write outside the session
+/// folder, on runs that use the cache.
+fn saved_key(job: &crate::exec::JobCtx, n: &PlanNode, path: &str, keyless: bool, inputs: &BTreeMap<PortName, Value>) -> Option<String> {
+    let save = n.spec.output_node && keyless && n.spec.effect.is_none() && !n.spec.id.starts_with("Preview") && !memory::is_memory(n);
+    if !save || job.cache != CacheMode::Use {
+        return None;
+    }
+    let dir = job.rt.config.outputs_dir.to_string_lossy();
+    Some(hex(&digest(&[b"saved", path.as_bytes(), dir.as_bytes(), &run_ident(&n.ty.to_string(), inputs, false)])))
+}
+
+/// Runs the node; `true` when an identical earlier run's saved files were reused instead.
+async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str, keyless: bool) -> Result<(Outs, bool), Fail> {
     let job = &inst.job;
     inst.prime(n);
     if let ExecTarget::Region(r) = &n.exec {
         job.set_node(path, NodeRunState::Running { step: 0, total: 0, activity: "region".into() });
-        return regions::run(inst, n, &inst.body.regions[*r], path).await;
+        return regions::run(inst, n, &inst.body.regions[*r], path).await.map(|o| (o, false));
     }
     let mut inputs = BTreeMap::new();
     for (port, pi) in &n.inputs {
@@ -85,12 +105,14 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str) -> Re
         }
     }
     let ident = run_ident(&n.ty.to_string(), &inputs, n.spec.cache == CachePolicy::None);
+    let saved = saved_key(job, n, path, keyless, &inputs);
+    if let Some(outs) = saved.as_ref().and_then(|k| job.rt.saved.get(k)) {
+        job.log("info", path, "an identical run already saved these files; not written again");
+        return Ok((outs, true));
+    }
     let idem = match (&n.effect, n.spec.effect.is_some()) {
         (_, false) => None,
-        _ if !job.approve_effects => {
-            job.log("warning", path, format!("effect.unapproved: {} has a side effect and the run did not approve effects; it does not run", n.spec.title));
-            return Err(Fail::Skipped);
-        }
+        // The run was approved before it was queued (graft-core asks an agent's runs; your own runs need no question).
         (plan, true) => {
             // The inputs' identities without the fresh nonce a `cache: none` node's run identity carries:
             // the same effect on the same inputs is the same key in every run.
@@ -99,7 +121,7 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str) -> Re
             let key = hex(&digest(&[base.as_bytes(), path.as_bytes(), &inputs_ident]));
             if let Some(done) = job.rt.ledger.get(&key) {
                 job.log("info", path, format!("effects ledger: {} already ran (job {}, {}); not repeated", key, done.job, done.at));
-                return Ok(done.outputs.iter().map(|(p, v)| (PortName::new(p), Value::constant(crate::value::typed_const(None, v)))).collect());
+                return Ok((done.outputs.iter().map(|(p, v)| (PortName::new(p), Value::constant(crate::value::typed_const(None, v)))).collect(), false));
             }
             Some(key)
         }
@@ -116,11 +138,16 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str) -> Re
     };
     if let Some(key) = idem {
         let consts = outs.iter().filter_map(|(p, v)| Some((p.as_str().to_owned(), serde_json::to_value(v.as_const()?).ok()?))).collect();
-        let entry = LedgerEntry { key: key.clone(), job: job.id().0.clone(), node: path.to_owned(), at: now_rfc3339(), outputs: consts };
+        let entry = LedgerEntry { key: key.clone(), job: job.id().0.clone(), node: path.to_owned(), at: fs_util::rfc3339_now(), outputs: consts };
         match job.rt.ledger.record(entry) {
             Ok(()) => job.log("info", path, format!("effects ledger: recorded {key}")),
             Err(e) => job.log("error", path, format!("effects ledger: could not record {key}: {e}")),
         }
     }
-    Ok(outs)
+    if let Some(key) = saved
+        && let Err(e) = job.rt.saved.put(key, &outs, &job.rt.config.temp_dir)
+    {
+        job.log("warning", path, format!("could not remember the saved files: {e}"));
+    }
+    Ok((outs, false))
 }

@@ -12,7 +12,7 @@ import hashlib
 import os
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from graft import In, Out
 from graft_diag.nodes import LOADER, _fake_descriptor, _load_fake
 
@@ -20,13 +20,13 @@ MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 LEDGER_DIR = "effects"
 
 
-def _ledger_folder(ctx: lx.Context) -> Path:
+def _ledger_folder(ctx: g.Context) -> Path:
     sink = ctx.sink()
     base = Path(sink["output_dir"]) if sink else ctx.temp_path(".d").parent
     return base / LEDGER_DIR
 
 
-@lx.node(
+@g.node(
     id="EffectWrite", title="Effect write",
     category="diagnostics/probes", cache="none",
     effect={"kind": "diag.write", "requires_approval": True},
@@ -37,14 +37,14 @@ def _ledger_folder(ctx: lx.Context) -> Path:
     outputs=[Out("idempotency_key", "String"), Out("approved", "Bool"), Out("performed", "Bool"), Out("file", "String")],
     device="cpu",
 )
-def effect_write(ctx: lx.Context, *, text):
+def effect_write(ctx: g.Context, *, text):
     effect = ctx.effect
     if effect is None:
-        raise lx.UserError("EffectWrite is a side-effect node; the host sent no effect context")
+        raise g.UserError("EffectWrite is a side-effect node; the host sent no effect context")
     if not effect.approved:
-        raise lx.UserError("the effect was not approved; EffectWrite did nothing")
+        raise g.UserError("the effect was not approved; EffectWrite did nothing")
     if not effect.idempotency_key:
-        raise lx.UserError("the host sent an empty idempotency key")
+        raise g.UserError("the host sent an empty idempotency key")
     # The key is the host's text; only a hash of it becomes a file name.
     name = hashlib.sha256(effect.idempotency_key.encode("utf-8")).hexdigest()[:32] + ".txt"
     folder = _ledger_folder(ctx)
@@ -63,7 +63,7 @@ def effect_write(ctx: lx.Context, *, text):
     return {"idempotency_key": effect.idempotency_key, "approved": effect.approved, "performed": performed, "file": name}
 
 
-@lx.node(
+@g.node(
     id="FakeMemoryModelLoad", title="Fake memory model load",
     category="diagnostics/models", description="Register a fake model of a given size and carry the chosen memory mode in its descriptor. "
                 "FakeMemoryModelUse reads it, so a fix that sets `memory_mode` here changes whether the use succeeds.",
@@ -74,10 +74,10 @@ def effect_write(ctx: lx.Context, *, text):
     ],
     outputs=[Out("model", "Model<diag>")], device="cpu", models=[],
 )
-def fake_memory_model_load(ctx: lx.Context, *, name, size_mb, memory_mode):
+def fake_memory_model_load(ctx: g.Context, *, name, size_mb, memory_mode):
     descriptor = {**_fake_descriptor(name, size_mb), "memory_mode": memory_mode}
     ctx.models.get(descriptor["key"], load=lambda: _load_fake(descriptor), bytes_hint=descriptor["bytes"], label=name, arch="diag")
-    return {"model": lx.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch="diag")}
+    return {"model": g.ModelHandle(descriptor=descriptor, key=descriptor["key"], arch="diag")}
 
 
 # Share of the model that has to be on the card at once, per memory mode (the rest is offloaded).
@@ -85,22 +85,22 @@ _RESIDENT_SHARE = {"gpu": 1.0, "model_offload": 0.5, "sequential_offload": 0.125
 
 
 def _effective_mode(mode: str, oom_retry: bool) -> str:
-    if mode == "auto":  # gpu first, one step more conservative on the host's retry
-        return "model_offload" if oom_retry else "gpu"
+    if mode == "auto":  # gpu first, sequential offload on the host's retry (as the model manager does)
+        return "sequential_offload" if oom_retry else "gpu"
     return mode
 
 
-@lx.node(
+@g.node(
     id="FakeMemoryModelUse", title="Fake memory model use",
     category="diagnostics/models", description="Pretend to run a model on a card of card_mb MiB. In the loader's memory mode the model needs a share "
                 "of its size on the card; when that does not fit it raises an out-of-memory error, as a real node would.",
     inputs=[In("model", "Model<diag>"), In("card_mb", "Int", default=1024, min=1, max=1000000)],
     outputs=[Out("report", "String")], device="cpu", models=["model"],
 )
-def fake_memory_model_use(ctx: lx.Context, *, model, card_mb):
+def fake_memory_model_use(ctx: g.Context, *, model, card_mb):
     descriptor = model.descriptor
     if descriptor.get("loader") != LOADER:
-        raise lx.UserError("this node needs a model made by FakeMemoryModelLoad")
+        raise g.UserError("this node needs a model made by FakeMemoryModelLoad")
     mode = descriptor.get("memory_mode", "gpu")
     effective = _effective_mode(mode, ctx.oom_retry)
     size_mb = descriptor["bytes"] // (1024 * 1024)

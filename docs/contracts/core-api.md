@@ -97,8 +97,8 @@ also answers `No(Mismatch::Cycle)` and `No(Mismatch::Port)` for loops and unknow
 `type.arch`, `type.unbound`, `input.required`, `input.range`, `input.choice`, `model.missing`,
 `model.hash_changed`, `model.unsupported`, `node.unknown`, `node.deprecated`, `graph.cycle`,
 `flow.interface`, `list.length`, `vae.no_encoder`, `capability.missing`, `interface.bind`,
-`migration.applied`, `chain.split` (a GPU chain would span environments), `effect.unapproved`,
-`file.missing` (an input file a `File` constant names cannot be found: compile, and `validate` of an open document with a Locate `fix` when a copy is in its input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`),
+`migration.applied`, `chain.split` (a GPU chain would span environments),
+`file.missing` (an input file a `File` constant names cannot be found: compile and `validate`, with a Locate `fix` when a copy is in an open document's input store), `file.hash_changed` (`validate`: the file's content differs from its recorded `sha256`), `bank.hash_changed` (compile, a warning: a bank file the document references differs from its recorded `sha256`),
 `fold.failed` (compile: a pure Rust node with constant inputs cannot run, e.g. a wildcard naming an unknown bank or a division by zero; reported only when something still reads the node, so a `Switch` that does not select it hides it),
 `node.unavailable` (no implementation of the node can run here: no environment for its plugin, or only
 declared worker kinds), `seed.per_call` (info: a seed inside a subgraph called several times resolved
@@ -119,8 +119,13 @@ clamping `fix`), `input.choice`, `model.*`, `node.unknown`, `node.deprecated`, `
 (inside a scope and through subgraph calls), `flow.interface`, `interface.bind`, `interface.type`,
 `effect.in_accept` and `migration.applied` (at load). `list.length` (a runtime length check),
 `vae.no_encoder` and `capability.missing` (capabilities flow from model files), `chain.split`,
-`effect.unapproved` and `type.unbound` as an error (a link reading an output whose type is still
-unknown, types.md `type_node_consts`) belong to the compiler and engine. The edit ops refuse the same problems up front
+and `type.unbound` as an error (a link reading an output whose type is still
+unknown, types.md `type_node_consts`; not reported when the producing node has an error or is untyped
+because of one, so a missing model gives one line, not one per node after its loader) belong to the
+compiler and engine. `EngineApi::validate` is the pre-flight of a run: `Session::validate`, the input
+files, and the compile a run of every output makes (folding included), one diagnostic per code and place
+at its highest severity, so a graph without errors is not refused by `run` and `model.missing` is an
+error in both. The edit ops refuse the same problems up front
 (`EditError`, including `InterfaceType` for `interface.type`); `Applied.diagnostics` lists the warnings
 and errors an edit newly introduced (a re-typed node whose link no longer fits, a required input that
 lost its link), each with its `fix` where one exists.
@@ -251,9 +256,9 @@ hit equals a miss.
 
 | Method | Notes |
 |---|---|
-| `search_nodes(NodeQuery)` | fuzzy over title/id/category; `accepts` / `produces` filter by type (palette, MCP) |
+| `search_nodes(NodeQuery)` | fuzzy over title/id/category, plugin subgraph nodes included; `accepts` / `produces` filter by type (palette, MCP, `graft nodes list`) |
 | `describe_node(NodeTypeRef)` | full `NodeSpec` |
-| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle; saving makes input files portable (graph-format.md §2) |
+| `list_documents`, `open_document(DocSource)`, `save_document` | `DocSource`: `path` / `new` / `json` / `png`; a `path` ending in `.zip` opens a workflow bundle, a `path` to a PNG restores the graph it carries; saving makes input files portable (graph-format.md §2) |
 | `close_document(doc)`, `set_active_document(doc)` | several documents (tabs) are open at once, each with its own history; closing the active one activates the newest remaining |
 | `locate_file(doc, FileTarget, file, origin) -> Applied` | Locate for `file.missing`: points a `File` input (`scope`, `to`, list `index`) at a picked file |
 | `export_workflow(doc, target) -> BundleReport`, `import_workflow(bundle, dest?) -> DocId` | portable bundles (`.zip` or folder) with every input file |
@@ -266,20 +271,20 @@ hit equals a miss.
 | `cancel`, `job_status`, `outputs` | |
 | `list_models(ModelQuery)`, `list_recipes` | |
 | `request_approval(ApprovalRequest) -> ApprovalDecision` | remembered approvals first (every engine); headless engines then honour the requesting job's CLI grants (`RunRequest.approvals`, origin `cli`) and deny the rest with an explanation ([mcp-cli.md §2](mcp-cli.md)) |
-| `model_state() -> MemoryState` | the memory picture for the status bar and the resident-model card: `vram` and `ram` `{used, total}` (VRAM `None` while no accelerator worker runs), `models[{env, key, label, arch, tier: gpu\|cpu\|mmap, bytes, in_use, residency}]`, `pinned_host_bytes`; from the live workers' last `model_state` reports |
-| `free_vram(mode, target_free_gb?) -> FreeReport` | Run menu → Free VRAM: `offload` \| `unload` \| `trim` (to `target_free_gb` free) in every live worker; models in use or kept loaded stay; `FreeReport {mode, before, after, freed_bytes, moved}` |
+| `model_state() -> MemoryState` (these four are `LocalEngine` methods, not `EngineApi`: only the app calls them) | the memory picture for the status bar and the resident-model card: `vram` and `ram` `{used, total}` (VRAM `None` while no accelerator worker runs), `models[{env, key, label, arch, tier: gpu\|cpu\|mmap, bytes, in_use, residency}]`, `pinned_host_bytes`; from the live workers' last `model_state` reports |
+| `free_vram(mode, target_free_gb?) -> FreeReport` | Run menu → Free VRAM: `offload` \| `unload` \| `trim` (to `target_free_gb` free) in every live worker; models in use or kept loaded stay; `FreeReport {mode, before, after, freed_bytes, moved}` (`freed_bytes`: the sizes of the models that moved, not the change in free VRAM, which other processes also move) |
 | `unload_all()` | Run menu → Unload All Models: every model not in use, kept-loaded ones included |
 | `unload_model(env, key)` | the unload button of one resident model (`ResidentModel.env`, `.key`) |
 | `list_plugins() -> Vec<PluginInfo>` | every plugin: name, version, origin (`builtin` / `pack` / `user`), install source (`git` / `path` / `link`, location, commit), Python environment and its state, node count, `active`, issues per plugin (manifest problems, disabled reason) |
 | `reload_plugins(ReloadOptions { plugins, regenerate }) -> ReloadReport` | re-reads every plugin folder; manifests whose code changed (`code_hash`, `manifest_hash`) are rebuilt first with `python -m graft build-manifest` in the plugin's environment; the node registry is replaced (`SharedRegistry`: open documents, `describe_node`, `validate` and the runtime see the new specs at once); the workers of changed plugins are stopped so the next run starts them on the new code (not while a job runs: reported as an issue). The report lists added / updated / removed plugins, rebuilt manifests, stopped workers and every manifest problem per plugin. Emits `plugins_changed` |
 | `add_plugin(AddPlugin { source, link, version?, commit?, replace, pin, origin }) -> PluginAction` | a git source (git path, URL, local repository; §7a) is resolved, agreed to and fetched into the commit-addressed store and activated in `plugins.lock`; a plain folder is copied into `<data>/plugins/<plugin name>/` (`link`: symlinked) with `.graft-source.json` recording where it came from. The environment is built through the usual approval at the first run (or `graft env sync`); installing never downloads Python packages by itself |
-| `update_plugin(name)`, `remove_plugin(name)` | git: the newest version the recorded request allows (asks through the approval queue; the CLI and the app resolve and ask themselves, then call `add_plugin` with `replace`); remove takes it out of `plugins.lock` (the store keeps the files). Folders: copy again from the recorded source; remove deletes the folder and the environment nobody else uses. Only plugins installed by the user can be updated or removed |
+| `update_plugin(name)`, `remove_plugin(name)` | git: the newest version the recorded request allows (asks through the approval queue; the CLI and the app resolve and ask themselves, then call `add_plugin` with `replace`); remove takes it out of `plugins.lock` (the store keeps the files). A pinned plugin, or one installed at an exact tag or commit, is left as it is: the answer carries `PluginAction.note` saying so (the sentence `graft plugin update` prints), not an error. Folders: copy again from the recorded source; remove deletes the folder and the environment nobody else uses. Only plugins installed by the user can be updated or removed |
 | `plugin_versions(source) -> PluginVersions`, `resolve_plugin(ResolvePlugin { source, version? }) -> ResolvedPlugin` | the tags and branches of a repository; what a version resolves to (`repo`, `subdir`, `url`, `resolution {requested, tag?, branch?, commit}`, `in_store`) without installing |
-| `plugin_capabilities(CapabilityRequest { source, commit }) -> PluginCapabilities`, `plugin_gc(apply, origin) -> PluginGcReport` | what the plugin at that commit can do (fetched into the store, read, never run; `AddPlugin.approved_capabilities` lists the unsafe ones the user approved and `place` refuses an install with one more); the store versions nothing uses, deleted only with `apply` (UI and CLI ask themselves, any other origin goes through the approval queue, kind `remove_plugin_versions`) |
+| `plugin_capabilities(CapabilityRequest { source, commit }) -> PluginCapabilities`, `plugin_gc(apply, origin) -> PluginGcReport` | what the plugin at that commit can do (fetched into the store, read, never run; information inside the one install consent, `AddPlugin.approved_capabilities` is ignored; a denied install removes what it fetched); the store versions nothing uses, deleted only with `apply`, with no approval from any origin (UI and CLI show the list first) |
 | `check_plugins(GraphSource) -> PluginCheck`, `sync_plugins(PluginSync { graph, approved, origin }) -> SyncReport` | the plugins a workflow records that are missing or different (with the exact install command); install them exactly as recorded, after one question |
 | `export_workflow_with(doc, target, ExportOptions { vendor_plugins })` | `export_workflow`, optionally carrying the git plugins' sources |
 | `list_declared_models() -> Vec<DeclaredModelInfo>` | every model the loaded plugins declare (`PluginManifest.models`): plugin, the declaration, install name, content hash, the installed copy's name if any, whether it is downloading, and its `DownloadPlan` (files done or partial, bytes left, free space on the model folder's drive, source label and page, licence, gated) |
-| `download_models(ModelDownloadRequest { plugin, model?, origin, approvals }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into Graft's model folder (`[models] download_dir`, default `<data>/models`, always one of the registry's roots). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
+| `download_models(ModelDownloadRequest { plugin, model?, origin, approvals, asked }) -> ModelDownloadReport` | downloads one declared model (or every missing one of the plugin) into Graft's model folder (`[models] download_dir`, default `<data>/models`, always one of the registry's roots). Per model: a disk-space check (the bytes left plus a margin), then an `ApprovalKind::Download {url_or_repo: source, bytes, license, link, gated}` approval (remembered approvals, Preferences > Approvals, the app's dialog, or a CLI grant with origin `cli`; headless MCP is denied unless "Agent actions" allows it; origin `ui` with `asked: true` is the app's Download click and needs none), then, for a gated model only, the user's Hugging Face token from the OS keychain (`graft` / `huggingface-token`; sent to huggingface.co only, never written to a workflow, a config file, an event or a log), then the files: resumable (HTTP range requests on `.part` files in a hidden staging folder next to the destination, kept across runs), retried after dropped connections, each checked against its size and sha256 (a part that does not verify is fetched once more from scratch), and moved into place in one rename once all verified. Progress streams as `model_download` events; afterwards the registry rescans and records the known content hash. Outcomes carry the installed path, `skipped` (already installed) or a `DownloadError {kind: offline \| proxy \| tls \| network \| unauthorized \| not_found \| checksum \| disk_full \| io \| cancelled \| other, message}` whose message says what to do |
 | `cancel_model_download(plugin, model) -> bool` | stops a running download; what arrived is kept and the next download resumes it |
 | `subscribe() -> EventStream` | `EngineEvent`s (below) |
 
@@ -294,7 +299,7 @@ hit equals a miss.
 - **Workflows**: saving (`save_document`, the app's Save, export) records each plugin the document's nodes use in `requires.plugins` (graph-format.md §2): store plugins with source, version, commit, url and hash; built-in packs as source `builtin`; plain folders as `local`. A plugin that is not installed keeps the entry the document had. `check_plugins` compares by name: a pinned git entry is satisfied only by that commit of that source; `builtin`, `local` and semver-range entries by any installed plugin of the name.
 - **Bundles**: `vendor_plugins` adds `plugins/<host>/<path>@<commit>/…` for every pinned git plugin in the store; importing a bundle moves vendored trees whose content hash matches the document's `hash` into the store (installing still asks; it then needs no network).
 
-The last five methods were added after the first implementations; their default bodies answer "not supported by this engine connection" until an implementation forwards them. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
+Every method is required (no default bodies), so an implementation that misses one does not compile. `LocalEngine` implements it in-process and adds synchronous accessors for the UI render path
 (`with_session`, `registry()`, `models()`) so drawing never awaits. `IpcEngine` (`graft-ipc`) implements
 it over the app socket. The engine owns a tokio multi-thread runtime; the UI bridges events into GPUI
 through an `async-channel` drained by a `cx.spawn` task (progress/preview events coalesced to one
@@ -304,9 +309,11 @@ repaint per frame).
 this), `doc_opened`, `doc_closed`, `selection_changed`, `run {RunEvent}`, `models_changed`,
 `recipes_changed`, `plugins_changed` (node specs, categories or environments may differ: ask again), `model_download {progress: DownloadProgress {plugin, model, title, state: checking \| downloading \| verifying \| installing \| done \| failed \| cancelled, file?, file_index, files, done_bytes, total_bytes, bytes_per_sec, message?}}` (a resume, a retry or an error in `message`; the app's downloads card and `graft models download` render it), `approval_requested`, `approval_resolved`, `memory {state: MemoryState}` (after every worker report and
 worker stop: the status bar's VRAM and RAM and the resident-model card stay live from it). `RunEvent`: `job_queued`, `job_started`,
-`node_state {Queued|Cached|Running|Done|Failed|Skipped}`, `node_progress {step, total, activity}`,
+`node_state {Queued|Cached|Running|Done|Failed|Cancelled|Skipped}` (constant nodes the compiler folded, `Plan.folded`, are `Done` when the job starts; a node a cancel stopped is `Cancelled`; when a job ends no node is left `Queued` or `Running`: waiting nodes of a succeeded job are `Cached` (what they feed came from the cache), of a failed or cancelled one `Skipped`), `node_progress {step, total, activity}`,
 `node_preview {RGB8 ≤ 512 px}`, `node_outputs {node, outputs}` (an output node's files, §9), `job_finished
-{status, outputs, error}`, `worker_state`, `log`. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
+{status, outputs, error}`, `worker_state`, `log`. Delivery: every subscriber has its own unbounded queue, so no
+job, node-state, document or approval event is ever dropped; a subscriber more than 8192 events behind misses only
+progress (`node_progress`, `node_preview`, `log`, `memory`, download byte counts) until it catches up. `JobSnapshot.info` maps a node path to run info beyond its state (Free VRAM:
 freed and remaining VRAM and the models that moved; Unload Model: what it unloaded), for the node hover card.
 Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) load normally: nothing is asked for them before the job is
 queued and nothing about them travels in `ExecHints`.
@@ -335,14 +342,14 @@ queued and nothing about them travels in `ExecHints`.
   N prompts runs every FLUX element before one swap to SDXL.
 - **VRAM policy.** Before a GPU task whose estimate (weights from registry sizes + `vram_hint_mb`)
   exceeds free VRAM, send `TrimVram`. One worker holds the GPU lease at a time. `memory_mode = auto`
-  picks `gpu`, then `model_offload`, then `sequential_offload`; text encoders go to CPU first when that
-  alone makes room. `OutOfMemory` in auto mode is retried once with the next more conservative mode,
-  then fails with a `fix` suggestion.
+  picks `gpu` when the call fits the accelerator memory free now (other programs' use counted), else
+  `sequential_offload`; FLUX text encoders with `device = auto` run on the CPU when they do not fit.
+  `OutOfMemory` in auto mode is retried once in `sequential_offload`, then fails with a `fix` suggestion.
 - **Cancel.** Queued tasks dropped; running worker tasks get `Cancel` (kill after the grace period);
   Rust tasks stop between items. The job ends `Cancelled` only after every task acknowledged or its
   worker was killed. Produced values stay cached.
-- **Side-effect nodes** (`effect` in the spec) are never cached, run only when the request has
-  `approve_effects` (and the approval passed), and get `idempotency_key = blake3(graph id ‖ node path ‖
+- **Side-effect nodes** (`effect` in the spec) are never cached, run on every run that was queued (an
+  agent's run asks first, see `run` below; `RunRequest.approve_effects` is ignored), and get `idempotency_key = blake3(graph id ‖ node path ‖
   input keys)`; an effects ledger skips keys that already succeeded. Inside regions an effect node runs
   only on final outputs: in a `Retry` body its task is held until that attempt's `accept` resolves and
   runs only for the accepted attempt (or for the returned last attempt with `on_exhausted: last`);
@@ -395,8 +402,8 @@ Runtime details (`crates/graft-engine`):
   beyond `disk_cache_bytes`; a hit is imported into the worker that reads it.
 - **States.** The node that failed is `Failed`; nodes that could not run because of it are `Skipped`;
   a running node of a cancelled job ends `Failed { message: "cancelled" }`.
-- **Side effects.** Without `approve_effects` an effect node is `Skipped` (log `effect.unapproved`), as
-  is whatever reads it; the job still succeeds. The run-time idempotency key is
+- **Side effects.** An effect node of a queued job runs (the approval, when one was needed, came before
+  queueing). The run-time idempotency key is
   `blake3(plan idempotency key ‖ instance path ‖ input identity)`, the identity being a digest of the
   node type and its inputs' identities, without the fresh nonce a `cache: none` node's run identity
   carries, so the same effect on the same inputs keeps its key in every run. The ledger
@@ -414,7 +421,8 @@ Runtime details (`crates/graft-engine`):
 ## 9. Outputs
 
 `OutputRecord { job, node, port, index, path, mime, bytes, width?, height?, duration_ms?, kind:
-saved|preview, manifest, meta }`. `mime` is the concrete type: a worker's `FileValue.meta.mime` wins over
+saved|preview, manifest, meta, text? }`; `text` is the content of a `text/plain` output up to 64 KiB (Preview
+Text), so the CLI and agents read text results without the file. `mime` is the concrete type: a worker's `FileValue.meta.mime` wins over
 the declared pattern (`File<video/*>` → `video/mp4`), then a concrete declared type (a Rust node's file
 takes its port's mime), then the type the file's extension names inside the declared family (png,
 jpg/jpeg, webp, gif, mp4, webm, wav, flac, mp3: `File<image/*>` + `.png` → `image/png`), else
@@ -422,11 +430,16 @@ jpg/jpeg, webp, gif, mp4, webm, wav, flac, mp3: `File<image/*>` + `.png` → `im
 `height` and `duration_ms` come from the file metadata (PNG dimensions are read when it has none), and
 `meta` is the whole metadata object (`null` when none; control-media.md §5.1). When an output node
 finishes, cache hits included, `node_outputs {job, node, outputs}` announces its records before
-`job_finished`, so inline previews update at once. Saved outputs go to the configured outputs directory; previews to a
-session temp directory removed on exit. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
+`job_finished`, so inline previews update at once. Saved outputs go to the configured outputs directory; previews to the
+job's folder in the session folder, `<data>/tmp/session-<pid>/<job>/` (worker `temp_path` files too), which
+`Runtime::shutdown` removes; a session folder whose engine ended without shutting down (its `.lock` is free)
+is removed by the next start. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
 
 Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
-starts with `Preview` get the session temp folder as their sink. When the job ends, every fresh PNG output
+starts with `Preview` get the job's session folder as their sink. A keyless output node (a Save) whose
+inputs have the same identities as an earlier run, writing into the same outputs folder, reuses that run's
+files while they exist: it reports `Cached` and writes no copy (`<cache>/saved-outputs.jsonl`; `cache:
+refresh` or `off` writes again). When the job ends, every fresh PNG output
 gets the finished manifest (outputs, timings, cache counts) and the graph as its `graft.manifest` /
 `graft.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
 job ran; a file cannot carry its own hash, so that embedded copy lists fresh PNG outputs with an empty
@@ -439,8 +452,8 @@ them back.
 Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --example drive`.
 
 - **Start.** `LocalEngine::start(config, headless)` builds the node registry (`graft.std`, `graft.flow`
-  and the plugin roots: `Config::plugin_roots()` = the configured `plugin_dirs` / `GRAFT_PLUGIN_DIRS`, else the built-in packs found without configuration (`plugins` or `../share/graft/plugins` next to the executable, `python/plugins` above the executable or the working directory, in a development build the checkout it was built in), then the user's folder `<data>/plugins` when it exists), the model registry (index in
-  `<data>/model-index.json`, scanned and watched in the background; `scan_models()` awaits a scan), the worker
+  and the plugin roots: `Config::plugin_roots()` = the configured `plugin_dirs` / `GRAFT_PLUGIN_DIRS`, else `python/plugins` of the Python root (`graft_workers::find_python_root`: `GRAFT_PYTHON_ROOT`, else `python` beside the executable, `../share/graft/python`, `python` in a folder above the executable, then the checkout it was built from while it exists; `Config::missing_packs()` names the folders searched when nothing is found, as an error diagnostic in the registry), then the user's folder `<data>/plugins` when it exists), the model registry (index in
+  `<data>/model-index.json`; a headless start scans before it returns, the app scans in the background; both watch the folders; `scan_models()` awaits a scan), the worker
   pool (idle timeout, memory mode, device index and the RAM / VRAM budgets from `[workers]`) and the runtime,
   and loads the JSON seed store `<data>/seed-state.json`. It owns a multi-thread tokio runtime, so it can be
   started inside or outside another runtime; `shutdown()` writes a last recovery pass and stops the workers.
@@ -457,15 +470,16 @@ Code: `crates/graft-core/src/local/`. Transcripts: `cargo run -p graft-core --ex
   returns the open document; a PNG's graph opens as a copy under a new id. `with_session` gives the UI
   synchronous access. Several documents stay open at once (`list_documents` marks the active one); each has
   its own session, revision and undo history. `save` first collects input files (portable inputs); `validate`
-  of an open document adds `file.missing` / `file.hash_changed`; `locate_input`, `export_bundle` and
+  adds `file.missing` / `file.hash_changed` and the run's compile (§4); `locate_input`, `export_bundle` and
   `import_bundle` are the facade's names for the Locate and bundle methods.
 - **Runs.** `run` resolves the source (open document, inline graph or recipe), compiles once to refuse a bad
   graph before queueing (`CoreError::Invalid` with the compile diagnostics), asks for the approvals the plan
   needs, then queues `count` jobs; each job compiles again at the head of the queue (every run uses
   `run_index` 0: the engine commits a job's increment seeds when it has compiled it, so the next job already
   starts one past them). Approvals asked before queueing: `side_effect` per effect node that requires approval
-  (only when `approve_effects`) and `sync_environment` per
-  environment that is not ready (an approval lets environment builds download while the job is unfinished;
+  when the run's origin is neither `ui` nor `cli` (an agent's run: the "Agent actions" row of Preferences >
+  Approvals) and `sync_environment` per
+  environment that is not ready (an approval lets that environment's next build download;
   a disabled environment is refused with the way out). Model files, pickle formats included, need no approval. A denial is `CoreError::Denied` with the explanation.
 - **Approvals.** Order: remembered (`<data>/approvals.json`, read on every check, written only by
   `resolve_approval` with "remember") → headless: the grants of the requesting run, valid only when run and

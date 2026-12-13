@@ -170,7 +170,7 @@ refused by the arch check.
 
 ### 4.4 Previews and loaders (`graft.media`, `graft.std`)
 
-Preview nodes are output nodes that write session-temp files (`ctx.temp_path`), so they appear as
+Preview nodes are output nodes that write session-temp files (`ctx.temp_path`: `<session>/<job>/t<task>-<n>.<ext>`), so they appear as
 `OutputKind::Preview` records inline on the node and in the Outputs tab. Save nodes write to the outputs
 directory (`ctx.sink()`) with the usual sidecar manifest.
 
@@ -466,7 +466,7 @@ As built:
   | `flux-union-ip-adapter-offload` | 2.6 GiB | 7.4 GiB | 7.4 GiB | 7.4 GiB |
 
   Every run completes and the pictures agree across caps to rounding (SDXL at most 2/255 per pixel; FLUX at 8 GB 1.7/255 on
-  average, same picture). The retries are the host's one out-of-memory retry, which moves `auto` one level down (`model_offload`):
+  average, same picture). The retries are the host's one out-of-memory retry (it then moved `auto` to `model_offload`; it now runs the call in `sequential_offload`):
   at 8 GB the manager places the UNet and the first ControlNet on the GPU and then cannot fit the second ("cannot fit ... every
   resident model is in use"); at 12 GB the 1.5x hires latent with both ControlNets resident exceeds the allocator. Planning all
   models of one sampler call together (the workers' joined-entries rule) removes these retries; until then they cost one failed

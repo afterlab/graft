@@ -56,11 +56,11 @@ with code 0.
       pack's. A group of its own isolates a plugin whose pins cannot agree.
 - [ ] For the torch group, mirror the core pack's PyTorch index (its `[tool.uv.sources]` entry for `torch`
       and `torch_indexes`), then lock with the core pack's lock as the preference so versions agree:
-      `cp <graft>/python/plugins/graft-core/uv.lock uv.lock && uv lock --offline`. The `graft-sdk` source
+      `cp <graft>/python/plugins/graft-core-nodes/uv.lock uv.lock && uv lock --offline`. The `graft-sdk` source
       does not need to match; Graft's environment brings the SDK and the worker.
 - [ ] Commit `uv.lock`. Without it Graft warns that the environment cannot be built reproducibly.
-- [ ] `graft plugin reload` does not notice `pyproject.toml` changes yet: after changing the environment
-      group (or any `[tool.graft]` key), run `<env python> -m graft build-manifest .` (step 11), then reload.
+- [ ] After changing the environment group (or any `[tool.graft]` key), `graft plugin reload` rebuilds the
+      manifest (it notices a `pyproject.toml` saved after the manifest).
 
 Check: `graft env status` lists the plugin on the same line as `graft.core`. A line of its own means its lock
 disagrees with the core pack's; compare the two `uv.lock` files. `graft env sync <plugin>` ends `Ready`.
@@ -88,8 +88,8 @@ Check: `describe_node` shows the type parameters; linking an SDXL model into the
       shapes that only this family has (`-1` = any size; a name ending in `*` is a prefix). GGUF shapes are
       in torch order. Plugin rules see files no built-in rule supports: unrecognised ones and ones a
       built-in rule lists unsupported.
-- [ ] Rebuild the manifest (`<env python> -m graft build-manifest .`), run `graft plugin reload`, then
-      `graft models scan` so the registry detects the files again with the new rules.
+- [ ] Run `graft plugin reload` (it rebuilds the manifest); the registry detects the files again with the
+      new rules (`graft models list --kind <kind>` shows them).
 
 - [ ] A model that ships as a repo (config.json, sharded safetensors, tokenizer, sub-models) is a
       `ModelDir<kind>`: add a folder rule (`folder = true`, `config = { model_type = ... }`, `files = [...]`,
@@ -198,7 +198,7 @@ code 3.
 
 ```sh
 <env python> -m graft build-manifest .      # writes graft-plugin.json (commit it)
-<env python> -m graft check .               # imports, stale manifest, ports, entries
+<env python> -m graft check .               # imports, stale manifest, ports, entries, undeclared archs
 ```
 
 - [ ] In a Graft checkout, `cargo xtask check-manifest <plugin>/graft-plugin.json` parses it with the engine's

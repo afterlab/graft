@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 import numpy as np
 import torch
 
@@ -34,7 +34,7 @@ def provider_for(choice: str) -> str:
     if choice == "cpu" or (choice == "auto" and not have):
         return CPU
     if not have:
-        raise lx.UserError("device is gpu but onnxruntime has no CUDA provider (the CPU build is installed); use auto or cpu")
+        raise g.UserError("device is gpu but onnxruntime has no CUDA provider (the CPU build is installed); use auto or cpu")
     return CUDA
 
 
@@ -42,7 +42,7 @@ def build(path: Path, provider: str) -> OnnxModel:
     import onnxruntime as ort
 
     if path.suffix.lower() != ".onnx":
-        raise lx.UserError(f"{path.name} is not an .onnx file")
+        raise g.UserError(f"{path.name} is not an .onnx file")
     opts = ort.SessionOptions()
     opts.log_severity_level = 3
     session = ort.InferenceSession(str(path), sess_options=opts, providers=[provider] if provider == CPU else [provider, CPU])

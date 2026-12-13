@@ -4,6 +4,7 @@ manifest and the plugin's opaque classes agree. No GPU, no torch."""
 from __future__ import annotations
 
 import importlib
+import importlib.util
 import inspect
 import json
 import re
@@ -14,6 +15,14 @@ from graft.manifest import MANIFEST_FILE, ManifestError, collect
 from graft.opaque_registry import opaque_classes
 
 OPAQUE_TY = re.compile(r"Opaque<([^<>]+)>")
+ARCH_TY = re.compile(r"\b(?:Model|Clip|Vae|Latent|Conditioning|ControlNet)<([a-z][^<>]*)>")
+# Sub-types the model registry detects from file contents (graft-registry models/detect_*.rs). A model input may ask for
+# one in its widget `arch`, as an architecture: the open-slot matcher accepts both.
+DETECTED_SUBTYPES = frozenset({
+    "clip_l", "clip_g", "clip", "t5xxl", "t5", "sdxl_union", "flux_xlabs", "flux_diffusers",
+    "vit_h", "vit_l", "vit_g", "vit_b", "depth_anything_v2",
+})
+BUILTIN_PACKS = ("graft_core", "graft_control", "graft_detect", "graft_media", "graft_utils")
 STALE = "graft-plugin.json is stale: run `python -m graft build-manifest <plugin dir>`"
 
 
@@ -79,6 +88,49 @@ def _check_opaque(manifest: dict[str, Any]) -> Report:
     return Report(problems, warnings)
 
 
+def _builtin_archs() -> set[str] | None:
+    """Arch ids the installed built-in packs declare (read from their manifests); None when graft.core is not here."""
+    found: set[str] = set()
+    core = False
+    for pkg in BUILTIN_PACKS:
+        spec = importlib.util.find_spec(pkg)
+        manifest = Path(spec.origin).parents[2] / MANIFEST_FILE if spec and spec.origin else None
+        if manifest is None or not manifest.is_file():
+            continue
+        core = core or pkg == "graft_core"
+        found |= {a["id"] for a in json.loads(manifest.read_text(encoding="utf-8")).get("archs", [])}
+    return found if core else None
+
+
+def _check_archs(manifest: dict[str, Any]) -> Report:
+    """Every architecture id the plugin names must be declared by a plugin: its own `[tool.graft] archs`, or graft.core.
+    Detection sub-types may stand in for an architecture in a model input's `arch` filter."""
+    own = {a["id"] for a in manifest["archs"]}
+    subtypes = DETECTED_SUBTYPES | {r["subtype"] for r in manifest.get("model_rules", []) if r.get("subtype")}
+    used: dict[str, str] = {}  # id -> where, the first place it appears
+    for r in manifest.get("model_rules", []):
+        if r.get("arch"):
+            used.setdefault(r["arch"], f"model rule {r.get('kind', '?')!r}")
+    for n in manifest["nodes"]:
+        for p in n["inputs"] + n["outputs"]:
+            for arch in ARCH_TY.findall(p["ty"]):
+                used.setdefault(arch, f"{n['id']}.{p['name']} ({p['ty']})")
+            filt = ((p.get("widget") or {}).get("model") or {}).get("arch")
+            if filt and filt not in subtypes:
+                used.setdefault(filt, f"{n['id']}.{p['name']} (model filter)")
+        for tp in n.get("type_params", []):
+            kind = tp.get("kind")
+            bound = kind["arch"].get("bound") if isinstance(kind, dict) and isinstance(kind.get("arch"), dict) else None
+            if bound:
+                used.setdefault(bound, f"{n['id']} type parameter {tp['name']}")
+    builtin = _builtin_archs()
+    known = own | (builtin or set())
+    missing = [(a, where) for a, where in sorted(used.items()) if a not in known and a.split(".")[0] not in known]
+    certain = builtin is not None and not manifest.get("requires")
+    lines = [f"architecture {a!r} is used by {where} but no plugin declares it: add it to [tool.graft] archs (an `archs` entry below another table's header is not read)" for a, where in missing]
+    return Report(lines if certain else [], [] if certain else lines)
+
+
 def check(plugin_dir: Path) -> Report:
     try:
         current = collect(plugin_dir)
@@ -91,6 +143,8 @@ def check(plugin_dir: Path) -> Report:
         problems += _check_node(node) + _check_entry(node)
     opaque = _check_opaque(current)
     problems += opaque.problems
+    archs = _check_archs(current)
+    problems += archs.problems
 
     written_path = plugin_dir / MANIFEST_FILE
     if not written_path.is_file():
@@ -101,4 +155,4 @@ def check(plugin_dir: Path) -> Report:
             problems.append(STALE)
         elif {k: v for k, v in written.items() if k != "code_hash"} != {k: v for k, v in current.items() if k != "code_hash"}:
             problems.append(STALE + " (metadata changed)")
-    return Report(problems, opaque.warnings)
+    return Report(problems, opaque.warnings + archs.warnings)

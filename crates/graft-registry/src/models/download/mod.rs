@@ -11,6 +11,9 @@ mod disk;
 mod fetch;
 
 pub use disk::free_bytes;
+pub use fetch::{agent, fetch, Sink};
+// graft-ui still names it here; D2b moves those to graft_types.
+pub use graft_types::fs_util::size_label;
 
 use super::DeclaredEntry;
 use serde::{Deserialize, Serialize};
@@ -118,17 +121,6 @@ impl DownloadPlan {
             DownloadError::new(ErrorKind::DiskFull, format!("{} needs {} free on the model folder's drive, {} is free; free some space and retry", self.title, size_label(need), size_label(free)))
         })
     }
-}
-
-pub fn size_label(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let mut v = bytes as f64;
-    let mut u = 0;
-    while v >= 1000.0 && u < UNITS.len() - 1 {
-        v /= 1000.0;
-        u += 1;
-    }
-    if u == 0 { format!("{bytes} B") } else { format!("{v:.1} {}", UNITS[u]) }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]

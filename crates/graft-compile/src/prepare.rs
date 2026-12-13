@@ -20,6 +20,15 @@ pub(crate) fn prepare(doc: &mut GraphDoc, specs: &dyn SpecSource, opts: &Compile
         let port: PortSpec = serde_json::from_value(json!({"name": name, "ty": input.port.ty, "constraints": input.port.constraints,
             "widget": input.port.widget}))
         .expect("an interface port is always a valid port spec");
+        // A bare number for a Seed input (`graft run --input seed=7`) is that seed, fixed.
+        let fixed;
+        let value = match (input.port.ty.concrete(), value.as_u64()) {
+            (Some(Type::Seed), Some(n)) => {
+                fixed = json!({"mode": "fixed", "value": n});
+                &fixed
+            }
+            _ => value,
+        };
         if let Err(e) = check_const(input.port.ty.concrete(), &port, value) {
             diags.root(Severity::Error, "type.mismatch", format!("interface input {name}: {e}"), Some(name));
             continue;

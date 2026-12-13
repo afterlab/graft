@@ -9,7 +9,7 @@ mod shared;
 
 pub use discover::{plugin_dirs, read_manifest, read_manifest_checked, MANIFEST_FILE};
 pub use impl_hash::{builtin_impl_hash, impl_hash, lock_hash, source_tree_hash};
-pub use code_hash::python_code_hash;
+pub use code_hash::{pyproject_newer, python_code_hash};
 pub use load::{is_plugin_name, LoadOptions};
 pub use shared::SharedRegistry;
 
@@ -93,6 +93,7 @@ pub struct NodeSummary {
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct NodeQuery {
     #[serde(default)]
     pub query: String,
@@ -129,6 +130,10 @@ impl NodeRegistry {
     }
     pub fn diagnostics(&self) -> &[PluginDiagnostic] {
         &self.diagnostics
+    }
+    /// Adds a note about the installation as a whole (the built-in packs were not found).
+    pub fn push_diagnostic(&mut self, d: PluginDiagnostic) {
+        self.diagnostics.push(d);
     }
     pub fn subgraph_nodes(&self) -> &[SubgraphNode] {
         &self.subgraph_nodes
@@ -177,13 +182,9 @@ impl NodeRegistry {
             .collect()
     }
 
-    pub fn search(&self, q: &NodeQuery) -> Vec<NodeSummary> {
-        self.try_search(q).unwrap_or_default()
-    }
-
-    /// [`Self::search`] that reports a type filter it cannot parse instead of matching nothing.
-    pub fn try_search(&self, q: &NodeQuery) -> Result<Vec<NodeSummary>, RegistryError> {
-        search::run(self, q)
+    /// Every node a query matches, plugin subgraph nodes included; a type filter that does not parse is an error.
+    pub fn try_search(&self, q: &NodeQuery, models: &dyn graft_graph::ModelTypes) -> Result<Vec<NodeSummary>, RegistryError> {
+        search::run(self, q, models)
     }
 
     pub fn arch(&self, id: &ArchId) -> Option<&ArchSpec> {

@@ -13,7 +13,7 @@ import tempfile
 import textwrap
 from pathlib import Path
 
-import graft as lx
+import graft as g
 from graft import opaque_registry as reg
 
 PYPROJECT = """
@@ -29,16 +29,16 @@ modules = ["demo_pack.nodes"]
 """
 
 NODES = '''
-import graft as lx
+import graft as g
 from graft import In, Out
 
-@lx.opaque("demo.pack.blob")
+@g.opaque("demo.pack.blob")
 class Blob:
     def to_bundle(self): return {}, {}
     @classmethod
     def from_bundle(cls, tensors, meta): return cls()
 
-@lx.node(id="Scale", title="Scale", category="demo", inputs=[In("x", "Float", default=1.0), In("by", "Float", default=2.0)], outputs=[Out("y", "Float")])
+@g.node(id="Scale", title="Scale", category="demo", inputs=[In("x", "Float", default=1.0), In("by", "Float", default=2.0)], outputs=[Out("y", "Float")])
 def scale(ctx, *, x, %s):
     return {"y": x * by}
 '''
@@ -63,7 +63,7 @@ class FakeTensor:
         self.shape, self.dtype = shape, "float32"
 
 
-@lx.opaque("demo.pack.detections")
+@g.opaque("demo.pack.detections")
 class Detections:
     def __init__(self, boxes: FakeTensor, labels: list[str]) -> None:
         self.boxes, self.labels = boxes, labels
@@ -95,8 +95,8 @@ def opaque_demo() -> None:
     refused("pickle-style meta", lambda: reg.check_bundle({}, {"obj": object()}))
     refused("non-tensor entry", lambda: reg.check_bundle({"x": [1, 2, 3]}, {}))
     refused("unknown kind", lambda: reg.from_bundle("demo.pack.nothing", {}, {}))
-    refused("bad kind id", lambda: lx.opaque("Bad Kind")(Detections))
-    refused("duplicate kind", lambda: lx.opaque("demo.pack.detections")(type("Other", (), {"to_bundle": lambda self: ({}, {}), "from_bundle": classmethod(lambda cls, t, m: cls())})))
+    refused("bad kind id", lambda: g.opaque("Bad Kind")(Detections))
+    refused("duplicate kind", lambda: g.opaque("demo.pack.detections")(type("Other", (), {"to_bundle": lambda self: ({}, {}), "from_bundle": classmethod(lambda cls, t, m: cls())})))
 
 
 ROOT = Path(tempfile.mkdtemp(prefix="graft-sdk-demo-"))

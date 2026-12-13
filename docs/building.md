@@ -27,9 +27,9 @@ Python is not built here: Graft builds its Python environments itself, with uv, 
 ```sh
 cargo xtask schema
 cargo xtask check-graph examples/sdxl-basic.graft
-cargo xtask check-manifest python/plugins/graft-core/graft-plugin.json
+cargo xtask check-manifest python/plugins/graft-core-nodes/graft-plugin.json
 cargo xtask check-tokens
-uv lock --check --offline --project python/plugins/graft-core
+uv lock --check --offline --project python/plugins/graft-core-nodes
 ```
 
 - `schema` regenerates `protocol/*.schema.json` and the worker's protocol module from the Rust types; commit

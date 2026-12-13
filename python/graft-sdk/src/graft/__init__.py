@@ -2,8 +2,6 @@
 
 from graft.context import Context, EffectInfo, ModelEntry, ModelManager
 from graft.decl import (
-    SAMPLERS,
-    SCHEDULERS,
     In,
     Out,
     arch,
@@ -35,8 +33,6 @@ __version__ = "0.1.0"
 
 __all__ = [
     "RESIDENCY",
-    "SAMPLERS",
-    "SCHEDULERS",
     "Bundle",
     "Cancelled",
     "CondEntry",

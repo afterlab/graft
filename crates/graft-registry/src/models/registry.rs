@@ -66,8 +66,9 @@ impl ModelRegistry {
     /// Opens the registry and loads the persisted index (a missing or foreign one is just empty).
     pub fn open(roots: Vec<ModelRoot>, index_path: PathBuf) -> Result<Self, io::Error> {
         let loaded = index::load(&index_path, DETECT_VERSION);
+        // Entries of a folder that is no longer a root are gone at once, before any scan.
         let state = State {
-            entries: loaded.entries.into_iter().map(|e| (e.path.clone(), e)).collect(),
+            entries: loaded.entries.into_iter().filter(|e| roots.iter().any(|r| e.path.starts_with(&r.path))).map(|e| (e.path.clone(), e)).collect(),
             redetect: !loaded.detection_current,
             rules: Arc::default(),
             detected_rules: loaded.plugin_rules,
@@ -135,6 +136,10 @@ impl ModelRegistry {
             };
             next.insert(c.path.clone(), entry);
         }
+        // A folder no rule claims is no second row beside the recognised weights file inside it (a
+        // diffusers-layout ControlNet, a CLIP vision folder): that file is the model.
+        let claimed: Vec<PathBuf> = next.values().filter(|e| !e.is_folder() && e.detected.unsupported.is_none()).map(|e| e.path.clone()).collect();
+        next.retain(|path, e| !(e.is_folder() && e.detected.unsupported.is_some() && claimed.iter().any(|f| f.starts_with(path))));
         report.removed = old.keys().filter(|p| !next.contains_key(*p)).count();
         {
             let mut s = self.inner.state.write().expect("registry state");

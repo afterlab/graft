@@ -399,6 +399,10 @@
       "comfy": null,
       "keywords": [
         "import text",
+        "load text file",
+        "LoadTextFile",
+        "prompt file",
+        "read file",
         "read text",
         "text file"
       ],
@@ -1030,6 +1034,6 @@
     "text/load": "Load",
     "video": "Video"
   },
-  "manifest_hash": "47bf8af26343f85d9bd9c64745b966ae7d1a299e84a45debdb75696eae69e10e",
-  "code_hash": "2dd5aa7db5998a864461a2f5ad966b095fd6cd23ad3e8126f6cb3ef9b1e276da"
+  "manifest_hash": "4389a7b16ee7eea4edba6c8fd875a0832e5c0093f7d21788f4b225df2565c7c4",
+  "code_hash": "35aeed3a8b1c918b3bdfb756d1c314c71b5e3cd26d92ea845e9846a5eba4d916"
 }

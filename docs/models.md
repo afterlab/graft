@@ -47,7 +47,8 @@ Graft also has a folder of its own, `~/.local/share/graft/models`, which is alwa
 downloaded models go. Instead of the config file you can set `GRAFT_MODEL_DIRS` to a list of folders
 separated by `:` (`;` on Windows); it replaces the configured list for that process.
 
-The app keeps the index current while it runs. From the command line, index the folders and list the result:
+The app keeps the index current while it runs, and every command brings it up to date when it starts.
+`graft models scan` also prints what it found:
 
 ```sh
 graft models scan

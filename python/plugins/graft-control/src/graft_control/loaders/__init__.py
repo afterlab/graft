@@ -1,4 +1,4 @@
-"""Model loaders of the control plugin (registered with `lx.model_loader` on import) and the ControlNet dispatch:
+"""Model loaders of the control plugin (registered with `g.model_loader` on import) and the ControlNet dispatch:
 `describe_controlnet` reads a file's header and returns the SDXL or FLUX.1 descriptor."""
 
 from __future__ import annotations
@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control.loaders.clip_vision import LOADER as CLIP_VISION_LOADER
@@ -33,7 +33,7 @@ def describe_controlnet(path: str | Path, *, sha256: str | None = None, dtype: s
         return controlnet_descriptor(path, sha256=sha256, dtype=dtype, name=name)
     if detect_flux_controlnet(header) is not None:
         return flux_controlnet_descriptor(path, sha256=sha256, dtype=dtype, name=name)
-    raise lx.UserError(f"{Path(path).name} is not a ControlNet this plugin loads (SDXL diffusers / union / LDM, FLUX.1 XLabs / diffusers)")
+    raise g.UserError(f"{Path(path).name} is not a ControlNet this plugin loads (SDXL diffusers / union / LDM, FLUX.1 XLabs / diffusers)")
 
 
 def compute_of(descriptor: dict[str, Any]) -> torch.dtype:

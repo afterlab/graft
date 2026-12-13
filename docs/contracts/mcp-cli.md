@@ -52,10 +52,10 @@ not protocol errors.
 
 | Tool | Input | Result |
 |---|---|---|
-| `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries: full type id, title, category, port signature |
-| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs |
+| `search_nodes` | `{query, category?, accepts?: type, produces?: type, limit?}` | node summaries (plugin subgraph nodes such as `FaceDetailer` included): full type id, title, category, port signature |
+| `describe_node` | `{type}` | full `NodeSpec` with defaults, constraints, widget, docs; `type` is a full id (`graft.core@1.0/Sampler`) or a unique short one (`Sampler`) |
 | `list_documents` | `{}` | open documents: id, title, path, revision, dirty, active |
-| `open_graph` | `{path?, new_title?, png?}` | `{doc}` |
+| `open_graph` | `{path?, new_title?, png?}` | `{doc}`; a `path` to a Graft PNG restores its graph like `png`, a `.zip` opens a bundle |
 | `get_graph` | `{doc?, include_layout?: bool}` | `{doc, revision, graph}` (active document by default; layout omitted unless asked) |
 | `edit_graph` | `{doc?, base_revision?, label?, ops: EditOp[]}` (same JSON as Rust) | `{revision, id_map, changes, diagnostics}` or a structured `EditError` |
 | `set_selection` | `{doc?, op: SelectOp}` (same JSON as Rust: `{"op": "set" \| "add" \| "remove" \| "toggle", "items": Item[]}`, `{"op": "clear"}`, `{"op": "all", "items": scope}`) | `{selection}`; the editor follows it live when attached |
@@ -67,82 +67,92 @@ not protocol errors.
 | `get_outputs` | `{job_id, thumbnails?: bool, max_side?: int}` | PNG image content blocks (≤ `max_side`, default 512) + JSON with paths, mime, size, manifest paths (large media by path only) |
 | `close_document` | `{doc?}` | `{closed}`; not saved (call `save_graph` first); the newest remaining document becomes active |
 | `set_active_document` | `{doc?}` | `{active}`: the document the user is looking at and the default target of every tool |
-| `export_workflow` | `{doc?, path, vendor_plugins?: bool}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes, plugins?}`; `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing. The document records its plugins (`requires.plugins`); `vendor_plugins` also carries the source of every git plugin it pins (`plugins/<host>/<path>@<commit>/`), listed in `plugins` |
+| `export_workflow` | `{doc?, path, vendor_plugins?: bool}` | the bundle report: `{path, files[{path, sha256, bytes}], bytes, plugins?}` (`files`: `workflow.graft` first, then every input file; `bytes` their total); `path` is a `.zip` or a new folder; refused (naming the files) when an input file is missing. The document records its plugins (`requires.plugins`); `vendor_plugins` also carries the source of every git plugin it pins (`plugins/<host>/<path>@<commit>/`), listed in `plugins` |
 | `list_plugins` | `{}` | `PluginInfo[]` (core-api.md §7) |
 | `reload_plugins` | `{plugins?: string[], regenerate?: bool}` | `ReloadReport`: what changed, manifests rebuilt, workers stopped, problems per plugin. Open documents see the new node specs at once (`describe_node`, `search_nodes`, `validate_graph`); the tool list is unchanged |
 | `plugin_versions` | `{source}` | `PluginVersions {source, url, versions: {tags[{name, kind, commit}], branches[…], default_branch?, head?}}`: tags newest semver first. `source`: a git path (`github.com/owner/repo`, `owner/repo`, any `host/path`, `//subdir`) or a URL (`https`, `http`, `ssh`, `git`, `file`, `user@host:path`) |
 | `check_plugins` | `{doc?, path?, graph?}` | `PluginCheck {needs[{name, state: missing\|different, source, version, commit, url?, hash?, installed_version?, installed_commit?, in_store, install?}], satisfied[]}`; `install` is the exact `graft plugin add <source>@<commit>` command (absent for built-in and local plugins Graft cannot fetch) |
 | `install_plugin` | `{source, version?, replace?: bool}` | resolves to an exact commit, then asks the user in the app (repository, version, commit); answers `{resolved, installed, report}`. Headless it is denied, and the denial names the command the user can run |
 | `plugin_capabilities` | `{source, version?}` | `{resolved, capabilities: {name, version, commit, capabilities[{id, title, detail, risky}], files_read}}`: what the plugin at that commit can do, read from its files (side_effect, pickle_models, network, subprocess, native_code are `risky`; environment, model_downloads are information); the commit is fetched into the plugin store (nothing runs) |
-| `plugin_gc` | `{apply?: bool}` | `PluginGcReport {entries[{source, commit, bytes}], bytes, kept, removed}`: store versions that `plugins.lock` does not name and no open document records; `apply: true` asks the user in the app (kind `remove_plugin_versions`), denied headless with the command `graft plugin gc` |
+| `plugin_gc` | `{apply?: bool}` | `PluginGcReport {entries[{source, commit, bytes}], bytes, kept, removed}`: store versions that `plugins.lock` does not name and no open document records; `apply: true` deletes them, with no approval (unused copies; a workflow that records one fetches it again) |
 | `sync_plugins` | `{doc?, path?, graph?}` | `SyncReport {installed[], failed[[name, why]], remaining: PluginCheck}`: installs every recorded commit that is missing or different, after one question in the app; denied headless |
 | `list_models` | `{kind?, arch?, query?, folder?}` | name, kind, arch, prediction, dtype, adapter, size, sha256 (if hashed; a folder's content hash), folder, display path |
 | `list_declared_models` | `{}` | the models plugins declare: plugin, model id, title, kind, arch, folder, required, name, sha256, installed, downloading, size, left to download, source, page, licence, gated |
 | `download_models` | `{plugin, model?}` | downloads after the user's consent (attached: the app's dialog shows size, source and licence and the call waits; headless: denied unless remembered), with progress notifications (bytes); the `ModelDownloadReport`, `is_error` when a model was not installed. A `validate_graph` diagnostic `model.missing` names the declared model in `download: {plugin, model}` |
 
-- **Progress.** When `run` (with `wait`) or `job_status` (with `wait`) carries a progress token, node
-  progress events are forwarded as MCP progress notifications (`progress`, `total`, `message` = node and
-  activity). Client cancellation of the request cancels the job.
+- **Progress.** When `run` (with `wait`), `job_status` (with `wait`) or a recipe tool carries a progress
+  token, the call sends MCP progress notifications while it waits: each job's state (`job <id>: queued`,
+  `running`, then `succeeded` / `failed` / `cancelled`, sent at once) and node states and steps
+  (`<node>: done`, `<node>: <activity> <step>/<total>`, at most four a second). `progress` counts the
+  graph's nodes plus one per job for its end (a running node counts its fraction; loop and map element
+  runs are named in `message` but not counted), so it only grows and reaches `total` at the last end.
+  Without a token nothing is sent. Client cancellation of the request cancels the job.
 - **Recipe tools.** Every graph in the recipes folder (and every open document) with
   `meta.recipe.publish = true` and a non-empty `interface` becomes tool `recipe_<slug>`. Input schema from
   the interface: `Int`/`Float` → number with min/max, `String` with choices → enum, `Bool`, `Seed` →
   integer or `"random"`, `File<mime>` → path string, `ModelFile` → enum of matching registry names,
   `List<…>` → array of those. Interface inputs only use constant-capable types
   ([types.md §5](types.md)); an image enters a recipe as `File<image/*>` bound to a `LoadImage.file`.
-  Calling it runs the recipe, waits, and returns like `get_outputs`. Folder changes send
+  Calling it runs the recipe's interface outputs (`targets: interface`, below), waits, and returns like `get_outputs`. Folder changes send
   `notifications/tools/list_changed`.
-- **Approvals.** Downloads, plugin/environment installs and side-effect nodes raise an
-  `ApprovalRequest`. Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`: detectors, upscalers, SAM,
+- **Approvals.** Downloads, plugin installs from git, environment builds and an agent's runs with side-effect
+  nodes raise an `ApprovalRequest` (side-effect nodes in runs from the app or the command line just run; removing
+  unused plugin versions asks nothing). Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`: detectors, upscalers, SAM,
   annotators) load normally, with no approval, in the app, the CLI and MCP. The policy (`crates/graft-core/src/approvals.rs`), in order:
   1. **Remembered approvals** (`<data>/approvals.json`, keyed by kind and the hash of the subject: URL or
      repo, plugin, environment, `node:effect`) are honoured by every engine, attached or
      headless. Only the app writes them, when the user ticks "remember".
   2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied).
   3. **Headless `graft run`**: the user's own invocation may grant consent with
-     `--approve <kind>[=<subject>]` (kind = `download`, `install_plugin`, `sync_environment`,
-     `side_effect`; `load_unsafe_model` from older scripts is accepted and ignored). Grants travel in
+     `--approve sync_environment[=<environment>]` (`side_effect` and `load_unsafe_model` from older scripts are
+     accepted and ignored; `download`, `install_plugin` and `remove_plugin_versions` are refused with the
+     command that asks for them: `graft models download`, `graft plugin add` / `sync`, `graft plugin gc`). Grants travel in
      `RunRequest.approvals`, count only for requests with origin `cli`, last for that invocation and are
      never persisted. `graft env sync` is itself consent for the environment it names.
-  4. **Headless MCP** denies everything not already remembered, with a message naming both ways to
-     approve (the app with "remember", or `graft run --approve`). MCP tools have no approval input, and
-     grants carried by an MCP-origin request are ignored: an agent never grants itself consent.
+  4. **Headless MCP** denies everything not already remembered or allowed, with a message naming
+     Preferences > Approvals ("Agent actions": Allow approves an agent's requests without a question). MCP
+     tools have no approval input, and grants carried by an MCP-origin request are ignored: MCP requests
+     cannot carry grants. Origins are what a client says it is: policy for well-behaved clients, not a
+     security boundary.
+  A Ui-origin `download_models` with `asked: true` (the app's Download click, after showing size, source and
+  licence) needs no second approval.
 
   So a graph with a pickle detector runs headless with no `--approve` at all.
 - Agents get no live remote-API calls through Graft (no such nodes exist).
 - **Implementation notes.**
   - Arguments: unknown fields are refused (`invalid arguments for <tool>: unknown field …`), so a tool can never be handed approval grants; `edit_graph` names the failing op (`ops[2]: …`). Every error meant for the agent is a tool result with `is_error` (the display sentence first, then the structured `CoreError` as JSON); only an unknown tool name is a protocol error.
   - `set_selection`: `op` is the op name with `items` beside it, or the whole `SelectOp` object. `run.targets` is a list of node ids, `"interface"` or `"all_outputs"`; `count` is capped at 64. Requests always carry origin `mcp{client}` (the client's name from `initialize`) and no grants.
-  - `run` with `wait`, `job_status` with `wait` and recipe calls return `{job_ids, status, jobs: [JobSnapshot…], approvals?}` (`job_status`: the snapshot, plus `approvals` and `timed_out`); `is_error` is set for a failed or cancelled job and the engine's error message (including a denial's explanation) is verbatim. `approvals` lists each request raised for this session with its state (`requested`, `approved`, `denied` + reason). Attached, the progress message reads "waiting for approval in the Graft app: …".
+  - `run` with `wait`, `job_status` with `wait`, and a recipe call whose job did not succeed, return `{job_ids, status, jobs: [JobSnapshot…], approvals?}` (`job_status`: the snapshot, plus `approvals` and `timed_out`); `is_error` is set for a failed or cancelled job and the engine's error message (including a denial's explanation) is verbatim. `approvals` lists each request raised for this session with its state (`requested`, `approved`, `denied` + reason). Attached, the progress message reads "waiting for approval in the Graft app: …".
   - Progress: `progress` counts nodes (a running node adds its step fraction; values only grow), `total` is the node count of the jobs, `message` is `node: activity step/total`. Cancelling the request cancels the waited jobs.
-  - `get_outputs`: one JSON block (every output with path, manifest, mime, size, dimensions; `image_block` names its image block) plus PNG image blocks for `image/png` outputs, downscaled to `max_side` (16–2048, default 512), at most 8 blocks, sources over 64 MiB by path only. Other image types and all media are listed by path.
+  - `get_outputs`: one JSON block (every output with path, `kind` (`saved`, or `preview`: a file in the session folder, `<data>/tmp/session-<pid>/<job>/`, removed when the engine exits), manifest, mime, size, dimensions, `text` for a text result up to 64 KiB; `image_block` names its image block) plus PNG image blocks for `image/png` outputs, downscaled to `max_side` (16–2048, default 512), at most 8 blocks, sources over 64 MiB by path only. Other image types and all media are listed by path.
   - Recipe tools: built from `list_recipes` (every entry that declares an interface; the engine lists published recipes) and from open documents with `meta.recipe.publish`; an open document replaces a recipe of the same slug. `Seed` accepts an integer or `"random"` (sent as `{"mode": …}`), `ModelFile<kind>` is an enum of registry names (sent as a `ModelRef` with name and kind), `File<mime>` is a path string (sent as `{"path": …}`); types without a constant form are left out and named in the description. The server watches engine events (recipes, models, documents opened/closed, interface or meta changes) and sends `notifications/tools/list_changed` when the tool list or a schema changed.
 
 ## 3. CLI (`graft`, clap)
 
 ```
-graft                                        start the GUI
+graft [<workflow>…]                          start the GUI (a name that is neither a command nor a file: exit 4)
 graft run <graph|png> [--input name=value]… [--set node:port=<json>]… [--targets n1,n2]
                        [--count N] [--out DIR] [--cache use|refresh|off] [--json] [--logs] [--attach | --headless]
-                       [--approve <kind>[=<subject>]]…
+                       [--approve sync_environment[=<env>]]…
 graft validate <graph> [--json]
 graft mcp [--attach-only | --headless]
-graft nodes list [--json] | graft nodes describe <type>
+graft nodes list [--json] | graft nodes describe <type>     (a full id or a unique short one: Sampler)
 graft models scan | list [--kind K] [--folders | --files] [--json] | hash <file|folder>
 graft models declared [--json]                       what plugins declare: size, source, licence, installed or not
 graft models download <plugin> [<model>] [--yes] [--json]   prompt (size, source, licence), then resumable, hash-checked download
 graft models cancel <plugin> <model>                 stop a download in the running app (it resumes next time)
 graft models token set | clear | status              the Hugging Face token for gated models (OS keychain only; set reads stdin)
-graft env status | plan | sync [<plugin>] [-v]
-graft graph migrate <in> [-o out] | graph from-png <png> -o <out>
+graft env status | plan | sync [<plugin>] [-v]      status: id, state, Python version, interpreter, plugins; sync <plugin>: plans and builds that one only
+graft graph migrate <in> [-o out] | graph from-png <png> -o <out>   from-png refuses an existing <out>
 graft graph export <graph|png> <out.zip|folder> [--vendor-plugins]   portable bundle: the graph, every input file it names (and the git plugins' sources)
 graft graph import <bundle.zip|folder> [--into DIR]  unpack, print the workflow document's path
 graft plugin new <name> [--dir D] [--no-build]       scaffold a plugin that runs as is (name: acme.hello)
 graft plugin add <git path | URL | git repo path>[@version] [--version V] [--pin] [-y]   resolve, show repo/version/commit, ask, install
 graft plugin add <folder> [--link] [-y]               copy (or link) a plugin folder
 graft plugin versions <git source> [--json]          tags and branches
-graft plugin update <name> [--to V] [-y]             newest version its request allows (--to: that one, unpinned)
+graft plugin update <name> [--to V] [-y]             newest version its request allows (pinned or an exact tag/commit: a note, exit 0; --to: that one, unpinned)
 graft plugin pin <name> <version> [-y]               install that version and keep it there
-graft plugin gc [-y]                             delete store versions nothing uses (lists them with their size, asks)
+graft plugin gc [-y]                             delete store versions nothing uses (lists them with their size, asks; MCP plugin_gc apply does not ask)
 graft plugin sync <workflow> [-y]                    install what a workflow records (requires.plugins)
 graft plugin list [--json] | remove <name>
 graft plugin reload [<plugin>…] [--no-regenerate] [--json]
@@ -150,7 +160,7 @@ graft plugin reload [<plugin>…] [--no-regenerate] [--json]
 
 Git plugins (core-api.md §7a). A source is a git path, a GitHub shorthand `owner/repo`, any `host/path` (a loopback host is fetched over plain `http`), an optional `//subdir`, a full URL or a local repository; `@version` (or `--version`) is `latest` (default), `v1` / `v1.2` (newest matching tag), an exact tag, a branch or a commit (abbreviated is fine). `plugin add`, `update`, `pin` and `sync` print the repository, version and exact commit and ask `[y/N]` on stderr, reading the answer from stdin (`-y` / `--yes`: the command line is the consent; no answer is a no). The install fetches exactly that commit into the store and records it in `<data>/plugins/plugins.lock`; `remove` deactivates it (the store keeps the files). `graft run` on a workflow whose `requires.plugins` names a plugin that is missing or installed at another commit fails with exit code 2 and one `graft plugin add <source>@<commit>` line per plugin plus `graft plugin sync <workflow>`. Git runs non-interactively with timeouts (60 s to list refs, 600 s to fetch; `GRAFT_GIT_TIMEOUT` seconds overrides both).
 
-Plugins. Without `GRAFT_PLUGIN_DIRS` the built-in packs are found next to the executable (`plugins`, `../share/graft/plugins`) or in the checkout (`python/plugins` above the executable or the working directory; a development build also knows the checkout it was built in); the user's plugins live in `<data>/plugins` (`plugin add` installs there, `plugin list` shows built-in, pack and installed plugins with source, environment and problems). `plugin new` writes `pyproject.toml`, `src/<pkg>/nodes.py` (an example node), `example.graft`, a README and `graft-plugin.json`, then builds the plugin's own environment (naming the plugin is the consent to what that downloads) and its manifest; `--no-build` skips both. Every plugin command goes through the engine that serves the data directory (the app, `graft mcp`, or an in-process one), so `plugin reload` updates the running engine and its open documents. A `.zip` bundle given to `graph import` is unpacked next to itself unless `--into` names a folder; `graft run` / `validate` read relative input files (`inputs/…`) next to the graph file, so an imported bundle runs from any directory.
+Plugins. Without `GRAFT_PLUGIN_DIRS` the built-in packs are `python/plugins` of the Python root, found by one lookup shared with the worker (`GRAFT_PYTHON_ROOT`, else `python` beside the executable, `../share/graft/python`, `python` in a folder above the executable, then the checkout the binary was built from while it exists; never the working directory); a command started without them fails once, naming the folders searched; the user's plugins live in `<data>/plugins` (`plugin add` installs there, `plugin list` shows built-in, pack and installed plugins with source, environment and problems). `plugin new` writes `pyproject.toml`, `src/<pkg>/nodes.py` (an example node), `example.graft`, a README and `graft-plugin.json`, then builds the plugin's own environment (naming the plugin is the consent to what that downloads), its manifest and its `uv.lock`; `--no-build` skips all three. Every plugin command goes through the engine that serves the data directory (the app, `graft mcp`, or an in-process one), so `plugin reload` updates the running engine and its open documents. A `.zip` bundle given to `graph import` is unpacked next to itself unless `--into` names a folder; `graft run` / `validate` read relative input files (`inputs/…`) next to the graph file, so an imported bundle runs from any directory.
 
 `run` prints one progress line per node on stderr (or JSON-lines `EngineEvent`s on stdout with `--json`)
 and the output paths at the end. Default is attach-if-running, else headless; `--attach` submits to the
@@ -158,7 +168,8 @@ running app's queue (outputs appear in its gallery). Exit codes: 0 success, 1 ru
 errors, 3 cancelled (Ctrl-C cancels the job; a second Ctrl-C kills workers), 4 usage error.
 
 **Implementation notes.**
-- `run` / `validate` read the file (or the graph embedded in a PNG, with a fresh graph id) and submit it as `GraphSource::Graph`, so attaching never opens documents in the running app. `--input name=value` / `--set node:port=value`: the value is JSON when it parses, else text. `--targets` takes node ids or `interface`; `--out` sets the outputs folder of a headless run and copies the files of an attached one. `--approve side_effect` also sets `approve_effects` (a side-effect node runs only when the command line asks for it); without it the node is skipped.
+- `run` / `validate` read the file (or the graph embedded in a PNG, with a fresh graph id) and submit it as `GraphSource::Graph`, so attaching never opens documents in the running app. `--input name=value` / `--set node:port=value`: the value is JSON when it parses, else text. `--targets` takes node ids or `interface`: an interface run writes each interface output through a node added for it (Save Image and Save Audio into the outputs folder, Preview Text with the text in the record, Preview Mask, Preview Latent, else Preview Any; a file an output node made is that node's record), which is also how recipe tools run. `--out` sets the outputs folder of a headless run and copies the files of an attached one. A relative `{"path": …}` in `--input` / `--set` is read from the current directory when the file is there; a plain number for a `Seed` input is that seed in fixed mode. Side-effect nodes run (the command line is the user's own run); `--approve side_effect` is accepted and ignored.
+- `validate` (and MCP `validate_graph`) is the run's pre-flight (core-api.md §4): what it reports as an error is what `run` refuses. `run` prints the pre-flight's warnings on stderr before it starts (ports it `--set`s left out) and, when refused, the errors with exit 2.
 - Output: one stderr line per node state change (`[i/n]` prefix with `--count` > 1), the output paths on stdout; `--json` prints one `EngineEvent` per line on stdout for this run's jobs (previews left out; logs and worker states only with `--logs`, which prints them on stderr without `--json`) including approval events. Logs go to stderr (`GRAFT_LOG`, default warn). A missed `job_finished` event is made up from `job_status` polling.
 - Default mode attaches when an engine serves the data directory (app or another headless process), else starts a headless `LocalEngine`. `run`, `mcp` and `env sync` also serve the socket and hold the engine lock (so a second command attaches and an app can take over); `validate`, `nodes`, `models` and `graph migrate` do not. `models scan` / `env` work on an in-process engine; with an app running, `models scan` says the app keeps the index current and `env sync` refuses (the lock is taken).
 - Ctrl-C: the first cancels the jobs and waits for them (exit 3); the second exits at once (exit 3) and the workers die with the host (parent-death signal / job object).

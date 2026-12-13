@@ -19,7 +19,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 from graft_control.hint import RESIZE_MODES
@@ -63,7 +63,7 @@ def control_type_index(name: str, family: str, log: Any = None, modes: int = 0) 
     if family == "flux_diffusers" and modes:
         table = {k: v for k, v in FLUX_UNION_MODES.items() if v < modes}
         if name not in table:
-            raise lx.UserError(f"this FLUX union ControlNet needs a control_type, one of {sorted(table)}; got {name!r}")
+            raise g.UserError(f"this FLUX union ControlNet needs a control_type, one of {sorted(table)}; got {name!r}")
         return table[name]
     if family not in UNION_FAMILIES:
         if name != "auto" and log is not None:
@@ -71,33 +71,33 @@ def control_type_index(name: str, family: str, log: Any = None, modes: int = 0) 
             log.info("control_type %s ignored: this ControlNet %s", name, why)
         return None
     if name == "auto":
-        raise lx.UserError(f"this union ControlNet needs a control_type, one of {sorted(UNION_TYPES)}")
+        raise g.UserError(f"this union ControlNet needs a control_type, one of {sorted(UNION_TYPES)}")
     if name not in UNION_TYPES:
-        raise lx.UserError(f"control_type must be auto or one of {sorted(UNION_TYPES)}, got {name!r}")
+        raise g.UserError(f"control_type must be auto or one of {sorted(UNION_TYPES)}, got {name!r}")
     return UNION_TYPES[name]
 
 
 def _check(c: Control) -> None:
     if c.family not in FAMILIES:
-        raise lx.UserError(f"unknown ControlNet family {c.family!r}")
+        raise g.UserError(f"unknown ControlNet family {c.family!r}")
     if c.resize not in RESIZE_MODES:
-        raise lx.UserError(f"resize must be one of {list(RESIZE_MODES)}, got {c.resize!r}")
+        raise g.UserError(f"resize must be one of {list(RESIZE_MODES)}, got {c.resize!r}")
     if not 0.0 <= c.start_percent <= c.end_percent <= 1.0:
-        raise lx.UserError(f"need 0 <= start_percent <= end_percent <= 1, got {c.start_percent} and {c.end_percent}")
+        raise g.UserError(f"need 0 <= start_percent <= end_percent <= 1, got {c.start_percent} and {c.end_percent}")
     if c.hint.ndim != 4 or c.hint.shape[-1] != 3:
-        raise lx.UserError(f"a control hint must be an image [batch, height, width, 3], got {tuple(c.hint.shape)}")
+        raise g.UserError(f"a control hint must be an image [batch, height, width, 3], got {tuple(c.hint.shape)}")
     if c.mask is not None and c.mask.ndim != 3:
-        raise lx.UserError(f"a control mask must be [batch, height, width], got {tuple(c.mask.shape)}")
+        raise g.UserError(f"a control mask must be [batch, height, width], got {tuple(c.mask.shape)}")
 
 
-def _records(entry: lx.CondEntry) -> list[dict[str, Any]]:
+def _records(entry: g.CondEntry) -> list[dict[str, Any]]:
     raw = (entry.extras or {}).get(KEY)
     if raw is None:
         return []
     return json.loads(raw) if isinstance(raw, (str, bytes)) else list(raw)
 
 
-def with_control(entry: lx.CondEntry, control: Control) -> lx.CondEntry:
+def with_control(entry: g.CondEntry, control: Control) -> g.CondEntry:
     """A copy of `entry` with `control` appended to its list."""
     _check(control)
     extras = dict(entry.extras or {})
@@ -107,22 +107,22 @@ def with_control(entry: lx.CondEntry, control: Control) -> lx.CondEntry:
     extras[f"{KEY}.{i}.hint"] = control.hint.detach().to("cpu", torch.float32).contiguous()
     if control.mask is not None:
         extras[f"{KEY}.{i}.mask"] = control.mask.detach().to("cpu", torch.float32).contiguous()
-    return lx.CondEntry(cross_attn=entry.cross_attn, pooled=entry.pooled, extras=extras)
+    return g.CondEntry(cross_attn=entry.cross_attn, pooled=entry.pooled, extras=extras)
 
 
-def with_control_all(cond: lx.ConditioningValue, control: Control) -> lx.ConditioningValue:
+def with_control_all(cond: g.ConditioningValue, control: Control) -> g.ConditioningValue:
     """Every entry of a conditioning value with one more control (what ApplyControlNet does per side)."""
-    return lx.ConditioningValue(arch=cond.arch, entries=[with_control(e, control) for e in cond.entries])
+    return g.ConditioningValue(arch=cond.arch, entries=[with_control(e, control) for e in cond.entries])
 
 
-def controls_of(entry: lx.CondEntry) -> list[Control]:
+def controls_of(entry: g.CondEntry) -> list[Control]:
     """The controls of an entry, in application order."""
     extras = entry.extras or {}
     out = []
     for i, r in enumerate(_records(entry)):
         hint = extras.get(f"{KEY}.{i}.hint")
         if hint is None:
-            raise lx.UserError(f"conditioning control {i} has no hint tensor ({KEY}.{i}.hint)")
+            raise g.UserError(f"conditioning control {i} has no hint tensor ({KEY}.{i}.hint)")
         out.append(Control(model=r["model"], family=r["family"], hint=torch.as_tensor(hint), strength=float(r.get("strength", 1.0)),
                            start_percent=float(r.get("start_percent", 0.0)), end_percent=float(r.get("end_percent", 1.0)),
                            control_type=r.get("control_type"), resize=r.get("resize", "crop"),
@@ -130,7 +130,7 @@ def controls_of(entry: lx.CondEntry) -> list[Control]:
     return out
 
 
-def models_of(entries: list[lx.CondEntry]) -> list[dict[str, Any]]:
+def models_of(entries: list[g.CondEntry]) -> list[dict[str, Any]]:
     """The distinct ControlNet descriptors used by `entries` (by manager key, first use order)."""
     seen: dict[str, dict[str, Any]] = {}
     for e in entries:

@@ -151,8 +151,8 @@ impl LocalEngine {
     pub async fn add_plugin_from(&self, req: AddPlugin) -> Result<PluginAction> {
         // Git sources (paths, URLs, local repositories) go to the commit-addressed store; plain
         // folders are copied and links point at the developer's folder, as before.
-        let local = Path::new(&req.source);
-        let plain_folder = local.is_dir() && !crate::gitsrc::store::is_git_repo(local);
+        // `/repo//plugins/x` names a folder of a local repository: a git source, not a folder copy.
+        let plain_folder = Path::new(&req.source).is_dir() && crate::gitsrc::local_repo(&req.source).is_none();
         if !plain_folder && !req.link {
             let (src, at) = crate::gitsrc::from_user_input(&req.source).map_err(other)?;
             return self.add_git_plugin(req, src, at).await;
@@ -188,10 +188,12 @@ impl LocalEngine {
         if fetched.source.kind == SourceKind::Link {
             // Linked folders keep their record next to them, not inside the developer's folder.
             let record = user_dir.join(format!(".{name}.source.json"));
-            let _ = write_atomic(&record, &serde_json::to_vec_pretty(&fetched.source).unwrap_or_default());
+            if let Err(e) = write_atomic(&record, &serde_json::to_vec_pretty(&fetched.source).unwrap_or_default()) {
+                tracing::warn!("{}: {e}; update and remove will not know where {name} came from", record.display());
+            }
         }
         let report = self.reload(ReloadOptions::default()).await?;
-        Ok(PluginAction { plugin: self.info_of(&name), report })
+        Ok(PluginAction { plugin: self.info_of(&name), report, note: None })
     }
 
     pub async fn update_plugin_named(&self, name: String) -> Result<PluginAction> {
@@ -205,7 +207,7 @@ impl LocalEngine {
             tokio::task::spawn_blocking(move || refresh(&root, &source, &user_dir)).await.map_err(|e| other(e.to_string()))??;
         }
         let report = self.reload(ReloadOptions::default()).await?;
-        Ok(PluginAction { plugin: self.info_of(&name), report })
+        Ok(PluginAction { plugin: self.info_of(&name), report, note: None })
     }
 
     pub async fn remove_plugin_named(&self, name: String) -> Result<PluginAction> {
@@ -228,7 +230,7 @@ impl LocalEngine {
         {
             let _ = std::fs::remove_dir_all(self.config.data_dir.join("e").join(&env.0));
         }
-        Ok(PluginAction { plugin: None, report })
+        Ok(PluginAction { plugin: None, report, note: None })
     }
 }
 
@@ -259,8 +261,11 @@ fn refresh(root: &Path, source: &InstallSource, user_dir: &Path) -> Result<()> {
         SourceKind::Link => Ok(()),
         SourceKind::Git => {
             // A reload may have rebuilt the manifest (and written a lock file) in this clone: those are ours, not the author's.
-            let _ = git(&["checkout", "--", graft_registry::MANIFEST_FILE], Some(root));
-            let _ = git(&["clean", "-fq", "--", "uv.lock"], Some(root));
+            for args in [&["checkout", "--", graft_registry::MANIFEST_FILE][..], &["clean", "-fq", "--", "uv.lock"]] {
+                if let Err(e) = git(args, Some(root)) {
+                    tracing::warn!("git {} in {}: {e}", args.join(" "), root.display());
+                }
+            }
             git(&["pull", "--quiet", "--ff-only"], Some(root))?;
             let updated = InstallSource { commit: head_commit(root), installed: rfc3339_now(), ..source.clone() };
             write_source(root, &updated)
@@ -279,8 +284,10 @@ fn refresh(root: &Path, source: &InstallSource, user_dir: &Path) -> Result<()> {
             let old = user_dir.join(format!(".old-{}", short_id('o')));
             std::fs::rename(root, &old).map_err(|e| io_err(root.display(), e))?;
             if let Err(e) = std::fs::rename(&stage, root) {
-                let _ = std::fs::rename(&old, root);
-                return Err(io_err(root.display(), e));
+                return Err(match std::fs::rename(&old, root) {
+                    Ok(()) => io_err(root.display(), e),
+                    Err(back) => other(format!("{}: {e}; putting the previous copy back from {} failed too: {back}", root.display(), old.display())),
+                });
             }
             let _ = std::fs::remove_dir_all(&old);
             Ok(())

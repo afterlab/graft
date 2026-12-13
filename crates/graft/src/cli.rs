@@ -21,13 +21,16 @@ pub enum Command {
     Validate {
         /// A graph file or a Graft PNG.
         graph: PathBuf,
+        /// Print the diagnostics as JSON.
         #[arg(long)]
         json: bool,
     },
     /// MCP server on stdio; attaches to the running app, else runs the core headless.
     Mcp {
+        /// Fail when no Graft app is running instead of starting a headless core.
         #[arg(long, conflicts_with = "headless")]
         attach_only: bool,
+        /// Never attach to the app: run the core in this process.
         #[arg(long)]
         headless: bool,
     },
@@ -71,6 +74,7 @@ pub struct RunArgs {
     /// Node ids to run, or `interface`; default every output node.
     #[arg(long, value_delimiter = ',')]
     pub targets: Vec<String>,
+    /// How many times to queue the run.
     #[arg(long, default_value_t = 1)]
     pub count: u32,
     /// Directory for the outputs (default: the configured outputs folder).
@@ -91,8 +95,9 @@ pub struct RunArgs {
     /// Never attach: run the core in this process.
     #[arg(long)]
     pub headless: bool,
-    /// Grant consent for this run: <kind>[=<subject>], kind = download | install_plugin |
-    /// sync_environment | side_effect. Model files need none (pickle formats load like any other).
+    /// Grant consent for this run: sync_environment[=<environment>] builds a Python environment the run
+    /// needs (or run `graft env sync` first). side_effect and load_unsafe_model are accepted and
+    /// ignored: side-effect nodes run on your own runs, model files load without approval.
     #[arg(long = "approve", value_parser = parse_grant)]
     pub approve: Vec<Grant>,
 }
@@ -104,49 +109,62 @@ impl RunArgs {
     }
 }
 
-/// One `--approve` value. `load_unsafe_model` from older scripts is accepted and ignored: pickle model
-/// files load without approval.
+/// One `--approve` value. `load_unsafe_model` and `side_effect` from older scripts are accepted and
+/// ignored; the kinds a run never asks for are refused with the command that does ask for them.
 #[derive(Clone, Debug)]
 pub struct Grant(pub Option<graft_core::ApprovalGrant>);
 
 #[derive(Subcommand)]
 pub enum NodesCmd {
+    /// Every node type: id, category and title.
     List {
+        /// Print the full node specs as JSON.
         #[arg(long)]
         json: bool,
     },
+    /// The inputs, outputs and options of one node type.
     Describe {
+        /// A type id (graft.std@1.0/Seed) or a unique short id (Seed).
         ty: String,
     },
 }
 
 #[derive(Subcommand)]
 pub enum ModelsCmd {
+    /// Re-read the model folders now and update the model index.
     Scan,
+    /// The indexed models: kind, architecture, size and path.
     List {
+        /// Only models of this kind (checkpoint, vae, lora, controlnet, ...).
         #[arg(long)]
         kind: Option<String>,
-        /// Only model folders (ModelDir); --files for single files only.
+        /// Only model folders (ModelDir).
         #[arg(long, conflicts_with = "files")]
         folders: bool,
+        /// Only single model files.
         #[arg(long)]
         files: bool,
+        /// Print the entries as JSON.
         #[arg(long)]
         json: bool,
     },
     /// SHA-256 of a model file, or the content hash of a model folder.
     Hash {
+        /// A model file or a model folder.
         file: PathBuf,
     },
     /// The models the installed plugins declare: size, source, licence, installed or not.
     Declared {
+        /// Print the declarations as JSON.
         #[arg(long)]
         json: bool,
     },
     /// Download a model a plugin declares (or every missing one of the plugin): resumable and
     /// hash-checked. Shows size, source and licence and asks first; --yes is the consent.
     Download {
+        /// The plugin that declares the model.
         plugin: String,
+        /// The declared model's name (default: every missing model of the plugin).
         model: Option<String>,
         /// Consent without the prompt (size, source and licence are still printed).
         #[arg(long, short = 'y')]
@@ -155,8 +173,14 @@ pub enum ModelsCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Stop a running download (what arrived is kept; the next download resumes it).
-    Cancel { plugin: String, model: String },
+    /// Stop a download running in the Graft app (what arrived is kept; the next download resumes it).
+    /// Needs the running app: a `graft models download` in a terminal stops with Ctrl+C.
+    Cancel {
+        /// The plugin that declares the model.
+        plugin: String,
+        /// The declared model's name.
+        model: String,
+    },
     /// The Hugging Face token for gated models, kept in the OS keychain only.
     Token {
         #[command(subcommand)]
@@ -176,12 +200,14 @@ pub enum TokenCmd {
 
 #[derive(Subcommand)]
 pub enum EnvCmd {
+    /// Each Python environment: id, state, plugins and interpreter path.
     Status,
     /// What a sync would download, with sizes and the disk check; downloads nothing.
     Plan,
     /// Build or update the Python environments (this command is the consent for their downloads):
     /// uv when none is found, the managed Python, PyTorch and the plugins' packages.
     Sync {
+        /// Only the environment of this plugin (default: every environment).
         plugin: Option<String>,
         /// Also print every line uv prints.
         #[arg(long, short)]
@@ -191,13 +217,19 @@ pub enum EnvCmd {
 
 #[derive(Subcommand)]
 pub enum GraphCmd {
+    /// Move the nodes of a graph whose major version is no longer installed to the newer version.
     Migrate {
+        /// The graph file to migrate.
         input: PathBuf,
+        /// Write the result here (default: print it on stdout).
         #[arg(short)]
         o: Option<PathBuf>,
     },
+    /// Extract the graph embedded in a Graft PNG into a graph file.
     FromPng {
+        /// A PNG written by Graft.
         png: PathBuf,
+        /// The graph file to write (an existing file is refused).
         #[arg(short)]
         o: PathBuf,
     },
@@ -213,6 +245,7 @@ pub enum GraphCmd {
     },
     /// Open a bundle (a .zip is unpacked first) and print the path of its workflow document.
     Import {
+        /// A bundle .zip file or bundle folder.
         bundle: PathBuf,
         /// Unpack a .zip into this folder (default: a folder named after it, next to it).
         #[arg(long)]
@@ -236,6 +269,7 @@ pub enum PluginCmd {
     /// Install a plugin from git (github.com/owner/repo[//dir][@version], owner/repo, any host/path, a
     /// URL, a local repository) or from a plugin folder. Shows repository, version and commit and asks.
     Add {
+        /// A git source (owner/repo, host/path, URL, local repository) or a plugin folder.
         source: String,
         /// For a plugin folder: link to it instead of copying, so edits show at the next reload.
         #[arg(long)]
@@ -252,14 +286,19 @@ pub enum PluginCmd {
     },
     /// The tags and branches of a plugin's git repository.
     Versions {
+        /// A git source, as for `plugin add`.
         source: String,
+        /// Print the tags and branches as JSON.
         #[arg(long)]
         json: bool,
     },
     /// Pin an installed git plugin at a version (a tag, branch or commit); update leaves it there.
     Pin {
+        /// The installed plugin's name.
         name: String,
+        /// A tag, branch or commit.
         version: String,
+        /// Do not ask (the command line is the consent).
         #[arg(long, short)]
         yes: bool,
     },
@@ -267,28 +306,36 @@ pub enum PluginCmd {
     Sync {
         /// A graph file, a Graft PNG or a bundle folder's workflow.graft.
         workflow: PathBuf,
+        /// Do not ask (the command line is the consent).
         #[arg(long, short)]
         yes: bool,
     },
     /// The installed plugins: name, version, source, environment, node count, errors.
     List {
+        /// Print the plugins as JSON.
         #[arg(long)]
         json: bool,
     },
     /// Move a git plugin to the newest version its request allows (newest tag, or its branch's newest
     /// commit); copy a folder plugin again. Shows the new version and commit and asks.
     Update {
+        /// The installed plugin's name.
         name: String,
         /// Move it to this version instead (and unpin it).
         #[arg(long)]
         to: Option<String>,
+        /// Do not ask (the command line is the consent).
         #[arg(long, short)]
         yes: bool,
     },
     /// Remove a plugin installed with `plugin add`.
-    Remove { name: String },
+    Remove {
+        /// The installed plugin's name.
+        name: String,
+    },
     /// Delete the plugin versions in the store that no plugins.lock entry and no open document uses. Lists them with their size and asks.
     Gc {
+        /// Do not ask (the command line is the consent).
         #[arg(long, short)]
         yes: bool,
     },
@@ -299,15 +346,25 @@ pub enum PluginCmd {
         /// Only re-read the manifests as they are.
         #[arg(long)]
         no_regenerate: bool,
+        /// Print the reload report as JSON.
         #[arg(long)]
         json: bool,
     },
 }
 
 fn parse_grant(s: &str) -> Result<Grant, String> {
-    if s.split_once('=').map_or(s, |(kind, _)| kind) == "load_unsafe_model" {
-        eprintln!("note: --approve {s} is no longer needed: pickle model files load without approval");
-        return Ok(Grant(None));
+    match s.split_once('=').map_or(s, |(kind, _)| kind) {
+        "load_unsafe_model" => {
+            eprintln!("note: --approve {s} is no longer needed: pickle model files load without approval");
+            Ok(Grant(None))
+        }
+        "side_effect" => {
+            eprintln!("note: --approve {s} is no longer needed: side-effect nodes run on your own runs");
+            Ok(Grant(None))
+        }
+        "download" => Err("a run never downloads models: `graft models download <plugin>` does, after its question".into()),
+        "install_plugin" => Err("a run never installs plugins: `graft plugin add <source>` or `graft plugin sync <workflow>` does".into()),
+        "remove_plugin_versions" => Err("a run never removes plugin versions: `graft plugin gc` does".into()),
+        _ => s.parse().map(|g| Grant(Some(g))),
     }
-    s.parse().map(|g| Grant(Some(g)))
 }

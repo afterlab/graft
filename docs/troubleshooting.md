@@ -8,6 +8,7 @@
 | Data folder (environments, index, caches, plugins) | `~/.local/share/graft` | `%LOCALAPPDATA%\graft\data` |
 | Outputs | `~/.local/share/graft/outputs` | `%LOCALAPPDATA%\graft\data\outputs` |
 | Graft's own model folder | `~/.local/share/graft/models` | `%LOCALAPPDATA%\graft\data\models` |
+| Wildcard bank files | `~/.local/share/graft/wildcards` | `%LOCALAPPDATA%\graft\data\wildcards` |
 | Logs | `~/.local/share/graft/logs` | `%LOCALAPPDATA%\graft\data\logs` |
 
 ## Environment variables
@@ -18,7 +19,7 @@
 | `GRAFT_OUTPUT_DIR` | write outputs here |
 | `GRAFT_MODEL_DIRS` | model folders, separated by `:` (`;` on Windows); replaces the configured list |
 | `GRAFT_PLUGIN_DIRS` | folders with plugins to load instead of the built-in packs |
-| `GRAFT_PYTHON_ROOT` | the `python/` folder of a checkout (the SDK and the worker) |
+| `GRAFT_PYTHON_ROOT` | the `python/` folder of a checkout (the SDK, the worker and the built-in packs) |
 | `GRAFT_LOG` | log filter, for example `info` or `graft_workers=debug` (default `warn`) |
 | `GRAFT_UV`, `GRAFT_UV_CACHE_DIR` | use this uv binary; keep uv's download cache here |
 | `GRAFT_TORCH_INDEX` | force a PyTorch package index instead of the one matched to your driver |
@@ -27,10 +28,10 @@
 
 ## Common problems
 
-**Add Node shows only a few utility nodes, and `graft nodes list` prints about 23 lines.** The binary did not
-find the built-in node packs. It looks for them next to itself and in the checkout it was built from, so a binary
-copied somewhere else runs without them, silently. Run it from the checkout's `target/release/`, or set
-`GRAFT_PLUGIN_DIRS=<checkout>/python/plugins` and `GRAFT_PYTHON_ROOT=<checkout>/python`.
+**Add Node shows only a few utility nodes, or a command fails with "no built-in plugin packs found".** The binary did not
+find the built-in node packs. It looks for `python/` next to itself, in a folder above it and in the checkout it
+was built from, so a copied binary works while that checkout exists. The error lists the folders it searched; set
+`GRAFT_PYTHON_ROOT=<checkout>/python`.
 
 **An example says `model.missing`.** Model names in the examples are placeholders. Pick your own file in the
 loader node, or pass it with `--set`. A model is named by its path inside its model folder, as
@@ -39,8 +40,10 @@ loader node, or pass it with `--set`. A model is named by its path inside its mo
 **My model is listed as `unsupported`.** The reason follows on the same line: it is a family Graft does not run
 yet, or a file it cannot read. `graft models list --json` shows what the header check found.
 
-**A new file does not show up.** The app watches the model folders while it runs. From the command line, run
-`graft models scan`; do the same after installing a plugin that adds registry rules.
+**A new file does not show up.** The app watches the model folders while it runs, and every command started
+without the app brings the index up to date (new, changed and removed files, a plugin's new rules) before it
+reads it. If a file is still missing, `graft models scan` prints what it found, and `graft models list --json`
+why a file is unsupported.
 
 **Python setup fails or wants to download too much.** `graft env plan` shows what a sync would download, with
 sizes and the disk check, without downloading. `graft env sync -v` prints uv's own output. Environments live
@@ -51,8 +54,8 @@ folder and holds its lock. Use Window > Python Setup in the app, or close the ap
 data folder at a time; `GRAFT_DATA_DIR` gives a command a separate one.
 
 **A plugin's nodes are missing or marked broken.** `graft plugin list` shows every plugin with its environment
-state and its number of errors; Window > Plugins shows the messages. After editing a plugin's `pyproject.toml`,
-rebuild its manifest (see [Plugins](plugins.md#the-manifest)), then `graft plugin reload`.
+state and its number of errors; Window > Plugins shows the messages. After editing a plugin's code or
+`pyproject.toml`, `graft plugin reload` rebuilds its manifest.
 
 **Out of GPU memory.** Graft retries a node once more conservatively after an out-of-memory error. If it still
 fails, set `memory_mode = "model_offload"` or `"sequential_offload"` under `[workers]` in the config, use GGUF
@@ -63,10 +66,6 @@ or fp8 weights for FLUX, and use Run > Free VRAM between large jobs ([Models](mo
 
 **The window does not open on Linux.** GPUI needs a working Vulkan driver and a Wayland or X11 session. Run
 `GRAFT_LOG=info graft` from a terminal to see the error. The command-line commands work without a window.
-
-**`graft run` prints a path for a text result that does not exist afterwards.** Text previews are written to a
-temporary session folder that is removed when the command exits, so for now read text results in the app, where
-Preview text shows them on the node and in Outputs.
 
 ## Reporting a bug
 

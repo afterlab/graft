@@ -188,9 +188,8 @@ pub struct AddPlugin {
     /// (a headless engine denies with the command to run).
     #[serde(default = "default_origin")]
     pub origin: graft_graph::Origin,
-    /// Git sources: the unsafe capabilities (ids from `plugin_capabilities`) the user was shown and approved.
-    /// The install is refused when the plugin has an unsafe capability that is not listed. `None`: not checked
-    /// here (the approval queue shows them instead).
+    /// Ignored: the capabilities a plugin's files show are information inside the one install
+    /// question, not a second consent. Kept for older clients.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approved_capabilities: Option<Vec<String>>,
 }
@@ -211,4 +210,8 @@ pub struct PluginAction {
     /// The plugin after the action (`None` after a removal).
     pub plugin: Option<PluginInfo>,
     pub report: ReloadReport,
+    /// Why nothing changed when the request was fine but there was nothing to do (an update of a
+    /// pinned plugin or of one installed at an exact version).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }

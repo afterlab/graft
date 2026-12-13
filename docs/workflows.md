@@ -37,22 +37,26 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 |---|---|
 | `--input name=value` | set an interface input of the workflow |
 | `--set node:port=value` | set any input of any node; the value is JSON when it parses as JSON, else text |
-| `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs) |
+| `--targets n1,n2` | run only what these nodes need (`interface`: the interface outputs; images and audio are saved into the outputs folder, text is printed) |
 | `--count N` | queue the workflow N times (seeds in random or increment mode change each time) |
 | `--out DIR` | write the outputs to this folder |
 | `--cache use\|refresh\|off` | use the cache (default), recompute everything, or neither read nor write it |
 | `--json` | print one JSON event per line on stdout instead of progress lines |
 | `--logs` | also print worker logs and the memory picture |
 | `--attach` / `--headless` | send the job to the running app, or always run in this process |
-| `--approve kind[=subject]` | approve a download, an install, or a side effect for this run only |
+| `--approve sync_environment[=env]` | let this run build a Python environment it needs (`graft env sync` does it ahead) |
 
-Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ctrl+C), 4 usage error. File
-paths given with `--set` are not resolved against the current directory yet, so give absolute paths
-(`"$PWD/photo.png"`). Input files named inside a workflow (`inputs/photo.png`) are read relative to the
-workflow file.
+Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ctrl+C), 4 usage error (also
+`graft <name>` when the name is neither a command nor a file). A relative file path given with `--set` or
+`--input` (`{"path": "photo.png"}`) is read from the current directory; input files named inside a workflow
+(`inputs/photo.png`) are read relative to the workflow file. A `Seed` input takes a plain number
+(`--input seed=7`: that seed, fixed). Side-effect nodes run on your own runs without a question; a run an
+agent starts over MCP asks first (Preferences > Approvals, "Agent actions").
 
 `graft validate` prints every problem with its node and port (`error[model.missing] n_ckpt.ckpt: ...`) and
-exits 2 when there is an error; `--json` prints the same as a list.
+exits 2 when there is an error; `--json` prints the same as a list. It makes the checks `graft run` makes
+before it starts, so a workflow that validates is not refused; `graft run` prints the same warnings (a
+changed bank file, `bank.hash_changed`) before it runs.
 
 ## Workflows inside images
 
@@ -87,8 +91,9 @@ bundle opens offline. Model files are never put in a bundle; the workflow names 
 
 ## The examples
 
-The `examples/` folder holds reference workflows. Model names in them are placeholders: pick your own files
-in the loader nodes (or use `--set`, as above).
+The `examples/` folder holds reference workflows. Their model inputs name a kind, an architecture and a file-name
+pattern, not a file: opening, validating or running one fills each loader with an installed file of that kind
+([types.md](contracts/types.md)). Pick another file in the loader, or use `--set`, as above.
 
 | File | Shows |
 |---|---|

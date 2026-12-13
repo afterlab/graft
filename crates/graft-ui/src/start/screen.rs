@@ -101,7 +101,7 @@ impl StartScreen {
 
     /// The folder of the newest recent workflow, else the home folder (the Open dialog starts there).
     fn last_dir(&self) -> PathBuf {
-        self.recent.first().and_then(|r| r.path.parent().map(std::path::Path::to_path_buf)).or_else(std::env::home_dir).unwrap_or_default()
+        self.recent.first().and_then(|r| r.path.parent().map(std::path::Path::to_path_buf)).or_else(super::templates::examples_dir).or_else(std::env::home_dir).unwrap_or_default()
     }
 
     /// The recent workflows, newest first (File > Open Recent lists them too).

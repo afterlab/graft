@@ -30,7 +30,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-illustrious.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -115,7 +115,7 @@
         },
         "model": {
           "value": {
-            "name": "depth-anything-v2.safetensors",
+            "name": "*depth*",
             "kind": "annotator"
           }
         },
@@ -184,7 +184,7 @@
         },
         "control_net": {
           "value": {
-            "name": "controlnet-sdxl-canny.safetensors",
+            "name": "*canny*",
             "kind": "controlnet",
             "arch": "sdxl"
           }
@@ -217,7 +217,7 @@
         },
         "control_net": {
           "value": {
-            "name": "controlnet-sdxl-union.safetensors",
+            "name": "*union*",
             "kind": "controlnet",
             "arch": "sdxl"
           }
@@ -392,13 +392,13 @@
         },
         "detector": {
           "value": {
-            "name": "face-detector-bbox.pt",
+            "name": "*face*",
             "kind": "detector"
           }
         },
         "sam": {
           "value": {
-            "name": "sam-vit-b.pth",
+            "name": "*",
             "kind": "sam"
           }
         },

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import graft as lx
+import graft as g
 import torch
 from PIL import Image
 
@@ -15,14 +15,14 @@ VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "webm", "mkv", "avi", "gif", "mpg", "mp
 AUDIO_EXTENSIONS = ["wav", "flac", "mp3", "ogg", "opus", "m4a", "aac", "wma", "mka"]
 
 
-def frames_of(value: lx.ImageValue | torch.Tensor, name: str = "frames") -> torch.Tensor:
-    t = value.tensor if isinstance(value, lx.ImageValue) else value
+def frames_of(value: g.ImageValue | torch.Tensor, name: str = "frames") -> torch.Tensor:
+    t = value.tensor if isinstance(value, g.ImageValue) else value
     if t.ndim == 3:
         t = t.unsqueeze(0)
     if t.ndim != 4 or t.shape[-1] < 3:
-        raise lx.UserError(f"{name} must be a batch of images [frames, height, width, 3], got {tuple(t.shape)}")
+        raise g.UserError(f"{name} must be a batch of images [frames, height, width, 3], got {tuple(t.shape)}")
     if t.shape[1] > ff.MAX_SIDE or t.shape[2] > ff.MAX_SIDE:
-        raise lx.UserError(f"{name} are {t.shape[2]}x{t.shape[1]}; a side may not exceed {ff.MAX_SIDE} pixels")
+        raise g.UserError(f"{name} are {t.shape[2]}x{t.shape[1]}; a side may not exceed {ff.MAX_SIDE} pixels")
     return t[..., :3]
 
 
@@ -47,7 +47,7 @@ def audio_mime(path: Path) -> str:
             "aac": "audio/aac"}.get(path.suffix.lower().lstrip("."), "audio/*")
 
 
-def poster(ctx: lx.Context, frame: torch.Tensor) -> Path:
+def poster(ctx: g.Context, frame: torch.Tensor) -> Path:
     """First-frame PNG, at most 512 px on the long side."""
     img = Image.fromarray(vio.to_uint8(frame), "RGB")
     img.thumbnail((512, 512), Image.Resampling.LANCZOS)
@@ -56,7 +56,7 @@ def poster(ctx: lx.Context, frame: torch.Tensor) -> Path:
     return path
 
 
-def encode_preview(ctx: lx.Context, frames: torch.Tensor, fps: float, audio: Path | None, role: str = "preview") -> lx.FileValue:
+def encode_preview(ctx: g.Context, frames: torch.Tensor, fps: float, audio: Path | None, role: str = "preview") -> g.FileValue:
     """Temp encode of contract section 5.2: mp4 H.264 CRF 20 (veryfast) with AAC 192k, or webm VP9 CRF 32 with Opus
     when the ffmpeg build has no libx264; a poster PNG goes into `meta.poster`."""
     have = ff.encoders()

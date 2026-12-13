@@ -1,7 +1,8 @@
 //! Detection of a model folder as a whole: its `config.json` (or `model_index.json`), the tensors of
 //! every safetensors and GGUF shard (names in a sub-model folder carry its path, `text_encoder/…`),
 //! and the plugins' folder rules. No built-in node loads folders, so a folder no rule (and no plugin
-//! declaration) claims is listed with its kind from the folder hint and an `unsupported` fingerprint.
+//! declaration) claims is listed with its kind from the folder hint and an `unsupported` fingerprint,
+//! unless a weights file inside it is recognised: then only that file is listed (`scan`).
 
 use super::{
     declared::{from_declaration, DeclaredEntry},

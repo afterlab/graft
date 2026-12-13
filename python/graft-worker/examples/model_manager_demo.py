@@ -13,7 +13,7 @@ from pathlib import Path
 
 import torch
 
-import graft as lx
+import graft as g
 from graft_worker.models import ModelManager, SimulatedBackend
 
 MIB = 1 << 20
@@ -142,7 +142,7 @@ def part_two(folder: Path) -> None:
         for note in e.__notes__:
             print("    note: " + note.replace("\n", "\n          "))
     table(m, "after recovery (nothing left on the accelerator)")
-    print("-- the host retries with oom_retry: auto now picks the next level down (gpu -> model_offload)")
+    print("-- the host retries with oom_retry: the call runs in sequential offload")
     m.begin_task("auto", escalate=True)
     with m.use(unet, clip):
         pass

@@ -4,7 +4,7 @@
   "id": "0193c6a8-6d20-7f11-8a3e-52b1c0d4e811",
   "meta": {
     "title": "FLUX.1-dev GGUF base pass, SDXL face detail, upscale",
-    "description": "Mixed-family reference workflow. Model names are placeholders.",
+    "description": "Mixed-family reference workflow: a FLUX base pass (Q8 GGUF transformer and T5), an SDXL face detail pass, then a model upscale.",
     "tags": ["flux", "sdxl", "mixed", "example"]
   },
   "requires": {
@@ -20,7 +20,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "flux-dev-transformer-q8.gguf",
+            "name": "*q8*",
             "kind": "diffusion_model",
             "arch": "flux1.dev"
           }
@@ -41,16 +41,16 @@
       "inputs": {
         "clip_l": {
           "value": {
-            "name": "clip-l-text-encoder.safetensors",
+            "name": "*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "clip_l"
           }
         },
         "t5": {
           "value": {
-            "name": "t5xxl-encoder-q8.gguf",
+            "name": "*q8*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "t5xxl"
           }
         },
         "t5_dtype": {
@@ -66,7 +66,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "flux-autoencoder.safetensors",
+            "name": "*",
             "kind": "vae",
             "arch": "flux1"
           }
@@ -76,36 +76,11 @@
         }
       }
     },
-    "n_flora": {
-      "type": "graft.core@1.0/LoadLoRA",
-      "title": "FLUX style LoRA",
-      "inputs": {
-        "model": {
-          "from": "n_unet:model"
-        },
-        "clip": {
-          "from": "n_te:clip"
-        },
-        "lora": {
-          "value": {
-            "name": "flux-style-lora.safetensors",
-            "kind": "lora",
-            "arch": "flux1"
-          }
-        },
-        "strength_model": {
-          "value": 0.9
-        },
-        "strength_clip": {
-          "value": 0
-        }
-      }
-    },
     "n_shift": {
       "type": "graft.core@1.0/SetFlowShift",
       "inputs": {
         "model": {
-          "from": "n_flora:model"
+          "from": "n_unet:model"
         },
         "mode": {
           "value": "dynamic"
@@ -133,7 +108,7 @@
       "type": "graft.core@1.0/TextEncodeFlux",
       "inputs": {
         "clip": {
-          "from": "n_flora:clip"
+          "from": "n_te:clip"
         },
         "clip_text": {
           "value": "portrait of a lighthouse keeper at dusk, film grain"
@@ -209,7 +184,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-eps.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -242,7 +217,7 @@
       }
     },
     "n_face": {
-      "type": "graft.detect@1.0/FaceDetailer",
+      "type": "graft.detect@1.1/FaceDetailer",
       "title": "SDXL face pass",
       "inputs": {
         "image": {
@@ -262,7 +237,7 @@
         },
         "detector": {
           "value": {
-            "name": "face-detector-bbox.pt",
+            "name": "*face*",
             "kind": "detector"
           }
         },
@@ -306,7 +281,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "esrgan-x2.pth",
+            "name": "*",
             "kind": "upscale"
           }
         }
@@ -357,76 +332,69 @@
     "root": {
       "nodes": {
         "n_unet": {
-          "pos": [-700, 0]
+          "pos": [0, 100]
         },
         "n_te": {
-          "pos": [-700, 280]
+          "pos": [0, 280]
         },
         "n_ae": {
-          "pos": [-700, 560]
-        },
-        "n_flora": {
-          "pos": [-400, 0]
+          "pos": [820, 810]
         },
         "n_shift": {
-          "pos": [-120, 0]
+          "pos": [360, 60]
         },
         "n_seed": {
-          "pos": [-400, 560]
+          "pos": [360, 680]
         },
         "n_fpos": {
-          "pos": [-120, 240],
+          "pos": [360, 320],
           "width": 360
         },
         "n_flatent": {
-          "pos": [-120, 620]
+          "pos": [360, 820]
         },
         "n_fsamp": {
-          "pos": [300, 0]
+          "pos": [820, 380]
         },
         "n_fdec": {
-          "pos": [600, 0]
+          "pos": [1210, 630]
         },
         "n_ckpt": {
-          "pos": [600, 400]
+          "pos": [1620, 160]
         },
         "n_spos": {
-          "pos": [900, 400],
+          "pos": [1980, 150],
           "width": 320
         },
         "n_sneg": {
-          "pos": [900, 680],
+          "pos": [1980, 400],
           "width": 320
         },
         "n_face": {
-          "pos": [1300, 0]
+          "pos": [2390, 60]
         },
         "n_upmodel": {
-          "pos": [1300, 700]
+          "pos": [2790, 170]
         },
         "n_up": {
-          "pos": [1620, 0]
+          "pos": [3150, 140]
         },
         "n_save": {
-          "pos": [1900, 0],
+          "pos": [3510, 60],
           "width": 320
         }
       },
       "frames": {
         "f_flux": {
-          "rect": [-720, -80, 1600, 820],
+          "rect": [-24, -4, 1530, 1056],
           "title": "FLUX base pass",
           "color": "label6"
         },
         "f_sdxl": {
-          "rect": [580, 360, 1060, 640],
+          "rect": [1596, -4, 1090, 636],
           "title": "SDXL detail pass",
           "color": "label3"
         }
-      },
-      "viewport": {
-        "center": [600, 300],
-        "zoom": 0.6
       }
     }
   }

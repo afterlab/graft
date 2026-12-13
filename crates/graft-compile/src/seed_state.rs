@@ -44,12 +44,7 @@ impl JsonSeedState {
 
     fn save(&self, store: &Store) -> io::Result<()> {
         let Some(path) = &self.path else { return Ok(()) };
-        let tmp = path.with_extension("json.tmp");
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        std::fs::write(&tmp, serde_json::to_vec_pretty(store)?)?;
-        std::fs::rename(tmp, path)
+        graft_types::fs_util::write_atomic(path, &serde_json::to_vec_pretty(store)?)
     }
 }
 

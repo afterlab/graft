@@ -1,7 +1,7 @@
 //! Node specs and the plugin manifest (contract C4). `graft-plugin.json` is this struct as JSON.
 
 use crate::{
-    ArchId, Mime, ModelKind, NodeVersion, OpaqueKind, PluginName, PortName, Type, TypeExpr, VarName,
+    ArchId, ModelKind, NodeVersion, OpaqueKind, PluginName, PortName, Type, TypeExpr, VarName,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -547,16 +547,4 @@ pub struct ComfyAlias {
     /// `widgets_values` order; `~name` marks a ComfyUI-only value that is skipped.
     #[serde(default)]
     pub widgets: Vec<String>,
-}
-
-/// File kinds a `File<mime>` output may carry and the viewer the app picks for it.
-pub fn viewer_for(mime: &Mime) -> Option<&'static str> {
-    let top = mime.as_str().split('/').next().unwrap_or_default();
-    match top {
-        "image" => Some("image"),
-        "audio" => Some("audio"),
-        "video" => Some("video"),
-        "text" => Some("text"),
-        _ => None,
-    }
 }

@@ -4,11 +4,8 @@
   "id": "0193d2f0-5a7e-7b21-8c3d-4e5f60718293",
   "meta": {
     "title": "SDXL basic text to image",
-    "description": "One checkpoint, positive and negative prompts, 1024x1024, dpmpp_2m karras 25 steps, fixed seed, decode, save. Model names are placeholders.",
-    "tags": [
-      "sdxl",
-      "example"
-    ]
+    "description": "One checkpoint, positive and negative prompts, 1024x1024, dpmpp_2m karras 25 steps, fixed seed, decode, save.",
+    "tags": ["sdxl", "example"]
   },
   "requires": {
     "plugins": {
@@ -21,7 +18,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-eps.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -146,52 +143,31 @@
     "root": {
       "nodes": {
         "n_ckpt": {
-          "pos": [
-            -720,
-            0
-          ],
+          "pos": [0, 10],
           "width": 288
         },
         "n_pos": {
-          "pos": [
-            -360,
-            -160
-          ],
+          "pos": [380, 0],
           "width": 320
         },
         "n_neg": {
-          "pos": [
-            -360,
-            120
-          ],
+          "pos": [380, 250],
           "width": 320
         },
         "n_latent": {
-          "pos": [
-            -360,
-            360
-          ],
+          "pos": [380, 500],
           "width": 288
         },
         "n_samp": {
-          "pos": [
-            20,
-            0
-          ],
+          "pos": [790, 100],
           "width": 288
         },
         "n_dec": {
-          "pos": [
-            360,
-            0
-          ],
+          "pos": [1180, 100],
           "width": 240
         },
         "n_save": {
-          "pos": [
-            640,
-            0
-          ],
+          "pos": [1510, 30],
           "width": 288
         }
       }

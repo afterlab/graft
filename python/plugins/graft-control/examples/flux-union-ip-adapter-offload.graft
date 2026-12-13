@@ -30,7 +30,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "flux1-dev-fp8.safetensors",
+            "name": "*fp8*",
             "kind": "diffusion_model",
             "arch": "flux1.dev"
           }
@@ -51,16 +51,16 @@
       "inputs": {
         "clip_l": {
           "value": {
-            "name": "clip-l-text-encoder.safetensors",
+            "name": "*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "clip_l"
           }
         },
         "t5": {
           "value": {
-            "name": "t5xxl-fp8.safetensors",
+            "name": "*fp8*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "t5xxl"
           }
         },
         "t5_dtype": {
@@ -76,7 +76,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "flux-autoencoder.safetensors",
+            "name": "*",
             "kind": "vae",
             "arch": "flux1"
           }
@@ -194,7 +194,7 @@
         },
         "control_net": {
           "value": {
-            "name": "flux-union-controlnet.safetensors",
+            "name": "*union*",
             "kind": "controlnet",
             "arch": "flux1"
           }
@@ -227,14 +227,14 @@
         },
         "ipadapter": {
           "value": {
-            "name": "flux-ip-adapter-v2.safetensors",
+            "name": "*",
             "kind": "ipadapter",
             "arch": "flux1"
           }
         },
         "clip_vision": {
           "value": {
-            "name": "clip-vision-vit-l-14.safetensors",
+            "name": "*clip-vit-large*",
             "kind": "clip_vision"
           }
         },

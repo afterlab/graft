@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 KIND = "graft.detect.detections"
 ORDERS = ("left_to_right", "area", "confidence")
 
 
-@lx.opaque(KIND)
+@g.opaque(KIND)
 class Detections:
     """Boxes (xyxy pixels), scores, class ids and names, and optional per-instance masks, for one image of
     `width` x `height`. Masks are `[N, H, W]` uint8 (0 or 1). It crosses processes as named tensors plus JSON."""
@@ -53,7 +53,7 @@ class Detections:
 
     def ordered(self, order: str) -> list[int]:
         if order not in ORDERS:
-            raise lx.UserError(f"order must be one of {list(ORDERS)}, got {order!r}")
+            raise g.UserError(f"order must be one of {list(ORDERS)}, got {order!r}")
         idx = list(range(len(self)))
         if order == "left_to_right":
             return sorted(idx, key=lambda i: float(self.boxes[i, 0] + self.boxes[i, 2]))

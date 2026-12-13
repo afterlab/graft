@@ -153,12 +153,29 @@ fn type_schema(t: &Type, c: &Constraints, models: &BTreeMap<String, Vec<String>>
     Some(Value::Object(s))
 }
 
+/// A stored constant as the tool argument that means it (the inverse of [`constant`]); `None` when no
+/// argument does (an `increment` seed).
+fn argument(t: &Type, v: &Value) -> Option<Value> {
+    match t {
+        Type::Seed => match v.get("mode").and_then(Value::as_str) {
+            Some("random") => Some(json!("random")),
+            Some("fixed") => v.get("value").cloned(),
+            Some(_) => None,
+            None => Some(v.clone()),
+        },
+        Type::ModelFile(_) | Type::ModelDir(_) => v.get("name").cloned().or_else(|| v.is_string().then(|| v.clone())),
+        Type::File(_) => v.get("path").cloned().or_else(|| v.is_string().then(|| v.clone())),
+        Type::List(inner) => v.as_array().map(|items| Value::Array(items.iter().filter_map(|i| argument(inner, i)).collect())),
+        _ => Some(v.clone()),
+    }
+}
+
 fn port_schema(p: &InterfacePort, models: &BTreeMap<String, Vec<String>>) -> Option<Value> {
     let TypeExpr::Concrete(t) = &p.ty else { return None };
     let mut s = type_schema(t, &p.constraints, models)?;
     let o = s.as_object_mut()?;
-    if let Some(d) = &p.default {
-        o.insert("default".into(), d.clone());
+    if let Some(d) = p.default.as_ref().and_then(|d| argument(t, d)) {
+        o.insert("default".into(), d);
     }
     if let Some(l) = &p.label {
         let prior = o.get("description").and_then(Value::as_str).map(|d| format!(" {d}")).unwrap_or_default();
@@ -187,7 +204,7 @@ pub async fn definitions(engine: &Arc<dyn EngineApi>, recipes: &[RecipeTool]) ->
             desc.push_str(&format!(" {}", r.description.trim_end_matches('.')));
             desc.push('.');
         }
-        desc.push_str(" Runs it, waits, and returns its outputs like get_outputs (image blocks plus paths). Every input is optional: the graph's own value is the default.");
+        desc.push_str(" Runs it, waits, and returns its outputs like get_outputs (image blocks plus paths, text inline). Every input is optional: the graph's own value is the default.");
         if !skipped.is_empty() {
             desc.push_str(&format!(" Inputs without a constant form are not offered: {}.", skipped.join(", ")));
         }

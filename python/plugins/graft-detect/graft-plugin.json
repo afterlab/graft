@@ -89,6 +89,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -192,6 +193,7 @@
           "ty": "String",
           "label": "Residency",
           "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
           "constraints": {
             "choices": [
               "auto",
@@ -332,6 +334,6 @@
     "detail/detect": "Detect and Segment",
     "mask": "Mask"
   },
-  "manifest_hash": "5d04d9c2598ad041434cc3fba205bc2e31d2ec158788f58fbf3482241ae91e68",
-  "code_hash": "710cd2ae635000a2241f7cab2aa8522019f222038374491edaa590952e5618fd"
+  "manifest_hash": "62b18de9cb3bc91674e70369d40a384c3cc2bc2096a71f5d1c546076d626264b",
+  "code_hash": "8f3903eed008ecd262bb8b9672054383e0a2bf388b8087d0edfc648406ca313b"
 }

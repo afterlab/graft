@@ -15,7 +15,7 @@ impl LocalEngine {
     /// engine's runtime, so any executor may await it.
     pub async fn env_setup_plan(&self) -> SetupPlan {
         let envs = self.runtime.workers.envs.clone();
-        match self.handle.spawn(async move { envs.setup_plan(true).await }).await {
+        match self.handle.spawn(async move { envs.setup_plan(true, None).await }).await {
             Ok(plan) => plan,
             Err(e) => {
                 tracing::warn!("setup plan: {e}");

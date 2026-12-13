@@ -43,6 +43,7 @@ impl WorkerLaunch {
             cmd.env_remove(var);
         }
         cmd.envs(config.extra_env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        cmd.envs(crate::lock(&config.live_env).iter().map(|(k, v)| (k.as_str(), v.as_str())));
         // Configs are vendored and nothing gated is fetched: nodes never download silently.
         cmd.envs([("PYTHONNOUSERSITE", "1"), ("PYTHONUTF8", "1"), ("HF_HUB_OFFLINE", "1"), ("TRANSFORMERS_OFFLINE", "1"), ("GRAFT_WORKER", "1")]);
         if cfg!(target_os = "linux") {

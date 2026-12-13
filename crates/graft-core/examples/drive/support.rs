@@ -21,7 +21,7 @@ pub fn config(models: bool) -> Config {
     let cwd = std::env::current_dir().expect("cwd");
     let (mut config, _) = Config::load_from(&Layers::discover(&cwd)).expect("configuration");
     let root = repo_root();
-    config.plugin_dirs = ["python/plugins/graft-core", "python/plugins/graft-detect", "python/graft-worker/plugins/graft-diag"].map(|p| root.join(p)).to_vec();
+    config.plugin_dirs = ["python/plugins/graft-core-nodes", "python/plugins/graft-detect", "python/graft-worker/plugins/graft-diag"].map(|p| root.join(p)).to_vec();
     if !models {
         config.models.roots.clear();
     }

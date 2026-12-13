@@ -53,8 +53,14 @@ impl LocalEngine {
         self.models.clone()
     }
 
+    /// Examples and templates ask for "any installed file of this kind" (a `*` name): fill those slots.
+    pub(crate) fn fill_open_slots(&self, mut graph: GraphDoc) -> GraphDoc {
+        graft_registry::fill_open_slots(&mut graph, &self.models.list(&graft_registry::ModelQuery::default()));
+        graph
+    }
+
     pub(crate) fn new_session(&self, graph: GraphDoc) -> (Session, graft_graph::LoadReport) {
-        Session::new(graph, self.specs(), self.model_types())
+        Session::new(self.fill_open_slots(graph), self.specs(), self.model_types())
     }
 
     /// Registers a session as an open document; it becomes the active one.
@@ -74,6 +80,8 @@ impl LocalEngine {
             DocSource::New { title } => (GraphDoc::new(title), None),
             DocSource::Json { graph } => (graph, None),
             DocSource::Path { path } if crate::bundle::is_zip(&path) => return self.import_bundle(&path, None),
+            // A PNG Graft wrote carries its graph: opening it by path restores that graph.
+            DocSource::Path { path } if is_png(&path) => return self.open(DocSource::Png { path }),
             DocSource::Path { path } => {
                 let path = std::path::absolute(&path).map_err(|e| io_err(path.display(), e))?;
                 if let Some(open) = self.find_open(&path) {
@@ -221,4 +229,10 @@ impl LocalEngine {
 pub(crate) fn read_graph(path: &Path) -> Result<GraphDoc> {
     let text = std::fs::read_to_string(path).map_err(|e| io_err(path.display(), e))?;
     GraphDoc::load(&text).map_err(|e| other(format!("{}: {e}", path.display())))
+}
+
+/// The file starts with the PNG signature.
+fn is_png(path: &Path) -> bool {
+    let mut head = [0u8; 8];
+    std::fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head)).is_ok() && head == *b"\x89PNG\r\n\x1a\n"
 }

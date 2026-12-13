@@ -6,7 +6,7 @@ use graft_engine::{ErrorSummary, JobId, JobStatus, NodeRunState, RunEvent};
 use std::collections::VecDeque;
 use std::time::Instant;
 
-/// Jobs kept; older ones drop off the end of the list.
+/// Jobs kept; older finished ones drop off the end of the list. Queued and running jobs always stay.
 const KEEP_JOBS: usize = 40;
 
 #[derive(Clone, Debug)]
@@ -144,7 +144,12 @@ impl RunBoard {
                     job.title = self.titles.swap_remove(at).1;
                 }
                 self.jobs.push_front(job);
-                self.jobs.truncate(KEEP_JOBS);
+                // A live job that dropped off would come back on its next event without its start and
+                // earlier nodes, so only finished ones go.
+                while self.jobs.len() > KEEP_JOBS {
+                    let Some(old) = self.jobs.iter().rposition(|j| !j.live()) else { break };
+                    self.jobs.remove(old);
+                }
                 0
             }
         };

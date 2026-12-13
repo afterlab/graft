@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-import graft as lx
+import graft as g
 import torch
 from graft import In, Out
 
@@ -26,9 +26,9 @@ from graft_control.loaders.ipadapter import FLUX_XLABS, SDXL_PLUS, ipadapter_des
 from graft_core.image.tensors import mask_of, rgb_of
 
 
-def _conditioning(value: lx.ConditioningValue | None, side: str) -> lx.ConditioningValue | None:
+def _conditioning(value: g.ConditioningValue | None, side: str) -> g.ConditioningValue | None:
     if value is not None and not value.entries:
-        raise lx.UserError(f"the {side} conditioning has no entries")
+        raise g.UserError(f"the {side} conditioning has no entries")
     return value
 
 
@@ -40,11 +40,11 @@ def _check_encoder(proj: dict, vision: dict) -> None:
     if have != need:
         what = "hidden size" if plus else "image embedding width"
         release = "ViT-L/14 for the FLUX release" if proj["family"] == FLUX_XLABS else "ViT-H for the SDXL releases"
-        raise lx.UserError(f"clip_vision: this {proj['family']} IP-Adapter needs a CLIP vision encoder with {what} {need} ({release}); "
+        raise g.UserError(f"clip_vision: this {proj['family']} IP-Adapter needs a CLIP vision encoder with {what} {need} ({release}); "
                            f"{vision['name']} is {vision['subtype']} with {what} {have}")
 
 
-@lx.node(
+@g.node(
     id="ApplyIPAdapter",
     version="1.0",
     title="Apply IP-Adapter",
@@ -52,21 +52,21 @@ def _check_encoder(proj: dict, vision: dict) -> None:
     keywords=["IPAdapter", "IPAdapterAdvanced", "IPAdapterApply", "ip adapter", "reference image", "image prompt"],
     description="Prompt with reference images through an IP-Adapter: the positive side gets the image tokens, the negative the "
                 "uncond tokens. Weight types steer where the reference acts (style_transfer, composition, ...). Chain to stack.",
-    type_params={"A": lx.arch(from_model_file="ipadapter")},
+    type_params={"A": g.arch(from_model_file="ipadapter")},
     inputs=[
         In("positive", "Conditioning<A>"),
         In("negative", "Conditioning<A>", optional=True,
            description="Receives the uncond image tokens. A negative that bypasses this node runs without image attention "
                        "(a stronger effect)."),
-        In("ipadapter", "ModelFile<ipadapter>", label="IP-Adapter", widget=lx.w.model("ipadapter")),
-        In("clip_vision", "ModelFile<clip_vision>", label="CLIP Vision", widget=lx.w.model("clip_vision"),
+        In("ipadapter", "ModelFile<ipadapter>", label="IP-Adapter", widget=g.w.model("ipadapter")),
+        In("clip_vision", "ModelFile<clip_vision>", label="CLIP Vision", widget=g.w.model("clip_vision"),
            description="The adapter's image encoder: ViT-H for the SDXL adapters, ViT-L/14 for the FLUX adapter."),
         In("images", "Image", description="One or more reference images (a batch)."),
         In("image_weights", "String", default="", advanced=True,
            description="Comma-separated weight per reference image; empty = all 1."),
         In("combine", "String", default="concat", choices=list(ref.COMBINES),
            description="How several references merge: concat (all tokens), average, or norm_average (weights normalised)."),
-        In("weight", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, widget=lx.w.slider()),
+        In("weight", "Float", default=1.0, min=-1.0, max=3.0, step=0.01, widget=g.w.slider()),
         In("weight_type", "String", default="linear", choices=list(WEIGHT_TYPES),
            description="Weight per block: linear everywhere, eased along the blocks, weak or strong parts, or the InstantStyle "
                        "style / composition blocks (SDXL). FLUX takes linear and the eased types along its 19 double blocks."),
@@ -80,34 +80,34 @@ def _check_encoder(proj: dict, vision: dict) -> None:
            description="How a reference meets the encoder's square input: center crop, pad, or stretch."),
         In("noise", "Float", default=0.0, min=0.0, max=1.0, step=0.01, advanced=True,
            description="Noise in the uncond image instead of zeros."),
-        lx.residency_input(),
+        g.residency_input(),
     ],
     outputs=[Out("positive", "Conditioning<A>"), Out("negative", "Conditioning<A>")],
     device="gpu",
     models=["ipadapter", "clip_vision"],
 )
-def apply_ipadapter(ctx: lx.Context, *, positive, negative, ipadapter: lx.ModelFileRef, clip_vision: lx.ModelFileRef, images,
+def apply_ipadapter(ctx: g.Context, *, positive, negative, ipadapter: g.ModelFileRef, clip_vision: g.ModelFileRef, images,
                     image_weights, combine, weight, weight_type, weight_composition, start_percent, end_percent, attn_mask, crop,
                     noise, residency: str = "auto") -> dict:
     if not extension.REGISTERED:
-        raise lx.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
+        raise g.Unsupported("this graft.core sampler has no extension hook (graft_core.sampling.extensions): "
                              "an IP-Adapter would be ignored, so it is refused")
     positive, negative = _conditioning(positive, "positive"), _conditioning(negative, "negative")
     if weight_type not in WEIGHT_TYPES:
-        raise lx.UserError(f"weight_type must be one of {list(WEIGHT_TYPES)}, got {weight_type!r}")
+        raise g.UserError(f"weight_type must be one of {list(WEIGHT_TYPES)}, got {weight_type!r}")
     device = torch.device(ctx.device) if ctx.device is not None else torch.device("cpu")
     run_dtype = "fp16" if device.type == "cuda" else "fp32"
     ip_path = ctx.resolve_model(ipadapter)
     # the per-layer projections run in the network's compute dtype (the family default: fp16 SDXL UNet, bf16 FLUX)
     proj_d, layers_d = ipadapter_descriptors(ip_path, sha256=ipadapter.sha256, proj_dtype=run_dtype, name=ipadapter.name or ip_path.name)
-    proj_d, layers_d = lx.with_residency(proj_d, residency), lx.with_residency(layers_d, residency)
+    proj_d, layers_d = g.with_residency(proj_d, residency), g.with_residency(layers_d, residency)
     flux = layers_d["family"] == FLUX_XLABS
     if positive.arch != layers_d["arch"]:
-        raise lx.UserError(f"an {layers_d['arch']} IP-Adapter cannot guide {positive.arch} conditioning")
+        raise g.UserError(f"an {layers_d['arch']} IP-Adapter cannot guide {positive.arch} conditioning")
     if flux and weight_type not in FLUX_WEIGHT_TYPES:
-        raise lx.UserError(f"weight_type {weight_type!r} is an SDXL block selection; the FLUX adapter takes {list(FLUX_WEIGHT_TYPES)}")
+        raise g.UserError(f"weight_type {weight_type!r} is an SDXL block selection; the FLUX adapter takes {list(FLUX_WEIGHT_TYPES)}")
     cv_path = ctx.resolve_model(clip_vision)
-    vision_d = lx.with_residency(clip_vision_descriptor(cv_path, sha256=clip_vision.sha256, dtype=run_dtype, name=clip_vision.name or cv_path.name),
+    vision_d = g.with_residency(clip_vision_descriptor(cv_path, sha256=clip_vision.sha256, dtype=run_dtype, name=clip_vision.name or cv_path.name),
                                  residency)
     _check_encoder(proj_d, vision_d)
     frames = rgb_of(images).detach().to("cpu", torch.float32)
@@ -115,14 +115,14 @@ def apply_ipadapter(ctx: lx.Context, *, positive, negative, ipadapter: lx.ModelF
     size, plus = int(vision_d["config"]["image_size"]), proj_d["family"] == SDXL_PLUS
     pixels = ref.prepare(frames, size, crop).to(device)
     models = ctx.models
-    encoder = models.materialize(lx.ModelHandle(descriptor=vision_d, key=vision_d["key"], arch=vision_d["arch"]))
+    encoder = models.materialize(g.ModelHandle(descriptor=vision_d, key=vision_d["key"], arch=vision_d["arch"]))
     with models.use(encoder, device=device), torch.inference_mode():
         embeds = ref.encode(encoder.module, pixels, plus)
         if plus or noise > 0.0:
             uncond = ref.encode(encoder.module, ref.uncond_input(size, float(noise), device), plus)
         else:
             uncond = torch.zeros_like(embeds[:1])
-    proj = models.materialize(lx.ModelHandle(descriptor=proj_d, key=proj_d["key"], arch=proj_d["arch"]))
+    proj = models.materialize(g.ModelHandle(descriptor=proj_d, key=proj_d["key"], arch=proj_d["arch"]))
     with models.use(proj, device=device), torch.inference_mode():
         tokens, uncond_tokens = ref.project(proj.module, embeds).cpu(), ref.project(proj.module, uncond).cpu()
     pos_tokens, neg_tokens = ref.combine(tokens, uncond_tokens, weights, combine)

@@ -15,7 +15,7 @@ import types
 from pathlib import Path
 from typing import Any
 
-import graft as lx
+import graft as g
 import torch
 
 ULTRALYTICS_BLOCKS = {
@@ -77,7 +77,7 @@ _PICKLE.__dict__.update(Unpickler=_Restricted, load=_restricted_load, Unpickling
                         dump=pickle.dump, dumps=pickle.dumps, loads=pickle.loads)
 
 
-def load_checkpoint(ctx: lx.Context, ref: lx.ModelFileRef, path: Path) -> Any:
+def load_checkpoint(ctx: g.Context, ref: g.ModelFileRef, path: Path) -> Any:
     """Weights only when the file allows it, else the restricted unpickler, else the full one."""
     name = ref.name or path.name
     try:
@@ -89,9 +89,9 @@ def load_checkpoint(ctx: lx.Context, ref: lx.ModelFileRef, path: Path) -> Any:
     except UnsafeCheckpoint as exc:
         ctx.log.info("%s uses %s, more than the plain network classes: loading it as a full pickle", name, exc.what)
     except Exception as exc:  # noqa: BLE001
-        raise lx.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
+        raise g.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
     try:
         return torch.load(path, map_location="cpu", weights_only=False)
     except Exception as exc:  # noqa: BLE001
-        raise lx.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
+        raise g.ModelLoadError(f"{name} cannot be read ({type(exc).__name__}: {str(exc)[:160]})") from exc
 

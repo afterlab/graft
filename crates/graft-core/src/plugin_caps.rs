@@ -1,7 +1,8 @@
 //! What a plugin can do, read from its files without running any of it: side-effect nodes, pickle
 //! model loading, network use, other programs, native libraries, its Python environment and the
 //! models it offers to download. The Plugins window, `graft plugin add` and the install approval show
-//! this before anything is installed; "unsafe" capabilities must be approved by name.
+//! this before anything is installed, as information inside the one install question. A text scan
+//! cannot prove what code does: an installed plugin runs with your permissions whatever it shows.
 
 use graft_registry::read_manifest;
 use serde::{Deserialize, Serialize};
@@ -15,7 +16,7 @@ pub struct PluginCapability {
     pub title: String,
     /// What was found and where.
     pub detail: String,
-    /// Needs the user's approval by name before the plugin is installed.
+    /// Worth a look before installing (shown as "unsafe").
     pub risky: bool,
 }
 
@@ -30,11 +31,12 @@ pub struct PluginCapabilities {
 }
 
 impl PluginCapabilities {
-    /// The ids the user has to approve.
+    /// The ids shown as unsafe.
     pub fn risky_ids(&self) -> Vec<String> {
         self.capabilities.iter().filter(|c| c.risky).map(|c| c.id.clone()).collect()
     }
 
+    /// Something is shown as unsafe.
     pub fn needs_approval(&self) -> bool {
         self.capabilities.iter().any(|c| c.risky)
     }

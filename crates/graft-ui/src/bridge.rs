@@ -7,7 +7,7 @@
 
 use async_channel::Receiver;
 use gpui_kit::*;
-use graft_core::{EngineApi, EngineEvent, LocalEngine};
+use graft_core::{EngineEvent, LocalEngine};
 use graft_engine::{MemoryState, RunEvent};
 use std::{
     collections::VecDeque,
@@ -161,7 +161,7 @@ impl EngineBridge {
         let title = engine.declared_models().into_iter().find(|d| d.plugin == plugin && d.model.id == model).map_or_else(|| model.to_owned(), |d| d.model.title);
         self.downloads.requested(plugin, model, &title);
         self.push_log(Severity::Info, "models", format!("download of {plugin}/{model} asked for"));
-        let req = graft_core::ModelDownloadRequest { plugin: plugin.into(), model: Some(model.into()), origin: graft_core::graph::Origin::Ui, approvals: Vec::new() };
+        let req = graft_core::ModelDownloadRequest { plugin: plugin.into(), model: Some(model.into()), origin: graft_core::graph::Origin::Ui, approvals: Vec::new(), asked: false };
         let (plugin, model) = (plugin.to_owned(), model.to_owned());
         crate::rt::call(cx, async move { graft_core::EngineApi::download_models(&*engine, req).await }, move |bridge: &mut Self, answer, cx| {
             let result = match answer {
@@ -279,7 +279,7 @@ impl EngineBridge {
             EngineEvent::RecipesChanged => self.push_log(Severity::Info, "recipes", "recipes changed"),
             EngineEvent::PluginsChanged => self.push_log(Severity::Info, "plugins", "plugins changed"),
             EngineEvent::ApprovalRequested { req } => {
-                self.push_log(Severity::Warn, "approval", format!("requested: {}", req.summary));
+                self.push_log(Severity::Info, "approval", format!("requested: {}", req.summary));
             }
             EngineEvent::ApprovalResolved { id, .. } => {
                 self.push_log(Severity::Info, "approval", format!("resolved {id}"));
