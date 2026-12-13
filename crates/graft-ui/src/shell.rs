@@ -66,7 +66,9 @@ pub struct Shell {
     /// Updates of an installed copy (Help > Check for Updates, the status-bar notice).
     pub(crate) updates: Entity<crate::updates::Updates>,
     start: Entity<StartScreen>,
-    start_open: bool,
+    pub(crate) start_open: bool,
+    /// A notice told while the start screen covers the canvas, shown over it (with its sequence number).
+    pub(crate) start_notice: (u64, Option<SharedString>),
     /// The About box, while open.
     about_open: bool,
     /// Save / Discard / Cancel before unsaved work would be lost.
@@ -214,6 +216,7 @@ impl Shell {
             updates,
             start,
             start_open: false,
+            start_notice: (0, None),
             about_open: false,
             unsaved: None,
             models_open: false,
@@ -418,7 +421,8 @@ impl Render for Shell {
             .w_full()
             .relative()
             .child(self.area.clone())
-            .children(self.start_open.then(|| self.start.clone()));
+            .children(self.start_open.then(|| self.start.clone()))
+            .children(self.start_notice_toast());
 
         div()
             .id("shell")

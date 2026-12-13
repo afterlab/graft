@@ -35,6 +35,22 @@ pub(super) fn panel() -> Div {
         .text_color(theme::color(ColorRole::Foreground))
 }
 
+/// The notice toast, centred at the bottom of its container and `bottom` above its edge (the shell shows it
+/// over the start screen too).
+pub(crate) fn notice_toast(text: SharedString, bottom: Pixels) -> AnyElement {
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(bottom)
+        .px(px_space(Space::M))
+        .flex()
+        .justify_center()
+        // A long notice (the Free VRAM report names models) wraps inside the canvas instead of running off both sides.
+        .child(panel().max_w_full().px(px_space(Space::M)).py(px_space(Space::Xs)).flex().items_center().gap(px_space(Space::S)).type_role(TypeRole::Ui).child(div().flex_none().child(icon(Icon::Info, Size::Icon, ColorRole::Muted))).child(div().min_w_0().child(text)))
+        .into_any_element()
+}
+
 impl CanvasView {
     /// The scopes the breadcrumb shows: the workflow, then each open group down to the one on screen.
     /// Nothing deeper than the current scope (going up leaves no crumbs behind), and nothing at the root.
@@ -127,19 +143,7 @@ impl CanvasView {
     }
 
     pub(super) fn notice_element(&self) -> Option<AnyElement> {
-        let text = self.notice.clone()?;
-        Some(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom(self.notice_lift())
-                .px(px_space(Space::M))
-                .flex()
-                .justify_center()
-                // A long notice (the Free VRAM report names models) wraps inside the canvas instead of running off both sides.
-                .child(panel().max_w_full().px(px_space(Space::M)).py(px_space(Space::Xs)).flex().items_center().gap(px_space(Space::S)).type_role(TypeRole::Ui).child(div().flex_none().child(icon(Icon::Info, Size::Icon, ColorRole::Muted))).child(div().min_w_0().child(text)))
-                .into_any_element(),
-        )
+        Some(notice_toast(self.notice.clone()?, self.notice_lift()))
     }
+
 }

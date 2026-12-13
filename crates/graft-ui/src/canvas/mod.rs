@@ -106,6 +106,7 @@ mod zoom_controls;
 
 pub use blocked::{BlockAction, RunBlock};
 pub use runinfo::duration_text;
+pub(crate) use panes::notice_toast;
 pub(crate) use runpaths::resolve as resolve_run_path;
 #[cfg(feature = "dev")]
 pub use controls::WidgetSet;

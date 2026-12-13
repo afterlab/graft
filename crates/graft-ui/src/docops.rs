@@ -30,7 +30,39 @@ fn extension(path: &Path) -> String {
 impl Shell {
     pub(crate) fn tell(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         let text = text.into();
+        if self.start_open {
+            self.tell_over_start(text.clone(), cx);
+        }
         self.graph_do(cx, |c, cx| c.tell(text, cx));
+    }
+
+    /// The start screen covers the canvas toast: the notice shows over the start screen for as long.
+    fn tell_over_start(&mut self, text: SharedString, cx: &mut Context<Self>) {
+        self.start_notice.0 += 1;
+        self.start_notice.1 = Some(text);
+        let seq = self.start_notice.0;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(graft_tokens::timing::TOAST)
+                .await;
+            this.update(cx, |shell, cx| {
+                if shell.start_notice.0 == seq {
+                    shell.start_notice.1 = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub(crate) fn start_notice_toast(&self) -> Option<AnyElement> {
+        let text = self.start_notice.1.clone().filter(|_| self.start_open)?;
+        Some(crate::canvas::notice_toast(
+            text,
+            crate::theme::px_space(graft_tokens::Space::L),
+        ))
     }
 
     /// File > Open: pick files (graphs, PNGs, bundles) and open each in a tab.
