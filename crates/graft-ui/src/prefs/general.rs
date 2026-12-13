@@ -1,5 +1,5 @@
-//! Preferences > General: the data folder (shown, opened), the outputs folder, and the model folders
-//! (add, remove, reorder; the registry rescans at once).
+//! Preferences > General: the data and wildcards folders (shown, opened), the outputs folder, and the
+//! model folders (add, remove, reorder; the registry rescans at once).
 
 use gpui_kit::component::input::Input;
 use gpui_kit::*;
@@ -11,18 +11,23 @@ use super::ui::{group, heading, note, row, text_button, value};
 use super::{store, PrefsWindow};
 use crate::theme;
 
+/// A folder Graft chooses itself: its path and Open Folder.
+fn shown_folder(label: &'static str, id: &'static str, path: Option<PathBuf>) -> Div {
+    let shown = path.as_ref().map_or_else(|| "no engine".into(), |d| d.display().to_string());
+    let open = text_button(id, "Open Folder", false, path.is_some()).on_click(move |_, _, cx| {
+        if let Some(d) = &path {
+            cx.open_with_system(d);
+        }
+    });
+    row(label, div().flex_1().min_w_0().flex().items_center().gap(theme::px_space(tk::Space::S)).child(value(shown)).child(open))
+}
+
 impl PrefsWindow {
     pub(super) fn general_page(&mut self, cx: &mut Context<Self>) -> Div {
         let engine = self.engine(cx);
-        let data = engine.as_ref().map(|e| e.config.data_dir.clone());
-        let data_row = row("Data folder", div().flex_1().min_w_0().flex().items_center().gap(theme::px_space(tk::Space::S)).child(value(data.as_ref().map(|d| d.display().to_string()).unwrap_or_else(|| "no engine".into()))).child({
-            let data = data.clone();
-            text_button("prefs-open-data", "Open Folder", false, data.is_some()).on_click(move |_, _, cx| {
-                if let Some(d) = &data {
-                    cx.open_with_system(d);
-                }
-            })
-        }));
+        let data_row = shown_folder("Data folder", "prefs-open-data", engine.as_ref().map(|e| e.config.data_dir.clone()));
+        // Wildcard banks are looked up in the configured folders, then here (created at start).
+        let wildcards_row = shown_folder("Wildcards folder", "prefs-open-wildcards", engine.as_ref().map(|e| e.config.wildcards_folder()));
         let data_note = self.overrides.data_dir.clone().map(|why| note(why, tk::ColorRole::Warn));
         let outputs_dir = engine.as_ref().map(|e| e.config.outputs_dir.clone());
         let outputs = row(
@@ -78,7 +83,7 @@ impl PrefsWindow {
             .flex_col()
             .gap(theme::px_space(tk::Space::L))
             .child(heading("General", ""))
-            .child(group("Folders").child(data_row).children(data_note).child(outputs).child(outputs_note))
+            .child(group("Folders").child(data_row).children(data_note).child(wildcards_row).child(outputs).child(outputs_note))
             .child(
                 group("Model folders")
                     .child(note(format!("Searched in order, then {own}. {files} files found."), tk::ColorRole::Faint))
