@@ -6,6 +6,7 @@ use gpui_kit::*;
 
 use crate::actions::*;
 use crate::prefs::Page;
+use crate::start::Recent;
 
 fn item(name: &'static str, action: impl Action) -> MenuItem {
     MenuItem::action(name, action)
@@ -16,10 +17,30 @@ fn menu(name: &'static str, items: Vec<MenuItem>) -> Menu {
 }
 
 pub fn install(cx: &mut App) {
-    cx.set_menus(menus());
+    cx.set_menus(menus(&[]));
 }
 
-pub(crate) fn menus() -> Vec<Menu> {
+/// File > Open Recent: the recent workflows by file name (with the folder when two share a name).
+fn open_recent(recent: &[Recent]) -> MenuItem {
+    let stem = |r: &Recent| graft_types::docfile::stem(&r.path).unwrap_or_else(|| r.title.clone());
+    let items = recent
+        .iter()
+        .map(|r| {
+            let name = stem(r);
+            let shared = recent.iter().filter(|o| stem(o) == name).count() > 1;
+            let folder = r.path.parent().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned());
+            let label = match folder.filter(|_| shared) {
+                Some(folder) => format!("{name} ({folder})"),
+                None => name,
+            };
+            MenuItem::action(label, OpenRecent { path: r.path.clone() })
+        })
+        .collect::<Vec<_>>();
+    let items = if items.is_empty() { vec![item("No Recent Workflows", NoAction)] } else { items };
+    MenuItem::submenu(menu("Open Recent", items))
+}
+
+pub(crate) fn menus(recent: &[Recent]) -> Vec<Menu> {
     let sep = MenuItem::separator;
     vec![
         menu(
@@ -27,7 +48,7 @@ pub(crate) fn menus() -> Vec<Menu> {
             vec![
                 item("New", NewDocument),
                 item("Open…", OpenDocument),
-                item("Open Recent…", ShowStart),
+                open_recent(recent),
                 sep(),
                 item("Save", SaveDocument),
                 item("Save As…", SaveDocumentAs),

@@ -89,7 +89,7 @@ impl StartScreen {
     }
 
     fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenWorkflow, false, &std::env::current_dir().unwrap_or_default(), cx);
+        let chosen = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenWorkflow, false, &self.last_dir(), cx);
         cx.spawn(async move |this, cx| {
             if let Some(path) = chosen.await.and_then(|paths| paths.into_iter().next()) {
                 let other = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip") || e.eq_ignore_ascii_case("png"));
@@ -97,6 +97,16 @@ impl StartScreen {
             }
         })
         .detach();
+    }
+
+    /// The folder of the newest recent workflow, else the home folder (the Open dialog starts there).
+    fn last_dir(&self) -> PathBuf {
+        self.recent.first().and_then(|r| r.path.parent().map(std::path::Path::to_path_buf)).or_else(std::env::home_dir).unwrap_or_default()
+    }
+
+    /// The recent workflows, newest first (File > Open Recent lists them too).
+    pub fn recent(&self) -> &[Recent] {
+        &self.recent
     }
 
     /// A graph file was opened or saved: put it first in the recent list.

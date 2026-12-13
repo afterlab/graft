@@ -123,6 +123,13 @@ pub struct ShowPreferences {
     pub page: crate::prefs::Page,
 }
 
+/// File > Open Recent > a workflow: opens it like File > Open (the tab it already has, if any).
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = graft, no_json)]
+pub struct OpenRecent {
+    pub path: std::path::PathBuf,
+}
+
 /// One shortcut: keystroke, context, a human label for menus and the palette, and its action.
 pub struct Shortcut {
     pub keys: &'static str,

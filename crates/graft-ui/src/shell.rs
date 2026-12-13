@@ -108,7 +108,13 @@ impl Shell {
             cx.observe(&area, |_, _, cx| cx.notify()),
             cx.observe(&bridge, |_, _, cx| cx.notify()),
         ];
-        let menu_bar = cx.new(|cx| crate::menubar::MenuBar::new(panels.graph().clone(), cx));
+        let menu_bar = cx.new(|cx| crate::menubar::MenuBar::new(panels.graph().clone(), start.clone(), cx));
+        // File dialogs start in the folder of the last workflow used.
+        let last_dir = start.read(cx).recent().first().and_then(|r| r.path.parent().map(std::path::Path::to_path_buf));
+        panels.graph().update(cx, |c, _| c.set_last_dir(last_dir));
+        // The window manager's close asks about unsaved work first, like Quit.
+        let weak = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| weak.update(cx, |this, cx| this.window_should_close(window, cx)).unwrap_or(true));
         let mut shell = Self {
             bridge,
             area,
@@ -432,6 +438,7 @@ impl Render for Shell {
             .on_action(cx.listener(|this, _: &actions::ShowSetup, _, cx| this.setup.update(cx, |s, cx| s.show(cx))))
             .on_action(cx.listener(|this, _: &actions::NewDocument, _, cx| this.graph_do(cx, |c, cx| c.new_workflow(cx))))
             .on_action(cx.listener(|this, _: &actions::OpenDocument, _, cx| this.open_dialog(cx)))
+            .on_action(cx.listener(|this, a: &actions::OpenRecent, _, cx| this.open_any(a.path.clone(), cx)))
             .on_action(cx.listener(|this, _: &actions::SaveDocument, _, cx| this.graph_do(cx, |c, cx| c.save_workflow(cx))))
             .on_action(cx.listener(|this, _: &actions::SaveDocumentAs, _, cx| this.graph_do(cx, |c, cx| c.save_workflow_as(cx))))
             .on_action(cx.listener(|this, _: &actions::CloseWorkflow, _, cx| this.graph_do(cx, |c, cx| c.close_active_workflow(cx))))

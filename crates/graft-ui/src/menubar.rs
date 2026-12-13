@@ -16,6 +16,7 @@ use crate::actions::{CloseOverlay, action_shortcut};
 use crate::canvas::CanvasView;
 use crate::menu::{self, Entry, Hover, Level, Mark, Nav, Spec, Stack};
 use crate::menus;
+use crate::start::StartScreen;
 use crate::theme::{self, StyledExt, px_radius, px_space};
 
 /// One row of a dropdown: an index into the bar's node table.
@@ -50,6 +51,8 @@ pub struct MenuBar {
     nodes: Vec<Node>,
     tops: Vec<(SharedString, Vec<Item>)>,
     canvas: Entity<CanvasView>,
+    /// Holds the recent list File > Open Recent shows.
+    start: Entity<StartScreen>,
     open: Option<Open>,
     /// Each menu name's bounds in the window, measured while painting.
     bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
@@ -58,14 +61,21 @@ pub struct MenuBar {
 }
 
 impl MenuBar {
-    pub fn new(canvas: Entity<CanvasView>, _cx: &mut Context<Self>) -> Self {
-        let mut bar = Self { nodes: Vec::new(), tops: Vec::new(), canvas, open: None, bounds: Rc::default(), pointer: Point::default() };
-        for menu in menus::menus() {
-            let items = bar.add_items(menu.items);
-            bar.tops.push((menu.name, items));
-        }
+    pub fn new(canvas: Entity<CanvasView>, start: Entity<StartScreen>, cx: &mut Context<Self>) -> Self {
+        let mut bar = Self { nodes: Vec::new(), tops: Vec::new(), canvas, start, open: None, bounds: Rc::default(), pointer: Point::default() };
+        bar.rebuild(cx);
         bar.bounds.borrow_mut().resize(bar.tops.len(), Bounds::default());
         bar
+    }
+
+    /// The menus as they are now (File > Open Recent follows the recent list).
+    fn rebuild(&mut self, cx: &App) {
+        self.nodes.clear();
+        self.tops.clear();
+        for menu in menus::menus(self.start.read(cx).recent()) {
+            let items = self.add_items(menu.items);
+            self.tops.push((menu.name, items));
+        }
     }
 
     fn add_items(&mut self, items: Vec<MenuItem>) -> Vec<Item> {
@@ -113,6 +123,7 @@ impl MenuBar {
     fn open_top(&mut self, top: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(bounds) = self.bounds.borrow().get(top).copied() else { return };
         self.open = None;
+        self.rebuild(cx);
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let at = point(bounds.left(), bounds.bottom());
