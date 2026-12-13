@@ -21,8 +21,9 @@ const MAX_ENTRIES: usize = 100_000;
 pub struct BundleReport {
     /// The bundle written (export) or the document opened (import).
     pub path: PathBuf,
+    /// The workflow document first, then every input file.
     pub files: Vec<BundleFile>,
-    /// Total bytes of the input files.
+    /// Total bytes of those files.
     pub bytes: u64,
     /// Plugins whose source the bundle carries (`<name> <source> <version> <commit>`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

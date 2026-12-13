@@ -11,8 +11,8 @@ use rmcp::{
     service::{NotificationContext, RequestContext},
 };
 
-const INSTRUCTIONS_ATTACHED: &str = "Graft node-graph editor. The user's editor is open: your edits appear in it live and share its undo history; use set_selection to point at things. Read first (search_nodes, describe_node, get_graph), then edit_graph with typed ops, validate_graph, run. Risky actions (downloads, installs, side-effect nodes) raise an approval dialog in the app and the call waits for the user; you cannot approve them yourself.";
-const INSTRUCTIONS_HEADLESS: &str = "Graft node-graph engine, headless (the editor is not open). Read first (search_nodes, describe_node, get_graph), then edit_graph with typed ops, validate_graph, run. Risky actions (downloads, installs, side-effect nodes) are denied unless already approved: the user can approve once in the Graft app with \"remember\", or run the graph with graft run --approve <kind>. You cannot approve them yourself; a denied run explains this.";
+const INSTRUCTIONS_ATTACHED: &str = "Graft node-graph editor. The user's editor is open: your edits appear in it live and share its undo history; use set_selection to point at things. Read first (search_nodes, describe_node, get_graph), then edit_graph with typed ops, validate_graph, run. Risky actions (downloads, installs, environment builds, runs with side-effect nodes) raise an approval dialog in the app and the call waits for the user, unless the user allowed agent actions in Preferences > Approvals; you cannot approve them yourself.";
+const INSTRUCTIONS_HEADLESS: &str = "Graft node-graph engine, headless (the editor is not open). Read first (search_nodes, describe_node, get_graph), then edit_graph with typed ops, validate_graph, run. Risky actions (downloads, installs, environment builds, runs with side-effect nodes) are denied unless the user allowed agent actions in Preferences > Approvals or approved them once in the Graft app with \"remember\". You cannot approve them yourself; a denied call explains this.";
 
 impl GraftMcp {
     fn call_ctx<'a>(&'a self, ctx: &'a RequestContext<RoleServer>) -> Call<'a> {
@@ -33,7 +33,7 @@ impl GraftMcp {
         Some(match name {
             "search_nodes" => statics::search_nodes(c, args).await,
             "describe_node" => statics::describe_node(c, args).await,
-            "list_documents" => statics::list_documents(c).await,
+            "list_documents" => statics::list_documents(c, args).await,
             "open_graph" => statics::open_graph(c, args).await,
             "get_graph" => statics::get_graph(c, args).await,
             "edit_graph" => statics::edit_graph(c, args).await,
@@ -48,9 +48,9 @@ impl GraftMcp {
             "close_document" => statics::close_document(c, args).await,
             "set_active_document" => statics::set_active_document(c, args).await,
             "export_workflow" => statics::export_workflow(c, args).await,
-            "list_plugins" => statics::list_plugins(c).await,
+            "list_plugins" => statics::list_plugins(c, args).await,
             "reload_plugins" => statics::reload_plugins(c, args).await,
-            "list_declared_models" => crate::models::list_declared_models(c).await,
+            "list_declared_models" => crate::models::list_declared_models(c, args).await,
             "download_models" => crate::models::download_models(c, args).await,
             "plugin_versions" => crate::plugins::plugin_versions(c, args).await,
             "plugin_capabilities" => crate::plugins::plugin_capabilities(c, args).await,

@@ -18,25 +18,117 @@ pub struct WaitOutcome {
     pub timed_out: bool,
 }
 
-/// Progress is counted in nodes (a running node counts its fraction); the message says what runs.
-/// Values only grow, as the protocol asks.
+/// Progress is counted in nodes plus one step per job for its end (a running node counts its
+/// fraction, an ended job all of it), so only the last end reaches the total; nodes of a loop or map element (`n_loop[3]/n_add`) are not counted, their number is not
+/// known before they run, but their messages are sent. The message says what runs. Values only grow, as the protocol asks. Node events are
+/// coalesced to one notification per `NODE_EVERY` (a loop emits thousands); job states and
+/// approvals are sent at once.
 struct Progress {
     fractions: HashMap<(JobId, String), f64>,
-    last: f64,
-    total: usize,
+    /// Per job: the sum of its node fractions, its node count, whether it ended.
+    jobs: HashMap<JobId, JobProgress>,
+    last: Option<f64>,
+    sent_at: Option<Instant>,
+    /// A coalesced node message not sent yet.
+    pending: Option<String>,
 }
 
+#[derive(Default)]
+struct JobProgress {
+    sum: f64,
+    nodes: usize,
+    /// Its end was reported (from the event, or from a status poll when the event came late).
+    ended: bool,
+}
+
+const NODE_EVERY: Duration = Duration::from_millis(250);
+
 impl Progress {
-    fn value(&self) -> f64 {
-        self.fractions.values().sum()
+    fn new() -> Self {
+        Self { fractions: HashMap::new(), jobs: HashMap::new(), last: None, sent_at: None, pending: None }
     }
-    /// The next value to send: the real one, or just above the last when only the message changed.
-    fn next(&mut self) -> f64 {
-        self.last = self.value().max(self.last + 0.001);
-        self.last
+    /// Node counts grow while a job compiles. Reports the jobs a poll found ended before their
+    /// event arrived.
+    async fn sizes(&mut self, call: &Call<'_>, snapshots: &[JobSnapshot], wants: bool) {
+        for s in snapshots {
+            let j = self.jobs.entry(s.job.clone()).or_default();
+            j.nodes = j.nodes.max(s.nodes.keys().filter(|n| counted(n)).count());
+        }
+        for s in snapshots.iter().filter(|s| is_terminal(s.status)) {
+            self.end(call, &s.job, s.status, wants).await;
+        }
+    }
+    /// A job ended: all of its nodes count, and the client hears it once.
+    async fn end(&mut self, call: &Call<'_>, job: &JobId, status: JobStatus, wants: bool) {
+        let j = self.jobs.entry(job.clone()).or_default();
+        if j.ended {
+            return;
+        }
+        j.ended = true;
+        if wants {
+            self.send(call, format!("job {}: {}", job.0, status_word(status))).await;
+        }
+    }
+    fn set(&mut self, job: &JobId, node: String, frac: f64) {
+        if !counted(&node) {
+            return;
+        }
+        let old = self.fractions.insert((job.clone(), node), frac).unwrap_or(0.0);
+        self.jobs.entry(job.clone()).or_default().sum += frac - old;
+    }
+    fn value(&self) -> f64 {
+        self.jobs.values().map(|j| if j.ended { (j.nodes + 1) as f64 } else { j.sum.min(j.nodes as f64) }).sum()
     }
     fn total(&self) -> Option<f64> {
-        (self.total > 0).then(|| self.total as f64)
+        let t: usize = self.jobs.values().map(|j| j.nodes + 1).sum();
+        (t > 0).then_some(t as f64)
+    }
+    /// Sends now: the real value, or just above the last one when only the message changed.
+    async fn send(&mut self, call: &Call<'_>, message: String) {
+        let v = match self.last {
+            Some(last) => self.value().max(last + 1e-6),
+            None => self.value(),
+        };
+        self.last = Some(v);
+        self.sent_at = Some(Instant::now());
+        self.pending = None;
+        let total = self.total().map(|t| t.max(v));
+        call.progress(v, total, message).await;
+    }
+    /// A node message: sent when the last notification is older than `NODE_EVERY`, else kept for
+    /// the next tick.
+    async fn node(&mut self, call: &Call<'_>, message: String) {
+        if self.sent_at.is_some_and(|t| t.elapsed() < NODE_EVERY) {
+            self.pending = Some(message);
+        } else {
+            self.send(call, message).await;
+        }
+    }
+    async fn flush(&mut self, call: &Call<'_>) {
+        if let Some(m) = self.pending.take() {
+            self.send(call, m).await;
+        }
+    }
+}
+
+/// A node of the compiled graph, not one element run of a loop or map.
+fn counted(node: &str) -> bool {
+    !node.contains('[')
+}
+
+fn status_word(s: JobStatus) -> String {
+    serde_json::to_value(s).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_else(|| format!("{s:?}").to_lowercase())
+}
+
+fn state_word(s: &NodeRunState) -> &'static str {
+    match s {
+        NodeRunState::Queued => "queued",
+        NodeRunState::Cached => "cached",
+        NodeRunState::Running { .. } => "running",
+        NodeRunState::Done { .. } => "done",
+        NodeRunState::Failed { .. } => "failed",
+        NodeRunState::Cancelled => "cancelled",
+        NodeRunState::Skipped => "skipped",
     }
 }
 
@@ -52,7 +144,14 @@ async fn poll(call: &Call<'_>, jobs: &[JobId]) -> Result<Vec<JobSnapshot>, Reply
 /// the jobs). `events` must have been subscribed before the jobs were queued.
 pub async fn wait_for(call: &Call<'_>, events: EventStream, jobs: &[JobId], timeout: Option<Duration>) -> Result<WaitOutcome, Reply> {
     let mut snapshots = poll(call, jobs).await?;
-    let mut progress = Progress { fractions: HashMap::new(), last: 0.0, total: snapshots.iter().map(|s| s.nodes.len()).sum() };
+    let mut progress = Progress::new();
+    let wants = call.wants_progress();
+    progress.sizes(call, &snapshots, wants).await;
+    if wants {
+        for s in snapshots.iter().filter(|s| !is_terminal(s.status)) {
+            progress.send(call, format!("job {}: {}", s.job.0, status_word(s.status))).await;
+        }
+    }
     let mut approvals = Vec::new();
     let deadline = timeout.map(|d| Instant::now() + d);
     let mut tick = interval(Duration::from_millis(750));
@@ -75,38 +174,55 @@ pub async fn wait_for(call: &Call<'_>, events: EventStream, jobs: &[JobId], time
                 break;
             }
             ev = events.recv(), if events_open => match ev {
-                Ok(e) => recheck = on_event(call, jobs, &mut progress, &mut approvals, e).await,
+                Ok(e) => recheck = on_event(call, jobs, &mut progress, &mut approvals, e, wants).await,
                 Err(_) => events_open = false,
             },
-            _ = tick.tick() => recheck = true,
+            _ = tick.tick() => {
+                recheck = true;
+                progress.flush(call).await;
+            }
         }
         if recheck {
             snapshots = poll(call, jobs).await?;
-            progress.total = progress.total.max(snapshots.iter().map(|s| s.nodes.len()).sum());
+            progress.sizes(call, &snapshots, wants).await;
         }
     }
     Ok(WaitOutcome { snapshots, approvals, timed_out })
 }
 
-/// Returns true when job state changed and should be re-read.
-async fn on_event(call: &Call<'_>, jobs: &[JobId], p: &mut Progress, approvals: &mut Vec<Value>, event: EngineEvent) -> bool {
+/// Returns true when job state changed and should be re-read. `wants`: the client sent a progress
+/// token (otherwise nothing is formatted for it).
+async fn on_event(call: &Call<'_>, jobs: &[JobId], p: &mut Progress, approvals: &mut Vec<Value>, event: EngineEvent, wants: bool) -> bool {
     match event {
         EngineEvent::Run { run } => match run {
+            RunEvent::JobStarted { job } if jobs.contains(&job) => {
+                if wants {
+                    p.send(call, format!("job {}: running", job.0)).await;
+                }
+                true
+            }
             RunEvent::NodeProgress { job, node, step, total, activity, .. } if jobs.contains(&job) => {
                 let frac = if total == 0 { 0.0 } else { (f64::from(step) / f64::from(total)).min(1.0) };
-                p.fractions.insert((job, node.clone()), frac);
-                let message = format!("{node}: {activity} {step}/{total}");
-                let (v, t) = (p.next(), p.total());
-                call.progress(v, t, message).await;
-                false
-            }
-            RunEvent::NodeState { job, node, state } if jobs.contains(&job) => {
-                if matches!(state, NodeRunState::Done { .. } | NodeRunState::Cached | NodeRunState::Skipped | NodeRunState::Failed { .. }) {
-                    p.fractions.insert((job, node), 1.0);
+                p.set(&job, node.clone(), frac);
+                if wants {
+                    let what = if activity.is_empty() { "running" } else { activity.as_str() };
+                    p.node(call, format!("{node}: {what} {step}/{total}")).await;
                 }
                 false
             }
-            RunEvent::JobFinished { job, .. } => jobs.contains(&job),
+            RunEvent::NodeState { job, node, state } if jobs.contains(&job) => {
+                if !matches!(state, NodeRunState::Queued | NodeRunState::Running { .. }) {
+                    p.set(&job, node.clone(), 1.0);
+                }
+                if wants && !matches!(state, NodeRunState::Queued) {
+                    p.node(call, format!("{node}: {}", state_word(&state))).await;
+                }
+                false
+            }
+            RunEvent::JobFinished { job, status, .. } if jobs.contains(&job) => {
+                p.end(call, &job, status, wants).await;
+                true
+            }
             _ => false,
         },
         EngineEvent::ApprovalRequested { req } => {
@@ -119,8 +235,9 @@ async fn on_event(call: &Call<'_>, jobs: &[JobId], p: &mut Progress, approvals: 
                 format!("approval needed: {}", req.summary)
             };
             approvals.push(json!({"id": req.id, "kind": req.kind, "summary": req.summary, "state": "requested"}));
-            let (v, t) = (p.next(), p.total());
-            call.progress(v, t, message).await;
+            if wants {
+                p.send(call, message).await;
+            }
             false
         }
         EngineEvent::ApprovalResolved { id, decision } => {

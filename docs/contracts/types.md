@@ -162,7 +162,8 @@ kind, then hash and pin. A reference is portable: a registry name (relative to a
 separators) or a hash, never an absolute path or one with `..` (validation refuses it as
 `type.mismatch`). A name match with a different hash is a warning ("different file than the
 one this graph was made with"). A missing model keeps the graph loadable and typed, with a
-`model.missing` warning and a "Locate" action; when a loaded plugin declares the model
+`model.missing` warning in the editor and a "Locate" action (`validate` and `run` report it as an
+error: the run could not load it); when a loaded plugin declares the model
 ([plugin-manifest.md §2](plugin-manifest.md) `models`: matched by a `plugin` source, the content hash or
 the install name) the diagnostic carries `download: {plugin, model}` and the app offers "Download". Absolute model paths are never written into
 documents or manifests.
@@ -241,7 +242,9 @@ folders, the `config.json` `model_type · architectures[0]` or pipeline `_class_
   loads folders, so without a matching rule a folder a plugin declares takes that declaration's kind and arch
   (rule `declared by plugin <p>: <id>`); anything else gets the folder hint's kind (else `folder`) and
   `unsupported`: "model folder (<config>, N shards, M tensors) that no plugin rule recognises". A shard whose
-  header cannot be read (an unfinished copy) makes the folder unsupported with that reason.
+  header cannot be read (an unfinished copy) makes the folder unsupported with that reason. An unsupported
+  folder that holds a recognised weights file (a diffusers-layout ControlNet, a CLIP vision folder) is not
+  listed: that file is its one entry.
 - Sub-model folders inside a model folder are part of it, never listed as folders of their own. Hidden files
   and folders (unfinished downloads) are never part of a folder.
 

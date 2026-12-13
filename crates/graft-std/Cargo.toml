@@ -15,7 +15,6 @@ graft-types.workspace = true
 graft-graph.workspace = true
 graft-compile.workspace = true
 semver.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 rand_chacha.workspace = true
 sha2.workspace = true

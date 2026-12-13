@@ -16,7 +16,7 @@ pub async fn run(cmd: PluginCmd) -> CliResult {
         PluginCmd::List { json } => list(json).await,
         PluginCmd::Add { source, link, version, pin, yes } => {
             let source = local_source(&source);
-            let folder = Path::new(&source).is_dir() && !graft_core::gitsrc::store::is_git_repo(Path::new(&source));
+            let folder = Path::new(&source).is_dir() && graft_core::gitsrc::local_repo(&source).is_none();
             if folder || link {
                 if !crate::plugin_git_cmd::confirm(&format!("Install the plugin folder {source}{}?", if link { " (linked)" } else { "" }), yes) {
                     return Ok(exit::FAILED);
@@ -40,13 +40,26 @@ pub async fn run(cmd: PluginCmd) -> CliResult {
     }
 }
 
-/// A path on the command line is made absolute (the engine may be another process); URLs stay as given.
+/// A path on the command line is made absolute (the engine may be another process), keeping a
+/// `//subdir` and an `@version`; URLs and git paths stay as given.
 fn local_source(source: &str) -> String {
-    let p = Path::new(source);
-    if !source.contains("://") && !source.starts_with("git@") && p.exists() {
-        return std::path::absolute(p).map_or_else(|_| source.to_owned(), |a| a.to_string_lossy().into_owned());
+    if source.contains("://") || source.starts_with("git@") || !graft_core::gitsrc::is_local_path(source) {
+        return source.to_owned();
     }
-    source.to_owned()
+    let (path, version) = graft_core::gitsrc::split_version(source);
+    let (repo, subdir) = match path.split_once("//") {
+        Some((repo, sub)) if !repo.is_empty() => (repo, Some(sub)),
+        _ => (path, None),
+    };
+    let Ok(abs) = std::path::absolute(repo) else { return source.to_owned() };
+    let mut out = abs.to_string_lossy().into_owned();
+    if let Some(sub) = subdir {
+        out = format!("{out}//{sub}");
+    }
+    if let Some(v) = version {
+        out = format!("{out}@{v}");
+    }
+    out
 }
 
 enum AddOrName {
@@ -73,19 +86,41 @@ async fn act(verb: &str, what: AddOrName) -> CliResult {
 }
 
 pub(crate) fn print_action(verb: &str, action: &PluginAction) {
+    if let Some(note) = &action.note {
+        println!("{note}");
+        return;
+    }
     match &action.plugin {
         Some(p) => {
             let source = p.source.as_ref().map(|s| format!(" from {:?} {}{}", s.kind, s.location, s.commit.as_deref().map(|c| format!(" @ {}", &c[..c.len().min(10)])).unwrap_or_default())).unwrap_or_default();
             println!("{} {} {}{source}: {} node type(s)", if verb == "update" { "updated" } else { "installed" }, p.name, p.version, p.nodes);
-            match &p.environment {
-                Some(e) if e.state != "ready" => println!("environment {} is {}: `graft env sync {}` builds it (or the first run asks)", e.id, e.state, p.name),
-                Some(e) => println!("environment {} is ready", e.id),
-                None => {}
+            if let Some(e) = &p.environment {
+                println!("{}", env_line(e, &p.name));
             }
         }
         None => println!("removed"),
     }
     print_report(&action.report);
+}
+
+/// An environment's state and, when it is not ready, the command that builds it.
+fn env_line(e: &graft_core::PluginEnvInfo, plugin: &str) -> String {
+    if e.state == "ready" {
+        return format!("environment {} is ready", e.id);
+    }
+    format!("environment {} is {}: `graft env sync {plugin}` builds it (or the first run asks)", e.id, e.state)
+}
+
+/// The environment line of every environment the named plugins use (once each), after an install
+/// that does not build environments (plugin sync, bundle import).
+pub(crate) async fn print_env_lines(api: &std::sync::Arc<dyn graft_core::EngineApi>, names: &[String]) {
+    let Ok(plugins) = api.list_plugins().await else { return };
+    let mut seen = std::collections::BTreeSet::new();
+    for p in plugins.iter().filter(|p| p.active && names.contains(&p.name)) {
+        if let Some(e) = p.environment.as_ref().filter(|e| seen.insert(e.id.clone())) {
+            eprintln!("{}", env_line(e, &p.name));
+        }
+    }
 }
 
 fn print_report(r: &ReloadReport) {
@@ -208,7 +243,9 @@ async fn build(name: &str, folder: &Path) -> CliResult {
     config.plugin_dirs = roots;
     let local = engine::local_only(config)?;
     let envs = local.runtime().workers.envs.clone();
-    envs.set_downloads_approved(true);
+    if let Some(env) = envs.env_of(name) {
+        envs.allow_downloads(&env);
+    }
     let mut events = envs.subscribe();
     let progress = tokio::spawn(async move {
         while let Some(e) = events.recv().await {
@@ -219,9 +256,21 @@ async fn build(name: &str, folder: &Path) -> CliResult {
         }
     });
     let report = local.reload(ReloadOptions { plugins: vec![name.to_owned()], regenerate: true }).await;
+    // The manifest names uv.lock: write it with the environment's Python (the plugin pins nothing yet).
+    let locked = match envs.env_of(name) {
+        Some(env) => {
+            let python = envs.info(&env).map_or_else(|| "3.13".to_owned(), |i| i.python_version);
+            envs.lock_plugin(&env, folder, &python).await.map_err(|e| e.to_string())
+        }
+        None => Err("the plugin has no environment".into()),
+    };
     progress.abort();
     local.shutdown().await;
     let report = report?;
+    match locked {
+        Ok(()) => println!("wrote {}", folder.join("uv.lock").display()),
+        Err(e) => eprintln!("graft: uv.lock not written ({e}); run `uv lock` in {}", folder.display()),
+    }
     if !report.regenerated.iter().any(|n| n == name) {
         let why = report.issues.iter().filter(|i| i.plugin.as_deref() == Some(name)).map(|i| i.message.clone()).collect::<Vec<_>>().join("; ");
         return Err(CliError::failed(if why.is_empty() { "the manifest was not rebuilt".into() } else { why }));

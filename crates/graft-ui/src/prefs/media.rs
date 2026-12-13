@@ -38,6 +38,10 @@ impl PrefsWindow {
             store::set_path(doc, "media", "ffmpeg", ffmpeg.as_deref());
             store::set_path(doc, "media", "ffprobe", ffprobe.as_deref());
         });
+        // The next worker the engine starts gets them too (GRAFT_FFMPEG / GRAFT_FFPROBE).
+        if let Some(engine) = self.engine(cx) {
+            engine.set_media(&graft_core::MediaSection { ffmpeg: config.ffmpeg.clone(), ffprobe: config.ffprobe.clone() });
+        }
         media::ffmpeg::configure(config);
         self.check_media();
         cx.notify();

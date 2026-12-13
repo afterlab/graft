@@ -16,9 +16,9 @@ fn invalid(msg: impl Into<String>) -> NodeError {
     NodeError::Invalid(msg.into())
 }
 
-/// Writes `bytes` to `<temp>/std-previews/<kind>-<content hash>.<ext>` and returns it as a `File`.
+/// Writes `bytes` to `<temp>/<kind>-<content hash>.<ext>` (the job's preview folder) and returns it as a `File`.
 fn write_preview(ctx: &RustCtx<'_>, kind: &str, ext: &str, bytes: &[u8]) -> Result<RValue, NodeError> {
-    let dir: PathBuf = ctx.temp_dir.ok_or_else(|| invalid("previews need a session folder"))?.join("std-previews");
+    let dir: PathBuf = ctx.temp_dir.ok_or_else(|| invalid("previews need a session folder"))?.to_path_buf();
     std::fs::create_dir_all(&dir)?;
     let sha = format!("{:x}", Sha256::digest(bytes));
     let path = dir.join(format!("{kind}-{}.{ext}", &sha[..16]));

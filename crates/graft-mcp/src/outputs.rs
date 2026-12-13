@@ -44,6 +44,9 @@ fn describe(o: &OutputRecord) -> Map<String, Value> {
     m.insert("manifest".into(), json!(o.manifest));
     m.insert("mime".into(), json!(o.mime));
     m.insert("bytes".into(), json!(o.bytes));
+    if let Some(t) = &o.text {
+        m.insert("text".into(), json!(t));
+    }
     for (k, v) in [("width", o.width.map(Value::from)), ("height", o.height.map(Value::from)), ("duration_ms", o.duration_ms.map(Value::from))] {
         if let Some(v) = v {
             m.insert(k.into(), v);

@@ -6,9 +6,6 @@
 //! - [`wait`]: waiting for jobs with progress notifications and client cancellation.
 //! - [`recipes`]: dynamic recipe tools and the `tools/list_changed` watcher.
 
-// `CoreError` is the contract's error type (core lane); `Reply` is the error side of every tool.
-#![allow(clippy::result_large_err)]
-
 mod args;
 mod call;
 mod handler;

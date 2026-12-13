@@ -51,7 +51,7 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
             Err(e) => return Err(CliError::failed(format!("cannot attach to the running engine: {e}"))),
         }
     }
-    let local = LocalEngine::start(config.clone(), true)?;
+    let local = start_headless(config.clone())?;
     let server = if serve {
         let for_recovery = local.clone();
         let opts = ServeOptions {
@@ -77,6 +77,15 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
 
 /// An in-process headless engine that neither attaches nor serves (graph tools, scans, status).
 pub fn local_only(config: Config) -> CliResult<Arc<LocalEngine>> {
+    start_headless(config)
+}
+
+/// A command line without the built-in packs would run with the Rust nodes only and report every
+/// other node as not installed: it fails once instead, naming the folders it searched.
+fn start_headless(config: Config) -> CliResult<Arc<LocalEngine>> {
+    if let Some(message) = config.missing_packs() {
+        return Err(CliError::failed(message));
+    }
     Ok(LocalEngine::start(config, true)?)
 }
 

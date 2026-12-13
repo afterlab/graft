@@ -33,6 +33,10 @@ pub enum NodeRunState {
     Running { step: u32, total: u32, activity: String },
     Done { ms: u64 },
     Failed { message: String },
+    /// Stopped by a cancel while it ran.
+    Cancelled,
+    /// Never ran: an upstream node failed, the job was cancelled first, or the run did not approve
+    /// its side effect.
     Skipped,
 }
 
@@ -89,13 +93,17 @@ pub struct OutputRecord {
     /// `null` when none.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub meta: serde_json::Value,
+    /// The content of a small text output (`text/plain`, up to 64 KiB), so the CLI and agents can read
+    /// a text result without the file (a preview's file goes away with the session).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OutputKind {
     Saved,
-    /// Session temp; removed on exit.
+    /// Session temp (`<data>/tmp/session-<pid>/<job>/`); removed when the app or command exits.
     Preview,
 }
 
@@ -108,7 +116,7 @@ pub enum RunEvent {
     NodeState { job: JobId, node: String, state: NodeRunState },
     NodeProgress { job: JobId, node: String, step: u32, total: u32, activity: String, message: Option<String> },
     /// RGB8, ≤ 512 px side.
-    NodePreview { job: JobId, node: String, step: u32, width: u32, height: u32, #[serde(with = "serde_bytes_compat")] #[schemars(with = "Vec<u8>")] rgb: Vec<u8> },
+    NodePreview { job: JobId, node: String, step: u32, width: u32, height: u32, rgb: Vec<u8> },
     JobFinished { job: JobId, status: JobStatus, outputs: Vec<OutputRecord>, error: Option<ErrorSummary> },
     /// An output node finished (cache hits included) with these files, before the job ends.
     NodeOutputs { job: JobId, node: String, outputs: Vec<OutputRecord> },
@@ -116,12 +124,3 @@ pub enum RunEvent {
     Log { level: String, source: String, message: String },
 }
 
-/// Plain `Vec<u8>` serde, kept in one module so the wire encoding can change in one place.
-mod serde_bytes_compat {
-    pub fn serialize<S: serde::Serializer>(v: &[u8], s: S) -> Result<S::Ok, S::Error> {
-        serde::Serialize::serialize(v, s)
-    }
-    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
-        serde::Deserialize::deserialize(d)
-    }
-}

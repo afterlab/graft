@@ -6,7 +6,7 @@ use crate::{
     util::{io_err, other},
     EngineEvent, Result,
 };
-use graft_registry::{python_code_hash, read_manifest_checked, NodeRegistry, Severity};
+use graft_registry::{pyproject_newer, python_code_hash, read_manifest_checked, NodeRegistry, Severity};
 use graft_workers::{EnvId, EnvInfo, EnvState};
 use std::{collections::BTreeMap, path::Path, time::Duration};
 
@@ -230,7 +230,7 @@ impl LocalEngine {
             }
             let Some(env) = envs.env_of(&name) else { continue };
             let stale = match read_manifest_checked(&root) {
-                Ok((m, fresh)) => !fresh || python_code_hash(&root).is_some_and(|h| h != m.code_hash),
+                Ok((m, fresh)) => !fresh || python_code_hash(&root).is_some_and(|h| h != m.code_hash) || pyproject_newer(&root),
                 Err(_) => continue,
             };
             // The store is immutable: a git plugin ships the manifest its author built.

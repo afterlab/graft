@@ -21,8 +21,8 @@ pub async fn run(args: RunArgs) -> CliResult {
         targets: targets(&args.targets),
         count: args.count.max(1),
         priority: 0,
-        // Side-effect nodes run only when the user asked for them on this command line.
-        approve_effects: args.grants().iter().any(|g| g.kind == graft_core::ApprovalKindTag::SideEffect),
+        // Ignored by the engine: side-effect nodes run on your own command line's runs.
+        approve_effects: false,
         approvals: args.grants(),
         cache: graph_io::cache_mode(&args.cache)?,
         origin: Origin::Cli,
@@ -39,6 +39,16 @@ pub async fn run(args: RunArgs) -> CliResult {
     {
         session.close().await;
         return Err(e);
+    }
+    // What the run does not stop for (a changed bank or input file), from the pre-flight `graft validate` shares;
+    // ports this command sets are left out, their values are not the file's.
+    if let Ok(found) = session.api.validate(request.source.clone()).await {
+        let overridden = |d: &&graft_core::graph::Diagnostic| {
+            request.set.iter().any(|(target, _)| d.node.as_ref().zip(d.port.as_ref()).is_some_and(|(n, p)| *target == format!("{}:{}", n.0, p.0)))
+        };
+        for d in found.0.iter().filter(|d| d.severity == graft_core::graph::Severity::Warning).filter(|d| !overridden(d)) {
+            eprintln!("{}", crate::diag::line(d));
+        }
     }
     if !args.json {
         eprintln!("{}", if session.local.is_some() { "running headless" } else if session.app { "attached to the running app" } else { "attached to a running headless engine" });
@@ -106,7 +116,9 @@ fn finished(snap: &JobSnapshot) -> bool {
 
 async fn report(api: &Arc<dyn EngineApi>, ids: &[JobId], session: &Session, args: &RunArgs) -> CliResult {
     let (mut failed, mut cancelled) = (false, false);
-    let mut paths = Vec::new();
+    // Saved files by path; text results (Preview Text) by their text. Other previews live in the
+    // session folder, which goes away with the command, so they are only in --json.
+    let mut lines = Vec::new();
     for id in ids {
         let snap = api.job_status(id.clone()).await?;
         match snap.status {
@@ -129,12 +141,16 @@ async fn report(api: &Arc<dyn EngineApi>, ids: &[JobId], session: &Session, args
             _ => {}
         }
         for out in &snap.outputs {
-            paths.push(copy_if_attached(&out.path, args, session)?);
+            match (out.kind, &out.text) {
+                (graft_core::OutputKind::Saved, _) => lines.push(copy_if_attached(&out.path, args, session)?.display().to_string()),
+                (_, Some(text)) => lines.push(format!("{}: {text}", out.node)),
+                _ => {}
+            }
         }
     }
     if !args.json {
-        for p in paths {
-            println!("{}", p.display());
+        for l in lines {
+            println!("{l}");
         }
     }
     Ok(if failed {
@@ -165,7 +181,7 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
     let models: Vec<String> = m
         .models
         .iter()
-        .map(|r| format!("{} ({}, {}{}{})", r.label, format!("{:?}", r.tier).to_lowercase(), crate::env_cmd::human(r.bytes), if r.in_use { ", in use" } else { "" }, match r.residency {
+        .map(|r| format!("{} ({}, {}{}{})", r.label, format!("{:?}", r.tier).to_lowercase(), graft_types::fs_util::size_label(r.bytes), if r.in_use { ", in use" } else { "" }, match r.residency {
             graft_core::Residency::Auto => "",
             graft_core::Residency::KeepLoaded => ", keep loaded",
             graft_core::Residency::UnloadAfterUse => ", unload after use",
@@ -175,7 +191,7 @@ fn memory_line(m: &graft_core::MemoryState) -> String {
         "memory: VRAM {}, RAM {}, pinned host {}; resident: {}",
         mem(&m.vram),
         mem(&m.ram),
-        crate::env_cmd::human(m.pinned_host_bytes),
+        graft_types::fs_util::size_label(m.pinned_host_bytes),
         if models.is_empty() { "none".to_owned() } else { models.join(", ") }
     )
 }
@@ -229,10 +245,12 @@ impl Printer {
                 let Some(t) = self.tag(job) else { return };
                 match state {
                     NodeRunState::Cached => eprintln!("{t}{node}: cached"),
+                    NodeRunState::Running { activity, .. } if activity.is_empty() => eprintln!("{t}{node}: running"),
                     NodeRunState::Running { activity, .. } => eprintln!("{t}{node}: running ({activity})"),
                     NodeRunState::Done { ms } => eprintln!("{t}{node}: done in {ms} ms"),
                     NodeRunState::Failed { message } => eprintln!("{t}{node}: failed: {message}"),
                     NodeRunState::Skipped => eprintln!("{t}{node}: skipped"),
+                    NodeRunState::Cancelled => eprintln!("{t}{node}: cancelled"),
                     NodeRunState::Queued => {}
                 }
             }

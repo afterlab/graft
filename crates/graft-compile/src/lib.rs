@@ -180,5 +180,5 @@ pub fn compile(doc: &GraphDoc, specs: &dyn SpecSource, opts: &CompileOptions<'_>
     let Body { nodes, regions, outputs } = built.body;
     let mut diagnostics = st.diags.take();
     diagnostics.label_ports(doc, specs);
-    Ok(Plan { graph_id: doc.id.clone(), nodes, regions, outputs, resolved, seeds: st.seeds, diagnostics })
+    Ok(Plan { graph_id: doc.id.clone(), nodes, regions, outputs, resolved, seeds: st.seeds, diagnostics, folded: built.folded })
 }

@@ -8,7 +8,8 @@ use crate::{
     ApprovalDecision, ApprovalKind, ApprovalRequest, CoreError, DeclaredModelInfo, DownloadOutcome, EngineEvent, ModelDownloadReport, ModelDownloadRequest, Result, RunConsent,
     HF_TOKEN_ACCOUNT,
 };
-use graft_registry::download::{self, size_label, DownloadError, ErrorKind};
+use graft_registry::download::{self, DownloadError, ErrorKind};
+use graft_types::fs_util::size_label;
 use graft_registry::DeclaredEntry;
 use std::{
     collections::HashMap,
@@ -72,8 +73,10 @@ impl LocalEngine {
                 break;
             }
         }
-        if report.outcomes.iter().any(|o| o.path.is_some() && !o.skipped) {
-            let _ = self.scan_models().await;
+        if report.outcomes.iter().any(|o| o.path.is_some() && !o.skipped)
+            && let Err(e) = self.scan_models().await
+        {
+            tracing::warn!("model scan after the download: {e}; the new model shows after the next scan");
         }
         Ok(report)
     }
@@ -106,7 +109,14 @@ impl LocalEngine {
         let details = serde_json::json!({"plugin": d.plugin.as_str(), "model": d.model.id, "files": plan.files.len(), "total_bytes": plan.total_bytes, "name": d.name});
         let approval = ApprovalRequest { id: short_id('a'), kind, summary, details, origin: req.origin.clone() };
         let consent = RunConsent { origin: req.origin.clone(), grants: req.approvals.clone() };
-        match self.request_approval_with(approval, Some(consent)).await {
+        // The app's Download click already was the question (as for plugin installs from the app).
+        let decided = if req.asked && req.origin == graft_graph::Origin::Ui {
+            tracing::info!("download {}: the user clicked Download ({})", plan.source, approval.summary);
+            Ok(ApprovalDecision::Approved { remember: false })
+        } else {
+            self.request_approval_with(approval, Some(consent)).await
+        };
+        match decided {
             Ok(ApprovalDecision::Approved { .. }) => {}
             Ok(ApprovalDecision::Denied { reason }) => {
                 out.error = Some(DownloadError::new(ErrorKind::Other, format!(
@@ -167,7 +177,9 @@ impl LocalEngine {
             // Every file was verified against its declared sha256: the content hash is known.
             let (models, path, digest) = (self.models.clone(), path.clone(), d.digest.clone());
             let _ = tokio::task::spawn_blocking(move || {
-                let _ = models.scan();
+                if let Err(e) = models.scan() {
+                    tracing::warn!("model scan after the download: {e}");
+                }
                 models.record_verified(&path, digest);
             })
             .await;

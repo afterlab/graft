@@ -37,7 +37,13 @@ pub async fn nodes(cmd: NodesCmd) -> CliResult {
             }
         }),
         NodesCmd::Describe { ty } => {
-            let ty = ty.parse().map_err(|e| CliError::usage(format!("{ty:?}: not a node type id ({e})")))?;
+            let ty = match graft_core::resolve_node_type(&*session.api, &ty).await {
+                Ok(t) => t,
+                Err(e) => {
+                    session.close().await;
+                    return Err(CliError::usage(format!("{ty:?}: {e}")));
+                }
+            };
             session.api.describe_node(ty).await.map(|spec| print_json(&spec))
         }
     };
@@ -88,7 +94,7 @@ pub async fn models(cmd: ModelsCmd) -> CliResult {
                 let text = |v: &dyn erased::Text| v.text();
                 let what = if m.is_folder() { format!("folder, {} files", m.folder.as_ref().map_or(0, |f| f.files)) } else { "file".into() };
                 let state = m.detected.unsupported.as_ref().map(|u| format!("\tunsupported: {u}")).unwrap_or_default();
-                println!("{}\t{}\t{}\t{}\t{what}{state}", m.name, text(&m.detected.kind), m.detected.arch.as_ref().map(|a| text(a)).unwrap_or_default(), crate::env_cmd::human(m.size));
+                println!("{}\t{}\t{}\t{}\t{what}{state}", m.name, text(&m.detected.kind), m.detected.arch.as_ref().map(|a| text(a)).unwrap_or_default(), graft_types::fs_util::size_label(m.size));
             }
             Ok(exit::OK)
         }
@@ -120,6 +126,9 @@ pub async fn graph(cmd: GraphCmd) -> CliResult {
         GraphCmd::Export { graph, out, vendor_plugins } => export(graph, out, vendor_plugins).await,
         GraphCmd::Import { bundle, into } => import(bundle, into).await,
         GraphCmd::FromPng { png, o } => {
+            if o.exists() {
+                return Err(CliError::failed(format!("{} already exists: choose another file or remove it first", o.display())));
+            }
             let doc = GraphDoc::load(&graph_io::png_graph_text(&png)?).map_err(|e| CliError::failed(format!("{}: {e}", png.display())))?;
             write_graph(&doc, &o)?;
             eprintln!("wrote {}", o.display());
@@ -163,7 +172,8 @@ async fn export(graph: PathBuf, out: PathBuf, vendor_plugins: bool) -> CliResult
     session.close().await;
     match result {
         Ok(report) => {
-            println!("{}: {} input file(s), {} bytes", report.path.display(), report.files.len(), report.bytes);
+            let inputs = report.files.iter().filter(|f| f.path != graft_core::bundle::BUNDLE_DOC).count();
+            println!("{}: the workflow and {inputs} input file(s), {} bytes", report.path.display(), report.bytes);
             for f in &report.files {
                 println!("  {}\t{}\t{} bytes", f.path, &f.sha256.as_str()[..12.min(f.sha256.as_str().len())], f.bytes);
             }
@@ -187,6 +197,12 @@ async fn import(bundle: PathBuf, into: Option<PathBuf>) -> CliResult {
     let result = async {
         let doc = session.api.import_workflow(bundle, into).await?;
         let info = session.api.list_documents().await?.into_iter().find(|d| d.doc == doc);
+        // The bundle's plugins are installed, their environments not built: say which need it.
+        if let Ok(check) = session.api.check_plugins(graft_core::GraphSource::Doc { doc: doc.clone() }).await {
+            crate::plugin_cmd::print_env_lines(&session.api, &check.satisfied).await;
+            let path = info.as_ref().and_then(|i| i.path.as_ref()).map(|p| p.display().to_string());
+            eprint!("{}", check.hint(path.as_deref()));
+        }
         // In the app the imported workflow stays open as a tab; otherwise it was opened only to unpack it.
         if !session.app {
             let _ = session.api.close_document(doc).await;

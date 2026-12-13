@@ -118,7 +118,7 @@ fn sink(inst: &Instance, n: &PlanNode, path: &str) -> Option<SinkCtx> {
     }
     let job = &inst.job;
     let cfg = &job.rt.config;
-    let dir = if n.spec.id.starts_with("Preview") { &cfg.temp_dir } else { &cfg.outputs_dir };
+    let dir = if n.spec.id.starts_with("Preview") { job.temp_dir() } else { cfg.outputs_dir.clone() };
     let safe: String = path.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
     let short = job.id().0.chars().rev().take(8).collect::<String>().chars().rev().collect::<String>();
     Some(SinkCtx {
@@ -134,7 +134,7 @@ fn forward(inst: Arc<Instance>, path: String, mut rx: mpsc::UnboundedReceiver<Ta
         let job = &inst.job;
         while let Some(ev) = rx.recv().await {
             match ev {
-                TaskEvent::Started => job.set_node(&path, NodeRunState::Running { step: 0, total: 0, activity: "started".into() }),
+                TaskEvent::Started => job.set_node(&path, NodeRunState::Running { step: 0, total: 0, activity: String::new() }),
                 TaskEvent::Progress(p) => job.progress(&path, p.step, p.total, p.activity, p.message),
                 TaskEvent::Preview(p) => job.emit(RunEvent::NodePreview { job: job.id().clone(), node: path.clone(), step: p.step, width: p.width, height: p.height, rgb: p.rgb }),
                 TaskEvent::Log(l) => job.log(&l.level, &format!("node:{path}"), l.message),

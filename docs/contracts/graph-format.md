@@ -106,7 +106,7 @@ Both parse with the Rust types (`cargo xtask check-graph <file>`).
 - **`banks`** (optional) carries the wildcard banks a graph references so a recipe is one file:
   `{"<name>": {"entries": ["…", "…"]}}` (embedded) or `{"<name>": {"sha256": "…", "name": "poses.txt",
   "sources": [...]}}` (a reference resolved like a `ModelRef`). `__name__` looks here first, then in the
-  configured wildcard folders. Saving a recipe for sharing embeds the banks it uses.
+  wildcard folders (`wildcard_dirs`, then `<data>/wildcards`). Saving a recipe for sharing embeds the banks it uses.
 - **`layout`** is per scope (`"root"` or a subgraph id) and is ignored by validation, compile, cache
   keys and graph identity. Coordinates are graph units (logical pixels at zoom 1 with the default rem
   size). Reroutes are layout only: a link is identified by its destination port and `routes` lists the

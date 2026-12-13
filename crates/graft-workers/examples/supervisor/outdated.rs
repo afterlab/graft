@@ -16,10 +16,12 @@ pub async fn scenario(approve: bool) -> anyhow::Result<()> {
     let core = ScratchCore::new("w3-outdated", PACKAGE, LOCKED)?;
     let plugins = core.plugins();
     let (pool, env) = pool_with(config(&data_dir()), &plugins);
-    pool.envs.set_downloads_approved(approve);
+    // The approved builds of this scenario may download.
+    let allow = || if approve { pool.envs.allow_downloads(&env) };
     let printer = print_env_events(&pool.envs);
 
     say("1. built environment, unchanged inputs: a worker start reuses it without running uv");
+    allow();
     start(&pool, &env, 1).await?;
     pool.stop(&env).await;
 
@@ -27,14 +29,17 @@ pub async fn scenario(approve: bool) -> anyhow::Result<()> {
     core.pin(CHANGED)?;
     replan(&pool, &plugins, &env);
     say("   next worker start (plan -> env_of -> WorkerPool::ensure): rebuild, not reuse");
+    allow();
     start(&pool, &env, 2).await?;
     replan(&pool, &plugins, &env);
 
     say("3. the original lock is restored while the worker runs; re-plan, then sync_env");
     core.restore()?;
     replan(&pool, &plugins, &env);
+    allow();
     let info = pool.sync_env(&env).await?;
     say(format!("   sync_env: state={:?} lock_hash={} {PACKAGE} installed: {}", info.state, short(&info.lock_hash), installed(&info.dir, PACKAGE)));
+    allow();
     start(&pool, &env, 3).await?;
     pool.shutdown().await;
     printer.abort();

@@ -52,7 +52,7 @@ img2img refine, with both results shown in their nodes.</sub></p>
 - **Plugins from git.** Install nodes from any git repository at an exact commit, after a review of what the plugin
   can do. Plugins are Python, written against a small SDK; the built-in packs use the same SDK.
 - **Agents over MCP.** 27 tools for the node catalog, documents, runs, models and plugins. Downloads, installs and
-  other risky actions always wait for your approval in the app.
+  other risky actions an agent asks for wait for your approval in the app (or follow Preferences > Approvals).
 - **More nodes.** Image adjustments, effects and transforms, text and prompt tools, control flow (Map, Loop, If,
   Retry), and video and audio nodes (through ffmpeg) that load, trim, preview, compare and save media. There are no
   video or audio generation models yet.

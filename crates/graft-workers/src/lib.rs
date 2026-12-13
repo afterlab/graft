@@ -3,7 +3,7 @@
 //! `export` / `import` (see [`transfer`]).
 
 pub mod env;
-mod fanout;
+pub mod fanout;
 mod platform;
 pub mod pool;
 pub mod shm;

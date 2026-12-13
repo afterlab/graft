@@ -34,6 +34,11 @@ log = logging.getLogger("graft.models")
 _MIB = 1 << 20
 
 
+def _size(n: int) -> str:
+    """Decimal units, as the engine and the memory card print sizes."""
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.1f} MB"
+
+
 class ModelOutOfMemory(MemoryError):
     """The models of a call do not fit even after offloading everything unpinned."""
 
@@ -118,7 +123,7 @@ class ModelManager:
                 self.backend.to_host(e.module)
         e.tier = tier
         self._dirty = True
-        log.info("moved %s %s -> %s (%d MiB): %s", e.label, src, tier, e.bytes // _MIB, reason)
+        log.info("moved %s %s -> %s (%s): %s", e.label, src, tier, _size(e.bytes), reason)
         if tier != "gpu" and src == "gpu":
             gc.collect()
             self.backend.release_cache()
@@ -131,7 +136,7 @@ class ModelManager:
         e.module = e.loader()  # type: ignore[misc] - entries without a loader never reach the mmap tier
         e.tier = "cpu"
         self._dirty = True
-        log.info("reloaded %s mmap -> cpu (%d MiB) in %d ms", e.label, e.bytes // _MIB, (time.monotonic() - t0) * 1000)
+        log.info("reloaded %s mmap -> cpu (%s) in %d ms", e.label, _size(e.bytes), (time.monotonic() - t0) * 1000)
 
     def _detach(self, e: Entry) -> None:
         """Take group-offload hooks off an entry; hooks that cannot be removed cost the module (rebuilt on use)."""

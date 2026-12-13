@@ -89,6 +89,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
         flat.topo().unwrap_or_default()
     });
     let consumers = flat.consumers();
+    let mut caused = BTreeSet::new();
     for &i in &order {
         flat.settle(i);
         if !flat.nodes[i].alive {
@@ -102,7 +103,7 @@ pub(crate) fn run(cx: &Ctx<'_>, st: &mut State, flat: &mut Flat) -> Typed {
             continue;
         }
         report_typing(&mut st.diags, flat, i, &typing);
-        check_untyped_links(&mut st.diags, flat, &t, i);
+        check_untyped_links(&mut st.diags, flat, &t, i, &mut caused);
         t.typing[i] = Some(typing);
         check_inputs(cx, &mut st.diags, flat, &mut t, i);
         t.outs[i] = t.typing[i].iter().flat_map(|ty| &ty.outputs).filter_map(|(p, ty)| Some((p.clone(), ty.clone()?))).collect();
@@ -148,12 +149,18 @@ fn type_one(cx: &Ctx<'_>, flat: &Flat, t: &Typed, i: Idx) -> NodeTyping {
 }
 
 /// A link that reads an output whose type is still unknown (its producer has a type variable nothing
-/// binds) would carry no value at run time: an error, not a silent `null`.
-fn check_untyped_links(diags: &mut Diags, flat: &Flat, t: &Typed, i: Idx) {
+/// binds) would carry no value at run time: an error, not a silent `null`. Not reported when the
+/// producer has an error already, or is untyped because of one upstream (`caused`): a missing model
+/// leaves every node after its loader untyped, and the loader's line is the one that matters.
+fn check_untyped_links(diags: &mut Diags, flat: &Flat, t: &Typed, i: Idx, caused: &mut BTreeSet<Idx>) {
     let node = &flat.nodes[i];
     for (port, v) in &node.inputs {
         let FIn::Link(j, out) = v else { continue };
         let src = &flat.nodes[*j];
+        if caused.contains(j) || diags.has_error_at(&src.origin) {
+            caused.insert(i);
+            continue;
+        }
         if t.typing[*j].is_some() && !t.outs[*j].contains_key(out) && src.spec.outputs.iter().any(|o| &o.name == out) {
             let msg = format!("{port} reads {}:{out}, whose type is unknown: a type variable of {} is not bound (link or set its input)", src.path, src.spec.title);
             diags.error("type.unbound", msg, &node.origin, &node.path, Some(port));

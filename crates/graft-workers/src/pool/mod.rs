@@ -58,7 +58,7 @@ impl WorkerPool {
             }
         });
         let shared = Arc::new(Shared { config: config.clone(), envs: envs.clone(), lifecycle: Fanout::default(), logs: Fanout::default(), models: Fanout::default() });
-        Self { config, envs, shared, slots: Mutex::default(), shm_prefix: format!("lx{}", std::process::id()), seq: AtomicU64::new(0) }
+        Self { config, envs, shared, slots: Mutex::default(), shm_prefix: format!("{}{}", crate::shm::HOST_PREFIX, std::process::id()), seq: AtomicU64::new(0) }
     }
 
     fn slot(&self, env: &EnvId) -> Arc<Slot> {
@@ -168,7 +168,7 @@ impl WorkerPool {
         }
     }
 
-    /// Re-enable an environment disabled after repeated crashes.
+    /// Re-enable an environment disabled after repeated crashes (the user's next run does this).
     pub fn enable(&self, env: &EnvId) {
         let slot = self.slot(env);
         *lock(&slot.stats) = CrashStats::default();

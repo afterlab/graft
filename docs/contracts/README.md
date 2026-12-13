@@ -43,7 +43,7 @@ These are not built yet; each fits the current contracts without changing them:
 |---|---|
 | FLUX Fill / Kontext / Redux / depth / canny | archs `flux1.fill`, `flux1.kontext`, … are registered; new loader and conditioning nodes in a plugin |
 | Large video and audio models, heavy swapping | `Video`/`Audio` types and `ValueMeta` variants exist; `ModelCmd::Prefetch`, tiers and the swap-minimising scheduler cover multi-model jobs |
-| TTS, lip sync, image and video upscaling, new media | plugin types + `File<mime>` outputs + `viewer_for(mime)`; `Opaque<…>` bundles |
+| TTS, lip sync, image and video upscaling, new media | plugin types + `File<mime>` outputs (the app picks the viewer by mime in `crates/graft-ui/src/viewer/route.rs`); `Opaque<…>` bundles |
 | Native workers (ONNX, ncnn) | `WorkerKind::Native`, several `ImplSpec`s per node with a priority |
 | WSL2 worker | `WorkerKind::Wsl2`, `Init.path_map`, `chunked`/`file` transfer |
 | ComfyUI-compatible worker, workflow import | `WorkerKind::ComfyCompat`, `NodeSpec.comfy` aliases |

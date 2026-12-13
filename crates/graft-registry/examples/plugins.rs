@@ -35,7 +35,7 @@ fn main() {
     search(&reg, NodeQuery { accepts: Some("Latent<flux1.dev>".into()), ..Default::default() });
     search(&reg, NodeQuery { produces: Some("Latent<flux1>".into()), ..Default::default() });
     search(&reg, NodeQuery { produces: Some("Image".into()), ..Default::default() });
-    println!("  accepts \"Latent<\" (not a type): {:?}", reg.try_search(&NodeQuery { accepts: Some("Latent<".into()), ..Default::default() }).map(|v| v.len()).map_err(|e| e.to_string()));
+    println!("  accepts \"Latent<\" (not a type): {:?}", reg.try_search(&NodeQuery { accepts: Some("Latent<".into()), ..Default::default() }, &NoModels).map(|v| v.len()).map_err(|e| e.to_string()));
 
     println!("\n== part 2: synthetic plugin folders\n");
     fs::create_dir_all(&scratch).expect("create the scratch folder");
@@ -104,8 +104,17 @@ fn report(reg: &NodeRegistry) {
     }
 }
 
+/// No model files: ports that read models keep their declared types.
+struct NoModels;
+
+impl graft_graph::ModelTypes for NoModels {
+    fn arch_of(&self, _: &graft_types::ModelRef) -> Option<graft_types::ArchId> {
+        None
+    }
+}
+
 fn search(reg: &NodeRegistry, q: NodeQuery) {
-    let hits = reg.search(&q);
+    let hits = reg.try_search(&q, &NoModels).unwrap_or_default();
     println!("  query={:?} accepts={:?} produces={:?} -> {} hit(s)", q.query, q.accepts, q.produces, hits.len());
     for h in hits.iter().take(5) {
         println!("      {}  [{}]\n        {}", h.ty, h.title, h.signature);

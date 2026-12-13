@@ -113,7 +113,8 @@ graft validate examples/sdxl-basic.graft
 graft run examples/sdxl-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoints/my-sdxl-model.safetensors", "kind": "checkpoint"}'
 ```
 
-`graft run` prints each node's progress and, at the end, the paths of the files it wrote. When the app is
+`graft run` prints each node's progress and, at the end, the paths of the files it saved and the text of text
+results (Preview text). When the app is
 open, the same command sends the job to the app's queue instead, and the result shows in its Outputs panel.
 
 ## Next

@@ -4,17 +4,17 @@
 //! Creating or updating an environment runs under a file lock; uv runs offline unless downloads
 //! were approved, so nothing is fetched behind the user's back.
 
-mod disk;
 mod failure;
-mod fetch;
 mod plan;
 mod progress;
 mod project;
+mod roots;
 mod setup;
 mod sizes;
 mod uv;
 pub mod uv_pin;
 
+pub use roots::{find_python_root, python_root_candidates};
 pub use setup::{FailureKind, PlanStep, SetupFailure, SetupPlan, SetupProgress, StepKey, StepState, torch_set_label};
 pub use uv::UvLocator;
 
@@ -25,7 +25,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::AtomicUsize,
     },
     time::Duration,
 };
@@ -82,7 +82,7 @@ pub enum EnvState {
     /// Built, but the plugins' manifests or locks changed since: the generated project no longer
     /// matches what `graft-env.json` records. `ensure` (or `WorkerPool::sync_env`) rebuilds it.
     Outdated,
-    /// Three crashes in 60 s; the user re-enables it from the UI. Kept whatever happens to the
+    /// Three crashes in 60 s; the user's next run re-enables it. Kept whatever happens to the
     /// environment meanwhile (a re-plan finding it outdated or missing, a rebuild, a failed
     /// rebuild): only `EnvManager::set_disabled(env, false)` lifts it.
     Disabled,
@@ -136,7 +136,9 @@ pub struct EnvManager {
     pub python_root: PathBuf,
     /// uv's cache (`<data>/uvc`; `GRAFT_UV_CACHE_DIR` overrides it).
     pub cache_dir: PathBuf,
-    downloads: AtomicBool,
+    /// Environments whose next build the user approved, so it may download (`allow_downloads`).
+    /// `ensure` uses the approval up, whether it built or found the environment ready.
+    approved: Mutex<BTreeSet<EnvId>>,
     envs: Mutex<BTreeMap<EnvId, EnvInfo>>,
     /// Environments disabled after repeated crashes. The source of truth for `EnvState::Disabled`:
     /// it outlives re-plans and builds, so the state never depends on what the disk check finds.
@@ -151,13 +153,22 @@ pub struct EnvManager {
     uv_fetch: tokio::sync::Mutex<()>,
 }
 
+/// Drops the build approval of an environment when `ensure` returns.
+struct UsedApproval<'a>(&'a EnvManager, &'a EnvId);
+
+impl Drop for UsedApproval<'_> {
+    fn drop(&mut self) {
+        crate::lock(&self.0.approved).remove(self.1);
+    }
+}
+
 /// Attempts of a uv step that failed on the network; each continues from uv's cache.
 const NET_ATTEMPTS: u32 = 4;
 
 impl EnvManager {
     pub fn new(uv: UvLocator, data_dir: PathBuf) -> Self {
         let cache_dir = std::env::var_os("GRAFT_UV_CACHE_DIR").filter(|v| !v.is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("uvc"));
-        Self { uv, python_root: default_python_root(), cache_dir, data_dir, downloads: AtomicBool::new(false), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default(), progress: Fanout::default(), setup_active: AtomicUsize::new(0), uv_fetch: tokio::sync::Mutex::new(()) }
+        Self { uv, python_root: default_python_root(), cache_dir, data_dir, approved: Mutex::default(), envs: Mutex::default(), disabled: Mutex::default(), events: Fanout::default(), progress: Fanout::default(), setup_active: AtomicUsize::new(0), uv_fetch: tokio::sync::Mutex::new(()) }
     }
 
     pub fn with_python_root(mut self, root: PathBuf) -> Self {
@@ -165,9 +176,10 @@ impl EnvManager {
         self
     }
 
-    /// Allow uv to download (Python, wheels). Off by default: the approval policy turns it on.
-    pub fn set_downloads_approved(&self, approved: bool) {
-        self.downloads.store(approved, Ordering::SeqCst);
+    /// Lets the next build of `env` download (Python, wheels): the user approved that build. Builds
+    /// run offline otherwise, unless a setup is running.
+    pub fn allow_downloads(&self, env: &EnvId) {
+        crate::lock(&self.approved).insert(env.clone());
     }
 
     pub fn subscribe(&self) -> mpsc::UnboundedReceiver<EnvEvent> {
@@ -281,6 +293,8 @@ impl EnvManager {
         if info.kind != WorkerKind::Python {
             return Err(EnvError::Unsupported(info.kind));
         }
+        // The approval covers this one call, whatever it finds.
+        let _used = UsedApproval(self, env);
         let _guard = FileLock::acquire(self.data_dir.join("e").join(format!("{}.lock", env.0))).await?;
         let torch_index = project::choose_torch_index(&info.torch_indexes).await;
         let text = project::generate(&info, &self.python_root, torch_index.as_deref())?;
@@ -325,7 +339,7 @@ impl EnvManager {
 
     async fn build_steps(&self, info: &EnvInfo, project_text: &str, torch_index: Option<&str>, track: &progress::Tracker<'_>) -> Result<String, EnvError> {
         let env = &info.id;
-        let uv = Uv { exe: self.uv_exe(env).await?, vars: self.uv_vars(&info.python_version) };
+        let uv = Uv { exe: self.uv_exe(env).await?, vars: self.uv_vars(env, &info.python_version) };
         let on_line = |line: &str| {
             self.events.send(EnvEvent { env: env.clone(), phase: "uv".into(), line: Some(line.to_string()) });
             track.line(line);
@@ -374,7 +388,7 @@ impl EnvManager {
                 Err(f) => {
                     let err = classify(&info.id, &info.group, step, f, &self.data_dir);
                     let transient = matches!(&err, EnvError::Setup(s) if s.kind.is_transient());
-                    if !transient || attempt >= NET_ATTEMPTS || !self.downloads_allowed() {
+                    if !transient || attempt >= NET_ATTEMPTS || !self.downloads_allowed(&info.id) {
                         return Err(err);
                     }
                     let wait = Duration::from_secs([5, 15, 30][(attempt as usize - 1).min(2)]);
@@ -389,7 +403,13 @@ impl EnvManager {
         }
     }
 
-    fn uv_vars(&self, python_version: &str) -> Vec<(String, String)> {
+    /// `uv lock` in a plugin's own folder (a new scaffold), with Graft's uv and managed Python.
+    pub async fn lock_plugin(&self, env: &EnvId, dir: &Path, python_version: &str) -> Result<(), EnvError> {
+        let uv = Uv { exe: self.uv_exe(env).await?, vars: self.uv_vars(env, python_version) };
+        uv.run(&["lock"], dir, &|_| {}).await.map_err(|f| EnvError::Uv(f.tail))
+    }
+
+    fn uv_vars(&self, env: &EnvId, python_version: &str) -> Vec<(String, String)> {
         let path = |p: &Path| p.to_string_lossy().into_owned();
         let mut vars = vec![
             ("UV_CACHE_DIR".into(), path(&self.cache_dir)),
@@ -399,7 +419,7 @@ impl EnvManager {
             ("UV_NO_CONFIG".into(), "1".into()),
             ("UV_NO_PROGRESS".into(), "1".into()),
         ];
-        if !self.downloads_allowed() {
+        if !self.downloads_allowed(env) {
             vars.push(("UV_OFFLINE".into(), "1".into()));
         }
         vars
@@ -419,24 +439,9 @@ impl EnvManager {
     }
 }
 
-/// `GRAFT_PYTHON_ROOT` → `python/` next to the executable (bundled) → in a development build, the source tree
-/// the binary was compiled in; in a release build, a checkout above the executable or the working directory.
-/// Release binaries carry no build-machine paths.
+/// [`find_python_root`], else the first folder searched (an error then names it).
 fn default_python_root() -> PathBuf {
-    if let Some(root) = std::env::var_os("GRAFT_PYTHON_ROOT").filter(|v| !v.is_empty()) {
-        return PathBuf::from(root);
-    }
-    let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf));
-    let bundled = exe_dir.as_ref().map(|d| d.join("python")).unwrap_or_else(|| PathBuf::from("python"));
-    let mut candidates = vec![bundled.clone()];
-    #[cfg(debug_assertions)]
-    candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python"));
-    #[cfg(not(debug_assertions))]
-    for start in exe_dir.into_iter().chain(std::env::current_dir().ok()) {
-        candidates.extend(start.ancestors().map(|a| a.join("python")));
-    }
-    let root = candidates.into_iter().find(|d| d.join("graft-worker").is_dir()).unwrap_or(bundled);
-    root.canonicalize().unwrap_or(root)
+    find_python_root().or_else(|| python_root_candidates().into_iter().next()).unwrap_or_else(|| PathBuf::from("python"))
 }
 
 /// blake3 of the generated project text: what `graft-env.json` records as `inputs_hash`.

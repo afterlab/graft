@@ -141,7 +141,7 @@ impl IpcEngine {
         self.inner.pending.lock().expect("pending").insert(id, reply);
         // A cancelled call (dropped future) must not leave its slot behind.
         let _slot = PendingSlot { inner: &self.inner, id };
-        tx.send(ClientMsg::Request { id, call }).map_err(|_| lost())?;
+        tx.send(ClientMsg::Request { id, call: Box::new(call) }).map_err(|_| lost())?;
         let value = answer.await.map_err(|_| lost())??;
         serde_json::from_value(value).map_err(|e| CoreError::Other { message: format!("decode: {e}") })
     }

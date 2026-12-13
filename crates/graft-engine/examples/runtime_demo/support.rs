@@ -219,7 +219,6 @@ impl Demo {
         let mut wc = WorkersConfig::new(WorkerDirs { temp: worker_dir("temp"), cache: worker_dir("cache"), outputs: worker_dir("outputs") });
         wc.settings.ram_budget_bytes = opts.ram_budget_mb.map(|mb| mb << 20);
         let envs = Arc::new(EnvManager::new(UvLocator::from_env(), data));
-        envs.set_downloads_approved(opts.approve_downloads);
         let pool = Arc::new(WorkerPool::new(wc, envs));
         let specs = Arc::new(Specs { registry: registry() });
         let models = Arc::new(ModelRegistry::open(Vec::new(), demo_dir().join("model-index.json")).expect("model registry"));
@@ -227,13 +226,19 @@ impl Demo {
         cfg.run_order = opts.run_order;
         let rt = Runtime::new(cfg, Arc::new(specs.registry.clone()), models, pool);
         rt.set_rust_nodes(demo_node);
+        if opts.approve_downloads {
+            // The demo's environments are approved to download what their builds need.
+            for env in rt.workers.envs.status() {
+                rt.workers.envs.allow_downloads(&env.id);
+            }
+        }
         let seeds = Arc::new(JsonSeedState::in_memory());
         rt.set_seed_state(seeds.clone());
         let printer = print_events(&rt);
         Self { rt, specs, seeds, printer }
     }
 
-    pub fn job(&self, doc: &GraphDoc, cache: CacheMode, approve_effects: bool) -> JobSpec {
+    pub fn job(&self, doc: &GraphDoc, cache: CacheMode) -> JobSpec {
         let (specs, seeds, doc2) = (self.specs.clone(), self.seeds.clone(), doc.clone());
         let (hashes, envs) = (self.rt.impl_hashes(), self.rt.environments());
         let input_dir = demo_dir().join("inputs");
@@ -267,7 +272,6 @@ impl Demo {
             }),
             priority: 0,
             cache,
-            approve_effects,
             input_dir: Some(input_dir),
         }
     }
@@ -278,8 +282,8 @@ impl Demo {
     }
 
     /// Runs a graph to its end and prints the result.
-    pub async fn run(&self, doc: &GraphDoc, cache: CacheMode, approve_effects: bool) -> JobSnapshot {
-        let id = self.rt.enqueue(self.job(doc, cache, approve_effects));
+    pub async fn run(&self, doc: &GraphDoc, cache: CacheMode) -> JobSnapshot {
+        let id = self.rt.enqueue(self.job(doc, cache));
         let snap = self.rt.wait(&id).await.expect("job exists");
         summary(&self.rt, &snap);
         snap
@@ -329,14 +333,7 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
     let mut rx = rt.subscribe();
     tokio::spawn(async move {
         loop {
-            let ev = match rx.recv().await {
-                Ok(ev) => ev,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                    say(format!("(missed {n} events)"));
-                    continue;
-                }
-                Err(_) => break,
-            };
+            let Some(ev) = rx.recv().await else { break };
             match ev {
                 RunEvent::JobQueued { job } => say(format!("event   job_queued {}", job.0)),
                 RunEvent::JobStarted { job } => say(format!("event   job_started {}", job.0)),

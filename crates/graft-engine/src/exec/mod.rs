@@ -10,6 +10,7 @@ mod memory;
 mod node;
 mod regions;
 mod rust;
+pub(crate) mod saved;
 mod store;
 mod worker;
 
@@ -28,7 +29,8 @@ pub(crate) type Outs = BTreeMap<PortName, Value>;
 pub(crate) enum Fail {
     Error { node: Option<String>, kind: String, message: String, detail: Option<String> },
     Cancelled,
-    /// An unapproved side effect (or something that reads one): the node does not run.
+    /// A node whose input a region did not produce (an output fed by a side effect that did not
+    /// run): the node does not run.
     Skipped,
 }
 

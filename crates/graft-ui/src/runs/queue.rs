@@ -51,7 +51,7 @@ fn phase_of(state: &NodeRunState) -> ActivityPhase {
         NodeRunState::Running { .. } => ActivityPhase::Running,
         NodeRunState::Done { .. } => ActivityPhase::Done,
         NodeRunState::Failed { .. } => ActivityPhase::Failed,
-        NodeRunState::Skipped => ActivityPhase::Skipped,
+        NodeRunState::Skipped | NodeRunState::Cancelled => ActivityPhase::Skipped,
     }
 }
 
@@ -85,6 +85,7 @@ fn state_text(state: &NodeRunState) -> String {
         NodeRunState::Done { ms } => duration_text(*ms),
         NodeRunState::Failed { message } => message.clone(),
         NodeRunState::Skipped => "not run".into(),
+        NodeRunState::Cancelled => "cancelled".into(),
     }
 }
 

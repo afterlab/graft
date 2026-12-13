@@ -4,6 +4,7 @@
 
 use crate::runtime::Inner;
 use graft_protocol::{FreeMode, MemInfo, ModelCmd, ModelState, Residency, Tier};
+use graft_types::fs_util::size_label;
 use graft_workers::{EnvId, WorkerHandle};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -61,19 +62,11 @@ pub struct FreeReport {
     pub mode: FreeMode,
     pub before: Option<MemUse>,
     pub after: Option<MemUse>,
-    /// VRAM free afterwards minus VRAM free before (0 when nothing moved).
+    /// Bytes of the models that left the accelerator (or the worker, for `unload`): what Graft moved,
+    /// not the change in free VRAM, which other processes also move.
     pub freed_bytes: u64,
     /// Labels of the models that left the accelerator (or the worker, for `unload`).
     pub moved: Vec<String>,
-}
-
-fn mb(b: u64) -> u64 {
-    b / 1_000_000
-}
-
-/// "10.90 GB" style for logs: decimal units, like downloads and model sizes everywhere else.
-pub(crate) fn gib(b: u64) -> String {
-    format!("{:.2} GB", b as f64 / 1e9)
 }
 
 /// The host's own RAM numbers (no worker running yet).
@@ -188,7 +181,7 @@ impl Inner {
             }
         }
         let after = self.memory_state();
-        let moved = before
+        let gone: Vec<&ResidentModel> = before
             .models
             .iter()
             .filter(|b| {
@@ -198,12 +191,9 @@ impl Inner {
                     _ => b.tier == Tier::Gpu && now.is_none_or(|a| a.tier != Tier::Gpu),
                 }
             })
-            .map(|m| format!("{} ({} MB)", m.label, mb(m.bytes)))
             .collect();
-        let freed = match (before.vram, after.vram) {
-            (Some(b), Some(a)) => a.free().saturating_sub(b.free()),
-            _ => 0,
-        };
+        let freed = gone.iter().map(|m| m.bytes).sum();
+        let moved = gone.iter().map(|m| format!("{} ({})", m.label, size_label(m.bytes))).collect();
         let report = FreeReport { mode, before: before.vram, after: after.vram, freed_bytes: freed, moved };
         if errors.is_empty() { Ok(report) } else { Err(errors.join("; ")) }
     }
@@ -242,7 +232,7 @@ pub(crate) fn forward(inner: &Arc<Inner>) {
 /// One line for the log: "VRAM 14.20 GB free of 25.76 GB".
 pub(crate) fn describe(m: Option<MemUse>) -> String {
     match m {
-        Some(m) => format!("{} free of {}", gib(m.free()), gib(m.total)),
+        Some(m) => format!("{} free of {}", size_label(m.free()), size_label(m.total)),
         None => "no accelerator worker is running".to_owned(),
     }
 }

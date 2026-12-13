@@ -219,7 +219,8 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
 - **Build** (`ensure`): under `<data>/e/<id>.lock` (and `<data>/py.lock` for the Python install): `uv python
   install --no-bin --no-registry <ver>` (no shims on PATH, no Windows registry entry), `uv lock`, `uv sync
   --frozen`; uv runs with `UV_CACHE_DIR`, `UV_PYTHON_INSTALL_DIR=<data>/py`, `UV_PYTHON_PREFERENCE=only-managed`,
-  `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless downloads were approved (`set_downloads_approved`): a build that
+  `UV_NO_CONFIG=1`, and `UV_OFFLINE=1` unless the user approved this environment's build (`allow_downloads(env)`,
+  used up by the next `ensure`) or a setup runs: a build that
   needs the network fails with `DownloadRequired` (the approval prompt), never fetches silently. `graft-env.json`
   records the hash of the generated project, the lock hash (blake3, `EnvInfo.lock_hash`) and the wheel set; an
   environment built from the same inputs is reused without running uv. `plan` regenerates the project for the
@@ -230,11 +231,12 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   failures are `EnvError::Setup(SetupFailure)` (kind, title, what to do, uv's error lines). A uv step that fails
   on the network is run again up to four times (5, 15, 30 s apart); uv keeps finished wheels in its cache, so a
   retry continues where the connection dropped.
-- **uv download** (`fetch.rs`, pins in `uv_pin.rs`, the only place the version and checksums live, with how to
-  bump them): when no uv is found and downloads are allowed, the pinned release archive for this platform (Linux
-  and Windows x86_64 and aarch64, macOS) is fetched into `<data>/bin/.download/` with HTTP range requests (a
-  dropped connection resumes from the bytes on disk; 15 s connect and 45 s stall timeouts; four attempts), its
-  size and sha256 checked against the compiled-in values (a mismatch is deleted and fetched once more), and only
+- **uv download** (`uv_pin.rs`: the pins, the only place the version and checksums live, with how to bump them,
+  and the fetch): when no uv is found and downloads are allowed, the pinned release archive for this platform
+  (Linux and Windows x86_64 and aarch64, macOS) is fetched into `<data>/bin/.download/` by the same downloader
+  as declared models (graft-registry `download::fetch`: HTTP range requests, so a dropped connection or a killed
+  process resumes from the bytes on disk; 20 s connect and 45 s stall timeouts; six attempts), its size and
+  sha256 checked against the compiled-in values (a mismatch is deleted and fetched once more), and only
   the `uv` executable unpacked into `<data>/bin` with `uv.version` beside it. Proxies come from
   `HTTPS_PROXY` / `ALL_PROXY` / `HTTP_PROXY` (as uv reads them); `GRAFT_UV_DOWNLOAD_URL` names a mirror. An
   explicit `GRAFT_UV` that does not exist is an error, never replaced by a download.
@@ -252,6 +254,6 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   `graft env sync` (text progress; `-v` adds uv's lines) drive these. The run approval `sync_environment` in
   the app is answered by that screen (Download and set up / Later), not by the generic approval dialog.
 - **Locations**: `GRAFT_UV` → `uv` next to the executable → PATH → `<data>/bin`; `GRAFT_PYTHON_ROOT` overrides where
-  `graft-sdk` / `graft-worker` come from; `GRAFT_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
+  `graft-sdk` / `graft-worker` and the built-in packs (`plugins`) come from (the lookup without it: core-api.md §Start); `GRAFT_UV_CACHE_DIR` overrides `<data>/uvc` (development: reuse
   an existing uv cache instead of downloading wheels again).
 - Updating an environment stops its worker first: `WorkerPool::sync_env`.

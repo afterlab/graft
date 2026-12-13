@@ -4,7 +4,8 @@
 //! per-step progress ([`SetupProgress`], read from uv's output). The app's setup screen and
 //! `graft env sync` both drive these.
 
-use super::{EnvError, EnvId, EnvInfo, EnvManager, EnvState, fetch, project, sizes, uv_pin};
+use super::{EnvError, EnvId, EnvInfo, EnvManager, EnvState, project, sizes, uv_pin};
+use graft_types::fs_util::size_label;
 pub use super::failure::{FailureKind, SetupFailure};
 use super::failure;
 use std::path::PathBuf;
@@ -111,9 +112,9 @@ impl EnvManager {
         self.data_dir.join("bin")
     }
 
-    /// Downloads are allowed: approved by the policy, or a setup is running.
-    pub(crate) fn downloads_allowed(&self) -> bool {
-        self.downloads.load(Ordering::SeqCst) || self.setup_active.load(Ordering::SeqCst) > 0
+    /// Downloads are allowed: the user approved this environment's build, or a setup is running.
+    pub(crate) fn downloads_allowed(&self, env: &EnvId) -> bool {
+        crate::lock(&self.approved).contains(env) || self.setup_active.load(Ordering::SeqCst) > 0
     }
 
     pub fn subscribe_progress(&self) -> tokio::sync::mpsc::UnboundedReceiver<SetupProgress> {
@@ -126,7 +127,7 @@ impl EnvManager {
 
     /// A uv that is already here: `GRAFT_UV`, bundled, on PATH, or fetched before.
     pub fn find_uv(&self) -> Option<PathBuf> {
-        self.uv.locate().ok().or_else(|| fetch::fetched(&self.bin_dir()))
+        self.uv.locate().ok().or_else(|| uv_pin::fetched(&self.bin_dir()))
     }
 
     /// The uv to run: found, else the pinned release downloaded into `<data>/bin` (when downloads
@@ -138,15 +139,15 @@ impl EnvManager {
             Err(_) => {}
         }
         let bin = self.bin_dir();
-        if let Some(p) = fetch::fetched(&bin) {
+        if let Some(p) = uv_pin::fetched(&bin) {
             return Ok(p);
         }
-        if !self.downloads_allowed() {
-            return fetch::any_fetched(&bin).ok_or_else(|| EnvError::DownloadRequired { env: env.clone(), step: "download uv".into() });
+        if !self.downloads_allowed(env) {
+            return uv_pin::any_fetched(&bin).ok_or_else(|| EnvError::DownloadRequired { env: env.clone(), step: "download uv".into() });
         }
         let _one = self.uv_fetch.lock().await;
         let _cross_process = super::uv::FileLock::acquire(bin.join("uv.lock")).await?;
-        if let Some(p) = fetch::fetched(&bin) {
+        if let Some(p) = uv_pin::fetched(&bin) {
             return Ok(p);
         }
         let size = uv_pin::this_platform().map_or(0, |a| a.size);
@@ -156,7 +157,7 @@ impl EnvManager {
         let dir = bin.clone();
         let mut job = tokio::task::spawn_blocking(move || {
             let (p, n) = (tx.clone(), tx);
-            fetch::fetch_uv(&dir, &move |done, _| drop(p.send(Ok(done))), &move |line| drop(n.send(Err(line.to_string()))))
+            uv_pin::fetch_uv(&dir, &move |done, _| drop(p.send(Ok(done))), &move |line| drop(n.send(Err(line.to_string()))))
         });
         let result = loop {
             tokio::select! {
@@ -183,10 +184,16 @@ impl EnvManager {
         }
     }
 
-    /// What a setup of every environment that is not ready would download, with sizes and the disk
-    /// check. `probe` measures wheels the locks list without a size (one HEAD request each).
-    pub async fn setup_plan(&self, probe: bool) -> SetupPlan {
-        let envs: Vec<EnvInfo> = self.status().into_iter().filter(|e| e.kind == graft_types::WorkerKind::Python && !matches!(e.state, EnvState::Ready | EnvState::Disabled)).collect();
+    /// What a setup of every environment that is not ready (or of `only` those) would download, with
+    /// sizes and the disk check. `probe` measures wheels the locks list without a size (one HEAD
+    /// request each).
+    pub async fn setup_plan(&self, probe: bool, only: Option<&[EnvId]>) -> SetupPlan {
+        let envs: Vec<EnvInfo> = self
+            .status()
+            .into_iter()
+            .filter(|e| e.kind == graft_types::WorkerKind::Python && !matches!(e.state, EnvState::Ready | EnvState::Disabled))
+            .filter(|e| only.is_none_or(|ids| ids.contains(&e.id)))
+            .collect();
         let mut steps = Vec::new();
         let mut notes = Vec::new();
         let uv_needed = self.find_uv().is_none() && !envs.is_empty();
@@ -216,6 +223,8 @@ impl EnvManager {
         let (mut torch, mut deps): (Vec<sizes::Package>, Vec<sizes::Package>) = (Vec::new(), Vec::new());
         let mut torch_title = String::from("PyTorch");
         let mut cuda = false;
+        // Some environment asks for a CUDA build: a CPU choice then means no usable driver.
+        let mut wants_gpu = false;
         let mut plugins: Vec<String> = Vec::new();
         // uv's cache downloads a wheel once for every environment that installs it.
         let mut downloading: std::collections::BTreeSet<(String, String)> = std::collections::BTreeSet::new();
@@ -225,6 +234,7 @@ impl EnvManager {
         for env in &envs {
             let set = project::choose_torch_index(&env.torch_indexes).await;
             cuda |= set.as_deref().is_some_and(|s| s.starts_with("cu"));
+            wants_gpu |= env.torch_indexes.iter().any(|s| s.starts_with("cu"));
             let installed = sizes::installed(&env.dir, &env.python_version);
             let mut seen = std::collections::BTreeSet::new();
             let locks = env.plugins.iter().map(|p| p.lock.clone()).chain(["graft-sdk", "graft-worker"].iter().map(|r| self.python_root.join(r).join("uv.lock")));
@@ -268,7 +278,15 @@ impl EnvManager {
             return self.empty_plan(notes);
         };
         let sum = |v: &[sizes::Package]| v.iter().map(|p| p.bytes.unwrap_or(0)).sum::<u64>();
-        let torch_detail = if cuda { "GPU build matched to this machine's NVIDIA driver, with its CUDA libraries" } else { "No supported NVIDIA driver found: the CPU build" };
+        let torch_detail = if cuda {
+            "GPU build matched to this machine's NVIDIA driver, with its CUDA libraries"
+        } else if wants_gpu {
+            "No supported NVIDIA driver found: the CPU build"
+        } else if torch.is_empty() {
+            "Not needed: the plugins being set up do not use the GPU"
+        } else {
+            "CPU build: the plugins being set up do not need the GPU"
+        };
         steps.push(PlanStep { key: StepKey::Torch, title: torch_title, detail: format!("{torch_detail} ({} packages)", torch.len()), bytes: sum(&torch), exact: torch_exact, packages: torch.len(), needed: !torch.is_empty() });
         plugins.sort();
         plugins.dedup();
@@ -300,14 +318,14 @@ impl EnvManager {
             envs: envs.iter().map(|e| e.id.clone()).collect(),
             download_bytes: download,
             disk_needed,
-            disk_free: super::disk::free_bytes(&self.data_dir),
+            disk_free: graft_registry::download::free_bytes(&self.data_dir),
             disk_path: self.data_dir.clone(),
             notes,
         }
     }
 
     fn empty_plan(&self, notes: Vec<String>) -> SetupPlan {
-        SetupPlan { steps: Vec::new(), envs: Vec::new(), download_bytes: 0, disk_needed: 0, disk_free: super::disk::free_bytes(&self.data_dir), disk_path: self.data_dir.clone(), notes }
+        SetupPlan { steps: Vec::new(), envs: Vec::new(), download_bytes: 0, disk_needed: 0, disk_free: graft_registry::download::free_bytes(&self.data_dir), disk_path: self.data_dir.clone(), notes }
     }
 
     /// Build every environment that is not ready (or `only` those): disk check, uv, then each
@@ -321,10 +339,10 @@ impl EnvManager {
             }
         }
         let _release = Release(&self.setup_active);
-        let plan = self.setup_plan(false).await;
+        let plan = self.setup_plan(false, only).await;
         if !plan.disk_ok() {
             let free = plan.disk_free.unwrap_or(0);
-            let detail = format!("needs about {} GB free on {}, {} GB free", gb(plan.disk_needed), plan.disk_path.display(), gb(free));
+            let detail = format!("needs about {} free on {}, {} free", size_label(plan.disk_needed), plan.disk_path.display(), size_label(free));
             return Err(failure::failure(FailureKind::DiskFull, detail, &self.data_dir));
         }
         let targets: Vec<EnvId> = match only {
@@ -353,8 +371,4 @@ impl EnvManager {
             }
         }
     }
-}
-
-fn gb(bytes: u64) -> String {
-    format!("{:.1}", bytes as f64 / 1e9)
 }

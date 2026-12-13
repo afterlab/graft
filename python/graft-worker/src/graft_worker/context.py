@@ -103,7 +103,7 @@ class TaskContext:
 
     def temp_path(self, suffix: str) -> Path:
         self._temp_seq += 1
-        folder = Path(self._dirs.temp)
+        folder = Path(self._dirs.temp) / self._task.job  # the job's preview folder, removed with the session
         folder.mkdir(parents=True, exist_ok=True)
         return folder / f"t{self.task_id}-{self._temp_seq}{suffix}"
 

@@ -72,9 +72,22 @@ fn split<'a>(arg: &'a str, flag: &str, shape: &str) -> CliResult<(&'a str, &'a s
     arg.split_once('=').filter(|(k, _)| !k.is_empty()).ok_or_else(|| CliError::usage(format!("{flag} {arg:?}: expected {shape}")))
 }
 
+/// A file given on the command line (`{"path": "photo.png"}`) is relative to where the command
+/// runs, like any shell argument: made absolute when the file is there.
+fn from_cwd(mut v: serde_json::Value) -> serde_json::Value {
+    if let Some(serde_json::Value::String(p)) = v.as_object_mut().and_then(|m| m.get_mut("path"))
+        && Path::new(p.as_str()).is_relative()
+        && let Ok(abs) = std::path::absolute(&*p)
+        && abs.exists()
+    {
+        *p = abs.to_string_lossy().into_owned();
+    }
+    v
+}
+
 pub fn inputs(args: &[String]) -> CliResult<BTreeMap<graft_types::PortName, serde_json::Value>> {
     args.iter()
-        .map(|a| split(a, "--input", "name=value").map(|(k, v)| (k.into(), value(v))))
+        .map(|a| split(a, "--input", "name=value").map(|(k, v)| (k.into(), from_cwd(value(v)))))
         .collect()
 }
 
@@ -85,7 +98,7 @@ pub fn sets(args: &[String]) -> CliResult<Vec<(String, serde_json::Value)>> {
             if !k.contains(':') {
                 return Err(CliError::usage(format!("--set {a:?}: expected node:port=<json>")));
             }
-            Ok((k.to_owned(), value(v)))
+            Ok((k.to_owned(), from_cwd(value(v))))
         })
         .collect()
 }

@@ -121,7 +121,6 @@ pub(crate) struct JobCtx {
     pub rt: Arc<Inner>,
     pub state: Arc<JobState>,
     pub cache: crate::CacheMode,
-    pub approve_effects: bool,
     pub banks: BankSource,
     pub input_dir: Option<PathBuf>,
     pub graph_json: String,
@@ -141,6 +140,11 @@ pub(crate) struct JobCtx {
 impl JobCtx {
     pub fn id(&self) -> &JobId {
         &self.state.id
+    }
+
+    /// This job's preview folder, `<session temp>/<job>/` (removed with the session).
+    pub fn temp_dir(&self) -> PathBuf {
+        self.rt.config.temp_dir.join(&self.id().0)
     }
 
     /// A value imported into a worker for one task (a disk-cache hit, a value from another environment):
@@ -205,7 +209,7 @@ impl JobCtx {
     }
 
     pub fn emit(&self, ev: RunEvent) {
-        let _ = self.rt.events.send(ev);
+        self.rt.events.send(ev);
     }
 
     pub fn log(&self, level: &str, source: &str, message: impl Into<String>) {
@@ -288,7 +292,7 @@ impl JobCtx {
             Fail::Skipped => self.set_node(path, NodeRunState::Skipped),
             Fail::Cancelled => {
                 if crate::lock(&self.state.started).contains_key(path) {
-                    self.set_node(path, NodeRunState::Failed { message: "cancelled".into() });
+                    self.set_node(path, NodeRunState::Cancelled);
                 }
             }
         }

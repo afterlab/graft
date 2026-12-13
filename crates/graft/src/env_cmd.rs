@@ -17,16 +17,20 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
     match cmd {
         EnvCmd::Status => {
             let local = engine::local_only(config)?;
-            for env in local.environments() {
+            let envs = local.environments();
+            if envs.is_empty() {
+                eprintln!("{}", no_environments(&local.config));
+            }
+            for env in envs {
                 let plugins: Vec<String> = env.plugins.iter().map(|p| format!("{} {}", p.name, p.version)).collect();
-                println!("{}\t{:?}\t{}\t{}", env.id.0, env.state, env.python_version, plugins.join(", "));
+                println!("{}\t{:?}\t{}\t{}\t{}", env.id.0, env.state, env.python_version, env.python.display(), plugins.join(", "));
             }
             local.shutdown().await;
             Ok(exit::OK)
         }
         EnvCmd::Plan => {
             let local = engine::local_only(config)?;
-            let plan = local.runtime().workers.envs.setup_plan(true).await;
+            let plan = local.runtime().workers.envs.setup_plan(true, None).await;
             print_plan(&plan);
             local.shutdown().await;
             Ok(exit::OK)
@@ -35,18 +39,13 @@ pub async fn run(cmd: EnvCmd) -> CliResult {
     }
 }
 
-pub fn human(bytes: u64) -> String {
-    let b = bytes as f64;
-    if b >= 1e9 {
-        format!("{:.2} GB", b / 1e9)
-    } else if b >= 1e6 {
-        format!("{:.1} MB", b / 1e6)
-    } else if b >= 1e3 {
-        format!("{:.0} kB", b / 1e3)
-    } else {
-        format!("{bytes} B")
-    }
+/// No plugin needs Python: says where plugins were looked for.
+fn no_environments(config: &graft_core::Config) -> String {
+    let roots: Vec<String> = config.plugin_roots().iter().map(|r| r.display().to_string()).collect();
+    format!("no Python environments: no plugin in {} needs one", if roots.is_empty() { "any plugin folder".into() } else { roots.join(", ") })
 }
+
+use graft_types::fs_util::size_label;
 
 fn label(key: StepKey) -> &'static str {
     match key {
@@ -70,19 +69,19 @@ fn print_plan(plan: &SetupPlan) {
         } else if step.bytes == 0 {
             String::new()
         } else if step.exact {
-            human(step.bytes)
+            size_label(step.bytes)
         } else {
-            format!("about {}", human(step.bytes))
+            format!("about {}", size_label(step.bytes))
         };
         eprintln!("  {:<44} {:>16}  {}", step.title, size, step.detail);
     }
-    eprintln!("  {:<44} {:>16}", "Total download", human(plan.download_bytes));
+    eprintln!("  {:<44} {:>16}", "Total download", size_label(plan.download_bytes));
     match plan.disk_free {
         Some(free) => eprintln!(
             "Disk: needs about {} free on {}; {} free{}",
-            human(plan.disk_needed),
+            size_label(plan.disk_needed),
             plan.disk_path.display(),
-            human(free),
+            size_label(free),
             if plan.disk_ok() { "" } else { " (NOT ENOUGH)" }
         ),
         None => eprintln!("Disk: free space on {} could not be read", plan.disk_path.display()),
@@ -131,7 +130,7 @@ impl Printer {
         };
         let bytes = if p.total > 0 {
             let pct = (p.done as f64 / p.total as f64 * 100.0).min(100.0);
-            format!(" {} of {}{} ({pct:.0}%)", human(p.done), if p.exact { "" } else { "about " }, human(p.total))
+            format!(" {} of {}{} ({pct:.0}%)", size_label(p.done), if p.exact { "" } else { "about " }, size_label(p.total))
         } else {
             String::new()
         };
@@ -146,11 +145,22 @@ async fn sync(config: graft_core::Config, plugin: Option<String>, verbose: bool)
     let session = engine::open(Mode::Headless, true, "graft env sync", config).await?;
     let local = session.local.clone().expect("headless start has a local engine");
     let envs = local.runtime().workers.envs.clone();
+    if envs.status().is_empty() {
+        let message = no_environments(&local.config);
+        session.close().await;
+        return Err(CliError::failed(message));
+    }
     let targets = match &plugin {
-        Some(p) => Some(vec![envs.env_of(p).ok_or_else(|| CliError::failed(format!("no environment plans plugin {p:?}")))?]),
+        Some(p) => match envs.env_of(p) {
+            Some(env) => Some(vec![env]),
+            None => {
+                session.close().await;
+                return Err(CliError::failed(format!("no environment plans plugin {p:?}")));
+            }
+        },
         None => None,
     };
-    let plan = envs.setup_plan(true).await;
+    let plan = envs.setup_plan(true, targets.as_deref()).await;
     print_plan(&plan);
     let mut progress = envs.subscribe_progress();
     let printer = tokio::spawn(async move {

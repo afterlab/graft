@@ -3,7 +3,8 @@
 //! here rather than in `graft_std` because they talk to the worker pool.
 
 use super::{BodyData, Fail, Instance, Outs};
-use crate::{jobs::NodeRunState, memory::{describe, gib}, value::{Val, Value}};
+use crate::{jobs::NodeRunState, memory::describe, value::{Val, Value}};
+use graft_types::fs_util::size_label;
 use graft_compile::{PlanInput, PlanNode};
 use graft_protocol::{FreeMode, ValueRepr};
 use graft_types::{ConstValue, PortName, Type};
@@ -68,8 +69,8 @@ pub(crate) async fn free_vram(inst: &Arc<Instance>, inputs: BTreeMap<PortName, V
         path,
         format!(
             "Free VRAM ({mode_name}{}): freed {}; VRAM before {}, after {}; {moved}",
-            target.map(|t| format!(" to {} free", gib(t))).unwrap_or_default(),
-            gib(report.freed_bytes),
+            target.map(|t| format!(" to {} free", size_label(t))).unwrap_or_default(),
+            size_label(report.freed_bytes),
             describe(report.before),
             describe(report.after),
         ),

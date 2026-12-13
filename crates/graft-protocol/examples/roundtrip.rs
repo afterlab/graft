@@ -35,7 +35,7 @@ fn value_zoo() -> BTreeMap<PortName, ValueDesc> {
         ("model", with_meta("Model<sdxl>", ValueRepr::Resident { id: 7, worker: "w-1".into(), descriptor: Some(descriptor) }, ValueMeta::Model { arch: arch(), name: "base".into(), sha256: Some("cd".repeat(32)), patches: 1, prediction: Some("eps".into()) })),
         ("clip", with_meta("Clip<sdxl>", ValueRepr::Resident { id: 8, worker: "w-1".into(), descriptor: None }, ValueMeta::None)),
         ("vae", with_meta("Vae<sdxl>", ValueRepr::Resident { id: 9, worker: "w-1".into(), descriptor: None }, ValueMeta::Vae { arch: arch(), can_encode: false })),
-        ("image", with_meta("Image", ValueRepr::Shm(ShmRef { segment: "lx-1-w1-3".into(), len: 49152, tensors: vec![tensor], meta: serde_json::json!({"note": "bundle"}) }), ValueMeta::Image { batch: 1, height: 64, width: 64, channels: 3 })),
+        ("image", with_meta("Image", ValueRepr::Shm(ShmRef { segment: "gr1-w1-3".into(), len: 49152, tensors: vec![tensor], meta: serde_json::json!({"note": "bundle"}) }), ValueMeta::Image { batch: 1, height: 64, width: 64, channels: 3 })),
         ("mask", with_meta("Mask", ValueRepr::Chunked { stream: 4, bytes: 4096, tensors: vec![TensorView { name: "mask".into(), dtype: "F32".into(), shape: vec![1, 32, 32], offset: 0 }], meta: serde_json::json!({"value": "mask"}) }, ValueMeta::Mask { batch: 1, height: 64, width: 64 })),
         ("latent", with_meta("Latent<sdxl>", ValueRepr::File { path: "<temp>/latent.safetensors".into(), delete_after: true, tensors: Vec::new(), meta: serde_json::Value::Null }, ValueMeta::Latent { arch: arch(), batch: 2, channels: 4, height: 128, width: 128, noise_mask: false })),
         ("cond", with_meta("Conditioning<sdxl>", ValueRepr::Bytes { data: (0..=255u8).collect() }, ValueMeta::Conditioning { arch: arch(), entries: 1, tokens: 77 })),
@@ -56,7 +56,7 @@ fn host_messages() -> Vec<HostMsg> {
         settings: WorkerSettings { device_index: 0, vram_budget_bytes: Some(8 << 30), ram_budget_bytes: None, memory_mode: "auto".into(), attention: "sdpa".into(), deterministic: true, preview_method: "latent_rgb".into() },
         dirs: WorkerDirs { temp: "<temp>".into(), cache: "<cache>".into(), outputs: "<outputs>".into() },
         path_map: vec![("C:\\".into(), "/mnt/c/".into())],
-        shm_prefix: "lx-1".into(),
+        shm_prefix: "gr1".into(),
         log_level: "info".into(),
     };
     let execute = Execute {
@@ -88,7 +88,7 @@ fn host_messages() -> Vec<HostMsg> {
         HostMsg::Export { req: 1, value: 7, mode: TransferMode::Shm },
         HostMsg::Import { req: 2, value: 70, desc: value_zoo().remove(&PortName::new("image")).expect("image") },
         HostMsg::Chunk(Chunk { stream: 4, seq: 0, last: false, data: vec![1, 2, 3] }),
-        HostMsg::TransferDone { segment: "lx-1-w1-3".into() },
+        HostMsg::TransferDone { segment: "gr1-w1-3".into() },
         HostMsg::ModelCmd { req: 3, cmd: ModelCmd::Unload { key: "base".into() } },
         HostMsg::ModelCmd { req: 4, cmd: ModelCmd::UnloadAll },
         HostMsg::ModelCmd { req: 5, cmd: ModelCmd::Offload { key: "base".into(), tier: Tier::Cpu } },
@@ -127,7 +127,7 @@ fn worker_messages() -> Vec<WorkerMsg> {
         WorkerMsg::Exported { req: 1, desc: value_zoo().remove(&PortName::new("image")).expect("image") },
         WorkerMsg::Imported { req: 2, value: 70 },
         WorkerMsg::Chunk(Chunk { stream: 4, seq: 1, last: true, data: vec![255; 100] }),
-        WorkerMsg::TransferDone { segment: "lx-1-w1-3".into() },
+        WorkerMsg::TransferDone { segment: "gr1-w1-3".into() },
         WorkerMsg::ModelState(ModelState {
             reply_to: Some(5),
             entries: vec![ModelEntryState { key: "base".into(), label: "base".into(), arch: Some("sdxl".into()), bytes: 6 << 30, tier: Tier::Gpu, pinned: true, last_used_ms: 1000, residency: Residency::KeepLoaded }],

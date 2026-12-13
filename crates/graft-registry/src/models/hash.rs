@@ -1,9 +1,7 @@
 //! SHA-256 of model files: streamed, cancellable, run on background threads.
 
-use sha2::{Digest, Sha256 as Hasher};
 use std::{
-    fs::File,
-    io::{self, Read},
+    io,
     path::Path,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -13,24 +11,9 @@ use std::{
     time::Duration,
 };
 
-const CHUNK: usize = 4 << 20;
-
 /// Lower-case hex SHA-256 of a file. Returns `ErrorKind::Interrupted` when `cancel` is set.
 pub fn hash_file(path: &Path, cancel: Option<&AtomicBool>) -> io::Result<graft_types::Sha256> {
-    let mut f = File::open(path)?;
-    let mut hasher = Hasher::new();
-    let mut buf = vec![0u8; CHUNK];
-    loop {
-        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "hashing cancelled"));
-        }
-        let n = f.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-    Ok(graft_types::Sha256::new(format!("{:x}", hasher.finalize())))
+    graft_types::fs_util::sha256_file(path, cancel).map(graft_types::Sha256::new)
 }
 
 /// The content hash of a model folder: SHA-256 over `"<sha256>  <relative path>\n"` for every file,

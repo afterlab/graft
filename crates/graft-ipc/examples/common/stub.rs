@@ -1,5 +1,5 @@
-//! An in-memory engine that answers every `EngineApi` call with plausible data, so the IPC layer
-//! and the MCP server can be exercised before (and without) the real engine. Not used by the app.
+//! An in-memory engine for the IPC and MCP examples: documents, runs, models and approvals answer
+//! with plausible data; plugin, bundle and download calls say the stub does not do them.
 
 use graft_core::*;
 use graft_engine::{ErrorSummary, RunEvent};
@@ -34,6 +34,10 @@ pub struct StubEngine {
     step_delay: Duration,
     state: Mutex<State>,
     me: std::sync::Weak<StubEngine>,
+}
+
+fn unsupported(what: &str) -> CoreError {
+    CoreError::Other { message: format!("the stub engine does not do {what}") }
 }
 
 impl StubEngine {
@@ -162,6 +166,7 @@ impl StubEngine {
             manifest: path.with_extension("png.graft-manifest.json"),
             path,
             mime: "image/png".into(),
+            text: None,
             bytes,
             width: Some(w),
             height: Some(h),
@@ -355,6 +360,66 @@ impl EngineApi for StubEngine {
             });
         }
         Ok(ApprovalDecision::Approved { remember: false })
+    }
+    async fn close_document(&self, _doc: DocId) -> Result<()> {
+        Err(unsupported("close_document"))
+    }
+    async fn set_active_document(&self, _doc: DocId) -> Result<()> {
+        Err(unsupported("set_active_document"))
+    }
+    async fn locate_file(&self, _doc: DocId, _target: FileTarget, _file: PathBuf, _origin: Origin) -> Result<Applied> {
+        Err(unsupported("locate_file"))
+    }
+    async fn export_workflow(&self, _doc: DocId, _target: PathBuf) -> Result<BundleReport> {
+        Err(unsupported("export_workflow"))
+    }
+    async fn import_workflow(&self, _bundle: PathBuf, _dest: Option<PathBuf>) -> Result<DocId> {
+        Err(unsupported("import_workflow"))
+    }
+    async fn list_declared_models(&self) -> Result<Vec<DeclaredModelInfo>> {
+        Ok(Vec::new())
+    }
+    async fn download_models(&self, _req: ModelDownloadRequest) -> Result<ModelDownloadReport> {
+        Err(unsupported("download_models"))
+    }
+    async fn cancel_model_download(&self, _plugin: String, _model: String) -> Result<bool> {
+        Ok(false)
+    }
+    async fn list_plugins(&self) -> Result<Vec<PluginInfo>> {
+        Ok(Vec::new())
+    }
+    async fn reload_plugins(&self, _opts: ReloadOptions) -> Result<ReloadReport> {
+        Err(unsupported("reload_plugins"))
+    }
+    async fn add_plugin(&self, _req: AddPlugin) -> Result<PluginAction> {
+        Err(unsupported("add_plugin"))
+    }
+    async fn update_plugin(&self, _name: String) -> Result<PluginAction> {
+        Err(unsupported("update_plugin"))
+    }
+    async fn remove_plugin(&self, _name: String) -> Result<PluginAction> {
+        Err(unsupported("remove_plugin"))
+    }
+    async fn plugin_versions(&self, _source: String) -> Result<PluginVersions> {
+        Err(unsupported("plugin_versions"))
+    }
+    async fn resolve_plugin(&self, _req: ResolvePlugin) -> Result<ResolvedPlugin> {
+        Err(unsupported("resolve_plugin"))
+    }
+    async fn plugin_capabilities(&self, _req: CapabilityRequest) -> Result<PluginCapabilities> {
+        Err(unsupported("plugin_capabilities"))
+    }
+    async fn plugin_gc(&self, _apply: bool, _origin: Origin) -> Result<PluginGcReport> {
+        Err(unsupported("plugin_gc"))
+    }
+    async fn check_plugins(&self, _graph: GraphSource) -> Result<PluginCheck> {
+        Err(unsupported("check_plugins"))
+    }
+    async fn sync_plugins(&self, _req: PluginSync) -> Result<SyncReport> {
+        Err(unsupported("sync_plugins"))
+    }
+    async fn export_workflow_with(&self, _doc: DocId, _target: PathBuf, _opts: ExportOptions) -> Result<BundleReport> {
+        Err(unsupported("export_workflow_with"))
     }
     fn subscribe(&self) -> EventStream {
         let (tx, rx) = async_channel::unbounded();

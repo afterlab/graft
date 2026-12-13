@@ -1,8 +1,8 @@
 //! What Preferences changes on a running engine: the approval settings, the agents switch, the model
-//! folders (the registry rescans) and an environment rebuild.
+//! folders (the registry rescans), the media programs and an environment rebuild.
 
 use super::LocalEngine;
-use crate::{util::lock, AgentPresence, ApprovalsSection, EngineEvent};
+use crate::{util::lock, AgentPresence, ApprovalsSection, EngineEvent, MediaSection};
 use graft_registry::ModelRoot;
 use std::sync::Arc;
 
@@ -43,6 +43,14 @@ impl LocalEngine {
             }
             Err(e) => tracing::warn!("model scan: {e}"),
         });
+    }
+
+    /// The ffmpeg and ffprobe the media nodes use: every worker started from now on gets them as
+    /// `GRAFT_FFMPEG` / `GRAFT_FFPROBE` (a running worker keeps what it started with).
+    pub fn set_media(&self, media: &MediaSection) {
+        let env = media.worker_env(|var| std::env::var_os(var));
+        tracing::info!("media programs for new workers: {}", if env.is_empty() { "found on PATH".to_owned() } else { env.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ") });
+        *lock(&self.runtime.workers.config.live_env) = env;
     }
 
     /// Stops the environment's worker and forgets its build, so the setup screen builds it again.

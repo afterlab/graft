@@ -184,6 +184,7 @@ impl RunLog {
             NodeRunState::Done { ms } => (ActivityPhase::Done, None, duration_text(ms).into()),
             NodeRunState::Failed { .. } => (ActivityPhase::Failed, None, "failed".into()),
             NodeRunState::Skipped => (ActivityPhase::Skipped, None, "not run".into()),
+            NodeRunState::Cancelled => (ActivityPhase::Skipped, None, "cancelled".into()),
         };
         Some(Visual { phase, frac, tag, preview })
     }
@@ -200,7 +201,7 @@ impl RunLog {
                 NodeRunState::Queued => 3,
                 NodeRunState::Done { .. } => 2,
                 NodeRunState::Cached => 1,
-                NodeRunState::Skipped => 0,
+                NodeRunState::Skipped | NodeRunState::Cancelled => 0,
             };
             if best.as_ref().is_none_or(|(r, _)| rank > *r) {
                 best = Some((rank, state.clone()));

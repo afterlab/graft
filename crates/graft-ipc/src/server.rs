@@ -248,7 +248,7 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
         tokio::select! {
             msg = read_frame_async::<_, ClientMsg>(&mut rx, MAX_FRAME) => match msg {
                 Ok(Some(ClientMsg::Request { id, call })) => {
-                    tasks.spawn(answer(shared.clone(), out.clone(), id, call));
+                    tasks.spawn(answer(shared.clone(), out.clone(), id, *call));
                 }
                 Ok(Some(ClientMsg::Subscribe)) if !subscribed => {
                     subscribed = true;

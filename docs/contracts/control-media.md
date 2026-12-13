@@ -170,7 +170,7 @@ refused by the arch check.
 
 ### 4.4 Previews and loaders (`graft.media`, `graft.std`)
 
-Preview nodes are output nodes that write session-temp files (`ctx.temp_path`), so they appear as
+Preview nodes are output nodes that write session-temp files (`ctx.temp_path`: `<session>/<job>/t<task>-<n>.<ext>`), so they appear as
 `OutputKind::Preview` records inline on the node and in the Outputs tab. Save nodes write to the outputs
 directory (`ctx.sink()`) with the usual sidecar manifest.
 

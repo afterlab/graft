@@ -226,16 +226,42 @@ fn safe(s: &str) -> String {
     s.chars().map(|c| if matches!(c, ':' | '\\' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c }).collect()
 }
 
-/// Turns a plugin source given on a command line or in the app into a parsed source: an existing local
-/// git repository becomes its `file://` URL; anything else must parse as a git path or URL.
+/// A source written as a path on this computer: it starts with `/`, `.`, `~` or a drive letter. It is
+/// never read as a git path (`/home/x` must not become `https://github.com/home/x`).
+pub fn is_local_path(s: &str) -> bool {
+    s.starts_with(['/', '.', '~', '\\']) || looks_like_windows_path(s)
+}
+
+/// A local path to a git repository, optionally with `//subdir` (a plugin inside a bigger repository):
+/// the repository folder and the folder inside it. `None` when the part before `//` is no repository.
+pub fn local_repo(s: &str) -> Option<(PathBuf, Option<String>)> {
+    let (repo, subdir) = split_subdir(s);
+    let dir = Path::new(repo);
+    (dir.is_dir() && store::is_git_repo(dir)).then(|| (dir.to_path_buf(), subdir))
+}
+
+/// Turns a plugin source given on a command line or in the app into a parsed source: a local git
+/// repository (with an optional `//subdir`) becomes its `file://` URL; any other local path is an
+/// error ("no such folder"); anything else must parse as a git path or URL.
 pub fn from_user_input(s: &str) -> Result<(GitSource, Option<String>), String> {
     let (src, version) = split_version(s.trim());
-    let local = Path::new(src);
-    if local.is_dir() && store::is_git_repo(local) {
-        let abs = std::path::absolute(local).map_err(|e| format!("{src}: {e}"))?;
+    if let Some((repo, subdir)) = local_repo(src) {
+        let abs = std::path::absolute(&repo).map_err(|e| format!("{src}: {e}"))?;
         let text = abs.to_string_lossy().replace('\\', "/");
         let url = if text.starts_with('/') { format!("file://{text}") } else { format!("file:///{text}") };
+        let url = match subdir {
+            Some(sub) => format!("{url}//{sub}"),
+            None => url,
+        };
         return Ok((GitSource::parse(&url)?, version.map(str::to_owned)));
+    }
+    if is_local_path(src) {
+        let (repo, _) = split_subdir(src);
+        return Err(if Path::new(repo).is_dir() {
+            format!("{repo} is a folder but not a git repository: install a plugin folder with `graft plugin add <folder>` (no //)")
+        } else {
+            format!("no such folder: {repo}")
+        });
     }
     Ok((GitSource::parse(src)?, version.map(str::to_owned)))
 }

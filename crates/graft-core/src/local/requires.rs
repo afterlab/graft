@@ -72,7 +72,20 @@ impl LocalEngine {
         out
     }
 
-    /// Writes [`Self::requires_for`] into `doc` (before a save or an export).
+    /// What an export records: the pins `doc` records with a commit stay as they are (the recipient
+    /// gets the version the author saved, not whatever is installed here); the others come from
+    /// [`Self::requires_for`].
+    pub fn requires_kept(&self, doc: &GraphDoc) -> Requires {
+        let mut out = self.requires_for(doc);
+        for (name, req) in out.plugins.iter_mut() {
+            if let Some(recorded) = doc.requires.plugins.get(name).filter(|r| r.pin().is_some_and(|p| p.commit.is_some())) {
+                *req = recorded.clone();
+            }
+        }
+        out
+    }
+
+    /// Writes [`Self::requires_for`] into `doc` (before a save).
     pub fn stamp_requires(&self, doc: &mut GraphDoc) {
         doc.requires = self.requires_for(doc);
     }
@@ -141,6 +154,8 @@ impl LocalEngine {
         let graph = self.graph_for(&req.graph).await?;
         let check = self.check_requires(&graph.requires);
         let mut report = SyncReport::default();
+        // What Graft cannot install from the workflow, with what the user can do.
+        report.failed.extend(check.needs.iter().filter(|n| n.install.is_none()).map(|n| (n.name.clone(), n.why_manual())));
         let mut plans = Vec::new();
         for need in check.needs.iter().filter(|n| n.install.is_some()) {
             let src = GitSource::parse_with_url(&need.source, need.url.as_deref()).map_err(other)?;
@@ -152,7 +167,7 @@ impl LocalEngine {
         }
         if !plans.is_empty() {
             self.consent(&req.origin, req.approved, &plans).await?;
-            let (names, _) = self.place(plans, None).await?;
+            let (names, _) = self.place(plans).await?;
             let infos = self.plugin_infos();
             report.installed = names.iter().filter_map(|n| infos.iter().find(|p| &p.name == n).cloned()).collect();
         }
@@ -168,7 +183,11 @@ impl LocalEngine {
             let (Ok(src), Some(commit)) = (GitSource::parse_with_url(&pin.source, pin.url.as_deref()), pin.commit.as_deref()) else { continue };
             let dir = store::entry_dir(&self.config.data_dir, &src, commit);
             if !dir.is_dir() {
-                return Err(other(format!("{name} ({} {}) is not in the plugin store, so its source cannot be vendored", pin.source, pin.version)));
+                let short: String = commit.chars().take(12).collect();
+                return Err(other(format!(
+                    "{name} {} (commit {short}), which the workflow records, is not in the plugin store, so its source cannot be vendored: `graft plugin sync <workflow>` fetches it (or export without vendoring)",
+                    pin.version
+                )));
             }
             let rel = src.store_rel(commit);
             let prefix = std::iter::once(VENDOR_DIR.to_owned()).chain(rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned())).collect::<Vec<_>>().join("/");

@@ -22,7 +22,8 @@ struct Download {
 }
 
 /// Every declared model with its state, sizes, source and licence.
-pub async fn list_declared_models(c: &Call<'_>) -> ToolResult {
+pub async fn list_declared_models(c: &Call<'_>, a: Args) -> ToolResult {
+    let _: crate::args::NoArgs = parse("list_declared_models", a)?;
     let models = c.engine.list_declared_models().await?;
     let rows: Vec<Value> = models
         .iter()
@@ -55,7 +56,7 @@ pub async fn list_declared_models(c: &Call<'_>) -> ToolResult {
 /// progress notifications while it runs.
 pub async fn download_models(c: &Call<'_>, a: Args) -> ToolResult {
     let a: Download = parse("download_models", a)?;
-    let req = ModelDownloadRequest { plugin: a.plugin.clone(), model: a.model.clone(), origin: c.origin(), approvals: Vec::new() };
+    let req = ModelDownloadRequest { plugin: a.plugin.clone(), model: a.model.clone(), origin: c.origin(), approvals: Vec::new(), asked: false };
     let events = c.engine.subscribe();
     let engine = c.engine.clone();
     let task = tokio::spawn(async move { engine.download_models(req).await });

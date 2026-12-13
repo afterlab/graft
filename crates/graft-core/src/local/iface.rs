@@ -1,0 +1,78 @@
+//! `targets: interface` runs (recipe tools, `graft run --targets interface`): each interface output is
+//! written by a node added to a copy of the graph, and the run targets those nodes. Images and audio
+//! go through Save Image / Save Audio into the outputs folder; text through Preview Text (its record
+//! carries the text); masks and latents through their previews; a file an output node made is that
+//! node's own record; anything else through Preview Any (a JSON summary).
+
+use graft_compile::Plan;
+use graft_graph::{GraphDoc, Input, Node, NodeMode};
+use graft_registry::NodeRegistry;
+use graft_types::{NodeId, NodeTypeRef, PortName, Type};
+use std::collections::BTreeMap;
+
+/// The node that writes a value of type `ty`: (node id, its input, a filename prefix input).
+fn sink_for(ty: Option<&Type>) -> (&'static str, &'static str, Option<&'static str>) {
+    match ty {
+        Some(Type::Image) => ("SaveImage", "images", Some("filename_prefix")),
+        Some(Type::Audio) => ("SaveAudio", "audio", Some("filename_prefix")),
+        Some(Type::Mask) => ("PreviewMask", "mask", None),
+        Some(Type::Latent(_)) => ("PreviewLatent", "latent", None),
+        Some(Type::String) => ("PreviewText", "text", None),
+        _ => ("PreviewAny", "value", None),
+    }
+}
+
+/// The newest installed node type with this id (built-in packs come first).
+fn node_type(reg: &NodeRegistry, id: &str) -> Option<NodeTypeRef> {
+    reg.latest_nodes().find(|(_, s)| s.id == id).map(|(p, s)| NodeTypeRef::Plugin { plugin: p.clone(), version: s.version, name: s.id.clone() })
+}
+
+/// A free node id for the sink of interface output `name`: the name itself, else `out_<name>`.
+fn sink_id(graph: &GraphDoc, name: &str, k: usize) -> NodeId {
+    let short: String = format!("out_{name}").chars().take(32).collect();
+    [name.to_owned(), short, format!("out_{k}")]
+        .into_iter()
+        .find(|c| NodeId::is_valid(c) && !graph.nodes.contains_key(&NodeId::new(c)))
+        .map_or_else(|| NodeId::new(format!("out_{k}_{}", graph.nodes.len())), NodeId::new)
+}
+
+/// The graph with a writing node per interface output, and the node paths the run targets.
+pub(super) fn sinks(graph: &GraphDoc, plan: &Plan, reg: &NodeRegistry) -> Result<(GraphDoc, Vec<graft_compile::NodePath>), String> {
+    let types: BTreeMap<&str, &Type> = plan
+        .outputs
+        .iter()
+        .filter_map(|o| Some((o.name.as_ref()?.as_str(), plan.nodes[o.node].output_types.get(&o.port)?)))
+        .collect();
+    let prefix_base = graph.meta.recipe.as_ref().map(|r| r.slug.clone());
+    let mut out = graph.clone();
+    let mut targets = Vec::new();
+    for (k, o) in graph.interface.outputs.iter().enumerate() {
+        let source = graph.nodes.get(&o.from.node);
+        // A constant the compiler folded has no plan output: its source port's declared type.
+        let declared = source.and_then(|s| reg.resolve(&s.ty)).and_then(|spec| spec.outputs.iter().find(|p| p.name == o.from.port).and_then(|p| p.ty.concrete().cloned()));
+        let ty = types.get(o.name.as_str()).copied().or(declared.as_ref());
+        // A file an output node made (Save Video's file) is recorded by that node.
+        if matches!(ty, Some(Type::File(_)) | Some(Type::List(_)))
+            && let Some(src) = source
+            && reg.resolve(&src.ty).is_some_and(|s| s.output_node)
+        {
+            targets.push(graft_compile::NodePath(o.from.node.as_str().to_owned()));
+            continue;
+        }
+        let (id, port, prefix) = sink_for(ty);
+        let (ty_ref, port, prefix) = match node_type(reg, id) {
+            Some(t) => (t, port, prefix),
+            None => (node_type(reg, "PreviewAny").ok_or("no Preview Any node is installed")?, "value", None),
+        };
+        let mut inputs = BTreeMap::from([(PortName::new(port), Input::Link { from: o.from.clone() })]);
+        if let Some(p) = prefix {
+            let name = prefix_base.as_ref().map_or_else(|| o.name.to_string(), |s| format!("{s}-{}", o.name));
+            inputs.insert(PortName::new(p), Input::Const { value: serde_json::json!(name) });
+        }
+        let node = Node { ty: ty_ref, inputs, title: o.label.clone(), mode: NodeMode::Active, props: BTreeMap::new(), extra: BTreeMap::new() };
+        let nid = sink_id(&out, o.name.as_str(), k);
+        targets.push(graft_compile::NodePath(nid.as_str().to_owned()));
+        out.nodes.insert(nid, node);
+    }
+    Ok((out, targets))
+}

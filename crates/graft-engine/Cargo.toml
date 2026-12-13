@@ -12,7 +12,6 @@ workspace = true
 
 [dependencies]
 graft-types.workspace = true
-serde_bytes.workspace = true
 graft-graph.workspace = true
 graft-compile.workspace = true
 graft-std.workspace = true
@@ -24,7 +23,6 @@ blake3.workspace = true
 png.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-thiserror.workspace = true
 schemars.workspace = true
 tracing.workspace = true
 futures.workspace = true

@@ -57,9 +57,15 @@ fn check_graph(path: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+const USAGE: &str = "usage: cargo xtask <schema [all|core|workers] | python-protocol [check] | check-tokens | check-manifest <file> | check-graph <file>>";
+
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["-h" | "--help" | "help"] => {
+            println!("{USAGE}");
+            Ok(())
+        }
         ["schema"] => schema("all"),
         ["schema", which] => schema(which),
         ["python-protocol"] => pyproto::run(&root(), false),
@@ -67,6 +73,6 @@ fn main() -> anyhow::Result<()> {
         ["check-tokens"] => tokens::check(&root()),
         ["check-manifest", path] => check_manifest(path),
         ["check-graph", path] => check_graph(path),
-        _ => anyhow::bail!("usage: cargo xtask <schema [all|core|workers] | python-protocol [check] | check-tokens | check-manifest <file> | check-graph <file>>"),
+        _ => anyhow::bail!(USAGE),
     }
 }
