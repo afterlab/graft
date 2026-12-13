@@ -12,6 +12,12 @@ pub const MAX_FRAME: u32 = 64 * 1024 * 1024;
 /// The unauthenticated first frame is tiny; anything larger is refused before it is read.
 pub const MAX_HELLO_FRAME: u32 = 4 * 1024;
 
+/// The client label `graft mcp` sends in `hello`: the connections the app counts as agents.
+pub const AGENT_CLIENT: &str = "graft-mcp";
+
+/// What a refused agent is told.
+pub const AGENTS_OFF: &str = "the Graft app does not let agents attach: turn on \"Allow agents to attach to this window\" in Preferences > Agents (MCP)";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ClientMsg {
@@ -20,6 +26,8 @@ pub enum ClientMsg {
     Subscribe,
     /// Sent by a starting GUI to a headless engine holding the lock.
     Handover,
+    /// `graft mcp` names the MCP client it serves once that client initialized (the app shows it).
+    Identify { name: String, version: String },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -30,6 +38,9 @@ pub enum ServerMsg {
     Event { event: EngineEvent },
     /// The server is handing over to a GUI; reconnect after it closes.
     Handover { reconnect_after_ms: u32 },
+    /// Instead of `welcome`: this client may not attach (agents are switched off in the app). The
+    /// connection closes.
+    Refused { reason: String },
 }
 
 /// One variant per `EngineApi` method.

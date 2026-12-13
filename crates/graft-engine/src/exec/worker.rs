@@ -205,7 +205,7 @@ pub(crate) async fn run(inst: &Arc<Instance>, n: &PlanNode, call: Call<'_>) -> R
             want: n.output_types.keys().cloned().collect(),
             cache_key: call.key.map(|k| k.to_string()),
             preview: PreviewSpec { enabled: true, max_side: 320, min_interval_ms: 250 },
-            hints: ExecHints { oom_retry: retried, approved_models: job.approved_models.clone(), ..Default::default() },
+            hints: ExecHints { oom_retry: retried, ..Default::default() },
             sink: sink(inst, n, path),
             effect: call.idem.clone().map(|k| EffectCtx { idempotency_key: k, approved: true }),
         };

@@ -1,5 +1,5 @@
-//! Risky actions (downloads, installs, environment syncs, side-effect nodes, pickle model files)
-//! require approval. Policy (normative prose: `docs/contracts/mcp-cli.md` §2 Approvals):
+//! Risky actions (downloads, installs, environment syncs, side-effect nodes) require approval.
+//! Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`) load like any other model and ask nothing. Policy (normative prose: `docs/contracts/mcp-cli.md` §2 Approvals):
 //!
 //! 1. **App engine** (GUI): the app shows the request and waits; the user approves or denies, and may
 //!    tick "remember".
@@ -47,7 +47,6 @@ pub enum ApprovalKind {
     RemovePluginVersions { count: u32, bytes: u64 },
     SyncEnvironment { env: String },
     SideEffect { node: String, effect: String },
-    LoadUnsafeModel { name: String, sha256: String },
 }
 
 /// The kind of an approval without its subject: the CLI flag value and half of the remembered key.
@@ -59,7 +58,6 @@ pub enum ApprovalKindTag {
     RemovePluginVersions,
     SyncEnvironment,
     SideEffect,
-    LoadUnsafeModel,
 }
 
 impl ApprovalKindTag {
@@ -70,7 +68,6 @@ impl ApprovalKindTag {
             Self::RemovePluginVersions => "remove_plugin_versions",
             Self::SyncEnvironment => "sync_environment",
             Self::SideEffect => "side_effect",
-            Self::LoadUnsafeModel => "load_unsafe_model",
         }
     }
 }
@@ -90,7 +87,6 @@ impl FromStr for ApprovalKindTag {
             "remove_plugin_versions" => Self::RemovePluginVersions,
             "sync_environment" => Self::SyncEnvironment,
             "side_effect" => Self::SideEffect,
-            "load_unsafe_model" => Self::LoadUnsafeModel,
             _ => return Err(format!("unknown approval kind {s:?}")),
         })
     }
@@ -104,13 +100,11 @@ impl ApprovalKind {
             Self::RemovePluginVersions { .. } => ApprovalKindTag::RemovePluginVersions,
             Self::SyncEnvironment { .. } => ApprovalKindTag::SyncEnvironment,
             Self::SideEffect { .. } => ApprovalKindTag::SideEffect,
-            Self::LoadUnsafeModel { .. } => ApprovalKindTag::LoadUnsafeModel,
         }
     }
 
-    /// What the approval is about: the URL or repo, plugin name, environment, `node:effect`, or the
-    /// model file's sha256. A CLI grant's subject is compared with this (for `load_unsafe_model` the
-    /// file name is accepted too); the remembered key stores its hash.
+    /// What the approval is about: the URL or repo, plugin name, environment or `node:effect`. A CLI
+    /// grant's subject is compared with this; the remembered key stores its hash.
     pub fn subject(&self) -> String {
         match self {
             Self::Download { url_or_repo, .. } => url_or_repo.clone(),
@@ -118,7 +112,6 @@ impl ApprovalKind {
             Self::RemovePluginVersions { .. } => "plugin store".to_owned(),
             Self::SyncEnvironment { env } => env.clone(),
             Self::SideEffect { node, effect } => format!("{node}:{effect}"),
-            Self::LoadUnsafeModel { sha256, .. } => sha256.clone(),
         }
     }
 }
@@ -134,16 +127,13 @@ pub struct ApprovalGrant {
 
 impl ApprovalGrant {
     pub fn covers(&self, kind: &ApprovalKind) -> bool {
-        self.kind == kind.tag()
-            && self.subject.as_deref().is_none_or(|s| {
-                s == kind.subject() || matches!(kind, ApprovalKind::LoadUnsafeModel { name, .. } if name == s)
-            })
+        self.kind == kind.tag() && self.subject.as_deref().is_none_or(|s| s == kind.subject())
     }
 }
 
 impl FromStr for ApprovalGrant {
     type Err = String;
-    /// `load_unsafe_model`, `load_unsafe_model=<sha256 or file name>`, `sync_environment=torch`.
+    /// `side_effect`, `download=<url or repo>`, `sync_environment=torch`.
     fn from_str(s: &str) -> Result<Self, String> {
         let (kind, subject) = match s.split_once('=') {
             Some((k, v)) => (k, Some(v.to_owned())),

@@ -56,7 +56,7 @@ by their weights file; the loader reads the sibling `config.json` as JSON (never
 | `clip_vision` / `vit_h`, `vit_l`, `vit_g`, `vit_b` | — | `vision_model.encoder.layers.0.self_attn.q_proj.weight` (hidden 1280 / 1024 / 1664 / 768) + `visual_projection.weight` |
 | `annotator` / `depth_anything_v2` | — | `backbone.embeddings.patch_embeddings.projection.weight` + `neck.` / `head.` keys (Hugging Face layout) or `pretrained.blocks.0.attn.qkv.weight` + `depth_head.` keys (original layout) |
 | `annotator` / `dwpose_det`, `dwpose_pose` | — | `.onnx` files under `annotators` (never parsed; subtype from the file stem pattern `det` / `pose`, else unset) |
-| `annotator` / `lineart`, `lineart_coarse`, `hed` | — | pickles under `annotators`: kind from the folder, `unsafe_format`; loaded only with `torch.load(weights_only=True)` (plain state dicts), anything else through the approval path |
+| `annotator` / `lineart`, `lineart_coarse`, `hed` | — | pickles under `annotators`: kind from the folder; loaded with `torch.load(weights_only=True)` when the file allows it, else with the full unpickler (no approval) |
 
 Annotator files that are never parsed (pickles, ONNX) take their subtype from the name: `dwpose_det` for a `det` or `yolo*` stem, `dwpose_pose` for a `pose` stem or a pose model in a folder named `*pose*`, `hed`, `lineart_coarse` and `lineart` by stem; the standard line-art pickles whose names say neither get no subtype (kind `annotator`). The preprocessor nodes therefore accept any `annotator` file for their `ModelFile` input and validate the content when they build the network.
 
@@ -427,9 +427,9 @@ to a null sink when `GRAFT_AUDIO_OUT=null` (evidence runs never play sound); no 
 
 ## 11. Security
 
-Weights-only loading everywhere: safetensors, `torch.load(weights_only=True)` for annotator pickles,
-ONNX through onnxruntime; any file that needs code execution is refused or goes through the approval
-path. No network access at load (no hub calls; configs vendored or read from the sibling `config.json`).
+Safetensors, ONNX through onnxruntime, and annotator pickles read with `torch.load(weights_only=True)`
+when the file allows it, else with the full unpickler: pickle files load like any other model file, with
+no approval. No network access at load (no hub calls; configs vendored or read from the sibling `config.json`).
 ffmpeg runs without a shell (§7). Dropped and picked media files are untrusted: probes are bounded
 (duration, frame count, dimensions ≤ 16384), and the app's decoders run off the UI thread.
 

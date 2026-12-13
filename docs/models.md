@@ -65,9 +65,8 @@ record the hash, so a renamed or moved file is still found.
 
 Some model formats (`.pt`, `.pth`, `.ckpt`) are Python pickles, which can run code when loaded. Graft loads
 them with weights-only unpickling where the format allows. A file that needs full unpickling (some
-ultralytics detectors) is loaded only after you approve that exact file: the app asks, and can remember the
-answer (Window > Remembered Approvals). A headless run takes the approval on its command line:
-`graft run <workflow> --approve load_unsafe_model=<sha256>`.
+ultralytics detectors) loads like any other model file: no approval is asked, and the log names what the file
+needed. Only load pickle files you trust.
 
 ## Models that plugins declare
 

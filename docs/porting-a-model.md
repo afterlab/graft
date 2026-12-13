@@ -215,8 +215,8 @@ graft plugin add --yes <git URL or repository path>   # into the plugin store, a
 graft plugin list                                  # version, source, environment ready, node count, 0 errors
 ```
 
-- [ ] Pickle weights still go through approvals (`load_unsafe_model`); never load them outside a restricted
-      loader unless `ctx.approved_models` lists the file.
+- [ ] Pickle weights load like any other model file (no approval): prefer `torch.load(weights_only=True)` or
+      safetensors, and fall back to the full unpickler only when the file needs it.
 
 Check: the plugin is listed from its git source with its environment ready and no errors.
 

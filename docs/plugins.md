@@ -174,7 +174,7 @@ Every node gets `ctx` (`lx.Context`):
 | `ctx.noise(seed, shape)`, `ctx.generator(seed)` | CPU-generated noise, so a seed gives the same result on any GPU |
 | `ctx.models` | the model manager (below) |
 | `ctx.device`, `ctx.memory_mode`, `ctx.oom_retry` | the worker's device, memory mode, and whether this is the retry after running out of memory |
-| `ctx.resolve_model(ref)`, `ctx.approved_models` | model file paths; pickle files the user approved for this run |
+| `ctx.resolve_model(ref)` | model file paths (pickle files load like any other, with no approval) |
 | `ctx.temp_path(suffix)`, `ctx.sink()`, `ctx.emit_file(path, mime)` | temp files; output nodes get the manifest and output folder through `sink()` |
 | `ctx.effect` | side-effect nodes: `approved` and the idempotency key |
 
@@ -523,5 +523,5 @@ For the author: commit `graft-plugin.json` (and `uv.lock` when the manifest name
 as it is; Graft never rebuilds the manifest of a store copy. Git runs without prompts and with timeouts, and
 nothing in a repository runs while Graft resolves or fetches it; the plugin's code runs only in its worker, once
 the user installed it. Building its environment may need downloads, which the user approves; pickle-based model
-files still need the user's approval to load (`load_unsafe_model`), whatever the plugin. A plain folder is still
+files load like any other model file, with no approval. A plain folder is still
 installed with `graft plugin add <folder>` (a copy; `--link` while developing).

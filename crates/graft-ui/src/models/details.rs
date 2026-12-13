@@ -2,7 +2,6 @@
 //! and the actions (add loader, copy hash, reveal).
 
 use gpui_kit::*;
-use graft_registry::FileFormat;
 use graft_tokens as tk;
 
 use super::panel::ModelsPanel;
@@ -28,9 +27,6 @@ impl ModelsPanel {
         }
         body = body.child(key_value("Sha256", row.sha().map_or_else(|| "hashing...".to_owned(), str::to_owned)));
         body = body.child(key_value("Why", row.why()));
-        if row.entry.format == FileFormat::Pickle {
-            body = body.child(key_value("Loading", "Needs your approval each time unless remembered (pickle file)."));
-        }
         body = body.child(key_value("Folder access", "Read only: Graft never writes into a model folder."));
 
         let can_add = request.is_some();

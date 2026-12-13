@@ -32,6 +32,8 @@ pub struct Session {
     pub server: Option<Arc<IpcServer>>,
     /// True when the engine on the other side is the app (approvals are decided there).
     pub app: bool,
+    /// The connection, when this session attached to a running engine.
+    pub ipc: Option<Arc<IpcEngine>>,
 }
 
 /// `serve`: a headless start also serves the socket and holds the engine lock, so a second command
@@ -41,7 +43,8 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
         match IpcEngine::connect(&config.data_dir, label).await {
             Ok(Some(engine)) => {
                 let app = !engine.headless;
-                return Ok(Session { api: Arc::new(engine), config, local: None, server: None, app });
+                let engine = Arc::new(engine);
+                return Ok(Session { api: engine.clone(), config, local: None, server: None, app, ipc: Some(engine) });
             }
             Ok(None) if mode == Mode::AttachOnly => return Err(CliError::failed("no running Graft engine to attach to")),
             Ok(None) => {}
@@ -69,7 +72,7 @@ pub async fn open(mode: Mode, serve: bool, label: &str, config: Config) -> CliRe
     } else {
         None
     };
-    Ok(Session { api: local.clone(), config, local: Some(local), server, app: false })
+    Ok(Session { api: local.clone(), config, local: Some(local), server, app: false, ipc: None })
 }
 
 /// An in-process headless engine that neither attaches nor serves (graph tools, scans, status).

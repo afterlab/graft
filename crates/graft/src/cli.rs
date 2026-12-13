@@ -92,10 +92,22 @@ pub struct RunArgs {
     #[arg(long)]
     pub headless: bool,
     /// Grant consent for this run: <kind>[=<subject>], kind = download | install_plugin |
-    /// sync_environment | side_effect | load_unsafe_model (subject: sha256 or file name).
+    /// sync_environment | side_effect. Model files need none (pickle formats load like any other).
     #[arg(long = "approve", value_parser = parse_grant)]
-    pub approve: Vec<graft_core::ApprovalGrant>,
+    pub approve: Vec<Grant>,
 }
+
+impl RunArgs {
+    /// The grants given with `--approve` (the retired `load_unsafe_model` left out).
+    pub fn grants(&self) -> Vec<graft_core::ApprovalGrant> {
+        self.approve.iter().filter_map(|g| g.0.clone()).collect()
+    }
+}
+
+/// One `--approve` value. `load_unsafe_model` from older scripts is accepted and ignored: pickle model
+/// files load without approval.
+#[derive(Clone, Debug)]
+pub struct Grant(pub Option<graft_core::ApprovalGrant>);
 
 #[derive(Subcommand)]
 pub enum NodesCmd {
@@ -292,6 +304,10 @@ pub enum PluginCmd {
     },
 }
 
-fn parse_grant(s: &str) -> Result<graft_core::ApprovalGrant, String> {
-    s.parse()
+fn parse_grant(s: &str) -> Result<Grant, String> {
+    if s.split_once('=').map_or(s, |(kind, _)| kind) == "load_unsafe_model" {
+        eprintln!("note: --approve {s} is no longer needed: pickle model files load without approval");
+        return Ok(Grant(None));
+    }
+    s.parse().map(|g| Grant(Some(g)))
 }

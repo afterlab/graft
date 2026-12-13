@@ -42,6 +42,9 @@ pub struct ServeOptions {
     /// passes its recovery pass here, so unsaved documents reach the app in the core's own recovery
     /// format (with their path and unsaved state).
     pub before_handover: Option<Hook>,
+    /// The app's record of attached agents and its switch for them (`None`: every client may attach and
+    /// nobody keeps count, as on a headless engine).
+    pub agents: Option<Arc<graft_core::AgentPresence>>,
 }
 
 /// A callback that can sit in `ServeOptions` (which is `Clone` and `Debug`).
@@ -62,6 +65,7 @@ impl Default for ServeOptions {
             handover_job_wait: Duration::from_secs(900),
             reconnect_after: Duration::from_millis(1500),
             before_handover: None,
+            agents: None,
         }
     }
 }
@@ -213,11 +217,19 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
     let mut rx = &*stream;
     let Some(client) = authenticate(&mut rx, &shared).await else { return };
     let mut tx = &*stream;
+    let presence = shared.opts.agents.clone().filter(|_| client == AGENT_CLIENT);
+    if presence.as_ref().is_some_and(|p| !p.allows_attach()) {
+        tracing::info!("ipc: refused an agent (agents are switched off)");
+        let _ = write_frame_async(&mut tx, &ServerMsg::Refused { reason: AGENTS_OFF.into() }).await;
+        return;
+    }
     let welcome = ServerMsg::Welcome { version: IPC_VERSION, headless: shared.opts.headless };
     if write_frame_async(&mut tx, &welcome).await.is_err() {
         return;
     }
     tracing::debug!("ipc: {client} attached");
+    let agent = presence.as_ref().map(|p| (p.clone(), p.attach()));
+    let mut gate = presence.as_ref().map(|p| p.watch_gate());
 
     let (out, mut queue) = mpsc::channel::<ServerMsg>(256);
     let write_half = stream.clone();
@@ -243,8 +255,19 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
                     tasks.spawn(forward_events(shared.engine.subscribe(), out.clone()));
                 }
                 Ok(Some(ClientMsg::Handover)) => handover::begin(&shared),
+                Ok(Some(ClientMsg::Identify { name, version })) => {
+                    if let Some((p, id)) = &agent {
+                        tracing::info!("ipc: agent {name} {version} attached");
+                        p.identify(*id, &name, &version);
+                    }
+                }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => break,
+            },
+            off = gate_closed(gate.as_mut()) => if off {
+                tracing::info!("ipc: agents switched off; closing an agent connection");
+                let _ = out.send(ServerMsg::Refused { reason: AGENTS_OFF.into() }).await;
+                break;
             },
             Ok(ms) = handover_rx.recv() => {
                 let _ = out.send(ServerMsg::Handover { reconnect_after_ms: ms }).await;
@@ -255,7 +278,23 @@ async fn serve_connection(stream: interprocess::local_socket::tokio::Stream, sha
     tasks.shutdown().await;
     drop(out);
     let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
+    if let Some((p, id)) = agent {
+        p.detach(id);
+    }
     tracing::debug!("ipc: {client} detached");
+}
+
+/// Resolves (true) when the agents switch turns off; never for a connection that is not an agent's.
+async fn gate_closed(gate: Option<&mut watch::Receiver<bool>>) -> bool {
+    let Some(gate) = gate else { return std::future::pending().await };
+    loop {
+        if !*gate.borrow_and_update() {
+            return true;
+        }
+        if gate.changed().await.is_err() {
+            return std::future::pending().await;
+        }
+    }
 }
 
 async fn forward_events(events: graft_core::EventStream, out: mpsc::Sender<ServerMsg>) {

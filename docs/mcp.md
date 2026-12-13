@@ -44,7 +44,7 @@ fix, not protocol errors. The full list of tools, inputs and results is in
 ## Approvals
 
 Some actions need your consent: downloading models or Python packages, installing plugins, nodes with side
-effects, and loading pickle model files. An agent can never grant these itself.
+effects. An agent can never grant these itself.
 
 - Attached to the app, the app shows the request and the tool call waits for your answer.
 - Headless, a request is denied unless you approved the same thing earlier in the app with "remember"

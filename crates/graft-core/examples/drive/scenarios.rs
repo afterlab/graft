@@ -233,11 +233,12 @@ pub async fn recipes() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-fn unsafe_model(sha: &str) -> ApprovalRequest {
+/// A side-effect approval for node type `drive.<key>` (each key is its own subject).
+fn effect_request(key: &str) -> ApprovalRequest {
     ApprovalRequest {
-        id: format!("drive-{}", &sha[..4]),
-        kind: ApprovalKind::LoadUnsafeModel { name: "detector.pt".into(), sha256: sha.into() },
-        summary: "detector.pt is a pickle file: loading it can run code".into(),
+        id: format!("drive-{}", &key[..4]),
+        kind: ApprovalKind::SideEffect { node: format!("drive.{key}"), effect: "post".into() },
+        summary: format!("drive.{key} has a side effect (post) and this run asks to perform it"),
         details: json!({}),
         origin: Origin::Cli,
     }
@@ -253,16 +254,16 @@ fn show(label: &str, d: &ApprovalDecision) {
 pub async fn approvals() {
     let cfg = worker_config();
     let _ = std::fs::remove_file(cfg.data_dir.join("approvals.json"));
-    let (sha_a, sha_b) = ("a".repeat(64), "b".repeat(64));
+    let (sha_a, sha_b) = ("a".repeat(8), "b".repeat(8));
     let headless = start(cfg.clone(), true);
     let printer = print_events(&headless);
 
     say("--- headless engine, nothing remembered, no grants");
-    show("load_unsafe_model", &headless.request_approval(unsafe_model(&sha_a)).await.unwrap());
+    show("side_effect", &headless.request_approval(effect_request(&sha_a)).await.unwrap());
 
     say("--- the app engine asks; its user approves with \"remember\" (writes approvals.json)");
     let app = start(cfg.clone(), false);
-    let asker = { let app = app.clone(); let req = unsafe_model(&sha_a); tokio::spawn(async move { app.request_approval(req).await }) };
+    let asker = { let app = app.clone(); let req = effect_request(&sha_a); tokio::spawn(async move { app.request_approval(req).await }) };
     while app.pending_approvals().is_empty() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -272,20 +273,20 @@ pub async fn approvals() {
     say(format!("approvals.json: {}", std::fs::read_to_string(cfg.data_dir.join("approvals.json")).unwrap().replace('\n', " ")));
     app.shutdown().await;
 
-    say("--- the headless engine again: the remembered entry is honoured, another file is not");
-    show("same file", &headless.request_approval(unsafe_model(&sha_a)).await.unwrap());
-    show("other file", &headless.request_approval(unsafe_model(&sha_b)).await.unwrap());
+    say("--- the headless engine again: the remembered entry is honoured, another node is not");
+    show("same node", &headless.request_approval(effect_request(&sha_a)).await.unwrap());
+    show("other node", &headless.request_approval(effect_request(&sha_b)).await.unwrap());
 
-    say("--- CLI grants (RunRequest.approvals) and an MCP-origin grant for the other file");
-    let grant = |origin: Origin| RunConsent { origin, grants: vec!["load_unsafe_model".parse().unwrap()] };
-    let mut cli_req = unsafe_model(&sha_b);
+    say("--- CLI grants (RunRequest.approvals) and an MCP-origin grant for the other node");
+    let grant = |origin: Origin| RunConsent { origin, grants: vec!["side_effect".parse().unwrap()] };
+    let mut cli_req = effect_request(&sha_b);
     cli_req.origin = Origin::Cli;
-    show("CLI origin + --approve load_unsafe_model", &headless.request_approval_with(cli_req, Some(grant(Origin::Cli))).await.unwrap());
-    let mut mcp_req = unsafe_model(&sha_b);
+    show("CLI origin + --approve side_effect", &headless.request_approval_with(cli_req, Some(grant(Origin::Cli))).await.unwrap());
+    let mut mcp_req = effect_request(&sha_b);
     mcp_req.origin = Origin::Mcp { client: "drive-agent".into() };
     show("MCP origin carrying the same grant", &headless.request_approval_with(mcp_req, Some(grant(Origin::Mcp { client: "drive-agent".into() }))).await.unwrap());
-    let subject = RunConsent { origin: Origin::Cli, grants: vec![format!("load_unsafe_model={}", sha_a).parse().unwrap()] };
-    show("CLI grant naming another file's hash", &headless.request_approval_with(unsafe_model(&sha_b), Some(subject)).await.unwrap());
+    let subject = RunConsent { origin: Origin::Cli, grants: vec![format!("side_effect=drive.{sha_a}:post").parse().unwrap()] };
+    show("CLI grant naming another node", &headless.request_approval_with(effect_request(&sha_b), Some(subject)).await.unwrap());
 
     say("--- the same policy through real runs: a side-effect node (graft.diag EffectWrite, needs approval)");
     let fx = graph(3, "K7 effect", json!({"n_fx": {"type": format!("{DIAG}/EffectWrite"), "inputs": {"text": {"value": "drive"}}}}));

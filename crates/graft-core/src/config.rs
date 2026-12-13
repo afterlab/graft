@@ -41,6 +41,12 @@ pub struct Config {
     pub recovery: RecoverySection,
     #[serde(default)]
     pub media: MediaSection,
+    /// `[approvals]`: Ask or Allow per kind of request (Preferences > Approvals).
+    #[serde(default)]
+    pub approvals: crate::ApprovalsSection,
+    /// `[agents]`: whether agents may attach to the running app (Preferences > Agents).
+    #[serde(default)]
+    pub agents: crate::AgentsSection,
 }
 
 /// `[media]`: optional paths of the ffmpeg and ffprobe binaries. The app reads them; workers get
@@ -176,6 +182,8 @@ impl Config {
             cache: CacheSection::default(),
             recovery: RecoverySection::default(),
             media: MediaSection::default(),
+            approvals: crate::ApprovalsSection::default(),
+            agents: crate::AgentsSection::default(),
         }
     }
 

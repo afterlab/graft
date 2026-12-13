@@ -85,7 +85,7 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         } else {
             Slot::Free(None)
         };
-        let bits = Bits { cache: spec.cache, approve_effects: spec.approve_effects, input_dir: spec.input_dir, approved_models: spec.approved_models };
+        let bits = Bits { cache: spec.cache, approve_effects: spec.approve_effects, input_dir: spec.input_dir };
         tokio::spawn(start_job(inner.clone(), state, plan, bits, slot));
     }
 }
@@ -152,7 +152,6 @@ struct Bits {
     cache: CacheMode,
     approve_effects: bool,
     input_dir: Option<std::path::PathBuf>,
-    approved_models: Vec<String>,
 }
 
 fn walk<'a>(nodes: &'a [PlanNode], regions: &'a [graft_compile::Region], out: &mut Vec<&'a PlanNode>) {
@@ -225,7 +224,6 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
         approve_effects: bits.approve_effects,
         banks,
         input_dir: bits.input_dir,
-        approved_models: bits.approved_models,
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),
         manifest: Mutex::new(manifest),
         outputs: Mutex::default(),

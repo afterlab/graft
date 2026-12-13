@@ -44,7 +44,7 @@ graft run examples/sdxl-vpred-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoin
 | `--json` | print one JSON event per line on stdout instead of progress lines |
 | `--logs` | also print worker logs and the memory picture |
 | `--attach` / `--headless` | send the job to the running app, or always run in this process |
-| `--approve kind[=subject]` | approve a download, an install, a side effect or loading a pickle file for this run only |
+| `--approve kind[=subject]` | approve a download, an install, or a side effect for this run only |
 
 Exit codes: 0 done, 1 the run failed, 2 the workflow is invalid, 3 cancelled (Ctrl+C), 4 usage error. File
 paths given with `--set` are not resolved against the current directory yet, so give absolute paths

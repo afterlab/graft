@@ -242,6 +242,27 @@ impl EnvManager {
         }
     }
 
+    /// Forgets an environment's build (Preferences > Python > Rebuild): removes its build record and its
+    /// `.venv`, so it reads Missing and the next setup builds it from scratch (uv's cache keeps that quick).
+    /// Callers stop its worker first (`WorkerPool::stop`).
+    pub fn reset(&self, env: &EnvId) -> std::io::Result<()> {
+        let Some(info) = self.info(env) else { return Ok(()) };
+        match std::fs::remove_file(info.dir.join(STATE_FILE)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        let venv = info.dir.join(".venv");
+        if venv.is_dir() {
+            std::fs::remove_dir_all(&venv)?;
+        }
+        let mut envs = crate::lock(&self.envs);
+        if let Some(i) = envs.get_mut(env) {
+            self.check_built(i);
+            self.keep_disabled(i);
+        }
+        Ok(())
+    }
+
     /// Overrides the state an environment check or build arrived at while the environment is disabled.
     fn keep_disabled(&self, info: &mut EnvInfo) {
         if crate::lock(&self.disabled).contains(&info.id) {

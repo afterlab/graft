@@ -119,8 +119,8 @@ async fn attach(data_dir: &std::path::Path) -> std::io::Result<()> {
     say(who, format!("outputs -> {} file(s), {} bytes, {:?}x{:?}", outputs.len(), outputs[0].bytes, outputs[0].width, outputs[0].height));
     let approval = ApprovalRequest {
         id: "a1".into(),
-        kind: ApprovalKind::LoadUnsafeModel { name: "detector.pt".into(), sha256: "00".repeat(32) },
-        summary: "load detector.pt".into(),
+        kind: ApprovalKind::SideEffect { node: "n_post".into(), effect: "post".into() },
+        summary: "n_post has a side effect (post)".into(),
         details: serde_json::Value::Null,
         origin,
     };

@@ -18,6 +18,7 @@ mod recipes;
 mod recovery;
 mod resolver;
 mod portable;
+mod prefs;
 mod run;
 mod setup;
 
@@ -71,8 +72,14 @@ pub struct LocalEngine {
     pub(crate) download_leases: Arc<AtomicUsize>,
     /// Model downloads running now, by (plugin, model id): their cancel flags.
     pub(crate) model_downloads: downloads::Active,
-    /// Folder watchers (recipes, models); dropping the engine stops them.
+    /// Folder watchers (recipes); dropping the engine stops them.
     watchers: Mutex<Vec<Box<dyn Any + Send>>>,
+    /// The model folders' watcher, replaced when the folders change.
+    pub(crate) model_watch: Mutex<Option<Box<dyn Any + Send>>>,
+    /// Ask or Allow per kind of approval (config `[approvals]`, Preferences > Approvals).
+    pub(crate) policy: Mutex<crate::ApprovalsSection>,
+    /// Agents attached over MCP and the switch that lets them attach.
+    pub(crate) agents: Arc<crate::AgentPresence>,
     pub(crate) handle: tokio::runtime::Handle,
     /// This engine, for tasks and compile closures that must not keep it alive.
     pub(crate) me: Weak<LocalEngine>,
@@ -133,6 +140,9 @@ impl LocalEngine {
             model_downloads: Default::default(),
             file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
             watchers: Mutex::default(),
+            model_watch: Mutex::default(),
+            policy: Mutex::new(config.approvals),
+            agents: Arc::new(crate::AgentPresence::new(config.agents.allow_attach)),
             owned: Mutex::new(Some(owned)),
             headless,
             handle,
@@ -218,6 +228,7 @@ impl LocalEngine {
     pub async fn shutdown(&self) {
         self.write_recovery();
         lock(&self.watchers).clear();
+        lock(&self.model_watch).take();
         self.runtime.shutdown().await;
     }
 
@@ -288,11 +299,21 @@ impl LocalEngine {
             Ok(w) => watchers.push(Box::new(w)),
             Err(e) => tracing::warn!("recipes folder is not watched: {e}"),
         }
+        drop(watchers);
+        self.watch_models();
+    }
+
+    /// (Re)starts the watcher of the model folders.
+    pub(crate) fn watch_models(&self) {
         let hub = self.hub.clone();
-        match self.models.watch(Duration::from_millis(500), move |_| hub.publish(EngineEvent::ModelsChanged)) {
-            Ok(w) => watchers.push(Box::new(w)),
-            Err(e) => tracing::warn!("model folders are not watched: {e}"),
-        }
+        let watcher: Option<Box<dyn Any + Send>> = match self.models.watch(Duration::from_millis(500), move |_| hub.publish(EngineEvent::ModelsChanged)) {
+            Ok(w) => Some(Box::new(w)),
+            Err(e) => {
+                tracing::warn!("model folders are not watched: {e}");
+                None
+            }
+        };
+        *lock(&self.model_watch) = watcher;
     }
 
     fn spawn_model_scan(&self) {

@@ -33,7 +33,8 @@ pub struct ModelRegistry {
 }
 
 pub(super) struct Inner {
-    roots: Vec<ModelRoot>,
+    /// Replaced by [`ModelRegistry::set_roots`] (Preferences > General); a scan works on a snapshot.
+    roots: RwLock<Vec<ModelRoot>>,
     index_path: PathBuf,
     pub(super) state: RwLock<State>,
     save_lock: Mutex<()>,
@@ -72,11 +73,17 @@ impl ModelRegistry {
             detected_rules: loaded.plugin_rules,
             declared: Arc::default(),
         };
-        Ok(Self { inner: Arc::new(Inner { roots, index_path, state: RwLock::new(state), save_lock: Mutex::new(()), hashing: AtomicBool::new(false) }) })
+        Ok(Self { inner: Arc::new(Inner { roots: RwLock::new(roots), index_path, state: RwLock::new(state), save_lock: Mutex::new(()), hashing: AtomicBool::new(false) }) })
     }
 
-    pub fn roots(&self) -> &[ModelRoot] {
-        &self.inner.roots
+    pub fn roots(&self) -> Vec<ModelRoot> {
+        self.inner.roots.read().expect("registry roots").clone()
+    }
+
+    /// Replaces the roots (the model folders changed in Preferences). The next scan drops the entries of a
+    /// root that is gone and adds the files of a new one; callers rescan and restart the watcher.
+    pub fn set_roots(&self, roots: Vec<ModelRoot>) {
+        *self.inner.roots.write().expect("registry roots") = roots;
     }
 
     /// Replaces the plugins' detection rules. Returns true when they changed: the next scan then
@@ -93,7 +100,8 @@ impl ModelRegistry {
     /// Rescans the roots: reads headers of new or changed files (cheap), reuses everything else,
     /// persists the index. Hashing is separate ([`Self::start_hashing`], [`Self::hash_pending`]).
     pub fn scan(&self) -> Result<ScanReport, io::Error> {
-        let found = walk::collect(&self.inner.roots);
+        let roots = self.roots();
+        let found = walk::collect(&roots);
         let (old, redetect, rules, declared) = {
             let s = self.inner.state.read().expect("registry state");
             (s.entries.clone(), s.redetect || s.detected_rules != detection_fingerprint(&s.rules, &s.declared), s.rules.clone(), s.declared.clone())
@@ -111,7 +119,7 @@ impl ModelRegistry {
             let entry = match prev {
                 Some(p) if unchanged && !redetect => ModelEntry { name: c.name(), ..p.clone() },
                 _ => {
-                    let (detected, readable, folder) = self.inspect(c, &rules, &declared);
+                    let (detected, readable, folder) = self.inspect(c, roots[c.root].layout, &rules, &declared);
                     report.unreadable += usize::from(!readable);
                     ModelEntry {
                         path: c.path.clone(),
@@ -146,8 +154,8 @@ impl ModelRegistry {
     }
 
     /// Header read plus detection for one file or folder; `false` when the header was unreadable.
-    fn inspect(&self, c: &Candidate, rules: &[PluginModelRule], declared: &[DeclaredEntry]) -> (super::Detected, bool, Option<super::FolderSummary>) {
-        let hint = folder_hint(self.inner.roots[c.root].layout, &c.relative);
+    fn inspect(&self, c: &Candidate, layout: super::RootLayout, rules: &[PluginModelRule], declared: &[DeclaredEntry]) -> (super::Detected, bool, Option<super::FolderSummary>) {
+        let hint = folder_hint(layout, &c.relative);
         if c.format == FileFormat::Folder {
             let (d, summary) = detect_folder(c, &hint, rules, declared);
             return (d, true, Some(summary));
@@ -333,7 +341,7 @@ impl ModelRegistry {
     /// Watches the roots: after changes settle for `debounce`, rescans, starts hashing new files and
     /// reports the scan. Dropping the watcher stops it.
     pub fn watch(&self, debounce: Duration, on_update: impl Fn(ScanReport) + Send + 'static) -> Result<ModelWatcher, RegistryError> {
-        let paths: Vec<PathBuf> = self.inner.roots.iter().map(|r| r.path.clone()).filter(|p| p.is_dir()).collect();
+        let paths: Vec<PathBuf> = self.roots().iter().map(|r| r.path.clone()).filter(|p| p.is_dir()).collect();
         let reg = self.clone();
         let inner = FolderWatcher::start(&paths, debounce, is_model_path, move |_changed| {
             if let Ok(report) = reg.scan() {

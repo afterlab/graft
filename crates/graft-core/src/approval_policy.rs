@@ -1,0 +1,95 @@
+//! The user's approval settings (config `[approvals]`): per kind of request, Ask (the default: the
+//! app asks every time, unless a remembered approval answers) or Allow (approved without a question).
+//! Preferences > Approvals writes them. A request an agent made over MCP follows the agents row
+//! alone, whatever its kind, so allowing your own model downloads never lets an agent download.
+//! Kinds without a row (removing unused plugin versions, side-effect nodes you run yourself) always ask.
+
+use crate::ApprovalKindTag;
+use graft_graph::Origin;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalMode {
+    #[default]
+    Ask,
+    Allow,
+}
+
+/// `[approvals]`: one mode per row of Preferences > Approvals.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApprovalsSection {
+    /// Installing a plugin from git (and updating, pinning or syncing one).
+    #[serde(default)]
+    pub install_plugin: ApprovalMode,
+    /// Downloading models a plugin declares.
+    #[serde(default)]
+    pub download: ApprovalMode,
+    /// Building a Python environment (the first-run setup and rebuilds a run needs).
+    #[serde(default)]
+    pub sync_environment: ApprovalMode,
+    /// Anything an agent asks for over MCP: downloads, installs, environment builds, runs with save nodes.
+    #[serde(default)]
+    pub agent_actions: ApprovalMode,
+}
+
+/// The rows of Preferences > Approvals, in order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApprovalRow {
+    InstallPlugin,
+    Download,
+    SyncEnvironment,
+    AgentActions,
+}
+
+impl ApprovalRow {
+    pub const ALL: [ApprovalRow; 4] = [Self::InstallPlugin, Self::Download, Self::SyncEnvironment, Self::AgentActions];
+
+    /// The config key.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::InstallPlugin => "install_plugin",
+            Self::Download => "download",
+            Self::SyncEnvironment => "sync_environment",
+            Self::AgentActions => "agent_actions",
+        }
+    }
+}
+
+impl ApprovalsSection {
+    pub fn get(&self, row: ApprovalRow) -> ApprovalMode {
+        match row {
+            ApprovalRow::InstallPlugin => self.install_plugin,
+            ApprovalRow::Download => self.download,
+            ApprovalRow::SyncEnvironment => self.sync_environment,
+            ApprovalRow::AgentActions => self.agent_actions,
+        }
+    }
+
+    pub fn set(&mut self, row: ApprovalRow, mode: ApprovalMode) {
+        match row {
+            ApprovalRow::InstallPlugin => self.install_plugin = mode,
+            ApprovalRow::Download => self.download = mode,
+            ApprovalRow::SyncEnvironment => self.sync_environment = mode,
+            ApprovalRow::AgentActions => self.agent_actions = mode,
+        }
+    }
+
+    /// The row that decides a request of this kind from this origin, if any.
+    pub fn row_for(tag: ApprovalKindTag, origin: &Origin) -> Option<ApprovalRow> {
+        if matches!(origin, Origin::Mcp { .. }) {
+            return Some(ApprovalRow::AgentActions);
+        }
+        match tag {
+            ApprovalKindTag::InstallPlugin => Some(ApprovalRow::InstallPlugin),
+            ApprovalKindTag::Download => Some(ApprovalRow::Download),
+            ApprovalKindTag::SyncEnvironment => Some(ApprovalRow::SyncEnvironment),
+            _ => None,
+        }
+    }
+
+    /// True when the user set the deciding row to Allow.
+    pub fn allows(&self, tag: ApprovalKindTag, origin: &Origin) -> bool {
+        Self::row_for(tag, origin).is_some_and(|row| self.get(row) == ApprovalMode::Allow)
+    }
+}

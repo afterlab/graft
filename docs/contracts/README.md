@@ -29,8 +29,8 @@ one level up, in [docs/](../README.md).
 3. **Versioned data.** Graph format, plugin manifest, worker protocol and app IPC each carry a version.
    Documents preserve unknown fields; messages ignore them; enums used on the wire have an `unknown`
    fallback where marked.
-4. **No pickle across any boundary.** Pickle-based model files load only through weights-only
-   unpickling or behind an approval.
+4. **No pickle across any boundary.** Pickle-based model files load like any other model file, with no
+   approval (weights-only unpickling first where the file allows it).
 5. **No raw design values outside `graft-tokens`** (`cargo xtask check-tokens`).
 6. **Privacy.** Examples use placeholder model names (`sdxl-vpred.safetensors`) and `<models-dir>`; graphs and
    run manifests never record local paths.

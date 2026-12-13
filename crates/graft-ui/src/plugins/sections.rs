@@ -135,7 +135,7 @@ impl PluginsWindow {
                     block = block.child(small("Nothing unusual found in its files.", tk::ColorRole::Muted));
                 }
                 block.child(if n > 0 {
-                    small(format!("{n} unsafe capabilit{}: installing approves {} by name. Graft still asks again where a single use needs it (a side-effect node, a pickle file, an environment build).", if n == 1 { "y" } else { "ies" }, if n == 1 { "it" } else { "them" }), tk::ColorRole::Warn)
+                    small(format!("{n} unsafe capabilit{}: installing approves {} by name. Graft still asks again where a single use needs it (a side-effect node, an environment build).", if n == 1 { "y" } else { "ies" }, if n == 1 { "it" } else { "them" }), tk::ColorRole::Warn)
                 } else {
                     small("No unsafe capabilities found.", tk::ColorRole::Ok)
                 })

@@ -392,9 +392,9 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
 - Detector and SAM loading (`graft_detect.safe_load`): plain state dicts (SAM) load with `weights_only=True`.
   Ultralytics detector files pickle whole networks, which that mode refuses, so they load through a restricted
   unpickler: only the torch.nn layer classes, an explicit list of ultralytics blocks, heads and task models, the tensor
-  rebuild helpers and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; everything else is
-  refused with an error naming the global. A refused file loads in full only when the host reports a
-  `load_unsafe_model` approval for it: the node reads `ctx.approved_models` (sha256 or file name). Inference is ours (letterbox,
+  rebuild helpers and (for old files) `getattr(<ultralytics class>, "forward")` are accepted; a file that needs
+  anything else is loaded with the ordinary full unpickler, like any other model file: no approval is asked and one Info line
+  in the log names the global that needed it. Inference is ours (letterbox,
   forward, NMS, mask protos) on the loaded network, no `YOLO(path)`; boxes and masks match ultralytics' own predictor
   within a pixel on its sample image.
 - FaceDetailer (`subgraphs/face_detailer.graft` of `graft.detect`): an ordinary graph whose interface holds

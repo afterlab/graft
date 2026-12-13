@@ -1,7 +1,10 @@
 //! The persisted dock layout: one saved `DockAreaState` per arrangement (wide, medium), in a JSON
 //! file under the data directory. A layout from another schema version is ignored, never an error.
+//! A layout that names a panel this app does not have is dropped, so the default arrangement is
+//! used instead of empty "Unnamed" panels.
 
-use gpui_kit::component::dock::DockAreaState;
+use crate::panels::PanelKind;
+use gpui_kit::component::dock::{DockAreaState, PanelState};
 use graft_tokens::breakpoints::Breakpoint;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -60,11 +63,26 @@ impl LayoutStore {
             return SavedLayouts::default();
         };
         match serde_json::from_str::<SavedLayouts>(&text) {
-            Ok(saved) if saved.version == LAYOUT_VERSION => saved,
+            Ok(saved) if saved.version == LAYOUT_VERSION => SavedLayouts {
+                version: saved.version,
+                wide: saved.wide.and_then(|s| self.usable(s, "wide")),
+                medium: saved.medium.and_then(|s| self.usable(s, "medium")),
+            },
             Ok(_) => SavedLayouts::default(),
             Err(e) => {
                 tracing::warn!("ignoring unreadable layout file {}: {e}", self.path.display());
                 SavedLayouts::default()
+            }
+        }
+    }
+
+    /// The saved arrangement, or `None` when it names a panel this app does not have.
+    fn usable(&self, state: DockAreaState, which: &str) -> Option<DockAreaState> {
+        match unknown_panel(&state) {
+            None => Some(state),
+            Some(name) => {
+                tracing::warn!("{}: the {which} layout names an unknown panel {name:?}; using the default layout", self.path.display());
+                None
             }
         }
     }
@@ -81,6 +99,23 @@ impl LayoutStore {
     pub fn reset(&self) {
         let _ = std::fs::remove_file(&self.path);
     }
+}
+
+/// Container nodes of a saved dock tree; every other node is a panel named by [`PanelKind::name`].
+const CONTAINERS: [&str; 2] = ["StackPanel", "TabPanel"];
+
+fn unknown_in(panel: &PanelState) -> Option<String> {
+    let name = panel.panel_name.as_str();
+    if !CONTAINERS.contains(&name) && PanelKind::from_name(name).is_none() {
+        return Some(name.to_owned());
+    }
+    panel.children.iter().find_map(unknown_in)
+}
+
+/// The first panel name in the layout that this app does not register, if any.
+pub fn unknown_panel(state: &DockAreaState) -> Option<String> {
+    let docks = [&state.left_dock, &state.right_dock, &state.bottom_dock];
+    unknown_in(&state.center).or_else(|| docks.into_iter().flatten().find_map(|d| unknown_in(d.panel())))
 }
 
 /// The data directory: an explicit one (the engine's config), else `GRAFT_DATA_DIR`, else the

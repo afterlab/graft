@@ -478,4 +478,8 @@ pub mod timing {
     pub const SETUP_TICK: Duration = Duration::from_millis(1000);
     /// Delay before a stage that was still unmeasured when painted is drawn once more.
     pub const STAGE_MEASURE_RETRY: Duration = Duration::from_millis(30);
+    /// How often the window looks at which agents are attached (status bar, Preferences > Agents).
+    pub const AGENTS_POLL: Duration = Duration::from_millis(500);
+    /// How long a Copy button in Preferences says "Copied".
+    pub const COPIED_NOTE: Duration = Duration::from_millis(2000);
 }

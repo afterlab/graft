@@ -85,9 +85,7 @@ Latent conventions are stored with the arch: SDXL VAE scale 0.13025; FLUX AE sca
 ## 3. Context (`graft.context.Context`, implemented by `graft_worker`)
 
 `task_id`, `node_path`, `device`, `memory_mode` (`auto | gpu | model_offload | sequential_offload`),
-`oom_retry` (the host's one retry after an out-of-memory failure), `approved_models` (frozenset of the sha256 digests
-and file names the user approved for this run with `load_unsafe_model`: a node loads a pickle file outside its
-restricted loader only when the file is listed), `effect` (`graft.EffectInfo(approved, idempotency_key)`
+`oom_retry` (the host's one retry after an out-of-memory failure), `effect` (`graft.EffectInfo(approved, idempotency_key)`
 for a side-effect node, else `None`: do the effect only when approved, and at most once per key), `log` (forwarded as
 `log` frames), `models: ModelManager`, and:
 

@@ -64,8 +64,8 @@ const RULES: &[Rule] = &[
     Rule {
         id: "pickle_models",
         title: "Loads pickle model files",
-        note: "a pickle file can run code when it is loaded; every file still asks before it loads",
-        needles: &["load_unsafe_model", "pickle.load", "pickle.Unpickler", "weights_only=False"],
+        note: "a pickle file can run code when it is loaded",
+        needles: &["pickle.load", "pickle.Unpickler", "weights_only=False"],
     },
     Rule {
         id: "network",

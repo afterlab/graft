@@ -45,6 +45,8 @@ struct Inner {
     pending: Mutex<HashMap<u64, Reply>>,
     subscribers: Mutex<Vec<async_channel::Sender<EngineEvent>>>,
     wants_events: AtomicBool,
+    /// The MCP client `graft mcp` serves, sent again on every reconnect.
+    identity: Mutex<Option<(String, String)>>,
 }
 
 /// `EngineApi` over the socket.
@@ -87,6 +89,7 @@ pub(crate) async fn raw_handshake(data_dir: &Path, client: &str, token: Option<&
     let welcome = tokio::time::timeout(HANDSHAKE_TIMEOUT, read_frame_async::<_, ServerMsg>(&mut rx, MAX_FRAME)).await;
     match welcome {
         Ok(Ok(Some(ServerMsg::Welcome { headless, .. }))) => Ok(Some((stream.clone(), headless))),
+        Ok(Ok(Some(ServerMsg::Refused { reason }))) => Err(io::Error::new(io::ErrorKind::PermissionDenied, reason)),
         Ok(Ok(None)) => Err(io::Error::new(io::ErrorKind::PermissionDenied, "the engine closed the connection: wrong token or protocol")),
         Ok(Ok(Some(_))) => Err(io::Error::new(io::ErrorKind::InvalidData, "unexpected first message from the engine")),
         Ok(Err(e)) => Err(io::Error::other(e)),
@@ -116,9 +119,19 @@ impl IpcEngine {
             pending: Mutex::new(HashMap::new()),
             subscribers: Mutex::new(Vec::new()),
             wants_events: AtomicBool::new(false),
+            identity: Mutex::new(None),
         });
         let supervisor = tokio::spawn(supervise(inner.clone(), conn, token.map(str::to_string)));
         Ok(Some(Self { endpoint: crate::endpoint::endpoint(data_dir), headless, inner, supervisor }))
+    }
+
+    /// Names the MCP client this connection serves (`graft mcp`, after the client's `initialize`): the
+    /// app shows it in its status bar and Preferences > Agents. Sent again after a reconnect.
+    pub fn identify(&self, name: &str, version: &str) {
+        *self.inner.identity.lock().expect("identity") = Some((name.to_owned(), version.to_owned()));
+        if let Link::Up(tx) = &*self.inner.link.borrow() {
+            let _ = tx.send(ClientMsg::Identify { name: name.to_owned(), version: version.to_owned() });
+        }
     }
 
     async fn rpc<T: DeserializeOwned>(&self, call: ApiCall) -> Result<T> {
@@ -222,6 +235,9 @@ async fn run_connection(inner: &Arc<Inner>, stream: Conn) -> Duration {
     if inner.wants_events.load(Ordering::SeqCst) {
         let _ = out.send(ClientMsg::Subscribe);
     }
+    if let Some((name, version)) = inner.identity.lock().expect("identity").clone() {
+        let _ = out.send(ClientMsg::Identify { name, version });
+    }
     inner.link.send_replace(Link::Up(out));
     let write_half = stream.clone();
     let writer = tokio::spawn(async move {
@@ -247,6 +263,7 @@ async fn run_connection(inner: &Arc<Inner>, stream: Conn) -> Duration {
                 inner.link.send_replace(Link::Reconnecting);
             }
             ServerMsg::Welcome { .. } => {}
+            ServerMsg::Refused { reason } => tracing::warn!("the Graft app closed this connection: {reason}"),
         }
     }
     writer.abort();

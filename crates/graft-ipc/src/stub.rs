@@ -64,14 +64,14 @@ impl StubEngine {
         st.docs.get_mut(doc).map(f).ok_or_else(|| CoreError::UnknownDocument { doc: doc.clone() })
     }
 
-    /// A graph whose title mentions "unsafe" needs approval to load a pickle-based model file first,
-    /// so clients can be shown both the headless denial and the attached request.
+    /// A graph whose title mentions "effect" needs approval for a side-effect node first, so clients
+    /// can be shown both the headless denial and the attached request.
     async fn approval_gate(&self, job: &JobId, title: &str, origin: Origin) -> Option<ErrorSummary> {
-        if !title.contains("unsafe") {
+        if !title.contains("effect") {
             return None;
         }
-        let kind = ApprovalKind::LoadUnsafeModel { name: "detector-pickle.pt".into(), sha256: "ab12cd34".into() };
-        let req = ApprovalRequest { id: format!("approval-{}", job.0), summary: "Load pickle-based model file detector-pickle.pt".into(), kind, details: serde_json::Value::Null, origin };
+        let kind = ApprovalKind::SideEffect { node: "n_post".into(), effect: "post".into() };
+        let req = ApprovalRequest { id: format!("approval-{}", job.0), summary: "n_post has a side effect (post) and this run asks to perform it".into(), kind, details: serde_json::Value::Null, origin };
         self.emit(EngineEvent::ApprovalRequested { req: req.clone() });
         let id = req.id.clone();
         let decision = self.request_approval(req).await.unwrap_or(ApprovalDecision::Denied { reason: Some("approval failed".into()) });

@@ -91,24 +91,23 @@ not protocol errors.
   ([types.md §5](types.md)); an image enters a recipe as `File<image/*>` bound to a `LoadImage.file`.
   Calling it runs the recipe, waits, and returns like `get_outputs`. Folder changes send
   `notifications/tools/list_changed`.
-- **Approvals.** Downloads, plugin/environment installs, side-effect nodes and loading pickle-based
-  model files (e.g. ultralytics `.pt` detectors that are not weights-only loadable) raise an
-  `ApprovalRequest`. The policy (`crates/graft-core/src/approvals.rs`), in order:
+- **Approvals.** Downloads, plugin/environment installs and side-effect nodes raise an
+  `ApprovalRequest`. Pickle model files (`.pt`, `.pth`, `.ckpt`, `.bin`: detectors, upscalers, SAM,
+  annotators) load normally, with no approval, in the app, the CLI and MCP. The policy (`crates/graft-core/src/approvals.rs`), in order:
   1. **Remembered approvals** (`<data>/approvals.json`, keyed by kind and the hash of the subject: URL or
-     repo, plugin, environment, `node:effect`, model sha256) are honoured by every engine, attached or
+     repo, plugin, environment, `node:effect`) are honoured by every engine, attached or
      headless. Only the app writes them, when the user ticks "remember".
   2. **Attached** (an app engine): the app shows the request and the tool call waits (timeout → denied).
   3. **Headless `graft run`**: the user's own invocation may grant consent with
      `--approve <kind>[=<subject>]` (kind = `download`, `install_plugin`, `sync_environment`,
-     `side_effect`, `load_unsafe_model`; subject = the sha256 or file name for models). Grants travel in
+     `side_effect`; `load_unsafe_model` from older scripts is accepted and ignored). Grants travel in
      `RunRequest.approvals`, count only for requests with origin `cli`, last for that invocation and are
      never persisted. `graft env sync` is itself consent for the environment it names.
   4. **Headless MCP** denies everything not already remembered, with a message naming both ways to
      approve (the app with "remember", or `graft run --approve`). MCP tools have no approval input, and
      grants carried by an MCP-origin request are ignored: an agent never grants itself consent.
 
-  So a graph with a pickle detector runs headless once its file was approved with "remember" in the app,
-  or from the CLI with `--approve load_unsafe_model=<sha256>`.
+  So a graph with a pickle detector runs headless with no `--approve` at all.
 - Agents get no live remote-API calls through Graft (no such nodes exist).
 - **Implementation notes.**
   - Arguments: unknown fields are refused (`invalid arguments for <tool>: unknown field …`), so a tool can never be handed approval grants; `edit_graph` names the failing op (`ops[2]: …`). Every error meant for the agent is a tool result with `is_error` (the display sentence first, then the structured `CoreError` as JSON); only an unknown tool name is a protocol error.

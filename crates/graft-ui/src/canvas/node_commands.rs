@@ -185,6 +185,19 @@ impl CanvasView {
         cx.notify();
     }
 
+    /// The canvas settings now (Preferences > Canvas reads them).
+    pub fn canvas_settings(&self) -> settings::CanvasSettings {
+        self.settings
+    }
+
+    /// Preferences > Canvas: replaces the settings, saves them and redraws (Reset to Defaults passes the defaults).
+    pub fn set_canvas_settings(&mut self, next: settings::CanvasSettings, cx: &mut Context<Self>) {
+        self.settings = next;
+        self.save_settings();
+        self.reindex();
+        cx.notify();
+    }
+
     pub(super) fn save_settings(&mut self) {
         let Some(path) = self.options.settings.clone() else { return };
         if let Err(e) = settings::save(&path, &self.settings) {
