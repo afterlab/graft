@@ -2,7 +2,8 @@
 
 use super::remap::{pick, Remap};
 use super::*;
-use std::collections::BTreeSet;
+use graft_tokens::{self as tk, Size};
+use std::{cmp::Ordering, collections::BTreeSet};
 
 fn port_ident(s: &str) -> String {
     let t: String =
@@ -32,6 +33,18 @@ fn interface_uses(w: &Work, scope: &Scope, ids: &BTreeSet<NodeId>) -> Option<Nod
         .chain(i.outputs.iter().map(|o| &o.from.node))
         .find(|n| ids.contains(*n))
         .cloned()
+}
+
+/// Where an output socket sits on the canvas (geometry from the design tokens: rows below the title band,
+/// or the band's middle on a collapsed node); `None` for a node without a position.
+fn socket_y(w: &Work, typer: &Typer, scope: &Scope, r: &OutPortRef) -> Option<f32> {
+    let l = w.doc.scope_layout(scope)?.nodes.get(&r.node)?;
+    let band = tk::size(Size::NodeTitleBand);
+    if l.collapsed {
+        return Some(l.pos[1] + band / 2.0);
+    }
+    let row = typer.typing(scope, &r.node).and_then(|t| t.outputs.iter().position(|(n, _)| n == &r.port)).unwrap_or(0);
+    Some(l.pos[1] + band + (row as f32 + 0.5) * tk::size(Size::NodeRow))
 }
 
 pub(super) fn collapse(
@@ -97,6 +110,10 @@ pub(super) fn collapse(
                 });
             }
         }
+        // Ports run top to bottom in the order of the sockets they replace, so the call's wires do not cross.
+        let y = |r: &OutPortRef| socket_y(w, &typer, scope, r);
+        inputs.sort_by(|a, b| y(&a.0).partial_cmp(&y(&b.0)).unwrap_or(Ordering::Equal));
+        outputs.sort_by(|a, b| y(&a.from).partial_cmp(&y(&b.from)).unwrap_or(Ordering::Equal));
     }
 
     let sg_id = match subgraph.clone() {

@@ -3692,6 +3692,7 @@ dependencies = [
 name = "graft-graph"
 version = "0.1.0"
 dependencies = [
+ "graft-tokens",
  "graft-types",
  "imbl",
  "regex",
