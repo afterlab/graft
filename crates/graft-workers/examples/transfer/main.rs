@@ -35,7 +35,7 @@ async fn main() -> anyhow::Result<()> {
 
 /// Segments of this host still present in the shared-memory folder (Linux).
 fn leftovers() -> Vec<String> {
-    let prefix = format!("lx{}-", std::process::id());
+    let prefix = format!("{}{}-", graft_workers::shm::HOST_PREFIX, std::process::id());
     let mut names: Vec<String> = std::fs::read_dir("/dev/shm").into_iter().flatten().flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.starts_with(&prefix)).collect();
     names.sort();
     names

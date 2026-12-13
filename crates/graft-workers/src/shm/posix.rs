@@ -85,6 +85,8 @@ pub fn unlink(name: &str) -> io::Result<()> {
 }
 
 const SHM_DIR: &str = "/dev/shm";
+/// The prefix of earlier builds; the stale-host sweep still removes such segments.
+const OLD_HOST_PREFIX: &str = "lx";
 
 /// Linux only: segments are files in `/dev/shm`.
 pub fn sweep(matches: impl Fn(&str) -> bool) -> usize {
@@ -95,11 +97,11 @@ pub fn sweep(matches: impl Fn(&str) -> bool) -> usize {
         .count()
 }
 
-/// `lx<pid>-…` segments whose host process is gone.
+/// `gr<pid>-…` segments (and `lx<pid>-…` from earlier builds) whose host process is gone.
 pub fn sweep_dead_hosts() -> usize {
     let me = std::process::id();
     sweep(|name| {
-        let Some(rest) = name.strip_prefix("lx") else { return false };
+        let Some(rest) = name.strip_prefix(super::HOST_PREFIX).or_else(|| name.strip_prefix(OLD_HOST_PREFIX)) else { return false };
         let Some((pid, _)) = rest.split_once('-') else { return false };
         let Ok(pid) = pid.parse::<u32>() else { return false };
         // SAFETY: signal 0 only checks that the process exists.
