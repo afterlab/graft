@@ -19,6 +19,8 @@ pub struct Entry {
 
 pub struct Catalog {
     registry: Arc<NodeRegistry>,
+    /// The plugins' subgraph nodes (FaceDetailer), typed from their documents' interfaces.
+    subgraphs: Vec<(PluginName, Arc<NodeSpec>)>,
     /// Node types from extra manifests that the registry does not have.
     extra: Vec<(PluginName, Arc<NodeSpec>)>,
     /// Architecture parents declared by extra manifests.
@@ -75,7 +77,12 @@ impl Catalog {
                 }
             }
         }
-        let mut catalog = Self { registry, extra: specs, extra_archs, entries: Vec::new() };
+        Self::build(registry, specs, extra_archs)
+    }
+
+    fn build(registry: Arc<NodeRegistry>, extra: Vec<(PluginName, Arc<NodeSpec>)>, extra_archs: BTreeMap<ArchId, ArchId>) -> Self {
+        let subgraphs = registry.subgraph_specs(&NoModels);
+        let mut catalog = Self { registry, subgraphs, extra, extra_archs, entries: Vec::new() };
         catalog.entries = catalog.collect_entries();
         catalog
     }
@@ -84,9 +91,7 @@ impl Catalog {
     /// removed); the extra manifests still stand in for what it lacks.
     pub fn with_registry(&self, registry: Arc<NodeRegistry>) -> Self {
         let extra = self.extra.iter().filter(|(p, s)| registry.versions(p, &s.id).is_empty()).cloned().collect();
-        let mut catalog = Self { registry, extra, extra_archs: self.extra_archs.clone(), entries: Vec::new() };
-        catalog.entries = catalog.collect_entries();
-        catalog
+        Self::build(registry, extra, self.extra_archs.clone())
     }
 
     fn collect_entries(&self) -> Vec<Entry> {
@@ -96,8 +101,7 @@ impl Catalog {
         };
         let mut newest: BTreeMap<(PluginName, String), Entry> = BTreeMap::new();
         // A plugin's subgraph nodes (FaceDetailer) sit in the tree beside the nodes of its manifest.
-        let subgraphs = self.registry.subgraph_specs(&NoModels);
-        let all = self.registry.latest_nodes().map(|(p, s)| (p.clone(), s.clone())).chain(subgraphs).chain(self.extra.iter().cloned());
+        let all = self.registry.latest_nodes().map(|(p, s)| (p.clone(), s.clone())).chain(self.subgraphs.iter().cloned()).chain(self.extra.iter().cloned());
         for (plugin, spec) in all {
             if spec.deprecated.is_some() {
                 continue;
@@ -117,13 +121,13 @@ impl Catalog {
         &self.entries
     }
 
-    /// Same major, the highest installed minor at or above the requested one.
+    /// Same major, the highest installed minor at or above the requested one; a plugin's subgraph node
+    /// (FaceDetailer) resolves to the spec its document's interface implies, as in the catalog.
     pub fn resolve(&self, ty: &NodeTypeRef) -> Option<Arc<NodeSpec>> {
         let NodeTypeRef::Plugin { plugin, version, name } = ty else { return None };
-        SpecSource::versions(self, plugin, name)
-            .into_iter()
-            .filter(|s| s.version.major == version.major && s.version.minor >= version.minor)
-            .max_by_key(|s| s.version.minor)
+        let fits = |s: &Arc<NodeSpec>| s.version.major == version.major && s.version.minor >= version.minor;
+        let subgraphs = self.subgraphs.iter().filter(|(p, s)| p == plugin && s.id == *name).map(|(_, s)| s.clone());
+        SpecSource::versions(self, plugin, name).into_iter().filter(fits).max_by_key(|s| s.version.minor).or_else(|| subgraphs.filter(fits).max_by_key(|s| s.version.minor))
     }
 }
 
