@@ -30,7 +30,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `graft graph from-png` | File > Import Workflow from PNG… (Ctrl+Shift+I); File > Open… and a drop accept such PNGs too. |
 | `graft plugin new` | None: it scaffolds a folder of plugin source code for developers, who work in an editor and a terminal (docs/plugins.md). |
 | `graft plugin add` | Window > Plugins… (Ctrl+Alt+P) > Add from git. |
-| `graft plugin versions` | Window > Plugins… > List versions. |
+| `graft plugin versions` | Window > Plugins… > Other version…. |
 | `graft plugin pin` | Window > Plugins… > Pin… on an installed plugin. |
 | `graft plugin sync` | Opening a workflow that records missing or different plugins shows one prompt with Install; a refused Run offers Install plugin…. |
 | `graft plugin list` | Window > Plugins… lists every plugin with source, version, commit and problems; Preferences > Plugins sums them up. |
@@ -61,7 +61,7 @@ and Help > Connect an AI Agent (MCP)… show the `graft mcp` command and ready-t
 | `export_workflow` | File > Export Workflow… and Export Workflow with Plugin Sources…. |
 | `list_plugins` | Window > Plugins…. |
 | `reload_plugins` | Window > Reload Plugins. |
-| `plugin_versions` | Window > Plugins… > List versions. |
+| `plugin_versions` | Window > Plugins… > Other version…. |
 | `plugin_capabilities` | Window > Plugins…: the Capabilities list shown before Install. |
 | `plugin_gc` | Window > Plugins… > Remove unused versions…. |
 | `check_plugins` | Opening a workflow checks the plugins it records and shows the install prompt when one is missing. |

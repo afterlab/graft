@@ -97,7 +97,7 @@ impl PluginsWindow {
         self.url.update(cx, |s, cx| s.set_value(source.to_owned(), window, cx));
     }
 
-    /// "List versions": the tags and branches of the repository in the field.
+    /// "Other version…": the tags and branches of the repository in the field.
     pub fn list_versions(&mut self, cx: &mut Context<Self>) {
         let source = self.typed(cx);
         if source.is_empty() {
