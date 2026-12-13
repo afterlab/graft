@@ -126,7 +126,9 @@ class ModelManager:
             self.backend.release_host_cache()
 
     def _reload(self, e: Entry) -> None:
-        """mmap -> cpu: rebuild the module from its loader (the weight file's pages are in the page cache)."""
+        """mmap -> cpu: rebuild the module from its loader (the weight file's pages are in the page cache), after
+        making room for it under the RAM budget."""
+        self._enforce_ram(extra=e.bytes, keep=e)
         t0 = time.monotonic()
         e.module = e.loader()  # type: ignore[misc] - entries without a loader never reach the mmap tier
         e.tier = "cpu"
@@ -302,17 +304,24 @@ class ModelManager:
         if cap is None or self._on_cpu(device):
             return "gpu"
         sizes = [e.bytes for e in entries]
-        level = modes.choose(self._mode, total=sum(sizes), largest=max(sizes, default=0), available=self._available(entries, cap),
-                             escalate=self._escalate, workspace=workspace, joined=len(entries) > 1)
+        level = modes.choose(self._mode, total=sum(sizes), available=self._available(entries, cap), escalate=self._escalate,
+                             workspace=workspace, joined=len(entries) > 1)
         if level == "sequential_offload" and self._mode != level:
             log.info("%s run in sequential offload (%s mode%s): %d MiB of models%s", ", ".join(e.label for e in entries), self._mode,
                      ", retry" if self._escalate else "", sum(sizes) // _MIB, f" + {workspace // _MIB} MiB workspace" if workspace else "")
         return level
 
     def _available(self, entries: tuple[Entry, ...], cap: int) -> int:
-        """What a call may plan for: capacity minus the reserve minus models in use by other calls."""
-        pinned_elsewhere = sum(e.bytes for e in self._entries.values() if e.tier == "gpu" and e.pins > 0 and e not in entries)
-        return cap - modes.reserve(cap) - pinned_elsewhere
+        """What a call may plan for: the device's free memory (what other programs hold is not free) plus what
+        this worker's accelerator models not in use by other calls hold (they can leave), minus the reserve;
+        never more than capacity minus the reserve minus models in use by other calls."""
+        resident = [e for e in self._entries.values() if e.tier == "gpu"]
+        pinned_elsewhere = sum(e.bytes for e in resident if e.pins > 0 and e not in entries)
+        planned = cap - modes.reserve(cap) - pinned_elsewhere
+        free = self.backend.free(self._gpu_used())
+        if free is None:
+            return planned
+        return min(planned, free + sum(e.bytes for e in resident) - pinned_elsewhere - modes.reserve(cap))
 
     def fits(self, workspace: int, *entries: Entry) -> bool:
         """Whether `entries` (whole) plus `workspace` bytes fit once every model not in use leaves the
@@ -465,9 +474,13 @@ class ModelManager:
         return "\n".join(lines)
 
     def _recover(self) -> None:
-        """After an OOM: everything unpinned leaves the accelerator so the host's retry starts clean."""
-        for e in [e for e in self._entries.values() if e.tier == "gpu" and not e.pins]:
-            self._move(e, "cpu", "recovering from an out-of-memory failure")
+        """After an OOM: everything unpinned leaves the accelerator so the host's retry starts clean. That
+        includes group-offloaded models: the groups the failed call had moved in are still on the card."""
+        for e in [e for e in self._entries.values() if not e.pins and (e.tier == "gpu" or e.hooks is not None)]:
+            if e.tier == "gpu":
+                self._move(e, "cpu", "recovering from an out-of-memory failure")
+            elif e.hooks.removable or e.loader is not None:
+                self._detach(e)
         self._free_memory()
 
     def _free_memory(self) -> None:

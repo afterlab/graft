@@ -362,7 +362,8 @@ Flow descriptors may name `compute_dtype` (default bf16). `SetFlowShift` returns
   linears; a quantised `token_embd` is dequantised once to bf16. Loading fails loudly listing every GGUF
   tensor without a target and every encoder parameter left unfilled; zero of each is required.
 - **Memory modes** for 8–16 GB cards: `model_offload` (whole module moved on `use`), `sequential_offload`
-  (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`),
+  (diffusers `apply_group_offloading(block_level, num_blocks_per_group=1, use_stream=True)`; `leaf_level` when the
+  resident modules plus two blocks would take more than half the accelerator memory free at the time),
   encoders on CPU. Per-model override: `LoadDiffusionModel.memory_mode` (`auto` follows the worker). NF4 is
   our own replace loop (bitsandbytes `Linear4bit`, quantised one layer at a time on the accelerator, the block linears
   only); its quantisation state cannot follow group offloading, so `sequential_offload` runs as `model_offload`

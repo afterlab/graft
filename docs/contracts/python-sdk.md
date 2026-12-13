@@ -135,13 +135,15 @@ Implemented by `graft_worker.models.ModelManager`.
 - **Memory modes** (`ctx.memory_mode`, `auto | gpu | model_offload | sequential_offload`): `gpu` keeps models on the
   accelerator after the call (offloaded only to make room), `model_offload` moves the whole module there for the call
   and back to the CPU after it, `sequential_offload` leaves the module on the CPU and runs it through group-offload
-  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading
+  hooks (one group of blocks on the accelerator at a time; diffusers modules use diffusers' block-level group offloading,
+  leaf level when the blocks would take more than half the accelerator memory free at the time,
   with CUDA streams, any other `torch.nn.Module` the generic hooks in `models/offload.py`; replace
   `ModelManager.group_offload_hook` to use another). `auto` takes `gpu` when the call's models plus its workspace fit
-  in the card minus the reserve (a tenth of the card, at least 512 MiB) minus models in use elsewhere, else
+  in the accelerator's free memory (what other programs hold is not free) plus what this worker's idle models hold,
+  minus the reserve (a tenth of the card, at least 512 MiB), never more than the card minus the reserve minus models in use elsewhere, else
   `sequential_offload` (`model_offload` would hold the same bytes during the call, and models joined in one call
   cannot be placed by it); explicit `model_offload` also goes sequential for joined models that do not fit together.
-  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) moves the choice one step down. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
+  `ExecHints.oom_retry` (the host's one retry after `out_of_memory`) runs the call in `sequential_offload`. `get(…, offload="whole" | "sequential" | "none")` overrides the mode
   for one entry (`none`: the manager only pins and reloads it; the node places it). Diffusers' hooks cannot be taken
   off, so an entry that leaves sequential mode is dropped and rebuilt through its loader. Without an accelerator
   (the CPU-only worker) models stay in the `cpu` tier and only `mmap` moves happen.

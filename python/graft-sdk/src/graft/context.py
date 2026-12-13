@@ -71,7 +71,7 @@ class Context(Protocol):
     node_path: str
     device: "torch.device"
     memory_mode: str  # auto | gpu | model_offload | sequential_offload
-    oom_retry: bool  # the host's one retry after an out-of-memory failure (auto mode goes one step more conservative)
+    oom_retry: bool  # the host's one retry after an out-of-memory failure (the model manager runs it in sequential offload)
     effect: EffectInfo | None  # set only for side-effect nodes
     # Model files the user approved for this run (`load_unsafe_model`): sha256 hex digests and file names. A node
     # that would load a pickle file outside its restricted loader loads it only when the file is in here.

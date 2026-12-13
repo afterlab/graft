@@ -85,8 +85,8 @@ _RESIDENT_SHARE = {"gpu": 1.0, "model_offload": 0.5, "sequential_offload": 0.125
 
 
 def _effective_mode(mode: str, oom_retry: bool) -> str:
-    if mode == "auto":  # gpu first, one step more conservative on the host's retry
-        return "model_offload" if oom_retry else "gpu"
+    if mode == "auto":  # gpu first, sequential offload on the host's retry (as the model manager does)
+        return "sequential_offload" if oom_retry else "gpu"
     return mode
 
 

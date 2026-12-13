@@ -335,9 +335,9 @@ job as `ExecHints.approved_models` (sha256 and file names).
   N prompts runs every FLUX element before one swap to SDXL.
 - **VRAM policy.** Before a GPU task whose estimate (weights from registry sizes + `vram_hint_mb`)
   exceeds free VRAM, send `TrimVram`. One worker holds the GPU lease at a time. `memory_mode = auto`
-  picks `gpu`, then `model_offload`, then `sequential_offload`; text encoders go to CPU first when that
-  alone makes room. `OutOfMemory` in auto mode is retried once with the next more conservative mode,
-  then fails with a `fix` suggestion.
+  picks `gpu` when the call fits the accelerator memory free now (other programs' use counted), else
+  `sequential_offload`; FLUX text encoders with `device = auto` run on the CPU when they do not fit.
+  `OutOfMemory` in auto mode is retried once in `sequential_offload`, then fails with a `fix` suggestion.
 - **Cancel.** Queued tasks dropped; running worker tasks get `Cancel` (kill after the grace period);
   Rust tasks stop between items. The job ends `Cancelled` only after every task acknowledged or its
   worker was killed. Produced values stay cached.
