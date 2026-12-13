@@ -494,9 +494,10 @@ with `/`, `.`, `~` or a drive letter) is always a folder on this computer, never
 with `//subdir` installs that folder from git at a commit. `add` refuses a plugin installed from the same source
 before it asks (use `update` or `pin`), and a cancelled `add` leaves nothing in the store. `update` leaves a
 pinned plugin and one installed at an exact tag or commit where they are, with a note (exit 0); `--to` moves them. In the app, Window >
-Plugins (Ctrl+Alt+P) does the same: paste a URL or git path, List versions, pick a tag (or `latest`, a branch),
-check the repository, version, commit and capabilities, then "Approve and install" (a plugin with no unsafe
-capability just says Install); installed git plugins have Update (reviewed again, so a new unsafe capability in the
+Plugins (Ctrl+Alt+P) does the same: paste a URL or git path and press Install for its newest tagged version (the
+default branch when it has no tags; Other version… lists the tags and branches to pick from), check the repository,
+version, commit and capabilities, then "Approve and install" (a plugin with no unsafe capability just says Install;
+the result says so when models were unloaded to load the new plugin); installed git plugins have Update (reviewed again, so a new unsafe capability in the
 newer version is shown), Pin… and Remove, and the list shows each plugin's source, version and commit, its
 environment state (a failed build shows its error) and node count. MCP: `plugin_capabilities` returns the review; an
 `install_plugin` request shows the same review in the approval the user answers (Preferences > Approvals,

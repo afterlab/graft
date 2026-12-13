@@ -9,7 +9,7 @@ use graft_tokens::{self as tk, ColorRole, Radius, Size, Space};
 
 use super::controls::{self, RowAct, RowActions, RowCtx, WidgetCache, WidgetSet, rich};
 use super::geometry;
-use super::model::{CanvasGraph, CanvasNode, Value, WidgetKind};
+use super::model::{CanvasGraph, CanvasNode, MediaSpec, Value, WidgetKind};
 use super::paint::{border_role, fills};
 use super::rows;
 use crate::icons::{Icon, icon_rem};
@@ -118,7 +118,9 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     let key = (ix, i as u16);
     let height = geometry::input_span(node, i).map_or(0.0, |s| s.height);
     let name = label(input.port.label.clone(), None);
-    let live = input.widget.as_ref().filter(|_| !input.linked);
+    // The media slot's drop zone and Choose button pick a loader's file: its row shows no second field.
+    let picked_in_slot = matches!(&node.media, Some(MediaSpec::Loader { input: m, .. }) if *m == i);
+    let live = input.widget.as_ref().filter(|_| !input.linked && !picked_in_slot);
     let control = live.map(|kind| {
         let state = cache.ensure(key, ctx.set, kind, &input.value, window, cx);
         let row = RowCtx { row: input, width: node.width, key, kind, value: &input.value, state, actions: ctx.actions };
@@ -145,7 +147,7 @@ fn input_row(ctx: &CardCtx, ix: u32, i: usize, cache: &mut WidgetCache, window: 
     }
     let label_width = rem_of((node.width - 2.0 * geometry::row_inset()) * tk::canvas::LABEL_SHARE);
     // A linked row shows only socket and label: the label takes the width the control would have.
-    let name = if input.linked {
+    let name = if input.linked || picked_in_slot {
         label(input.port.label.clone(), None).flex_1()
     } else {
         label(input.port.label.clone(), Some(label_width))

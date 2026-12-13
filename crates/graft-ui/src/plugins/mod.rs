@@ -19,4 +19,10 @@ mod view;
 mod window;
 
 pub use prompt::{PluginPrompt, PromptEvent};
+
+/// What an install or update tells the user when it restarted Python workers: their models are gone
+/// from memory, so the next run loads them again.
+pub(crate) fn unloaded_note(report: &graft_core::ReloadReport) -> &'static str {
+    if report.restarted_workers.is_empty() { "" } else { " Models were unloaded to load the new plugin." }
+}
 pub use window::{PluginsEvent, PluginsWindow};

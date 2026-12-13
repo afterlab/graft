@@ -20,6 +20,12 @@ pub(super) fn small(text: impl Into<SharedString>, ink: tk::ColorRole) -> Div {
     div().type_role(tk::TypeRole::UiSmall).text_color(theme::color(ink)).child(text.into())
 }
 
+/// Whether a fetch URL is just the repository's own address (`https://github.com/o/r(.git)` for `github.com/o/r`).
+fn same_place(repo: &str, url: &str) -> bool {
+    let bare = url.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').trim_end_matches(".git");
+    bare.eq_ignore_ascii_case(repo.trim_end_matches('/'))
+}
+
 fn environment_ink(state: &str) -> tk::ColorRole {
     match state {
         "ready" => tk::ColorRole::Ok,
@@ -35,7 +41,7 @@ fn environment_note(state: &str) -> Option<&'static str> {
         "outdated" => Some("rebuilt before its nodes next run (asks first)"),
         "missing" => Some("built before its nodes first run (asks first)"),
         "syncing" => Some("being built now"),
-        "disabled" => Some("stopped after repeated crashes"),
+        "disabled" => Some("stopped after repeated crashes; restarts on the next run"),
         _ => None,
     }
 }
@@ -115,7 +121,7 @@ fn capability_row(c: &PluginCapability) -> Div {
                         .gap(theme::px_space(tk::Space::Xs))
                         .type_role(tk::TypeRole::UiSmallStrong)
                         .child(c.title.clone())
-                        .child(chip(if c.risky { "unsafe" } else { "needs no approval" }, ink)),
+                        .child(chip(if c.risky { "unsafe" } else { "asks before downloading" }, ink)),
                 )
                 .child(small(c.detail.clone(), tk::ColorRole::Muted)),
         )
@@ -172,7 +178,8 @@ impl PluginsWindow {
         body = body
             .child(key_value("Version", format!("{} (asked for {})", r.resolution.label(), r.resolution.requested)))
             .child(key_value("Commit", r.resolution.commit.clone()))
-            .child(key_value("Fetch from", r.url.clone()))
+            // The URL only when it says more than the repository does (a mirror, ssh, a local path).
+            .children((!same_place(&r.repo, &r.url)).then(|| key_value("Fetch from", r.url.clone())))
             .child(small(if r.in_store { "Already in the plugin store: nothing to download." } else { "It is downloaded into the plugin store (nothing from it runs until a workflow uses it)." }, tk::ColorRole::Muted))
             .child(self.capability_block())
             .child(small("A plugin runs its own code with your permissions. Install only what you trust.", tk::ColorRole::Warn))

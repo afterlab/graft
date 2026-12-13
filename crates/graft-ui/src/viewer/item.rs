@@ -79,6 +79,15 @@ impl OutputItem {
         }
     }
 
+    /// How the person knows the node that made this output: its title in the run's graph, else its type's
+    /// name (`Sampler` for `graft.core@1/Sampler`), else the id.
+    pub fn node_title(&self, node: &str) -> String {
+        let n = self.manifest().and_then(|m| m.graph.get("nodes")?.get(node).cloned());
+        let titled = n.as_ref().and_then(|n| n.get("title")?.as_str().map(str::to_owned));
+        let typed = || n.as_ref().and_then(|n| n.get("type")?.as_str()?.rsplit('/').next()?.split('@').next().map(str::to_owned));
+        titled.or_else(typed).filter(|t| !t.is_empty()).unwrap_or_else(|| node.to_owned())
+    }
+
     pub fn manifest(&self) -> Option<&Arc<RunManifest>> {
         match &self.manifest {
             ManifestState::Loaded(m) => Some(m),

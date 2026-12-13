@@ -276,14 +276,14 @@ impl Shell {
 
     /// Open the model picker for one loader kind at a window position. The canvas calls this from a
     /// loader node's model field; the choice comes back as a `ModelsEvent::Picked` note on the log.
-    pub fn show_model_picker(&mut self, kind: &str, folder: bool, current: Option<String>, at: Point<Pixels>, target: Option<crate::canvas::InputTarget>, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn show_model_picker(&mut self, kind: &str, arch: Option<String>, folder: bool, current: Option<String>, at: Point<Pixels>, target: Option<crate::canvas::InputTarget>, window: &mut Window, cx: &mut Context<Self>) {
         // The picker fits the window: near the right or bottom edge it moves in (never off-screen).
         let (win, m) = (window.viewport_size(), theme::px_space(tk::Space::S));
         let (w, h) = (theme::px_size(tk::Size::ModelsDetailWidth), theme::px_size(tk::Size::ModelsDetailHeight));
         let at = point(at.x.min(win.width - w - m).max(m), at.y.min(win.height - h - m).max(m));
         let bridge = self.bridge.clone();
         let kind = kind.to_owned();
-        let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, current, folder, cx));
+        let panel = cx.new(|cx| ModelsPanel::picker(bridge, kind, arch, current, folder, cx));
         self._picker_subscription = Some(cx.subscribe_in(&panel, window, move |this, _, event: &ModelsEvent, window, cx| match event {
             ModelsEvent::Picked(entry) => {
                 let text = format!("model picked: {} ({})", entry.name, entry.detected.kind);
@@ -307,7 +307,7 @@ impl Shell {
     fn canvas_event(&mut self, event: &crate::canvas::CanvasEvent, window: &mut Window, cx: &mut Context<Self>) {
         use crate::canvas::CanvasEvent;
         match event {
-            CanvasEvent::PickModel { target, kind, folder, current, at } => self.show_model_picker(kind, *folder, current.clone(), *at, Some(target.clone()), window, cx),
+            CanvasEvent::PickModel { target, kind, arch, folder, current, at } => self.show_model_picker(kind, arch.clone(), *folder, current.clone(), *at, Some(target.clone()), window, cx),
             CanvasEvent::DownloadModel { plugin, model } => self.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
             CanvasEvent::InstallPlugins { .. } => self.install_missing_plugins(window, cx),
             CanvasEvent::WorkflowsChanged => cx.notify(),
@@ -439,7 +439,7 @@ impl Render for Shell {
                 match this.panels.selected_loader_kind(cx) {
                     Some(kind) => {
                         let at = window.mouse_position();
-                        this.show_model_picker(kind, false, None, at, None, window, cx);
+                        this.show_model_picker(kind, None, false, None, at, None, window, cx);
                     }
                     None => this.bridge.update(cx, |b, cx| b.note(crate::bridge::Severity::Warn, "models", "select one loader node to choose its model", cx)),
                 }
@@ -512,7 +512,7 @@ impl Render for Shell {
                     .ok();
                 })
             }))
-            .children(crate::models::downloads_card(&self.bridge, cx))
+            .children(crate::models::downloads_card(&self.bridge, self.models_open || self.picker.is_some(), cx))
             .child(self.setup.clone())
             .child(self.approvals.clone())
             .children(self.unsaved_dialog(cx))

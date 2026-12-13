@@ -1,11 +1,10 @@
 //! Drawing the log console: filter bar, the virtual list of lines.
 
 use gpui_kit::component::input::Input;
-use gpui_kit::component::Sizable;
 use gpui_kit::*;
 use graft_tokens as tk;
 
-use super::panel::{LEVELS, LogPanel, clock, level_ink, level_name, source_ink};
+use super::panel::{LEVELS, LogPanel, clock, level_ink, level_name, source_ink, source_label};
 use crate::actions::ctx;
 use crate::icons::{Icon, icon};
 use crate::theme::{self, StyledExt};
@@ -30,7 +29,7 @@ impl LogPanel {
         for (ix, (source, count)) in self.sources.iter().take(SOURCE_TAGS).enumerate() {
             let name = source.clone();
             sources = sources.child(
-                text_button(("log-source", ix), format!("{source} {count}"), self.source.as_ref() == Some(source), true)
+                text_button(("log-source", ix), format!("{} {count}", source_label(source)), self.source.as_ref() == Some(source), true)
                     .on_click(cx.listener(move |this, _, _, cx| this.set_source(Some(name.clone()), cx))),
             );
         }
@@ -77,7 +76,7 @@ impl LogPanel {
             .hover(|s| s.bg(theme::hsla(tk::surface(2, tk::State::Normal))))
             .child(div().flex_none().text_color(theme::color(tk::ColorRole::Faint)).child(clock(line.at)))
             .child(div().w(theme::px_size(tk::Size::LogLevelColumn)).flex_none().text_color(theme::color(level_ink(line.severity))).child(level_name(line.severity)))
-            .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth)).flex_none().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(source_ink(&line.source))).child(line.source.clone()))
+            .child(div().w(theme::px_size(tk::Size::PropertiesLabelWidth)).flex_none().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(source_ink(&line.source))).child(source_label(&line.source)))
             .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().text_color(theme::color(message_ink(line.severity))).child(line.message.clone()))
     }
 }

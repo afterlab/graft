@@ -156,7 +156,7 @@ pub fn run_with(launch: Launch) {
                         Some(k) => (k.to_owned(), true),
                         None => (kind, false),
                     };
-                    shell.show_model_picker(&kind, folder, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
+                    shell.show_model_picker(&kind, None, folder, None, gpui_kit::point(theme::px_size(tk::Size::PanelMinWidth), theme::px_space(tk::Space::Xxl)), None, window, cx);
                 }
                 shell
             })

@@ -108,6 +108,17 @@ impl PluginsWindow {
         self.fetch_versions(source, cx);
     }
 
+    /// "Install": the newest release of the repository in the field, resolved and shown for confirmation.
+    pub(super) fn install_newest(&mut self, cx: &mut Context<Self>) {
+        if self.typed(cx).is_empty() {
+            self.say("Paste a git URL or path first.", tk::ColorRole::Warn, cx);
+            return;
+        }
+        self.pin_for = None;
+        self.versions = None;
+        self.choose("latest".into(), cx);
+    }
+
     fn fetch_versions(&mut self, source: String, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else { return };
         self.busy = true;
@@ -227,7 +238,7 @@ impl PluginsWindow {
             match result {
                 Ok(action) => {
                     let what = action.plugin.map(|p| format!("{} {}", p.name, p.version)).unwrap_or_else(|| "the plugin".into());
-                    this.say(format!("Installed {what}."), tk::ColorRole::Ok, cx)
+                    this.say(format!("Installed {what}.{}", super::unloaded_note(&action.report)), tk::ColorRole::Ok, cx)
                 }
                 Err(e) => this.say(format!("Not installed: {e}"), tk::ColorRole::Error, cx),
             }

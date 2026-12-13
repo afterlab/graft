@@ -17,11 +17,34 @@ pub(super) fn level_index(s: Severity) -> usize {
 
 pub(super) fn level_name(s: Severity) -> &'static str {
     match s {
-        Severity::Debug => "debug",
-        Severity::Info => "info",
-        Severity::Warn => "warn",
-        Severity::Error => "error",
+        Severity::Debug => "Debug",
+        Severity::Info => "Info",
+        Severity::Warn => "Warning",
+        Severity::Error => "Error",
     }
+}
+
+/// A log source as people read it: "doc" is "Workflow", "setup" is "Python setup", a worker's module
+/// path keeps its last part. The filter and search still match the source tag itself.
+pub(super) fn source_label(source: &str) -> String {
+    let known = match source {
+        "doc" => "Workflow",
+        "setup" => "Python setup",
+        "ui" => "App",
+        "engine" => "Engine",
+        "models" => "Models",
+        "plugins" => "Plugins",
+        "approval" => "Approvals",
+        "run" => "Run",
+        "worker" => "Python worker",
+        "memory" => "Memory",
+        "recipes" => "Recipes",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.to_owned();
+    }
+    crate::display::words(source.rsplit(['.', ':', '/']).find(|s| !s.is_empty()).unwrap_or(source))
 }
 
 pub(super) fn level_ink(s: Severity) -> tk::ColorRole {
@@ -161,7 +184,7 @@ impl LogPanel {
             .shown
             .iter()
             .filter_map(|&i| bridge.log_line(i))
-            .map(|l| format!("{} {:5} {} {}", clock(l.at), level_name(l.severity), l.source, l.message))
+            .map(|l| format!("{} {:7} {} {}", clock(l.at), level_name(l.severity), source_label(&l.source), l.message))
             .collect();
         let count = text.len();
         cx.write_to_clipboard(ClipboardItem::new_string(text.join("\n")));

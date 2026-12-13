@@ -62,7 +62,8 @@ and a `set_node_layout` that keeps it locked at another position, with `EditErro
 locked; unlock it before moving or deleting it (node.locked)"); colour, title, mode, inputs and grouping
 stay editable. Undo and redo replay without the lock check (they restore recorded states).
 `collapse_to_subgraph` names each interface input after the inner port it feeds and each output after
-the inner port it reads (`clip`, `conditioning`), with `_2`, `_3` only on a clash. Fragments are
+the inner port it reads (`clip`, `conditioning`), with `_2`, `_3` only on a clash, and lists both in the
+canvas order of the sockets they replace (top to bottom), so the call's wires do not cross. Fragments are
 `graft.fragment` JSON made by `Session::copy` and carry the subgraphs the nodes call and their layout.
 JSON schema: `protocol/edit-transaction.schema.json`.
 

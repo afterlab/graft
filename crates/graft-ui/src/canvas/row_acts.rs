@@ -79,13 +79,13 @@ impl CanvasView {
     pub(super) fn request_model(&mut self, key: Key, cx: &mut Context<Self>) {
         let Some(at) = self.row_anchor(key, cx) else { return };
         let (Some(target), Some(row)) = (self.target_of(key), self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).cloned()) else { return };
-        let Some(WidgetKind::Model { kind, folder }) = row.widget else { return };
+        let Some(WidgetKind::Model { kind, folder, arch }) = row.widget else { return };
         let current = match &row.value {
             Value::Text(t) if !t.is_empty() => Some(t.to_string()),
             _ => None,
         };
         self.log(format_args!("model picker {}.{} kind={kind}", target.node, target.port));
-        cx.emit(CanvasEvent::PickModel { target, kind: kind.to_string(), folder, current, at });
+        cx.emit(CanvasEvent::PickModel { target, kind: kind.to_string(), arch: arch.map(|a| a.to_string()), folder, current, at });
     }
 
     fn request_mask(&mut self, key: Key, cx: &mut Context<Self>) {

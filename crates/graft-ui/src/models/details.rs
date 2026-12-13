@@ -15,7 +15,7 @@ impl ModelsPanel {
         let d = &row.entry.detected;
         let request = LoaderRequest::for_entry(&row.entry).map(std::sync::Arc::new);
         let mut body = div().flex().flex_col().gap(theme::px_space(tk::Space::Xs)).child(section_title(row.leaf.clone()));
-        body = body.child(key_value("Folder", if row.folder.is_empty() { "(root)".to_owned() } else { row.folder.clone() }));
+        body = body.child(key_value("File", row.entry.name.clone()));
         body = body.child(key_value("Kind", row.kind.clone()));
         body = body.child(key_value("Format", format_name(row.entry.format)));
         body = body.child(key_value("Size", crate::widgets::human_bytes(row.entry.size)));

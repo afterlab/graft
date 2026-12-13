@@ -15,7 +15,7 @@ pub struct InputTarget {
 #[derive(Clone, Debug)]
 pub enum CanvasEvent {
     /// A model input was clicked: open the picker for this kind of file at a window position.
-    PickModel { target: InputTarget, kind: String, folder: bool, current: Option<String>, at: Point<Pixels> },
+    PickModel { target: InputTarget, kind: String, arch: Option<String>, folder: bool, current: Option<String>, at: Point<Pixels> },
     /// The hover card's "Download": a missing model a plugin declares (plugin name, model id).
     DownloadModel { plugin: String, model: String },
     /// A node card's (or the status line's) "Install plugin": the plugins the open workflow needs (the shell

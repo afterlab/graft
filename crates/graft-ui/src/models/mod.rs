@@ -16,6 +16,7 @@ pub use loader::{LoaderRequest, ModelDrag, kind_of_loader, loader_for};
 mod declared;
 mod dialog;
 mod downloads;
+mod empty;
 
 pub use dialog::{models_dialog, picker_popover};
 pub use downloads::{downloads_card, DownloadBoard, DownloadItem};

@@ -12,8 +12,8 @@ use crate::theme::{self, StyledExt};
 
 /// Thumbnails are drawn this much larger than the token thumbnail size in a wide panel (1.0: the dock is short, the stage needs the room).
 const THUMB_SCALE: f32 = 1.0;
-/// The gallery grows to this many rows of thumbnails, then scrolls.
-const MAX_ROWS: f32 = 2.0;
+/// In a narrow panel the gallery is one row of thumbnails under the view that scrolls sideways.
+const MAX_ROWS: f32 = 1.0;
 
 impl OutputsPanel {
     fn thumb_side(&self) -> Pixels {
@@ -109,21 +109,16 @@ impl OutputsPanel {
         (self.thumb_side() + caption + gap) * MAX_ROWS + gap
     }
 
+    /// The thumbnails. In a wide panel (the dock under the canvas, short and wide) they are a column
+    /// beside the view, so the view keeps the dock's whole height; in a narrow one, a row under it.
     pub(super) fn gallery(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let items: Vec<Stateful<Div>> = self.items.iter().map(|item| self.thumb(item, cx)).collect();
-        div()
-            .id("gallery")
-            .w_full()
-            .flex_none()
-            .max_h(self.gallery_max_height())
-            .overflow_y_scroll()
-            .border_t_1()
-            .border_color(theme::color(tk::ColorRole::Border))
-            .bg(theme::color(tk::ColorRole::Surface))
-            .p(theme::px_space(tk::Space::S))
-            .flex()
-            .flex_wrap()
-            .gap(theme::px_space(tk::Space::S))
-            .children(items)
+        let pad = theme::px_space(tk::Space::S);
+        let strip = div().id("gallery").flex_none().bg(theme::color(tk::ColorRole::Surface)).border_color(theme::color(tk::ColorRole::Border)).p(pad).flex().gap(pad);
+        if self.compact {
+            strip.w_full().max_h(self.gallery_max_height()).overflow_x_scroll().border_t_1().children(items)
+        } else {
+            strip.h_full().w(self.thumb_side() + pad * 2.0).flex_col().overflow_y_scroll().border_l_1().children(items)
+        }
     }
 }

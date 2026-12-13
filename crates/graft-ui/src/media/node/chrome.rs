@@ -2,6 +2,7 @@
 //! zone, the numbers under a list of clips, and the pick and drop handling.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use gpui_kit::*;
 use graft_tokens as tk;
@@ -13,7 +14,15 @@ use crate::media::{
     video::transport_height,
     widgets::{button, label, timecode},
 };
-use crate::theme;
+use crate::theme::{self, StyledExt};
+
+/// The folder of the last file a loader's Choose dialog picked: the next dialog starts there.
+static LAST_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Loader text (the drop zone, the file name, the button) in the interface font, not the value font.
+fn ui_text(text: impl Into<SharedString>, role: tk::ColorRole) -> Div {
+    div().type_role_rem(tk::TypeRole::Ui).text_color(theme::color(role)).child(text.into())
+}
 
 /// Design height of the loader row (and the range line under it when there is one).
 pub(super) fn height(loader: &Loader, has_file: bool) -> f32 {
@@ -65,7 +74,7 @@ impl MediaHost {
     fn empty(&self, width: f32, cx: &App) -> AnyElement {
         let text = self.loader.as_ref().map_or_else(|| "Nothing to show yet".to_string(), Loader::prompt);
         picture_box(width, self.body_height(width, cx), tk::ColorRole::SurfaceSunken)
-            .child(label(text, tk::ColorRole::Muted))
+            .child(ui_text(text, tk::ColorRole::Muted))
             .into_any_element()
     }
 
@@ -108,26 +117,32 @@ impl MediaHost {
                 .items_center()
                 .gap(side)
                 .py(side)
-                .child(div().flex_1().min_w_0().overflow_hidden().child(label(name, role).whitespace_nowrap().text_ellipsis_start()))
+                .child(div().flex_1().min_w_0().overflow_hidden().child(ui_text(name, role).whitespace_nowrap().text_ellipsis_start()))
                 .child(
                     button("choose-file", false)
-                        .child(label("Choose file", tk::ColorRole::Foreground))
+                        .child(ui_text("Choose file", tk::ColorRole::Foreground))
                         .on_click(cx.listener(|this, _, _, cx| this.pick(cx))),
                 ),
         );
         if let Some(text) = loader.range.as_ref().filter(|_| loader.path.is_some()).and_then(|r| r.label()) {
-            column = column.child(label(text, tk::ColorRole::Muted));
+            column = column.child(ui_text(text, tk::ColorRole::Muted));
         }
         column
     }
 
-    /// Open the file dialog for the loader's family.
+    /// Open the file dialog for the loader's family, filtered to its file types, in the folder of the
+    /// file set now, else of the last file chosen, else the home folder.
     fn pick(&mut self, cx: &mut Context<Self>) {
-        let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: None };
-        let picked = cx.prompt_for_paths(options);
+        let Some(loader) = &self.loader else { return };
+        let last = || LAST_DIR.lock().ok().and_then(|d| d.clone());
+        let home = || std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
+        let dir = loader.path.as_deref().and_then(Path::parent).map(Path::to_path_buf).filter(|d| d.is_dir()).or_else(last).or_else(home).unwrap_or_default();
+        let picked = crate::file_dialog::open_files(crate::file_dialog::Purpose::OpenMedia(loader.kind), false, &dir, cx);
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = picked.await else { return };
-            let Some(path) = paths.into_iter().next() else { return };
+            let Some(path) = picked.await.and_then(|paths| paths.into_iter().next()) else { return };
+            if let (Ok(mut last), Some(parent)) = (LAST_DIR.lock(), path.parent()) {
+                *last = Some(parent.to_path_buf());
+            }
             this.update(cx, |host, cx| host.choose(path, cx)).ok();
         })
         .detach();

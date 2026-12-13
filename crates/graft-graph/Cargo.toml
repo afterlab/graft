@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 graft-types.workspace = true
+graft-tokens.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 imbl.workspace = true

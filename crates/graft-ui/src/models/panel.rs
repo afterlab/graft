@@ -32,7 +32,8 @@ pub enum ModelsEvent {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mode {
     Browser,
-    Picker { kind: String, current: Option<String>, folder: bool },
+    /// `arch`: the input takes only files of this architecture (a FLUX CLIP-L slot lists `clip_l` files).
+    Picker { kind: String, arch: Option<String>, current: Option<String>, folder: bool },
 }
 
 pub struct ModelsPanel {
@@ -106,13 +107,14 @@ impl ModelsPanel {
         panel
     }
 
-    /// The compact picker for one model kind; `current` is the name now set on the loader input.
-    /// `folder`: the input is a `ModelDir<kind>` and takes model folders only.
-    pub fn picker(bridge: Entity<EngineBridge>, kind: impl Into<String>, current: Option<String>, folder: bool, cx: &mut Context<Self>) -> Self {
+    /// The compact picker for one model kind (and architecture, when the input names one); `current`
+    /// is the name now set on the loader input. `folder`: the input is a `ModelDir<kind>` and takes
+    /// model folders only.
+    pub fn picker(bridge: Entity<EngineBridge>, kind: impl Into<String>, arch: Option<String>, current: Option<String>, folder: bool, cx: &mut Context<Self>) -> Self {
         let mut panel = Self::new(bridge, cx);
         let kind = kind.into();
         panel.kind = Some(kind.clone());
-        panel.mode = Mode::Picker { kind, current, folder };
+        panel.mode = Mode::Picker { kind, arch, current, folder };
         panel.refilter();
         panel
     }
@@ -232,7 +234,7 @@ impl ModelsPanel {
             .filter(|&i| {
                 let row = &self.rows[i];
                 let shape = match &self.mode {
-                    Mode::Picker { folder, .. } => row.entry.is_folder() == *folder,
+                    Mode::Picker { folder, arch, .. } => row.entry.is_folder() == *folder && arch.as_deref().is_none_or(|a| fits_arch(&row.entry.detected, a)),
                     Mode::Browser => true,
                 };
                 shape && self.kind.as_ref().is_none_or(|k| *k == row.kind) && (query.is_empty() || query.split_whitespace().all(|w| row.search.contains(w)))
@@ -301,11 +303,21 @@ impl ModelsPanel {
     }
 }
 
+/// Whether a detected file is of the architecture an input asks for: its arch, or a family inside it
+/// (`flux1.dev` for `flux1`), or for text encoders the variant the detection names (`clip_l`, `t5xxl`).
+fn fits_arch(d: &graft_registry::Detected, arch: &str) -> bool {
+    d.arch.as_ref().is_some_and(|a| a.is_within(&graft_types::ArchId::new(arch))) || d.subtype.as_deref() == Some(arch)
+}
+
 /// The registry's files as rows (sorted by kind, then name) and the declared models not installed.
 type Snapshot = (Vec<Row>, Vec<graft_core::DeclaredModelInfo>);
 
 fn snapshot(registry: &ModelRegistry, engine: Option<&graft_core::LocalEngine>) -> Snapshot {
-    let mut rows: Vec<Row> = registry.list(&ModelQuery::default()).into_iter().map(Row::new).collect();
+    let entries = registry.list(&ModelQuery::default());
+    // A model folder no rule recognises, holding a file that one does, is that model: one row, not two.
+    let inside = |dir: &std::path::Path| entries.iter().any(|e| !e.is_folder() && e.detected.unsupported.is_none() && e.path.starts_with(dir));
+    let keep: Vec<_> = entries.iter().filter(|e| !(e.is_folder() && e.detected.unsupported.is_some() && inside(&e.path))).cloned().collect();
+    let mut rows: Vec<Row> = keep.into_iter().map(Row::new).collect();
     rows.sort_by(|a, b| (&a.kind, &a.entry.name).cmp(&(&b.kind, &b.entry.name)));
     let declared = engine.map(|e| e.declared_models()).unwrap_or_default().into_iter().filter(|d| d.installed.is_none()).collect();
     (rows, declared)

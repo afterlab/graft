@@ -18,20 +18,22 @@ const WIDTH_SCALE: f32 = 1.6;
 
 impl PluginsWindow {
     fn add_section(&mut self, cx: &mut Context<Self>) -> Div {
-        let busy = self.busy;
+        // While a check is open, its own Install button is the only one that acts.
+        let idle = !self.busy && self.pending.is_none();
         div()
             .flex()
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .child(section_title("Add from git"))
-            .child(small("Paste a repository: github.com/owner/repo, owner/repo, any host/path, a https, ssh, git or file URL; //folder for a plugin inside a repository.", tk::ColorRole::Faint))
+            .child(small("Paste a repository, then Install: its newest version, shown for a check first.", tk::ColorRole::Faint))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(theme::px_space(tk::Space::S))
                     .child(div().flex_1().min_w_0().child(Input::new(&self.url)))
-                    .child(text_button("plugins-list-versions", "List versions", true, !busy).on_click(cx.listener(|this, _, _, cx| this.list_versions(cx)))),
+                    .child(text_button("plugins-install-newest", "Install", true, idle).on_click(cx.listener(|this, _, _, cx| this.install_newest(cx))))
+                    .child(text_button("plugins-list-versions", "Other version…", false, idle).on_click(cx.listener(|this, _, _, cx| this.list_versions(cx)))),
             )
     }
 

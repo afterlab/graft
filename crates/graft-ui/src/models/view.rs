@@ -86,11 +86,13 @@ impl Row {
         if d.unsupported.is_some() {
             badges.push(Badge::new("Unsupported", tk::ColorRole::Warn));
         }
-        if let Some(arch) = &d.arch {
-            badges.push(Badge::new(arch_label(arch.as_str()), tk::ColorRole::Accent));
+        let arch = d.arch.as_ref().map(|a| arch_label(a.as_str()));
+        if let Some(arch) = &arch {
+            badges.push(Badge::new(arch.clone(), tk::ColorRole::Accent));
         }
-        if let Some(sub) = &d.subtype {
-            badges.push(Badge::new(sub.clone(), tk::ColorRole::Muted));
+        // A subtype that only repeats the architecture ("SDXL" on an SDXL ControlNet) says nothing more.
+        if let Some(sub) = d.subtype.as_deref().map(crate::display::words).filter(|s| arch.as_ref().is_none_or(|a| !a.eq_ignore_ascii_case(s))) {
+            badges.push(Badge::new(sub, tk::ColorRole::Muted));
         }
         if let Some(p) = &d.prediction {
             badges.push(Badge::new(prediction_label(p), tk::ColorRole::Ok));
@@ -113,14 +115,8 @@ impl Row {
         }
         if let Some(f) = &entry.folder {
             badges.push(Badge::new(format!("folder · {} files", f.files), tk::ColorRole::Muted));
-            if let Some(config) = &f.config {
-                badges.push(Badge::new(config.clone(), tk::ColorRole::Muted));
-            }
         }
-        let (folder, leaf) = match entry.name.rsplit_once('/') {
-            Some((f, l)) => (f.to_owned(), l.to_owned()),
-            None => (String::new(), entry.name.clone()),
-        };
+        let (folder, leaf) = title_and_folder(&entry.name);
         let kind = d.kind.to_string();
         let search = format!(
             "{} {} {} {}",
@@ -137,12 +133,17 @@ impl Row {
         self.entry.detected.unsupported.is_some()
     }
 
-    /// The one-line "why" of the detection: the matched rule and, for an unsupported file, the reason.
+    /// The one-line "why" of the detection: the matched rule and, for an unsupported file, the reason;
+    /// a model folder adds the class its config names.
     pub fn why(&self) -> String {
         let d = &self.entry.detected;
-        match &d.unsupported {
+        let why = match &d.unsupported {
             Some(reason) => format!("Unsupported: {reason}. Rule: {}", d.rule),
             None => format!("Detected by rule: {}", d.rule),
+        };
+        match self.entry.folder.as_ref().and_then(|f| f.config.as_ref()) {
+            Some(class) => format!("{why}. Config: {class}"),
+            None => why,
         }
     }
 
@@ -152,5 +153,22 @@ impl Row {
 
     pub fn short_sha(&self) -> Option<String> {
         self.sha().map(|s| s.chars().take(8).collect())
+    }
+}
+
+/// File names that say nothing about the model (diffusers and Hugging Face folders all use them).
+const GENERIC_STEMS: [&str; 4] = ["model", "diffusion_pytorch_model", "pytorch_model", "ip_adapter"];
+
+/// The row's title and the folder line under it, from the root-relative name. A file with a generic
+/// name is titled by its folder ("controlnet/sdxl-union/diffusion_pytorch_model.safetensors" reads
+/// "sdxl-union", with "controlnet/sdxl-union · diffusion_pytorch_model.safetensors" under it).
+fn title_and_folder(name: &str) -> (String, String) {
+    let Some((folder, leaf)) = name.rsplit_once('/') else { return (String::new(), name.to_owned()) };
+    let stem = leaf.split('.').next().unwrap_or(leaf).to_ascii_lowercase();
+    let parent = folder.rsplit('/').next().unwrap_or(folder);
+    if GENERIC_STEMS.contains(&stem.as_str()) && !parent.is_empty() {
+        (format!("{folder} · {leaf}"), parent.to_owned())
+    } else {
+        (folder.to_owned(), leaf.to_owned())
     }
 }

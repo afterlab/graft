@@ -75,7 +75,7 @@ impl Loader {
         };
         let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         if !ok {
-            return Err(format!("{name} is not a {} file", self.kind.label().to_ascii_lowercase()));
+            return Err(format!("{name} is not {}", noun(self.kind)));
         }
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         if self.kind == MediaKind::Text
@@ -87,8 +87,19 @@ impl Loader {
         Ok(())
     }
 
-    /// What the drop zone asks for.
+    /// What the drop zone asks for: "Drop an image here".
     pub fn prompt(&self) -> String {
-        format!("Drop a {} file here", self.kind.label().to_ascii_lowercase())
+        format!("Drop {} here", noun(self.kind))
+    }
+}
+
+/// The file a loader takes, with its article.
+fn noun(kind: MediaKind) -> &'static str {
+    match kind {
+        MediaKind::Image | MediaKind::Mask => "an image",
+        MediaKind::Video => "a video",
+        MediaKind::Audio => "an audio file",
+        MediaKind::Text | MediaKind::Json => "a text file",
+        _ => "a file",
     }
 }

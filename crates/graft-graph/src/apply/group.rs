@@ -1,7 +1,9 @@
 //! Group and ungroup: collapse selected nodes into a subgraph call, expand a call back into nodes.
 
+use super::remap::{pick, Remap};
 use super::*;
-use std::collections::BTreeSet;
+use graft_tokens::{self as tk, Size};
+use std::{cmp::Ordering, collections::BTreeSet};
 
 fn port_ident(s: &str) -> String {
     let t: String =
@@ -31,6 +33,25 @@ fn interface_uses(w: &Work, scope: &Scope, ids: &BTreeSet<NodeId>) -> Option<Nod
         .chain(i.outputs.iter().map(|o| &o.from.node))
         .find(|n| ids.contains(*n))
         .cloned()
+}
+
+/// Where an output socket sits on the canvas, `[node x, socket y]` (geometry from the design tokens: rows
+/// below the title band, or the band's middle on a collapsed node); `None` for a node without a position.
+fn socket(w: &Work, typer: &Typer, scope: &Scope, r: &OutPortRef) -> Option<[f32; 2]> {
+    let l = w.doc.scope_layout(scope)?.nodes.get(&r.node)?;
+    let band = tk::size(Size::NodeTitleBand);
+    if l.collapsed {
+        return Some([l.pos[0], l.pos[1] + band / 2.0]);
+    }
+    let row = typer.typing(scope, &r.node).and_then(|t| t.outputs.iter().position(|(n, _)| n == &r.port)).unwrap_or(0);
+    Some([l.pos[0], l.pos[1] + band + (row as f32 + 0.5) * tk::size(Size::NodeRow)])
+}
+
+/// The order of sockets top to bottom. Of two at the same height, the wire from further left bends
+/// sooner, so it takes the slot further from them (below when the call's inputs are lower, else above).
+fn by_socket(a: Option<[f32; 2]>, b: Option<[f32; 2]>, inputs_y: Option<f32>) -> Ordering {
+    let key = |s: Option<[f32; 2]>| s.map(|[x, y]| (y, if inputs_y.is_some_and(|t| y < t) { -x } else { x }));
+    key(a).partial_cmp(&key(b)).unwrap_or(Ordering::Equal)
 }
 
 pub(super) fn collapse(
@@ -96,6 +117,14 @@ pub(super) fn collapse(
                 });
             }
         }
+        // Ports run top to bottom in the order of the sockets they replace, so the call's wires do not cross.
+        // The call sits at the centre of the selection; its input rows follow its output rows.
+        let tops: Vec<f32> = set.iter().filter_map(|id| w.doc.scope_layout(scope)?.nodes.get(id)).map(|l| l.pos[1]).collect();
+        let row = |n: usize| tk::size(Size::NodeTitleBand) + (n as f32 + 0.5) * tk::size(Size::NodeRow);
+        let inputs_y = (!tops.is_empty()).then(|| tops.iter().sum::<f32>() / tops.len() as f32 + row(outputs.len()));
+        let at = |r: &OutPortRef| socket(w, &typer, scope, r);
+        inputs.sort_by(|a, b| by_socket(at(&a.0), at(&b.0), inputs_y));
+        outputs.sort_by(|a, b| by_socket(at(&a.from), at(&b.from), None));
     }
 
     let sg_id = match subgraph.clone() {
@@ -132,19 +161,12 @@ pub(super) fn collapse(
     *call = Some(call_id.clone());
     let undo = w.snapshot(&[scope.clone(), Scope::Subgraph(sg_id.clone())], false);
 
-    // Inner nodes: outside sources are replaced by `$in:<name>`.
-    let mut inner = NodeMap::new();
-    for id in &set {
-        let mut node = w.node(scope, id)?.clone();
-        for input in node.inputs.values_mut() {
-            if let Input::Link { from } = input
-                && let Some((_, p)) = inputs.iter().find(|(r, _)| r == &*from)
-            {
-                *from = OutPortRef { node: NodeId::new(NodeId::SUBGRAPH_INPUTS), port: p.name.clone() };
-            }
-        }
-        inner.insert(id.clone(), node);
-    }
+    // Inner nodes keep their ids; outside sources are replaced by `$in:<name>`.
+    let keep = Remap { nodes: set.iter().map(|id| (id.clone(), id.clone())).collect(), ..Remap::default() };
+    let inner = keep.nodes(w.doc.scope_nodes(scope).into_iter().flat_map(|n| n.iter()).filter(|(id, _)| set.contains(*id)), |from| {
+        let (_, p) = inputs.iter().find(|(r, _)| r == from)?;
+        Some(Input::Link { from: OutPortRef { node: NodeId::new(NodeId::SUBGRAPH_INPUTS), port: p.name.clone() } })
+    });
     // Layout and routes that stay inside move along; the call sits at the centre of what it replaced.
     let mut inner_layout = ScopeLayout::default();
     let outer = w.doc.scope_layout_mut(scope);
@@ -238,52 +260,68 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
     }
     w.doc.scope_layout_mut(scope).nodes.remove(id);
 
-    // Inner ids stay when free, else they are regenerated.
+    // Inner ids stay when free, else they are regenerated; reroutes and frames of the body come along
+    // (the subgraph keeps its own copy for other calls), colliding ones renamed deterministically so a
+    // redo reproduces them.
     let mut taken: BTreeSet<String> = w.doc.scope_nodes(scope).into_iter().flat_map(|n| n.keys().map(|k| k.to_string())).collect();
-    let mut map: BTreeMap<NodeId, NodeId> = BTreeMap::new();
+    let mut remap = Remap::default();
     for old in sg.nodes.keys() {
         let new = match ids.get(old) {
             Some(wanted) if !NodeId::is_valid(wanted.as_str()) || taken.contains(wanted.as_str()) => {
                 return Err(w.bad(format!("{wanted} cannot be used for {old}: it is not a valid id or already exists")));
             }
             Some(wanted) => wanted.clone(),
-            None if !taken.contains(old.as_str()) => old.clone(),
-            None => NodeId::new(fresh_id("n_", random_u32, |s| taken.contains(s))),
+            None => NodeId::new(pick("n_", old.as_str(), &mut taken, true)),
         };
         taken.insert(new.to_string());
-        map.insert(old.clone(), new);
+        remap.nodes.insert(old.clone(), new);
     }
-    *ids = map.clone();
-    let mut moved: Vec<(InPortRef, InPortRef, Option<PortName>)> = Vec::new();
+    *ids = remap.nodes.clone();
+    let (taken_r, taken_f) = w
+        .doc
+        .scope_layout(scope)
+        .map(|l| (l.reroutes.keys().map(ToString::to_string).collect(), l.frames.keys().map(ToString::to_string).collect()))
+        .unwrap_or_default();
+    remap.reroutes = stable_ids("r_", inner_layout.reroutes.keys().cloned(), taken_r, RerouteId::new);
+    remap.frames = stable_ids("f_", inner_layout.frames.keys().cloned(), taken_f, FrameId::new);
+    remap.delta = call_pos
+        .map(|p| {
+            let pts: Vec<[f32; 2]> = inner_layout.nodes.values().map(|l| l.pos).collect();
+            let n = pts.len().max(1) as f32;
+            [p[0] - pts.iter().map(|q| q[0]).sum::<f32>() / n, p[1] - pts.iter().map(|q| q[1]).sum::<f32>() / n]
+        })
+        .unwrap_or([0.0, 0.0]);
+
+    // `$in` links take what fed the call (or the port's default).
     let port_default = |name: &PortName| sg.inputs.iter().find(|p| &p.name == name).and_then(|p| p.default.clone());
+    let nodes = remap.nodes(sg.nodes.iter(), |from| {
+        if !from.node.is_subgraph_inputs() {
+            return None;
+        }
+        call.inputs.get(&from.port).cloned().or_else(|| Some(Input::Const { value: port_default(&from.port)? }))
+    });
+    let mut layout = remap.layout(&inner_layout, &nodes);
+    // A link fed through the call keeps the call input's reroutes in front of its inner ones.
+    let prefix = format!("{id}:");
+    let layout_mut = w.doc.scope_layout_mut(scope);
+    let call_routes: BTreeMap<String, Vec<RerouteId>> = layout_mut.routes.extract_if(.., |k, _| k.starts_with(&prefix)).collect();
     for (old, node) in sg.nodes.iter() {
-        let mut node = node.clone();
-        node.inputs = node
-            .inputs
-            .into_iter()
-            .filter_map(|(port, input)| {
-                let (input, fed_by) = match input {
-                    Input::Link { from } if from.node.is_subgraph_inputs() => match call.inputs.get(&from.port) {
-                        Some(i) => (i.clone(), Some(from.port)),
-                        None => (Input::Const { value: port_default(&from.port)? }, None),
-                    },
-                    Input::Link { from } => {
-                        (Input::Link { from: OutPortRef { node: map.get(&from.node)?.clone(), port: from.port } }, None)
-                    }
-                    c => (c, None),
-                };
-                if matches!(input, Input::Link { .. }) {
-                    moved.push((
-                        InPortRef { node: old.clone(), port: port.clone() },
-                        InPortRef { node: map[old].clone(), port: port.clone() },
-                        fed_by,
-                    ));
-                }
-                Some((port, input))
-            })
-            .collect();
-        if let Some(nodes) = w.doc.scope_nodes_mut(scope) {
-            nodes.insert(map[old].clone(), node);
+        for (port, input) in &node.inputs {
+            let Input::Link { from } = input else { continue };
+            let new = InPortRef { node: remap.nodes[old].clone(), port: port.clone() };
+            let Some(via) = call_routes.get(&InPortRef { node: id.clone(), port: from.port.clone() }.to_string()) else { continue };
+            if from.node.is_subgraph_inputs() && matches!(nodes.get(&new.node).and_then(|n| n.inputs.get(port)), Some(Input::Link { .. })) {
+                layout.routes.entry(new.to_string()).or_default().splice(0..0, via.iter().cloned());
+            }
+        }
+    }
+    layout_mut.nodes.extend(layout.nodes);
+    layout_mut.reroutes.extend(layout.reroutes);
+    layout_mut.frames.extend(layout.frames);
+    layout_mut.routes.extend(layout.routes);
+    if let Some(dst) = w.doc.scope_nodes_mut(scope) {
+        for (k, v) in nodes {
+            dst.insert(k, v);
         }
     }
     // Consumers of the call's outputs are fed by the inner ports.
@@ -292,7 +330,7 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
             .outputs
             .iter()
             .find(|o| o.name == port)
-            .and_then(|o| Some(OutPortRef { node: map.get(&o.from.node)?.clone(), port: o.from.port.clone() }));
+            .and_then(|o| Some(OutPortRef { node: remap.nodes.get(&o.from.node)?.clone(), port: o.from.port.clone() }));
         if let Some(n) = w.doc.node_mut(scope, &to.node) {
             match inner {
                 Some(from) => n.inputs.insert(to.port, Input::Link { from }),
@@ -300,47 +338,22 @@ pub(super) fn expand(w: &mut Work, scope: &Scope, id: &NodeId, ids: &mut BTreeMa
             };
         }
     }
-    let shift = call_pos.map(|p| {
-        let pts: Vec<[f32; 2]> = inner_layout.nodes.values().map(|l| l.pos).collect();
-        let n = pts.len().max(1) as f32;
-        [p[0] - pts.iter().map(|q| q[0]).sum::<f32>() / n, p[1] - pts.iter().map(|q| q[1]).sum::<f32>() / n]
-    });
-    let layout = w.doc.scope_layout_mut(scope);
-    let at = |p: [f32; 2]| shift.map_or(p, |s| [p[0] + s[0], p[1] + s[1]]);
-    for (old, mut l) in inner_layout.nodes {
-        l.pos = at(l.pos);
-        if let Some(new) = map.get(&old) {
-            layout.nodes.insert(new.clone(), l);
-        }
-    }
-    // Reroutes and frames of the body come along (the subgraph keeps its own copy for other calls).
-    // Colliding ids are regenerated deterministically, so a redo reproduces them.
-    let prefix = format!("{id}:");
-    let call_routes: BTreeMap<String, Vec<RerouteId>> =
-        layout.routes.extract_if(.., |k, _| k.starts_with(&prefix)).collect();
-    let mut reroute_map: BTreeMap<RerouteId, RerouteId> = BTreeMap::new();
-    for (old, pos) in inner_layout.reroutes {
-        let new = RerouteId::new(stable_id("r_", old.as_str(), |s| layout.reroutes.contains_key(&RerouteId::new(s))));
-        layout.reroutes.insert(new.clone(), at(pos));
-        reroute_map.insert(old, new);
-    }
-    for (old, mut frame) in inner_layout.frames {
-        let new = FrameId::new(stable_id("f_", old.as_str(), |s| layout.frames.contains_key(&FrameId::new(s))));
-        let [x, y] = at([frame.rect[0], frame.rect[1]]);
-        frame.rect = [x, y, frame.rect[2], frame.rect[3]];
-        layout.frames.insert(new, frame);
-    }
-    for (old_dest, new_dest, fed_by) in moved {
-        let mut via: Vec<RerouteId> = fed_by
-            .and_then(|p| call_routes.get(&InPortRef { node: id.clone(), port: p }.to_string()))
-            .cloned()
-            .unwrap_or_default();
-        via.extend(inner_layout.routes.get(&old_dest.to_string()).into_iter().flatten().filter_map(|r| reroute_map.get(r).cloned()));
-        if !via.is_empty() {
-            layout.routes.insert(new_dest.to_string(), via);
-        }
-    }
     Ok(vec![undo])
+}
+
+/// Each id kept when free, else renamed by [`stable_id`]; the new ids are taken as they are given.
+fn stable_ids<K: Ord + ToString>(
+    prefix: &str,
+    olds: impl Iterator<Item = K>,
+    mut taken: BTreeSet<String>,
+    make: impl Fn(String) -> K,
+) -> BTreeMap<K, K> {
+    olds.map(|old| {
+        let new = stable_id(prefix, &old.to_string(), |s| taken.contains(s));
+        taken.insert(new.clone());
+        (old, make(new))
+    })
+    .collect()
 }
 
 /// `old` when free, else a fresh id derived from it (no randomness).
