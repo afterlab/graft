@@ -2,7 +2,7 @@
 //! app asks every time, unless a remembered approval answers) or Allow (approved without a question).
 //! Preferences > Approvals writes them. A request an agent made over MCP follows the agents row
 //! alone, whatever its kind, so allowing your own model downloads never lets an agent download.
-//! Kinds without a row (removing unused plugin versions, side-effect nodes you run yourself) always ask.
+//! Side-effect nodes ask only for an agent's runs (the agents row); your own runs perform them.
 
 use crate::ApprovalKindTag;
 use graft_graph::Origin;

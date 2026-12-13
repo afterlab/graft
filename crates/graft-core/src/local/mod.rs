@@ -41,7 +41,7 @@ use resolver::RegistryModels;
 use std::{
     any::Any,
     collections::HashMap,
-    sync::{atomic::AtomicUsize, Arc, Mutex, Weak},
+    sync::{Arc, Mutex, Weak},
     time::Duration,
 };
 use tokio::sync::oneshot;
@@ -69,8 +69,6 @@ pub struct LocalEngine {
     pub(crate) credentials: CredentialStore,
     /// Content hashes of input files, cached by (size, mtime).
     pub(crate) file_hashes: graft_compile::InputDir,
-    /// Jobs running under an approved environment build that may download.
-    pub(crate) download_leases: Arc<AtomicUsize>,
     /// Model downloads running now, by (plugin, model id): their cancel flags.
     pub(crate) model_downloads: downloads::Active,
     /// Folder watchers (recipes); dropping the engine stops them.
@@ -137,7 +135,6 @@ impl LocalEngine {
             pending: Mutex::default(),
             docs: Mutex::default(),
             credentials: CredentialStore::default(),
-            download_leases: Arc::default(),
             model_downloads: Default::default(),
             file_hashes: graft_compile::InputDir::new(std::path::PathBuf::new()),
             watchers: Mutex::default(),

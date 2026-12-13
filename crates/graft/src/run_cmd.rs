@@ -21,8 +21,8 @@ pub async fn run(args: RunArgs) -> CliResult {
         targets: targets(&args.targets),
         count: args.count.max(1),
         priority: 0,
-        // Side-effect nodes run only when the user asked for them on this command line.
-        approve_effects: args.grants().iter().any(|g| g.kind == graft_core::ApprovalKindTag::SideEffect),
+        // Ignored by the engine: side-effect nodes run on your own command line's runs.
+        approve_effects: false,
         approvals: args.grants(),
         cache: graph_io::cache_mode(&args.cache)?,
         origin: Origin::Cli,

@@ -66,7 +66,8 @@ pub struct RunRequest {
     pub count: u32,
     #[serde(default)]
     pub priority: i32,
-    /// Side-effect nodes run only when true (and approved).
+    /// Ignored: side-effect nodes run on runs from the app and the command line, and an agent's run
+    /// asks first. Kept for older clients.
     #[serde(default)]
     pub approve_effects: bool,
     /// Consent from the user's own CLI invocation (`graft run --approve`). Honoured only when

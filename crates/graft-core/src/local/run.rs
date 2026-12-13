@@ -16,7 +16,7 @@ use graft_workers::{EnvId, EnvState};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
-    sync::{atomic::Ordering, Arc},
+    sync::Arc,
 };
 
 /// Everything a job needs to compile, shared by its runs.
@@ -174,7 +174,7 @@ impl LocalEngine {
             plan = self.compile_blocking(input.clone(), 0).await?;
         }
         let consent = RunConsent { origin: req.origin.clone(), grants: req.approvals.clone() };
-        let downloads = self.approve_plan(&plan, &req, &consent).await?;
+        self.approve_plan(&plan, &req, &consent).await?;
 
         let me = self.me.clone();
         let mut ids = Vec::new();
@@ -195,31 +195,27 @@ impl LocalEngine {
                 compile: compile_for_job,
                 priority: req.priority,
                 cache: req.cache,
-                approve_effects: req.approve_effects,
                 input_dir: Some(input.input_dir.clone()),
             });
             ids.push(job);
         }
-        if downloads {
-            self.hold_download_lease(ids.clone());
-        }
         Ok(ids)
     }
 
-    /// Asks for what the plan needs: side effects (only when the run asked for them) and environment
-    /// builds. Model files, pickle formats included, need no approval. Returns whether a build that may
-    /// download was approved.
-    async fn approve_plan(&self, plan: &Plan, req: &RunRequest, consent: &RunConsent) -> Result<bool> {
+    /// Asks for what the plan needs. Side-effect nodes run on your own runs (the app, your command
+    /// line); a run an agent asked for over MCP (or any other origin) asks first, which the agents row
+    /// of Preferences > Approvals answers. Environment builds ask on every origin; an approved build
+    /// may download. Model files, pickle formats included, need no approval.
+    async fn approve_plan(&self, plan: &Plan, req: &RunRequest, consent: &RunConsent) -> Result<()> {
         let facts = Facts::of(plan);
-        if req.approve_effects {
+        if !matches!(req.origin, graft_graph::Origin::Ui | graft_graph::Origin::Cli) {
             for (ty, (kind, requires)) in &facts.effects {
                 if *requires {
-                    let summary = format!("{ty} has a side effect ({kind}) and this run asks to perform it");
+                    let summary = format!("{ty} has a side effect ({kind}) and this run performs it");
                     self.ask(req, consent, ApprovalKind::SideEffect { node: ty.clone(), effect: kind.clone() }, summary).await?;
                 }
             }
         }
-        let mut downloads = false;
         for env in &facts.envs {
             let id = EnvId(env.clone());
             let Some(mut info) = self.runtime.workers.envs.info(&id) else { continue };
@@ -235,11 +231,11 @@ impl LocalEngine {
                 _ => {
                     let summary = format!("Environment {env} must be built or updated (Python packages are downloaded)");
                     self.ask(req, consent, ApprovalKind::SyncEnvironment { env: env.clone() }, summary).await?;
-                    downloads = true;
+                    self.runtime.workers.envs.allow_downloads(&id);
                 }
             }
         }
-        Ok(downloads)
+        Ok(())
     }
 
     async fn ask(&self, run: &RunRequest, consent: &RunConsent, kind: ApprovalKind, summary: String) -> Result<()> {
@@ -248,26 +244,6 @@ impl LocalEngine {
             crate::ApprovalDecision::Approved { .. } => Ok(()),
             crate::ApprovalDecision::Denied { reason } => Err(CoreError::Denied { reason: reason.unwrap_or_else(|| "denied".into()) }),
         }
-    }
-
-    /// Environment builds may download while jobs that were approved for it are unfinished.
-    fn hold_download_lease(&self, jobs: Vec<JobId>) {
-        let leases = self.download_leases.clone();
-        leases.fetch_add(1, Ordering::SeqCst);
-        self.runtime.workers.envs.set_downloads_approved(true);
-        let me = self.me.clone();
-        self.handle.spawn(async move {
-            for job in &jobs {
-                if let Some(engine) = me.upgrade() {
-                    engine.runtime.wait(job).await;
-                }
-            }
-            if leases.fetch_sub(1, Ordering::SeqCst) == 1 {
-                if let Some(engine) = me.upgrade() {
-                    engine.runtime.workers.envs.set_downloads_approved(false);
-                }
-            }
-        });
     }
 
     /// Applies the one-click fix of a failed job (out of memory: a more conservative memory mode) to a

@@ -121,7 +121,6 @@ pub(crate) struct JobCtx {
     pub rt: Arc<Inner>,
     pub state: Arc<JobState>,
     pub cache: crate::CacheMode,
-    pub approve_effects: bool,
     pub banks: BankSource,
     pub input_dir: Option<PathBuf>,
     pub graph_json: String,

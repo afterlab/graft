@@ -99,7 +99,7 @@ async fn run_download(session: &engine::Session, plugin: String, model: Option<S
     // The answer above (or --yes) is the user's own consent for exactly these sources.
     let approvals: Vec<ApprovalGrant> = chosen.iter().map(|m| ApprovalGrant { kind: ApprovalKindTag::Download, subject: Some(m.plan.source.clone()) }).collect();
     let events = session.api.subscribe();
-    let req = ModelDownloadRequest { plugin: plugin.clone(), model: model.clone(), origin: graft_core::graph::Origin::Cli, approvals };
+    let req = ModelDownloadRequest { plugin: plugin.clone(), model: model.clone(), origin: graft_core::graph::Origin::Cli, approvals, asked: false };
     let api = session.api.clone();
     let mut task = std::pin::pin!(tokio::spawn(async move { api.download_models(req).await }));
     let mut printer = Printer::new(json);

@@ -67,7 +67,7 @@ impl Loads {
 pub async fn cancel_start(o: &Options) {
     let demo = Demo::start(o.clone());
     let mut rx = demo.rt.subscribe();
-    let id = demo.rt.enqueue(demo.job(&graphs::sleep(10.0, 50), CacheMode::Off, false));
+    let id = demo.rt.enqueue(demo.job(&graphs::sleep(10.0, 50), CacheMode::Off));
     while let Ok(ev) = rx.recv().await {
         if let RunEvent::WorkerState { state, .. } = &ev
             && state.starts_with("starting")
@@ -83,18 +83,18 @@ pub async fn cancel_start(o: &Options) {
     summary(&demo.rt, &s);
     tokio::time::sleep(Duration::from_millis(300)).await;
     say("--- the worker is up and takes the next job");
-    demo.run(&graphs::short("after the cancel"), CacheMode::Off, false).await;
+    demo.run(&graphs::short("after the cancel"), CacheMode::Off).await;
     demo.stop().await;
 }
 
 /// Two worker jobs and a Rust-only job queued behind them: the Rust-only job runs at once.
 pub async fn queue(o: &Options) {
     let demo = Demo::start(o.clone());
-    demo.run(&graphs::short("warm up"), CacheMode::Off, false).await;
+    demo.run(&graphs::short("warm up"), CacheMode::Off).await;
     say("--- enqueue job 1 (Sleep 3 s, worker), job 2 (Sleep 1 s, worker), job 3 (Rust only), in this order");
-    let j1 = demo.rt.enqueue(demo.job(&graphs::sleep(3.0, 15), CacheMode::Off, false));
-    let j2 = demo.rt.enqueue(demo.job(&graphs::sleep(1.0, 5), CacheMode::Off, false));
-    let j3 = demo.rt.enqueue(demo.job(&graphs::rust_only("queued third"), CacheMode::Off, false));
+    let j1 = demo.rt.enqueue(demo.job(&graphs::sleep(3.0, 15), CacheMode::Off));
+    let j2 = demo.rt.enqueue(demo.job(&graphs::sleep(1.0, 5), CacheMode::Off));
+    let j3 = demo.rt.enqueue(demo.job(&graphs::rust_only("queued third"), CacheMode::Off));
     let s3 = demo.rt.wait(&j3).await.expect("job 3");
     let status = |j: &JobId| demo.rt.snapshot(j).map(|s| format!("{:?}", s.status)).unwrap_or_default();
     say(format!("DEMO    job 3 finished {:?}; at that moment job 1 is {}, job 2 is {}", s3.status, status(&j1), status(&j2)));
@@ -111,7 +111,7 @@ pub async fn swap(o: &Options) {
         say(format!("--- run order {order:?}; worker RAM budget 600 MiB, two 400 MiB fake models (only one fits)"));
         let demo = Demo::start(Options { run_order: order, ram_budget_mb: Some(600), ..o.clone() });
         let loads = Loads::new(&demo.rt);
-        demo.run(&graphs::swap(4, 0), CacheMode::Off, false).await;
+        demo.run(&graphs::swap(4, 0), CacheMode::Off).await;
         loads.report(&format!("{order:?}, 4 elements x 2 model sets"));
         demo.stop().await;
     }
@@ -122,14 +122,14 @@ pub async fn swap(o: &Options) {
 pub async fn swap_restart(o: &Options) {
     say("--- RAM budget 1000 MiB, two 400 MiB fake models; run 1 loads both, then the worker is killed");
     let demo = Demo::start(Options { ram_budget_mb: Some(1000), ..o.clone() });
-    demo.run(&graphs::swap(4, 0), CacheMode::Use, false).await;
+    demo.run(&graphs::swap(4, 0), CacheMode::Use).await;
     let pid = worker_pid(&demo.rt).expect("worker running");
     say(format!("DEMO    kill -9 {pid}: the new worker starts empty; the loaders stay cached (descriptor-backed handles)"));
     let _ = std::process::Command::new("kill").arg("-9").arg(pid.to_string()).status();
     tokio::time::sleep(Duration::from_millis(1500)).await;
     say("--- run 2: other prompts (new map elements), same loaders (memory-cache hits)");
     let loads = Loads::new(&demo.rt);
-    demo.run(&graphs::swap(4, 10), CacheMode::Use, false).await;
+    demo.run(&graphs::swap(4, 10), CacheMode::Use).await;
     loads.report("run 2 after the restart");
     demo.stop().await;
 }
@@ -138,7 +138,7 @@ pub async fn swap_restart(o: &Options) {
 pub async fn release(o: &Options) {
     let demo = Demo::start(o.clone());
     let released = counter(&demo.rt, "release", "released");
-    demo.run(&graphs::release_map(4), CacheMode::Off, false).await;
+    demo.run(&graphs::release_map(4), CacheMode::Off).await;
     say(format!("DEMO    {} release message(s); see the 'release' log lines above (one per map element)", released.load(Ordering::Relaxed)));
     demo.stop().await;
 }
@@ -176,13 +176,13 @@ pub fn apply_fix(demo: &Demo, doc: &graft_graph::GraphDoc, s: &JobSnapshot, load
 pub async fn oom_fix(o: &Options) {
     let demo = Demo::start(o.clone());
     let doc = graphs::oom_fix();
-    let s = demo.run(&doc, CacheMode::Off, false).await;
+    let s = demo.run(&doc, CacheMode::Off).await;
     let Some(fixed) = apply_fix(&demo, &doc, &s, "n_loader") else {
         demo.stop().await;
         return;
     };
     say("--- the fixed document runs again (the diagnostic Crash fails whatever the mode; the stand-in reports the mode it got)");
-    let s2 = demo.run(&fixed, CacheMode::Off, false).await;
+    let s2 = demo.run(&fixed, CacheMode::Off).await;
     say(format!("DEMO    fix offered now: {:?}", s2.error.and_then(|e| e.fix).map(|t| t.label)));
     demo.stop().await;
 }
@@ -193,13 +193,13 @@ pub async fn oom_fix(o: &Options) {
 pub async fn oom_diag(o: &Options) {
     let demo = Demo::start(o.clone());
     say("--- loader memory_mode = auto: out of memory in gpu, retried once, fits in model_offload");
-    demo.run(&graphs::oom_diag("auto"), CacheMode::Off, false).await;
+    demo.run(&graphs::oom_diag("auto"), CacheMode::Off).await;
     say("--- loader memory_mode = gpu: out of memory, no automatic retry (not auto); the failure offers the fix");
     let doc = graphs::oom_diag("gpu");
-    let s = demo.run(&doc, CacheMode::Off, false).await;
+    let s = demo.run(&doc, CacheMode::Off).await;
     if let Some(fixed) = apply_fix(&demo, &doc, &s, "n_load") {
         say("--- the fixed document runs again");
-        let s2 = demo.run(&fixed, CacheMode::Off, false).await;
+        let s2 = demo.run(&fixed, CacheMode::Off).await;
         say(format!("DEMO    after the fix: {:?}, fix offered now: {:?}", s2.status, s2.error.and_then(|e| e.fix).map(|t| t.label)));
     }
     demo.stop().await;
@@ -216,8 +216,8 @@ pub async fn typing(o: &Options) {
         say(format!("EDITOR  {n}: inputs {:?} outputs {:?}", p.inputs, p.outputs));
     }
     say(format!("EDITOR  validate: {:?}", session.validate().0.iter().map(|d| format!("{} {}", d.code, d.message)).collect::<Vec<_>>()));
-    demo.run(&doc, CacheMode::Off, false).await;
+    demo.run(&doc, CacheMode::Off).await;
     say("--- a list constant does not bind T");
-    demo.run(&graphs::typing_unbound(), CacheMode::Off, false).await;
+    demo.run(&graphs::typing_unbound(), CacheMode::Off).await;
     demo.stop().await;
 }

@@ -111,9 +111,9 @@ impl EnvManager {
         self.data_dir.join("bin")
     }
 
-    /// Downloads are allowed: approved by the policy, or a setup is running.
-    pub(crate) fn downloads_allowed(&self) -> bool {
-        self.downloads.load(Ordering::SeqCst) || self.setup_active.load(Ordering::SeqCst) > 0
+    /// Downloads are allowed: the user approved this environment's build, or a setup is running.
+    pub(crate) fn downloads_allowed(&self, env: &EnvId) -> bool {
+        crate::lock(&self.approved).contains(env) || self.setup_active.load(Ordering::SeqCst) > 0
     }
 
     pub fn subscribe_progress(&self) -> tokio::sync::mpsc::UnboundedReceiver<SetupProgress> {
@@ -141,7 +141,7 @@ impl EnvManager {
         if let Some(p) = fetch::fetched(&bin) {
             return Ok(p);
         }
-        if !self.downloads_allowed() {
+        if !self.downloads_allowed(env) {
             return fetch::any_fetched(&bin).ok_or_else(|| EnvError::DownloadRequired { env: env.clone(), step: "download uv".into() });
         }
         let _one = self.uv_fetch.lock().await;

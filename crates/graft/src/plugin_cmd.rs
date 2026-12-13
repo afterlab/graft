@@ -226,7 +226,9 @@ async fn build(name: &str, folder: &Path) -> CliResult {
     config.plugin_dirs = roots;
     let local = engine::local_only(config)?;
     let envs = local.runtime().workers.envs.clone();
-    envs.set_downloads_approved(true);
+    if let Some(env) = envs.env_of(name) {
+        envs.allow_downloads(&env);
+    }
     let mut events = envs.subscribe();
     let progress = tokio::spawn(async move {
         while let Some(e) = events.recv().await {

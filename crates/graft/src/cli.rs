@@ -91,8 +91,9 @@ pub struct RunArgs {
     /// Never attach: run the core in this process.
     #[arg(long)]
     pub headless: bool,
-    /// Grant consent for this run: <kind>[=<subject>], kind = download | install_plugin |
-    /// sync_environment | side_effect. Model files need none (pickle formats load like any other).
+    /// Grant consent for this run: sync_environment[=<environment>] builds a Python environment the run
+    /// needs (or run `graft env sync` first). side_effect and load_unsafe_model are accepted and
+    /// ignored: side-effect nodes run on your own runs, model files load without approval.
     #[arg(long = "approve", value_parser = parse_grant)]
     pub approve: Vec<Grant>,
 }
@@ -104,8 +105,8 @@ impl RunArgs {
     }
 }
 
-/// One `--approve` value. `load_unsafe_model` from older scripts is accepted and ignored: pickle model
-/// files load without approval.
+/// One `--approve` value. `load_unsafe_model` and `side_effect` from older scripts are accepted and
+/// ignored; the kinds a run never asks for are refused with the command that does ask for them.
 #[derive(Clone, Debug)]
 pub struct Grant(pub Option<graft_core::ApprovalGrant>);
 
@@ -305,9 +306,18 @@ pub enum PluginCmd {
 }
 
 fn parse_grant(s: &str) -> Result<Grant, String> {
-    if s.split_once('=').map_or(s, |(kind, _)| kind) == "load_unsafe_model" {
-        eprintln!("note: --approve {s} is no longer needed: pickle model files load without approval");
-        return Ok(Grant(None));
+    match s.split_once('=').map_or(s, |(kind, _)| kind) {
+        "load_unsafe_model" => {
+            eprintln!("note: --approve {s} is no longer needed: pickle model files load without approval");
+            Ok(Grant(None))
+        }
+        "side_effect" => {
+            eprintln!("note: --approve {s} is no longer needed: side-effect nodes run on your own runs");
+            Ok(Grant(None))
+        }
+        "download" => Err("a run never downloads models: `graft models download <plugin>` does, after its question".into()),
+        "install_plugin" => Err("a run never installs plugins: `graft plugin add <source>` or `graft plugin sync <workflow>` does".into()),
+        "remove_plugin_versions" => Err("a run never removes plugin versions: `graft plugin gc` does".into()),
+        _ => s.parse().map(|g| Grant(Some(g))),
     }
-    s.parse().map(|g| Grant(Some(g)))
 }

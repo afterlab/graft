@@ -113,10 +113,7 @@ async fn execute(inst: &Arc<Instance>, i: usize, n: &PlanNode, path: &str, keyle
     }
     let idem = match (&n.effect, n.spec.effect.is_some()) {
         (_, false) => None,
-        _ if !job.approve_effects => {
-            job.log("warning", path, format!("effect.unapproved: {} has a side effect and the run did not approve effects; it does not run", n.spec.title));
-            return Err(Fail::Skipped);
-        }
+        // The run was approved before it was queued (graft-core asks an agent's runs; your own runs need no question).
         (plan, true) => {
             // The inputs' identities without the fresh nonce a `cache: none` node's run identity carries:
             // the same effect on the same inputs is the same key in every run.

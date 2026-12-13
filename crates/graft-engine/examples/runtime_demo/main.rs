@@ -75,9 +75,9 @@ fn pixel_sha(path: &std::path::Path) -> String {
 async fn cache(o: &Options) {
     let demo = Demo::start(o.clone());
     say("--- run 1: everything computed (TensorSource is cache: disk in this demo)");
-    let s1 = demo.run(&graphs::cache(), CacheMode::Use, false).await;
+    let s1 = demo.run(&graphs::cache(), CacheMode::Use).await;
     say("--- run 2: the same graph again in the same runtime");
-    let s2 = demo.run(&graphs::cache(), CacheMode::Use, false).await;
+    let s2 = demo.run(&graphs::cache(), CacheMode::Use).await;
     let cached = s2.nodes.values().filter(|s| matches!(s, NodeRunState::Cached)).count();
     say(format!("run 2: {cached} of {} nodes cached", s2.nodes.len()));
     let (a, b) = (s1.outputs.first().map(|o| file_sha(&o.path)), s2.outputs.first().map(|o| file_sha(&o.path)));
@@ -87,7 +87,7 @@ async fn cache(o: &Options) {
     demo.stop().await;
     say("--- run 3: a fresh runtime and worker pool (empty memory cache, new worker): TensorSource from disk");
     let demo = Demo::start(o.clone());
-    let s3 = demo.run(&graphs::cache(), CacheMode::Use, false).await;
+    let s3 = demo.run(&graphs::cache(), CacheMode::Use).await;
     let (p1, p3) = (s1.outputs.first().map(|o| pixel_sha(&o.path)), s3.outputs.first().map(|o| pixel_sha(&o.path)));
     say(format!("PNG pixel sha256 run 1 {:?}\n                 run 3 {:?} -> identical: {}", p1, p3, p1 == p3));
     say("compare the SHOW lines: n_show_src (TensorSource's own digest, replayed from disk) and n_show_digest (the worker's digest of the imported tensor)");
@@ -96,7 +96,7 @@ async fn cache(o: &Options) {
 
 async fn png(o: &Options) {
     let demo = Demo::start(o.clone());
-    let s = demo.run(&graphs::cache(), CacheMode::Refresh, false).await;
+    let s = demo.run(&graphs::cache(), CacheMode::Refresh).await;
     demo.stop().await;
     let Some(out) = s.outputs.first() else {
         say("no PNG output");
@@ -132,10 +132,10 @@ async fn progress(rx: &mut tokio::sync::broadcast::Receiver<RunEvent>, job: &Job
 
 async fn cancel(o: &Options) {
     let demo = Demo::start(o.clone());
-    demo.run(&graphs::short("warm up"), CacheMode::Off, false).await;
+    demo.run(&graphs::short("warm up"), CacheMode::Off).await;
     let pid = worker_pid(&demo.rt);
     let mut rx = demo.rt.subscribe();
-    let id = demo.rt.enqueue(demo.job(&graphs::sleep(10.0, 50), CacheMode::Off, false));
+    let id = demo.rt.enqueue(demo.job(&graphs::sleep(10.0, 50), CacheMode::Off));
     progress(&mut rx, &id, 10).await;
     let t = Instant::now();
     say(format!("DEMO    cancel {} at step 10 of 50 (one step = 200 ms)", id.0));
@@ -143,17 +143,17 @@ async fn cancel(o: &Options) {
     let s = demo.rt.wait(&id).await.expect("job");
     say(format!("DEMO    job ended {:?} {} ms after cancel", s.status, t.elapsed().as_millis()));
     summary(&demo.rt, &s);
-    demo.run(&graphs::short("after cancel"), CacheMode::Off, false).await;
+    demo.run(&graphs::short("after cancel"), CacheMode::Off).await;
     say(format!("DEMO    worker pid before {pid:?}, after {:?} (same worker: cancel was cooperative)", worker_pid(&demo.rt)));
     demo.stop().await;
 }
 
 async fn kill(o: &Options) {
     let demo = Demo::start(o.clone());
-    demo.run(&graphs::short("warm up"), CacheMode::Off, false).await;
+    demo.run(&graphs::short("warm up"), CacheMode::Off).await;
     let pid = worker_pid(&demo.rt).expect("worker running");
     let mut rx = demo.rt.subscribe();
-    let id = demo.rt.enqueue(demo.job(&graphs::sleep(8.0, 40), CacheMode::Off, false));
+    let id = demo.rt.enqueue(demo.job(&graphs::sleep(8.0, 40), CacheMode::Off));
     progress(&mut rx, &id, 10).await;
     say(format!("DEMO    kill -9 {pid} (the worker, mid-task)"));
     let _ = std::process::Command::new("kill").arg("-9").arg(pid.to_string()).status();
@@ -161,7 +161,7 @@ async fn kill(o: &Options) {
     say(format!("DEMO    job ended {:?}", s.status));
     summary(&demo.rt, &s);
     say("--- next run: the worker restarts on demand");
-    demo.run(&graphs::sleep(1.0, 5), CacheMode::Off, false).await;
+    demo.run(&graphs::sleep(1.0, 5), CacheMode::Off).await;
     say(format!("DEMO    worker pid before {pid}, now {:?}", worker_pid(&demo.rt)));
     demo.stop().await;
 }
@@ -171,14 +171,11 @@ async fn retry(o: &Options, fx: graphs::Effect) {
     let _ = std::fs::remove_file(notify_log());
     let _ = std::fs::remove_dir_all(diag_effect_dir());
     let demo = Demo::start(o.clone());
-    say("--- run 1: effects approved; accept = (attempt >= 2), computed through a worker Echo");
-    demo.run(&graphs::retry(fx), CacheMode::Off, true).await;
+    say("--- run 1: accept = (attempt >= 2), computed through a worker Echo");
+    demo.run(&graphs::retry(fx), CacheMode::Off).await;
     print_ledger(&demo.rt);
     say("--- run 2: the same graph again (cache off, so every attempt re-runs): the ledger stops a second effect");
-    demo.run(&graphs::retry(fx), CacheMode::Off, true).await;
-    print_ledger(&demo.rt);
-    say("--- run 3: effects not approved: the effect node and what reads it are skipped");
-    demo.run(&graphs::retry(fx), CacheMode::Off, false).await;
+    demo.run(&graphs::retry(fx), CacheMode::Off).await;
     print_ledger(&demo.rt);
     demo.stop().await;
 }

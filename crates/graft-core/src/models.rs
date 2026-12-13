@@ -43,6 +43,10 @@ pub struct ModelDownloadRequest {
     /// only when `origin` is `Cli`; never persisted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub approvals: Vec<ApprovalGrant>,
+    /// The app showed the model (size, source, licence) and the user clicked Download: that click is
+    /// the consent. Honoured only when `origin` is `Ui`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]

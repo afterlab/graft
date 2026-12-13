@@ -85,7 +85,7 @@ pub(crate) async fn dispatch(inner: Arc<Inner>) {
         } else {
             Slot::Free(None)
         };
-        let bits = Bits { cache: spec.cache, approve_effects: spec.approve_effects, input_dir: spec.input_dir };
+        let bits = Bits { cache: spec.cache, input_dir: spec.input_dir };
         tokio::spawn(start_job(inner.clone(), state, plan, bits, slot));
     }
 }
@@ -150,7 +150,6 @@ fn needs_worker(inner: &Inner, plan: &Plan, cache: CacheMode) -> bool {
 
 struct Bits {
     cache: CacheMode,
-    approve_effects: bool,
     input_dir: Option<std::path::PathBuf>,
 }
 
@@ -221,7 +220,6 @@ async fn run_job(inner: Arc<Inner>, state: Arc<JobState>, plan: Plan, bits: Bits
         rt: inner.clone(),
         state: state.clone(),
         cache: bits.cache,
-        approve_effects: bits.approve_effects,
         banks,
         input_dir: bits.input_dir,
         graph_json: serde_json::to_string(&plan.resolved).unwrap_or_default(),

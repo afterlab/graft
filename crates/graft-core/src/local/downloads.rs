@@ -106,7 +106,14 @@ impl LocalEngine {
         let details = serde_json::json!({"plugin": d.plugin.as_str(), "model": d.model.id, "files": plan.files.len(), "total_bytes": plan.total_bytes, "name": d.name});
         let approval = ApprovalRequest { id: short_id('a'), kind, summary, details, origin: req.origin.clone() };
         let consent = RunConsent { origin: req.origin.clone(), grants: req.approvals.clone() };
-        match self.request_approval_with(approval, Some(consent)).await {
+        // The app's Download click already was the question (as for plugin installs from the app).
+        let decided = if req.asked && req.origin == graft_graph::Origin::Ui {
+            tracing::info!("download {}: the user clicked Download ({})", plan.source, approval.summary);
+            Ok(ApprovalDecision::Approved { remember: false })
+        } else {
+            self.request_approval_with(approval, Some(consent)).await
+        };
+        match decided {
             Ok(ApprovalDecision::Approved { .. }) => {}
             Ok(ApprovalDecision::Denied { reason }) => {
                 out.error = Some(DownloadError::new(ErrorKind::Other, format!(

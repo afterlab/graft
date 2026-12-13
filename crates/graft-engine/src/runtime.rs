@@ -63,7 +63,6 @@ pub struct JobSpec {
     pub compile: Box<dyn FnOnce() -> Result<Plan, graft_graph::Diagnostics> + Send>,
     pub priority: i32,
     pub cache: CacheMode,
-    pub approve_effects: bool,
     /// The document's input folder: relative `File` constants and `bank_file`s resolve against it.
     pub input_dir: Option<PathBuf>,
 }

@@ -45,7 +45,6 @@ async fn main() -> anyhow::Result<()> {
 
 async fn env(approve: bool) -> anyhow::Result<()> {
     let envs = EnvManager::new(UvLocator::from_env(), data_dir());
-    envs.set_downloads_approved(approve);
     say(format!("uv: {}", UvLocator::from_env().locate()?.display()));
     for info in envs.plan(&plugins()) {
         say(format!(
@@ -61,6 +60,9 @@ async fn env(approve: bool) -> anyhow::Result<()> {
         ));
     }
     let id = envs.env_of("graft.core").expect("core planned");
+    if approve {
+        envs.allow_downloads(&id);
+    }
     let printer = print_env_events(&envs);
     for round in 1..=2 {
         let t = Instant::now();
