@@ -13,7 +13,11 @@
 
 use graft_core::graph::{Item, Origin, SelectOp, Transaction};
 use graft_core::*;
-use graft_ipc::{handover, stub::StubEngine, IpcEngine, IpcServer, ServeOptions, Takeover};
+use graft_ipc::{handover, IpcEngine, IpcServer, ServeOptions, Takeover};
+use stub::StubEngine;
+
+#[path = "common/stub.rs"]
+mod stub;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 fn say(who: &str, what: impl std::fmt::Display) {

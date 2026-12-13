@@ -26,3 +26,7 @@ base64 = "0.22"
 [dev-dependencies]
 graft-ipc.workspace = true
 tokio.workspace = true
+# For the stub engine shared with graft-ipc's examples.
+async-trait.workspace = true
+async-channel.workspace = true
+png.workspace = true

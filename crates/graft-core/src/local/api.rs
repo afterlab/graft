@@ -126,26 +126,6 @@ impl EngineApi for LocalEngine {
         self.import_bundle(&bundle, dest)
     }
 
-    async fn model_state(&self) -> Result<graft_engine::MemoryState> {
-        Ok(self.runtime.memory_state())
-    }
-
-    async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free_gb: Option<f64>) -> Result<graft_engine::FreeReport> {
-        let target = target_free_gb.map(|gb| (gb.max(0.0) * (1u64 << 30) as f64) as u64);
-        self.runtime.free_vram(mode, target).await.map_err(other)
-    }
-
-    async fn unload_all(&self) -> Result<()> {
-        self.runtime.unload_all().await.map_err(other)
-    }
-
-    async fn unload_model(&self, env: String, key: String) -> Result<()> {
-        match self.runtime.unload_model(&env, &key).await.map_err(other)? {
-            true => Ok(()),
-            false => Err(other(format!("no worker of environment {env} is running"))),
-        }
-    }
-
     async fn list_plugins(&self) -> Result<Vec<crate::PluginInfo>> {
         Ok(self.plugin_infos())
     }
@@ -209,6 +189,36 @@ impl EngineApi for LocalEngine {
 
     fn subscribe(&self) -> EventStream {
         self.stream()
+    }
+}
+
+/// Memory control (status bar, Run menu, resident-model card): the app calls these on the in-process
+/// engine. The scheduler still swaps models by itself; these are overrides, and `EngineEvent::Memory`
+/// streams every change.
+impl LocalEngine {
+    /// VRAM and RAM used / total and every resident model (tier, size, in use, residency).
+    pub async fn model_state(&self) -> Result<graft_engine::MemoryState> {
+        Ok(self.runtime.memory_state())
+    }
+
+    /// Frees VRAM in every running worker: `offload` (to RAM), `unload` (out of the worker) or `trim`
+    /// (offload until `target_free_gb` is free). Models in use or kept loaded stay.
+    pub async fn free_vram(&self, mode: graft_protocol::FreeMode, target_free_gb: Option<f64>) -> Result<graft_engine::FreeReport> {
+        let target = target_free_gb.map(|gb| (gb.max(0.0) * (1u64 << 30) as f64) as u64);
+        self.runtime.free_vram(mode, target).await.map_err(other)
+    }
+
+    /// Unloads every model not in use, kept-loaded ones included ("Unload All Models").
+    pub async fn unload_all(&self) -> Result<()> {
+        self.runtime.unload_all().await.map_err(other)
+    }
+
+    /// Unloads one resident model (`ResidentModel.env` and `.key` from `model_state`).
+    pub async fn unload_model(&self, env: String, key: String) -> Result<()> {
+        match self.runtime.unload_model(&env, &key).await.map_err(other)? {
+            true => Ok(()),
+            false => Err(other(format!("no worker of environment {env} is running"))),
+        }
     }
 }
 

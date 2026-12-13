@@ -2,7 +2,6 @@
 //! Unload button. Each asks the engine off the UI thread, then says what happened in the notice line, the
 //! Log and the card.
 
-use graft_core::EngineApi;
 use graft_core::FreeMode;
 use graft_tokens as tk;
 use gpui_kit::*;

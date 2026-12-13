@@ -146,18 +146,6 @@ impl EngineApi for SwitchEngine {
     async fn request_approval(&self, req: ApprovalRequest) -> Result<ApprovalDecision> {
         self.engine().request_approval(req).await
     }
-    async fn model_state(&self) -> Result<graft_core::MemoryState> {
-        self.engine().model_state().await
-    }
-    async fn free_vram(&self, mode: graft_core::FreeMode, target_free_gb: Option<f64>) -> Result<graft_core::FreeReport> {
-        self.engine().free_vram(mode, target_free_gb).await
-    }
-    async fn unload_all(&self) -> Result<()> {
-        self.engine().unload_all().await
-    }
-    async fn unload_model(&self, env: String, key: String) -> Result<()> {
-        self.engine().unload_model(env, key).await
-    }
     async fn close_document(&self, doc: DocId) -> Result<()> {
         self.engine().close_document(self.doc(doc)).await
     }

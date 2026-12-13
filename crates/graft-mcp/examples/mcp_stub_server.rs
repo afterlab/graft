@@ -3,8 +3,12 @@
 //!
 //!   cargo run -p graft-mcp --example mcp_stub_server -- [--headless] [--out DIR]
 
-use graft_ipc::stub::StubEngine;
 use graft_mcp::GraftMcp;
+use stub::StubEngine;
+
+// The stub engine is shared with the IPC examples.
+#[path = "../../graft-ipc/examples/common/stub.rs"]
+mod stub;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
