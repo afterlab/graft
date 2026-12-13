@@ -41,7 +41,7 @@ impl ViewMode {
             ViewMode::Wipe => "Wipe",
             ViewMode::Difference => "Difference",
             ViewMode::Onion => "Onion skin",
-            ViewMode::Manifest => "Manifest diff",
+            ViewMode::Manifest => "Settings diff",
             ViewMode::Mask => "Mask",
         }
     }
@@ -59,14 +59,15 @@ impl ViewMode {
         }
     }
 
-    /// Modes that compare A with B.
+    /// Modes that compare A with B (the settings view also lists A's alone).
     pub fn needs_b(self) -> bool {
-        matches!(self, ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Onion | ViewMode::Manifest)
+        matches!(self, ViewMode::Side | ViewMode::Wipe | ViewMode::Difference | ViewMode::Onion)
     }
 
-    fn next(self) -> ViewMode {
+    /// The next mode Tab steps to; the compare modes only while a B is selected.
+    fn next(self, has_b: bool) -> ViewMode {
         let i = Self::ALL.iter().position(|m| *m == self).unwrap_or(0);
-        Self::ALL[(i + 1) % Self::ALL.len()]
+        (1..=Self::ALL.len()).map(|k| Self::ALL[(i + k) % Self::ALL.len()]).find(|m| has_b || !m.needs_b()).unwrap_or(ViewMode::Single)
     }
 }
 
@@ -483,6 +484,9 @@ impl OutputsPanel {
             return;
         }
         self.b = if self.b == Some(id) { None } else { Some(id) };
+        if self.b.is_none() && self.mode.needs_b() {
+            self.mode = ViewMode::Single;
+        }
         self.trim_pixels();
         if let Some(b) = self.b {
             self.ensure_pixels(b, cx);
@@ -520,7 +524,7 @@ impl OutputsPanel {
     }
 
     pub(super) fn cycle_mode(&mut self, cx: &mut Context<Self>) {
-        self.set_mode(self.mode.next(), cx);
+        self.set_mode(self.mode.next(self.b.is_some()), cx);
     }
 
     pub(super) fn cycle_gain(&mut self, cx: &mut Context<Self>) {

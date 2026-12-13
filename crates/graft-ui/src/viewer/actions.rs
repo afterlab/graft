@@ -33,8 +33,9 @@ impl OutputsPanel {
     pub(super) fn reuse_seed(&mut self, id: ItemId, node: String, seed: u64, cx: &mut Context<Self>) {
         let Some(source) = self.item(id).map(|i| i.path.clone()) else { return };
         cx.write_to_clipboard(ClipboardItem::new_string(seed.to_string()));
-        cx.emit(ViewerEvent::ReuseSeed { node: node.clone(), seed, source });
-        self.say(Severity::Info, format!("Seed {seed} of {node} sent to the graph and copied"), cx);
+        let title = self.item(id).map_or_else(|| node.clone(), |i| i.node_title(&node));
+        cx.emit(ViewerEvent::ReuseSeed { node, seed, source });
+        self.say(Severity::Info, format!("Seed {seed} of {title} sent to the graph and copied"), cx);
     }
 
     pub(super) fn restore_graph(&mut self, id: ItemId, cx: &mut Context<Self>) {
@@ -70,6 +71,13 @@ impl OutputsPanel {
                 let text = format!("Cannot open {}: {e}", item.name);
                 self.say(Severity::Error, text, cx);
             }
+        }
+    }
+
+    /// "Show in folder": the file manager at the output, selected where the platform can.
+    pub(super) fn show_in_folder(&mut self, id: ItemId, cx: &mut Context<Self>) {
+        if let Some(path) = self.item(id).and_then(|i| i.path.canonicalize().ok()) {
+            cx.reveal_path(&path);
         }
     }
 

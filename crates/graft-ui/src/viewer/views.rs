@@ -171,7 +171,7 @@ impl OutputsPanel {
                 let spec = self.spec(l.rgba.dimensions(), vec![Layer { image: l.render.clone(), clip: Clip::Full }], alpha, CursorStyle::OpenHand);
                 Self::fill(self.pane(0, spec, cx))
             }
-            other => self.slot_message(&other, "Select an output in the gallery below.", cx).unwrap_or_else(|| div().into_any_element()),
+            other => self.slot_message(&other, "Select an output in the gallery.", cx).unwrap_or_else(|| div().into_any_element()),
         }
     }
 
@@ -189,7 +189,7 @@ impl OutputsPanel {
                     self.pane(n as u8, spec, cx).child(Self::corner_tag(label, fill, false))
                 }
                 other => {
-                    let hint = if n == 0 { "Select an output in the gallery below." } else { "Ctrl+click a thumbnail to choose B." };
+                    let hint = if n == 0 { "Select an output in the gallery." } else { "Ctrl+click a thumbnail to choose B." };
                     let body = self.slot_message(&other, hint, cx).unwrap_or_else(|| div().into_any_element());
                     div().flex_1().min_w_0().bg(theme::color(tk::ColorRole::SurfaceSunken)).child(body)
                 }
@@ -202,7 +202,7 @@ impl OutputsPanel {
     fn wipe_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (a, b) = (self.slot(self.a), self.slot(self.b));
         let (Slot::Ready(la, alpha), Slot::Ready(lb, _)) = (&a, &b) else {
-            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click a thumbnail to choose B.") } else { (a, "Select an output in the gallery below.") };
+            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click a thumbnail to choose B.") } else { (a, "Select an output in the gallery.") };
             return self.slot_message(&slot, hint, cx).unwrap_or_else(|| div().into_any_element());
         };
         let layers = vec![
@@ -218,7 +218,7 @@ impl OutputsPanel {
     fn difference(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (a, b) = (self.slot(self.a), self.slot(self.b));
         if !matches!(a, Slot::Ready(..)) || !matches!(b, Slot::Ready(..)) {
-            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click a thumbnail to choose B.") } else { (a, "Select an output in the gallery below.") };
+            let (slot, hint) = if matches!(a, Slot::Ready(..)) { (b, "Ctrl+click a thumbnail to choose B.") } else { (a, "Select an output in the gallery.") };
             return self.slot_message(&slot, hint, cx).unwrap_or_else(|| div().into_any_element());
         }
         let Some(diff) = self.diff.as_ref().filter(|d| Some(d.a) == self.a && Some(d.b) == self.b && d.gain == self.gain) else {
