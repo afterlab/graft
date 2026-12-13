@@ -25,7 +25,7 @@ impl PluginsWindow {
             .flex_col()
             .gap(theme::px_space(tk::Space::S))
             .child(section_title("Add from git"))
-            .child(small("Paste a repository (github.com/owner/repo, owner/repo, any host/path, a https, ssh, git or file URL; //folder for a plugin inside it), then Install: its newest tagged version (the default branch when it has no tags), shown for a check first.", tk::ColorRole::Faint))
+            .child(small("Paste a repository, then Install: its newest version, shown for a check first.", tk::ColorRole::Faint))
             .child(
                 div()
                     .flex()

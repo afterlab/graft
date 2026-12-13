@@ -36,11 +36,11 @@ impl ModelsPanel {
                     Some(a) => format!("{} {}", super::arch_label(a), crate::display::words(kind).to_lowercase()),
                     None => crate::display::words(kind).to_lowercase(),
                 };
-                (format!("No {what} file is installed yet."), format!("Put {what} files in {}/ inside Graft's model folder.", subfolder(kind)))
+                (format!("No {what} files yet."), format!("Put {what} files in {}/", subfolder(kind)))
             }
             Mode::Browser => (
                 "No model files yet.".to_owned(),
-                "Inside Graft's model folder: checkpoints/, loras/, vae/, text_encoders/, diffusion_models/, controlnet/, upscale_models/.".to_owned(),
+                "Subfolders: checkpoints/, loras/, vae/, text_encoders/, diffusion_models/, controlnet/, upscale_models/".to_owned(),
             ),
         };
         let open_dir = own.clone().map(|dir| match &self.mode {
@@ -58,7 +58,7 @@ impl ModelsPanel {
             .p(theme::px_space(tk::Space::L))
             .child(icon(Icon::Stack, tk::Size::IconLarge, tk::ColorRole::Faint))
             .child(div().text_center().type_role(tk::TypeRole::Ui).text_color(theme::color(tk::ColorRole::Muted)).child(headline))
-            .child(text("Add a folder you already have (a ComfyUI models folder works as it is), or put files in Graft's model folder.".into(), tk::ColorRole::Faint))
+            .child(text("Add a folder you have, or put files here:".into(), tk::ColorRole::Faint))
             .children(own.map(|dir| div().max_w_full().overflow_hidden().text_ellipsis().whitespace_nowrap().type_role(tk::TypeRole::Value).text_color(theme::color(tk::ColorRole::Muted)).child(dir.display().to_string())))
             .child(text(where_to, tk::ColorRole::Faint))
             .child(
