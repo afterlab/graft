@@ -98,6 +98,8 @@ pub(crate) struct Inner {
     pub memory: MemoryCache,
     pub disk: DiskCache,
     pub ledger: EffectsLedger,
+    /// Files identical earlier runs saved (`<cache>/saved-outputs.jsonl`).
+    pub saved: crate::exec::saved::SavedOutputs,
     pub gpu: Arc<Semaphore>,
     /// One job with worker nodes runs at a time.
     pub gpu_jobs: Arc<Semaphore>,
@@ -227,6 +229,7 @@ impl Runtime {
             memory: MemoryCache::new(config.memory_cache_entries),
             disk: DiskCache::new(config.cache_dir.clone(), config.disk_cache_bytes),
             ledger: EffectsLedger::open(config.ledger_path.clone()),
+            saved: crate::exec::saved::SavedOutputs::open(config.cache_dir.join("saved-outputs.jsonl")),
             config: config.clone(),
             nodes: nodes.clone(),
             models: models.clone(),

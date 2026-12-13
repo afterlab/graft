@@ -10,6 +10,7 @@ mod memory;
 mod node;
 mod regions;
 mod rust;
+pub(crate) mod saved;
 mod store;
 mod worker;
 

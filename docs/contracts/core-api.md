@@ -428,11 +428,16 @@ jpg/jpeg, webp, gif, mp4, webm, wav, flac, mp3: `File<image/*>` + `.png` → `im
 `height` and `duration_ms` come from the file metadata (PNG dimensions are read when it has none), and
 `meta` is the whole metadata object (`null` when none; control-media.md §5.1). When an output node
 finishes, cache hits included, `node_outputs {job, node, outputs}` announces its records before
-`job_finished`, so inline previews update at once. Saved outputs go to the configured outputs directory; previews to a
-session temp directory removed on exit. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
+`job_finished`, so inline previews update at once. Saved outputs go to the configured outputs directory; previews to the
+job's folder in the session folder, `<data>/tmp/session-<pid>/<job>/` (worker `temp_path` files too), which
+`Runtime::shutdown` removes; a session folder whose engine ended without shutting down (its `.lock` is free)
+is removed by the next start. Manifest and PNG embedding: [graph-format.md §5](graph-format.md).
 
 Every `File` value of an output node (also inside lists) is an output record. Output nodes whose id
-starts with `Preview` get the session temp folder as their sink. When the job ends, every fresh PNG output
+starts with `Preview` get the job's session folder as their sink. A keyless output node (a Save) whose
+inputs have the same identities as an earlier run, writing into the same outputs folder, reuses that run's
+files while they exist: it reports `Cached` and writes no copy (`<cache>/saved-outputs.jsonl`; `cache:
+refresh` or `off` writes again). When the job ends, every fresh PNG output
 gets the finished manifest (outputs, timings, cache counts) and the graph as its `graft.manifest` /
 `graft.graph` chunks (pixels unchanged), replacing the provisional manifest `SaveImage` wrote while the
 job ran; a file cannot carry its own hash, so that embedded copy lists fresh PNG outputs with an empty
