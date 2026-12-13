@@ -1,4 +1,4 @@
-# Afterlab Graft prototype — design proposal: experience first
+# Graft prototype — design proposal: experience first
 
 Status: proposal (one of three independent architect proposals). Binding input: [REQUIREMENTS.md](../../REQUIREMENTS.md).
 Section numbers in the form "R§7" refer to that document.

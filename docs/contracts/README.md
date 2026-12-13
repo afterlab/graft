@@ -1,4 +1,4 @@
-# Afterlab Graft contracts
+# Graft contracts
 
 These documents fix every interface more than one build lane touches. They are binding for the
 prototype build in [PLAN.md](../PLAN.md); [REQUIREMENTS.md](../REQUIREMENTS.md) ("R§n") is the source

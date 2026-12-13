@@ -1,4 +1,4 @@
-# Afterlab Graft — Product Requirements and Architecture Decisions
+# Graft — Product Requirements and Architecture Decisions
 
 Status: accepted for the prototype.
 

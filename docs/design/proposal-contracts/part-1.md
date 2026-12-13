@@ -1,4 +1,4 @@
-# Afterlab Graft prototype — design proposal: contracts first
+# Graft prototype — design proposal: contracts first
 
 Status: proposal. Binding input: [REQUIREMENTS.md](../../REQUIREMENTS.md). Section numbers like "R§7" refer to it.
 

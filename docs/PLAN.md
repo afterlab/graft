@@ -1,4 +1,4 @@
-# Afterlab Graft prototype — build plan
+# Graft prototype — build plan
 
 Binding inputs: [REQUIREMENTS.md](REQUIREMENTS.md) ("R§n") and the contracts in
 [contracts/](contracts/README.md). Scope decisions folded in: FLUX.1 (dev and schnell, quantised, with

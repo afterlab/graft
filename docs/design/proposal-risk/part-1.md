@@ -1,4 +1,4 @@
-# Afterlab Graft prototype — risk-first architecture proposal
+# Graft prototype — risk-first architecture proposal
 
 Status: proposal (one of three independent designs). Binding input: [REQUIREMENTS.md](../../REQUIREMENTS.md).
 Section numbers like "§7" refer to that document.
