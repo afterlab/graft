@@ -4,16 +4,11 @@
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a04",
   "meta": {
     "title": "FLUX.1-dev GGUF Q4_K_S",
-    "description": "FLUX.1-dev with a Q4_K_S GGUF transformer: dynamic flow shift, distilled guidance 3.5, 24 Euler steps on the simple scheduler. Model names are placeholders.",
-    "tags": [
-      "flux",
-      "dev",
-      "gguf",
-      "example"
-    ],
+    "description": "FLUX.1-dev with a Q4_K_S GGUF transformer: dynamic flow shift, distilled guidance 3.5, 24 Euler steps on the simple scheduler.",
+    "tags": ["flux", "dev", "gguf", "example"],
     "recipe": {
       "slug": "flux_dev_gguf_q4ks",
-      "description": "FLUX.1-dev with a Q4_K_S GGUF transformer: dynamic flow shift, distilled guidance 3.5, 24 Euler steps on the simple scheduler. Model names are placeholders.",
+      "description": "FLUX.1-dev with a Q4_K_S GGUF transformer: dynamic flow shift, distilled guidance 3.5, 24 Euler steps on the simple scheduler.",
       "publish": true
     }
   },
@@ -28,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "flux1-dev-Q4_K_S.gguf",
+            "name": "*q4_k_s*",
             "kind": "diffusion_model",
             "arch": "flux1.dev"
           }
@@ -49,16 +44,16 @@
       "inputs": {
         "clip_l": {
           "value": {
-            "name": "clip-l-text-encoder.safetensors",
+            "name": "*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "clip_l"
           }
         },
         "t5": {
           "value": {
-            "name": "t5xxl-fp8.safetensors",
+            "name": "*fp8*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "t5xxl"
           }
         },
         "t5_dtype": {
@@ -74,7 +69,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "flux-autoencoder.safetensors",
+            "name": "*",
             "kind": "vae",
             "arch": "flux1"
           }
@@ -207,9 +202,7 @@
         "type": "String",
         "label": "Prompt",
         "group": "Prompt",
-        "bind": [
-          "n_pos:t5_text"
-        ],
+        "bind": ["n_pos:t5_text"],
         "widget": {
           "prompt": {}
         },
@@ -220,9 +213,7 @@
         "type": "Float",
         "label": "Guidance",
         "group": "Sampling",
-        "bind": [
-          "n_pos:guidance"
-        ],
+        "bind": ["n_pos:guidance"],
         "widget": {
           "slider": {
             "log": false
@@ -240,9 +231,7 @@
         "type": "Seed",
         "label": "Seed",
         "group": "Sampling",
-        "bind": [
-          "n_samp:seed"
-        ],
+        "bind": ["n_samp:seed"],
         "widget": {
           "seed": {}
         },
@@ -256,9 +245,7 @@
         "type": "Int",
         "label": "Steps",
         "group": "Sampling",
-        "bind": [
-          "n_samp:steps"
-        ],
+        "bind": ["n_samp:steps"],
         "widget": {
           "slider": {
             "log": false
@@ -284,67 +271,33 @@
     "root": {
       "nodes": {
         "n_unet": {
-          "pos": [
-            -700,
-            0
-          ]
+          "pos": [0, 40]
         },
         "n_te": {
-          "pos": [
-            -700,
-            300
-          ]
+          "pos": [0, 210]
         },
         "n_ae": {
-          "pos": [
-            -700,
-            600
-          ]
+          "pos": [800, 650]
         },
         "n_shift": {
-          "pos": [
-            -340,
-            0
-          ]
+          "pos": [360, 0]
         },
         "n_pos": {
-          "pos": [
-            -340,
-            300
-          ],
+          "pos": [360, 250],
           "width": 340
         },
         "n_latent": {
-          "pos": [
-            -700,
-            900
-          ]
+          "pos": [360, 620]
         },
         "n_samp": {
-          "pos": [
-            20,
-            0
-          ]
+          "pos": [800, 220]
         },
         "n_dec": {
-          "pos": [
-            380,
-            0
-          ]
+          "pos": [1200, 470]
         },
         "n_save": {
-          "pos": [
-            740,
-            0
-          ]
+          "pos": [1560, 390]
         }
-      },
-      "viewport": {
-        "center": [
-          0,
-          0
-        ],
-        "zoom": 0.6
       }
     }
   }

@@ -91,15 +91,15 @@ path = "/path/to/ComfyUI/models"
 
 ## Use
 
-Open `examples/sdxl-basic.graft` (File > Open), pick your checkpoint in the Load checkpoint node and press
-Ctrl+Enter. Press Space on the canvas to add nodes. Outputs appear in their nodes and in the Outputs panel, and
+Open `examples/sdxl-basic.graft` (File > Open); it fills the Load checkpoint node with an installed SDXL
+checkpoint. Press Ctrl+Enter. Press Space on the canvas to add nodes. Outputs appear in their nodes and in the Outputs panel, and
 are written to `~/.local/share/graft/outputs`.
 
 <p align="center">
   <img src="docs/images/add-node-menu.jpg" alt="The Add Node menu open on the SDXL basic example, listing node categories">
 </p>
 
-The same workflow runs headless, here with the checkpoint chosen on the command line:
+The same workflow runs headless; `--set` chooses a particular checkpoint:
 
 ```sh
 graft run examples/sdxl-basic.graft --set 'n_ckpt:ckpt={"name": "checkpoints/my-sdxl-model.safetensors", "kind": "checkpoint"}'

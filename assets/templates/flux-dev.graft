@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000005",
   "meta": {
     "title": "FLUX dev text to image",
-    "description": "FLUX.1 dev with the fp8 transformer (a GGUF file works the same): 24 steps, guidance 3.5.",
+    "description": "FLUX.1 dev, 24 steps, guidance 3.5. An fp8 or a GGUF transformer both work.",
     "tags": [
       "flux",
       "dev"
@@ -23,7 +23,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "flux-transformer.safetensors",
+            "name": "*",
             "kind": "diffusion_model",
             "arch": "flux1.dev"
           }
@@ -45,16 +45,16 @@
       "inputs": {
         "clip_l": {
           "value": {
-            "name": "clip-l.safetensors",
+            "name": "*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "clip_l"
           }
         },
         "t5": {
           "value": {
-            "name": "t5xxl.safetensors",
+            "name": "*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "t5xxl"
           }
         },
         "t5_dtype": {
@@ -71,7 +71,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "flux-autoencoder.safetensors",
+            "name": "*",
             "kind": "vae",
             "arch": "flux1"
           }
@@ -316,61 +316,61 @@
         "n_unet": {
           "pos": [
             0,
-            0
+            40
           ]
         },
         "n_te": {
           "pos": [
             0,
-            300
+            210
           ]
         },
         "n_ae": {
           "pos": [
-            0,
-            600
+            760,
+            770
           ]
         },
         "n_shift": {
           "pos": [
-            340,
+            360,
             0
           ]
         },
         "n_pos": {
           "pos": [
-            340,
-            300
+            360,
+            250
           ]
         },
         "n_latent": {
           "pos": [
-            340,
-            600
+            360,
+            620
           ]
         },
         "n_seed": {
           "pos": [
-            0,
-            860
+            360,
+            870
           ]
         },
         "n_base": {
           "pos": [
-            700,
-            0
+            760,
+            350
           ]
         },
         "n_decode": {
           "pos": [
-            1040,
-            0
+            1150,
+            590
           ]
         },
         "n_save": {
           "pos": [
-            1380,
-            0
+            1510,
+            520
           ]
         }
       }

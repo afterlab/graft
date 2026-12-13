@@ -4,15 +4,11 @@
   "id": "0193c6b0-1a00-7c10-9a11-4d7e0b3f5a05",
   "meta": {
     "title": "FLUX.1-dev masked inpaint",
-    "description": "Inpaint the masked region of an image with FLUX.1-dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact. Model names are placeholders.",
-    "tags": [
-      "flux",
-      "inpaint",
-      "example"
-    ],
+    "description": "Inpaint the masked region of an image with FLUX.1-dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact.",
+    "tags": ["flux", "inpaint", "example"],
     "recipe": {
       "slug": "flux_inpaint",
-      "description": "Inpaint the masked region of an image with FLUX.1-dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact. Model names are placeholders.",
+      "description": "Inpaint the masked region of an image with FLUX.1-dev: grown and feathered mask, VAE encode, noise mask, sample, decode, then composite over the original so pixels outside the mask stay exact.",
       "publish": true
     }
   },
@@ -42,7 +38,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "flux1-dev-fp8.safetensors",
+            "name": "*fp8*",
             "kind": "diffusion_model",
             "arch": "flux1.dev"
           }
@@ -63,16 +59,16 @@
       "inputs": {
         "clip_l": {
           "value": {
-            "name": "clip-l-text-encoder.safetensors",
+            "name": "*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "clip_l"
           }
         },
         "t5": {
           "value": {
-            "name": "t5xxl-fp8.safetensors",
+            "name": "*fp8*",
             "kind": "text_encoder",
-            "arch": "flux1"
+            "arch": "t5xxl"
           }
         },
         "t5_dtype": {
@@ -88,7 +84,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "flux-autoencoder.safetensors",
+            "name": "*",
             "kind": "vae",
             "arch": "flux1"
           }
@@ -281,9 +277,7 @@
         "type": "File<image/*>",
         "label": "Image",
         "group": "Input",
-        "bind": [
-          "n_load:file"
-        ],
+        "bind": ["n_load:file"],
         "default": {
           "path": "input/source.png"
         }
@@ -293,9 +287,7 @@
         "type": "File<image/png>",
         "label": "Mask",
         "group": "Input",
-        "bind": [
-          "n_load:mask_file"
-        ],
+        "bind": ["n_load:mask_file"],
         "widget": {
           "mask_painter": {}
         },
@@ -308,9 +300,7 @@
         "type": "String",
         "label": "Prompt",
         "group": "Prompt",
-        "bind": [
-          "n_pos:clip_text"
-        ],
+        "bind": ["n_pos:clip_text"],
         "widget": {
           "prompt": {}
         },
@@ -321,9 +311,7 @@
         "type": "Seed",
         "label": "Seed",
         "group": "Sampling",
-        "bind": [
-          "n_samp:seed"
-        ],
+        "bind": ["n_samp:seed"],
         "widget": {
           "seed": {}
         },
@@ -337,9 +325,7 @@
         "type": "Int",
         "label": "Grow mask",
         "group": "Mask",
-        "bind": [
-          "n_grow:pixels"
-        ],
+        "bind": ["n_grow:pixels"],
         "widget": {
           "slider": {
             "log": false
@@ -365,97 +351,48 @@
     "root": {
       "nodes": {
         "n_load": {
-          "pos": [
-            -700,
-            0
-          ]
+          "pos": [0, 0]
         },
         "n_unet": {
-          "pos": [
-            -700,
-            300
-          ]
+          "pos": [720, 570]
         },
         "n_te": {
-          "pos": [
-            -700,
-            600
-          ]
+          "pos": [720, 740]
         },
         "n_ae": {
-          "pos": [
-            -700,
-            900
-          ]
+          "pos": [360, 350]
         },
         "n_grow": {
-          "pos": [
-            -340,
-            0
-          ]
+          "pos": [360, 140]
         },
         "n_feather": {
-          "pos": [
-            20,
-            0
-          ]
+          "pos": [720, 160]
         },
         "n_enc": {
-          "pos": [
-            -340,
-            300
-          ]
+          "pos": [720, 330]
         },
         "n_noise": {
-          "pos": [
-            380,
-            0
-          ]
+          "pos": [1090, 260]
         },
         "n_shift": {
-          "pos": [
-            -340,
-            600
-          ]
+          "pos": [1090, 530]
         },
         "n_pos": {
-          "pos": [
-            -340,
-            900
-          ],
+          "pos": [1090, 780],
           "width": 340
         },
         "n_samp": {
-          "pos": [
-            740,
-            0
-          ]
+          "pos": [1530, 440]
         },
         "n_dec": {
-          "pos": [
-            1100,
-            0
-          ]
+          "pos": [1920, 430]
         },
         "n_paste": {
-          "pos": [
-            1460,
-            0
-          ]
+          "pos": [2280, 190]
         },
         "n_save": {
-          "pos": [
-            1820,
-            0
-          ]
+          "pos": [2650, 150]
         }
-      },
-      "viewport": {
-        "center": [
-          0,
-          0
-        ],
-        "zoom": 0.6
       }
     }
   }

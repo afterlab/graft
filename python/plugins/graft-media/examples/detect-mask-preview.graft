@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a23",
   "meta": {
     "title": "Detect a region and preview its mask",
-    "description": "Runs a detector on an image and shows the mask tinted over it. File and detector names are placeholders.",
+    "description": "Runs a detector on an image and shows the mask tinted over it. The image path is a placeholder.",
     "tags": [
       "media",
       "mask",
@@ -37,7 +37,7 @@
         },
         "model": {
           "value": {
-            "name": "detector-bbox.pt",
+            "name": "*",
             "kind": "detector"
           }
         },

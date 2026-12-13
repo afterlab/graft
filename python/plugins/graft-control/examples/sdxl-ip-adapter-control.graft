@@ -29,7 +29,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-illustrious.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -173,7 +173,7 @@
         },
         "control_net": {
           "value": {
-            "name": "controlnet-sdxl-canny.safetensors",
+            "name": "*canny*",
             "kind": "controlnet",
             "arch": "sdxl"
           }
@@ -206,14 +206,14 @@
         },
         "ipadapter": {
           "value": {
-            "name": "ip-adapter-plus_sdxl_vit-h.safetensors",
+            "name": "*plus_sdxl*",
             "kind": "ipadapter",
             "arch": "sdxl"
           }
         },
         "clip_vision": {
           "value": {
-            "name": "clip-vision-vit-h.safetensors",
+            "name": "*encoder*",
             "kind": "clip_vision"
           }
         },

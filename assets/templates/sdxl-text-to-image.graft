@@ -23,7 +23,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-checkpoint.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -287,49 +287,49 @@
         "n_ckpt": {
           "pos": [
             0,
-            0
+            10
           ]
         },
         "n_pos": {
           "pos": [
-            340,
+            360,
             0
           ]
         },
         "n_neg": {
           "pos": [
-            340,
-            300
+            360,
+            250
           ]
         },
         "n_latent": {
           "pos": [
-            340,
-            600
+            360,
+            500
           ]
         },
         "n_seed": {
           "pos": [
-            0,
-            600
+            360,
+            760
           ]
         },
         "n_base": {
           "pos": [
-            700,
-            0
+            760,
+            200
           ]
         },
         "n_decode": {
           "pos": [
-            1700,
-            0
+            1150,
+            150
           ]
         },
         "n_save": {
           "pos": [
-            2040,
-            0
+            1510,
+            80
           ]
         }
       }

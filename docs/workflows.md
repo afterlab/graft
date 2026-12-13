@@ -87,8 +87,9 @@ bundle opens offline. Model files are never put in a bundle; the workflow names 
 
 ## The examples
 
-The `examples/` folder holds reference workflows. Model names in them are placeholders: pick your own files
-in the loader nodes (or use `--set`, as above).
+The `examples/` folder holds reference workflows. Their model inputs name a kind, an architecture and a file-name
+pattern, not a file: opening, validating or running one fills each loader with an installed file of that kind
+([types.md](contracts/types.md)). Pick another file in the loader, or use `--set`, as above.
 
 | File | Shows |
 |---|---|

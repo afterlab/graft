@@ -4,7 +4,7 @@
   "id": "0193c6a8-4b1e-7c3a-9d2f-1f6e0c9b7a10",
   "meta": {
     "title": "SDXL v-pred portrait: LoRAs, wildcards, hires fix, detail, tiled upscale, LUT",
-    "description": "Reference workflow for the contracts. Model names are placeholders.",
+    "description": "Reference workflow for the contracts.",
     "tags": ["sdxl", "v-pred", "example"],
     "recipe": {
       "slug": "sdxl_portrait",
@@ -25,7 +25,7 @@
       "inputs": {
         "ckpt": {
           "value": {
-            "name": "sdxl-vpred.safetensors",
+            "name": "*",
             "kind": "checkpoint",
             "arch": "sdxl"
           }
@@ -44,7 +44,7 @@
       "inputs": {
         "vae": {
           "value": {
-            "name": "sdxl-vae-decoder-only.safetensors",
+            "name": "*",
             "kind": "vae",
             "arch": "sdxl"
           }
@@ -66,7 +66,7 @@
         },
         "lora": {
           "value": {
-            "name": "style-kohya.safetensors",
+            "name": "*",
             "kind": "lora",
             "arch": "sdxl"
           }
@@ -91,7 +91,7 @@
         },
         "lora": {
           "value": {
-            "name": "look-locon.safetensors",
+            "name": "*",
             "kind": "lora",
             "arch": "sdxl"
           }
@@ -311,7 +311,7 @@
       }
     },
     "n_face": {
-      "type": "graft.detect@1.0/FaceDetailer",
+      "type": "graft.detect@1.1/FaceDetailer",
       "inputs": {
         "image": {
           "from": "n_decode:image"
@@ -330,13 +330,13 @@
         },
         "detector": {
           "value": {
-            "name": "face-detector-bbox.pt",
+            "name": "*face*",
             "kind": "detector"
           }
         },
         "sam": {
           "value": {
-            "name": "sam-vit-b.pth",
+            "name": "*",
             "kind": "sam"
           }
         },
@@ -380,7 +380,7 @@
       "inputs": {
         "file": {
           "value": {
-            "name": "esrgan-x2.pth",
+            "name": "*",
             "kind": "upscale"
           }
         }
@@ -465,7 +465,7 @@
         },
         "lut": {
           "value": {
-            "name": "film-look.cube",
+            "name": "*",
             "kind": "lut"
           }
         },
@@ -490,9 +490,22 @@
     }
   },
   "banks": {
-    "characters": { "entries": ["a silver-haired knight", "a street magician in a long coat", "a botanist with a satchel"] },
-    "worlds": { "entries": ["floating islands at dusk", "a rain-soaked neon market"] },
-    "poses": { "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "name": "poses.txt" }
+    "characters": {
+      "entries": ["a silver-haired knight", "a street magician in a long coat", "a botanist with a satchel"]
+    },
+    "worlds": {
+      "entries": ["floating islands at dusk", "a rain-soaked neon market"]
+    },
+    "poses": {
+      "entries": [
+        "standing, three-quarter view",
+        "sitting on a stone ledge, looking back",
+        "walking toward the camera, coat in the wind",
+        "leaning on a lamp post, arms crossed",
+        "looking up, one hand raised",
+        "crouching, examining something on the ground"
+      ]
+    }
   },
   "interface": {
     "inputs": [
@@ -547,91 +560,87 @@
     "root": {
       "nodes": {
         "n_ckpt": {
-          "pos": [-900, 0]
+          "pos": [0, 100]
         },
         "n_vae": {
-          "pos": [-900, 360]
+          "pos": [0, 340]
         },
         "n_lora_a": {
-          "pos": [-600, 0]
+          "pos": [360, 60]
         },
         "n_lora_b": {
-          "pos": [-320, 0]
+          "pos": [760, 60]
         },
         "n_clipskip": {
-          "pos": [-320, 260]
+          "pos": [1170, 140]
         },
         "n_seed": {
-          "pos": [-900, 560]
+          "pos": [360, 380]
         },
         "n_wild": {
-          "pos": [-600, 560],
+          "pos": [760, 380],
           "width": 320
         },
         "n_prompt": {
-          "pos": [-240, 560]
+          "pos": [1170, 360]
         },
         "n_pos": {
-          "pos": [0, 200],
+          "pos": [1530, 350],
           "width": 320
         },
         "n_neg": {
-          "pos": [0, 520],
+          "pos": [1530, 100],
           "width": 320
         },
         "n_latent": {
-          "pos": [0, 820]
+          "pos": [1530, 550]
         },
         "n_base": {
-          "pos": [380, 0]
+          "pos": [1940, 190]
         },
         "n_hires_up": {
-          "pos": [700, 0]
+          "pos": [2370, 140]
         },
         "n_hires": {
-          "pos": [960, 0]
+          "pos": [2730, 60]
         },
         "n_decode": {
-          "pos": [1280, 0]
+          "pos": [3170, 60]
         },
         "n_face": {
-          "pos": [1560, 0]
+          "pos": [0, 910]
         },
         "n_upmodel": {
-          "pos": [1560, 620]
+          "pos": [0, 1530]
         },
         "n_tiled": {
-          "pos": [1880, 0]
+          "pos": [360, 1050]
         },
         "n_lut": {
-          "pos": [2200, 0]
+          "pos": [760, 1320]
         },
         "n_save": {
-          "pos": [2480, 0],
+          "pos": [1120, 1230],
           "width": 320
         }
       },
       "reroutes": {
-        "r_model": [320, -60]
+        "r_model": [1880, 20]
       },
       "routes": {
         "n_hires:model": ["r_model"]
       },
       "frames": {
         "f_hires": {
-          "rect": [680, -80, 560, 720],
+          "rect": [2346, -4, 712, 472],
           "title": "Hires fix",
           "color": "label4"
         },
         "f_detail": {
-          "rect": [1540, -80, 960, 920],
+          "rect": [-24, 846, 1488, 916],
           "title": "Detail and upscale",
           "color": "label6"
         }
-      },
-      "viewport": {
-        "center": [700, 300],
-        "zoom": 0.6
       }
     }
   }
