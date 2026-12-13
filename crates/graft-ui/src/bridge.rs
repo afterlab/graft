@@ -7,7 +7,7 @@
 
 use async_channel::Receiver;
 use gpui_kit::*;
-use graft_core::{EngineApi, EngineEvent, LocalEngine};
+use graft_core::{EngineEvent, LocalEngine};
 use graft_engine::{MemoryState, RunEvent};
 use std::{
     collections::VecDeque,
@@ -279,7 +279,7 @@ impl EngineBridge {
             EngineEvent::RecipesChanged => self.push_log(Severity::Info, "recipes", "recipes changed"),
             EngineEvent::PluginsChanged => self.push_log(Severity::Info, "plugins", "plugins changed"),
             EngineEvent::ApprovalRequested { req } => {
-                self.push_log(Severity::Warn, "approval", format!("requested: {}", req.summary));
+                self.push_log(Severity::Info, "approval", format!("requested: {}", req.summary));
             }
             EngineEvent::ApprovalResolved { id, .. } => {
                 self.push_log(Severity::Info, "approval", format!("resolved {id}"));
