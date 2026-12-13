@@ -53,6 +53,7 @@ fn main() -> ExitCode {
         return finish(result);
     };
     console::attach();
+    quiet_broken_pipe();
     init_logging();
     let runtime = match tokio::runtime::Builder::new_multi_thread().enable_all().build() {
         Ok(rt) => rt,
@@ -62,6 +63,19 @@ fn main() -> ExitCode {
     // Background tasks (event pumps, the MCP watcher) must not delay the exit.
     runtime.shutdown_background();
     finish(result)
+}
+
+/// `graft nodes list | head`: once the reader is gone, printing panics with a broken pipe. That is
+/// the end of the output, not an error: exit quietly instead of printing the panic.
+fn quiet_broken_pipe() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let text = info.payload().downcast_ref::<String>().map(String::as_str).unwrap_or_default();
+        if text.starts_with("failed printing to std") && text.contains("Broken pipe") {
+            std::process::exit(i32::from(exit::OK));
+        }
+        default_hook(info);
+    }));
 }
 
 /// What `graft <path>` may open in the app: an existing file or folder (a workflow, a Graft PNG, a

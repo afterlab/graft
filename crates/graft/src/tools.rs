@@ -126,6 +126,9 @@ pub async fn graph(cmd: GraphCmd) -> CliResult {
         GraphCmd::Export { graph, out, vendor_plugins } => export(graph, out, vendor_plugins).await,
         GraphCmd::Import { bundle, into } => import(bundle, into).await,
         GraphCmd::FromPng { png, o } => {
+            if o.exists() {
+                return Err(CliError::failed(format!("{} already exists: choose another file or remove it first", o.display())));
+            }
             let doc = GraphDoc::load(&graph_io::png_graph_text(&png)?).map_err(|e| CliError::failed(format!("{}: {e}", png.display())))?;
             write_graph(&doc, &o)?;
             eprintln!("wrote {}", o.display());
