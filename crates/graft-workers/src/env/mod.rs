@@ -356,9 +356,16 @@ impl EnvManager {
             }
             Err(e) => {
                 self.phase(env, "failed");
+                // An environment that was never built stays "not set up" (Missing): the failed attempt is
+                // the caller's error to report, not a state of an environment that does not exist yet.
+                let never_built = read_state(&info.dir).is_none();
                 self.update(env, |i| {
-                    i.state = EnvState::Failed {
-                        message: e.to_string(),
+                    i.state = if never_built {
+                        EnvState::Missing
+                    } else {
+                        EnvState::Failed {
+                            message: e.to_string(),
+                        }
                     }
                 });
                 Err(e)

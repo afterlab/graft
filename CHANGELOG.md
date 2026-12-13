@@ -117,6 +117,7 @@ The first public version.
   its file name.
 - Preferences > Models says in one sentence when the OS keychain is not available; the error itself goes to the
   Log.
+- An environment that was never built reads "not set up" after a failed build attempt, not "failed".
 
 ### Removed
 

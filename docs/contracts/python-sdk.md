@@ -228,7 +228,9 @@ Implemented in `crates/graft-workers/src/env` (`EnvManager`):
   environment built from the same inputs is reused without running uv. `plan` regenerates the project for the
   recorded wheel set and compares hashes: equal → `Ready` (with the recorded lock hash), different (a plugin's
   lock, dependencies or sources changed) → `Outdated` (no lock hash); `ensure` and `WorkerPool::ensure` rebuild an
-  outdated environment before a worker uses it, and `ensure` also re-checks the wheel set against the driver. Phases and uv output stream as
+  outdated environment before a worker uses it, and `ensure` also re-checks the wheel set against the driver. A
+  failed build of an environment that was built before leaves it `Failed`; one that was never built stays
+  `Missing` ("not set up") and the build's error goes to the caller. Phases and uv output stream as
   `EnvEvent`s. A resolver failure is `Conflict`; offline, proxy, timeout, disk-full, certificate and checksum
   failures are `EnvError::Setup(SetupFailure)` (kind, title, what to do, uv's error lines). A uv step that fails
   on the network is run again up to four times (5, 15, 30 s apart); uv keeps finished wheels in its cache, so a
