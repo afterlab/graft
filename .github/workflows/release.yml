@@ -1,0 +1,183 @@
+# Release: on a v* tag, builds Graft on Windows and Linux, packs each with Velopack (full and delta
+# packages, the Windows Setup.exe, the Linux AppImage and the update feed) and publishes one GitHub Release
+# whose notes are the version's CHANGELOG.md section. Tags with -alpha, -beta or -rc are pre-releases.
+# On pull requests and on pushes to branches other than main it builds and packs only (no release), and
+# keeps the packages as workflow artifacts for a week.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The vpk tool packs with the same Velopack version the app's velopack crate is pinned to (Cargo.toml).
+  VPK_VERSION: 1.2.161
+  PACK_ID: graft-app
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            channel: win
+            exe: graft.exe
+            icon: assets/icon.ico
+          - name: Linux
+            # The oldest supported Ubuntu: the AppImage runs on distributions with this glibc or newer.
+            os: ubuntu-22.04
+            channel: linux
+            exe: graft
+            icon: assets/icon.png
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        run: |
+          crate=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            tag=${GITHUB_REF#refs/tags/v}
+            if [ "$tag" != "$crate" ]; then
+              echo "::error::tag v$tag does not match the workspace version $crate"
+              exit 1
+            fi
+          fi
+          echo "version=$crate" >> "$GITHUB_OUTPUT"
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config \
+            libasound2-dev libfontconfig-dev libfreetype-dev libwayland-dev libx11-xcb-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libvulkan-dev libzstd-dev libssl-dev squashfs-tools
+
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+
+      - name: Build
+        env:
+          # No local paths in a build that is handed out.
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static ' || '' }}--remap-path-prefix=${{ github.workspace }}=/build
+        run: cargo build --release --locked -p graft
+
+      - name: Check the binary
+        run: target/release/${{ matrix.exe }} --version
+
+      - name: Stage
+        run: packaging/stage.sh target/release/${{ matrix.exe }} dist/graft
+
+      - name: Release notes
+        run: packaging/notes.sh "${{ steps.version.outputs.version }}" > dist/notes.md
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Install vpk
+        run: dotnet tool install -g vpk --version "$VPK_VERSION"
+
+      # Deltas: the newest earlier release (pre-releases included) is the base. None yet is fine.
+      - name: Earlier release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          vpk download github --repoUrl "https://github.com/${{ github.repository }}" \
+            --channel "${{ matrix.channel }}" --pre --token "$GH_TOKEN" -o Releases \
+            || echo "no earlier release to make a delta from"
+
+      # Optional Azure Trusted Signing of graft.exe and Setup.exe. Skipped while its secrets are not set
+      # (the alpha is unsigned, so Windows SmartScreen warns on first start).
+      - name: Signing
+        id: sign
+        if: runner.os == 'Windows'
+        env:
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: |
+          if [ -z "$AZURE_SIGNING_ENDPOINT" ] || [ -z "$AZURE_SIGNING_ACCOUNT" ] || [ -z "$AZURE_SIGNING_PROFILE" ]; then
+            echo "Azure Trusted Signing secrets are not set: packing unsigned"
+            exit 0
+          fi
+          printf '{"Endpoint":"%s","CodeSigningAccountName":"%s","CertificateProfileName":"%s"}\n' \
+            "$AZURE_SIGNING_ENDPOINT" "$AZURE_SIGNING_ACCOUNT" "$AZURE_SIGNING_PROFILE" > "$RUNNER_TEMP/signing.json"
+          echo "args=--azureTrustedSignFile $RUNNER_TEMP/signing.json" >> "$GITHUB_OUTPUT"
+
+      - name: Pack
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          extra=()
+          if [ "${{ runner.os }}" = Windows ]; then
+            extra+=(--shortcuts StartMenuRoot)
+          else
+            extra+=(--categories Graphics)
+          fi
+          vpk pack --packId "$PACK_ID" --packTitle Graft --packAuthors "Graft contributors" \
+            --packVersion "${{ steps.version.outputs.version }}" --channel "${{ matrix.channel }}" \
+            --packDir dist/graft --mainExe "${{ matrix.exe }}" --icon "${{ matrix.icon }}" \
+            --releaseNotes dist/notes.md -o Releases "${extra[@]}" ${{ steps.sign.outputs.args }}
+          # The earlier release's full package was only the delta base: it is not part of this release.
+          find Releases -name '*-full.nupkg' ! -name "*-${{ steps.version.outputs.version }}-*" -delete
+          ls -la Releases
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graft-${{ matrix.channel }}
+          path: Releases/
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: Releases
+          merge-multiple: true
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag=${GITHUB_REF#refs/tags/}
+          version=${tag#v}
+          packaging/notes.sh "$version" > notes.md
+          pre=()
+          case "$version" in *-alpha*|*-beta*|*-rc*) pre=(--prerelease) ;; esac
+          ls -la Releases
+          gh release create "$tag" --verify-tag --title "Graft $version" --notes-file notes.md "${pre[@]}" Releases/*
