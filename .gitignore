@@ -25,6 +25,7 @@
 !/assets/**/*.png
 !/docs/**/*.png
 !/docs/**/*.jpg
+!/examples/input/*.png
 # GPUI shaders compiled for a Windows cross-build (docs/building.md).
 /shaders/
 *.graft-manifest.json
