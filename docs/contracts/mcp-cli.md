@@ -80,9 +80,13 @@ not protocol errors.
 | `list_declared_models` | `{}` | the models plugins declare: plugin, model id, title, kind, arch, folder, required, name, sha256, installed, downloading, size, left to download, source, page, licence, gated |
 | `download_models` | `{plugin, model?}` | downloads after the user's consent (attached: the app's dialog shows size, source and licence and the call waits; headless: denied unless remembered), with progress notifications (bytes); the `ModelDownloadReport`, `is_error` when a model was not installed. A `validate_graph` diagnostic `model.missing` names the declared model in `download: {plugin, model}` |
 
-- **Progress.** When `run` (with `wait`) or `job_status` (with `wait`) carries a progress token, node
-  progress events are forwarded as MCP progress notifications (`progress`, `total`, `message` = node and
-  activity). Client cancellation of the request cancels the job.
+- **Progress.** When `run` (with `wait`), `job_status` (with `wait`) or a recipe tool carries a progress
+  token, the call sends MCP progress notifications while it waits: each job's state (`job <id>: queued`,
+  `running`, then `succeeded` / `failed` / `cancelled`, sent at once) and node states and steps
+  (`<node>: done`, `<node>: <activity> <step>/<total>`, at most four a second). `progress` counts the
+  graph's nodes plus one per job for its end (a running node counts its fraction; loop and map element
+  runs are named in `message` but not counted), so it only grows and reaches `total` at the last end.
+  Without a token nothing is sent. Client cancellation of the request cancels the job.
 - **Recipe tools.** Every graph in the recipes folder (and every open document) with
   `meta.recipe.publish = true` and a non-empty `interface` becomes tool `recipe_<slug>`. Input schema from
   the interface: `Int`/`Float` → number with min/max, `String` with choices → enum, `Bool`, `Seed` →
