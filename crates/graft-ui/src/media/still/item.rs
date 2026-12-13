@@ -52,7 +52,8 @@ pub enum Full {
     Text(TextData),
     Json(JsonTree),
     Value(ValueData),
-    Failed(String),
+    /// It would not load (the reason is in the log).
+    Failed,
 }
 
 /// The small picture of an item (compact level of detail, list tiles).

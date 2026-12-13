@@ -39,6 +39,18 @@ fn note(height: f32, text: impl Into<SharedString>, role: tk::ColorRole) -> Div 
         .child(text.into())
 }
 
+/// A file that would not load: one calm, centred line; the decoder's message goes to the log.
+fn unreadable(height: f32) -> Div {
+    sunken(height)
+        .flex()
+        .items_center()
+        .justify_center()
+        .p(theme::rem_space(tk::Space::S))
+        .type_role_rem(tk::TypeRole::UiSmall)
+        .text_color(theme::color(tk::ColorRole::Muted))
+        .child("Can't preview this file")
+}
+
 fn caption_line(text: String) -> Div {
     div()
         .w_full()
@@ -96,7 +108,7 @@ impl StillViewer {
                         .object_fit(ObjectFit::Contain),
                 );
             }
-            (None, Full::Failed(e)) => return note(height, e.clone(), tk::ColorRole::Error),
+            (None, Full::Failed) => return unreadable(height),
             (None, _) if matches!(item.poster, Poster::Missing) => {
                 frame = frame.child(note(height, "No picture", tk::ColorRole::Muted));
             }
@@ -106,8 +118,8 @@ impl StillViewer {
     }
 
     fn full_body(&self, item: &Item, height: f32, cx: &mut Context<Self>) -> Div {
-        if let Full::Failed(e) = &item.full {
-            return note(height, e.clone(), tk::ColorRole::Error);
+        if let Full::Failed = &item.full {
+            return unreadable(height);
         }
         match (&item.kind, &item.full) {
             (k, _) if k.is_picture() => self.picture(item, height, false),

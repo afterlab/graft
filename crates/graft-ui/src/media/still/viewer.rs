@@ -312,7 +312,10 @@ impl StillViewer {
                         Ok(Loaded::Text(t)) => Full::Text(t),
                         Ok(Loaded::Json(t)) => Full::Json(t),
                         Ok(Loaded::Value(v)) => Full::Value(v),
-                        Err(e) => Full::Failed(e),
+                        Err(e) => {
+                            tracing::warn!("cannot preview {}: {e}", item.source.file_name());
+                            Full::Failed
+                        }
                     };
                 }
                 self.ensure_loaded();
