@@ -36,6 +36,7 @@ pub mod prefs;
 pub mod setup;
 mod shell;
 mod titlebar;
+mod unsaved;
 pub mod start;
 pub mod theme;
 mod theme_map;

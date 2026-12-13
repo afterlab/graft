@@ -35,7 +35,7 @@ pub struct Shell {
     saved: SavedLayouts,
     pub(crate) breakpoint: Breakpoint,
     save_generation: u64,
-    focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     /// The menu bar of the top row.
     pub(crate) menu_bar: Entity<crate::menubar::MenuBar>,
     /// The jobs the Run button started (Cancel stops them).
@@ -57,6 +57,8 @@ pub struct Shell {
     start_open: bool,
     /// The About box, while open.
     about_open: bool,
+    /// Save / Discard / Cancel before unsaved work would be lost.
+    pub(crate) unsaved: Option<crate::unsaved::Unsaved>,
     /// The floating Models dialog.
     models_open: bool,
     /// The memory card (hover state, the last memory action).
@@ -128,6 +130,7 @@ impl Shell {
             start,
             start_open: false,
             about_open: false,
+            unsaved: None,
             models_open: false,
             memory: Default::default(),
             picker: None,
@@ -169,7 +172,7 @@ impl Shell {
     }
 
     /// Record the live layout for the current breakpoint (the narrow layout has none to record).
-    fn write_layout(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn write_layout(&mut self, cx: &mut Context<Self>) {
         if self.breakpoint == Breakpoint::Narrow {
             return;
         }
@@ -276,6 +279,7 @@ impl Shell {
             CanvasEvent::DownloadModel { plugin, model } => self.bridge.update(cx, |b, cx| b.download_model(plugin, model, cx)),
             CanvasEvent::InstallPlugins { .. } => self.install_missing_plugins(window, cx),
             CanvasEvent::WorkflowsChanged => cx.notify(),
+            CanvasEvent::ConfirmClose { uid } => self.ask_close(*uid, window, cx),
             CanvasEvent::PathUsed { path, title } => self.start.update(cx, |start, cx| start.remember(path, title, cx)),
             CanvasEvent::WorkflowOpened { graph, title } => self.check_workflow_plugins(graph.clone(), title.clone(), cx),
             CanvasEvent::PaintMask { image, target } => {
@@ -325,7 +329,7 @@ impl Shell {
         cx.notify();
     }
 
-    fn quit(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
         self.write_layout(cx);
         cx.quit();
     }
@@ -360,7 +364,7 @@ impl Render for Shell {
                 PanelSet::add_loader(&this.bridge, this.panels.graph(), &drag.0, Some(window.mouse_position()), "a drop on the window", cx);
             }))
             .on_drop(cx.listener(|this, paths: &ExternalPaths, window, cx| this.drop_paths(paths.paths(), window, cx)))
-            .on_action(cx.listener(|this, _: &actions::Quit, _, cx| this.quit(cx)))
+            .on_action(cx.listener(|this, _: &actions::Quit, window, cx| this.request_quit(window, cx)))
             .on_action(cx.listener(|this, _: &actions::ToggleBottomDock, w, cx| this.toggle(DockPlacement::Bottom, w, cx)))
             .on_action(cx.listener(|this, _: &actions::ResetLayout, w, cx| this.reset_layout(w, cx)))
             // The About box closes on Escape wherever the keyboard is (the canvas binds Escape itself).
@@ -375,8 +379,9 @@ impl Render for Shell {
                 }))
             })
             .on_action(cx.listener(|this, _: &actions::CloseOverlay, window, cx| {
-                // The memory card first, then the loader picker, Preferences, the Plugins window, the interface dialog, else the Models dialog.
-                if this.memory_close(cx) {
+                // The unsaved-changes question first, then the memory card, the loader picker, Preferences, the Plugins
+                // window, the interface dialog, else the Models dialog.
+                if this.unsaved_cancel(window, cx) || this.memory_close(cx) {
                     // closed the card
                 } else if this.picker.is_some() {
                     this.close_picker(window, cx);
@@ -477,6 +482,7 @@ impl Render for Shell {
             .children(crate::models::downloads_card(&self.bridge, cx))
             .child(self.setup.clone())
             .child(self.approvals.clone())
+            .children(self.unsaved_dialog(cx))
     }
 }
 

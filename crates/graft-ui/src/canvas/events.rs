@@ -29,6 +29,8 @@ pub enum CanvasEvent {
     WorkflowsChanged,
     /// A graph file was opened or saved (the recent list remembers it).
     PathUsed { path: PathBuf, title: String },
+    /// Closing a workflow with unsaved changes was asked for: the shell asks Save / Discard / Cancel.
+    ConfirmClose { uid: u64 },
     /// A workflow was opened in a tab (the shell checks the plugins it records).
     WorkflowOpened { graph: std::sync::Arc<graft_graph::GraphDoc>, title: String },
 }
