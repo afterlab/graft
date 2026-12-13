@@ -96,7 +96,7 @@ impl LocalEngine {
     /// Builds the registries, the worker supervisor and the runtime, and starts the background tasks
     /// (event forwarding, recovery autosave, recipe and model watchers). Safe to call from inside or
     /// outside a tokio runtime: the engine runs on a multi-thread runtime of its own.
-    pub fn start(config: Config, headless: bool) -> crate::anyhow_like::Result<Arc<Self>> {
+    pub fn start(config: Config, headless: bool) -> crate::Result<Arc<Self>> {
         for dir in [&config.data_dir, &config.outputs_dir, &config.models_folder(), &config.wildcards_folder()] {
             std::fs::create_dir_all(dir).map_err(|e| crate::util::io_err(dir.display(), e))?;
         }
@@ -345,7 +345,7 @@ impl Drop for LocalEngine {
     }
 }
 
-pub(crate) fn load_nodes(config: &Config) -> crate::anyhow_like::Result<NodeRegistry> {
+pub(crate) fn load_nodes(config: &Config) -> crate::Result<NodeRegistry> {
     let builtin = vec![graft_std::std_manifest(), graft_std::flow_manifest()];
     let roots = config.plugin_roots();
     let mut registry = NodeRegistry::load(builtin, &roots).map_err(|e| crate::util::other(format!("plugins: {e}")))?;
@@ -358,7 +358,7 @@ pub(crate) fn load_nodes(config: &Config) -> crate::anyhow_like::Result<NodeRegi
 
 /// Worker temp files (previews, transfers) go to the session folder, `<temp>/<job>/` per job, and are
 /// removed with it.
-fn workers_config(config: &Config, temp: &std::path::Path) -> crate::anyhow_like::Result<WorkersConfig> {
+fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<WorkersConfig> {
     let cache = config.data_dir.join("worker").join("cache");
     for d in [temp, cache.as_path()] {
         std::fs::create_dir_all(d).map_err(|e| crate::util::io_err(d.display(), e))?;
@@ -374,7 +374,3 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::anyhow_like
     Ok(wc)
 }
 
-/// Minimal error alias so this crate does not need `anyhow`.
-pub mod anyhow_like {
-    pub type Result<T> = std::result::Result<T, crate::CoreError>;
-}

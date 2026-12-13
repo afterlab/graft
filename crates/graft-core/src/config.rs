@@ -248,7 +248,6 @@ impl Config {
         }
     }
 
-    /// The recipes folder (`recipes_dir`, else `<data>/recipes`).
     /// Graft's own (writable) model folder: declared models are downloaded here.
     pub fn models_folder(&self) -> PathBuf {
         self.models.download_dir.clone().unwrap_or_else(|| self.data_dir.join("models"))
@@ -264,6 +263,7 @@ impl Config {
         roots
     }
 
+    /// The recipes folder (`recipes_dir`, else `<data>/recipes`).
     pub fn recipes_folder(&self) -> PathBuf {
         self.recipes_dir.clone().unwrap_or_else(|| self.data_dir.join("recipes"))
     }
