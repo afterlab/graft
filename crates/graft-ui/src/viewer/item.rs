@@ -112,12 +112,7 @@ pub fn mime_for(path: &Path) -> &'static str {
 pub fn sidecar_of(path: &Path) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(SIDECAR_SUFFIX);
-    let new = PathBuf::from(name);
-    // An output made before the rename keeps its old sidecar.
-    let mut old = path.as_os_str().to_owned();
-    old.push(graft_types::legacy::OLD_SIDECAR_SUFFIX);
-    let old = PathBuf::from(old);
-    if !new.exists() && old.exists() { old } else { new }
+    PathBuf::from(name)
 }
 
 /// RGBA pixels to a GPUI image (BGRA in memory).
@@ -160,7 +155,7 @@ fn read_manifest(path: &Path, embedded: Option<&str>) -> ManifestState {
     match text {
         None => ManifestState::Missing,
         Some((text, origin)) => match serde_json::from_str::<RunManifest>(&text) {
-            Ok(m) if graft_types::legacy::new_dotted(&m.format).as_deref().unwrap_or(&m.format) == "graft.manifest" => ManifestState::Loaded(Arc::new(m)),
+            Ok(m) if m.format == "graft.manifest" => ManifestState::Loaded(Arc::new(m)),
             Ok(_) => ManifestState::Invalid(format!("{origin} manifest has another format tag")),
             Err(e) => ManifestState::Invalid(format!("{origin} manifest: {e}")),
         },
@@ -237,7 +232,7 @@ pub fn scan_dir(dir: &Path) -> Vec<PathBuf> {
         .map(|e| e.path())
         .filter(|p| {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            !name.ends_with(SIDECAR_SUFFIX) && !name.ends_with(graft_types::legacy::OLD_SIDECAR_SUFFIX) && (mime_for(p) == "image/png" || sidecar_of(p).exists())
+            !name.ends_with(SIDECAR_SUFFIX) && (mime_for(p) == "image/png" || sidecar_of(p).exists())
         })
         .filter_map(|p| Some((fs::metadata(&p).ok()?.modified().ok()?, p)))
         .collect();

@@ -112,7 +112,7 @@ impl LocalEngine {
             let old_dir = entry.session.path().and_then(|p| p.parent()).map(PathBuf::from);
             (target, entry.session.snapshot(), entry.session.revision(), old_dir)
         };
-        // A file named `.graft.json` or `.leaxer.json` (old extensions) is saved as `.graft`.
+        // A file named `.graft.json` (the old extension) is saved as `.graft`.
         let target = graft_types::docfile::save_path(&std::path::absolute(&target).map_err(|e| io_err(target.display(), e))?);
         let doc_dir = target.parent().map(PathBuf::from).unwrap_or_default();
         let (changes, missing) = self.collect_inputs(&graph, &doc_dir, old_dir.as_deref())?;

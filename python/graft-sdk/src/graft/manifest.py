@@ -27,7 +27,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from graft import legacy, model_decl
+from graft import model_decl
 from graft.decl import declarations
 
 MANIFEST_FILE = "graft-plugin.json"
@@ -79,8 +79,7 @@ def read_tool_table(plugin_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
         raise ManifestError(f"{plugin_dir}: no pyproject.toml (is this a plugin directory?)")
     meta = tomllib.loads(path.read_text(encoding="utf-8"))
     tables = meta.get("tool", {})
-    # A plugin written before the rename keeps its old [tool] table.
-    tool = tables.get("graft") or tables.get(legacy.OLD_TOOL_TABLE)
+    tool = tables.get("graft")
     if tool is None:
         raise ManifestError(f"{path}: missing the [tool.graft] table")
     missing = [k for k in REQUIRED_TOOL_KEYS if k not in tool]

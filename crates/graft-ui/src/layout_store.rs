@@ -89,14 +89,11 @@ pub fn resolve_data_dir(explicit: Option<&Path>) -> PathBuf {
     if let Some(dir) = explicit {
         return dir.to_path_buf();
     }
-    if let Some(dir) = graft_types::legacy::env_var_os("GRAFT_DATA_DIR") {
+    if let Some(dir) = std::env::var_os("GRAFT_DATA_DIR") {
         return PathBuf::from(dir);
     }
     directories::ProjectDirs::from("", "", "graft")
-        .map(|d| {
-            // The same folder as the engine's default (local AppData on Windows).
-            let dir = if cfg!(windows) { d.data_local_dir() } else { d.data_dir() };
-            graft_types::legacy::old_sibling(dir).unwrap_or_else(|| dir.to_path_buf())
-        })
+        // The same folder as the engine's default (local AppData on Windows).
+        .map(|d| (if cfg!(windows) { d.data_local_dir() } else { d.data_dir() }).to_path_buf())
         .unwrap_or_else(|| PathBuf::from(".graft-dev"))
 }

@@ -22,7 +22,7 @@ from collections import Counter
 from pathlib import Path
 
 import torch
-from graft.legacy import getenv
+from os import getenv
 
 import graft_core.loading  # noqa: F401  (offline hub settings)
 from graft_core.flux.transformer import PREFIXES, inspect_transformer

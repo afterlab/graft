@@ -57,9 +57,9 @@ fn main() -> ExitCode {
     finish(result)
 }
 
-/// `GRAFT_LOG` (or its old name), else `default`.
+/// `GRAFT_LOG`, else `default`.
 pub(crate) fn log_filter(default: &str) -> tracing_subscriber::EnvFilter {
-    tracing_subscriber::EnvFilter::try_from_env("GRAFT_LOG").or_else(|_| tracing_subscriber::EnvFilter::try_from_env(graft_types::legacy::old_env_name("GRAFT_LOG").unwrap_or_default())).unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default))
+    tracing_subscriber::EnvFilter::try_from_env("GRAFT_LOG").unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default))
 }
 
 fn init_logging() {

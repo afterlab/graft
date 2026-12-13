@@ -17,7 +17,7 @@ pub const LOCAL_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// `GRAFT_GIT_TIMEOUT` (seconds) overrides the network timeouts.
 fn network_timeout(default: Duration) -> Duration {
-    graft_types::legacy::env_var("GRAFT_GIT_TIMEOUT").ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|s| *s > 0).map_or(default, Duration::from_secs)
+    std::env::var("GRAFT_GIT_TIMEOUT").ok().and_then(|v| v.trim().parse::<u64>().ok()).filter(|s| *s > 0).map_or(default, Duration::from_secs)
 }
 
 pub fn list_timeout() -> Duration {

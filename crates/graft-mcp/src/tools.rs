@@ -82,7 +82,7 @@ pub fn static_tools() -> Vec<Tool> {
         tool("describe_node", "The full spec of one node type: ports with types, defaults, constraints, widgets, docs. Read it before setting inputs.",
             object(json!({"type": {"type": "string", "description": "Full type id, e.g. 'graft.core@1.0/Sampler'."}}), &["type"]), true),
         tool("list_documents", "The open documents: id, title, path, revision, dirty, and which one the user has active.", object(json!({}), &[]), true),
-        tool("open_graph", "Open a workflow file (path; .graft, or an older .graft.json / .leaxer.json), restore the graph embedded in a Graft PNG (png), or start an empty one (new_title). Give exactly one. Returns the document id.",
+        tool("open_graph", "Open a workflow file (path; .graft, or an older .graft.json), restore the graph embedded in a Graft PNG (png), or start an empty one (new_title). Give exactly one. Returns the document id.",
             object(json!({"path": {"type": "string"}, "new_title": {"type": "string"}, "png": {"type": "string"}}), &[]), false),
         tool("get_graph", "The document's graph and revision. Layout (node positions) is omitted unless include_layout is true.",
             object(json!({"doc": {"type": "string", "description": DOC}, "include_layout": {"type": "boolean", "default": false}}), &[]), true),
@@ -92,7 +92,7 @@ pub fn static_tools() -> Vec<Tool> {
             set_selection_schema(), false),
         tool("validate_graph", "Check a document (or a whole graph given inline) without running it. Returns ok and the diagnostics, each with code, message, node, port and an optional one-click fix.",
             object(json!({"doc": {"type": "string", "description": DOC}, "graph": graph_arg}), &[]), true),
-        tool("save_graph", "Save a document to its path, or to a new path. Workflows are saved as .graft; a path ending in .graft.json or .leaxer.json is saved as .graft next to it. Returns the path written.",
+        tool("save_graph", "Save a document to its path, or to a new path. Workflows are saved as .graft; a path ending in .graft.json is saved as .graft next to it. Returns the path written.",
             object(json!({"doc": {"type": "string", "description": DOC}, "path": {"type": "string"}}), &[]), false),
         tool("run", "Queue a run of a document (or an inline graph). Returns the job ids; with wait=true it waits and returns the final status (progress notifications are sent when you pass a progress token; cancelling the request cancels the job). Risky actions (downloads, installs, pickle model files, side-effect nodes) need approval: see the server instructions.",
             object(json!({

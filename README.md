@@ -19,8 +19,7 @@ cargo xtask schema               # regenerate protocol/*.schema.json
 uv lock --project python/plugins/graft-core
 ```
 
-Crates and Python packages are named `graft-*`; packages are published as `afterlab-graft` (repository `afterlab/graft`). Graphs, PNGs, bundles and `LEAXER_*` variables from before the rename still open and work.
-
+Crates and Python packages are named `graft-*`; packages are published as `afterlab-graft` (repository `afterlab/graft`).
 Local configuration (model folders, outputs) goes in the gitignored `.graft-dev/config.toml` or the
 `GRAFT_MODEL_DIRS` / `GRAFT_DATA_DIR` / `GRAFT_OUTPUT_DIR` environment variables.
 

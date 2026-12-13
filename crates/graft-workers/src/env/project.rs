@@ -26,7 +26,7 @@ pub(crate) async fn choose_torch_index(preferred: &[String]) -> Option<String> {
     if preferred.is_empty() {
         return None;
     }
-    if let Some(forced) = graft_types::legacy::env_var("GRAFT_TORCH_INDEX").ok().filter(|v| !v.is_empty()) {
+    if let Some(forced) = std::env::var("GRAFT_TORCH_INDEX").ok().filter(|v| !v.is_empty()) {
         return Some(forced);
     }
     let driver = nvidia_driver_major().await;

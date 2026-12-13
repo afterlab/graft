@@ -433,7 +433,7 @@ impl CanvasView {
     }
 
     fn write_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        // A file named `.graft.json` (or `.leaxer.json`) is saved as `.graft`; the old file stays.
+        // A file named `.graft.json` is saved as `.graft`; the old file stays.
         let path = graft_types::docfile::save_path(&path);
         // The plugins it uses are recorded as installed now (source, version, commit).
         let text = match &self.engine {

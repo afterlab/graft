@@ -415,10 +415,7 @@ impl GraphDoc {
     }
     /// Parses and checks the format tag and version: the entry point for opening documents.
     pub fn load(text: &str) -> Result<Self, DocError> {
-        // Documents saved before the rename carry the old format tag and plugin ids: read them under the new names.
-        let mut value: serde_json::Value = serde_json::from_str(text)?;
-        graft_types::legacy::upgrade_document(&mut value);
-        let doc: Self = serde_json::from_value(value)?;
+        let doc: Self = serde_json::from_str(text)?;
         if doc.format != FORMAT_TAG {
             return Err(DocError::Format(doc.format));
         }

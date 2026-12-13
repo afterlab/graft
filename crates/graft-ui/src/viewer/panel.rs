@@ -177,7 +177,7 @@ impl OutputsPanel {
             .outputs_dir
             .clone()
             .or_else(|| bridge.read(cx).engine().map(|e| e.config.outputs_dir.clone()))
-            .or_else(|| graft_types::legacy::env_var_os("GRAFT_OUTPUT_DIR").map(PathBuf::from));
+            .or_else(|| std::env::var_os("GRAFT_OUTPUT_DIR").map(PathBuf::from));
         let subscription = cx.subscribe(&bridge, |this, _, event: &BridgeEvent, cx| this.on_engine_event(&event.0, cx));
         let media = cx.new(|_| MediaViewer::dock());
         let media_events = cx.subscribe(&media, |this, _, event: &MediaEvent, cx| this.on_media_event(event, cx));
