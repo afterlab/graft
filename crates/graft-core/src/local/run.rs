@@ -261,8 +261,10 @@ impl LocalEngine {
         // Every run compiles with `run_index` 0: the engine commits a job's increment seeds the moment it
         // has compiled it, so the next job of the batch already starts one past them. (A batch compiled
         // all at once would pass the index instead.)
-        for _ in 0..req.count {
+        // A request of several runs is one batch: every client (the app's Queue, MCP's event stream) can group it.
+        for k in 0..req.count {
             let job = JobId::fresh();
+            let batch = (req.count > 1).then(|| graft_engine::JobBatch { first: ids.first().cloned().unwrap_or_else(|| job.clone()), index: k + 1, total: req.count });
             crate::util::lock(&self.consents).insert(job.clone(), consent.clone());
             let (weak, job_input) = (me.clone(), input.clone());
             let compile_for_job = Box::new(move || match weak.upgrade() {
@@ -280,6 +282,7 @@ impl LocalEngine {
                 priority: req.priority,
                 cache: req.cache,
                 input_dir: Some(input.input_dir.clone()),
+                batch,
             });
             ids.push(job);
         }

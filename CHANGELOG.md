@@ -56,6 +56,8 @@ The first public version.
   plugin out of the shared environment.
 - MCP progress notifications while a run or a recipe call waits.
 - Graph > Align to Grid snaps the selection, or the whole graph, onto the canvas grid in one step.
+- A `--count` from the command line or an agent's `count` shows in the app's Queue as one batch, like the app's
+  own; `job_queued` events carry the batch.
 
 ### Changed
 

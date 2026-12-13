@@ -360,7 +360,7 @@ impl EngineBridge {
         match &event {
             EngineEvent::Run { run } => {
                 self.ingest_run(run);
-                if let RunEvent::JobQueued { job } = run {
+                if let RunEvent::JobQueued { job, .. } = run {
                     self.title_from_engine(job.clone(), cx);
                 }
             }

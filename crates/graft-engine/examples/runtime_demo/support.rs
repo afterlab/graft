@@ -352,6 +352,7 @@ impl Demo {
             priority: 0,
             cache,
             input_dir: Some(input_dir),
+            batch: None,
         }
     }
 
@@ -450,7 +451,7 @@ fn print_events(rt: &Runtime) -> tokio::task::JoinHandle<()> {
         loop {
             let Some(ev) = rx.recv().await else { break };
             match ev {
-                RunEvent::JobQueued { job } => say(format!("event   job_queued {}", job.0)),
+                RunEvent::JobQueued { job, .. } => say(format!("event   job_queued {}", job.0)),
                 RunEvent::JobStarted { job } => say(format!("event   job_started {}", job.0)),
                 RunEvent::JobFinished {
                     job,

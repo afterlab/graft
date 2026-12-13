@@ -117,12 +117,24 @@ pub enum OutputKind {
     Preview,
 }
 
+/// One job of a run request that queued several (`count` above 1): the request's first job names the batch,
+/// `index` counts from 1 to `total`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct JobBatch {
+    pub first: JobId,
+    pub index: u32,
+    pub total: u32,
+}
+
 /// Events the runtime emits; the core facade wraps them into `EngineEvent`.
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum RunEvent {
     JobQueued {
         job: JobId,
+        /// The job's place in the batch its run request queued (a count above 1), whoever sent it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        batch: Option<JobBatch>,
     },
     JobStarted {
         job: JobId,

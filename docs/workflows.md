@@ -39,7 +39,7 @@ that many runs at once, each with its own seeds by the same rule as `--count`. E
 count, saved in the file with the view (`layout.root.run_count`). Run > Run Until Cancelled (also in the
 widget's menu) queues one run, then the next whenever the last one finishes, for an overnight batch; it
 stops at Stop or when a run fails. The Queue groups a batch under one row ("portrait: 3 of 10") with a row
-per run, the status bar reads "Run 3 of 10", and every run saves its own outputs, each with its manifest and
+per run (a `--count` from the command line or an agent's `count` is grouped the same way), the status bar reads "Run 3 of 10", and every run saves its own outputs, each with its manifest and
 seed, in Outputs.
 
 While runs go, the play button becomes Stop (a red square). Stop, Run > Cancel Run (Ctrl+.), Cancel in the

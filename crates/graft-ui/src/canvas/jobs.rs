@@ -44,7 +44,7 @@ impl JobOwners {
 /// The job an event is about (log lines and worker states belong to no job).
 fn job_of(event: &RunEvent) -> Option<&JobId> {
     match event {
-        RunEvent::JobQueued { job }
+        RunEvent::JobQueued { job, .. }
         | RunEvent::JobStarted { job }
         | RunEvent::NodeState { job, .. }
         | RunEvent::NodeProgress { job, .. }

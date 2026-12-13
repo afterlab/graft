@@ -71,6 +71,8 @@ pub struct JobSpec {
     pub cache: CacheMode,
     /// The document's input folder: relative `File` constants and `bank_file`s resolve against it.
     pub input_dir: Option<PathBuf>,
+    /// The job's place in its request's batch (none for a single run).
+    pub batch: Option<crate::JobBatch>,
 }
 
 #[derive(
@@ -392,6 +394,7 @@ impl Runtime {
 
     pub fn enqueue(&self, job: JobSpec) -> JobId {
         let id = job.job.clone();
+        let job_batch = job.batch.clone();
         let state = Arc::new(JobState::new(id.clone(), job.title.clone(), job.priority));
         crate::lock(&self.inner.jobs).insert(id.clone(), state.clone());
         let seq = self.inner.job_seq.fetch_add(1, Ordering::Relaxed);
@@ -402,7 +405,7 @@ impl Runtime {
         });
         self.inner
             .events
-            .send(RunEvent::JobQueued { job: id.clone() });
+            .send(RunEvent::JobQueued { job: id.clone(), batch: job_batch });
         self.inner.queue_wake.notify_one();
         id
     }

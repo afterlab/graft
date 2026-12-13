@@ -52,6 +52,14 @@ impl BatchTag {
     }
 }
 
+/// The batch id of a batch the engine reported, apart from the app's own (which count up from 1).
+fn engine_batch_id(first: &JobId) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    first.hash(&mut h);
+    h.finish() | (1 << 63)
+}
+
 impl JobRun {
     fn new(id: JobId) -> Self {
         Self {
@@ -268,8 +276,13 @@ impl RunBoard {
 
     pub fn apply(&mut self, event: &RunEvent) {
         match event {
-            RunEvent::JobQueued { job } => {
-                self.job_mut(job);
+            RunEvent::JobQueued { job, batch } => {
+                let j = self.job_mut(job);
+                // A batch another client queued (the command line's or an agent's count) groups like the app's;
+                // the app's own tag, when it has one, replaces this when it arrives.
+                if let (None, Some(b)) = (j.batch, batch) {
+                    j.batch = Some(BatchTag { id: engine_batch_id(&b.first), index: b.index, total: Some(b.total) });
+                }
             }
             RunEvent::JobStarted { job } => {
                 let j = self.job_mut(job);

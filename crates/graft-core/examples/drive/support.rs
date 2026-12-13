@@ -116,7 +116,7 @@ pub fn print_events(engine: &LocalEngine) -> tokio::task::JoinHandle<()> {
 fn print_run(run: graft_engine::RunEvent) {
     use graft_engine::RunEvent::*;
     match run {
-        JobQueued { job } => say(format!("event job_queued {}", job.0)),
+        JobQueued { job, .. } => say(format!("event job_queued {}", job.0)),
         JobStarted { job } => say(format!("event job_started {}", job.0)),
         JobFinished {
             job,

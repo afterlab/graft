@@ -351,7 +351,7 @@ impl Printer {
             EngineEvent::Run { run } => match run {
                 RunEvent::NodePreview { .. } => false,
                 RunEvent::Log { .. } | RunEvent::WorkerState { .. } => self.logs,
-                RunEvent::JobQueued { job }
+                RunEvent::JobQueued { job, .. }
                 | RunEvent::JobStarted { job }
                 | RunEvent::NodeState { job, .. }
                 | RunEvent::NodeProgress { job, .. }
