@@ -61,7 +61,8 @@ pub struct FreeReport {
     pub mode: FreeMode,
     pub before: Option<MemUse>,
     pub after: Option<MemUse>,
-    /// VRAM free afterwards minus VRAM free before (0 when nothing moved).
+    /// Bytes of the models that left the accelerator (or the worker, for `unload`): what Graft moved,
+    /// not the change in free VRAM, which other processes also move.
     pub freed_bytes: u64,
     /// Labels of the models that left the accelerator (or the worker, for `unload`).
     pub moved: Vec<String>,
@@ -188,7 +189,7 @@ impl Inner {
             }
         }
         let after = self.memory_state();
-        let moved = before
+        let gone: Vec<&ResidentModel> = before
             .models
             .iter()
             .filter(|b| {
@@ -198,12 +199,9 @@ impl Inner {
                     _ => b.tier == Tier::Gpu && now.is_none_or(|a| a.tier != Tier::Gpu),
                 }
             })
-            .map(|m| format!("{} ({} MB)", m.label, mb(m.bytes)))
             .collect();
-        let freed = match (before.vram, after.vram) {
-            (Some(b), Some(a)) => a.free().saturating_sub(b.free()),
-            _ => 0,
-        };
+        let freed = gone.iter().map(|m| m.bytes).sum();
+        let moved = gone.iter().map(|m| format!("{} ({} MB)", m.label, mb(m.bytes))).collect();
         let report = FreeReport { mode, before: before.vram, after: after.vram, freed_bytes: freed, moved };
         if errors.is_empty() { Ok(report) } else { Err(errors.join("; ")) }
     }

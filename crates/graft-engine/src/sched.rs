@@ -203,7 +203,7 @@ impl Scheduler {
                     st.swaps += 1;
                     st.prefetched.clear();
                     st.declined.clear();
-                    (self.log)("info", format!("env {}: model set swap #{}: {} -> {} (for {})", self.env, st.swaps, set_text(&st.current), set_text(&models), w.info.path));
+                    (self.log)("debug", format!("env {}: model set swap #{}: {} -> {} (for {})", self.env, st.swaps, set_text(&st.current), set_text(&models), w.info.path));
                 }
                 st.current = models.clone();
             }
