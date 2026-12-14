@@ -49,6 +49,9 @@ running an example fills each one with an installed file of that kind (pick anot
 | `wan21-video-vae-tiling` | Encode 49 frames with the Wan 2.1 VAE, decode with the default plan and one latent frame per chunk in tiles (needs graft.media) |
 | `wan21-t2v-1.3b` | Wan 2.1 T2V 1.3B text to video: 33 frames at 832x480, 20 UniPC steps, CFG 6 (shift 8), saved as mp4 (needs graft.media) |
 | `wan22-ti2v-5b-image-to-video` | Wan 2.2 TI2V 5B: `input/source.png` as the first frame of a 41-frame 1280x704 clip, 20 steps, CFG 5 (needs graft.media) |
+| `wan21-magref-references` | Wan MAGREF: `input/source.png` as the subject on the reference canvas, 33 frames at 832x480, 20 steps, CFG 5, shift 3 (needs graft.media) |
+| `wan-humo-17b` | HuMo 17B: a reference picture and a speech clip (`input/speech.wav`, bring your own) to a 97-frame 832x480 clip at 25 fps with the speech muxed in (needs graft.media) |
+| `wan-humo-1.7b` | HuMo 1.7B: the same graph on the 1.3B-sized model with its scales (text 7, audio 7.5, image 4) (needs graft.media) |
 | `birefnet-remove-background` | BiRefNet: a hard mask and a soft matte with cleaned edge colours, previewed over the picture |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
