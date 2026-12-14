@@ -8,11 +8,12 @@ from its own folder and the nodes never name it (docs/contracts/families.md).
   the reason a near miss is not supported (shown when no VAE matches).
 - `load` is the `@g.model_loader` id that rebuilds the module from the descriptor.
 - `encode(module, pixels, *, tile, overlap, check)` / `decode(module, samples, *, tile, overlap, check)`: pixels
-  `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents.
+  `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents. The Wan family also takes
+  `memory_mode` (the share of free memory its tile planner uses; `graft_core.video.tiling`).
 - `layout(arch)` the latent layout of what it encodes (`graft_core.family.LatentLayout`), or None for the family's.
 
 A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here). The
-built-in VAEs of `BUILTINS` (the Wan family: `"wan21"`, `"qwen21"`) are imported on the first lookup.
+built-in VAEs of `BUILTINS` (the Wan family: `"wan21"`, `"qwen21"`, `"wan22"`) are imported on the first lookup.
 """
 
 from __future__ import annotations
