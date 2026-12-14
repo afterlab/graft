@@ -1,8 +1,9 @@
-"""Wan-family causal 3-D VAEs in the original single-file key layout: the Wan 2.1 VAE (the same network as the Qwen-Image
-VAE, seam SM4: one implementation serves Wan 2.1, Qwen-Image, Krea 2 and Anima), its RGBA Qwen-Image-Layered variant
-(4 image channels), the Qwen-Image 2.1 VAE (64 latent channels, x16, RGBA, residual levels with parameter-free
-average-down / duplicate-up shortcuts, frame-wise 1x3x3 kernels) and the Wan 2.2 VAE (48 latent channels, residual
-levels with causal 3-D kernels, a 2x2 pixel-unshuffle around the network: stride 4 in time, 16 in space).
+"""Wan-family causal 3-D VAEs in the original single-file key layout: the Wan 2.1 VAE (the same architecture as the
+Qwen-Image VAE, seam SM4: one implementation serves Wan 2.1, Qwen-Image, Krea 2 and Anima; the Wan 2.1 and Qwen-Image
+files hold different weights), its RGBA Qwen-Image-Layered variant (4 image channels), the Qwen-Image 2.1 VAE (64 latent
+channels, x16, RGBA, residual levels with parameter-free average-down / duplicate-up shortcuts, frame-wise 1x3x3 kernels)
+and the Wan 2.2 VAE (48 latent channels, residual levels with causal 3-D kernels, a 2x2 pixel-unshuffle around the
+network: stride 4 in time, 16 in space).
 
 The architecture is read from the tensor shapes (`config_from_shapes`), so decoder-only files and other widths load too.
 Ported from diffusers (Apache-2.0: `autoencoder_kl_wan.py`, `autoencoder_kl_qwenimage.py`,

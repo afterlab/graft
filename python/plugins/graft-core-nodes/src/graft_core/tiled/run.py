@@ -11,6 +11,7 @@ import torch
 
 from graft_core.image.scale import resize_image
 from graft_core.image.upscale import release_after_use, upscale_image
+from graft_core.latent.nodes import pixel_multiple
 from graft_core.loras.engine import use_model
 from graft_core.sampling.extensions import Region
 from graft_core.sampling.run import Request, sample
@@ -75,7 +76,8 @@ def render_rect(ctx: Any, codec: TileCodec, model: g.ModelHandle, positive: Any,
     height, width = out.shape[:2]
     crop = core.grown(padding, width, height)
     src = out[crop.y : crop.y1, crop.x : crop.x1]
-    x, ph, pw = reflect_to_multiple(src.permute(2, 0, 1)[None].contiguous(), 8)
+    # Tile sides padded to what the family takes (8 for SD, 16 for 2x2-packed DiTs, 32 for some).
+    x, ph, pw = reflect_to_multiple(src.permute(2, 0, 1)[None].contiguous(), pixel_multiple(model.arch))
     latent = g.LatentValue(samples=codec.encode(x), arch=model.arch)
     req = Request(seed=seed, steps=s.steps, cfg=s.cfg, sampler=s.sampler, scheduler=s.scheduler, denoise=denoise)
     region = Region(crop.x, crop.y, crop.w, crop.h, width, height)

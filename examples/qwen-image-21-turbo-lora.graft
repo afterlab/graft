@@ -42,7 +42,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen3vl_8b"
           }
         },
         "family": {
@@ -99,7 +100,8 @@
         "lora": {
           "value": {
             "name": "*",
-            "kind": "lora"
+            "kind": "lora",
+            "arch": "qwen_image21"
           }
         },
         "strength_model": {

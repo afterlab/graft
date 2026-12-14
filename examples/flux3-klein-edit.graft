@@ -1,0 +1,323 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3f03",
+  "meta": {
+    "title": "FLUX 3 Image Klein, two-reference edit with a layout box",
+    "description": "FLUX 3 multi-reference editing: two pictures (input/source.png and a crop of it), each fitted under one megapixel and cropped to the 16-pixel grid (FLUX 3 reference image, several), encoded and added as references 1 and 2; a layout box places a new element, cited in the prompt as <lantern_1>. 1024x1024, 16 steps at CFG 1.",
+    "tags": [
+      "flux3",
+      "klein",
+      "edit",
+      "layout",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.flux2": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.flux2@1.0/LoadFlux3Model",
+      "title": "FLUX 3 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux3.klein"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.flux2@1.0/LoadFlux3TextEncoder",
+      "title": "Text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3vl_4b"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae3": {
+      "type": "graft.flux2@1.0/Flux3VAE",
+      "title": "FLUX 3 VAE",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        }
+      }
+    },
+    "n_img1": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_img2": {
+      "type": "graft.core@1.0/ImageCrop",
+      "title": "Second picture",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "x": {
+          "value": 0
+        },
+        "y": {
+          "value": 0
+        },
+        "width": {
+          "value": 384
+        },
+        "height": {
+          "value": 384
+        },
+        "from_center": {
+          "value": true
+        }
+      }
+    },
+    "n_p1": {
+      "type": "graft.flux2@1.0/Flux3ReferenceImage",
+      "title": "Reference 1 size",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "references": {
+          "value": "several"
+        }
+      }
+    },
+    "n_p2": {
+      "type": "graft.flux2@1.0/Flux3ReferenceImage",
+      "title": "Reference 2 size",
+      "inputs": {
+        "image": {
+          "from": "n_img2:image"
+        },
+        "references": {
+          "value": "several"
+        }
+      }
+    },
+    "n_e1": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae3:vae"
+        },
+        "image": {
+          "from": "n_p1:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_e2": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae3:vae"
+        },
+        "image": {
+          "from": "n_p2:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_box": {
+      "type": "graft.flux2@1.0/Flux3LayoutBox",
+      "title": "Layout box",
+      "inputs": {
+        "id": {
+          "value": "lantern_1"
+        },
+        "description": {
+          "value": "a small red paper lantern with a warm glow, hanging from a thin string"
+        },
+        "box": {
+          "value": "0.70, 0.08, 0.88, 0.32"
+        },
+        "source": {
+          "value": "target"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.flux2@1.0/TextEncodeFlux3",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "Create a photograph that combines the two images: keep the scene, framing and lighting of the first image, repaint its colours in the palette of the second image, and add a small red paper lantern <lantern_1> hanging in the upper right. Everything else stays as in the first image."
+        },
+        "layout": {
+          "from": "n_box:layout"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.flux2@1.0/TextEncodeFlux3",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_r1": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference 1",
+      "inputs": {
+        "conditioning": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_e1:latent"
+        }
+      }
+    },
+    "n_r2": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference 2",
+      "inputs": {
+        "conditioning": {
+          "from": "n_r1:conditioning"
+        },
+        "latent": {
+          "from": "n_e2:latent"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.flux2@1.0/EmptyFlux3Latent",
+      "inputs": {
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_r2:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 42
+          }
+        },
+        "steps": {
+          "value": 16
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae3:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "flux3-klein-edit"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  }
+}

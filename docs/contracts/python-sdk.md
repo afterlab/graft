@@ -90,7 +90,7 @@ after the pyproject entries for the plugin whose modules made them (an arch decl
 | `LatentValue` | `samples` N-D in model space (VAE scale/shift applied: `[B,C,h,w]` image, `[B,C,T,h,w]` video, `[B,C,L]` audio), `arch`, `noise_mask` `[B,1,h,w]`?, `batch_index`?, `parts` {name: tensor}? (joint audio + video), `part_masks` {name: mask}? (per-part noise masks of a joint latent), `fps`?, `sample_rate`? |
 | `AudioValue` | `waveform` `[B,C,S]` float32 -1..1, `sample_rate`, `labels`? (stem names) |
 | `VideoValue` | `frames` `[F,H,W,C]` float32 0..1 or None, `fps`, `audio: AudioValue`?, `source: VideoSource(path, start, end)`? (frames read on demand), `fps_num`/`fps_den`? |
-| `ConditioningValue` | `arch`, `entries: [CondEntry(cross_attn [B,T,D], pooled [B,P]?, extras: time_ids / guidance / mask / area / strength)]` |
+| `ConditioningValue` | `arch`, `entries: [CondEntry(cross_attn [B,T,D], pooled [B,P]?, extras: time_ids / guidance / mask / area / strength)]`; regional fields `mask`, `area`, `area_unit`, `mask_strength`, `set_cond_area` are properties stored in `extras` (`REGIONAL`, `REGIONAL_MASK`) |
 | `ModelHandle` | `descriptor`, `key`, `arch` — models, CLIPs, VAEs, upscalers; derive new descriptors, never mutate |
 | `ModelFileRef` | `path`, `sha256`, `name`, `kind`, `arch` |
 | `ModelDirRef` | `path` (the folder), `sha256` (content hash over its files), `name`, `kind`, `arch`; `file(*parts)`, `config(name="config.json")`, `shards(pattern="*.safetensors")` |

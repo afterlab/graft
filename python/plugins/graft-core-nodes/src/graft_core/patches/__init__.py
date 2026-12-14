@@ -2,7 +2,8 @@
 
 A network calls `point(name, hidden, ctx)` at the places its `FamilySpec.patch_points` declares
 (`"<arch>.block.<i>.post"`, `"<arch>.pre_blocks"`) and runs its transformer block loop through
-`run_blocks(name, hidden, ctx, blocks)`. Both are no-ops until a patch is attached (`attach`), so a network that
+`run_blocks(name, hidden, ctx, blocks)` (which adds the point `"<name>.pre"` before the loop). Both are no-ops until a
+patch is attached (`attach`), so a network that
 calls them computes exactly what a plain loop computes. Patches attach through the sampler's extension seam
 (`sampling.extensions`); the attachment and the `model_patch` loader are SMP S3's.
 """
@@ -70,7 +71,8 @@ _runner: dict[str, Runner] = {}
 
 
 def set_runner(name: str, runner: Runner | None) -> None:
-    """Replace the block loop of `name` (a step cache runs block 0, then skips the rest); None restores the default."""
+    """Replace the block loop of `name` (a step cache runs block 0, then skips the rest); None restores the default.
+    `name = "*"` is the fallback for every name without a runner of its own."""
     if runner is None:
         _runner.pop(name, None)
     else:
@@ -80,10 +82,18 @@ def set_runner(name: str, runner: Runner | None) -> None:
 def run_blocks(name: str, hidden: Any, ctx: PatchContext | None, blocks: Iterable[Any],
                call: Callable[[Any, Any, int], Any] | None = None) -> Any:
     """Run every block in order, calling `point(f"{name}.block.{i}.post", ...)` after each. `hidden` may be a tuple
-    (dual-stream DiTs); `call(block, hidden, i)` runs one block (default: `block(*hidden)` or `block(hidden)`)."""
+    (dual-stream DiTs); `call(block, hidden, i)` runs one block (default: `block(*hidden)` or `block(hidden)`).
+
+    Before the loop, patches attached at `f"{name}.pre"` see the loop's input with `ctx.extras["block_call"]` set to the
+    loop's `call`, so a patch can run blocks of its own exactly as the network runs its own (same masks, RoPE and
+    modulation: control branches of Fun ControlNet Union)."""
     blocks = list(blocks)
     step = call or (lambda block, h, _i: _call(block, h))
-    runner = _runner.get(name)
+    if f"{name}.pre" in _patches():
+        ctx = ctx or PatchContext()
+        ctx.extras["block_call"] = step
+        hidden = point(f"{name}.pre", hidden, ctx)
+    runner = _runner.get(name) or _runner.get("*")
     if runner is not None:
         return runner(name, hidden, ctx or PatchContext(), blocks, step)
     for i, block in enumerate(blocks):

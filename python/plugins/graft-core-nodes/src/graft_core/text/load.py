@@ -1,7 +1,8 @@
 """Build a decoder-LLM text encoder from a single file: transformers' text-model class on the meta device from the
 family's vendored config with the header's sizes, then the file's tensors assigned through the quant interface
 (`components.quant.load_quantized`, so fp8 linears stay fp8 and quantised formats go to the quant lane), never
-through transformers' own loaders (its GGUF path dequantises at load).
+through transformers' own loaders (its GGUF path dequantises at load). GGUF files are read in Hugging Face names through
+`text.gguf` (llama.cpp names translated, blocks kept quantised); a GGUF mmproj file supplies the vision tower.
 
 Truncation: only the decoder layers a recipe's taps need are built (`layers`); deeper layers, `lm_head` and Qwen3.5's
 multi-token-prediction head are not read, and a VL file's vision tower only when pictures are encoded
@@ -36,18 +37,19 @@ class TextEncoder(nn.Module):
         self.source = None if source is None else str(source)  # the file (a VL tower is read from it when pictures come)
         self.visual: nn.Module | None = None  # the VL vision tower once attached (vision.towers.attach)
         self.vision_policy = "auto"  # auto: attach the tower on the first picture; off: pictures are refused
+        self.vision_file: str | None = None  # a separate vision file (a GGUF mmproj) the tower is read from instead
 
     def ensure_vision(self) -> "TextEncoder":
         """Attach the file's vision tower if it is not loaded yet (`vision_policy` auto) and return self."""
         if self.visual is None:
             if self.vision_policy == "off":
                 raise ValueError("this text encoder was loaded with vision off; set vision to auto to encode pictures")
-            if not self.info.vision:
+            if not self.info.vision and not self.vision_file:
                 raise ValueError(f"{Path(self.source or '').name or 'this encoder'} has no vision tower: pictures need a VL "
                                  f"encoder file that ships one ({self.info.subtype})")
             from graft_core.text.vision.towers import attach
 
-            attach(self)
+            attach(self, self.vision_file)
         return self
 
     @property
@@ -125,9 +127,9 @@ def build(info: EncoderInfo, path: str | Path, *, layers: int | None = None, dev
     the file's VL vision tower (otherwise it is attached on the first picture, `TextEncoder.ensure_vision`)."""
     import transformers
 
-    from graft_core.components.quant import detect_scheme, load_quantized, read_quant_state
+    from graft_core.components.quant import detect_scheme, load_quantized
     from graft_core.loading.meta import LoadError, empty_module
-    from graft_core.loading.state_dict import read_header
+    from graft_core.text.gguf import read_header, read_quant_state
 
     n = info.layers if layers is None else max(1, min(int(layers), info.layers))
     header, meta = read_header(path)

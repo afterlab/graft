@@ -73,9 +73,33 @@ impl CanvasView {
     pub(super) fn notice(&mut self, msg: impl Into<SharedString>) {
         let msg = msg.into();
         self.log(format_args!("notice {msg}"));
+        if let Some(held) = self.held_notices.as_mut() {
+            if !held.contains(&msg) {
+                held.push(msg);
+            }
+            return;
+        }
         self.notice = Some(msg);
         self.notice_seq += 1;
         self.notice_due = true;
+    }
+
+    /// Start-up: notices raised from here on (files opened at launch) wait for [`Self::release_notices`].
+    pub fn hold_notices(&mut self) {
+        self.held_notices.get_or_insert_with(Vec::new);
+    }
+
+    /// The notices held during start-up, as one notice the toast shows once the window draws (its timer starts at
+    /// the first frame), for longer than a usual toast.
+    pub fn release_notices(&mut self, cx: &mut Context<Self>) {
+        let held = self.held_notices.take().unwrap_or_default();
+        if held.is_empty() {
+            return;
+        }
+        let text: Vec<&str> = held.iter().map(|m| m.as_ref()).collect();
+        self.notice(text.join(" "));
+        self.notice_long = true;
+        cx.notify();
     }
 
     // ----- items -----

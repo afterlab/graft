@@ -69,7 +69,11 @@ impl LocalEngine {
             }
         );
         let mut live = lock(&self.runtime.workers.config.live_env);
-        let kept: Vec<_> = live.iter().filter(|(k, _)| crate::config::WORKER_SETTING_VARS.contains(&k.as_str())).cloned().collect();
+        let kept: Vec<_> = live
+            .iter()
+            .filter(|(k, _)| crate::config::WORKER_SETTING_VARS.contains(&k.as_str()))
+            .cloned()
+            .collect();
         *live = env;
         live.extend(kept);
     }

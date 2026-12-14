@@ -1,0 +1,234 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193e1a0-4f10-7a03-9c21-6b0f1a2d3c41",
+  "meta": {
+    "title": "Z-Image tiled upscale",
+    "description": "Upscale a picture two times and re-render it tile by tile with Z-Image Turbo at denoise 0.35 (1024 px tiles, 9 steps, CFG 0); the FLUX.1 autoencoder encodes and decodes each tile.",
+    "tags": [
+      "zimage",
+      "upscale",
+      "tiled"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadZImageModel",
+      "title": "Z-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*turbo*",
+            "kind": "diffusion_model",
+            "arch": "zimage"
+          }
+        },
+        "variant": {
+          "value": "auto"
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3-4B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_4b"
+          }
+        },
+        "family": {
+          "value": "zimage"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_ae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "Autoencoder",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux1"
+          }
+        },
+        "family": {
+          "value": "zimage"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeZImage",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "highly detailed, sharp focus, fine texture, natural light"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {}
+    },
+    "n_up": {
+      "type": "graft.core@1.0/TiledUpscale",
+      "title": "Tiled upscale",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "vae": {
+          "from": "n_ae:vae"
+        },
+        "upscale_by": {
+          "value": 2
+        },
+        "tile_width": {
+          "value": 1024
+        },
+        "tile_height": {
+          "value": 1024
+        },
+        "tile_padding": {
+          "value": 32
+        },
+        "mask_blur": {
+          "value": 8
+        },
+        "seam_fix": {
+          "value": "none"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 9
+        },
+        "cfg": {
+          "value": 0
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 0.35
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_up:image"
+        },
+        "filename_prefix": {
+          "value": "zimage-tiled-upscale"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            280
+          ]
+        },
+        "n_ae": {
+          "pos": [
+            0,
+            560
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            400,
+            300
+          ]
+        },
+        "n_load": {
+          "pos": [
+            0,
+            840
+          ]
+        },
+        "n_up": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1200,
+            150
+          ]
+        }
+      }
+    }
+  }
+}

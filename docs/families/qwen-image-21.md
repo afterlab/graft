@@ -11,22 +11,31 @@ from diffusers (Apache-2.0); the official repository ships no model code.
 | Transformer | `diffusion_models/` | the single-file release (`img_mlp.gate_up` fused, bare names or a `model.diffusion_model.` prefix): bf16, fp8, int8 / ConvRot int8 (`comfy_quant`) and the other quantised formats stay as stored; GGUF (`Q4_K_M` and others) stays GGUF. diffusers-layout files (`gate_layer` + `proj`) load when their feed-forward weights are plain. Detected as `qwen_image21` by `txt_in.text_norm.weight` |
 | Text encoder | `text_encoders/` | a Qwen3-VL-8B file (any of the layouts and storages Load text encoder reads, e.g. ConvRot int8); subtype `qwen3vl_8b` |
 | VAE | `vae/` | the Qwen-Image 2.1 VAE (64 channels, RGBA, images only) |
-| LoRA | `loras/` | the network's own names with `diffusion_model.` / `transformer.` prefixes: kohya-style `lora_down` / `lora_up` / `alpha`, PEFT, LyCORIS and `.diff` tensors (the published Turbo LoRA maps all 265 adapters) |
+| LoRA | `loras/` | the network's own names with `diffusion_model.` / `transformer.` prefixes, dotted or underscored (kohya `lora_unet_transformer_blocks_0_attn_to_q`): `lora_down` / `lora_up` / `alpha` with any rank per module (dynamic-rank files), PEFT `lora_A` / `lora_B`, LyCORIS and `.diff` tensors (the published Turbo LoRA maps all 265 adapters). diffusers-named adapters of the split feed-forward (`img_mlp.gate_layer` / `img_mlp.proj`, as the Pruna step LoRAs name them) land in their halves of the fused layer |
 
 ## Nodes
 
 - **Load Qwen-Image 2.1 model** (`LoadQwenImage21`): the transformer; `variant` auto (Turbo when the file name says so) / base / turbo
-  sets the schedule; `kv_cache` (on by default) keeps the text keys and values of the first step.
+  / 8step / 5step sets the schedule (8step and 5step: the base model with the matching Pruna v0.1 step LoRA); `kv_cache` (on by
+  default) keeps the text and condition-image keys and values of the first step.
 - **Load text encoder** with `family: qwen_image21`, **Load VAE** (auto detects the 2.1 VAE).
 - **Text encode (Qwen-Image 2.1)**: the release's raw template with the system turn "Comprehend and analyze the provided prompt.",
   the last decoder layer before the final norm, the system turn's tokens dropped, each prompt at its own length; an empty prompt is a
   single space. Plain text: weight markup is removed.
+- **Text encode with images (Qwen-Image 2.1)** (`TextEncodeQwenImage21Edit`): an instruction with one to six condition images (edit,
+  combine, restyle; every picture of a batch counts as one). Each picture is resized once to about `resolution` x `resolution` pixels
+  (1024 by default) at its own aspect ratio, sides multiples of 32 (Lanczos); that picture goes to the Qwen3-VL-8B encoder, composited
+  over white when it has alpha (an `alphaN` mask or a fourth channel), and through the VAE with its alpha into latent tokens that take
+  the vision slots the encoder reserved. The prompt carries one `<imageN><|vision_start|><|image_pad|><|vision_end|>` block per
+  picture, space-joined, before the instruction. Outputs the conditioning and an empty target latent sized like the last picture.
+  Encode the negative prompt with the same pictures for CFG above 1 (a text-only negative works but runs its own pass).
 - **Empty latent** (`arch: qwen_image21`, sides multiples of 32), **Sampler**, **Upscale latent**, **VAE encode / decode** and their
   alpha versions, **Load LoRA** are the shared nodes.
 
 ## Defaults and behaviour
 
-- Flow matching. Base: 40 steps of `simple` with the release's exponential shift (0.5 at 256 tokens to 0.9 at 8192) stretched to a last
+- Flow matching. Pruna step LoRAs (v0.1) on the base model: 8step runs their sigmas 1, 14/15, 6/7, 10/13, 2/3, 6/11, 0.4, 2/9 and
+  5step 1, 0.94, 6/7, 2/3, 0.4, unshifted, CFG 1, LoRA strength 1. Base: 40 steps of `simple` with the release's exponential shift (0.5 at 256 tokens to 0.9 at 8192) stretched to a last
   sigma of 0.02, no guidance (CFG 1). Turbo: its 8 saved sigmas (1.0 ... 0.414568), CFG 1; other step counts resample them. CFG above
   1 with a negative prompt is the reference's true CFG.
 - Block-causal attention (text causal, the image block bidirectional) through the shared attention call site, as the reference's exact
@@ -36,12 +45,22 @@ from diffusers (Apache-2.0); the official repository ships no model code.
   positions); prompts of equal length share a call.
 - RGBA: **VAE decode with alpha** gives the image and its alpha (1 = opaque); Save image writes it into a PNG or WebP.
 - Image to image is Load image, VAE encode, Sampler at denoise below 1; hires fix is Upscale latent and a second Sampler. Templates:
-  Qwen-Image 2.1 text to image (RGBA), image to image, hires fix. Example: `examples/qwen-image-21-turbo.graft`.
+  Qwen-Image 2.1 text to image (RGBA), image to image, hires fix, tiled upscale, edit. Examples: `examples/qwen-image-21-turbo.graft`,
+  `examples/qwen-image-21-edit.graft` (two generated RGBA pictures and the example picture as three condition images).
+- Edit and multi-reference: the sequence is [text with the condition images in their slots, target], each picture its own
+  bidirectional block; the condition images are modulated from t = 0 like the text, so the KV cache holds them too. Entries with
+  different picture layouts (a positive with pictures, a negative without) run one at a time.
+- Model patches (a Fun ControlNet) hook `qwen_image21.pre_blocks` and `qwen_image21.block.{i}.post`; the patch context carries the
+  token layout (`prefix`, `target_tokens`, `cached`, `img_shapes`) and what running extra blocks needs (`temb`, `modulation`,
+  `rope`, `rows`, `plan`, `block_call`).
 - No watermark: the reference pipeline applies none.
 
 ## Limits
 
-- Text to image only: condition images in the prompt (editing, multi-reference) and the prompt enhancer come with the edit nodes.
+- The prompt enhancer is a separate preset of the LLM node.
+- The Pruna v0.2 6-step adapters need their sigmas with the resolution-dependent shift on top; the saved-sigmas schedule has no shift,
+  so only the v0.1 8- and 5-step adapters have a variant.
+- Condition pictures are resized to at least the Qwen3-VL processor's 256 x 256 pixel area; a smaller or very narrow picture is
+  refused with a message (its slot count would not match its latent).
 - No fitted latent preview map for the 64 channels yet: the live preview uses the worker's neutral fallback (structure, no colour).
-- diffusers-named LoRA tensors of the split feed-forward (`img_mlp.gate_layer`, `img_mlp.proj`) do not map onto the fused layer.
 - No inpainting.

@@ -66,19 +66,17 @@ fn paint_pose(window: &mut Window, bounds: Bounds<Pixels>, pose: &Pose, selected
     for (pi, person) in pose.people.iter().enumerate() {
         let body = &person.body;
         for (li, (a, b)) in data::LIMBS.iter().enumerate() {
-            if let (Some(pa), Some(pb)) = (body.get(*a), body.get(*b)) {
-                if visible(pa) && visible(pb) {
+            if let (Some(pa), Some(pb)) = (body.get(*a), body.get(*b))
+                && visible(pa) && visible(pb) {
                     line(window, at(pa), at(pb), 4.0, rgb(data::COLORS[li], 0.7));
                 }
-            }
         }
         for hand in [&person.left_hand, &person.right_hand] {
             for (bi, (a, b)) in data::HAND_BONES.iter().enumerate() {
-                if let (Some(pa), Some(pb)) = (hand.get(*a), hand.get(*b)) {
-                    if visible(pa) && visible(pb) {
+                if let (Some(pa), Some(pb)) = (hand.get(*a), hand.get(*b))
+                    && visible(pa) && visible(pb) {
                         line(window, at(pa), at(pb), 1.5, hsla(bi as f32 / data::HAND_BONES.len() as f32, 1.0, 0.5, 1.0));
                     }
-                }
             }
             for p in hand.iter().filter(|p| visible(p)) {
                 dot(window, at(p), 2.0, rgb([0, 0, 255], 1.0));

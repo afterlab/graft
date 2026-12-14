@@ -10,6 +10,7 @@ use super::view::CanvasView;
 use crate::import::{self, a1111, comfy};
 
 /// What Paste takes from the clipboard instead of Graft nodes.
+#[allow(clippy::large_enum_variant)]
 enum Media {
     Image(Image),
     Files(Vec<std::path::PathBuf>),

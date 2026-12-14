@@ -19,8 +19,8 @@ mod value;
 pub use jobs::*;
 pub use manifest::*;
 pub use memory::{FreeReport, MemUse, MemoryState, ResidentModel};
-pub use runtime::*;
 pub use queue::QueueMove;
+pub use runtime::*;
 pub use sched::RunOrder;
 
 /// Lock a std mutex, recovering the data if a panicking task poisoned it (every critical section

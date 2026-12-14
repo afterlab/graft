@@ -420,7 +420,10 @@ fn workers_config(config: &Config, temp: &std::path::Path) -> crate::Result<Work
     wc.settings.preview_method = config.preview.method.clone();
     wc.preview_side = config.preview.size.max(32);
     wc.preview_interval_ms = config.preview.interval_ms;
-    let mut env = config.media.with_managed(&config.data_dir.join("bin")).worker_env(|var| std::env::var_os(var));
+    let mut env = config
+        .media
+        .with_managed(&config.data_dir.join("bin"))
+        .worker_env(|var| std::env::var_os(var));
     env.extend(config.workers.worker_env());
     *lock(&wc.live_env) = env;
     Ok(wc)

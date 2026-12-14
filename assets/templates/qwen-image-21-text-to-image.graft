@@ -41,7 +41,8 @@
         "file": {
           "value": {
             "name": "*",
-            "kind": "text_encoder"
+            "kind": "text_encoder",
+            "arch": "qwen3vl_8b"
           }
         },
         "family": {
