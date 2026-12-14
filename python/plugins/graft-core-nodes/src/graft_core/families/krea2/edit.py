@@ -1,5 +1,5 @@
 """Krea 2 reference editing: the in-context recipe of the krea2_edit LoRAs (identity and general edits) trained with the
-krea2edit-trainer ai-toolkit extension and run by the comfyui-krea2edit nodes (both Apache-2.0; SOURCE.md). The base
+krea2edit-trainer ai-toolkit extension (Apache-2.0; SOURCE.md). The base
 transformer is unchanged; an edit LoRA teaches it to read references.
 
 - Appearance path: every reference is a clean VAE latent packed 2x2 like the target and joined to the sequence the blocks
@@ -7,7 +7,7 @@ transformer is unchanged; an edit LoRA teaches it to read references.
   columns are those of the target grid ("aligned", how the LoRAs were trained); a reference smaller than the target sits
   at the fractional centre offset (target - reference) / 2. "beside" moves it right of the canvas (layout pin off),
   "bag of features" gives all its tokens the target's centre. Only the target tokens are read back. Sequence order is
-  [text | target | references] here and [text | references | target] in the reference: attention is order-free
+  [text | target | references] here and [text | references | target] in the trainer: attention is order-free
   (positions ride on RoPE), so the two compute the same values.
 - Boost: an additive log(boost) on the attention logits from target queries to a reference's keys (1 = off).
 - Semantic path: the instruction is encoded by Qwen3-VL-4B with the reference pictures in the user turn, one
@@ -77,29 +77,26 @@ def encode(ctx: Any, clip: Any, text: str, pictures: list[Any]) -> torch.Tensor:
 
 
 def fit_pixels(image: torch.Tensor, height: int, width: int, mode: str) -> torch.Tensor:
-    """`[B, 3, H, W]` -> the reference pixels for a `height x width` output (module docstring), bicubic with antialias."""
+    """`[B, 3, H, W]` -> the reference pixels for a `height x width` output, as the trainer prepares them (`_fit_prep` for
+    "fit", the legacy crop for "crop"; bilinear with antialias, the trainer's kernel)."""
     _, _, ih, iw = image.shape
-    if mode == "crop" or (ih, iw) == (height, width):
-        s = max(height / ih, width / iw)
-        ch, cw = min(ih, int(round(height / s))), min(iw, int(round(width / s)))
-        nh, nw = height, width
-    elif mode == "fit":
-        sc = min(height / ih, width / iw)
-        if ih * sc >= height * (1 - CROP_TOL) and iw * sc >= width * (1 - CROP_TOL):
-            s = max(height / ih, width / iw)
-            ch, cw = min(ih, int(round(height / s))), min(iw, int(round(width / s)))
-            nh, nw = height, width
-        else:
-            step = C.PIXEL_MULTIPLE
-            nh = min(max(step, int(ih * sc) // step * step), max(step, height // step * step))
-            nw = min(max(step, int(iw * sc) // step * step), max(step, width // step * step))
-            ch, cw = min(ih, max(1, int(round(nh / sc)))), min(iw, max(1, int(round(nw / sc))))
-    else:
+    if mode not in FITS:
         raise ValueError(f"fit must be one of {FITS}, got {mode!r}")
-    y0, x0 = (ih - ch) // 2, (iw - cw) // 2
-    image = image[..., y0:y0 + ch, x0:x0 + cw]
-    if (ch, cw) != (nh, nw):
-        image = F.interpolate(image.float(), size=(nh, nw), mode="bicubic", antialias=True)
+    scale = min(height / ih, width / iw)
+    near = ih * scale >= height * (1 - CROP_TOL) and iw * scale >= width * (1 - CROP_TOL)
+    if mode == "crop" or near:  # centre-crop to the output aspect, then fill the output
+        fill = max(height / ih, width / iw)
+        box = (min(ih, int(round(height / fill))), min(iw, int(round(width / fill))))
+        size = (height, width)
+    else:  # fit inside: the fitted sides floored to the pixel grid, the source cropped to exactly that at the fit scale
+        step = C.PIXEL_MULTIPLE
+        size = tuple(min(max(step, int(src * scale) // step * step), max(step, out // step * step))
+                     for src, out in ((ih, height), (iw, width)))
+        box = (min(ih, max(1, int(round(size[0] / scale)))), min(iw, max(1, int(round(size[1] / scale)))))
+    top, left = (ih - box[0]) // 2, (iw - box[1]) // 2
+    image = image[..., top:top + box[0], left:left + box[1]]
+    if tuple(image.shape[-2:]) != size:
+        image = F.interpolate(image.float(), size=size, mode="bilinear", antialias=True)
     return image.clamp(0, 1)
 
 
@@ -137,23 +134,27 @@ def with_options(cond: Any, position: str, boost: float) -> Any:
 
 
 def positions(grids: list[tuple[int, int]], modes: list[str], h: int, w: int) -> torch.Tensor:
-    """Ids `[R, 3]` (frame, row, column) of the references' tokens for a target grid `h x w` (tokens)."""
-    out, x0 = [], float(w)
-    for k, ((gh, gw), mode) in enumerate(zip(grids, modes)):
-        ids = torch.zeros(gh, gw, 3)
-        ids[..., 0] = k + 1
-        ids[..., 1] = (torch.arange(gh, dtype=torch.float32) + max(0.0, (h - gh) / 2))[:, None]
-        ids[..., 2] = (torch.arange(gw, dtype=torch.float32) + max(0.0, (w - gw) / 2))[None, :]
-        if mode == "beside":
-            ids[..., 2] = ids[..., 2] - ids[..., 2].min() + x0
-            x0 = float(ids[..., 2].max()) + 1.0
-        elif mode == "bag of features":
-            ids[..., 1] = (h - 1) / 2.0
-            ids[..., 2] = (w - 1) / 2.0
-        elif mode != "aligned":
+    """Ids `[R, 3]` (frame, row, column) of the references' tokens for a target grid `h x w` (tokens). Reference k is frame
+    k + 1. "aligned" (the trainer's geometry): the target's rows and columns, a smaller reference centred by the fractional
+    offset (target - reference) / 2. "beside": columns shifted past the canvas (and past the previous beside reference), the
+    position shift for conditions that are not spatially aligned with the target (OminiControl). "bag of features": every
+    token at the target's centre, so the reference carries no layout."""
+    blocks, next_col = [], float(w)
+    for frame, ((gh, gw), mode) in enumerate(zip(grids, modes), start=1):
+        if mode not in POSITIONS:
             raise ValueError(f"position must be one of {POSITIONS}, got {mode!r}")
-        out.append(ids.reshape(gh * gw, 3))
-    return torch.cat(out)
+        rows = torch.arange(gh, dtype=torch.float32)
+        cols = torch.arange(gw, dtype=torch.float32)
+        if mode == "aligned":
+            rows, cols = rows + max(0.0, (h - gh) / 2), cols + max(0.0, (w - gw) / 2)
+        elif mode == "beside":
+            rows, cols = rows + max(0.0, (h - gh) / 2), cols + next_col
+            next_col += gw
+        else:
+            rows, cols = torch.full_like(rows, (h - 1) / 2), torch.full_like(cols, (w - 1) / 2)
+        grid = torch.stack(torch.broadcast_tensors(torch.full((gh, 1), float(frame)), rows[:, None], cols[None, :]), dim=-1)
+        blocks.append(grid.reshape(gh * gw, 3))
+    return torch.cat(blocks)
 
 
 def call_references(entries: list[Any], b: int, h: int, w: int, pack: Any) -> dict[str, Any] | None:
@@ -189,4 +190,6 @@ def _rows(t: torch.Tensor, b: int) -> torch.Tensor:
 
 
 def log_boost(boost: float) -> float:
+    """The additive attention-logit bias of a reference boost: softmax(qk + log b) weighs that reference's keys b times before
+    the normalisation (1 = off; an additive logit bias as in eDiff-I's paint-with-words)."""
     return math.log(max(float(boost), 1e-4))

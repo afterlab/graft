@@ -47,7 +47,7 @@ diffusers (Apache-2.0) with the original krea-ai/krea-2 parameter names, which t
 
 The base models do not read references: a Krea 2 edit LoRA (the community identity-edit and general-edit LoRAs trained
 with the krea2edit-trainer ai-toolkit extension) teaches them to. Graft follows that recipe (the trainer's geometry
-contract and the comfyui-krea2edit nodes, both Apache-2.0):
+contract, Apache-2.0):
 
 - **Text encode (Krea 2 edit)**: the instruction is encoded with the pictures in the user turn (one vision block per
   picture, then the instruction), at its own length, the same 12 hidden states, the 34-token system prefix dropped; the
