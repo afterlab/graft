@@ -1729,7 +1729,8 @@
               "nearest",
               "bilinear",
               "bicubic",
-              "area"
+              "area",
+              "bislerp"
             ]
           },
           "widget": {
@@ -3081,6 +3082,87 @@
       ],
       "category_labels": {
         "mask": "Mask"
+      }
+    },
+    {
+      "id": "ModelAttention",
+      "version": "1.0",
+      "title": "Model attention",
+      "category": "sampling/advanced",
+      "description": "Choose the attention backend for this model: auto (SageAttention when installed and the call suits it, else PyTorch sdpa), sdpa, sage or flash. A call the backend cannot take (mask, fp32, head size, CPU) runs on sdpa. Wins over the worker setting. Changes the descriptor only; the weights stay shared.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "backend",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "auto",
+              "sdpa",
+              "sage",
+              "flash"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.attention.nodes:model_attention",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "attention",
+        "backend",
+        "flash",
+        "flash-attn",
+        "sage",
+        "sageattention",
+        "sdpa",
+        "speed"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
       }
     },
     {
@@ -4827,6 +4909,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "ab4acb41e049f263115fc47a1c15f1f53cd4c20bfe60d954f1fc43c25c00d368",
-  "code_hash": "9ac10a5a0c1bb0e2a2f87ad368bf20040448f9391712187e2edc98309c7bacb4"
+  "manifest_hash": "6e70ab60ce8c3c4df77c4a04ef9ce42026d9964ba769211caabcdcffac188c47",
+  "code_hash": "0453ff85af63adb9cacaf6693e3e1c001bafb5ef6b333950c9210db28789e5b7"
 }

@@ -443,6 +443,13 @@ pub enum WidgetHint {
         #[serde(default)]
         channels: CurveChannels,
     },
+    /// On a `String` port: OpenPose keypoint JSON (`canvas_width`, `canvas_height`, `people` with body-18,
+    /// hand and face points in pixels), edited in the pose editor over the image the node's `image_port`
+    /// input holds.
+    Pose {
+        #[serde(default)]
+        image_port: Option<PortName>,
+    },
     File {
         #[serde(default)]
         extensions: Vec<String>,
