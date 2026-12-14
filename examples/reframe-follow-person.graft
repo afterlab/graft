@@ -1,0 +1,206 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000107",
+  "meta": {
+    "title": "Auto-reframe a clip to 9:16 following the person",
+    "description": "Finds the person in every frame of a clip (a segmentation detector run once per frame through Map), turns the per-frame masks into a batch and crops the clip to 9:16 with a smoothed window that follows them; also saves the clip cropped to 1:1 for comparison. The clip path is a placeholder: pick a file on the Load video clip node. Needs a detector model with a person class.",
+    "tags": [
+      "video",
+      "reframe",
+      "detect",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.detect": "^0.1",
+      "graft.flow": "^0.1",
+      "graft.utils": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_clip": {
+      "type": "graft.media@1.0/LoadVideoClip",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/clip.mp4"
+          }
+        },
+        "start_frame": {
+          "value": 0
+        },
+        "frame_count": {
+          "value": 96
+        },
+        "every_nth": {
+          "value": 1
+        },
+        "resize": {
+          "value": "none"
+        }
+      }
+    },
+    "n_frames": {
+      "type": "graft.core@1.0/VideoFrames",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        }
+      }
+    },
+    "n_list": {
+      "type": "graft.core@1.0/BatchToList",
+      "inputs": {
+        "batch": {
+          "from": "n_frames:images"
+        }
+      }
+    },
+    "n_map": {
+      "type": "graft.flow@1.0/Map",
+      "title": "Find the person in every frame",
+      "props": {
+        "body": "sg_person",
+        "over": [
+          "image"
+        ]
+      },
+      "inputs": {
+        "image": {
+          "from": "n_list:items"
+        }
+      }
+    },
+    "n_masks": {
+      "type": "graft.core@1.0/ListToBatch",
+      "inputs": {
+        "items": {
+          "from": "n_map:mask"
+        }
+      }
+    },
+    "n_916": {
+      "type": "graft.utils@1.0/ReframeVideo",
+      "title": "9:16",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        },
+        "aspect": {
+          "value": "9:16"
+        },
+        "subject": {
+          "from": "n_masks:batch"
+        },
+        "smoothing": {
+          "value": 0.6
+        }
+      }
+    },
+    "n_11": {
+      "type": "graft.utils@1.0/ReframeVideo",
+      "title": "1:1",
+      "inputs": {
+        "video": {
+          "from": "n_clip:video"
+        },
+        "aspect": {
+          "value": "1:1"
+        },
+        "subject": {
+          "from": "n_masks:batch"
+        },
+        "smoothing": {
+          "value": 0.6
+        }
+      }
+    },
+    "n_save916": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_916:video"
+        },
+        "filename_prefix": {
+          "value": "reframe-9x16"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        },
+        "pixel_format": {
+          "value": "yuv420p"
+        }
+      }
+    },
+    "n_save11": {
+      "type": "graft.media@1.0/SaveVideoClip",
+      "inputs": {
+        "video": {
+          "from": "n_11:video"
+        },
+        "filename_prefix": {
+          "value": "reframe-1x1"
+        },
+        "format": {
+          "value": "mp4"
+        },
+        "quality": {
+          "value": 90
+        },
+        "pixel_format": {
+          "value": "yuv420p"
+        }
+      }
+    }
+  },
+  "subgraphs": {
+    "sg_person": {
+      "title": "One frame: find the person",
+      "inputs": [
+        {
+          "name": "image",
+          "type": "Image"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "type": "Mask",
+          "from": "n_det:mask"
+        }
+      ],
+      "nodes": {
+        "n_det": {
+          "type": "graft.detect@1.0/Detect",
+          "inputs": {
+            "image": {
+              "from": "$in:image"
+            },
+            "model": {
+              "value": {
+                "name": "*seg*",
+                "kind": "detector"
+              }
+            },
+            "threshold": {
+              "value": 0.4
+            },
+            "labels": {
+              "value": "person"
+            },
+            "max_detections": {
+              "value": 5
+            }
+          }
+        }
+      }
+    }
+  }
+}
