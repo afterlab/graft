@@ -63,6 +63,7 @@ pub enum TaskEvent {
     Started,
     Progress(Progress),
     Preview(Preview),
+    AudioChunk(AudioChunk),
     Log(LogLine),
 }
 
