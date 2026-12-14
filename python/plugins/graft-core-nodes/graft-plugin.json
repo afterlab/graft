@@ -733,7 +733,7 @@
       "version": "1.0",
       "title": "Empty latent",
       "category": "latent/empty",
-      "description": "A zero latent of the given size for text-to-image. A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
+      "description": "A zero latent of the given size for text-to-image (or text-to-video for a video family: `frames`). A bucket preset sets the size; `custom` uses width and height (multiples of 8, of 16 for FLUX).",
       "inputs": [
         {
           "name": "arch",
@@ -802,6 +802,17 @@
             "max": 64
           },
           "default": 1
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "Video families: pixel frames (the family's frame rule, e.g. 4n+1, rounds them down).",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 4096
+          },
+          "default": 33
         }
       ],
       "outputs": [
@@ -3310,8 +3321,96 @@
       }
     },
     {
+      "id": "ReferenceLatent",
+      "version": "1.0",
+      "title": "Reference latent",
+      "category": "conditioning/guidance",
+      "description": "Add an encoded image (VAE Encode) as one more reference to every entry of a conditioning, for families that edit from references (several in a row make a multi-reference list, in order). Optional boxes (x0, y0, x1, y1 in 0..1) and a description place it in a layout for families that read one.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        },
+        {
+          "name": "desc",
+          "ty": "String",
+          "description": "What the reference shows (layout families).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "src_bbox",
+          "ty": "String",
+          "description": "The part of the reference meant: x0, y0, x1, y1 in 0..1.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "tgt_bbox",
+          "ty": "String",
+          "description": "Where it goes in the output: x0, y0, x1, y1 in 0..1.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.conditioning.nodes:reference_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "edit reference",
+        "image reference",
+        "layout box",
+        "multi reference",
+        "reference latent"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/guidance": "Guidance"
+      }
+    },
+    {
       "id": "Sampler",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Sampler",
       "category": "sampling",
       "description": "Denoise a latent with a model and conditioning (SDXL eps / v / v-ztsnr, FLUX flow).",
@@ -3443,6 +3542,14 @@
           "optional": true,
           "advanced": true,
           "constraints": {}
+        },
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "description": "A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, usually ending in 0; for flow models sigma is the time t in [0, 1].",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
         }
       ],
       "outputs": [
@@ -3515,7 +3622,7 @@
     },
     {
       "id": "SamplerAdvanced",
-      "version": "1.1",
+      "version": "1.2",
       "title": "Sampler (advanced)",
       "category": "sampling/advanced",
       "description": "Sampler over a slice of the step schedule: start and end step, optional initial noise, and the latent at the end step with its leftover noise for chaining samplers.",
@@ -3644,6 +3751,14 @@
           "name": "region",
           "ty": "Opaque<graft.core.crop>",
           "description": "Where this latent sits in a larger picture (a crop from Crop to mask): control maps and adapter masks given for the whole picture are cut to it.",
+          "optional": true,
+          "advanced": true,
+          "constraints": {}
+        },
+        {
+          "name": "sigmas",
+          "ty": "List<Float>",
+          "description": "A schedule that replaces the scheduler's (steps and denoise are then ignored): descending sigmas, usually ending in 0; for flow models sigma is the time t in [0, 1].",
           "optional": true,
           "advanced": true,
           "constraints": {}
@@ -3860,10 +3975,10 @@
     },
     {
       "id": "SetFlowShift",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Set flow shift",
       "category": "sampling/schedulers",
-      "description": "Override a FLUX model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096) or fixed (mu = shift at every size). Changes the descriptor only.",
+      "description": "Override a flow model's time shift: dynamic (mu linear in image tokens from base_shift at 256 to max_shift at 4096), fixed (mu = shift at every size) or sigma_shift (Wan / SD3 style: sigma = s t / (1 + (s - 1) t) with s = shift). Changes the descriptor only.",
       "inputs": [
         {
           "name": "model",
@@ -3876,7 +3991,8 @@
           "constraints": {
             "choices": [
               "dynamic",
-              "fixed"
+              "fixed",
+              "sigma_shift"
             ]
           },
           "widget": {
@@ -3907,10 +4023,10 @@
         {
           "name": "shift",
           "ty": "Float",
-          "description": "mu when the mode is fixed.",
+          "description": "mu when the mode is fixed; the sigma shift s when it is sigma_shift.",
           "constraints": {
             "min": -4.0,
-            "max": 8.0,
+            "max": 100.0,
             "step": 0.01
           },
           "default": 1.15
@@ -3927,7 +4043,7 @@
           "name": "A",
           "kind": {
             "arch": {
-              "bound": "flux1"
+              "bound": null
             }
           },
           "bind": null
@@ -3955,6 +4071,7 @@
       "comfy": null,
       "keywords": [
         "flow shift",
+        "ModelSamplingAuraFlow",
         "ModelSamplingFlux",
         "ModelSamplingSD3",
         "sigma shift"
@@ -4924,6 +5041,77 @@
       }
     },
     {
+      "id": "VAEDecodeAlpha",
+      "version": "1.0",
+      "title": "VAE decode with alpha",
+      "category": "latent/vae",
+      "description": "Decode a latent with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1) into an image and its alpha (a mask with 1 = opaque).",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.components.vae.nodes:vae_decode_alpha",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "decode rgba",
+        "latent to transparent image",
+        "layered"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
       "id": "VAEEncode",
       "version": "1.0",
       "title": "VAE encode",
@@ -5024,6 +5212,83 @@
         "latent": "Latent",
         "latent/vae": "VAE Encode and Decode"
       }
+    },
+    {
+      "id": "VAEEncodeAlpha",
+      "version": "1.0",
+      "title": "VAE encode with alpha",
+      "category": "latent/vae",
+      "description": "Encode an image and its alpha with an RGBA VAE (Qwen-Image-Layered, Qwen-Image 2.1). Alpha is a mask with 1 = opaque; without one the image is opaque. Sides are cropped to the VAE's multiple.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "1 = opaque, 0 = transparent (resized to the image if it differs).",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.components.vae.nodes:vae_encode_alpha",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "alpha",
+        "encode rgba",
+        "layered",
+        "transparent image to latent"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
     }
   ],
   "subgraph_nodes": [],
@@ -5060,6 +5325,299 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "c594d88335ff17b6453a5e586174a4aaf61880c1942e9c1f6a46424ca94ab78d",
-  "code_hash": "fa40c631953d5cc223d519c88095b28c96786f99c84dd6b881bffdb3fd5fb366"
+  "model_rules": [
+    {
+      "kind": "vae",
+      "arch": "qwen_image",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            3,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            3,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            32,
+            32,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Wan 2.1 / Qwen-Image VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            3,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Wan 2.1 / Qwen-Image VAE (decoder only)"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image.layered",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            4,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            32,
+            32,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image-Layered RGBA VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image.layered",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            16,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            3,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            16,
+            16,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image-Layered RGBA VAE (decoder only)"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image21",
+      "capabilities": [
+        "encoder"
+      ],
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            64,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            64,
+            64,
+            1,
+            1,
+            1
+          ]
+        },
+        {
+          "name": "encoder.conv1.weight",
+          "shape": [
+            null,
+            4,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv1.weight",
+          "shape": [
+            128,
+            128,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image 2.1 RGBA VAE"
+    },
+    {
+      "kind": "vae",
+      "arch": "qwen_image21",
+      "tensors": [
+        {
+          "name": "decoder.conv1.weight",
+          "shape": [
+            null,
+            64,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "decoder.head.2.weight",
+          "shape": [
+            4,
+            null,
+            1,
+            3,
+            3
+          ]
+        },
+        {
+          "name": "conv2.weight",
+          "shape": [
+            64,
+            64,
+            1,
+            1,
+            1
+          ]
+        }
+      ],
+      "description": "Qwen-Image 2.1 RGBA VAE (decoder only)"
+    }
+  ],
+  "manifest_hash": "4d274ab6c2b9b9eb4715199305b47e7bb4e4e917e0ccb546d4034473eb924dcb",
+  "code_hash": "4382120d88185fa21b27d6b3d92aa5aa0f1922400ff7d16db976bdf691e2d470"
 }

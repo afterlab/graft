@@ -67,7 +67,30 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
   around the block loop (`hidden` may be a tuple); both are no-ops until `attach(name, patch)` / `set_runner(name, fn)`,
   so the plain loop's output is unchanged.
 
-## 6. Checks (`graft_core_dev`, dev only)
+## 6. Sampling: shifts, references and hooks (`CN/sampling`, `CN/conditioning/references.py`)
+
+- **Latents of any rank.** The layout's kind fixes the rank the Sampler takes (`[B,C,h,w]` image, `[B,C,T,h,w]` video,
+  `[B,C,L]` audio); masks of any rank are resized by `CN/latent/masks.mask_for`. A latent with `parts` (joint
+  audio-video) is handed to `graft_core.sampling.state.sample_parts`. The sampled latent comes back on the CPU.
+- **Flow shift modes** (`SamplingDefaults.shift` or a descriptor's `sampling.shift`): `none`, `fixed{mu}`,
+  `dynamic{base_shift, max_shift, base_seq, max_seq, terminal}` (mu linear in `family.latent.token_count`),
+  `empirical{fn: flux2}`, `shift{shift}` (Wan / SD3 sigma shift), `sigmas{list}` (a saved schedule that replaces the
+  scheduler's), `logit_normal{mu, std}`. `SetFlowShift` writes `dynamic`, `fixed` or `shift` for any flow family.
+- **Batching entries.** An adapter may set `batch_tokens = "repeat"` (unmasked cross-attention: different CLIP lengths
+  are tiled to their least common multiple, at most 4x the longest) or `"pad"` (LLM sequences padded, the mask from
+  `models.context_of`, an entry's own mask in `extras["attention_mask"]`), and `per_token_time = True` with
+  `token_patch` to take `t [n*B, N]` (inpaint: kept tokens at t = 0). `FamilySpec.activation(shape, rows, descriptor)`
+  bytes: the CFG batch (4) is halved until 1.5x the estimate fits free VRAM.
+- **Hooks.** `extensions.register_hook(id, factory)` + `extensions.with_hook(descriptor, id, **params)` put a hook on a
+  model (`sampler_hooks`); hooks and conditioning extensions may define `sigmas(sigmas, ms)` (post-process the schedule)
+  and `model_call(call, x_in, t, sigma, rows, extra)` (wrap the per-step network call). The Sampler's optional
+  `sigmas: List<Float>` input replaces the scheduler's schedule.
+- **References (SM3).** `references.add(cond, latent, desc=, src_bbox=, tgt_bbox=)` (node `ReferenceLatent`) appends to
+  `extras["references"]` (JSON) with the latent in `extras["reference.<n>"]`; families read `references.of(entry)` /
+  `latents(entries, b)`, place tokens with `sequence(refs, pack, ids, scheme)` and `offsets(scheme, n)` (`kontext` 1,
+  `index` i+1, `flux2` 10+10i, `qwen` frame i+1), and read layouts with `layout(refs)` (`{id, desc, src_bbox, tgt_bbox}`).
+
+## 7. Checks (`graft_core_dev`, dev only)
 
 `python -m graft_core_dev.check_family <family>` (docs/porting-a-model.md §11): tiny writers (safetensors, fp8, GGUF
 Q8_0, kohya / PEFT LoRA), chains through the worker's code path (finite, shapes, same seed -> same hash, LoRA 0 = none),
