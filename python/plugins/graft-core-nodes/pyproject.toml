@@ -54,6 +54,7 @@ archs = [
 opaque_types = [
     { kind = "graft.core.upscale_model", title = "Upscale model" },
     { kind = "graft.core.crop", title = "Crop region" },
+    { kind = "graft.core.llm", title = "Language model" },
 ]
 
 [tool.graft.category_labels]
