@@ -8,8 +8,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gpui_kit::*;
-use graft_tokens::{self as tk, Size, Space, TypeRole};
+use graft_tokens::{self as tk, Space, TypeRole};
 
+use super::geometry;
 use super::model::CanvasNode;
 
 /// Shaped text runs a little wider at some zooms than at 1.0 (hinting): the fit keeps this margin, so
@@ -30,14 +31,14 @@ pub struct HeaderFit {
     pub title_width: f32,
 }
 
-type Key = (SharedString, SharedString, u32, bool);
+type Key = (SharedString, SharedString, u32, bool, bool);
 
 thread_local! {
     static FITS: RefCell<HashMap<Key, HeaderFit>> = RefCell::new(HashMap::new());
 }
 
 fn key(node: &CanvasNode) -> Key {
-    (node.title.clone(), node.category.clone(), node.width.to_bits(), node.locked)
+    (node.title.clone(), node.category.clone(), node.width.to_bits(), node.locked || node.unavailable(), node.summary.is_empty())
 }
 
 /// The header's fit for `node`, measured with the window's text system (once per title, category,
@@ -69,11 +70,9 @@ pub fn fallback_title_width(node: &CanvasNode) -> f32 {
     if node.category.is_empty() { room } else { (room - tk::space(Space::S)) * (1.0 - tk::canvas::CATEGORY_SHARE) }
 }
 
-/// The header between its paddings, less the lock icon.
+/// The header from the title's left edge (after the chevron) to its tail (info icon, lock glyph, padding).
 fn inner(node: &CanvasNode) -> f32 {
-    let pad = tk::space(Space::S);
-    let lock = if node.locked { tk::size(Size::IconSmall) + pad } else { 0.0 };
-    (node.width - 2.0 * pad - lock).max(0.0)
+    (node.width - geometry::title_left() - geometry::header_tail(node)).max(0.0)
 }
 
 fn compute(node: &CanvasNode, mut measure: impl FnMut(&str, TypeRole) -> f32) -> HeaderFit {
@@ -91,7 +90,7 @@ fn compute(node: &CanvasNode, mut measure: impl FnMut(&str, TypeRole) -> f32) ->
 }
 
 /// A text's width in graph units: shaped at the role's own size (zoom 1.0).
-fn measure(window: &mut Window, s: &str, role: TypeRole) -> f32 {
+pub fn measure(window: &mut Window, s: &str, role: TypeRole) -> f32 {
     if s.is_empty() {
         return 0.0;
     }

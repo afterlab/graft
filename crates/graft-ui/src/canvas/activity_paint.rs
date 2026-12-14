@@ -53,10 +53,11 @@ fn text_width(window: &mut Window, s: &SharedString, role: tk::TypeRole, size: P
     window.text_system().shape_line(s.clone(), size, &[run], None).width
 }
 
-/// The outline, wash and progress of a node's phase, painted over its card.
+/// The outline, wash, progress and header tag of a node's phase, painted over its card.
 pub fn mark(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp: &Viewport, canvas: Bounds<Pixels>) {
     let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
     let rad = radius(vp.zoom);
+    header_tag(window, cx, node, v, r, vp);
     let edge = |design: f32| px((design * vp.zoom).max(1.0));
     match v.phase {
         ActivityPhase::Running => {
@@ -113,38 +114,58 @@ fn progress(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, r:
         let width = text_width(window, &text, tk::TypeRole::Value, font);
         // The category sits in the same spot: cover all of it.
         let shown = super::header::fit(window, node).category_width;
-        let reach = px(shown * vp.zoom).max(width + pad * 2.0);
-        let cover = Bounds::new(point(r.right() - reach - pad, r.origin.y + rad / 3.0), size(reach + pad - rad / 3.0, band - h - rad / 3.0));
-        window.paint_quad(fill(cover, fills(node).0));
-        let at = point(r.right() - pad, r.origin.y + (band - h) / 2.0);
+        let end = header_end(node, r, vp);
+        let reach = px(shown * vp.zoom).max(width + pad);
+        cover(window, node, Bounds::new(point(end - reach - pad / 2.0, r.origin.y), size(reach + pad / 2.0, band - h)));
+        let at = point(end, r.origin.y + (band - h) / 2.0);
         paint::text(window, cx, &text, tk::TypeRole::Value, font, at, ink(ActivityPhase::Running), true);
     }
 }
 
-/// The tag above the node's top-right corner (painted last, over every node).
-pub fn tag_above(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, vp: &Viewport, canvas: Bounds<Pixels>) {
-    tag(window, cx, v, vp.rect_to_screen(geo::node_bounds(node), canvas), vp);
+/// Where the header's category ends (screen px): the step count and the phase tag end there too, left
+/// of the lock glyph and the info icon.
+fn header_end(node: &CanvasNode, r: Bounds<Pixels>, vp: &Viewport) -> Pixels {
+    r.origin.x + px((node.width - geo::header_tail(node)) * vp.zoom)
 }
 
-fn tag(window: &mut Window, cx: &mut App, v: &Visual, r: Bounds<Pixels>, vp: &Viewport) {
-    let colour = ink(v.phase);
-    let dot = px((act::TAG_DOT * vp.zoom).max(5.0));
-    if vp.zoom < act::TAG_TEXT_MIN_ZOOM {
-        // A coloured dot on the corner: the phase at a glance, however far out.
-        let at = point(r.right() - dot, r.origin.y - dot * 1.4);
-        window.paint_quad(quad(Bounds::new(at, size(dot, dot)), Corners::all(dot), colour, Edges::default(), transparent_black(), BorderStyle::Solid));
+/// The header's own fill over `area` (inside the card's border and the header's hairline), so the
+/// category under a step count or a tag does not show through.
+fn cover(window: &mut Window, node: &CanvasNode, area: Bounds<Pixels>) {
+    let hair = px(tk::size(Size::Hairline));
+    let inner = Bounds::new(point(area.origin.x, area.origin.y + hair), size(area.size.width, (area.size.height - hair * 2.0).max(Pixels::ZERO)));
+    window.paint_quad(fill(inner, fills(node).0));
+}
+
+/// Far out, the phase as a coloured dot above the node's top-right corner (painted last, over every
+/// node); closer in the tag sits in the header (`header_tag`, painted with the node).
+pub fn tag_above(window: &mut Window, _cx: &mut App, node: &CanvasNode, v: &Visual, vp: &Viewport, canvas: Bounds<Pixels>) {
+    if vp.zoom >= act::TAG_TEXT_MIN_ZOOM {
         return;
     }
-    let label: SharedString = match (v.phase, v.frac) {
-        (ActivityPhase::Running, Some(f)) => format!("{:.0} %", f * 100.0).into(),
-        _ => v.tag.clone(),
-    };
+    let r = vp.rect_to_screen(geo::node_bounds(node), canvas);
+    let dot = px((act::TAG_DOT * vp.zoom).max(5.0));
+    // A coloured dot on the corner: the phase at a glance, however far out.
+    let at = point(r.right() - dot, r.origin.y - dot * 1.4);
+    window.paint_quad(quad(Bounds::new(at, size(dot, dot)), Corners::all(dot), ink(v.phase), Edges::default(), transparent_black(), BorderStyle::Solid));
+}
+
+/// The phase tag ("cached", "1.4 s", "failed", …) in the header, where the category ends: it covers the
+/// category. A running node with a step count shows the count there instead (`progress`).
+fn header_tag(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, r: Bounds<Pixels>, vp: &Viewport) {
+    if vp.zoom < act::TAG_TEXT_MIN_ZOOM || (v.phase == ActivityPhase::Running && v.frac.is_some()) {
+        return;
+    }
+    let colour = ink(v.phase);
+    let dot = px((act::TAG_DOT * vp.zoom).max(5.0));
+    let label: SharedString = v.tag.clone();
     let font = theme::zoomed_font_px(act::TAG_TYPE, vp.zoom);
     let height = px(act::TAG_HEIGHT * vp.zoom);
     let pad = px(act::TAG_PAD * vp.zoom);
     let width = text_width(window, &label, act::TAG_TYPE, font) + pad * 2.0 + dot + pad / 2.0;
-    let gap = px(act::TAG_GAP * vp.zoom);
-    let tag_r = Bounds::new(point(r.right() - width, r.origin.y - gap - height), size(width, height));
+    let band = px(title_band() * vp.zoom).min(r.size.height);
+    let end = header_end(node, r, vp);
+    let tag_r = Bounds::new(point(end - width, r.origin.y + (band - height) / 2.0), size(width, height));
+    cover(window, node, Bounds::new(point(tag_r.origin.x - pad, r.origin.y), size(width + pad, band)));
     let back = theme::hsla(tk::color(ColorRole::SurfaceSunken).with_alpha(act::TAG_BACKDROP));
     window.paint_quad(quad(tag_r, Corners::all(height / 2.0), back, Edges::all(px(tk::size(Size::Hairline))), colour, BorderStyle::Solid));
     let dot_at = point(tag_r.origin.x + pad, tag_r.origin.y + (height - dot) / 2.0);

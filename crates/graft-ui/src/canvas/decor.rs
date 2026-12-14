@@ -48,8 +48,9 @@ pub fn node(window: &mut Window, graph: &CanvasGraph, ix: u32, d: &Decor, vp: &V
     if n.dimmed {
         window.paint_quad(quad(r, Corners::all(radius), theme::hsla(tk::color(ColorRole::Canvas).with_alpha(tk::DIM_OPACITY)), Edges::default(), transparent_black(), BorderStyle::Solid));
     }
+    // Selected: an Accent border over the card's own, on its edge.
     if d.selection.nodes.contains(&ix) {
-        outline(window, r, radius, edge(), theme::color(ColorRole::Accent));
+        window.paint_quad(quad(r, Corners::all(radius), transparent_black(), Edges::all(edge()), theme::color(ColorRole::Accent), BorderStyle::Solid));
     }
 }
 

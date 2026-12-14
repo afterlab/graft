@@ -269,8 +269,7 @@ pub fn lock_glyph(window: &mut Window, cx: &mut App, node: &CanvasNode, vp: &Vie
     } else {
         return;
     };
-    let pad = tk::space(Space::S);
-    let c = vp.to_screen(point(node.pos.x + node.width - pad - tk::size(Size::IconSmall) / 2.0, node.pos.y + title_band() / 2.0), canvas);
+    let c = vp.to_screen(geo::lock_center(node), canvas);
     let b = Bounds::new(point(c.x - px(side / 2.0), c.y - px(side / 2.0)), size(px(side), px(side)));
     window.paint_svg(b, glyph.path().into(), Some(glyph.svg_bytes()), TransformationMatrix::unit(), theme::color(ColorRole::Muted), cx).ok();
 }
@@ -289,8 +288,9 @@ pub fn fail_accent(window: &mut Window, node: &CanvasNode, vp: &Viewport, canvas
     window.paint_quad(quad(strip, corners, theme::color(ColorRole::Error), Edges::default(), transparent_black(), BorderStyle::Solid));
 }
 
-/// The sockets of one node: shape and colour from the socket palette, faded when optional and
-/// unconnected or when a dragged wire cannot connect to them (`dim`), enlarged when hovered or
+/// The sockets of one node: shape and colour from the socket palette, centred on the card edge with a
+/// thin ring of the card fill so they read against the border, faded when optional and unconnected or
+/// when a dragged wire cannot connect to them (`dim`), enlarged with a soft halo when hovered or
 /// snapped to. A required input with no value or link gets a calm Error ring; `pulse` is the socket a
 /// refused Run points at and how far its pulse has gone (0 to 1).
 #[allow(clippy::too_many_arguments)]
@@ -310,6 +310,15 @@ pub fn sockets(window: &mut Window, graph: &CanvasGraph, ix: u32, vp: &Viewport,
         }
         let c = vp.to_screen(geo::socket_anchor(node, side, i), canvas);
         let d = tk::size(token) * vp.zoom;
+        if token == Size::NodeSocketDotHover {
+            let h = d * socket::HALO;
+            let halo = Bounds::new(point(c.x - px(h / 2.0), c.y - px(h / 2.0)), size(px(h), px(h)));
+            window.paint_quad(rounded(halo, px(h / 2.0), theme::hsla(ink.with_alpha(ink.a * socket::HALO_ALPHA)), None));
+        }
+        let e = d * (1.0 + 2.0 * socket::EDGE_STROKE);
+        let edge = Bounds::new(point(c.x - px(e / 2.0), c.y - px(e / 2.0)), size(px(e), px(e)));
+        let edge_radius = if port.shape == SocketShape::Square { px(e * socket::SQUARE_RADIUS) } else { px(e / 2.0) };
+        window.paint_quad(rounded(edge, edge_radius, theme::hsla(tk::canvas::NODE_FILL), None));
         dot(window, c, d, port.shape, theme::hsla(ink));
         let missing = side == Side::Input && !connected && node.inputs[i].missing;
         if missing {
