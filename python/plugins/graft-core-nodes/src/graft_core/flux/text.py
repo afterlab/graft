@@ -13,10 +13,12 @@ from pathlib import Path
 
 import torch
 
-from graft_core.conditioning.prompt import parse_prompt
+from graft_core.conditioning.prompt import parse_prompt, strip_embeddings
 from graft_core.configs import CLIP_BOS, CLIP_EOS, clip_tokenizer, t5_tokenizer
 from graft_core.loading.sdxl import build_clip_l
 from graft_core.loading.state_dict import open_state_dict, select_prefix
+from graft_core.loading.sdxl import text_tower
+from graft_core.text.embeddings import EmbeddingTable
 
 T5_LENGTHS = {"dev": 512, "schnell": 256}
 CLIP_TOKENS = 77
@@ -44,18 +46,21 @@ def load_clip_l(path: str | Path, *, device: str | torch.device, dtype: torch.dt
 @torch.inference_mode()
 def clip_pooled(clip_l, prompt: str) -> torch.Tensor:
     """CLIP-L pooled output (final-norm EOS feature) of BOS + up to 75 tokens + EOS, padded with EOS."""
-    ids = clip_tokenizer()(plain_text(prompt), add_special_tokens=False)["input_ids"][: CLIP_TOKENS - 2]
+    tok, table = clip_tokenizer(), EmbeddingTable()
+    plain = lambda w: tok(w, add_special_tokens=False)["input_ids"]  # noqa: E731
+    ids = [i for word in plain_text(prompt).split(" ") if word for i in table.tokenize(word, plain)][: CLIP_TOKENS - 2]
     ids = [CLIP_BOS, *ids, CLIP_EOS]
     ids += [CLIP_EOS] * (CLIP_TOKENS - len(ids))
     param = next(clip_l.parameters())
-    out = clip_l(input_ids=torch.tensor([ids], device=param.device))
+    with table.inject(text_tower(clip_l), "clip_l"):
+        out = clip_l(input_ids=torch.tensor([ids], device=param.device))
     return out.pooler_output.float().cpu()
 
 
 def t5_ids(prompt: str, max_length: int) -> tuple[torch.Tensor, int]:
     """T5 ids padded (or truncated) to `max_length`, with `</s>`; also the unpadded length."""
     tok = t5_tokenizer()
-    text = plain_text(prompt)
+    text = strip_embeddings(plain_text(prompt))  # T5 has no embeddings
     used = min(len(tok(text)["input_ids"]), max_length)
     ids = tok(text, padding="max_length", max_length=max_length, truncation=True)["input_ids"]
     return torch.tensor([ids]), used
