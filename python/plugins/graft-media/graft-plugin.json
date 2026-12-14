@@ -2701,6 +2701,115 @@
       }
     },
     {
+      "id": "RemuxVideo",
+      "version": "1.0",
+      "title": "Remux video",
+      "category": "video",
+      "description": "Copy a video file into another container (mp4, mov, mkv, webm) without re-encoding the picture: no quality loss and fast. The source sound is copied, dropped, or replaced by an audio file (encoded to AAC, Opus for webm). A start or duration cuts at the keyframe before it. A codec the container cannot hold is refused; use Save video to re-encode.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>",
+          "widget": {
+            "video": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft_remux"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "mp4",
+              "mov",
+              "mkv",
+              "webm"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "mp4"
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Seconds to skip at the start (cuts at the keyframe before it).",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Seconds to keep; 0 = to the end.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "drop_audio",
+          "ty": "Bool",
+          "description": "Leave the sound out.",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "audio",
+          "ty": "File<audio/*>",
+          "description": "Replace the sound with this file.",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.video_nodes:remux_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "change container",
+        "mkv to mp4",
+        "no re-encode",
+        "replace audio",
+        "stream copy",
+        "trim without re-encoding"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "Resample",
       "version": "1.0",
       "title": "Resample audio",
@@ -2962,7 +3071,7 @@
       "version": "1.0",
       "title": "Save video",
       "category": "video",
-      "description": "Encode the frames to `<prefix>_NNNNN.mp4` or `.webm` in the output folder (ffmpeg: H.264 yuv420p with fast start, or VP9; H.265 and AV1 when the build has them). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. An audio track is muxed (AAC in mp4, Opus in webm) and cut to the video length.",
+      "description": "Encode the frames to `<prefix>_NNNNN.<ext>` in the output folder (ffmpeg): mp4 (H.264 yuv420p with fast start, H.265 or AV1 when the build has them), webm (VP9), animated gif, animated webp, apng, or ProRes in a mov (alpha plane with 4444 and an alpha mask). Quality 0-100 maps to CRF per codec (80 = CRF 25 for H.264, 27 for VP9). Odd sizes are padded to even. fps only sets the rate written (no resampling). Audio is muxed for mp4, webm and prores and left out, with a note, for gif, webp and apng. ping_pong appends the frames reversed (2n-2 frames); loop sets the play count of gif, webp and apng. A preset picks a ready-made delivery format.",
       "inputs": [
         {
           "name": "frames",
@@ -2998,7 +3107,11 @@
           "constraints": {
             "choices": [
               "mp4",
-              "webm"
+              "webm",
+              "gif",
+              "webp",
+              "apng",
+              "prores"
             ]
           },
           "widget": {
@@ -3049,6 +3162,101 @@
             "select": {}
           },
           "default": "yuv420p"
+        },
+        {
+          "name": "preset",
+          "ty": "String",
+          "description": "A deliverable preset sets format, codec, quality and pixel format at once; custom uses the inputs below.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "web_h264",
+              "web_small",
+              "web_vp9",
+              "high_quality_h264",
+              "archive_h265",
+              "master_prores_hq",
+              "master_prores_4444",
+              "share_gif",
+              "share_webp"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "prores_profile",
+          "ty": "String",
+          "description": "ProRes profile (format prores).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "proxy",
+              "lt",
+              "standard",
+              "hq",
+              "4444"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "hq"
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Opacity per frame (1 = opaque) for ProRes 4444, animated WebP and APNG; a single mask applies to every frame.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "loop",
+          "ty": "Int",
+          "description": "GIF, WebP and APNG: how many times it plays; 0 = forever.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 65535,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "ping_pong",
+          "ty": "Bool",
+          "description": "Play forward then back: the frames are followed by the same frames reversed (without repeating the ends).",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "dither",
+          "ty": "String",
+          "description": "GIF palette dither.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bayer",
+              "floyd_steinberg",
+              "sierra2_4a",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bayer"
+        },
+        {
+          "name": "lossless",
+          "ty": "Bool",
+          "description": "Animated WebP: lossless instead of quality-based.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
         }
       ],
       "outputs": [
@@ -3091,12 +3299,23 @@
       "version": "1.0",
       "title": "Save video clip",
       "category": "video",
-      "description": "Encode a Video value to `<prefix>_NNNNN.mp4` or `.webm` in the output folder, with its audio track when it has one, as Save video does.",
+      "description": "Encode a Video value to `<prefix>_NNNNN` as mp4, webm, gif, webp, apng or ProRes in the output folder, with its audio track when the format carries one, as Save video does. fps 0 writes the clip's own rate.",
       "inputs": [
         {
           "name": "video",
           "ty": "Video",
           "constraints": {}
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "label": "FPS",
+          "description": "Rate written; 0 = the clip's fps (no resampling).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1000.0
+          },
+          "default": 0.0
         },
         {
           "name": "filename_prefix",
@@ -3111,7 +3330,11 @@
           "constraints": {
             "choices": [
               "mp4",
-              "webm"
+              "webm",
+              "gif",
+              "webp",
+              "apng",
+              "prores"
             ]
           },
           "widget": {
@@ -3162,6 +3385,101 @@
             "select": {}
           },
           "default": "yuv420p"
+        },
+        {
+          "name": "preset",
+          "ty": "String",
+          "description": "A deliverable preset sets format, codec, quality and pixel format at once; custom uses the inputs below.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "web_h264",
+              "web_small",
+              "web_vp9",
+              "high_quality_h264",
+              "archive_h265",
+              "master_prores_hq",
+              "master_prores_4444",
+              "share_gif",
+              "share_webp"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "prores_profile",
+          "ty": "String",
+          "description": "ProRes profile (format prores).",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "proxy",
+              "lt",
+              "standard",
+              "hq",
+              "4444"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "hq"
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Opacity per frame (1 = opaque) for ProRes 4444, animated WebP and APNG; a single mask applies to every frame.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "loop",
+          "ty": "Int",
+          "description": "GIF, WebP and APNG: how many times it plays; 0 = forever.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 65535,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "ping_pong",
+          "ty": "Bool",
+          "description": "Play forward then back: the frames are followed by the same frames reversed (without repeating the ends).",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "dither",
+          "ty": "String",
+          "description": "GIF palette dither.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "bayer",
+              "floyd_steinberg",
+              "sierra2_4a",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bayer"
+        },
+        {
+          "name": "lossless",
+          "ty": "Bool",
+          "description": "Animated WebP: lossless instead of quality-based.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
         }
       ],
       "outputs": [
@@ -3647,6 +3965,6 @@
     "text/load": "Load",
     "video": "Video"
   },
-  "manifest_hash": "cb104f618f2a02ca7169222f053d12ea9a22e15651a6c0579b56e6b376ac3495",
-  "code_hash": "ddc6363736a2581c6d7dd938d07edfee08b7adcf7f0814a54299d42cdc87f3a9"
+  "manifest_hash": "adc8bc1ae88e4f6fd2eb1f99cd04ad4e2c10bd496701bf207bab64cc2e2feb76",
+  "code_hash": "31f1b8d66eb802bd7cc4504fc5b0c9f4a5fe6779a2c877cf4a480dc19cd6cf48"
 }
