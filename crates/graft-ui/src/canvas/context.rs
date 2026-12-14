@@ -6,7 +6,8 @@
 //! cascade, paste, select all, wire style, minimap, fit). Submenus open beside their parent
 //! (`context_menu`). Arrows move, Left and Right change level, Enter runs, Escape closes a level.
 //! Paste with nothing to paste, Select All and Zoom to Fit on an empty graph and Reset to Defaults
-//! with nothing changed are greyed, as the menu bar's rows are (`menu_enabled`).
+//! with nothing changed are greyed, as the menu bar's rows are (`menu_enabled`). An output node that has shown an
+//! image also lists the recipes (`crate::recipes`), each opening a new workflow with that image wired in.
 
 use gpui_kit::*;
 use graft_graph::{NodeMode, SelectOp};
@@ -26,6 +27,10 @@ use crate::menu::{Mark, Nav, Stack};
 pub enum Command {
     /// Run the selected nodes and what they read (`true`: the node is an output, "Run This Output").
     RunTo(bool),
+    /// The Recipes submenu of an output node (card index) that has shown an image (`crate::recipes`).
+    Recipes(u32),
+    /// Open recipe `n` with the image of output node `ix`.
+    Recipe(u32, usize),
     Rename,
     /// Reset every changed constant input of the selected nodes to its default.
     ResetDefaults,
@@ -86,6 +91,8 @@ impl Command {
         let s = match self {
             Command::RunTo(false) => "Run to Here",
             Command::RunTo(true) => "Run This Output",
+            Command::Recipes(_) => "Recipes",
+            Command::Recipe(_, n) => return crate::recipes::title(n),
             Command::Rename => "Rename…",
             Command::ResetDefaults => "Reset to Defaults",
             Command::ResetInput(_) => "Reset",
@@ -150,6 +157,8 @@ impl Command {
                 | Command::RemoveFrame(_)
                 | Command::DeleteFrameAll(_)
                 | Command::ApplyFix(..)
+                | Command::Recipes(_)
+                | Command::Recipe(..)
         ) {
             return None;
         }
@@ -169,7 +178,7 @@ impl Command {
 
     /// Opens a submenu beside the menu instead of running.
     pub(super) fn opens_submenu(self) -> bool {
-        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_))
+        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_))
     }
 }
 
@@ -259,7 +268,12 @@ impl CanvasView {
         if let Some(key) = reset {
             items.extend([C::ResetInput(key), C::Separator]);
         }
-        items.extend([C::RunTo(self.is_output_node(ix)), C::Separator]);
+        let output = self.is_output_node(ix);
+        items.push(C::RunTo(output));
+        if output && !crate::recipes::recipes().is_empty() && self.output_image(ix).is_some() {
+            items.push(C::Recipes(ix));
+        }
+        items.push(C::Separator);
         items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
         if call {
@@ -275,6 +289,27 @@ impl CanvasView {
         let doc = self.editor.doc();
         let node = doc.scope_nodes(self.editor.scope()).and_then(|nodes| nodes.get(&id).cloned());
         node.is_some_and(|n| self.editor.catalog().resolve(&n.ty).is_some_and(|s| s.output_node))
+    }
+
+    /// The image output node `ix` showed last (its run records), for the Recipes submenu.
+    fn output_image(&self, ix: u32) -> Option<std::path::PathBuf> {
+        let id = self.shared.graph.borrow().nodes.get(ix as usize)?.id.clone();
+        let prefixes = super::runpaths::scope_prefixes(&self.editor.doc(), self.editor.scope());
+        let paths: Vec<String> = prefixes.iter().map(|p| if p.is_empty() { id.to_string() } else { format!("{p}/{id}") }).collect();
+        crate::recipes::pick_image(&self.runs.files_any(&paths)?.records)
+    }
+
+    /// Opens recipe `n` as a new workflow tab with the image of output node `ix` wired in.
+    fn open_recipe(&mut self, ix: u32, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(image) = self.output_image(ix) else {
+            self.notice("The output's image file is gone; run the node again.");
+            return;
+        };
+        let models = self.engine.as_ref().map(|e| e.models().list(&graft_registry::ModelQuery::default())).unwrap_or_default();
+        match crate::recipes::open(n, &image, &models) {
+            Some(graph) => window.dispatch_action(Box::new(crate::actions::OpenGraph { graph: std::sync::Arc::new(graph) }), cx),
+            None => self.notice(format!("The recipe {} has no image input.", crate::recipes::title(n))),
+        }
     }
 
     /// The frame menu: rename, colour, fit, select, lock, convert, remove, delete with contents.
@@ -323,6 +358,7 @@ impl CanvasView {
                 let Some(cat) = menu.tree.cats.get(id) else { return Vec::new() };
                 cat.children.iter().map(|&c| Command::Category(c)).chain(cat.entries.iter().map(|&e| Command::Entry(e))).collect()
             }
+            Command::Recipes(ix) => (0..crate::recipes::recipes().len()).map(|n| Command::Recipe(ix, n)).collect(),
             _ => WireStyle::ALL.into_iter().map(Command::WireStyle).collect(),
         }
     }
@@ -378,6 +414,7 @@ impl CanvasView {
         self.log(format_args!("command {label}"));
         match cmd {
             Command::RunTo(_) => window.dispatch_action(Box::new(crate::actions::RunToSelected), cx),
+            Command::Recipe(ix, n) => self.open_recipe(ix, n, window, cx),
             Command::Rename => self.open_rename(window, cx),
             Command::ResetDefaults => self.reset_to_defaults(cx),
             Command::ResetInput(key) => self.reset_input(key, cx),
@@ -421,7 +458,7 @@ impl CanvasView {
             Command::ConvertFrame(f) => self.convert_frame(f, cx),
             Command::RemoveFrame(f) => self.remove_frame(f, cx),
             Command::DeleteFrameAll(f) => self.delete_frame_and_contents(f, cx),
-            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Separator => {}
+            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Separator => {}
         }
     }
 
