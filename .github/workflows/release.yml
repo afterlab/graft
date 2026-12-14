@@ -3,6 +3,12 @@
 # whose notes are the version's CHANGELOG.md section. Tags with -alpha, -beta or -rc are pre-releases.
 # On pull requests and on pushes to branches other than main it builds and packs only (no release), and
 # keeps the packages as workflow artifacts for a week.
+#
+# Every run also checks a real first start on Windows and Linux (first-run): the staged program, a fresh
+# data folder, `graft env plan`, `graft env sync` (uv, Python and the CPU build of PyTorch downloaded) and a
+# graph with a Python node that must write a PNG. The tests job runs the downloader tests (first download,
+# resume, a server that ignores the range) and the Windows file-handling tests on both systems. A release
+# is published only when both pass.
 name: Release
 
 on:
@@ -92,6 +98,14 @@ jobs:
       - name: Stage
         run: packaging/stage.sh target/release/${{ matrix.exe }} dist/graft
 
+      # The staged program for the first-run job: the layout an installed Graft has.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: graft-staged-${{ matrix.channel }}
+          path: dist/graft/
+          retention-days: 3
+          if-no-files-found: error
+
       - name: Release notes
         run: packaging/notes.sh "${{ steps.version.outputs.version }}" > dist/notes.md
 
@@ -157,10 +171,97 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  first-run:
+    name: First run (${{ matrix.name }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            channel: win
+          - name: Linux
+            os: ubuntu-22.04
+            channel: linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      # The libraries the program loads at start (the build job had them through the -dev packages).
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2 libdbus-1-3 libfontconfig1 libfreetype6 \
+            libwayland-client0 libx11-xcb1 libxkbcommon0 libxkbcommon-x11-0 libvulkan1 libzstd1
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: graft-staged-${{ matrix.channel }}
+          path: staged
+
+      - name: First run in a fresh data folder
+        run: packaging/first-run-smoke.sh staged "$RUNNER_TEMP/first-run"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: first-run-logs-${{ matrix.channel }}
+          path: |
+            ${{ runner.temp }}/first-run/*.txt
+            ${{ runner.temp }}/first-run/data/logs/
+            ${{ runner.temp }}/first-run/data/*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+  tests:
+    name: Tests (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: Linux
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config libdbus-1-dev
+
+      - name: Rust toolchain
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: tests
+
+      # The downloader against a local HTTP server, the busy-file retries, nvidia-smi lookup and parsing,
+      # host RAM, and (Windows) folder junctions for linked plugins.
+      - name: Downloader and file handling
+        run: |
+          cargo test --locked -p graft-types -p graft-registry -p graft-workers --lib
+          cargo test --locked -p graft-core --lib junction
+
   publish:
     name: Publish
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, first-run, tests]
     runs-on: ubuntu-latest
     permissions:
       contents: write
