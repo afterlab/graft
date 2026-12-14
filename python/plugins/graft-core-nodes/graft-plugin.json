@@ -302,6 +302,162 @@
       }
     },
     {
+      "id": "ApplyControlPatch",
+      "version": "1.0",
+      "title": "Apply control patch",
+      "category": "conditioning/controlnet",
+      "description": "Guide sampling with a control patch and a control map (canny, depth, pose, line art, ... from a preprocessor): Fun ControlNet Union for Z-Image, Qwen-Image and Qwen-Image 2.1 (the map is encoded with the model's VAE), or an Anima ControlNet-LLLite. The patch runs inside the network while sampling and is removed afterwards; chain the node to stack controls. The same conditioning works in hires passes and tiled upscales.",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "description": "Receives the same control, as the reference pipelines do; leave unwired to control the positive side only.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "patch",
+          "ty": "ModelFile<model_patch>",
+          "label": "Control patch",
+          "widget": {
+            "model": {
+              "kind": "model_patch",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "The control map in frame space.",
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "description": "Scale of the control (the releases suggest 0.65 to 1.0).",
+          "constraints": {
+            "min": 0.0,
+            "max": 2.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "start_percent",
+          "ty": "Float",
+          "description": "The control starts at this share of the schedule (in model time). Qwen-Image 2.1 with the loader's kv_cache on needs the whole schedule (0 to 1).",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end_percent",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "description": "The model's VAE: Fun ControlNet Union reads the map as a latent at the sampling size; LLLite does not use it.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "resize",
+          "ty": "String",
+          "description": "How the map meets a latent of another aspect: crop to cover, fit with black bars, or stretch.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "crop",
+              "fit",
+              "stretch"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "crop"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.patches.nodes:apply_control_patch",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "patch"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "control patch",
+        "controlnet",
+        "controlnet union",
+        "ControlNet-LLLite",
+        "Fun ControlNet Union",
+        "LLLite",
+        "ModelPatchLoader",
+        "QwenImageDiffsynthControlnet",
+        "ZImageFunControlnet"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
+      }
+    },
+    {
       "id": "ApplyLUT",
       "version": "1.0",
       "title": "Apply LUT",
@@ -11577,6 +11733,98 @@
       "description": "Z-Image LoRA (kohya, fused qkv)"
     },
     {
+      "kind": "model_patch",
+      "arch": "zimage",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "control_all_x_embedder.2-1.weight",
+          "shape": [
+            3840,
+            null
+          ]
+        },
+        {
+          "name": "control_layers.0.before_proj.weight",
+          "shape": [
+            3840,
+            3840
+          ]
+        }
+      ],
+      "description": "Z-Image Fun ControlNet Union"
+    },
+    {
+      "kind": "model_patch",
+      "arch": "qwen_image",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "control_img_in.weight",
+          "shape": [
+            3072,
+            null
+          ]
+        },
+        {
+          "name": "control_blocks.0.txt_mod.1.weight"
+        }
+      ],
+      "description": "Qwen-Image Fun ControlNet Union"
+    },
+    {
+      "kind": "model_patch",
+      "arch": "qwen_image21",
+      "prefixes": [
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "control_img_in.weight",
+          "shape": [
+            4096,
+            null
+          ]
+        },
+        {
+          "name": "control_blocks.0.img_mlp.gate_up.weight"
+        }
+      ],
+      "description": "Qwen-Image 2.1 Fun ControlNet Union"
+    },
+    {
+      "kind": "model_patch",
+      "arch": "anima",
+      "tensors": [
+        {
+          "name": "lllite_conditioning1.conv1.weight",
+          "shape": [
+            null,
+            null,
+            4,
+            4
+          ]
+        },
+        {
+          "name": "lllite_conditioning1.proj.weight"
+        },
+        {
+          "name": "lllite_dit_blocks_*"
+        }
+      ],
+      "description": "Anima ControlNet-LLLite"
+    },
+    {
       "kind": "text_encoder",
       "subtype": "gemma3_12b",
       "prefixes": [
@@ -12620,6 +12868,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "20eef6ed9f6978deb906e2385cf689783948a5fabd0354a48ed97bb6e1872610",
-  "code_hash": "ccaa4a146d63c55fad9a144ea18c9a11d56dd1d1c3dfb1af93a59bcafbd0ea41"
+  "manifest_hash": "7b6460e589f7be7cf0d7e66944cda30aaaced70e565b0eb6e75a0c31ee62807e",
+  "code_hash": "bbda59d3b865cb5251cfec6c59f2a39c07633811f7a8759a7d82dc016438ce53"
 }
