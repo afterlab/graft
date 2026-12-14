@@ -165,7 +165,9 @@ fn header_tag(window: &mut Window, cx: &mut App, node: &CanvasNode, v: &Visual, 
     let band = px(title_band() * vp.zoom).min(r.size.height);
     let end = header_end(node, r, vp);
     let tag_r = Bounds::new(point(end - width, r.origin.y + (band - height) / 2.0), size(width, height));
-    cover(window, node, Bounds::new(point(tag_r.origin.x - pad, r.origin.y), size(width + pad, band)));
+    // The whole category goes under the cover, however much wider than the tag it is.
+    let shown = px(super::header::fit(window, node).category_width * vp.zoom).max(width);
+    cover(window, node, Bounds::new(point(end - shown - pad, r.origin.y), size(shown + pad, band)));
     let back = theme::hsla(tk::color(ColorRole::SurfaceSunken).with_alpha(act::TAG_BACKDROP));
     window.paint_quad(quad(tag_r, Corners::all(height / 2.0), back, Edges::all(px(tk::size(Size::Hairline))), colour, BorderStyle::Solid));
     let dot_at = point(tag_r.origin.x + pad, tag_r.origin.y + (height - dot) / 2.0);
