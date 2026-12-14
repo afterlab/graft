@@ -48,8 +48,8 @@ and licence in `families/h3/configs/minimax_h3/SOURCE.md` (diffusers, Apache-2.0
 - Memory: the encoder needs about 16 GB on the card. Set `residency` on LoadTextEncoder to `unload_after_use` so it
   leaves before the DiT loads; the encode output is cached on disk, so it only loads again when a prompt changes.
   `device = cpu` or `stream` run it on smaller cards (slow).
-- Limits: H3-Image edit pictures go through the encoder (see below); H3 video keyframe and reference vision blocks are
-  not wired yet.
+- Limits: H3-Image edit pictures and H3 FL2VA keyframes go through the encoder (see below); Ref2VA reference blocks
+  are not wired yet.
 
 ## Timestep modulation (pruned files)
 
@@ -58,6 +58,45 @@ every AdaLN projection is `[out, 8]` instead of `[out, 2688]` (`families/minimax
 `t = 1 - sigma` in `[0, 1]`, table row `i` is `t = i / 1024`, values in between are interpolated linearly, and the row
 takes the place of `silu(temb)`, so a block's parameters are `W @ row + bias`. The full (unpruned) layout runs through
 the same projection with the time embedder.
+
+## Transformer (H3: text and first/last frame to video with sound)
+
+| File (placeholder name) | Arch | What it is |
+|---|---|---|
+| `h3-fl2va-pruned-Q4_K.gguf` (11.4 GB) | `h3` | the H3 T2VA / FL2VA DiT (one checkpoint for both), pruned timestep modulation, GGUF Q4_K |
+| `h3-fl2va-int8.safetensors` (34 GB) | `h3` | the same, full timestep modulation, int8 block linears (loads with the same node; header checked only) |
+
+- Network: the shared MiniMax DiT plus its audio path: `audio_patch_proj` (32 latent channels -> a row) and
+  `final_layer.audio_out` (both float32), one video output head. One packed sequence per request:
+  `[text | keyframe rows | audio rows | generated video rows]`. Audio rows are channel-major (the left channel's 32
+  channels at every audio latent, then the right's), on the video's rotary clock (one unit per audio latent at 40 per
+  second = 24 fps x 5/3), with no height coordinate and the width pinned to the two ends of the video's width axis.
+  Video latent frames step the rotary time non-uniformly by 5/3 x (1, 4, 4, 4, 4) from the text length.
+- Nodes: `LoadMiniMaxH3`, `LoadTextEncoder` (family `h3`, residency `unload_after_use`), `LoadVAE` twice (the H3
+  video VAE and the H3 audio VAE), `TextEncodeMiniMaxH3` (T2VA) or `TextEncodeMiniMaxH3Keyframes` (FL2VA),
+  `EmptyMiniMaxH3Latent`, then the shared `Sampler`, `SplitAVLatent`, `VAEDecode` (video) and graft.media's
+  `VAEDecodeAudio`, `EncodeAudio` and `SaveVideo` (one MP4 with the stereo 32 kHz sound).
+- Sampling: one sampler run over the joint latent (two parts). Two flow schedules with the same step count: video on a
+  sigma shift of 12, sound on 3, each `linspace(1, 0, steps + 1)` through the shift (scheduler `simple`; diffusers'
+  `num_inference_steps` is Graft's steps + 1). Guidance-distilled: one forward per step, CFG 1, no negative prompt.
+  Euler is the release's update; `lcm` gives the re-noising update some few-step LoRAs were trained with. Default 8
+  steps (the release does not fix one; community examples use 8), 4 or 8 with a turbo LoRA. The text rows take the
+  video's timestep; keyframe rows are held at `max(t, 0.999)`.
+- Latent: `EmptyMiniMaxH3Latent` (24 fps; frames rounded up to `17n+5`, `5n+2` latent frames; 40 audio latents per
+  second, `[B, 64, L]`). The release generates 5 to 15 s at a short edge of 768 and at most 768 x 1344; shorter clips
+  (down to 22 frames) and other sizes run (unconfirmed quality; the node warns). 768p x 15 s is about 108k rows in one
+  attention sequence: minutes per step on one card.
+- FL2VA: `FrameGuide` nodes with role `keyframe` at frame 0 (first) and/or -1 (last) into
+  `TextEncodeMiniMaxH3Keyframes` with the latent. Each keyframe is put on the latent's canvas (the first stretched with
+  LANCZOS, the last cover-cropped, as released: crop the pictures to the canvas aspect first), read by the encoder
+  (`"<Picture i>: "` then a vision block tagged video, then the prompt) and encoded by the video VAE (one latent frame,
+  the posterior sampled with seed 42, fp16-rounded). Keyframe rows are noised to t = 0.999 with a fixed seeded noise per
+  keyframe (diffusers draws it from the request's generator: same distribution, not bit for bit).
+- LoRA: the release's module names as for H3-Image (ai-toolkit / ComfyUI, bare, musubi, DiffSynth, diffusers names),
+  audio projections included; the registry labels MiniMax DiT LoRAs `lora/h3` (H3-Image LoRAs have the same names).
+- Template `h3-text-to-video`; examples `h3-t2va`, `h3-fl2va`.
+- Limits: Ref2VA (separate checkpoint), continuation and the Regenerate-2K workflow are not in this build; in-between
+  keyframes, reference and control guides are refused (the release anchors the first and last frame only).
 
 ## Transformer (H3-Image)
 

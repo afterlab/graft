@@ -2509,6 +2509,95 @@
       }
     },
     {
+      "id": "EmptyMiniMaxH3Latent",
+      "version": "1.0",
+      "title": "Empty MiniMax H3 latent",
+      "category": "latent/empty",
+      "description": "The joint latent MiniMax H3 generates: video at 24 fps (frames rounded up to 17n+5, 5n+2 latent frames) and stereo 32 kHz sound of the same length (40 audio latents per second). The release generates 5 to 15 s with a short edge of 768 and at most 768x1344 (1344x768 is its 16:9 canvas); shorter clips run too (unconfirmed quality). 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
+      "inputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 1344
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 32,
+            "max": 4096,
+            "step": 32
+          },
+          "default": 768
+        },
+        {
+          "name": "frames",
+          "ty": "Int",
+          "description": "At 24 fps; rounded up to 17n+5 (124 = 5.2 s).",
+          "constraints": {
+            "min": 22,
+            "max": 345
+          },
+          "default": 124
+        },
+        {
+          "name": "batch",
+          "ty": "Int",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "latent",
+          "ty": "Latent<h3>"
+        },
+        {
+          "name": "frames",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:empty_minimax_h3_latent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "canvas",
+        "empty latent",
+        "EmptyLatentVideo",
+        "h3",
+        "minimax",
+        "t2va",
+        "video with sound"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/empty": "Empty Latent"
+      }
+    },
+    {
       "id": "FilterMasks",
       "version": "1.0",
       "title": "Filter masks",
@@ -5441,6 +5530,129 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "LoadMiniMaxH3",
+      "version": "1.0",
+      "title": "Load MiniMax H3 model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a MiniMax H3 transformer (video with sound, the T2VA / FL2VA checkpoint) from a single file: bf16, int8 / fp8 and the other quantised formats stay as stored, GGUF stays GGUF. It is guidance-distilled: one pass per step, CFG 1, no negative prompt; the video samples on a sigma shift of 12 and the sound on 3 in the same run (scheduler simple, euler; 8 steps by default, 4 or 8 with a turbo LoRA; lcm gives the re-noising update some few-step LoRAs were trained with). Use with Load text encoder (the MiniMax H3 Qwen3-VL-32B file), Load VAE (the H3 video VAE and the H3 audio VAE) and Empty MiniMax H3 latent. 768p x 15 s is about 108k rows in one attention sequence: minutes per step on one card; try 448x256 or 640x384 and 5 s first.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "h3"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:load_minimax_h3",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "diffusion model loader",
+        "fl2va",
+        "h3",
+        "minimax",
+        "t2va",
+        "text to video",
+        "UNETLoader",
+        "video with sound"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
       }
     },
     {
@@ -10540,6 +10752,7 @@
         "minimax",
         "prompt",
         "qwen3-vl",
+        "t2va",
         "video prompt"
       ],
       "category_labels": {
@@ -10701,6 +10914,97 @@
         "qwen3-vl",
         "reference",
         "TextEncodeQwenImageEditPlus"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
+      "id": "TextEncodeMiniMaxH3Keyframes",
+      "version": "1.0",
+      "title": "Text encode with keyframes (MiniMax H3 FL2VA)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a MiniMax H3 first/last-frame request (FL2VA): the keyframes come from Frame guide nodes with role keyframe at frame 0 (first) and/or -1 (last). Each keyframe is put on the latent's canvas (the first stretched, the last cover-cropped), read by the Qwen3-VL encoder (a vision block after its label '<Picture i>: ', before the prompt) and by the video VAE as one latent frame the whole run is anchored to. Refer to them as Picture 1 / Picture 2 in the prompt if you like; describe the motion and the sound.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<h3>",
+          "label": "CLIP",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<h3>",
+          "label": "Video VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<h3>",
+          "description": "The latent to sample (its size and frame count place the keyframes).",
+          "constraints": {}
+        },
+        {
+          "name": "guides",
+          "ty": "Opaque<graft.core.frame_guides>",
+          "label": "Frame guides",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<h3>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.h3.nodes:text_encode_minimax_h3_keyframes",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "vae"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "end frame",
+        "first last frame",
+        "fl2va",
+        "flf2v",
+        "h3",
+        "image to video",
+        "keyframe",
+        "minimax",
+        "start frame"
       ],
       "category_labels": {
         "conditioning": "Conditioning",
@@ -14152,6 +14456,112 @@
       "description": "MiniMax H3 audio VAE (32 kHz stereo)"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "h3",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model."
+      ],
+      "tensors": [
+        {
+          "name": "video_patch_proj.weight",
+          "shape": [
+            null,
+            96
+          ]
+        },
+        {
+          "name": "audio_patch_proj.weight",
+          "shape": [
+            null,
+            32
+          ]
+        },
+        {
+          "name": "final_layer.video_out.weight",
+          "shape": [
+            96,
+            null
+          ]
+        },
+        {
+          "name": "token_refiner.final_norm.weight"
+        }
+      ],
+      "description": "MiniMax H3 transformer (video with sound)"
+    },
+    {
+      "kind": "lora",
+      "arch": "h3",
+      "prefixes": [
+        "diffusion_model.",
+        "model.diffusion_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.attn.qkv_proj.lora_A.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "MiniMax DiT LoRA (ai-toolkit)"
+    },
+    {
+      "kind": "lora",
+      "arch": "h3",
+      "prefixes": [
+        "diffusion_model.",
+        "model.diffusion_model.",
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.attn.qkv_proj.lora_down.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "MiniMax DiT LoRA (lora_down)"
+    },
+    {
+      "kind": "lora",
+      "arch": "h3",
+      "prefixes": [
+        "",
+        "base_model.model."
+      ],
+      "tensors": [
+        {
+          "name": "blocks.0.attn.qkv_proj.lora_A.default.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "MiniMax DiT LoRA (DiffSynth)"
+    },
+    {
+      "kind": "lora",
+      "arch": "h3",
+      "tensors": [
+        {
+          "name": "lora_unet_blocks_0_attn_qkv_proj.lora_down.weight",
+          "shape": [
+            null,
+            null
+          ]
+        }
+      ],
+      "description": "MiniMax DiT LoRA (musubi)"
+    },
+    {
       "kind": "vae",
       "arch": "h3_image",
       "capabilities": [
@@ -16162,6 +16572,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "e51f3a56a273903af0336f5942cc8b692cdd27445e23eccbb4cd24b74901f785",
-  "code_hash": "58b47bcd786a233f14deaf8e9eb839930d50be3ac5d72caab135eac6850148a7"
+  "manifest_hash": "a741f995543ea5ee3ab26fd939b1d8753bb2f40418afab38d8e02fbeb22a88ae",
+  "code_hash": "38eb6f654221435ceb874771f341987748070e6c73009ae81c3477724304d86e"
 }

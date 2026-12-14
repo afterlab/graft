@@ -1,10 +1,24 @@
-"""Harness file of the MiniMax H3 family (`python -m graft_core_dev.check_family h3`): the video, audio and H3-Image VAEs.
+"""Harness file of the MiniMax H3 family (`python -m graft_core_dev.check_family h3`): the video, audio and H3-Image VAEs,
+and the video-with-sound transformer (T2VA, FL2VA) on the shared MiniMax DiT.
 
 Tiny files in the published single-file layout: the video VAE (36-layer naming, fp16, latent statistics in the metadata),
 the same weights in the 24-layer variant's naming (`decoder.blocks.*`, no mask token), the H3-Image VAE and the audio VAE
 (fp32). Chains: picture -> H3-Image VAE encode -> decode, and picture -> video VAE encode (one frame) through the core
 VAE nodes; both video namings must give the same latent. The audio VAE is loaded and dispatched (its encode and decode
 run in the tiny differential check against diffusers, dev/graft_core_dev/families/h3_oracle.py).
+
+Transformer: a tiny pruned-layout file in the release's names (float32 patch projections, heads and table; audio_patch_proj
+and final_layer.audio_out), its GGUF Q8_0 copy (the published files are GGUF), a tiny 50-layer Qwen3-VL export (the H3-Image
+harness's) and an ai-toolkit LoRA that also targets the audio projection. Chains: T2VA on Empty MiniMax H3 latent (22
+frames, 4 steps, one pass) -> Split audio-video latent -> VAE decode of the video; LoRA 0 / 1; the GGUF file; FL2VA with a
+first and a last keyframe (Frame guide nodes) and with the first only.
+
+Offline checks beyond check_family (CPU, no weights): `oracle()` compares the network with diffusers'
+MiniMaxH3Transformer3DModel on the same tiny weights (full layout) in the T2VA and FL2VA layouts of diffusers'
+build_packed_sequence (positions, tags, row timesteps), the adapter with -diffusers velocity, and the two sigma schedules
+with MiniMaxH3Scheduler (shift 12 / 3, linspace(1, 0, steps + 1)).
+
+    python -c "from graft_core_dev.families import h3; raise SystemExit(h3.oracle())"
 """
 
 from __future__ import annotations
@@ -14,10 +28,13 @@ from pathlib import Path
 
 NAME = "h3"
 PLUGIN = "python/plugins/graft-core-nodes"
-MODEL_FOLDER = "vae"
+MODEL_FOLDER = "h3"
+# examples/h3-t2va.graft and h3-fl2va.graft need graft.media (audio decode, Save Video), which check_family's validate does not
+# load: validate them with GRAFT_PLUGIN_DIRS = graft-core-nodes, graft-media, graft-std over the tiny model folder.
 EXAMPLES = ["examples/h3-image-vae-roundtrip.graft"]
-DRY = ("video", "video_blocks", "image", "audio")
+DRY = ("video", "video_blocks", "image", "audio", "model")
 SIZE = 64
+FRAMES = 22  # 17n+5, n = 1: 7 latent frames; 37 audio latents per channel
 INPUT: dict[str, Path] = {}
 
 ENC = {"widths": (32, 32, 32, 32, 32, 64), "layers": 1, "out_channels": 48}
@@ -26,11 +43,21 @@ DEC_VIDEO = {"latent": 24, "dim": 128, "layers": 2, "inner": 512, "patch": 16, "
 DEC_IMAGE = {**DEC_VIDEO, "patch_t": 1, "axes": 2, "rope_ratio": 0.5}
 AUDIO = {"encoder_dim": 4, "latent_dim": 256, "latent_channels": 32, "decoder_dim": 256, "decoder_kernels": (9, 9, 4, 4, 4, 4, 4)}
 
+_AV = {"split.video": (1, 24, 7, 4, 4), "split.audio": (1, 64, 37), "decode.image": (FRAMES, SIZE, SIZE, 3)}
 SHAPES = {"image": {"enc.latent": (1, 24, 4, 4), "dec.image": (1, SIZE, SIZE, 3)},
-          "video": {"enc.latent": (1, 24, 1, 4, 4)}, "video_blocks": {"enc.latent": (1, 24, 1, 4, 4)}}
-EQUAL = [("video", "enc.latent", "video_blocks", "enc.latent")]
-# Plugin-rule files: until the scan applies plugin rules no built-in rule may claim them.
-SPARSE = {"video": {"kind": "unknown"}, "image": {"kind": "unknown"}, "audio": {"kind": "unknown"}}
+          "video": {"enc.latent": (1, 24, 1, 4, 4)}, "video_blocks": {"enc.latent": (1, 24, 1, 4, 4)},
+          **{name: _AV for name in ("t2va", "lora0", "lora1", "gguf", "fl2va", "fl2va_first")}}
+EQUAL = [("video", "enc.latent", "video_blocks", "enc.latent"), ("t2va", "split.video", "lora0", "split.video"),
+         ("t2va", "split.audio", "lora0", "split.audio")]
+DIFFERENT = [("t2va", "split.video", "lora1", "split.video"), ("t2va", "split.audio", "lora1", "split.audio"),
+             ("t2va", "split.video", "gguf", "split.video"), ("t2va", "split.video", "fl2va", "split.video"),
+             ("fl2va", "split.video", "fl2va_first", "split.video")]
+# The transformer: widths of 256, 128-wide heads, a 96-wide video row and a 32-wide audio row, one output head.
+TINY = dict(layers=2, hidden=256, heads=2, head_dim=128, mlp_hidden=256, refiner_layers=2, patch_dim=96, text_dim=64, out_heads=1,
+            rope_freq_dim=16, audio_dim=32)
+# The scan with the plugin's rules (GRAFT_SCAN_BIN) claims every file by its family rule.
+SPARSE = {"video": {"kind": "vae", "arch": "h3"}, "image": {"kind": "vae", "arch": "h3_image"}, "audio": {"kind": "vae", "arch": "h3"},
+          "model": {"kind": "diffusion_model", "arch": "h3"}, "gguf": {"kind": "diffusion_model", "arch": "h3"}}
 
 
 def jitter(module, seed: int):
@@ -103,6 +130,65 @@ def write(root: Path, seed: int, repo: Path) -> dict[str, Path]:
     INPUT["picture"] = root.parent / "input" / "picture.png"
     INPUT["picture"].parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(np.clip(pic, 0, 255).astype(np.uint8)).save(INPUT["picture"])
+    INPUT["picture2"] = root.parent / "input" / "picture2.png"
+    Image.fromarray(gen.integers(0, 255, (48, 80, 3)).astype(np.uint8)).save(INPUT["picture2"])
+    files.update(write_transformer(root, seed))
+    return files
+
+
+def tiny_config(pruned: bool = True):
+    from graft_core.families.minimax_dit.network import NetConfig
+
+    return NetConfig(**TINY, pruned=pruned, time_width=8 if pruned else 32, time_hidden=64)
+
+
+def tiny_weights(seed: int, pruned: bool = True) -> dict:
+    """Release-named weights of the tiny video-with-sound transformer, in the release's dtypes."""
+    import torch
+
+    from graft_core.families.minimax_dit.network import MiniMaxDiT
+
+    torch.manual_seed(seed + (0 if pruned else 11))
+    out = {}
+    for key, value in MiniMaxDiT(tiny_config(pruned)).state_dict().items():
+        if key.endswith("norm.weight"):
+            out[key] = 1.0 + torch.randn_like(value) * 0.1
+        elif key == "adaln_t_table":
+            grid = torch.linspace(0, 1, value.shape[0])[:, None]
+            out[key] = torch.cos(grid * torch.arange(1, value.shape[1] + 1)[None] * 3.0) * 0.5
+        elif key == "rope.inv_freq":
+            out[key] = value.clone()
+        elif key.endswith(".bias"):
+            out[key] = torch.randn_like(value) * 0.02
+        else:
+            out[key] = torch.randn_like(value) * (0.6 / max(1, value.shape[-1]) ** 0.5)
+            if key.endswith("attn.out_proj.weight"):  # keeps bf16 kernel-order noise under the attention check's tolerance
+                out[key] *= 0.25
+    for key in list(out):
+        keep = key.startswith(("video_patch_proj.", "audio_patch_proj.", "final_layer.video_out.", "final_layer.audio_out.", "time_embedder.",
+                               "adaln_t_table", "rope."))
+        out[key] = out[key].float() if keep else out[key].to(torch.bfloat16)
+    return out
+
+
+def write_transformer(root: Path, seed: int) -> dict[str, Path]:
+    import torch
+
+    from graft_core_dev.families import h3_image as image_harness
+    from graft_core_dev.tiny import writers
+
+    weights = tiny_weights(seed)
+    files = {"model": writers.write_safetensors(root / "tiny_minimax_h3_fl2va.safetensors", weights),
+             "gguf": writers.write_gguf_q8_0(root / "tiny_minimax_h3_fl2va-Q8_0.gguf", weights, arch="minimax_h3"),
+             "text": image_harness.tiny_text_files(root, seed)}
+    gen = torch.Generator().manual_seed(seed + 1)
+    targets = {"blocks.0.attn.qkv_proj": (3 * 256, 256), "blocks.1.mlp.fc1": (512, 256), "audio_patch_proj": (256, 32),
+               "final_layer.audio_out": (32, 256), "final_layer.video_out": (96, 256)}
+    aitk = {}
+    for module, (out_dim, in_dim) in targets.items():
+        aitk[f"diffusion_model.{module}.lora_A.weight"] = torch.randn(4, in_dim, generator=gen) * 0.1
+        aitk[f"diffusion_model.{module}.lora_B.weight"] = torch.randn(out_dim, 4, generator=gen) * 0.1
+    files["lora"] = writers.write_safetensors(root / "tiny_h3_lora_aitk.safetensors", aitk, dtype=torch.bfloat16)
     return files
 
 
@@ -123,6 +209,53 @@ def chains(files: dict[str, Path]) -> dict[str, list[dict]]:
         "video": [pic, load("video"), enc],
         "video_blocks": [pic, load("video_blocks"), enc],
         "audio": [load("audio")],
+        **av_chains(files),
+    }
+
+
+def av_chains(files: dict[str, Path]) -> dict[str, list[dict]]:
+    def f(role: str, kind: str, arch: str = "h3") -> dict:
+        return {"path": str(files[role]), "name": files[role].name, "kind": kind, "arch": arch}
+
+    def load(role: str = "model") -> list[dict]:
+        return [{"id": "load", "node": "LoadMiniMaxH3", "inputs": {"file": f(role, "diffusion_model"), "weight_dtype": "auto", "memory_mode": "auto"}},
+                {"id": "te", "node": "LoadTextEncoder", "inputs": {"file": f("text", "text_encoder", "-"), "family": "h3", "storage": "auto",
+                                                                   "device": "cpu", "vision": "auto"}},
+                {"id": "vae", "node": "LoadVAE", "inputs": {"vae": f("video", "vae"), "dtype": "fp32"}},
+                {"id": "latent", "node": "EmptyMiniMaxH3Latent", "inputs": {"width": SIZE, "height": SIZE, "frames": FRAMES, "batch": 1}}]
+
+    t2va = {"id": "cond", "node": "TextEncodeMiniMaxH3", "inputs": {"clip": {"$from": "te.clip"}, "text": "a red fox in snow, wind and footsteps"}}
+
+    def rest(model: str = "load.model", cond: str = "cond.conditioning") -> list[dict]:
+        return [{"id": "sample", "node": "Sampler", "inputs": {"model": {"$from": model}, "positive": {"$from": cond}, "latent": {"$from": "latent.latent"},
+                                                              "seed": 7, "steps": 4, "cfg": 1.0, "sampler": "euler", "scheduler": "simple", "denoise": 1.0}},
+                {"id": "split", "node": "SplitAVLatent", "inputs": {"latent": {"$from": "sample.latent"}}},
+                {"id": "decode", "node": "VAEDecode", "inputs": {"vae": {"$from": "vae.vae"}, "latent": {"$from": "split.video"}, "tiled": False,
+                                                                "tile_size": 512, "overlap": 64}}]
+
+    def lora(strength: float) -> dict:
+        return {"id": "lora", "node": "LoadLoRA", "inputs": {"model": {"$from": "load.model"}, "lora": f("lora", "lora"), "strength_model": strength,
+                                                             "strength_clip": 0.0}}
+
+    def keyframes(both: bool) -> list[dict]:
+        steps = [{"id": "pic", "node": "LoadImage", "inputs": {"file": {"path": str(INPUT["picture"])}}},
+                 {"id": "g1", "node": "FrameGuide", "inputs": {"image": {"$from": "pic.image"}, "frame_index": 0, "strength": 1.0, "role": "keyframe"}}]
+        if both:
+            steps += [{"id": "pic2", "node": "LoadImage", "inputs": {"file": {"path": str(INPUT["picture2"])}}},
+                      {"id": "g2", "node": "FrameGuide", "inputs": {"guides": {"$from": "g1.guides"}, "image": {"$from": "pic2.image"}, "frame_index": -1,
+                                                                    "strength": 1.0, "role": "keyframe"}}]
+        steps.append({"id": "cond", "node": "TextEncodeMiniMaxH3Keyframes",
+                      "inputs": {"clip": {"$from": "te.clip"}, "vae": {"$from": "vae.vae"}, "latent": {"$from": "latent.latent"},
+                                 "guides": {"$from": "g2.guides" if both else "g1.guides"}, "text": "the fox from Picture 1 walks into Picture 2"}})
+        return steps
+
+    return {
+        "t2va": [*load(), t2va, *rest()],
+        "lora0": [*load(), t2va, lora(0.0), *rest("lora.model")],
+        "lora1": [*load(), t2va, lora(1.0), *rest("lora.model")],
+        "gguf": [*load("gguf"), t2va, *rest()],
+        "fl2va": [*load(), *keyframes(True), *rest()],
+        "fl2va_first": [*load(), *keyframes(False), *rest()],
     }
 
 
@@ -137,6 +270,10 @@ def dry(header: dict):
     from graft_core.families.h3_image import vae as image_vae
     from graft_core_dev.tiny.dry import Info, dry_load
 
+    if any(k.endswith("audio_patch_proj.weight") for k in header):
+        from graft_core_dev.families import h3_image as image_harness
+
+        return image_harness.dry(header)
     quant = sorted({k.rsplit(".", 1)[0] for k in header if k.endswith(QUANT)})
     plain = {k: (Info("F16", tuple(v.shape)) if getattr(v, "dtype", "") in ("I8", "U8") else v) for k, v in header.items()
              if not k.endswith(QUANT)}
@@ -163,3 +300,155 @@ def dry(header: dict):
     if quant:
         report.formats = {**report.formats, "fp16": report.formats.get("fp16", 0) - len(quant), "int8 (comfy_quant)": len(quant)}
     return report
+
+
+# -- offline oracle ---------------------------------------------------------------------------------------------------
+
+
+def diffusers_names(weights: dict) -> dict:
+    """The release names in diffusers' MiniMaxH3Transformer3DModel layout (convert_minimax_h3_transformer_checkpoint_to_diffusers,
+    stacked qkv)."""
+    import torch
+
+    out = {}
+    for key, value in weights.items():
+        if key == "rope.inv_freq":
+            continue
+        new = key
+        if new.startswith("blocks."):
+            new = "transformer_blocks." + new[len("blocks."):]
+        for a, b in (("token_refiner.blocks.", "token_refiner.refiner_blocks."), ("time_embedder.proj_in.", "time_embedder.linear_1."),
+                     ("time_embedder.proj_out.", "time_embedder.linear_2."), ("video_patch_proj.", "proj_in."), ("audio_patch_proj.", "audio_proj_in."),
+                     ("condition_proj.", "context_embedder."), ("final_layer.norm.", "norm_out.norm."),
+                     ("final_layer.adaln_proj.linear.", "norm_out.linear."), ("final_layer.video_out.", "proj_out."),
+                     ("final_layer.audio_out.", "audio_proj_out."), (".attn.q_norm.", ".attn.norm_q."), (".attn.k_norm.", ".attn.norm_k."),
+                     (".attn.out_proj.", ".attn.to_out.0."), (".mlp.fc1.", ".ff.net.0.proj."), (".mlp.fc2.", ".ff.net.2.")):
+            new = new.replace(a, b)
+        if new.endswith(".attn.qkv_proj.weight"):
+            for name, part in zip(("to_q", "to_k", "to_v"), value.chunk(3, dim=0)):
+                out[new.replace("qkv_proj", name)] = part
+            continue
+        if new.endswith(".ff.net.0.proj.weight"):
+            gate, val = value.chunk(2, dim=0)
+            value = torch.cat([val, gate], dim=0)
+        out[new] = value
+    return out
+
+
+def oracle(seed: int = 0) -> int:
+    """The network and the adapter vs diffusers on tiny weights (full layout: diffusers has no pruned table) in the T2VA and
+    FL2VA layouts, and the two sigma schedules vs MiniMaxH3Scheduler."""
+    from types import SimpleNamespace
+
+    import graft as g
+    import torch
+    from diffusers import MiniMaxH3Scheduler, MiniMaxH3Transformer3DModel
+    from diffusers.modular_pipelines.minimax_h3.before_denoise import (MiniMaxH3PrepareLayoutStep, MiniMaxH3SetTimestepsStep,
+                                                                       patchify_video_latents)
+
+    from graft_core.conditioning import references
+    from graft_core.families.h3 import adapter as A
+    from graft_core.families.h3 import config as C
+    from graft_core.families.minimax_dit.network import MiniMaxDiT
+    from graft_core.sampling.model_sampling import FlowSchedule
+    from graft_core.sampling.schedulers import make_sigmas
+    from graft_core.sampling.state import PartState
+
+    lines, problems = [], []
+    t = TINY
+    weights = tiny_weights(seed, pruned=False)
+    ref = MiniMaxH3Transformer3DModel(num_attention_heads=t["heads"], attention_head_dim=t["head_dim"], hidden_size=t["hidden"], num_layers=t["layers"],
+                                      num_refiner_layers=t["refiner_layers"], ffn_dim=t["mlp_hidden"], in_channels=24, audio_in_channels=32,
+                                      text_dim=t["text_dim"], time_embed_hidden_dim=64, time_embed_dim=32, rope_freq_dim=t["rope_freq_dim"]).eval()
+    ref.load_state_dict({k: v.float() for k, v in diffusers_names(weights).items()}, strict=True)
+    ours = MiniMaxDiT(tiny_config(pruned=False)).eval()
+    ours.load_state_dict({k: v.float() for k, v in weights.items()}, strict=True)
+    ours.compute_dtype = torch.float32
+    gen = torch.Generator().manual_seed(seed + 3)
+    length, frames, h, w = 9, 7, 6, 8
+    n_audio = 12
+    text = torch.randn(1, length, t["text_dim"], generator=gen)
+    video = torch.randn(1, 24, frames, h, w, generator=gen)
+    audio = torch.randn(1, 64, n_audio, generator=gen)
+    keys = [torch.randn(1, 24, 1, h, w, generator=gen), torch.randn(1, 24, 1, h, w, generator=gen)]
+    tags = torch.tensor([1, 1, 0, 0, 0, 1, 1, 1, 1])
+    for case, anchors in (("t2va", ()), ("fl2va", ("first", "last")), ("fl2va_last", ("last",))):
+        text_tags = torch.ones(length, dtype=torch.long) if not anchors else tags
+        pos_ref, tag_ref, v_idx, a_idx, t_idx, n_cond, _ = MiniMaxH3PrepareLayoutStep.build_packed_sequence(
+            text_tags, frames, h, w, n_audio, (1, 2, 2), 2, 2, 0, anchors)
+        pos = A.positions(length, frames, h, w, n_audio, anchors)
+        same = torch.equal(pos, pos_ref)
+        lines.append(f"{case}: positions == diffusers build_packed_sequence (float64, bit-identical): {same}")
+        if not same:
+            problems.append(f"{case}: positions differ by {float((pos - pos_ref).abs().max())}")
+        tags_ours = torch.cat([text_tags, torch.zeros(n_cond, dtype=torch.long), torch.full((2 * n_audio,), 2), torch.zeros(frames * h * w // 4, dtype=torch.long)])
+        if not torch.equal(tags_ours, tag_ref):
+            problems.append(f"{case}: modality tags differ from diffusers")
+        cond = [k for k, _a in zip(keys, anchors)]
+        rows_ref = torch.cat([patchify_video_latents(k, (1, 2, 2)) for k in cond] + [patchify_video_latents(video, (1, 2, 2))])
+        rows = torch.cat([A.patchify(k) for k in cond] + [A.patchify(video)], dim=1)
+        if not torch.equal(rows[0], rows_ref):
+            problems.append(f"{case}: video patchify differs from diffusers")
+        a_rows_ref = torch.cat([audio[0, :32].T, audio[0, 32:].T])  # the decoder step's inverse: (2, 32, L) <- (2L, 32) rows
+        if not torch.equal(A.audio_rows(audio)[0], a_rows_ref) or not torch.equal(A.audio_latent(A.audio_rows(audio)), audio):
+            problems.append(f"{case}: audio row layout differs from the release's channel-major rows")
+        for tv, ta in ((0.0, 0.0), (0.4, 0.7), (0.95, 0.5)):
+            uniq_ref, index_ref = MiniMaxH3SetTimestepsStep.build_row_timesteps(v_idx, a_idx, n_cond, 0, length, tv, ta, max(tv, 0.999), 1.0)
+            uniq, index = A.row_timesteps(length, n_cond, 2 * n_audio, frames * h * w // 4, tv, ta)
+            if not (torch.equal(uniq, uniq_ref) and torch.equal(index, index_ref)):
+                problems.append(f"{case} t {tv}/{ta}: row timesteps differ from diffusers")
+            with torch.inference_mode():
+                want_v, want_a = ref(rows, A.audio_rows(audio), text, uniq_ref, index_ref, tag_ref, pos_ref, v_idx, a_idx, t_idx, return_dict=False)
+                got_v, got_a = ours(rows, text, uniq, index, tags_ours, pos, out_rows=frames * h * w // 4, audio=A.audio_rows(audio), condition_rows=n_cond)
+            ev = float((got_v - want_v[:, n_cond:]).abs().max() / want_v.abs().max())
+            ea = float((got_a - want_a).abs().max() / want_a.abs().max())
+            lines.append(f"{case} t video {tv} audio {ta}: network == diffusers MiniMaxH3Transformer3DModel (fp32): video rel err {ev:.2g}, audio {ea:.2g}")
+            if not (ev < 1e-5 and ea < 1e-5):
+                problems.append(f"{case} t {tv}/{ta}: video rel err {ev:.3g}, audio {ea:.3g}")
+        # the adapter (data-ward velocity negated; keyframes noised to 0.999 with the fixed seeded noise)
+        extras = {A.TAGS_KEY: text_tags}
+        cv = g.ConditioningValue(arch="h3", entries=[g.CondEntry(cross_attn=text, extras=extras)])
+        for k, anchor in zip(cond, anchors):
+            cv = references.add(cv, k, desc=f"keyframe {anchor}")
+        adapter = A.H3Adapter(ours, torch.device("cpu"), {"compute_dtype": "fp32"})
+        sv, sa = 0.6, 0.3
+        with torch.inference_mode():
+            got = adapter(PartState({"video": video, "audio": audio}), PartState({"video": torch.tensor(sv), "audio": torch.tensor(sa)}), cv.entries)
+            noised = [0.999 * k + (1.0 - torch.tensor(0.999)) * A.keyframe_noise(k, i) for i, k in enumerate(cond)]
+            rows_n = torch.cat([patchify_video_latents(k, (1, 2, 2)) for k in noised] + [patchify_video_latents(video, (1, 2, 2))])[None]
+            uniq_ref, index_ref = MiniMaxH3SetTimestepsStep.build_row_timesteps(v_idx, a_idx, n_cond, 0, length, 1 - sv, 1 - sa, max(1 - sv, 0.999), 1.0)
+            want_v, want_a = ref(rows_n, A.audio_rows(audio), text, uniq_ref, index_ref, tag_ref, pos_ref, v_idx, a_idx, t_idx, return_dict=False)
+        want_v = -A.unpatchify(want_v[:, n_cond:], frames, h, w)
+        want_a = -A.audio_latent(want_a)
+        ev = float((got["video"] - want_v).abs().max() / want_v.abs().max())
+        ea = float((got["audio"] - want_a).abs().max() / want_a.abs().max())
+        lines.append(f"{case}: adapter == -diffusers velocity at sigma video {sv} / audio {sa}: rel err video {ev:.2g}, audio {ea:.2g}")
+        if not (ev < 1e-5 and ea < 1e-5):
+            problems.append(f"{case}: adapter rel err video {ev:.3g}, audio {ea:.3g}")
+    # the two schedules: Graft's simple scheduler on the sigma shift == MiniMaxH3Scheduler over linspace(1, 0, steps + 1)
+    for steps in (4, 8, 20):
+        for shift in (C.VIDEO_SHIFT, C.AUDIO_SHIFT):
+            sched = MiniMaxH3Scheduler(shift=shift)
+            sched.set_timesteps(steps + 1)
+            ours_s = make_sigmas(FlowSchedule(None, shift=shift), "simple", steps)
+            err = float((ours_s - sched.sigmas).abs().max())
+            ok = len(ours_s) == len(sched.sigmas) and err < 1e-6
+            lines.append(f"{steps} steps, shift {shift}: sigmas == MiniMaxH3Scheduler(num_inference_steps={steps + 1}) (max diff {err:.2g}): {ok}")
+            if not ok:
+                problems.append(f"{steps} steps shift {shift}: schedule differs by {err:.3g}")
+    # one Euler step of Graft's flow convention (x0 = x - sigma * pred, pred = -v) == the scheduler's blend
+    sched = MiniMaxH3Scheduler(shift=C.VIDEO_SHIFT)
+    sched.set_timesteps(9)
+    x, v = torch.randn(1, 96, 5, generator=gen), torch.randn(1, 96, 5, generator=gen)
+    want = sched.step(v, sched.timesteps[2], x, return_dict=False)[0]
+    s, sn = sched.sigmas[2], sched.sigmas[3]
+    x0 = x - s * (-v)
+    got = x + (sn - s) * (x - x0) / s
+    err = float((got - want).abs().max())
+    lines.append(f"euler step (Graft flow convention, negated velocity) == MiniMaxH3Scheduler.step: max diff {err:.2g}")
+    if not err < 1e-5:
+        problems.append(f"euler step differs by {err:.3g}")
+    _ = SimpleNamespace
+    print("\n".join(lines + [f"PROBLEM {p}" for p in problems]))
+    print("h3 oracle:", "OK" if not problems else f"{len(problems)} problems")
+    return 1 if problems else 0
