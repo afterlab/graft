@@ -56,8 +56,8 @@ def load_first_frame(path: Path) -> tuple[torch.Tensor, torch.Tensor]:
     category="image/io",
     keywords=["batch load", "folder", "directory", "load many images", "image sequence"],
     description="Read the images of a folder (PNG, JPEG, WebP, BMP, GIF, TIFF) as lists, one item per file, so downstream "
-                "nodes run once per image. Images of different sizes stay a list. The masks follow Load Image: a "
-                "transparent pixel is selected. Sort by name, natural order (img2 before img10), modified time or a "
+                "nodes run once per image. Images of different sizes stay a list. The masks mark transparent "
+                "pixels as selected (the 'selection' mode of Load Image). Sort by name, natural order (img2 before img10), modified time or a "
                 "seeded shuffle; start skips files and limit caps the count (0 = all).",
     inputs=[
         In("folder", "String", default="", widget=g.w.text(), description="The folder to read."),

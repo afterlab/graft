@@ -71,6 +71,7 @@ actions!(
         // Run.
         RunGraph,
         RunUntilCancelled,
+        RunToSelected,
         CancelRun,
         // Run menu: memory control. Window menu: the Plugins window and Reload Plugins.
         FreeVram,
@@ -200,6 +201,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     shortcut!("escape", Some(ctx::SHELL), "Close Preferences, a dialog or the picker", CloseOverlay),
     shortcut!("secondary-7", Some(ctx::SHELL), "Choose the model of the selected loader node", PickLoaderModel),
     shortcut!("secondary-enter", Some(ctx::SHELL), "Run", RunGraph),
+    shortcut!("secondary-shift-enter", Some(ctx::SHELL), "Run to selected", RunToSelected),
     shortcut!("secondary-.", Some(ctx::SHELL), "Cancel run", CancelRun),
     shortcut!("secondary-shift-m", Some(ctx::SHELL), "Free VRAM", FreeVram),
     shortcut!("secondary-alt-p", Some(ctx::SHELL), "Plugins", ShowPlugins),

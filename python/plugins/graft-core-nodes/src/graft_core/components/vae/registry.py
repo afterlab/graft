@@ -11,7 +11,8 @@ from its own folder and the nodes never name it (docs/contracts/families.md).
   `[B, 3, H, W]` (video VAEs `[B, 3, F, H, W]`) in 0..1 <-> model-space latents.
 - `layout(arch)` the latent layout of what it encodes (`graft_core.family.LatentLayout`), or None for the family's.
 
-A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here).
+A descriptor names its VAE with `"vae": <id>`; one without it is the KL autoencoder (`"kl"`, registered here). The
+built-in VAEs of `BUILTINS` (the Wan family: `"wan21"`, `"qwen21"`) are imported on the first lookup.
 """
 
 from __future__ import annotations
@@ -36,8 +37,6 @@ class VaeEntry:
 
 _lock = threading.RLock()
 _vaes: dict[str, VaeEntry] = {}
-
-
 def register_vae(id: str, *, detect, load: str, encode, decode, layout=None) -> VaeEntry:
     entry = VaeEntry(id=id, detect=detect, load=load, encode=encode, decode=decode, layout=layout)
     with _lock:
@@ -88,7 +87,7 @@ def _load_builtins() -> None:
 
 def detect(shapes: dict[str, tuple[int, ...]]) -> tuple[VaeEntry, dict[str, Any]]:
     """The first registered VAE whose `detect` claims these shapes, and its descriptor fields. Raises ValueError with
-    the first near-miss reason (or a generic one) when none does."""
+    the last near-miss reason (the most specific VAE's; the KL autoencoder's is first) when none does."""
     reasons = []
     # The KL autoencoder claims any LDM-layout file, so the specific VAEs are asked first.
     for entry in sorted(vaes(), key=lambda e: e.id == DEFAULT):
@@ -99,7 +98,7 @@ def detect(shapes: dict[str, tuple[int, ...]]) -> tuple[VaeEntry, dict[str, Any]
             continue
         if found is not None:
             return entry, found
-    raise ValueError(reasons[0] if reasons else "no registered VAE recognises this file")
+    raise ValueError(reasons[-1] if reasons else "no registered VAE recognises this file")
 
 
 def _kl_detect(shapes: dict[str, tuple[int, ...]]) -> dict[str, Any] | None:

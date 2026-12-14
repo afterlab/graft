@@ -53,15 +53,41 @@ pub async fn get_graph(c: &Call<'_>, a: Args) -> ToolResult {
     let a: args::GetGraph = parse("get_graph", a)?;
     let doc = c.doc(a.doc).await?;
     let (revision, graph) = c.engine.get_graph(doc.clone()).await?;
+    let frames = frame_modes(&graph);
     let mut graph = serde_json::to_value(&graph).map_err(|e| Reply::error(e.to_string()))?;
     if !a.include_layout
         && let Some(o) = graph.as_object_mut()
     {
         o.remove("layout");
+        // Layout is left out, but what bypassed and muted frames do to their nodes changes a run.
+        if !frames.is_empty() {
+            o.insert("frame_modes".into(), json!(frames));
+        }
     }
     Ok(Reply::json(
         &json!({"doc": doc, "revision": revision, "graph": graph}),
     ))
+}
+
+/// Every bypassed or muted frame: its scope, id, title, mode and the nodes whose mode it sets.
+fn frame_modes(graph: &graft_core::graph::GraphDoc) -> Vec<serde_json::Value> {
+    let mut out = Vec::new();
+    for scope in graph.scopes() {
+        let Some(layout) = graph.scope_layout(&scope) else {
+            continue;
+        };
+        for (id, f) in layout.frames.iter().filter(|(_, f)| !f.mode.is_active()) {
+            let nodes: Vec<String> = graph
+                .scope_nodes(&scope)
+                .into_iter()
+                .flat_map(|n| n.keys())
+                .filter(|n| layout.frame_mode_of(n).is_some_and(|(fid, _)| &fid == id))
+                .map(ToString::to_string)
+                .collect();
+            out.push(json!({"scope": scope.to_string(), "frame": id, "title": f.title, "mode": f.mode, "nodes": nodes}));
+        }
+    }
+    out
 }
 
 pub async fn edit_graph(c: &Call<'_>, a: Args) -> ToolResult {
