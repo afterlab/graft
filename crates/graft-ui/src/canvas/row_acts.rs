@@ -139,9 +139,18 @@ impl CanvasView {
         };
         let Ok(value) = serde_json::to_value(&model) else { return };
         let label = format!("Choose {} for {} · {}", entry.name, self.node_title(&target.node), target.port);
-        let tx = Transaction { ops: vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value }], label: Some(label), coalesce: None };
+        let mut ops = vec![EditOp::SetInput { scope: self.editor.scope().clone(), to, value }];
+        // MI: the model's per-model defaults go to the samplers it feeds, in the same undo step.
+        let defaults = crate::models::picker::default_ops(&self.shared.graph.borrow(), self.editor.scope(), &target.node, entry);
+        ops.extend(defaults.ops);
+        let tx = Transaction { ops, label: Some(label), coalesce: None };
         self.end_coalescing();
-        self.transact(tx, cx);
+        if self.transact(tx, cx).is_some()
+            && let Some(note) = defaults.note
+        {
+            self.notice(note);
+        }
+        crate::models::picker::picked(entry, cx);
     }
 
     /// A model dropped on the canvas becomes its loader node at the drop point, one edit.
