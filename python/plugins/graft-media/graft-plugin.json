@@ -25,6 +25,431 @@
   "opaque_types": [],
   "nodes": [
     {
+      "id": "AddLowerThird",
+      "version": "1.0",
+      "title": "Add lower third",
+      "category": "video/text",
+      "description": "Burn a name plate into a video: a name line over a smaller role line on a translucent panel with an accent bar, sliding in from the left over slide seconds and out again at the end of its time. Shown from start for duration seconds (0 = to the end).",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "name",
+          "ty": "String",
+          "constraints": {},
+          "default": "Name"
+        },
+        {
+          "name": "role",
+          "ty": "String",
+          "description": "Second, smaller line (empty = none).",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Seconds.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.1
+          },
+          "default": 1.0
+        },
+        {
+          "name": "duration",
+          "ty": "Float",
+          "description": "Seconds; 0 = to the end of the clip.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.1
+          },
+          "default": 4.0
+        },
+        {
+          "name": "slide",
+          "ty": "Float",
+          "description": "Seconds to slide in and out.",
+          "constraints": {
+            "min": 0.0,
+            "max": 5.0,
+            "step": 0.1
+          },
+          "default": 0.5
+        },
+        {
+          "name": "accent_color",
+          "ty": "String",
+          "constraints": {},
+          "default": "#ff7a1a"
+        },
+        {
+          "name": "panel_color",
+          "ty": "String",
+          "description": "Empty = no panel.",
+          "constraints": {},
+          "default": "#000000b0"
+        },
+        {
+          "name": "anchor",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "bottom-left",
+              "bottom-right",
+              "top-left",
+              "top-right"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bottom-left"
+        },
+        {
+          "name": "margin",
+          "ty": "Float",
+          "description": "Distance from the edge, percent of the height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "default": 8.0
+        },
+        {
+          "name": "font",
+          "ty": "String",
+          "description": "Inter, Inter Medium, Inter SemiBold, or the name of a font file in fonts_folder.",
+          "constraints": {},
+          "default": "Inter"
+        },
+        {
+          "name": "fonts_folder",
+          "ty": "String",
+          "description": "A folder of .ttf / .otf / .ttc fonts (sub-folders too). See List fonts.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "size",
+          "ty": "Float",
+          "description": "Text height as a percentage of the frame height.",
+          "constraints": {
+            "min": 0.5,
+            "max": 60.0,
+            "step": 0.1
+          },
+          "default": 4.5
+        },
+        {
+          "name": "color",
+          "ty": "String",
+          "description": "Colour name or hex (#rrggbb or #rrggbbaa).",
+          "constraints": {},
+          "default": "#ffffff"
+        },
+        {
+          "name": "stroke_color",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {},
+          "default": "#000000"
+        },
+        {
+          "name": "stroke",
+          "ty": "Float",
+          "description": "Outline width, percent of the text height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        },
+        {
+          "name": "shadow",
+          "ty": "Bool",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.text.nodes:add_lower_third",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chyron",
+        "lower third",
+        "name tag",
+        "name title",
+        "nameplate",
+        "speaker name"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "video": "Video",
+        "video/text": "Titles and subtitles"
+      }
+    },
+    {
+      "id": "AddTitle",
+      "version": "1.0",
+      "title": "Add title",
+      "category": "video/text",
+      "description": "Burn a title into a video from start to end (seconds; end 0 = to the end) with fade in and out. The text is drawn at the anchor with the chosen font, colour, outline, shadow and optional box. Size and margin are percentages of the frame height, so a style works at any resolution. Audio and frame rate are kept.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "Title"
+        },
+        {
+          "name": "anchor",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "bottom-center",
+              "top-center",
+              "center",
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right",
+              "center-left",
+              "center-right"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "center"
+        },
+        {
+          "name": "start",
+          "ty": "Float",
+          "description": "Seconds.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "end",
+          "ty": "Float",
+          "description": "Seconds; 0 = to the end of the clip.",
+          "constraints": {
+            "min": 0.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "fade_in",
+          "ty": "Float",
+          "description": "Seconds.",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 0.5
+        },
+        {
+          "name": "fade_out",
+          "ty": "Float",
+          "description": "Seconds.",
+          "constraints": {
+            "min": 0.0,
+            "max": 30.0,
+            "step": 0.1
+          },
+          "default": 0.5
+        },
+        {
+          "name": "margin",
+          "ty": "Float",
+          "description": "Distance from the edge, percent of the height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "default": 6.0
+        },
+        {
+          "name": "font",
+          "ty": "String",
+          "description": "Inter, Inter Medium, Inter SemiBold, or the name of a font file in fonts_folder.",
+          "constraints": {},
+          "default": "Inter"
+        },
+        {
+          "name": "fonts_folder",
+          "ty": "String",
+          "description": "A folder of .ttf / .otf / .ttc fonts (sub-folders too). See List fonts.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "size",
+          "ty": "Float",
+          "description": "Text height as a percentage of the frame height.",
+          "constraints": {
+            "min": 0.5,
+            "max": 60.0,
+            "step": 0.1
+          },
+          "default": 8.0
+        },
+        {
+          "name": "color",
+          "ty": "String",
+          "description": "Colour name or hex (#rrggbb or #rrggbbaa).",
+          "constraints": {},
+          "default": "#ffffff"
+        },
+        {
+          "name": "stroke_color",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {},
+          "default": "#000000"
+        },
+        {
+          "name": "stroke",
+          "ty": "Float",
+          "description": "Outline width, percent of the text height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "default": 6.0
+        },
+        {
+          "name": "shadow",
+          "ty": "Bool",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "box_color",
+          "ty": "String",
+          "description": "Colour of a box behind the text (empty = none).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "align",
+          "ty": "String",
+          "description": "Alignment of the lines of a multi-line text.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "center",
+              "left",
+              "right"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "center"
+        },
+        {
+          "name": "max_width",
+          "ty": "Float",
+          "description": "Wrap lines at this percentage of the frame width.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "default": 80.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.text.nodes:add_title",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "burn text",
+        "caption",
+        "credits",
+        "text on video",
+        "title",
+        "watermark text"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "video": "Video",
+        "video/text": "Titles and subtitles"
+      }
+    },
+    {
       "id": "AudioFromFile",
       "version": "1.0",
       "title": "Audio from file",
@@ -271,6 +696,232 @@
       "category_labels": {
         "audio": "Audio",
         "audio/latent": "Latent time"
+      }
+    },
+    {
+      "id": "BurnSubtitles",
+      "version": "1.0",
+      "title": "Burn subtitles",
+      "category": "video/text",
+      "description": "Draw subtitles into the frames. Give an SRT or WebVTT file, or paste SRT / WebVTT text or a JSON list of {start, end, text} cues (seconds); offset shifts every cue (seconds, negative = earlier). Cues are drawn at the anchor with the chosen font, outline and box; size and margin are percentages of the frame height. Audio is kept.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "file",
+          "ty": "File<text/*>",
+          "optional": true,
+          "constraints": {
+            "extensions": [
+              "srt",
+              "vtt",
+              "json"
+            ]
+          },
+          "widget": {
+            "text_file": {
+              "extensions": [
+                "srt",
+                "vtt",
+                "json"
+              ]
+            }
+          }
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "description": "Pasted subtitles, used when no file is given.",
+          "optional": true,
+          "constraints": {
+            "multiline": true
+          }
+        },
+        {
+          "name": "offset",
+          "ty": "Float",
+          "description": "Seconds added to every cue time.",
+          "constraints": {
+            "min": -3600.0,
+            "max": 3600.0,
+            "step": 0.1
+          },
+          "default": 0.0
+        },
+        {
+          "name": "anchor",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "bottom-center",
+              "top-center",
+              "center",
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right",
+              "center-left",
+              "center-right"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "bottom-center"
+        },
+        {
+          "name": "margin",
+          "ty": "Float",
+          "description": "Distance from the edge, percent of the height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "default": 6.0
+        },
+        {
+          "name": "font",
+          "ty": "String",
+          "description": "Inter, Inter Medium, Inter SemiBold, or the name of a font file in fonts_folder.",
+          "constraints": {},
+          "default": "Inter"
+        },
+        {
+          "name": "fonts_folder",
+          "ty": "String",
+          "description": "A folder of .ttf / .otf / .ttc fonts (sub-folders too). See List fonts.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "size",
+          "ty": "Float",
+          "description": "Text height as a percentage of the frame height.",
+          "constraints": {
+            "min": 0.5,
+            "max": 60.0,
+            "step": 0.1
+          },
+          "default": 4.5
+        },
+        {
+          "name": "color",
+          "ty": "String",
+          "description": "Colour name or hex (#rrggbb or #rrggbbaa).",
+          "constraints": {},
+          "default": "#ffffff"
+        },
+        {
+          "name": "stroke_color",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {},
+          "default": "#000000"
+        },
+        {
+          "name": "stroke",
+          "ty": "Float",
+          "description": "Outline width, percent of the text height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "default": 8.0
+        },
+        {
+          "name": "shadow",
+          "ty": "Bool",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "box_color",
+          "ty": "String",
+          "description": "Colour of a box behind the text (empty = none).",
+          "advanced": true,
+          "constraints": {},
+          "default": "#00000099"
+        },
+        {
+          "name": "align",
+          "ty": "String",
+          "description": "Alignment of the lines of a multi-line text.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "center",
+              "left",
+              "right"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "center"
+        },
+        {
+          "name": "max_width",
+          "ty": "Float",
+          "description": "Wrap lines at this percentage of the frame width.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "default": 80.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "cue_count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.text.nodes:burn_subtitles",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "burn in",
+        "captions",
+        "hardcode subtitles",
+        "open captions",
+        "srt",
+        "subtitles",
+        "vtt"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "video": "Video",
+        "video/text": "Titles and subtitles"
       }
     },
     {
@@ -1891,6 +2542,61 @@
       "category_labels": {
         "audio": "Audio",
         "audio/latent": "Latent time"
+      }
+    },
+    {
+      "id": "ListFonts",
+      "version": "1.0",
+      "title": "List fonts",
+      "category": "video/text",
+      "description": "The font names the text nodes accept: the bundled Inter faces and every font file in fonts_folder.",
+      "inputs": [
+        {
+          "name": "fonts_folder",
+          "ty": "String",
+          "description": "A folder of .ttf / .otf / .ttc fonts.",
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "fonts",
+          "ty": "List<String>"
+        },
+        {
+          "name": "text",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.text.nodes:list_fonts",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "font folder",
+        "fonts",
+        "installed fonts",
+        "typeface"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "video": "Video",
+        "video/text": "Titles and subtitles"
       }
     },
     {
@@ -5179,6 +5885,220 @@
       }
     },
     {
+      "id": "TextImage",
+      "version": "1.0",
+      "title": "Text image",
+      "category": "video/text",
+      "description": "Draw text onto a canvas of the given size: a transparent one (the mask is the text's alpha) or on a background colour. Connect the image and mask to Overlay video to place a title yourself.",
+      "inputs": [
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "Title"
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 8192,
+            "step": 8
+          },
+          "default": 1920
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 64,
+            "max": 8192,
+            "step": 8
+          },
+          "default": 1080
+        },
+        {
+          "name": "background",
+          "ty": "String",
+          "description": "Background colour; empty = transparent (mask 0 outside the text).",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "anchor",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "bottom-center",
+              "top-center",
+              "center",
+              "top-left",
+              "top-right",
+              "bottom-left",
+              "bottom-right",
+              "center-left",
+              "center-right"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "center"
+        },
+        {
+          "name": "margin",
+          "ty": "Float",
+          "description": "Distance from the edge, percent of the height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "default": 6.0
+        },
+        {
+          "name": "font",
+          "ty": "String",
+          "description": "Inter, Inter Medium, Inter SemiBold, or the name of a font file in fonts_folder.",
+          "constraints": {},
+          "default": "Inter"
+        },
+        {
+          "name": "fonts_folder",
+          "ty": "String",
+          "description": "A folder of .ttf / .otf / .ttc fonts (sub-folders too). See List fonts.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "size",
+          "ty": "Float",
+          "description": "Text height as a percentage of the frame height.",
+          "constraints": {
+            "min": 0.5,
+            "max": 60.0,
+            "step": 0.1
+          },
+          "default": 8.0
+        },
+        {
+          "name": "color",
+          "ty": "String",
+          "description": "Colour name or hex (#rrggbb or #rrggbbaa).",
+          "constraints": {},
+          "default": "#ffffff"
+        },
+        {
+          "name": "stroke_color",
+          "ty": "String",
+          "advanced": true,
+          "constraints": {},
+          "default": "#000000"
+        },
+        {
+          "name": "stroke",
+          "ty": "Float",
+          "description": "Outline width, percent of the text height.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 40.0,
+            "step": 0.5
+          },
+          "default": 6.0
+        },
+        {
+          "name": "shadow",
+          "ty": "Bool",
+          "advanced": true,
+          "constraints": {},
+          "default": true
+        },
+        {
+          "name": "box_color",
+          "ty": "String",
+          "description": "Colour of a box behind the text (empty = none).",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "align",
+          "ty": "String",
+          "description": "Alignment of the lines of a multi-line text.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "center",
+              "left",
+              "right"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "center"
+        },
+        {
+          "name": "max_width",
+          "ty": "Float",
+          "description": "Wrap lines at this percentage of the frame width.",
+          "advanced": true,
+          "constraints": {
+            "min": 10.0,
+            "max": 100.0,
+            "step": 1.0
+          },
+          "default": 80.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.text.nodes:text_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "caption image",
+        "render text",
+        "text layer",
+        "text overlay",
+        "text to image",
+        "title card"
+      ],
+      "category_labels": {
+        "text": "Text and Prompts",
+        "video": "Video",
+        "video/text": "Titles and subtitles"
+      }
+    },
+    {
       "id": "Timecode",
       "version": "1.0",
       "title": "Timecode",
@@ -5673,8 +6593,9 @@
     "preview/compare": "Compare",
     "text": "Text and Prompts",
     "text/load": "Load",
-    "video": "Video"
+    "video": "Video",
+    "video/text": "Titles and subtitles"
   },
-  "manifest_hash": "2ce8c85f4952ec2a65bc6e04b77ae758b7bcac639173eee2279063a187c0c7c8",
-  "code_hash": "9b7e5113079ade41d85c7946727cedbd704b3f693db0168308a0d8ce89c0fa00"
+  "manifest_hash": "035bfdb70197ad7f51cda378ef9803f69d44fa8cecb163a1c55e640e6a76dc8b",
+  "code_hash": "3647dd591e1c0a35966f1066140e40ea3041015f304a572830ff7cea58c7751e"
 }
