@@ -99,7 +99,8 @@
         "lora": {
           "value": {
             "name": "*",
-            "kind": "lora"
+            "kind": "lora",
+            "arch": "qwen_image21"
           }
         },
         "strength_model": {

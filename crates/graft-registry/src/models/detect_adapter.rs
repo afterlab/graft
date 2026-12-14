@@ -1,5 +1,8 @@
 //! LoRA-family rules: the adapter flavour from the tensor suffixes, the architecture from the key
 //! naming and the width of the cross-attention key projection (768 inputs: SD 1.x, 2048: SDXL).
+//! Krea 2 and Qwen-Image 2.1 files are told apart by their own module names (the families'
+//! `lora_keys.py`), with or without the `diffusion_model.` / `transformer.` / ai-toolkit prefixes
+//! and in kohya's underscored form.
 
 use super::{Detected, Header};
 
@@ -15,7 +18,51 @@ struct Scan {
     te2: bool,
     flux_kohya: bool,
     flux_diffusers: bool,
+    krea2: bool,
+    qwen_image21: bool,
     cross_attn_in: Option<u64>,
+}
+
+/// A LoRA key without its packaging prefix, with `_` read as `.` (kohya's underscored names), split
+/// into segments.
+fn segments(key: &str) -> Vec<String> {
+    let mut s = key;
+    for p in [
+        "base_model.model.",
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer.",
+        "lora_unet_",
+    ] {
+        if let Some(rest) = s.strip_prefix(p) {
+            s = rest;
+        }
+    }
+    s.replace('_', ".").split('.').map(str::to_owned).collect()
+}
+
+fn is_index(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// Krea 2: `blocks.N.attn.wk|wo|gate` (its attention names; no other family uses them).
+fn krea2_key(seg: &[String]) -> bool {
+    seg.len() > 3
+        && seg[0] == "blocks"
+        && is_index(&seg[1])
+        && seg[2] == "attn"
+        && matches!(seg[3].as_str(), "wk" | "wo" | "gate")
+}
+
+/// Qwen-Image 2.1: the shared `modulation.N` table, the fused `img_mlp.gate_up`, or an `img_in`
+/// that is 4096 wide (Qwen-Image 20B's is 3072).
+fn qwen_image21_key(seg: &[String], t: &super::TensorMeta, up: bool) -> bool {
+    let at = |i: usize, s: &str| seg.get(i).is_some_and(|x| x == s);
+    (at(0, "modulation") && seg.get(1).is_some_and(|x| is_index(x)))
+        || seg
+            .windows(4)
+            .any(|w| w[0] == "img" && w[1] == "mlp" && w[2] == "gate" && w[3] == "up")
+        || (at(0, "img") && at(1, "in") && up && t.shape.first() == Some(&4096))
 }
 
 fn scan(h: &Header) -> Scan {
@@ -42,6 +89,10 @@ fn scan(h: &Header) -> Scan {
             k.starts_with("lora_unet_double_blocks_") || k.starts_with("lora_unet_single_blocks_");
         s.flux_diffusers |= k.starts_with("transformer.transformer_blocks.")
             || k.starts_with("transformer.single_transformer_blocks.");
+        let seg = segments(k);
+        let up = k.ends_with(".lora_up.weight") || k.contains(".lora_B.");
+        s.krea2 |= krea2_key(&seg);
+        s.qwen_image21 |= qwen_image21_key(&seg, t, up);
     }
     s
 }
@@ -63,7 +114,17 @@ pub(super) fn detect_adapter(h: &Header) -> Option<Detected> {
     } else {
         return None;
     };
-    let (arch, why) = if s.flux_kohya || s.xlabs || (s.flux_diffusers && s.lora_ab) {
+    let (arch, why) = if s.krea2 {
+        (
+            Some("krea2"),
+            "Krea 2 attention keys (blocks.N.attn.wk / wo / gate)",
+        )
+    } else if s.qwen_image21 {
+        (
+            Some("qwen_image21"),
+            "Qwen-Image 2.1 keys (modulation.N, img_mlp.gate_up or a 4096-wide img_in)",
+        )
+    } else if s.flux_kohya || s.xlabs || (s.flux_diffusers && s.lora_ab) {
         (Some("flux1"), "FLUX double/single block keys")
     } else if s.te2 {
         (Some("sdxl"), "lora_te2_ keys (second text encoder)")
@@ -86,4 +147,92 @@ pub(super) fn detect_adapter(h: &Header) -> Option<Detected> {
         ));
     }
     Some(d)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::TensorMeta;
+
+    fn header(keys: &[(&str, &[u64])]) -> Header {
+        let mut h = Header::default();
+        for (k, shape) in keys {
+            h.tensors.insert(
+                (*k).to_owned(),
+                TensorMeta {
+                    dtype: "BF16".into(),
+                    shape: shape.to_vec(),
+                },
+            );
+        }
+        h
+    }
+
+    fn arch(keys: &[(&str, &[u64])]) -> Option<String> {
+        detect_adapter(&header(keys)).and_then(|d| d.arch.map(|a| a.to_string()))
+    }
+
+    #[test]
+    fn krea2_lora() {
+        let keys: &[(&str, &[u64])] = &[
+            (
+                "diffusion_model.blocks.0.attn.wk.lora_down.weight",
+                &[64, 6144],
+            ),
+            (
+                "diffusion_model.blocks.0.attn.wk.lora_up.weight",
+                &[1536, 64],
+            ),
+            ("diffusion_model.first.diff_b", &[6144]),
+        ];
+        assert_eq!(arch(keys).as_deref(), Some("krea2"));
+        let kohya: &[(&str, &[u64])] =
+            &[("lora_unet_blocks_3_attn_gate.lora_down.weight", &[64, 6144])];
+        assert_eq!(arch(kohya).as_deref(), Some("krea2"));
+    }
+
+    #[test]
+    fn qwen_image21_lora() {
+        let keys: &[(&str, &[u64])] = &[
+            ("diffusion_model.modulation.0.lora_down.weight", &[11, 4096]),
+            (
+                "diffusion_model.transformer_blocks.0.attn.to_q.lora_down.weight",
+                &[145, 4096],
+            ),
+            (
+                "diffusion_model.transformer_blocks.0.img_mlp.gate_up.lora_up.weight",
+                &[24576, 190],
+            ),
+        ];
+        assert_eq!(arch(keys).as_deref(), Some("qwen_image21"));
+        let peft: &[(&str, &[u64])] = &[
+            ("transformer.img_in.lora_A.weight", &[16, 64]),
+            ("transformer.img_in.lora_B.weight", &[4096, 16]),
+            (
+                "transformer.transformer_blocks.0.attn.to_q.lora_A.weight",
+                &[16, 4096],
+            ),
+        ];
+        assert_eq!(arch(peft).as_deref(), Some("qwen_image21"));
+    }
+
+    #[test]
+    fn other_loras_keep_their_rules() {
+        let flux: &[(&str, &[u64])] = &[
+            (
+                "transformer.transformer_blocks.0.attn.to_q.lora_A.weight",
+                &[16, 3072],
+            ),
+            (
+                "transformer.single_transformer_blocks.0.attn.to_q.lora_A.weight",
+                &[16, 3072],
+            ),
+        ];
+        assert_eq!(arch(flux).as_deref(), Some("flux1"));
+        let sd15: &[(&str, &[u64])] = &[(
+            "lora_unet_down_blocks_0_attentions_0_transformer_blocks_0_attn2_to_k.lora_down.weight",
+            &[8, 768],
+        )];
+        assert_eq!(arch(sd15).as_deref(), Some("sd15"));
+    }
 }
