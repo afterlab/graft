@@ -5,6 +5,48 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2026-12-15
+
+The Image models, control and speed release: more image model families, ComfyUI workflow import, the control and
+identity tools around them, faster sampling, and a round of interface work.
+
+### Added
+
+- **Image models.** Qwen-Image (20B and 2512) with Edit 2509 and 2511 and Layered (RGBA layers, with Save layers as
+  PSD and Load PSD); Anima; MOSS-Image (with its speed and edit LoRAs); FLUX.2 klein 4B and 9B and FLUX.2 dev;
+  FLUX 3 Image Klein with layout boxes and the prompt upsampler; Krea 2 reference editing. Each comes with
+  templates, example workflows and a family page in `docs/families`.
+- **Control and identity.** Fun ControlNet Union patches (Z-Image, Qwen-Image) and the Anima LLLite depth patch; SD 1.5
+  ControlNet, T2I-Adapter and IP-Adapter, SDXL Union ProMax control types; Depth Anything 3, normal, scribble, M-LSD,
+  segmentation and anime line-art preprocessors; a 2D pose editor with Render Pose; InstantID, PuLID and Face
+  Similarity; FLUX.1 Redux; SAM 3 (text prompts, exemplar boxes, tracking in video) and BiRefNet background removal.
+- **Regional prompting and detail.** Regional conditioning with masks and areas, a Detail Pass node with face
+  detailer templates, Detail Daemon, Color Match, Curves, stylise filters and Filter Masks.
+- **Prompts and text.** Prompt scheduling and alternation ([cabin:castle:0.4], [a|b]), a Variation seed node and
+  LoRA strength per step; prompt autocomplete for embeddings, wildcards and LoRAs; GGUF text encoders, LLMs and
+  vision files; Gemma, Mistral-3, umT5, T5Gemma and byT5 text encoders; LLM generate, Describe image, Caption
+  (Florence-2), Tag image (WD tagger), Save text and prompt presets.
+- **Speed.** Selectable attention backends, regional torch.compile, step cache (First Block Cache, TeaCache), native
+  int8 and scaled-fp8 compute, a two-tier text-encoder output cache, bislerp latent resize, sigma tools, and DyPE,
+  Deep Shrink and HyperTile for beyond-native resolutions.
+- **ComfyUI workflows.** Dropping or opening a ComfyUI workflow or API file converts it into a Graft graph, with a
+  note at the top listing what was not carried over. See docs/comfyui-to-graft.md.
+- **Interface.** Box, point and crop editors for image inputs; a queue with run next, reorder, remove, recall and kept
+  history; sticky notes; named wires (Set and Get cards); node help pages from plugins; publish a subgraph to a
+  user pack; rebindable keyboard shortcuts with conflict display and keymap import and export; a first-run tour;
+  UI scale, high-contrast colours and a screen-reader tree for the app chrome.
+- **Standard nodes.** String, regex, path, logic and math nodes.
+
+### Changed
+
+- ComfyUI files and images now open as a converted graph instead of only their prompt and sampler settings.
+
+### Fixed
+
+- Fun ControlNet Union projections work under sequential offload.
+- LLM generation steps run on the device of the layers.
+- PuLID reads the EVA02-CLIP hidden states before blocks 4, 8, 12, 16 and 20.
+
 ## [0.1.0-alpha.3] - 2026-12-15
 
 The Images release: four new image model families, a new engine core underneath them, and a large round of
@@ -160,7 +202,8 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.3...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.4...HEAD
+[0.1.0-alpha.4]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.3...v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/afterlab/graft/releases/tag/v0.1.0-alpha.1
