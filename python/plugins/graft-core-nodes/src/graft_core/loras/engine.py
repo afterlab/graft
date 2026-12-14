@@ -2,7 +2,7 @@
 
 A handle's descriptor lists its patches in order (node-catalog.md 4.3):
 `{"kind": "lora", "file": {"sha256", "path", "name"}, "strength", "targets": "unet" | "transformer" | "clip",
-"apply": "auto" | "side"}`. The handle keeps the base `key` (the model manager's entry, so the base weights stay
+"apply": "auto" | "side" | "bake"}`. The handle keeps the base `key` (the model manager's entry, so the base weights stay
 resident and shared) and gains `patched_key` (base key + patches + strengths) naming the patched weights.
 `use_model` materialises the base entry, pins and places it for the call, and brings the live module to exactly
 the descriptor's patch set (`apply.sync`): a handle without patches gets the base back.
@@ -78,8 +78,9 @@ def _patches(handle: g.ModelHandle, clip: bool) -> list[Patch]:
     for p in handle.descriptor.get("patches") or []:
         planned, report = plan(handle, p, clip=clip)
         require_ok(report, p["file"].get("name") or p["file"]["sha256"][:12])
-        side = p.get("apply") == "side"
-        out.append(Patch((p["file"]["sha256"], float(p["strength"]), side), planned, float(p["strength"]), side))
+        how = p.get("apply", "auto")
+        side, bake = how == "side", how == "bake"
+        out.append(Patch((p["file"]["sha256"], float(p["strength"]), how), planned, float(p["strength"]), side, bake))
     return out
 
 
@@ -94,7 +95,8 @@ def use_model(ctx: g.Context, handle: g.ModelHandle, *, device: Any = None, join
         with ctx.models.use(entry, *joined, device=device):
             clip = is_clip(handle.descriptor)
             root = entry.module
-            sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key))
+            sync(root, components(root, handle.arch), _patches(handle, clip), str(handle.descriptor.get("name") or handle.key),
+                 hooks=getattr(entry, "hooks", None))
             yield entry
 
 
