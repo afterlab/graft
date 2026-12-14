@@ -1,0 +1,177 @@
+[project]
+name = "graft-3d-nodes"
+version = "0.1.0"
+description = "Graft 3D nodes: the mesh value with GLB/OBJ export and previews, and TRELLIS.2 image-to-3D stages."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "graft-sdk",
+    "graft-core-nodes",
+    "torch>=2.9",
+    "numpy>=2.2",
+    "pillow>=11",
+    "safetensors>=0.4",
+    "transformers>=5.0",
+]
+
+[tool.uv.sources]
+graft-sdk = { path = "../../graft-sdk", editable = true }
+graft-core-nodes = { path = "../graft-core-nodes", editable = true }
+graft-worker = { path = "../../graft-worker", editable = true }
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.graft]
+name = "graft.mesh3d"
+title = "Graft 3D"
+sdk = ">=0.1, <0.2"
+# Every `nodes` module under graft_3d declares nodes, so a new model folder (bake, hunyuan3d, ...) needs no edit here.
+modules = ["graft_3d.**.nodes"]
+# Shares the core pack's environment group; the nodes use the core pack's loading, attention and saving helpers.
+requires = { "graft.core" = "^0.1" }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
+archs = [
+    # TRELLIS.2 networks (sparse-structure flow and its decoder, shape and texture structured-latent flows).
+    { id = "trellis2", title = "TRELLIS.2", latent = { channels = 32, downscale = 16 } },
+    # DINOv3 ViT image encoders (patch tokens, 16 px patches).
+    { id = "dinov3", title = "DINOv3", latent = { channels = 1024, downscale = 16 } },
+]
+opaque_types = [
+    { kind = "graft.mesh3d.mesh", title = "Mesh", description = "Triangle mesh: vertices, faces, optional normals, UVs, vertex colours, PBR textures and named vertex attributes." },
+    { kind = "graft.mesh3d.voxels", title = "Voxels", description = "Occupied cells of a cubic grid (coordinates and resolution)." },
+    { kind = "graft.mesh3d.trellis2_cond", title = "TRELLIS.2 conditioning", description = "DINOv3 patch tokens of one image prompt." },
+    { kind = "graft.mesh3d.trellis2_latent", title = "TRELLIS.2 latent", description = "A structured latent: features on occupied voxels (shape or texture)." },
+]
+
+[tool.graft.category_labels]
+"3d" = "3D"
+"3d/mesh" = "Mesh"
+"3d/trellis2" = "TRELLIS.2"
+"loaders/3d" = "3D models"
+
+# TRELLIS.2 checkpoints (config from shapes; the release's sibling .json is read when present).
+[[tool.graft.model_rules]]
+kind = "mesh_model"
+arch = "trellis2"
+subtype = "ss_flow"
+description = "TRELLIS.2 sparse-structure flow transformer"
+tensors = [{ name = "t_embedder.mlp.0.weight", shape = [-1, 256] }, { name = "blocks.0.self_attn.to_qkv.weight" }, { name = "blocks.0.cross_attn.to_kv.weight" }, { name = "input_layer.weight", shape = [-1, 8] }, { name = "out_layer.weight", shape = [8, -1] }]
+
+[[tool.graft.model_rules]]
+kind = "mesh_model"
+arch = "trellis2"
+subtype = "shape_flow"
+description = "TRELLIS.2 shape structured-latent flow transformer"
+tensors = [{ name = "t_embedder.mlp.0.weight", shape = [-1, 256] }, { name = "blocks.0.self_attn.to_qkv.weight" }, { name = "blocks.0.cross_attn.to_kv.weight" }, { name = "input_layer.weight", shape = [-1, 32] }, { name = "out_layer.weight", shape = [32, -1] }]
+
+[[tool.graft.model_rules]]
+kind = "mesh_model"
+arch = "trellis2"
+subtype = "tex_flow"
+description = "TRELLIS.2 texture structured-latent flow transformer"
+tensors = [{ name = "t_embedder.mlp.0.weight", shape = [-1, 256] }, { name = "blocks.0.self_attn.to_qkv.weight" }, { name = "blocks.0.cross_attn.to_kv.weight" }, { name = "input_layer.weight", shape = [-1, 64] }, { name = "out_layer.weight", shape = [32, -1] }]
+
+[[tool.graft.model_rules]]
+kind = "mesh_model"
+arch = "trellis2"
+subtype = "ss_decoder"
+description = "TRELLIS sparse-structure decoder (3D convolutions, 8-channel latent to occupancy)"
+tensors = [{ name = "input_layer.weight", shape = [-1, 8, 3, 3, 3] }, { name = "middle_block.0.conv1.weight" }, { name = "out_layer.2.weight", shape = [1, -1, 3, 3, 3] }]
+
+[[tool.graft.model_rules]]
+kind = "image_encoder"
+arch = "dinov3"
+folder = true
+description = "DINOv3 ViT image encoder (Hugging Face folder)"
+config = { model_type = "dinov3_vit" }
+files = ["config.json", "*.safetensors"]
+
+[[tool.graft.model_rules]]
+kind = "image_encoder"
+arch = "dinov3"
+description = "DINOv3 ViT image encoder weights"
+tensors = [{ name = "embeddings.register_tokens" }, { name = "embeddings.patch_embeddings.weight", shape = [-1, 3, 16, 16] }, { name = "layer.0.attention.q_proj.weight" }]
+
+# Downloads for the TRELLIS.2 stages (MIT) and the DINOv3 ViT-L/16 conditioner (ungated mirror of the official weights).
+[[tool.graft.models]]
+id = "trellis2-ss-flow"
+title = "TRELLIS.2 sparse-structure flow (1.3B)"
+kind = "mesh_model"
+arch = "trellis2"
+license = { name = "mit", url = "https://huggingface.co/microsoft/TRELLIS.2-4B" }
+huggingface = { repo = "microsoft/TRELLIS.2-4B", revision = "af44b45f2e35a493886929c6d786e563ec68364d", patterns = ["ckpts/ss_flow_img_dit_1_3B_64_bf16.safetensors"] }
+files = [{ path = "ckpts/ss_flow_img_dit_1_3B_64_bf16.safetensors", size = 2584426920, sha256 = "ca01377c485bec418076d38ee80166d32dc776d744f2553b835cba1e97a7abf6" }]
+
+[[tool.graft.models]]
+id = "trellis2-shape-flow-512"
+title = "TRELLIS.2 shape flow, 512 (1.3B)"
+kind = "mesh_model"
+arch = "trellis2"
+license = { name = "mit", url = "https://huggingface.co/microsoft/TRELLIS.2-4B" }
+huggingface = { repo = "microsoft/TRELLIS.2-4B", revision = "af44b45f2e35a493886929c6d786e563ec68364d", patterns = ["ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors"] }
+files = [{ path = "ckpts/slat_flow_img2shape_dit_1_3B_512_bf16.safetensors", size = 2584574424, sha256 = "ec5e0917ef9b7e25ad51dffc7d19687a42019871f94239f2fa7f86264c55b70f" }]
+
+[[tool.graft.models]]
+id = "trellis2-shape-flow-1024"
+title = "TRELLIS.2 shape flow, 1024 (1.3B)"
+kind = "mesh_model"
+arch = "trellis2"
+license = { name = "mit", url = "https://huggingface.co/microsoft/TRELLIS.2-4B" }
+huggingface = { repo = "microsoft/TRELLIS.2-4B", revision = "af44b45f2e35a493886929c6d786e563ec68364d", patterns = ["ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors"] }
+files = [{ path = "ckpts/slat_flow_img2shape_dit_1_3B_1024_bf16.safetensors", size = 2584574424, sha256 = "07cd0596f634c5adc1890023d16023afc5eed02fb84b22bb23aff5bf0030fbbd" }]
+
+[[tool.graft.models]]
+id = "trellis2-tex-flow-512"
+title = "TRELLIS.2 texture flow, 512 (1.3B)"
+kind = "mesh_model"
+arch = "trellis2"
+license = { name = "mit", url = "https://huggingface.co/microsoft/TRELLIS.2-4B" }
+huggingface = { repo = "microsoft/TRELLIS.2-4B", revision = "af44b45f2e35a493886929c6d786e563ec68364d", patterns = ["ckpts/slat_flow_imgshape2tex_dit_1_3B_512_bf16.safetensors"] }
+files = [{ path = "ckpts/slat_flow_imgshape2tex_dit_1_3B_512_bf16.safetensors", size = 2584672728, sha256 = "8371aa1c5d13be79dcd5ddfd2cf3835e902e204dc34427169a1c702828e1a94d" }]
+
+[[tool.graft.models]]
+id = "trellis2-tex-flow-1024"
+title = "TRELLIS.2 texture flow, 1024 (1.3B)"
+kind = "mesh_model"
+arch = "trellis2"
+license = { name = "mit", url = "https://huggingface.co/microsoft/TRELLIS.2-4B" }
+huggingface = { repo = "microsoft/TRELLIS.2-4B", revision = "af44b45f2e35a493886929c6d786e563ec68364d", patterns = ["ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors"] }
+files = [{ path = "ckpts/slat_flow_imgshape2tex_dit_1_3B_1024_bf16.safetensors", size = 2584672728, sha256 = "580401269059a339b8318ab9ced459a13ba63391721c83a6c383198c29e77686" }]
+
+[[tool.graft.models]]
+id = "trellis-ss-decoder"
+title = "TRELLIS sparse-structure decoder"
+kind = "mesh_model"
+arch = "trellis2"
+license = { name = "mit", url = "https://huggingface.co/microsoft/TRELLIS-image-large" }
+huggingface = { repo = "microsoft/TRELLIS-image-large", revision = "25e0d31ffbebe4b5a97464dd851910efc3002d96", patterns = ["ckpts/ss_dec_conv3d_16l8_fp16.safetensors"] }
+files = [{ path = "ckpts/ss_dec_conv3d_16l8_fp16.safetensors", size = 147591972, sha256 = "1c76d4a40519aa2d711cc263a8404105231ac26db31d946bed48b84fee79009a" }]
+
+[[tool.graft.models]]
+id = "dinov3-vitl16"
+title = "DINOv3 ViT-L/16 image encoder"
+kind = "image_encoder"
+arch = "dinov3"
+folder = true
+license = { name = "DINOv3 License", url = "https://huggingface.co/camenduru/dinov3-vitl16-pretrain-lvd1689m/blob/main/LICENSE.md" }
+huggingface = { repo = "camenduru/dinov3-vitl16-pretrain-lvd1689m", revision = "3c276edd87d6f6e569ff0c4400e086807d0f3881", patterns = ["config.json", "preprocessor_config.json", "model.safetensors"] }
+files = [
+    { path = "config.json", size = 745, sha256 = "135ecd23e34a70b6fbed8b083fdecb319b7e3a54e3d849258bbe4ddcf1783bb5" },
+    { path = "preprocessor_config.json", size = 585, sha256 = "960c41d1f3a7778b936365769a2d90550b318a6c0a53a0296957adacfe5e0dd7" },
+    { path = "model.safetensors", size = 1212559808, sha256 = "dcb2e45127cccbf1601e5f42fef165eea275c8e5213197e8dcf3f48822718179" },
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graft_3d"]
+
+[dependency-groups]
+dev = [
+    "graft-worker",
+]
