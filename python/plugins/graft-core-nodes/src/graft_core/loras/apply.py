@@ -394,11 +394,16 @@ def _side(state: PatchState, key, module: nn.Module, planned: Planned, p: Placem
         else:
             down = down if down.dim() == 4 else down[:, :, None, None]
             up = up if up.dim() == 4 else up[:, :, None, None]
-        cached = _Cached({"down": down, "up": up * (strength * planned.adapter.scale), "mid": mid})
+        diff_b = planned.adapter.bias_delta(work) if getattr(module, "bias", None) is not None else None  # as _merge
+        cached = _Cached({"down": down, "up": up * (strength * planned.adapter.scale), "mid": mid,
+                          "bias": None if diff_b is None else (_into(_rows(diff_b, p), p) * strength).cpu()})
 
         def term(x: torch.Tensor, out: torch.Tensor, c=cached, conv=conv) -> torch.Tensor:
             t = c.on(x.device, out.dtype)
-            return side_lowrank(x.to(out.dtype), t["down"], t["up"], t["mid"], conv)
+            y = side_lowrank(x.to(out.dtype), t["down"], t["up"], t["mid"], conv)
+            if t["bias"] is None:
+                return y
+            return y + (t["bias"].view(-1, 1, 1) if conv is not None else t["bias"])
     else:
         base = plain_weight(module).to(work) if (planned.adapter.weight_dependent or planned.adapter.dora is not None) else None
         if planned.adapter.kind == "bias":

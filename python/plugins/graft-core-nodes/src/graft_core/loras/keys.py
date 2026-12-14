@@ -130,7 +130,7 @@ _KINDS = (
     ("hada_w1_a", "loha", {"hada_w1_a", "hada_w1_b", "hada_w2_a", "hada_w2_b"}, {"hada_t1", "hada_t2"}),
     ("lokr_", "lokr", set(), {"lokr_w1", "lokr_w1_a", "lokr_w1_b", "lokr_w2", "lokr_w2_a", "lokr_w2_b", "lokr_t2"}),
     ("lora_mid.weight", "locon_tucker", {"lora_down.weight", "lora_up.weight", "lora_mid.weight"}, set()),
-    ("lora_down.weight", "lora", {"lora_down.weight", "lora_up.weight"}, set()),
+    ("lora_down.weight", "lora", {"lora_down.weight", "lora_up.weight"}, {"diff_b"}),  # diff_b: a bias delta beside the factors
     ("diff", "diff", {"diff"}, {"diff_b"}),
 )
 _COMMON = {"alpha", "dora_scale"}
