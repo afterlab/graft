@@ -24,6 +24,7 @@ running an example fills each one with an installed file of that kind (pick anot
 | `folder-batch` | Load images from a folder, then SDXL image to image over every picture with `Map` |
 | `sam3-segment` | SAM 3: every instance of a text prompt, and an exemplar box with a negative point, previewed as mask overlays |
 | `sam3-track-video` | SAM 3: find an object on one frame of `input/pan.mp4` and follow it both ways |
+| `birefnet-remove-background` | BiRefNet: a hard mask and a soft matte with cleaned edge colours, previewed over the picture |
 
 `sdxl-vpred-full` and `flux-dev-gguf-sdxl-detail` are the files described in
 [docs/contracts/graph-format.md](../docs/contracts/graph-format.md). Checks that run no model:
