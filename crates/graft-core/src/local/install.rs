@@ -43,6 +43,8 @@ fn git(args: &[&str], cwd: Option<&Path>) -> Result<String> {
     cmd.args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null());
+    // Windows: no console window over the app for each git call.
+    graft_types::process::hide_console(&mut cmd);
     if let Some(dir) = cwd {
         cmd.current_dir(dir);
     }
@@ -262,7 +264,8 @@ impl LocalEngine {
             link_dir(Path::new(&fetched.source.location), &target)
         } else {
             write_source(&fetched.dir, &fetched.source)?;
-            std::fs::rename(&fetched.dir, &target)
+            // Retried on Windows: a folder cannot be renamed while a scanner reads a file just copied into it.
+            graft_types::fs_util::rename(&fetched.dir, &target)
         };
         placed.map_err(|e| io_err(target.display(), e))?;
         if fetched.source.kind == SourceKind::Link {
@@ -323,14 +326,14 @@ impl LocalEngine {
             .symlink_metadata()
             .map_err(|e| io_err(root.display(), e))?;
         if meta.file_type().is_symlink() {
-            std::fs::remove_file(&root).map_err(|e| io_err(root.display(), e))?;
+            remove_link(&root).map_err(|e| io_err(root.display(), e))?;
             let _ = std::fs::remove_file(
                 self.config
                     .user_plugin_dir()
                     .join(format!(".{name}.source.json")),
             );
         } else {
-            std::fs::remove_dir_all(&root).map_err(|e| io_err(root.display(), e))?;
+            graft_types::fs_util::remove_dir_all(&root).map_err(|e| io_err(root.display(), e))?;
         }
         let report = self
             .reload(ReloadOptions {
@@ -357,16 +360,29 @@ fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(from, to)
 }
 
+/// A symbolic link where Windows allows one (Developer Mode, an administrator), else a junction, which
+/// every user may make: without Developer Mode `--link` used to fail with ERROR_PRIVILEGE_NOT_HELD.
 #[cfg(windows)]
 fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     const ERROR_PRIVILEGE_NOT_HELD: i32 = 1314;
-    std::os::windows::fs::symlink_dir(from, to).map_err(|e| {
-        if e.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) {
-            std::io::Error::new(e.kind(), "Windows allows folder links only with Developer Mode on (Settings > System > For developers) or from an administrator prompt; turn it on, or add the folder without --link (Graft keeps a copy)")
-        } else {
-            e
+    match std::os::windows::fs::symlink_dir(from, to) {
+        Err(e) if e.raw_os_error() == Some(ERROR_PRIVILEGE_NOT_HELD) => {
+            super::junction::create(from, to).map_err(|j| {
+                std::io::Error::new(j.kind(), format!("Windows refused a folder link ({e}) and a junction ({j}); add the folder without --link (Graft keeps a copy)"))
+            })
         }
-    })
+        other => other,
+    }
+}
+
+/// Removes a folder link (not what it points to). Windows removes a folder symlink or a junction as a
+/// folder (`remove_dir`); `remove_file` there fails with "Access is denied".
+pub(crate) fn remove_link(link: &Path) -> std::io::Result<()> {
+    if cfg!(windows) {
+        graft_types::fs_util::retry_busy(|| std::fs::remove_dir(link))
+    } else {
+        std::fs::remove_file(link)
+    }
 }
 
 fn linked_source(user_dir: &Path, name: &str) -> Option<InstallSource> {
@@ -413,9 +429,11 @@ fn refresh(root: &Path, source: &InstallSource, user_dir: &Path) -> Result<()> {
                 },
             )?;
             let old = user_dir.join(format!(".old-{}", short_id('o')));
-            std::fs::rename(root, &old).map_err(|e| io_err(root.display(), e))?;
-            if let Err(e) = std::fs::rename(&stage, root) {
-                return Err(match std::fs::rename(&old, root) {
+            // Retried on Windows, where a folder with a file open in it cannot be renamed for that moment.
+            let rename = graft_types::fs_util::rename;
+            rename(root, &old).map_err(|e| io_err(root.display(), e))?;
+            if let Err(e) = rename(&stage, root) {
+                return Err(match rename(&old, root) {
                     Ok(()) => io_err(root.display(), e),
                     Err(back) => other(format!(
                         "{}: {e}; putting the previous copy back from {} failed too: {back}",
@@ -424,7 +442,7 @@ fn refresh(root: &Path, source: &InstallSource, user_dir: &Path) -> Result<()> {
                     )),
                 });
             }
-            let _ = std::fs::remove_dir_all(&old);
+            let _ = graft_types::fs_util::remove_dir_all(&old);
             Ok(())
         }
     }

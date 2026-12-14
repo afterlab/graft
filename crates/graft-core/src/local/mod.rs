@@ -13,6 +13,8 @@ mod gitgc;
 mod gitplug;
 mod iface;
 mod install;
+#[cfg(windows)]
+mod junction;
 mod plugins;
 mod portable;
 mod prefs;
