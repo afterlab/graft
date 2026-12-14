@@ -1,0 +1,181 @@
+//! The downloader against a local HTTP server: a first download, a resume, a restart when the server
+//! ignores the range, a dropped connection and a wrong checksum. These run on every platform CI
+//! covers; the first one is the Windows "Access is denied (os error 5)" failure of 0.1.0-alpha.1.
+
+use super::*;
+use sha2::{Digest, Sha256};
+use std::{
+    io::{BufRead, BufReader, Write},
+    net::TcpListener,
+    path::PathBuf,
+    sync::{Arc, Mutex, atomic::AtomicBool},
+    thread,
+};
+
+#[derive(Clone, Copy)]
+enum Mode {
+    /// Answers a range request with 206 and the rest.
+    Ranges,
+    /// Always 200 and the whole file.
+    IgnoreRange,
+    /// Like `Ranges`, but the first answer stops after this many bytes.
+    DropFirstAfter(usize),
+}
+
+/// A one-file server on 127.0.0.1; `ranges` records each request's `Range` start (`None`: no range).
+struct Server {
+    url: String,
+    ranges: Arc<Mutex<Vec<Option<usize>>>>,
+}
+
+fn serve(body: Vec<u8>, mode: Mode) -> Server {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!(
+        "http://{}/file.bin",
+        listener.local_addr().expect("address")
+    );
+    let ranges = Arc::new(Mutex::new(Vec::new()));
+    let seen = ranges.clone();
+    thread::spawn(move || {
+        for (n, stream) in listener.incoming().enumerate() {
+            let Ok(mut stream) = stream else { continue };
+            let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+            let mut range = None;
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim_end().is_empty() {
+                    break;
+                }
+                let line = line.trim_end().to_ascii_lowercase();
+                if let Some(v) = line.strip_prefix("range: bytes=") {
+                    range = v.trim_end_matches('-').parse::<usize>().ok();
+                }
+            }
+            seen.lock().unwrap().push(range);
+            let from = match mode {
+                Mode::IgnoreRange => 0,
+                _ => range.unwrap_or(0),
+            };
+            let rest = &body[from..];
+            let head = if from > 0 {
+                format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {from}-{}/{}\r\nConnection: close\r\n\r\n",
+                    rest.len(),
+                    body.len() - 1,
+                    body.len()
+                )
+            } else {
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    rest.len()
+                )
+            };
+            let send = match mode {
+                Mode::DropFirstAfter(k) if n == 0 => &rest[..k],
+                _ => rest,
+            };
+            let _ = stream.write_all(head.as_bytes());
+            let _ = stream.write_all(send);
+            let _ = stream.flush();
+        }
+    });
+    Server { url, ranges }
+}
+
+fn body(len: usize) -> Vec<u8> {
+    (0..len).map(|i| (i * 31 % 251) as u8).collect()
+}
+
+fn sha(bytes: &[u8]) -> String {
+    graft_types::fs_util::hex(&Sha256::digest(bytes))
+}
+
+/// A fresh folder for one test; the `.part` file goes in it.
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("graft-fetch-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("scratch folder");
+    dir
+}
+
+fn run(server: &Server, part: &Path, data: &[u8], sha256: &str) -> Result<(), DownloadError> {
+    let never = AtomicBool::new(false);
+    let sink = Sink {
+        progress: &|_| {},
+        note: &|_| {},
+        cancel: &never,
+    };
+    fetch(
+        &agent(),
+        &server.url,
+        None,
+        part,
+        data.len() as u64,
+        sha256,
+        &sink,
+    )
+}
+
+#[test]
+fn first_download_writes_the_whole_file() {
+    let data = body(600_000);
+    let server = serve(data.clone(), Mode::Ranges);
+    let dir = scratch("first");
+    let part = dir.join("file.part");
+    run(&server, &part, &data, &sha(&data)).expect("first download");
+    assert_eq!(fs::read(&part).unwrap(), data);
+    assert_eq!(*server.ranges.lock().unwrap(), vec![None]);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn resume_continues_from_the_bytes_on_disk() {
+    let data = body(400_000);
+    let server = serve(data.clone(), Mode::Ranges);
+    let dir = scratch("resume");
+    let part = dir.join("file.part");
+    fs::write(&part, &data[..123_456]).unwrap();
+    run(&server, &part, &data, &sha(&data)).expect("resumed download");
+    assert_eq!(fs::read(&part).unwrap(), data);
+    assert_eq!(*server.ranges.lock().unwrap(), vec![Some(123_456)]);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_server_that_ignores_the_range_restarts_the_file() {
+    let data = body(300_000);
+    let server = serve(data.clone(), Mode::IgnoreRange);
+    let dir = scratch("restart");
+    let part = dir.join("file.part");
+    // Bytes that are not the file's: kept they would corrupt it, so the restart must truncate.
+    fs::write(&part, vec![b'x'; 50_000]).unwrap();
+    run(&server, &part, &data, &sha(&data)).expect("restarted download");
+    assert_eq!(fs::read(&part).unwrap(), data);
+    assert_eq!(*server.ranges.lock().unwrap(), vec![Some(50_000)]);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_dropped_connection_resumes_with_a_range() {
+    let data = body(200_000);
+    let server = serve(data.clone(), Mode::DropFirstAfter(70_000));
+    let dir = scratch("dropped");
+    let part = dir.join("file.part");
+    run(&server, &part, &data, &sha(&data)).expect("download after a drop");
+    assert_eq!(fs::read(&part).unwrap(), data);
+    assert_eq!(*server.ranges.lock().unwrap(), vec![None, Some(70_000)]);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_wrong_checksum_downloads_once_more_then_fails() {
+    let data = body(10_000);
+    let server = serve(data.clone(), Mode::Ranges);
+    let dir = scratch("checksum");
+    let part = dir.join("file.part");
+    let err = run(&server, &part, &data, &"0".repeat(64)).expect_err("checksum mismatch");
+    assert_eq!(err.kind, ErrorKind::Checksum);
+    assert!(!part.exists(), "a part that does not verify is removed");
+    assert_eq!(*server.ranges.lock().unwrap(), vec![None, None]);
+    let _ = fs::remove_dir_all(dir);
+}

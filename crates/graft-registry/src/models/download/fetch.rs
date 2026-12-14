@@ -5,6 +5,7 @@
 //! log line.
 
 use super::{DownloadError, ErrorKind};
+use graft_types::fs_util;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File, OpenOptions},
@@ -56,7 +57,7 @@ pub fn fetch(
         if digest == sha256 {
             return Ok(());
         }
-        let _ = fs::remove_file(part);
+        let _ = fs_util::remove_file(part);
         if round == 1 {
             return Err(DownloadError::new(
                 ErrorKind::Checksum,
@@ -96,7 +97,7 @@ fn fetch_once(
         }
         let have = fs::metadata(part).map(|m| m.len()).unwrap_or(0);
         if have > size {
-            let _ = fs::remove_file(part);
+            let _ = fs_util::remove_file(part);
             continue;
         }
         if attempt > 1 {
@@ -239,16 +240,22 @@ fn get(
     if let Some(parent) = part.parent() {
         fs::create_dir_all(parent).map_err(|e| io_error("creating the download folder", e))?;
     }
+    // A plain write handle, never `append(true)`: on Windows an append handle carries only
+    // FILE_APPEND_DATA, and truncating (`set_len`, SetEndOfFile) needs FILE_WRITE_DATA, so every first
+    // download there failed with "Access is denied" (os error 5). Linux allows ftruncate on an O_APPEND
+    // file, which hid it. The position is set explicitly instead: the resume offset after a 206, 0 after
+    // a 200. `set_len(done)` drops whatever lies past the bytes kept (all of them after a 200; nothing
+    // after a 206, where `done` is the part's length), so resume and restart behave as before.
     let mut file = OpenOptions::new()
+        .write(true)
         .create(true)
-        .append(true)
+        .truncate(false)
         .open(part)
         .map_err(|e| io_error("opening the download file", e))?;
+    let restart = |e| io_error("restarting the download file", e);
+    file.set_len(done).map_err(restart)?;
+    file.seek(SeekFrom::Start(done)).map_err(restart)?;
     if done == 0 {
-        file.set_len(0)
-            .map_err(|e| io_error("restarting the download file", e))?;
-        file.seek(SeekFrom::Start(0))
-            .map_err(|e| io_error("restarting the download file", e))?;
         *hasher = Sha256::new();
     }
     let mut body = resp.into_body().into_reader();
@@ -314,3 +321,7 @@ fn classify(e: &ureq::Error) -> ErrorKind {
         _ => ErrorKind::Network,
     }
 }
+
+#[cfg(test)]
+#[path = "fetch_tests.rs"]
+mod tests;
