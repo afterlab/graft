@@ -1,0 +1,266 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d4a01",
+  "meta": {
+    "title": "Captions and Save text",
+    "description": "Describe a picture with a Qwen3-VL file, caption it with Florence-2, tag it with the WD tagger, and save each text next to the picture (same name, .txt) or as its own file.",
+    "tags": [
+      "caption",
+      "describe",
+      "florence",
+      "tagger",
+      "save text",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.1/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        },
+        "icc": {
+          "value": "convert to sRGB"
+        },
+        "mask_from": {
+          "value": "alpha"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.2/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_load:image"
+        },
+        "filename_prefix": {
+          "value": "captions/photo"
+        },
+        "format": {
+          "value": "png"
+        },
+        "quality": {
+          "value": 95
+        },
+        "bit_depth": {
+          "value": "8"
+        },
+        "dpi": {
+          "value": 0
+        },
+        "icc_profile": {
+          "value": "none"
+        },
+        "metadata": {
+          "value": "graft+a1111"
+        },
+        "ai_label": {
+          "value": false
+        },
+        "content_credentials": {
+          "value": "off"
+        },
+        "credentials_cert": {
+          "value": ""
+        },
+        "credentials_key": {
+          "value": ""
+        }
+      }
+    },
+    "n_llm": {
+      "type": "graft.core@1.0/LoadLLM",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*qwen3*vl*8b*",
+            "kind": "text_encoder"
+          }
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "residency": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_describe": {
+      "type": "graft.core@1.0/Describe",
+      "inputs": {
+        "llm": {
+          "from": "n_llm:llm"
+        },
+        "images": {
+          "from": "n_load:image"
+        },
+        "prompt": {
+          "value": "Describe this image."
+        },
+        "system": {
+          "value": ""
+        },
+        "preset": {
+          "value": "generic_caption"
+        },
+        "max_new_tokens": {
+          "value": 0
+        },
+        "temperature": {
+          "value": -1.0
+        },
+        "top_p": {
+          "value": -1.0
+        },
+        "top_k": {
+          "value": -1
+        },
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        "greedy": {
+          "value": true
+        },
+        "stop": {
+          "value": ""
+        },
+        "thinking": {
+          "value": false
+        },
+        "fast_decode": {
+          "value": false
+        }
+      }
+    },
+    "n_side": {
+      "type": "graft.core@1.0/SaveText",
+      "inputs": {
+        "texts": {
+          "from": "n_describe:texts"
+        },
+        "text": {
+          "value": ""
+        },
+        "files": {
+          "from": "n_save:files"
+        },
+        "filename_prefix": {
+          "value": "graft_text"
+        },
+        "mode": {
+          "value": "overwrite"
+        }
+      }
+    },
+    "n_caption": {
+      "type": "graft.core@1.0/Caption",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*florence*",
+            "kind": "annotator"
+          }
+        },
+        "images": {
+          "from": "n_load:image"
+        },
+        "task": {
+          "value": "detailed_caption"
+        },
+        "text": {
+          "value": ""
+        },
+        "max_new_tokens": {
+          "value": 1024
+        },
+        "num_beams": {
+          "value": 3
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_cap_text": {
+      "type": "graft.core@1.0/SaveText",
+      "inputs": {
+        "texts": {
+          "from": "n_caption:texts"
+        },
+        "text": {
+          "value": ""
+        },
+        "filename_prefix": {
+          "value": "captions/florence"
+        },
+        "mode": {
+          "value": "overwrite"
+        }
+      }
+    },
+    "n_tag": {
+      "type": "graft.core@1.0/TagImage",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*wd*eva02*",
+            "kind": "annotator"
+          }
+        },
+        "images": {
+          "from": "n_load:image"
+        },
+        "general_threshold": {
+          "value": 0.35
+        },
+        "character_threshold": {
+          "value": 0.85
+        },
+        "exclude": {
+          "value": ""
+        },
+        "underscores": {
+          "value": false
+        },
+        "prefix": {
+          "value": ""
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_tag_text": {
+      "type": "graft.core@1.0/SaveText",
+      "inputs": {
+        "texts": {
+          "from": "n_tag:texts"
+        },
+        "text": {
+          "value": ""
+        },
+        "filename_prefix": {
+          "value": "captions/tags"
+        },
+        "mode": {
+          "value": "overwrite"
+        }
+      }
+    }
+  }
+}
