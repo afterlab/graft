@@ -27,6 +27,8 @@ pub fn icon_button(
     };
     let button = div()
         .id(id)
+        .role(Role::Button)
+        .aria_label(crate::icons::spoken(glyph))
         .size(side)
         .flex_none()
         .flex()

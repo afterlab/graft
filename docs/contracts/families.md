@@ -48,7 +48,7 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
 Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
 detect before the KL autoencoder, which claims any LDM-layout file. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
 32 channels, 2x2-patchified and batch-norm normalised to the DiT's 128-channel `[B, 128, H/16, W/16]` latent, the small
-decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules; `examples/scan
+decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); `examples/scan
 --plugins <plugin folder>...` applies a plugin's rules (the scan harness `tiny/sparse.py` passes the family's plugin).
 
 ## 4. Quantised weights and text runtime (interfaces)
@@ -94,7 +94,25 @@ decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` 
   `A := from_input(family)`; `family` lists the families with a `decoder_llm` text slot; the file's subtype
   (`qwen3_4b`, `qwen3vl_8b`, `qwen25vl_7b`, `qwen35_9b`, `qwen3vl_32b_h3`, ...; plugin header rules give the registry
   the same subtypes) picks the slot; the slot's recipe decides the layers built. Descriptor: `slot`, `encoder`,
-  `subtype`, `layers`, `storage`, `device` (stream = sequential offload).
+  `subtype`, `layers`, `storage`, `device` (stream = sequential offload), `vision` (auto: a VL file's tower is attached
+  on the first picture; off: pictures are refused).
+- **Pictures and videos** (`CN/text/vision`): `encode(module, recipe, prompts, images=, videos=)` takes one entry per
+  prompt (a picture, a list or None); the rendered prompt holds one `vision.processing.IMAGE` / `VIDEO` placeholder per
+  picture / video. The release's processor (vendored `preprocessor_config.json` / `video_preprocessor_config.json`:
+  Qwen2.5-VL patch 14, Qwen3-VL and Qwen3.5 patch 16, merge 2, temporal patch 2) expands each to `grid.prod() //
+  merge**2` pad tokens (Qwen3-VL videos: a `<t seconds>` label per merged frame pair; `extras["fps"]`), and the
+  forward runs through transformers' multimodal model class (features at the pads, deepstack, 3-axis rotary positions
+  from the token types and the attention mask; a recipe's `positions` applies only without pictures). Pictures come
+  as Graft images (`[H, W, C]` / `[1, H, W, C]`, 4 channels = RGBA), numpy or PIL. Outputs add `extras["image_pad_mask"]`
+  and `extras["vision_mask"]` in the layout of `embeds`. Render helpers: `recipe.chat` (image / video items before the
+  text), `recipe.template(text, image_block=, joiner=, image_text=, image_rule=)`; rules in `vision.resize`: `area`
+  (Edit-Plus 384x384 area, multiple 32), `on_white` (Qwen-Image 2.1), `h3_canvas` / `h3_keyframes` (stretch the first,
+  cover-crop the rest), `h3_video_frames` (reference-video sampling). `api.encode_ids(module, ids, taps, vision=)` runs
+  an already tokenized presentation; `api.vision_inputs(family, images=, videos=)` and `api.tokens_per_image` build one.
+- **Image encoders** (`api.load_image_encoder(path)`, `api.encode_images(encoder, images, hidden_layer=)`): CLIP ViT
+  (`vision_model.*` + `visual_projection`; ViT-H/14 for Wan), SigLIP (729 tokens at 384 px) and SigLIP2 (NaFlex,
+  `spatial_shapes`), sizes from the header, transformers classes, the release's image processor; returns
+  `last_hidden_state`, `pooled`, `image_embeds` (CLIP projection) and `hidden` (`hidden_states[hidden_layer]`, Wan: -2).
 
 ## 5. Shared call sites (seam SM17)
 

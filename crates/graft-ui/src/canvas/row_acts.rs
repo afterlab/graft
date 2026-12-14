@@ -48,10 +48,13 @@ impl CanvasView {
                 cx.notify();
             }
             RowAct::Pose(key, act) => self.pose_act(key, act, window, cx),
+            RowAct::Region(key, act) => self.region_act(key, act, window, cx),
             RowAct::EditPrompt(key) => {
                 self.widgets.focus(key, window, cx);
                 cx.notify();
             }
+            RowAct::PickRow(key, n) => self.request_row_model(key, n, cx),
+            RowAct::Refresh => cx.notify(),
         }
     }
 
@@ -89,6 +92,16 @@ impl CanvasView {
         };
         self.log(format_args!("model picker {}.{} kind={kind}", target.node, target.port));
         cx.emit(CanvasEvent::PickModel { target, kind: kind.to_string(), arch: arch.map(|a| a.to_string()), folder, current, at });
+    }
+
+    /// The model picker for row `n` of a repeat-rows input (Z2); the pick edits that row.
+    fn request_row_model(&mut self, key: Key, n: usize, cx: &mut Context<Self>) {
+        let Some(at) = self.row_anchor(key, cx) else { return };
+        let (Some(target), Some(row)) = (self.target_of(key), self.shared.graph.borrow().nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).cloned()) else { return };
+        let Some((kind, current)) = crate::models::picker::row_request(&row, n) else { return };
+        crate::models::picker::pending_row(target.clone(), n, cx);
+        self.log(format_args!("model picker {}.{} row {n} kind={kind}", target.node, target.port));
+        cx.emit(CanvasEvent::PickModel { target, kind, arch: None, folder: false, current, at });
     }
 
     fn request_mask(&mut self, key: Key, cx: &mut Context<Self>) {
@@ -130,6 +143,15 @@ impl CanvasView {
 
     /// A model chosen in the picker becomes the input's constant, one edit.
     pub fn apply_model(&mut self, target: &InputTarget, entry: &ModelEntry, cx: &mut Context<Self>) {
+        // Z2: a pick for a row of a repeat-rows input edits that row (and the input's files).
+        let row_ops = crate::models::picker::row_pick_ops(&self.shared.graph.borrow(), self.editor.scope(), target, entry, cx);
+        if let Some(ops) = row_ops {
+            let label = format!("Choose {} for {} · {}", entry.name, self.node_title(&target.node), target.port);
+            self.end_coalescing();
+            self.transact(Transaction { ops, label: Some(label), coalesce: None }, cx);
+            crate::models::picker::picked(entry, cx);
+            return;
+        }
         let to = InPortRef { node: NodeId::new(target.node.as_ref()), port: PortName::new(target.port.as_ref()) };
         let model = ModelRef {
             sha256: entry.sha256.clone(),

@@ -97,10 +97,22 @@ pub enum WidgetKind {
     Curve { rgb: bool },
     /// OpenPose keypoint JSON, edited in the pose editor over the image the node's `image_port` input holds.
     Pose { image_port: Option<SharedString> },
+    /// Boxes (`x0,y0,x1,y1; …` in 0..1) drawn over the image `image_port` holds; `single` keeps one.
+    Bbox { image_port: Option<SharedString>, single: bool },
+    /// Points (`x,y; …` in 0..1) clicked on the image `image_port` holds.
+    Points { image_port: Option<SharedString> },
+    /// The `x` of a crop rectangle (with the node's `y`, `width`, `height`) drawn over the image
+    /// `image_port` holds; `min`/`max`/`step` are `x`'s own bounds.
+    Crop { image_port: Option<SharedString>, min: f64, max: f64, step: f64 },
     /// A model reference: a trigger that opens the model picker for this kind of model file (or, with
     /// `folder`, of model folder: a `ModelDir<kind>` input).
     /// `arch`: the input takes only files of this architecture (the picker lists only those).
     Model { kind: SharedString, folder: bool, arch: Option<SharedString> },
+    /// Rows the user adds, removes and reorders (`controls::repeat_rows`); the value is the JSON
+    /// array text. `list`: the port is a `List<ModelFile<kind>>` (one model reference per row);
+    /// `files`: the input kept equal to the rows' model references; `tags_from`: the prompt input
+    /// whose `<lora:…>` tags add rows.
+    Rows { columns: Rc<[super::controls::repeat_rows::Col]>, list: bool, files: Option<SharedString>, tags_from: Option<SharedString> },
 }
 
 impl WidgetKind {
@@ -119,7 +131,11 @@ impl WidgetKind {
             WidgetKind::Mask { .. } => "mask",
             WidgetKind::Curve { .. } => "curve",
             WidgetKind::Pose { .. } => "pose",
+            WidgetKind::Bbox { .. } => "bbox",
+            WidgetKind::Points { .. } => "points",
+            WidgetKind::Crop { .. } => "crop",
             WidgetKind::Model { .. } => "model",
+            WidgetKind::Rows { .. } => "rows",
         }
     }
 }
@@ -184,6 +200,7 @@ impl Value {
             (Value::Bool(v), _) => if *v { "on" } else { "off" }.into(),
             (Value::Choice(i), Some(WidgetKind::Select { options })) => options.get(*i).cloned().unwrap_or_default(),
             (Value::Choice(i), _) => i.to_string().into(),
+            (Value::Text(s), Some(WidgetKind::Rows { columns, list, .. })) => super::controls::repeat_rows::summary(s, *list, columns),
             (Value::Text(s), _) => s.clone(),
         }
     }
