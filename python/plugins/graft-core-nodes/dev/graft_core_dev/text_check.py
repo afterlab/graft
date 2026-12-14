@@ -379,13 +379,23 @@ def dry(paths: list[Path]) -> None:
         text = {k[len(info.prefix):]: tuple(v.shape) for k, v in header.items() if k.startswith(info.prefix)
                 and not k.endswith(aux) and k[len(info.prefix):].startswith(("layers.", "embed_tokens.", "norm."))}
         scales = sum(1 for k in header if k.endswith(aux))
+        from collections import Counter
+
+        from graft_core.components.quant import UnsupportedFormat, detect_scheme
+        from graft_core.text.load import _wanted_keys
+
+        try:
+            formats = dict(Counter(s.fmt for s in detect_scheme({k: header[k] for k in _wanted_keys(info, header, info.layers)}, meta).values()))
+        except UnsupportedFormat as err:
+            formats = {"unsupported": str(err)[:120]}
         missing, unexpected = sorted(set(want) - set(text)), sorted(set(text) - set(want))
         # Packed quantised weights (nvfp4 / int4: two values per byte) have a different stored shape; the quant lane reads them.
         mismatched = [k for k in set(want) & set(text) if want[k] != text[k] and header[info.prefix + k].dtype not in ("U8", "I8")]
-        check(not missing and not unexpected and not mismatched,
+        check(not missing and not unexpected and not mismatched and "unsupported" not in formats,
               f"dry {path.name}: {info.family} {info.layout} {info.subtype} {info.layers} layers hidden {info.hidden}, storage {info.storage}, "
               f"quant {info.quant}, final norm {info.has_norm}, vision {info.vision}, lm_head {info.lm_head}; missing {len(missing)} "
-              f"unexpected {len(unexpected)} mismatched {len(mismatched)} {mismatched[:3]}, quant scale tensors {scales}, not encoder {len(info.ignored)}")
+              f"unexpected {len(unexpected)} mismatched {len(mismatched)} {mismatched[:3]}, quant scale tensors {scales}, not encoder {len(info.ignored)}, "
+              f"formats {formats}")
 
 
 def main() -> int:
