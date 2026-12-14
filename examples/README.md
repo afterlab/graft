@@ -33,6 +33,10 @@ running an example fills each one with an installed file of that kind (pick anot
 | `flux2-klein-9b-gguf` | FLUX.2 klein 9B from a Q4_K_M GGUF with the Qwen3-8B text encoder, 4 steps |
 | `flux2-dev` | FLUX.2 dev from a Q3 GGUF with the Mistral-Small-3 text encoder (4-bit), guidance 4, 20 steps |
 | `flux2-vae-roundtrip` | A picture through the FLUX.2 VAE and its small-decoder variant (encode, decode, save both) |
+| `flux3-klein` | FLUX 3 Image Klein (distilled, Q4_K_M GGUF): Qwen3-VL-4B text encoder, FLUX.2 VAE, 1024x1024, 16 steps at CFG 1 |
+| `flux3-klein-base` | FLUX 3 Image Klein base (Q4_K_M GGUF): 50 steps at CFG 3.5 with an empty negative prompt |
+| `flux3-klein-edit` | FLUX 3 two-reference edit (`input/source.png` and a crop of it) with a layout box that adds an element |
+| `flux3-upsampler` | The FLUX 3 prompt upsampler expands a request and an edit instruction (from the first picture, kept whole and cropped back), both rendered |
 | `sdxl-lora-stack` | two LoRAs as chained Load LoRA nodes, as one LoRA stack and as `<lora:name:w>` prompt tags (Prompt LoRAs): the same picture |
 | `image-scale-letterbox` | Scale image `fit_inside` with `divisible_by` 16 and an edge-pixel letterbox to the exact size |
 | `image-scale-megapixels` | Scale image to one megapixel, sides rounded down to a multiple of 64, read back with Image info |

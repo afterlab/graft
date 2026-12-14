@@ -48,7 +48,7 @@ prefix stripped) for descriptor fields; the first match wins and its `load` id r
 Every module in `CN/components/vae/` is imported with the registry, so a new VAE is one new file there; the specific VAEs
 detect before the KL autoencoder, which claims any LDM-layout file. `flux2` (`components/vae/flux2.py`) is the FLUX.2 VAE:
 32 channels, 2x2-patchified and batch-norm normalised to the DiT's 128-channel `[B, 128, H/16, W/16]` latent, the small
-decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b` / `flux2.dev`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); `examples/scan
+decoder variant included, LDM and diffusers key layouts. The pack `graft.flux2` declares its header rules and registers the FLUX.2 family (`flux2`, variants `flux2.klein4b` / `flux2.klein9b` / `flux2.dev`: 128 channels, /16, empirical shift, decoder-LLM text slots `qwen3_4b` / `qwen3_8b` with recipe `flux2.klein`, references at the `flux2` offsets; docs/families/flux2.md); it also registers FLUX 3 Image Klein (`flux3`, variants `flux3.klein` (flow map, the `flux3.schedule` sampler hook passes the target time) / `flux3.base`: the FLUX.2 VAE latent typed by the FLUX 3 VAE node, sigma shift 6.93, decoder-LLM text slot `qwen3vl_4b` with recipe `flux3`, references at l = -1, -2, ...; docs/families/flux3.md); `examples/scan
 --plugins <plugin folder>...` applies a plugin's rules (the scan harness `tiny/sparse.py` passes the family's plugin).
 
 ## 4. Quantised weights and text runtime (interfaces)

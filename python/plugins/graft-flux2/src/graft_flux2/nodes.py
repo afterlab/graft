@@ -19,6 +19,8 @@ from graft_flux2.loaders import LOADER
 from graft_flux2.network import TEXT_ENCODER, UnsupportedTransformer, inspect_transformer
 from graft_flux2.text import DEV_RECIPE, MAX_LENGTH, RECIPE, dev_recipe, klein_recipe
 
+from graft_flux2.flux3 import nodes as _flux3_nodes  # noqa: F401,E402  (the FLUX 3 family and nodes)
+
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 WEIGHT_DTYPES = ["auto", "bf16", "fp8_e4m3fn"]
 KLEIN = ("klein4b", "klein9b")
