@@ -1,0 +1,459 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0194c7a2-6d4e-7c40-9a2b-3c5d7e9f0035",
+  "meta": {
+    "title": "MOSS-Image hires fix",
+    "description": "A MOSS-Image base pass at 1024x1024, a latent upscale by 1.5 to 1536x1536 (about 2.4 megapixels, inside the model's 4 MP range), then a second pass at denoise 0.45.",
+    "tags": [
+      "moss",
+      "hires"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.core@1.0/LoadMossModel",
+      "title": "MOSS-Image model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        },
+        "uncond_skip_layer": {
+          "value": 22
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Qwen3.5-9B text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen35_9b"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        },
+        "vision": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "FLUX.2 VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "family": {
+          "value": "moss"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "A cozy bookshop window on a rainy evening, warm light spilling onto the wet street, a hand-painted sign above the door reads \"MOSS BOOKS\", a cat sleeping on a stack of novels behind the glass, cinematic photo"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeMoss",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "moss"
+        },
+        "preset": {
+          "value": "custom"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_base": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 50
+        },
+        "cfg": {
+          "value": 3
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_up": {
+      "type": "graft.core@1.0/LatentUpscale",
+      "inputs": {
+        "latent": {
+          "from": "n_base:latent"
+        },
+        "method": {
+          "value": "bicubic"
+        },
+        "mode": {
+          "value": "by_factor"
+        },
+        "factor": {
+          "value": 1.5
+        }
+      }
+    },
+    "n_hires": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_up:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 30
+        },
+        "cfg": {
+          "value": 3
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 0.45
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_hires:latent"
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "moss"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "A cozy bookshop window on a rainy evening, warm light spilling onto the wet street, a hand-painted sign above the door reads \"MOSS BOOKS\", a cat sleeping on a stack of novels behind the glass, cinematic photo",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_base:steps"
+        ],
+        "default": 50,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "cfg",
+        "type": "Float",
+        "label": "CFG",
+        "group": "Sampling",
+        "bind": [
+          "n_base:cfg",
+          "n_hires:cfg"
+        ],
+        "default": 3,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 10,
+          "step": 0.1
+        }
+      },
+      {
+        "name": "hires_denoise",
+        "type": "Float",
+        "label": "Hires denoise",
+        "group": "Sampling",
+        "bind": [
+          "n_hires:denoise"
+        ],
+        "default": 0.45,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "MOSS-Image model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "moss"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_decode:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            220
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            440
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            380,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            380,
+            220
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            380,
+            440
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            760,
+            0
+          ]
+        },
+        "n_base": {
+          "pos": [
+            760,
+            220
+          ]
+        },
+        "n_up": {
+          "pos": [
+            760,
+            440
+          ]
+        },
+        "n_hires": {
+          "pos": [
+            1140,
+            0
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            1140,
+            220
+          ]
+        },
+        "n_save": {
+          "pos": [
+            1140,
+            440
+          ]
+        }
+      }
+    }
+  }
+}
