@@ -18,7 +18,7 @@ def _frames(value, name: str = "frames") -> torch.Tensor:
     t = value.tensor if isinstance(value, g.ImageValue) else value
     if t.ndim == 3:
         t = t.unsqueeze(0)
-    if t.ndim != 4 or t.shape[-1] < 3:
+    if t.ndim != 4 or t.shape[-1] < 3 or t.numel() == 0:
         raise g.UserError(f"{name} must be a batch of images [frames, height, width, 3], got {tuple(t.shape)}")
     return t[..., :3].float()
 
