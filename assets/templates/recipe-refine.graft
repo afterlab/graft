@@ -1,0 +1,387 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000103",
+  "meta": {
+    "title": "Refine",
+    "description": "Refine an image: a light re-sampling pass at strength 0.3 that cleans up noise and sharpens details while keeping the picture. Raise the working size for more detail.",
+    "tags": [
+      "recipe",
+      "refine",
+      "img2img",
+      "sdxl"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_image": {
+      "type": "graft.core@1.0/LoadImage",
+      "title": "Image",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "title": "Checkpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "high quality, sharp focus, fine details"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "lowres, blurry, jpeg artifacts, watermark, signature"
+        }
+      }
+    },
+    "n_scale": {
+      "type": "graft.core@1.0/ImageScale",
+      "inputs": {
+        "image": {
+          "from": "n_image:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "megapixels": {
+          "value": 1
+        },
+        "divisible_by": {
+          "value": 8
+        }
+      }
+    },
+    "n_enc": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "image": {
+          "from": "n_scale:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.1/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_enc:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 24
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 0.3
+        },
+        "cfg_rescale": {
+          "value": 0
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "filename_prefix": {
+          "value": "refine"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "image",
+        "type": "File<image/*>",
+        "label": "Image",
+        "group": "Image",
+        "bind": [
+          "n_image:file"
+        ]
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "high quality, sharp focus, fine details",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "negative",
+        "type": "String",
+        "label": "Negative prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_neg:text"
+        ],
+        "default": "lowres, blurry, jpeg artifacts, watermark, signature",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Sampling",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "denoise",
+        "type": "Float",
+        "label": "Strength",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:denoise"
+        ],
+        "default": 0.3,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.05,
+          "max": 1,
+          "step": 0.05
+        }
+      },
+      {
+        "name": "steps",
+        "type": "Int",
+        "label": "Steps",
+        "group": "Sampling",
+        "bind": [
+          "n_samp:steps"
+        ],
+        "default": 24,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 1,
+          "max": 100,
+          "step": 1
+        }
+      },
+      {
+        "name": "megapixels",
+        "type": "Float",
+        "label": "Working size (megapixels)",
+        "group": "Image",
+        "bind": [
+          "n_scale:megapixels"
+        ],
+        "default": 1,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 0.25,
+          "max": 4,
+          "step": 0.25
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<checkpoint>",
+        "label": "Checkpoint",
+        "group": "Models",
+        "bind": [
+          "n_ckpt:ckpt"
+        ],
+        "widget": {
+          "model": {
+            "kind": "checkpoint",
+            "arch": null
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_dec:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_image": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_ckpt": {
+          "pos": [
+            0,
+            350
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            400,
+            300
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            400,
+            550
+          ]
+        },
+        "n_scale": {
+          "pos": [
+            400,
+            0
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            400,
+            800
+          ]
+        },
+        "n_enc": {
+          "pos": [
+            800,
+            0
+          ]
+        },
+        "n_samp": {
+          "pos": [
+            1200,
+            200
+          ]
+        },
+        "n_dec": {
+          "pos": [
+            1600,
+            150
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2000,
+            100
+          ]
+        }
+      }
+    }
+  }
+}
