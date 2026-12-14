@@ -2056,6 +2056,156 @@
       }
     },
     {
+      "id": "LoadImageSequence",
+      "version": "1.0",
+      "title": "Load image sequence",
+      "category": "image/io",
+      "description": "Read frame-numbered image files (shot.0101.png, shot_0101.tif, ...) as a batch of frames and a Video value at the given fps. Give one frame of the sequence in file (the rest of the set is found next to it), or a pattern path with #### or %04d where the number goes. first_frame and last_frame are frame numbers, not positions (0 = from the first / to the last file); step keeps every n-th number. A missing frame number stops the load with the numbers named, unless gaps is skip (the frame is left out) or hold (the previous frame repeats). All frames must have the same size. The mask is the files' alpha (1 = opaque, 1 where a file has none). first_number and timecode say where the loaded range starts, so a Save image sequence after the edit can keep the numbering.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<image/*>",
+          "description": "Any frame of the sequence.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "pattern",
+          "ty": "String",
+          "description": "Alternative to file: a path like /frames/shot.####.png or shot_%04d.tif.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "label": "FPS",
+          "description": "Frame rate of the Video output and of the timecode.",
+          "constraints": {
+            "min": 0.01,
+            "max": 1000.0
+          },
+          "default": 24.0
+        },
+        {
+          "name": "first_frame",
+          "ty": "Int",
+          "description": "First frame number to load; 0 = the first file.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "last_frame",
+          "ty": "Int",
+          "description": "Last frame number to load; 0 = the last file.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "step",
+          "ty": "Int",
+          "description": "Keep one frame number out of this many.",
+          "constraints": {
+            "min": 1,
+            "step": 1
+          },
+          "default": 1
+        },
+        {
+          "name": "gaps",
+          "ty": "String",
+          "description": "What to do with missing frame numbers.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "error",
+              "skip",
+              "hold"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "error"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        },
+        {
+          "name": "video",
+          "ty": "Video"
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int"
+        },
+        {
+          "name": "first_number",
+          "ty": "Int"
+        },
+        {
+          "name": "last_number",
+          "ty": "Int"
+        },
+        {
+          "name": "timecode",
+          "ty": "String"
+        },
+        {
+          "name": "width",
+          "ty": "Int"
+        },
+        {
+          "name": "height",
+          "ty": "Int"
+        },
+        {
+          "name": "missing",
+          "ty": "String"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.sequences.nodes:load_image_sequence",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "frame sequence",
+        "frames folder",
+        "image sequence",
+        "numbered frames",
+        "png sequence",
+        "shot.0101.png",
+        "tiff sequence"
+      ]
+    },
+    {
       "id": "LoadText",
       "version": "1.0",
       "title": "Load text",
@@ -3411,6 +3561,70 @@
       }
     },
     {
+      "id": "ReadVideoTimecode",
+      "version": "1.0",
+      "title": "Read video timecode",
+      "category": "video",
+      "description": "Read the start timecode and the reel name stored in a video file (QuickTime timecode track or timecode / reel_name tags). Both are empty when the file has none; start_frame is the timecode as a frame count at the file's frame rate.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>",
+          "widget": {
+            "video": {}
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "timecode",
+          "ty": "String"
+        },
+        {
+          "name": "reel_name",
+          "ty": "String"
+        },
+        {
+          "name": "start_frame",
+          "ty": "Int"
+        },
+        {
+          "name": "has_timecode",
+          "ty": "Bool"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.sequences.nodes:read_video_timecode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "reel name",
+        "start timecode",
+        "tape name",
+        "timecode",
+        "tmcd",
+        "video metadata"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "RemuxVideo",
       "version": "1.0",
       "title": "Remux video",
@@ -3821,6 +4035,182 @@
       "category_labels": {
         "audio": "Audio"
       }
+    },
+    {
+      "id": "SaveImageSequence",
+      "version": "1.0",
+      "title": "Save image sequence",
+      "category": "image/io",
+      "description": "Write the frames as frame-numbered files <prefix>.<number>.<ext> in the output folder (the prefix may name sub-folders), numbered from start_number with padding digits. Unlike Save image the numbers are exactly the ones asked for, so a sequence loaded with Load image sequence can be written back with the same numbers (give first_number as start_number). Existing files are never replaced unless overwrite is on. png and tiff can hold 16 bits per channel; an alpha mask (1 = opaque) makes png, tiff and webp files transparent (jpeg ignores it). Give a Video instead of images to write its frames.",
+      "inputs": [
+        {
+          "name": "images",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "video",
+          "ty": "Video",
+          "description": "Used when images is not connected.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "Transparency, 1 = opaque.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft_seq"
+        },
+        {
+          "name": "format",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "png",
+              "tiff",
+              "jpeg",
+              "webp"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "png"
+        },
+        {
+          "name": "start_number",
+          "ty": "Int",
+          "description": "Number of the first frame.",
+          "constraints": {
+            "min": 0,
+            "max": 99999999,
+            "step": 1
+          },
+          "default": 1001
+        },
+        {
+          "name": "padding",
+          "ty": "Int",
+          "description": "Digits of the number (zero padded).",
+          "constraints": {
+            "min": 1,
+            "max": 8,
+            "step": 1
+          },
+          "default": 4
+        },
+        {
+          "name": "separator",
+          "ty": "String",
+          "description": "Between the prefix and the number.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              ".",
+              "_",
+              ""
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "."
+        },
+        {
+          "name": "bit_depth",
+          "ty": "String",
+          "description": "16 for png and tiff.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "8",
+              "16"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "8"
+        },
+        {
+          "name": "quality",
+          "ty": "Int",
+          "description": "jpeg and webp.",
+          "advanced": true,
+          "constraints": {
+            "min": 1,
+            "max": 100,
+            "step": 1
+          },
+          "default": 90
+        },
+        {
+          "name": "overwrite",
+          "ty": "Bool",
+          "description": "Replace files that already exist.",
+          "advanced": true,
+          "constraints": {},
+          "default": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "first_file",
+          "ty": "File<image/*>"
+        },
+        {
+          "name": "pattern",
+          "ty": "String"
+        },
+        {
+          "name": "frame_count",
+          "ty": "Int"
+        },
+        {
+          "name": "first_number",
+          "ty": "Int"
+        },
+        {
+          "name": "last_number",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.sequences.nodes:save_image_sequence",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "export frames",
+        "frame sequence",
+        "image sequence",
+        "numbered frames",
+        "png sequence",
+        "render frames",
+        "tiff sequence"
+      ]
     },
     {
       "id": "SaveVideo",
@@ -4485,6 +4875,80 @@
       }
     },
     {
+      "id": "SetVideoTimecode",
+      "version": "1.0",
+      "title": "Set video timecode",
+      "category": "video",
+      "description": "Write a start timecode and a reel name into a copy of a video file without re-encoding (the streams are copied). mp4 and mov get a QuickTime timecode track that editors and EDL tools read (a reel name needs QuickTime, so an mp4 with a reel name is written as .mov); other containers get the tags. An empty field keeps what the file already has. Output: <prefix>_NNNNN.<same extension>.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>",
+          "widget": {
+            "video": {}
+          },
+          "constraints": {}
+        },
+        {
+          "name": "timecode",
+          "ty": "String",
+          "description": "hh:mm:ss:ff, or hh:mm:ss;ff for drop-frame; empty keeps the file's.",
+          "constraints": {},
+          "default": "01:00:00:00"
+        },
+        {
+          "name": "reel_name",
+          "ty": "String",
+          "description": "Tape / reel name (up to 64 characters); empty keeps the file's.",
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "filename_prefix",
+          "ty": "String",
+          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "constraints": {},
+          "default": "graft"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "file",
+          "ty": "File<video/*>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.sequences.nodes:set_video_timecode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "none",
+      "pure": false,
+      "effect": null,
+      "output_node": true,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "conform",
+        "reel name",
+        "start timecode",
+        "tape name",
+        "timecode",
+        "tmcd",
+        "video metadata"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
       "id": "SplitChannels",
       "version": "1.0",
       "title": "Split channels",
@@ -4709,6 +5173,107 @@
         "process long clip",
         "resume video",
         "segments"
+      ],
+      "category_labels": {
+        "video": "Video"
+      }
+    },
+    {
+      "id": "Timecode",
+      "version": "1.0",
+      "title": "Timecode",
+      "category": "video",
+      "description": "Convert between a frame count and an SMPTE timecode at a frame rate. mode frame_to_timecode writes the timecode of `frame` (offset adds a start timecode, for example 01:00:00:00); timecode_to_frame reads `timecode` back into a frame count. Drop-frame (hh:mm:ss;ff) is for 29.97 and 59.94 fps and is chosen with drop_frame, or by a ';' in the text when reading.",
+      "inputs": [
+        {
+          "name": "mode",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "frame_to_timecode",
+              "timecode_to_frame"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "frame_to_timecode"
+        },
+        {
+          "name": "frame",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "timecode",
+          "ty": "String",
+          "constraints": {},
+          "default": "00:00:00:00"
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "label": "FPS",
+          "constraints": {
+            "min": 0.01,
+            "max": 1000.0
+          },
+          "default": 24.0
+        },
+        {
+          "name": "drop_frame",
+          "ty": "Bool",
+          "description": "Write drop-frame timecode (29.97 and 59.94 fps only).",
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "offset",
+          "ty": "String",
+          "description": "Start timecode added when writing, subtracted when reading.",
+          "advanced": true,
+          "constraints": {},
+          "default": "00:00:00:00"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "timecode",
+          "ty": "String"
+        },
+        {
+          "name": "frame",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_media.sequences.nodes:timecode_node",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "drop frame",
+        "frame number",
+        "hh:mm:ss:ff",
+        "smpte",
+        "timecode"
       ],
       "category_labels": {
         "video": "Video"
@@ -5110,6 +5675,6 @@
     "text/load": "Load",
     "video": "Video"
   },
-  "manifest_hash": "5ecebdde7e8fdd323e76ef32f8ea6cd861bb5e580312414a43397f0d60d314ef",
-  "code_hash": "a905388bddb82b19515bc4ae836abb414adcd504b0269926ec56a839ce90021e"
+  "manifest_hash": "2ce8c85f4952ec2a65bc6e04b77ae758b7bcac639173eee2279063a187c0c7c8",
+  "code_hash": "9b7e5113079ade41d85c7946727cedbd704b3f693db0168308a0d8ce89c0fa00"
 }
