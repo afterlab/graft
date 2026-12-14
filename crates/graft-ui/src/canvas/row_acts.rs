@@ -29,6 +29,8 @@ impl CanvasView {
     pub(super) fn row_act(&mut self, act: RowAct, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             RowAct::Fold(ix) => self.toggle_fold(ix, cx),
+            RowAct::Collapse(ix) => self.toggle_collapse_node(ix, cx),
+            RowAct::Reset(key) => self.reset_input(key, cx),
             RowAct::Locate(ix, n) => self.locate(ix, n, cx),
             RowAct::Download(ix, n) => {
                 let what = self.shared.graph.borrow().nodes.get(ix as usize).and_then(|node| node.issues.get(n)).and_then(|i| i.download.clone());

@@ -72,6 +72,10 @@ pub enum WidgetState {
 pub enum RowAct {
     /// Open or close a node's "Advanced" fold.
     Fold(u32),
+    /// Collapse a node to its header, or expand it (the header's chevron).
+    Collapse(u32),
+    /// Reset an input to its default (the hover action on a changed row).
+    Reset(Key),
     /// Locate the file or model a node's issue is about (node, issue index).
     Locate(u32, usize),
     /// Download the declared model a node's issue is about (node, issue index).
