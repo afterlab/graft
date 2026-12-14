@@ -38,11 +38,10 @@ pub fn any_changed() -> bool {
 
 /// Reads `keymap.json` (at start). A missing or unreadable file leaves the defaults.
 pub fn load() {
-    if let Some(text) = file().and_then(|f| std::fs::read_to_string(f).ok()) {
-        if let Ok(map) = parse(&text) {
+    if let Some(text) = file().and_then(|f| std::fs::read_to_string(f).ok())
+        && let Ok(map) = parse(&text) {
             *OVERRIDES.write().unwrap() = map;
         }
-    }
 }
 
 fn parse(text: &str) -> Result<BTreeMap<String, String>, String> {
@@ -114,7 +113,7 @@ const MODS: [&str; 4] = ["ctrl", "alt", "shift", "cmd"];
 /// Splits "secondary-shift-z" or "secondary--" into modifiers and the key.
 fn split(keys: &str) -> (Vec<&str>, &str) {
     let (mods, key) = match keys.strip_suffix('-') {
-        Some(head) if head.is_empty() => ("", "-"),
+        Some("") => ("", "-"),
         Some(head) => (head.strip_suffix('-').unwrap_or(head), "-"),
         None => keys.rsplit_once('-').unwrap_or(("", keys)),
     };

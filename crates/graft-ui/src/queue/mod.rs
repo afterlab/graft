@@ -182,6 +182,8 @@ pub(crate) fn recall(
 #[cfg(test)]
 mod tests {
     use super::*;
+    // gpui_kit::* brings gpui's own `test` attribute through `super::*`, which recurses; ask for the std one.
+    use core::prelude::v1::test;
 
     fn past(id: &str) -> Past {
         Past {
