@@ -179,3 +179,33 @@ fn a_wrong_checksum_downloads_once_more_then_fails() {
     assert_eq!(*server.ranges.lock().unwrap(), vec![None, None]);
     let _ = fs::remove_dir_all(dir);
 }
+
+/// The root cause of the alpha.1 failure, pinned on every Windows run: an append-only handle carries only
+/// FILE_APPEND_DATA, and truncating (SetEndOfFile) needs FILE_WRITE_DATA, so `set_len` on it fails with
+/// "Access is denied" (os error 5). The write handle `get` opens now truncates. Linux and Wine allow both,
+/// which is why this went unseen.
+#[cfg(windows)]
+#[test]
+fn windows_refuses_to_truncate_an_append_only_handle() {
+    let dir = scratch("append-only");
+    let part = dir.join("file.part");
+    let append = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&part)
+        .unwrap();
+    let err = append
+        .set_len(0)
+        .expect_err("Windows truncated an append-only handle");
+    assert_eq!(err.raw_os_error(), Some(5), "{err}");
+    drop(append);
+    let write = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&part)
+        .unwrap();
+    write.set_len(0).expect("a write handle truncates");
+    drop(write);
+    let _ = fs::remove_dir_all(dir);
+}
