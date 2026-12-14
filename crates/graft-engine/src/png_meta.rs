@@ -16,12 +16,8 @@ fn err(e: impl std::fmt::Display) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, e.to_string())
 }
 
-struct Decoded {
-    info: png::Info<'static>,
-    pixels: Vec<u8>,
-}
-
-fn decode(path: &Path) -> io::Result<Decoded> {
+/// The header and every chunk's metadata, read to the end of the file (text chunks may follow the pixels).
+fn decode(path: &Path) -> io::Result<png::Info<'static>> {
     let mut dec = png::Decoder::new(BufReader::new(File::open(path)?));
     dec.set_transformations(png::Transformations::IDENTITY);
     let mut reader = dec.read_info().map_err(err)?;
@@ -35,23 +31,20 @@ fn decode(path: &Path) -> io::Result<Decoded> {
     let frame = reader.next_frame(&mut pixels).map_err(err)?;
     pixels.truncate(frame.buffer_size());
     reader.finish().map_err(err)?;
-    Ok(Decoded {
-        info: reader.info().clone(),
-        pixels,
-    })
+    Ok(reader.info().clone())
 }
 
 /// Every text chunk of a PNG (tEXt, zTXt and iTXt; compressed text is inflated), by keyword.
 pub fn read_text_chunks(path: &Path) -> io::Result<BTreeMap<String, String>> {
     let d = decode(path)?;
     let mut out = BTreeMap::new();
-    for t in &d.info.uncompressed_latin1_text {
+    for t in &d.uncompressed_latin1_text {
         out.insert(t.keyword.clone(), t.text.clone());
     }
-    for t in &d.info.compressed_latin1_text {
+    for t in &d.compressed_latin1_text {
         out.insert(t.keyword.clone(), t.get_text().map_err(err)?);
     }
-    for t in &d.info.utf8_text {
+    for t in &d.utf8_text {
         out.insert(t.keyword.clone(), t.get_text().map_err(err)?);
     }
     Ok(out)
@@ -77,39 +70,72 @@ pub fn dimensions(path: &Path) -> Option<(u32, u32)> {
     Some((info.width, info.height))
 }
 
-/// Rewrite a PNG with compressed iTXt chunks added (pixels unchanged). Existing chunks with the same
-/// keywords are replaced; other text chunks are kept.
+/// PNG file signature.
+const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
+
+/// The keyword of a tEXt, zTXt or iTXt chunk (the bytes before the first NUL), or None for any other chunk.
+fn text_keyword<'a>(kind: &[u8], data: &'a [u8]) -> Option<&'a [u8]> {
+    matches!(kind, b"tEXt" | b"zTXt" | b"iTXt")
+        .then(|| data.split(|b| *b == 0).next().unwrap_or(data))
+}
+
+/// Add compressed iTXt chunks to a PNG without decoding it: every chunk is copied as it is (pixels,
+/// tEXt "parameters", pHYs, iCCP, eXIf, unknown chunks), text chunks with the same keywords are dropped
+/// and the new chunks go before the first IDAT. A PNG that carries a C2PA manifest (caBX chunk) is left
+/// unchanged, since any byte added after signing breaks its hash; Save Image wrote the graph and the
+/// manifest into it before signing.
 pub fn embed(path: &Path, entries: &[(&str, &str)]) -> io::Result<()> {
-    let d = decode(path)?;
-    let mut keep = BTreeMap::new();
-    for t in &d.info.utf8_text {
-        if !entries.iter().any(|(k, _)| *k == t.keyword) {
-            keep.insert(t.keyword.clone(), t.get_text().map_err(err)?);
+    let bytes = std::fs::read(path)?;
+    if bytes.len() < SIGNATURE.len() || &bytes[..8] != SIGNATURE {
+        return Err(err("not a PNG file"));
+    }
+    let mut chunks = Vec::new();
+    let mut pos = 8;
+    while pos < bytes.len() {
+        let head = bytes
+            .get(pos..pos + 8)
+            .ok_or_else(|| err("truncated PNG chunk"))?;
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let end = pos
+            .checked_add(12 + len)
+            .filter(|e| *e <= bytes.len())
+            .ok_or_else(|| err("truncated PNG chunk"))?;
+        chunks.push((
+            &bytes[pos + 4..pos + 8],
+            &bytes[pos + 8..pos + 8 + len],
+            &bytes[pos..end],
+        ));
+        pos = end;
+        if &head[4..8] == b"IEND" {
+            break;
         }
     }
-    let mut out = Vec::new();
-    {
-        let mut enc = png::Encoder::new(&mut out, d.info.width, d.info.height);
-        enc.set_color(d.info.color_type);
-        enc.set_depth(d.info.bit_depth);
-        if let Some(p) = &d.info.palette {
-            enc.set_palette(p.to_vec());
-        }
-        if let Some(t) = &d.info.trns {
-            enc.set_trns(t.to_vec());
-        }
-        let mut w = enc.write_header().map_err(err)?;
-        for (k, v) in keep
-            .iter()
-            .map(|(k, v)| (k.as_str(), v.as_str()))
-            .chain(entries.iter().copied())
+    if chunks.iter().any(|(kind, _, _)| *kind == b"caBX") {
+        return Ok(());
+    }
+    let mut added = Vec::new();
+    for (k, v) in entries {
+        let mut chunk = png::text_metadata::ITXtChunk::new(*k, *v);
+        chunk.compress_text().map_err(err)?;
+        png::text_metadata::EncodableTextChunk::encode(&chunk, &mut added).map_err(err)?;
+    }
+    let mut out = Vec::with_capacity(bytes.len() + added.len());
+    out.extend_from_slice(SIGNATURE);
+    let mut inserted = false;
+    for (kind, data, raw) in chunks {
+        if text_keyword(kind, data)
+            .is_some_and(|kw| entries.iter().any(|(k, _)| k.as_bytes() == kw))
         {
-            let mut chunk = png::text_metadata::ITXtChunk::new(k, v);
-            chunk.compress_text().map_err(err)?;
-            w.write_text_chunk(&chunk).map_err(err)?;
+            continue;
         }
-        w.write_image_data(&d.pixels).map_err(err)?;
-        w.finish().map_err(err)?;
+        if !inserted && (kind == b"IDAT" || kind == b"IEND") {
+            out.extend_from_slice(&added);
+            inserted = true;
+        }
+        out.extend_from_slice(raw);
+    }
+    if !inserted {
+        return Err(err("PNG has no image data"));
     }
     graft_types::fs_util::write_atomic(path, &out)
 }

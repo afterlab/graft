@@ -13,6 +13,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::{Key, RowAct, RowCtx};
+
+type Commit = Rc<dyn Fn(Vec<Row>, &mut Window, &mut App)>;
 use crate::canvas::model::{Value, WidgetKind, format_step};
 use crate::icons::{Icon, icon_rem};
 use crate::theme::{self, StyledExt, rem_radius, rem_size, rem_space};
@@ -288,7 +290,7 @@ pub fn control(row: &RowCtx) -> AnyElement {
     let rows = decode(&text, *list, columns);
     let key = row.key;
     let set = row.actions.set.clone();
-    let commit: Rc<dyn Fn(Vec<Row>, &mut Window, &mut App)> = {
+    let commit: Commit = {
         let (columns, list) = (columns.clone(), *list);
         Rc::new(move |rows, window, cx| {
             set(
@@ -449,7 +451,7 @@ fn row_line(
     i: usize,
     r: &Row,
     live: Option<&Scrub>,
-    commit: &Rc<dyn Fn(Vec<Row>, &mut Window, &mut App)>,
+    commit: &Commit,
 ) -> AnyElement {
     let key = row.key;
     let mut line = div()

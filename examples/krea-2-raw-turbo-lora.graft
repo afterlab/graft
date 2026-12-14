@@ -103,8 +103,9 @@
         },
         "lora": {
           "value": {
-            "name": "*krea2*",
-            "kind": "lora"
+            "name": "*",
+            "kind": "lora",
+            "arch": "krea2"
           }
         },
         "strength_model": {

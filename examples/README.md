@@ -49,8 +49,9 @@ running an example fills each one with an installed file of that kind (pick anot
 | `qwen-image-edit` | Qwen-Image-Edit 2511 (Q4_K_M GGUF) edits a picture by instruction at about 1 MP in its aspect, 20 steps, true CFG 4 |
 | `qwen-image-edit-two-images` | Qwen-Image-Edit 2511 combines two pictures (Picture 1, Picture 2) by instruction |
 | `qwen-image-layered` | Qwen-Image-Layered splits a picture into 4 RGBA layers at the 640 bucket, 30 steps; one transparent PNG per layer |
-| `qwen-image-vae-round-trip` | Encode and decode a picture with the Wan 2.1 / Qwen-Image VAE; the run log times both |
+| `qwen-image-vae-round-trip` | Encode and decode a picture with the Qwen-Image VAE (Wan 2.1 architecture, its own weights); the run log times both |
 | `qwen-image-21-turbo` | Qwen-Image 2.1 Turbo text to image at 1024x1024, 8 saved sigmas, decoded with alpha and saved as a transparent PNG |
+| `qwen-image-21-edit` | Qwen-Image 2.1 Turbo edit with three condition images: two generated transparent product pictures and the example picture, 8 saved sigmas |
 | `qwen-image-21-turbo-lora` | the Qwen-Image 2.1 base model with a Turbo (step-distillation) LoRA on the Turbo schedule |
 | `qwen-image-21-vae-alpha` | VAE encode / decode with alpha through the RGBA Qwen-Image 2.1 VAE, alpha shown over a grey copy |
 | `image-captions` | Describe (Qwen3-VL), Caption (Florence-2) and Tag image (WD tagger) of one picture, saved as a `.txt` beside the saved picture and as numbered text files |

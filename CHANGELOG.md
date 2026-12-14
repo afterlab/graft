@@ -5,12 +5,67 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-15
+
+The Images release: four new image model families, a new engine core underneath them, and a large round of
+interface work around models, outputs and workflows.
+
+### Added
+
+- **Image models.** Z-Image (Turbo and Base), Qwen-Image 2.1 (and Turbo, with edit and multi-reference input,
+  RGBA output and step LoRAs), Krea 2 (Turbo and Raw), Stable Diffusion 1.5 (with textual-inversion embeddings
+  for the CLIP-L and CLIP-G text encoders), and FLUX.1 Krea dev and Kontext dev (reference editing). Each comes
+  with a text to image, image to image, hires fix and tiled upscale template, an example and a family page in
+  `docs/families`. Their LoRA files (the Krea 2 and Qwen-Image 2.1 Turbo LoRAs among them) are recognised by family.
+- **Engine core.** Quantised weights (FP8, INT8, NVFP4, MXFP8 and every GGUF type) decode and run for all
+  families, with quantisation badges in the model lists. Large models stream from disk with partial residency
+  instead of failing to fit, and large text encoders stream instead of running on the CPU. A decoder-LLM text
+  runtime (Qwen3, Qwen3-VL, Qwen2.5-VL, Qwen3.5) with picture and video inputs, a Load Text Encoder node, and
+  CLIP and SigLIP image encoders. A Wan 2.1 / Qwen-Image VAE family with RGBA variants.
+- **Sampling.** N-dimensional flow sampling with shift modes, reference inputs and sampler hooks; guidance
+  methods (NAG, APG and others), CFG modes, a two-expert hand-off, new samplers (heun, lcm, res_multistep,
+  er_sde), the kl_optimal scheduler and a Model Sampling override. TAESD, TAESDXL, TAEF1 and TAEF2 work as
+  preview decoders.
+- **LoRA.** More LoRA formats (OFT, BOFT, GLoRA and DiT-family vocabularies), streamed and baked patching,
+  model patch files, a LoRA Stack and a Prompt LoRAs node, and a LoRA picker with a repeat-rows control.
+- **Models.** A Model Files sidebar (duplicates, disk use, trash, extra folders), a Model Info sidebar with
+  notes, trigger words and per-model defaults, model sidecar files with Civitai lookup by hash, starter models
+  and install by Hugging Face repository, Civitai version or link, a Network and privacy page, and a list of
+  missing models on opening a workflow that records where each one came from and offers to download it.
+- **Interface.** Run to Here and Run This Output; gallery and library sidebars (recent outputs with filters,
+  open, reveal, drag to canvas and delete; template browser and workflow list); a Frames sidebar with bypass
+  and mute modes for the nodes a frame holds; dropping or pasting an image makes a Load Image node; import of
+  A1111, Forge and Civitai settings, and of the prompt and sampler settings of ComfyUI files and images (the
+  ComfyUI graph itself is explained, not converted); prompt editing aids (Ctrl+Up/Down weight,
+  syntax hint, CLIP token count); node favourites and recents, run notifications, keep awake, run on change,
+  system info and an error report; GPU status from NVML; alpha shown over a checkerboard.
+- **Image nodes.** Alpha end to end (Save and Preview alpha input, Join Image Alpha, Premultiply, Unpremultiply,
+  mask from alpha in Load Image), 16-bit PNG and TIFF, DPI and ICC profiles, TIFF and AVIF, Save Image tokens,
+  A1111 parameters, an AI label and content credentials, Scale Image modes with letterbox, Load Images from
+  Folder, info nodes, image concat and grid, and labelled XY grids with sweep recipes.
+- **Presets.** Resolution presets by model family and style presets as data files.
+- **Setup.** The PyTorch build is chosen by GPU architecture, a warning appears when the driver falls back to
+  system memory, and Graft offers to install ffmpeg. `graft env plan` and `graft env sync` say why the CPU build of
+  PyTorch was chosen.
+
 ### Changed
 
 - New Graft logo and app icon: the Current symbol in the Volt palette, in the title bar, About, start and setup
   screens, the program and installer icons, the AppImage (now with Graft's own desktop entry and every icon size
   from 16 to 512 pixels), a Setup.exe splash, and the README banner. The brand files and their usage rules are in
   `assets/brand`.
+- Node cards are redrawn: 8 px corners, a header with a collapse chevron and an info icon, full-width controls
+  under their captions, and larger sockets. Cards with several controls are taller, so tightly packed graphs may
+  overlap until nodes are moved.
+
+### Fixed
+
+- FLUX.2 klein transformers were labelled as FLUX.1 Depth.
+- Template tags read as family names ("Qwen-Image 2.1", "SD 1.5", "Z-Image"), and imported settings no longer
+  stack cards on top of each other.
+- Latent Info now reads the latent layout of the model family.
+- The node header's phase tag covers the whole category.
+
 
 ## [0.1.0-alpha.2] - 2026-12-14
 
@@ -105,6 +160,7 @@ installer is not signed yet (SmartScreen asks before the first start), and it is
   Connect an AI Agent (MCP) shows a ready-to-paste configuration for Claude Code, Codex or any stdio client.
   Workflows can be published as recipe tools of their own.
 
-[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.3...HEAD
+[0.1.0-alpha.3]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.2...v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/afterlab/graft/compare/v0.1.0-alpha.1...v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/afterlab/graft/releases/tag/v0.1.0-alpha.1

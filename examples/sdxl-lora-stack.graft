@@ -412,7 +412,7 @@
         "n_ckpt": {
           "pos": [
             0,
-            300
+            600
           ],
           "width": 320
         },
@@ -433,21 +433,21 @@
         "n_stack": {
           "pos": [
             375,
-            400
+            600
           ],
           "width": 320
         },
         "n_tags": {
           "pos": [
             375,
-            800
+            1200
           ],
           "width": 320
         },
         "n_latent": {
           "pos": [
             750,
-            1200
+            600
           ],
           "width": 320
         },
@@ -461,7 +461,7 @@
         "n_neg_chain": {
           "pos": [
             1150,
-            200
+            280
           ],
           "width": 325
         },
@@ -489,70 +489,70 @@
         "n_pos_stack": {
           "pos": [
             1150,
-            400
+            600
           ],
           "width": 325
         },
         "n_neg_stack": {
           "pos": [
             1150,
-            600
+            880
           ],
           "width": 325
         },
         "n_samp_stack": {
           "pos": [
             1550,
-            400
+            600
           ],
           "width": 300
         },
         "n_dec_stack": {
           "pos": [
             1925,
-            400
+            600
           ],
           "width": 250
         },
         "n_save_stack": {
           "pos": [
             2250,
-            400
+            600
           ],
           "width": 300
         },
         "n_pos_tags": {
           "pos": [
             1150,
-            800
+            1200
           ],
           "width": 325
         },
         "n_neg_tags": {
           "pos": [
             1150,
-            1000
+            1480
           ],
           "width": 325
         },
         "n_samp_tags": {
           "pos": [
             1550,
-            800
+            1200
           ],
           "width": 300
         },
         "n_dec_tags": {
           "pos": [
             1925,
-            800
+            1200
           ],
           "width": 250
         },
         "n_save_tags": {
           "pos": [
             2250,
-            800
+            1200
           ],
           "width": 300
         }

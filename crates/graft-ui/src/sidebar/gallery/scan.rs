@@ -111,6 +111,7 @@ pub fn load(id: u64, path: PathBuf) -> Option<Entry> {
     Some(entry)
 }
 
+#[allow(clippy::type_complexity)]
 fn thumbnail(path: &Path, bytes: u64) -> Result<((u32, u32), bool, Arc<RenderImage>), String> {
     if bytes > MAX_DECODE_BYTES {
         return Err("too large for a thumbnail".into());

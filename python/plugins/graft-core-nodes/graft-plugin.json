@@ -6736,12 +6736,14 @@
         {
           "name": "variant",
           "ty": "String",
-          "description": "auto: turbo when the file name says so, else base. Pick turbo for a base file with the Turbo LoRA.",
+          "description": "The schedule. auto: turbo when the file name says so, else base. Pick turbo for a base file with the Turbo LoRA, 8step / 5step for a base file with the matching step LoRA (its own sigmas, no shift, CFG 1).",
           "constraints": {
             "choices": [
               "auto",
               "base",
-              "turbo"
+              "turbo",
+              "8step",
+              "5step"
             ]
           },
           "widget": {
@@ -11463,6 +11465,185 @@
       }
     },
     {
+      "id": "TextEncodeQwenImage21Edit",
+      "version": "1.0",
+      "title": "Text encode with images (Qwen-Image 2.1)",
+      "category": "conditioning/text-encode",
+      "description": "Encode an instruction with one or more condition images for Qwen-Image 2.1 (edit, combine, restyle). Each picture is resized to about resolution x resolution pixels at its own aspect ratio (sides multiples of 32); that one picture goes to the Qwen3-VL-8B text encoder (alpha composited over white) and through the VAE (with alpha) into the latent tokens the transformer sees. Every picture of a batch is its own condition image, in input order. latent is an empty target sized like the last picture; encode a negative prompt with the same pictures when CFG is above 1.",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "requires": [
+            "encoder"
+          ],
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "image1",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "image2",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image3",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image4",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image5",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image6",
+          "ty": "Image",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha1",
+          "ty": "Mask",
+          "description": "Alpha of image1: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha2",
+          "ty": "Mask",
+          "description": "Alpha of image2: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha3",
+          "ty": "Mask",
+          "description": "Alpha of image3: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha4",
+          "ty": "Mask",
+          "description": "Alpha of image4: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha5",
+          "ty": "Mask",
+          "description": "Alpha of image5: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "alpha6",
+          "ty": "Mask",
+          "description": "Alpha of image6: 1 = opaque (none: opaque).",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "resolution",
+          "ty": "Int",
+          "description": "Side of the square area each picture and the target latent are sized to (the release uses 1024).",
+          "constraints": {
+            "min": 256,
+            "max": 2048,
+            "step": 32
+          },
+          "default": 1024
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image21"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image21.nodes:text_encode_qwen_image21_edit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "vae"
+        ]
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "image edit",
+        "instruct edit",
+        "multi reference",
+        "qwen image 2.1 edit",
+        "reference image",
+        "ReferenceLatent",
+        "TextEncodeQwenImageEditPlus",
+        "ti2i"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeQwenImageEdit",
       "version": "1.0",
       "title": "Text encode (Qwen-Image-Edit)",
@@ -14091,6 +14272,35 @@
     },
     {
       "kind": "text_encoder",
+      "subtype": "qwen3vl_32b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.63.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b)"
+    },
+    {
+      "kind": "text_encoder",
       "subtype": "qwen3vl_32b_h3",
       "prefixes": [
         "model."
@@ -14143,6 +14353,35 @@
         },
         {
           "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen3vl_32b_h3",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.49.input_layernorm.weight",
+          "shape": [
+            5120
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
         }
       ],
       "description": "Qwen3-VL text encoder (qwen3vl_32b_h3)"
@@ -14235,6 +14474,35 @@
     },
     {
       "kind": "text_encoder",
+      "subtype": "qwen3vl_8b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_8b)"
+    },
+    {
+      "kind": "text_encoder",
       "subtype": "qwen3vl_4b",
       "prefixes": [
         "model."
@@ -14293,6 +14561,35 @@
     },
     {
       "kind": "text_encoder",
+      "subtype": "qwen3vl_4b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_4b)"
+    },
+    {
+      "kind": "text_encoder",
       "subtype": "qwen3vl_2b",
       "prefixes": [
         "model."
@@ -14351,6 +14648,35 @@
     },
     {
       "kind": "text_encoder",
+      "subtype": "qwen3vl_2b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.27.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_norm.weight"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3-VL text encoder (qwen3vl_2b)"
+    },
+    {
+      "kind": "text_encoder",
       "subtype": "qwen25vl_7b",
       "prefixes": [
         "model."
@@ -14403,6 +14729,35 @@
         },
         {
           "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_7b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            152064,
+            3584
+          ]
+        },
+        {
+          "name": "model.layers.27.input_layernorm.weight",
+          "shape": [
+            3584
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
         }
       ],
       "description": "Qwen2.5-VL text encoder (qwen25vl_7b)"
@@ -14497,6 +14852,35 @@
       "kind": "text_encoder",
       "subtype": "qwen25vl_3b",
       "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            151936,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.35.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.self_attn.q_proj.bias"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen2.5-VL text encoder (qwen25vl_3b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen25vl_3b",
+      "prefixes": [
         "model.",
         "model.language_model.",
         ""
@@ -14583,6 +14967,35 @@
       "kind": "text_encoder",
       "subtype": "qwen35_9b",
       "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.31.input_layernorm.weight",
+          "shape": [
+            4096
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_9b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_9b",
+      "prefixes": [
         "model.",
         "model.language_model.",
         ""
@@ -14669,6 +15082,35 @@
       "kind": "text_encoder",
       "subtype": "qwen35_4b",
       "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.31.input_layernorm.weight",
+          "shape": [
+            2560
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_4b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_4b",
+      "prefixes": [
         "model.",
         "model.language_model.",
         ""
@@ -14747,6 +15189,35 @@
         },
         {
           "name": "visual.patch_embed.proj.weight"
+        }
+      ],
+      "description": "Qwen3.5 text encoder (qwen35_2b)"
+    },
+    {
+      "kind": "text_encoder",
+      "subtype": "qwen35_2b",
+      "prefixes": [
+        ""
+      ],
+      "tensors": [
+        {
+          "name": "model.embed_tokens.weight",
+          "shape": [
+            248320,
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.23.input_layernorm.weight",
+          "shape": [
+            2048
+          ]
+        },
+        {
+          "name": "model.layers.0.linear_attn.A_log"
+        },
+        {
+          "name": "model.visual.patch_embed.proj.weight"
         }
       ],
       "description": "Qwen3.5 text encoder (qwen35_2b)"
@@ -14920,6 +15391,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "966469a409a77ce42a62ec75e7192c670423030ac9812a58f606512da31d9084",
-  "code_hash": "e0d5ded56812c1769bcbfb191aff4e177fc29e4075602c3f061ffb0961670fac"
+  "manifest_hash": "b963be829a65da107d3ada1d1a6edbe0bb27c68fdab9071f0c6ddc8859d3eaf2",
+  "code_hash": "53a71a1de37c0145b0a4a9f581f9933cc637bfb1324a3b7b6cb35cccb82c9a7a"
 }

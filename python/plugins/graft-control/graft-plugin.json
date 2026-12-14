@@ -23,7 +23,23 @@
     }
   },
   "archs": [],
-  "opaque_types": [],
+  "opaque_types": [
+    {
+      "kind": "graft.control.style_model",
+      "title": "Style model",
+      "description": "A FLUX.1 Redux style model."
+    },
+    {
+      "kind": "graft.control.clip_vision",
+      "title": "CLIP vision",
+      "description": "A CLIP or SigLIP image encoder."
+    },
+    {
+      "kind": "graft.control.clip_vision_output",
+      "title": "CLIP vision output",
+      "description": "The tokens an image encoder produced for some pictures."
+    }
+  ],
   "nodes": [
     {
       "id": "ApplyControlNet",
@@ -800,7 +816,7 @@
           "name": "eva_clip",
           "ty": "ModelFile<clip_vision>",
           "label": "EVA02-CLIP",
-          "description": "EVA02-CLIP-L/14 at 336 px, the face encoder PuLID was trained with (weights-only pickle or safetensors).",
+          "description": "EVA02-CLIP-L/14 at 336 px, the face encoder PuLID was trained with: the 336 px s6B release, not the 224-to-336 one (weights-only pickle or safetensors).",
           "widget": {
             "model": {
               "kind": "clip_vision",
@@ -1008,6 +1024,110 @@
       }
     },
     {
+      "id": "ApplyStyleModel",
+      "version": "1.0",
+      "title": "Apply style model",
+      "category": "conditioning/style",
+      "description": "Add the style of a picture to a FLUX.1 conditioning: Redux turns the encoder's 729 SigLIP tokens into 729 text-width tokens appended to every entry's T5 tokens. multiply scales the tokens by strength; attn_bias adds log(strength) to how strongly the image tokens are attended to. Chain to add more pictures.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>",
+          "constraints": {}
+        },
+        {
+          "name": "style_model",
+          "ty": "Opaque<graft.control.style_model>",
+          "label": "Style Model",
+          "constraints": {}
+        },
+        {
+          "name": "clip_vision_output",
+          "ty": "Opaque<graft.control.clip_vision_output>",
+          "label": "CLIP Vision Output",
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.001
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 1.0
+        },
+        {
+          "name": "strength_type",
+          "ty": "String",
+          "description": "multiply scales the style tokens; attn_bias scales how much the image attends to them (the tokens keep their values).",
+          "constraints": {
+            "choices": [
+              "multiply",
+              "attn_bias"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "multiply"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<flux1>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.redux.node:apply_style_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "StyleModelApply",
+        "inputs": {
+          "conditioning": "conditioning",
+          "style_model": "style_model",
+          "clip_vision_output": "clip_vision_output"
+        },
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "strength",
+          "strength_type"
+        ]
+      },
+      "keywords": [
+        "image variation",
+        "redux",
+        "style reference",
+        "StyleModelApply"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/style": "Style"
+      }
+    },
+    {
       "id": "Canny",
       "version": "1.0",
       "title": "Canny edges",
@@ -1100,6 +1220,87 @@
       "category_labels": {
         "control": "Control",
         "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "ClipVisionEncode",
+      "version": "1.0",
+      "title": "CLIP vision encode",
+      "category": "conditioning/style",
+      "description": "Run pictures through an image encoder. crop center takes the largest centred square first; none gives the whole picture to the encoder's own resize (a non-square picture is stretched to the square input).",
+      "inputs": [
+        {
+          "name": "clip_vision",
+          "ty": "Opaque<graft.control.clip_vision>",
+          "label": "CLIP Vision",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "description": "One or more pictures (a batch).",
+          "constraints": {}
+        },
+        {
+          "name": "crop",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "center",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "center"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip_vision_output",
+          "ty": "Opaque<graft.control.clip_vision_output>",
+          "label": "CLIP Vision Output"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.redux.node:clip_vision_encode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CLIPVisionEncode",
+        "inputs": {
+          "clip_vision": "clip_vision",
+          "image": "image"
+        },
+        "outputs": [
+          "clip_vision_output"
+        ],
+        "widgets": [
+          "crop"
+        ]
+      },
+      "keywords": [
+        "CLIPVisionEncode",
+        "image tokens",
+        "siglip encode"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/style": "Style"
       }
     },
     {
@@ -1707,6 +1908,157 @@
       "category_labels": {
         "control": "Control",
         "control/preprocessors": "Preprocessors"
+      }
+    },
+    {
+      "id": "LoadClipVision",
+      "version": "1.0",
+      "title": "Load CLIP vision",
+      "category": "loaders/clip-vision",
+      "description": "Read an image encoder: SigLIP so400m-patch14-384 (FLUX.1 Redux), or a CLIP / SigLIP2 vision tower in the Hugging Face layout.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<clip_vision>",
+          "widget": {
+            "model": {
+              "kind": "clip_vision",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "dtype",
+          "ty": "String",
+          "description": "Compute dtype of the tower.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "fp16",
+              "bf16",
+              "fp32"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "fp16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clip_vision",
+          "ty": "Opaque<graft.control.clip_vision>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.redux.node:load_clip_vision",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "file"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "CLIPVisionLoader",
+        "inputs": {
+          "clip_name": "file"
+        },
+        "outputs": [
+          "clip_vision"
+        ],
+        "widgets": [
+          "file"
+        ]
+      },
+      "keywords": [
+        "clip vision loader",
+        "CLIPVisionLoader",
+        "siglip",
+        "vision encoder"
+      ],
+      "category_labels": {
+        "loaders/clip-vision": "CLIP Vision"
+      }
+    },
+    {
+      "id": "LoadStyleModel",
+      "version": "1.0",
+      "title": "Load style model",
+      "category": "loaders/style-model",
+      "description": "Read a FLUX.1 Redux style model (flux1-redux-dev). It turns the tokens of a picture into extra text tokens for FLUX.1 dev, schnell, Krea dev and Kontext dev; see Apply style model.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<style_model>",
+          "widget": {
+            "model": {
+              "kind": "style_model",
+              "arch": null
+            }
+          },
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "style_model",
+          "ty": "Opaque<graft.control.style_model>"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_control.redux.node:load_style_model",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "file"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "StyleModelLoader",
+        "inputs": {
+          "style_model_name": "file"
+        },
+        "outputs": [
+          "style_model"
+        ],
+        "widgets": [
+          "file"
+        ]
+      },
+      "keywords": [
+        "flux redux",
+        "redux",
+        "style model loader",
+        "StyleModelLoader"
+      ],
+      "category_labels": {
+        "loaders/style-model": "Style Model"
       }
     },
     {
@@ -2896,8 +3248,11 @@
     "conditioning": "Conditioning",
     "conditioning/controlnet": "ControlNet",
     "conditioning/ip-adapter": "IP-Adapter",
+    "conditioning/style": "Style",
     "control": "Control",
-    "control/preprocessors": "Preprocessors"
+    "control/preprocessors": "Preprocessors",
+    "loaders/clip-vision": "CLIP Vision",
+    "loaders/style-model": "Style Model"
   },
   "model_rules": [
     {
@@ -3110,8 +3465,39 @@
         }
       ],
       "description": "EVA02-CLIP (vision tower, PuLID's face encoder)"
+    },
+    {
+      "kind": "clip_vision",
+      "subtype": "siglip",
+      "tensors": [
+        {
+          "name": "vision_model.embeddings.position_embedding.weight",
+          "shape": [
+            729,
+            1152
+          ]
+        },
+        {
+          "name": "vision_model.post_layernorm.weight"
+        }
+      ],
+      "description": "SigLIP so400m-patch14-384 vision tower (729 tokens; FLUX.1 Redux)"
+    },
+    {
+      "kind": "style_model",
+      "arch": "flux1",
+      "subtype": "redux",
+      "tensors": [
+        {
+          "name": "redux_up.weight"
+        },
+        {
+          "name": "redux_down.weight"
+        }
+      ],
+      "description": "FLUX.1 Redux (SigLIP tokens to text tokens)"
     }
   ],
-  "manifest_hash": "dfbfb6ff33b4efa2d1a2de0ed59e415c16baa47972ade7d850365b9dcbb5e6d2",
-  "code_hash": "a421726f563ef6124d0955bda10fde90d9a2c7f9d10a3d13a8c63fd86b900987"
+  "manifest_hash": "717ec53b5a72ed2a82badac830756b028037cc86d9d0fbe11cd998f7562f36a7",
+  "code_hash": "58cc9c03eea2163a2f7c4ed6c9c525b1383565a536d49813dcb80ada2c99f6dd"
 }

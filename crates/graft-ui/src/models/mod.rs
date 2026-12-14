@@ -10,8 +10,8 @@ mod details;
 pub(crate) mod info;
 mod loader;
 pub(crate) mod manage;
-pub(crate) mod picker;
 mod panel;
+pub(crate) mod picker;
 mod render;
 mod view;
 

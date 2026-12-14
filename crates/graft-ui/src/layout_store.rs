@@ -113,7 +113,10 @@ const CONTAINERS: [&str; 2] = ["StackPanel", "TabPanel"];
 
 fn unknown_in(panel: &PanelState) -> Option<String> {
     let name = panel.panel_name.as_str();
-    if !CONTAINERS.contains(&name) && PanelKind::from_name(name).is_none() && !crate::sidebar::is_registered(name) {
+    if !CONTAINERS.contains(&name)
+        && PanelKind::from_name(name).is_none()
+        && !crate::sidebar::is_registered(name)
+    {
         return Some(name.to_owned());
     }
     panel.children.iter().find_map(unknown_in)

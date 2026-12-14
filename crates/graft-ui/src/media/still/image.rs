@@ -147,7 +147,7 @@ pub(crate) fn over_checkerboard(rgba: &RgbaImage) -> RgbaImage {
     );
     let mut out = rgba.clone();
     for (x, y, p) in out.enumerate_pixels_mut() {
-        let back = if ((x / CHECK) + (y / CHECK)) % 2 == 0 {
+        let back = if (x / CHECK + y / CHECK).is_multiple_of(2) {
             light
         } else {
             dark

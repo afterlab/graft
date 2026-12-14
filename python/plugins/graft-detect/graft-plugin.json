@@ -325,6 +325,12 @@
           "name": "boxes",
           "ty": "String",
           "description": "Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside.",
+          "widget": {
+            "bbox": {
+              "image_port": "image",
+              "single": false
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -333,6 +339,12 @@
           "ty": "String",
           "description": "Boxes around things that must not be matched, same format.",
           "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": "image",
+              "single": false
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -340,6 +352,11 @@
           "name": "points",
           "ty": "String",
           "description": "Points `x,y; ...` on the wanted instances: only instances containing one of them are kept.",
+          "widget": {
+            "points": {
+              "image_port": "image"
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -347,6 +364,11 @@
           "name": "negative_points",
           "ty": "String",
           "description": "Points `x,y; ...` on unwanted instances: instances containing one of them are dropped.",
+          "widget": {
+            "points": {
+              "image_port": "image"
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -499,6 +521,12 @@
           "name": "boxes",
           "ty": "String",
           "description": "Exemplar boxes `x0,y0,x1,y1; ...` in pixels or 0..1 fractions: find everything that looks like what is inside.",
+          "widget": {
+            "bbox": {
+              "image_port": "video",
+              "single": false
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -507,6 +535,12 @@
           "ty": "String",
           "description": "Boxes around things that must not be matched, same format.",
           "advanced": true,
+          "widget": {
+            "bbox": {
+              "image_port": "video",
+              "single": false
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -514,6 +548,11 @@
           "name": "points",
           "ty": "String",
           "description": "Points `x,y; ...` on the wanted instances: only instances containing one of them are kept.",
+          "widget": {
+            "points": {
+              "image_port": "video"
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -521,6 +560,11 @@
           "name": "negative_points",
           "ty": "String",
           "description": "Points `x,y; ...` on unwanted instances: instances containing one of them are dropped.",
+          "widget": {
+            "points": {
+              "image_port": "video"
+            }
+          },
           "constraints": {},
           "default": ""
         },
@@ -874,6 +918,6 @@
       "description": "BiRefNet background removal and matting (Swin encoder, deformable decoder)"
     }
   ],
-  "manifest_hash": "9cde382b9b2f1f57b970adb2cffd3c53f67f2e7343bcd0b0366c8619b408c153",
-  "code_hash": "517c5859427c8f08e1a72f73cd8f42156a1341a40fb2323817d6b4d7f3e6579e"
+  "manifest_hash": "59d4ad6604a3e72c3db728bcbdefc3fc2c31576efe227dcb6dbe050a1cbf83ac",
+  "code_hash": "554919a9525314c5c7f159fce71af76a67835892155e743421e86c9931513d58"
 }

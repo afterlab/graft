@@ -1,5 +1,6 @@
-"""Wan-family causal 3-D VAEs in the original single-file key layout: the Wan 2.1 VAE (the same network as the Qwen-Image
-VAE, seam SM4: one implementation serves Wan 2.1, Qwen-Image, Krea 2 and Anima), its RGBA Qwen-Image-Layered variant
+"""Wan-family causal 3-D VAEs in the original single-file key layout: the Wan 2.1 VAE (the same architecture as the
+Qwen-Image VAE, seam SM4: one implementation serves Wan 2.1, Qwen-Image, Krea 2 and Anima; the Wan 2.1 and Qwen-Image
+files hold different weights), its RGBA Qwen-Image-Layered variant
 (4 image channels) and the Qwen-Image 2.1 VAE (64 latent channels, x16, RGBA, residual levels with parameter-free
 average-down / duplicate-up shortcuts, frame-wise 1x3x3 kernels). Wan 2.2's 48-channel VAE and spatial / temporal tiling
 belong to the video half (V2v).
