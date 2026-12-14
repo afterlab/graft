@@ -220,6 +220,7 @@ impl CanvasView {
     /// gesture). Widget entities follow their rows by node id and port name at the next frame.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         self.editor.prune_tabs();
+        self.actions.prompt.note_doc(&self.editor.doc());
         let same_scope = self.seen.1 == *self.editor.scope();
         let old: Vec<(SharedString, Vec<SharedString>)> = if same_scope {
             self.shared.graph.borrow().nodes.iter().map(|n| (n.id.clone(), n.inputs.iter().map(|r| r.port.name.clone()).collect())).collect()
@@ -340,7 +341,13 @@ impl CanvasView {
             return self.set_body(key, ids.get(i).cloned().unwrap_or_default(), cx);
         }
         let graph = self.shared.graph.borrow();
-        let Some(kind) = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize)).and_then(|r| r.widget.clone()) else { return };
+        let row = graph.nodes.get(key.0 as usize).and_then(|n| n.inputs.get(key.1 as usize));
+        // A select whose options are labels writes the text behind the picked label.
+        let kind = match (row.and_then(|r| r.picks.clone()), &value) {
+            (Some(picks), Value::Choice(_)) => Some(super::model::WidgetKind::Select { options: picks }),
+            _ => row.and_then(|r| r.widget.clone()),
+        };
+        let Some(kind) = kind else { return };
         let to = in_ref(&graph, key.0, key.1);
         let label = labels::edit(&graph, &to);
         self.log(format_args!("value {}.{} = {}", to.node, to.port, value.display(Some(&kind))));

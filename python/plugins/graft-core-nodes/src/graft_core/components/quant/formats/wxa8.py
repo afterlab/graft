@@ -23,7 +23,7 @@ from typing import Any
 
 import torch
 
-from graft_core.components.quant.formats.int8 import rotate
+from graft_core.components.quant.formats.int8 import Int8Weight, rotate
 from graft_core.components.quant.spec import QuantBuffers, UnsupportedFormat
 
 
@@ -117,6 +117,24 @@ class WxA8Weight(QuantBuffers):
             w = w + corr.to(device=device, dtype=torch.float32).t().unsqueeze(-1)
         return w.reshape(n, k).to(dtype)
 
+    def decode_int8(self) -> DecodedInt8Weight:
+        """The int8 grid of the stored basis (what `_dense_rotated` builds before the channel scale), kept as int8 so the
+        layer runs on `torch._int_mm` with 8-bit storage; the asymmetric correction stays a small side tensor."""
+        n, k = self.shape
+        bits, g = self.bits, self.group_size
+        codes = unpack_codes(self.weight, k, bits)
+        book = getattr(self, "weight_codebook", None)
+        if book is not None:
+            levels = book.to(torch.float32)[codes.long()]
+        else:
+            levels = codes.to(torch.float32) - float(1 << (bits - 1))
+        grid = (levels.reshape(n, k // g, g) * self.weight_s_rel.to(torch.float32).unsqueeze(-1)).round_().clamp_(-127, 127)
+        tensors = {"weight": grid.reshape(n, k).to(torch.int8), "weight_scale": self.weight_s_channel.to(torch.float32).reshape(n, 1)}
+        for name in ("weight_correction", "input_scale"):
+            if getattr(self, name, None) is not None:
+                tensors[name] = getattr(self, name)
+        return DecodedInt8Weight(self.spec, self.shape, tensors)
+
     @staticmethod
     def quantize(w: torch.Tensor, *, bits: int = 4, group_size: int = 16, convrot: int | None = 256,
                  codebook: torch.Tensor | None = None) -> dict[str, torch.Tensor]:
@@ -143,3 +161,18 @@ class WxA8Weight(QuantBuffers):
         if codebook is not None:
             out["weight_codebook"] = codebook.to(torch.float32)
         return out
+
+
+class DecodedInt8Weight(Int8Weight):
+    """A w*a8 weight decoded to int8 at load: int8 grid, per-row channel scale, optional per-group correction [K/g, N]."""
+
+    optional = ("input_scale", "weight_correction")
+
+    def _dense_rotated(self, dtype: torch.dtype, device: Any = None) -> torch.Tensor:
+        w = super()._dense_rotated(torch.float32, device)
+        corr = getattr(self, "weight_correction", None)
+        if corr is not None:
+            n, k = self.shape
+            groups = corr.shape[0]
+            w = (w.reshape(n, groups, k // groups) + corr.to(device=w.device, dtype=torch.float32).t().unsqueeze(-1)).reshape(n, k)
+        return w.to(dtype)

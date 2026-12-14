@@ -1,0 +1,139 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3a01",
+  "meta": {
+    "title": "SAM 3 segmentation",
+    "description": "Find every fox in a picture by text, then by an exemplar box with a point that drops one instance; the masks are previewed over the picture.",
+    "tags": [
+      "sam3",
+      "segmentation",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.detect": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_text": {
+      "type": "graft.detect@1.0/Sam3Segment",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "sam": {
+          "value": {
+            "name": "*sam3*",
+            "kind": "sam",
+            "arch": "sam3"
+          }
+        },
+        "text": {
+          "value": "fox"
+        },
+        "boxes": {
+          "value": ""
+        },
+        "negative_boxes": {
+          "value": ""
+        },
+        "points": {
+          "value": ""
+        },
+        "negative_points": {
+          "value": ""
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "max_instances": {
+          "value": 20
+        }
+      }
+    },
+    "n_prev_text": {
+      "type": "graft.media@1.0/PreviewMask",
+      "inputs": {
+        "mask": {
+          "from": "n_text:mask"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "overlay"
+        },
+        "color": {
+          "value": "#FF3B30AA"
+        }
+      }
+    },
+    "n_box": {
+      "type": "graft.detect@1.0/Sam3Segment",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "sam": {
+          "value": {
+            "name": "*sam3*",
+            "kind": "sam",
+            "arch": "sam3"
+          }
+        },
+        "text": {
+          "value": ""
+        },
+        "boxes": {
+          "value": "185,215,445,520"
+        },
+        "negative_boxes": {
+          "value": ""
+        },
+        "points": {
+          "value": ""
+        },
+        "negative_points": {
+          "value": "690,470"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "max_instances": {
+          "value": 20
+        }
+      }
+    },
+    "n_prev_box": {
+      "type": "graft.media@1.0/PreviewMask",
+      "inputs": {
+        "mask": {
+          "from": "n_box:mask"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "overlay"
+        },
+        "color": {
+          "value": "#34C759AA"
+        }
+      }
+    }
+  }
+}

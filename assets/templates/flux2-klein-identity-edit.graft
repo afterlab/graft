@@ -1,0 +1,547 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c6a8-4b1e-7c3a-9d2f-5a7000000204",
+  "meta": {
+    "title": "FLUX.2 klein identity by editing",
+    "description": "Keep a person from one picture and change the rest by prompt with klein multi-reference editing: picture 1 (the person) and picture 2 (an outfit, a place or a style) become references 1 and 2; the prompt names them as image 1 and image 2. 4 steps at CFG 1.",
+    "tags": [
+      "flux2",
+      "klein",
+      "edit",
+      "identity"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.flux2": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_model": {
+      "type": "graft.flux2@1.0/LoadFlux2Model",
+      "title": "FLUX.2 model",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "flux2.klein4b"
+          }
+        },
+        "weight_dtype": {
+          "value": "auto"
+        },
+        "memory_mode": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_te": {
+      "type": "graft.core@1.0/LoadTextEncoder",
+      "title": "Text encoder",
+      "inputs": {
+        "file": {
+          "value": {
+            "name": "*",
+            "kind": "text_encoder",
+            "arch": "qwen3_4b"
+          }
+        },
+        "family": {
+          "value": "flux2"
+        },
+        "storage": {
+          "value": "auto"
+        },
+        "device": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_vae": {
+      "type": "graft.core@1.0/LoadVAE",
+      "title": "VAE",
+      "inputs": {
+        "vae": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "flux2"
+          }
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_seed": {
+      "type": "graft.std@1.0/Seed",
+      "inputs": {
+        "seed": {
+          "value": {
+            "mode": "random",
+            "value": 0
+          }
+        }
+      }
+    },
+    "n_img1": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {},
+      "title": "Person (image 1)"
+    },
+    "n_img2": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {},
+      "title": "Second picture (image 2)"
+    },
+    "n_s1": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Person at 1 MP",
+      "inputs": {
+        "image": {
+          "from": "n_img1:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "divisible_by": {
+          "value": 16
+        },
+        "round": {
+          "value": "down"
+        }
+      }
+    },
+    "n_s2": {
+      "type": "graft.core@1.0/ImageScale",
+      "title": "Second picture at 1 MP",
+      "inputs": {
+        "image": {
+          "from": "n_img2:image"
+        },
+        "mode": {
+          "value": "megapixels"
+        },
+        "megapixels": {
+          "value": 1
+        },
+        "method": {
+          "value": "lanczos"
+        },
+        "divisible_by": {
+          "value": 16
+        },
+        "round": {
+          "value": "down"
+        }
+      }
+    },
+    "n_e1": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_s1:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_e2": {
+      "type": "graft.core@1.0/VAEEncode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "image": {
+          "from": "n_s2:image"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.flux2@1.0/TextEncodeFlux2",
+      "title": "Prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": "the person from image 1 wearing the outfit from image 2, standing in a sunlit street, full body, natural light, photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.flux2@1.0/TextEncodeFlux2",
+      "title": "Negative prompt",
+      "inputs": {
+        "clip": {
+          "from": "n_te:clip"
+        },
+        "text": {
+          "value": ""
+        }
+      }
+    },
+    "n_r1": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference 1 (person)",
+      "inputs": {
+        "conditioning": {
+          "from": "n_pos:conditioning"
+        },
+        "latent": {
+          "from": "n_e1:latent"
+        }
+      }
+    },
+    "n_r2": {
+      "type": "graft.core@1.0/ReferenceLatent",
+      "title": "Reference 2",
+      "inputs": {
+        "conditioning": {
+          "from": "n_r1:conditioning"
+        },
+        "latent": {
+          "from": "n_e2:latent"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.flux2@1.0/EmptyFlux2Latent",
+      "inputs": {
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 1
+        }
+      }
+    },
+    "n_sample": {
+      "type": "graft.core@1.0/Sampler",
+      "title": "Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_model:model"
+        },
+        "positive": {
+          "from": "n_r2:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "from": "n_seed:seed"
+        },
+        "steps": {
+          "value": 4
+        },
+        "cfg": {
+          "value": 1
+        },
+        "sampler": {
+          "value": "euler"
+        },
+        "scheduler": {
+          "value": "simple"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_decode": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_vae:vae"
+        },
+        "latent": {
+          "from": "n_sample:latent"
+        },
+        "tiled": {
+          "value": false
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_decode:image"
+        },
+        "filename_prefix": {
+          "value": "flux2-klein-identity"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "interface": {
+    "inputs": [
+      {
+        "name": "person",
+        "type": "File<image/*>",
+        "label": "Person (image 1)",
+        "group": "Input",
+        "bind": [
+          "n_img1:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "second",
+        "type": "File<image/*>",
+        "label": "Second picture (image 2)",
+        "group": "Input",
+        "bind": [
+          "n_img2:file"
+        ],
+        "widget": {
+          "image": {}
+        }
+      },
+      {
+        "name": "prompt",
+        "type": "String",
+        "label": "Prompt",
+        "group": "Prompt",
+        "bind": [
+          "n_pos:text"
+        ],
+        "default": "the person from image 1 wearing the outfit from image 2, standing in a sunlit street, full body, natural light, photograph",
+        "widget": {
+          "prompt": {}
+        }
+      },
+      {
+        "name": "seed",
+        "type": "Seed",
+        "label": "Seed",
+        "group": "Prompt",
+        "bind": [
+          "n_seed:seed"
+        ],
+        "widget": {
+          "seed": {}
+        }
+      },
+      {
+        "name": "width",
+        "type": "Int",
+        "label": "Width",
+        "group": "Image",
+        "bind": [
+          "n_latent:width"
+        ],
+        "default": 1024,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 2048,
+          "step": 16
+        }
+      },
+      {
+        "name": "height",
+        "type": "Int",
+        "label": "Height",
+        "group": "Image",
+        "bind": [
+          "n_latent:height"
+        ],
+        "default": 1024,
+        "widget": {
+          "slider": {
+            "log": false
+          }
+        },
+        "constraints": {
+          "min": 256,
+          "max": 2048,
+          "step": 16
+        }
+      },
+      {
+        "name": "model",
+        "type": "ModelFile<diffusion_model>",
+        "label": "FLUX.2 model",
+        "group": "Models",
+        "bind": [
+          "n_model:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "diffusion_model",
+            "arch": "flux2"
+          }
+        }
+      },
+      {
+        "name": "text_encoder",
+        "type": "ModelFile<text_encoder>",
+        "label": "Text encoder",
+        "group": "Models",
+        "bind": [
+          "n_te:file"
+        ],
+        "widget": {
+          "model": {
+            "kind": "text_encoder"
+          }
+        }
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "from": "n_decode:image",
+        "label": "Image"
+      }
+    ]
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_model": {
+          "pos": [
+            0,
+            0
+          ]
+        },
+        "n_te": {
+          "pos": [
+            0,
+            250
+          ]
+        },
+        "n_vae": {
+          "pos": [
+            0,
+            500
+          ]
+        },
+        "n_img1": {
+          "pos": [
+            0,
+            750
+          ]
+        },
+        "n_img2": {
+          "pos": [
+            0,
+            1000
+          ]
+        },
+        "n_s1": {
+          "pos": [
+            350,
+            750
+          ]
+        },
+        "n_s2": {
+          "pos": [
+            350,
+            1000
+          ]
+        },
+        "n_e1": {
+          "pos": [
+            700,
+            750
+          ]
+        },
+        "n_e2": {
+          "pos": [
+            700,
+            1000
+          ]
+        },
+        "n_pos": {
+          "pos": [
+            350,
+            0
+          ]
+        },
+        "n_neg": {
+          "pos": [
+            350,
+            250
+          ]
+        },
+        "n_seed": {
+          "pos": [
+            350,
+            500
+          ]
+        },
+        "n_r1": {
+          "pos": [
+            1050,
+            0
+          ]
+        },
+        "n_r2": {
+          "pos": [
+            1400,
+            0
+          ]
+        },
+        "n_latent": {
+          "pos": [
+            1050,
+            500
+          ]
+        },
+        "n_sample": {
+          "pos": [
+            1750,
+            200
+          ]
+        },
+        "n_decode": {
+          "pos": [
+            2100,
+            150
+          ]
+        },
+        "n_save": {
+          "pos": [
+            2450,
+            100
+          ]
+        }
+      }
+    }
+  }
+}

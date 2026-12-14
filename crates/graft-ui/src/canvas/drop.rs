@@ -1,8 +1,8 @@
 //! The canvas drop hook (C0-ui, SM21; lane UIQ fills it): files dropped on the window reach the canvas
 //! before the outputs panel. Images dropped on the canvas become Load Image nodes at the drop point
 //! (the file copied into the inputs folder); an image carrying A1111 / Forge / Civitai settings opens
-//! them as a new workflow; a ComfyUI image is explained (and still added as an image). Files the
-//! canvas does not take, and drops outside it, go on to the outputs panel.
+//! them as a new workflow, and so does a ComfyUI image (its workflow converted). Files the canvas does
+//! not take, and drops outside it, go on to the outputs panel.
 
 use gpui_kit::*;
 use graft_graph::{EditOp, Input, Transaction};
@@ -38,27 +38,15 @@ impl CanvasView {
         cx: &mut Context<Self>,
     ) {
         let mut loads = Vec::new();
-        let mut told = None;
         for path in paths {
             match import::inspect_file(&path) {
                 Found::Settings(p) => self.open_settings(&p, &import::file_label(&path), cx),
-                Found::Comfy(doc) => {
-                    let msg = import::explain_comfy(
-                        &import::file_label(&path),
-                        &doc,
-                        self.editor.catalog(),
-                    );
-                    told = Some(format!("{msg} The image was added as a Load Image node."));
-                    loads.push(path);
-                }
+                Found::Comfy(doc) => self.open_comfy(&doc, &import::file_label(&path), cx),
                 Found::Graft | Found::Plain => loads.push(path),
             }
         }
         if !loads.is_empty() {
             self.add_load_images(&loads, at, cx);
-        }
-        if let Some(msg) = told {
-            self.notice(msg);
         }
         cx.notify();
     }
@@ -69,10 +57,7 @@ impl CanvasView {
         let label = import::file_label(path);
         match import::inspect_file(path) {
             Found::Settings(p) => self.open_settings(&p, &label, cx),
-            Found::Comfy(doc) => {
-                let msg = import::explain_comfy(&label, &doc, self.editor.catalog());
-                self.notice(msg);
-            }
+            Found::Comfy(doc) => self.open_comfy(&doc, &label, cx),
             Found::Graft | Found::Plain => self.notice(format!(
                 "{label} carries no Graft workflow and no generation settings."
             )),
@@ -107,6 +92,48 @@ impl CanvasView {
             }
             Err(e) => self.notice(format!("Could not import the settings of {source}: {e}.")),
         }
+    }
+
+    /// A ComfyUI workflow converted into a new workflow tab; the notice says how much was carried
+    /// over (the note at the top of the graph lists the rest).
+    pub(super) fn open_comfy(
+        &mut self,
+        doc: &import::comfy::ComfyDoc,
+        source: &str,
+        cx: &mut Context<Self>,
+    ) {
+        let models = self.engine.as_ref().map(|e| e.models());
+        let catalog = self.editor.catalog().clone();
+        match import::import_comfy(doc, source, &catalog, models.as_deref()) {
+            Ok(imported) => {
+                self.open_workflow(imported.doc, None, cx);
+                let mut msg = format!(
+                    "Opened the ComfyUI workflow of {source}: {} of {} nodes converted.",
+                    imported.converted, imported.total
+                );
+                if let Some(first) = imported.report.first() {
+                    msg.push(' ');
+                    msg.push_str(first);
+                    msg.push_str(
+                        " The note at the top of the graph lists what was not carried over.",
+                    );
+                }
+                self.notice(msg);
+            }
+            Err(e) => self.notice(format!(
+                "Could not convert the ComfyUI workflow of {source}: {e}."
+            )),
+        }
+    }
+
+    /// File > Open and dropped .json files (seam in canvas/workflows.rs): 'true' when 'path' is a
+    /// ComfyUI workflow, which is then converted and opened.
+    pub fn open_comfy_file(&mut self, path: &Path, cx: &mut Context<Self>) -> bool {
+        let Some(doc) = import::comfy::recognise_file(path) else {
+            return false;
+        };
+        self.open_comfy(&doc, &import::file_label(path), cx);
+        true
     }
 
     /// The inputs folder new image files are copied into.

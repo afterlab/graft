@@ -1,0 +1,122 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193c7a0-5f10-7a40-9b21-6e0a3c1d3b02",
+  "meta": {
+    "title": "Remove background (BiRefNet)",
+    "description": "Cut the subject out with BiRefNet: a hard mask, then a soft matte with the edge colours cleaned. Feed the Mask to Save Image's alpha input for a transparent PNG.",
+    "tags": [
+      "birefnet",
+      "matting",
+      "background removal",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.detect": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_load": {
+      "type": "graft.core@1.0/LoadImage",
+      "inputs": {
+        "file": {
+          "value": {
+            "path": "input/source.png"
+          }
+        }
+      }
+    },
+    "n_mask": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "mask"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": false
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_matte": {
+      "type": "graft.detect@1.0/RemoveBackground",
+      "inputs": {
+        "image": {
+          "from": "n_load:image"
+        },
+        "model": {
+          "value": {
+            "name": "*birefnet*",
+            "kind": "matting",
+            "arch": "birefnet"
+          }
+        },
+        "mode": {
+          "value": "matte"
+        },
+        "threshold": {
+          "value": 0.5
+        },
+        "refine_foreground": {
+          "value": true
+        },
+        "resolution": {
+          "value": 1024
+        }
+      }
+    },
+    "n_prev_mask": {
+      "type": "graft.media@1.0/PreviewMask",
+      "inputs": {
+        "mask": {
+          "from": "n_mask:mask"
+        },
+        "image": {
+          "from": "n_load:image"
+        },
+        "mode": {
+          "value": "overlay"
+        },
+        "color": {
+          "value": "#FF3B30AA"
+        }
+      }
+    },
+    "n_prev_matte": {
+      "type": "graft.media@1.0/PreviewMask",
+      "inputs": {
+        "mask": {
+          "from": "n_matte:mask"
+        },
+        "image": {
+          "from": "n_matte:image"
+        },
+        "mode": {
+          "value": "overlay"
+        },
+        "color": {
+          "value": "#34C759AA"
+        }
+      }
+    }
+  }
+}

@@ -2,8 +2,8 @@
 
 use crate::{
     Bank, Diagnostic, Fragment, Frame, GraphMeta, Input, Interface, InterfaceInput,
-    InterfaceOutput, InterfacePort, Node, NodeLayout, NodeMode, Scope, ScopeLayout, SubgraphOutput,
-    Viewport,
+    InterfaceOutput, InterfacePort, Node, NodeLayout, NodeMode, Note, Scope, ScopeLayout,
+    SubgraphOutput, Viewport,
 };
 use graft_types::*;
 use serde::{Deserialize, Serialize};
@@ -185,6 +185,21 @@ pub enum EditOp {
     RemoveFrames {
         scope: Scope,
         ids: Vec<FrameId>,
+    },
+    AddNote {
+        scope: Scope,
+        #[serde(default)]
+        id: Option<NoteId>,
+        note: Note,
+    },
+    UpdateNote {
+        scope: Scope,
+        id: NoteId,
+        note: Note,
+    },
+    RemoveNotes {
+        scope: Scope,
+        ids: Vec<NoteId>,
     },
     /// Selection → subgraph + one call node ("Convert to Subgraph").
     CollapseToSubgraph {

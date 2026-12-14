@@ -51,10 +51,12 @@ archs = [
     { id = "flux1.canny", parent = "flux1", title = "FLUX.1 Canny" },
     { id = "flux1.kontext", parent = "flux1", title = "FLUX.1 Kontext" },
 ]
+subgraph_nodes = [{ id = "DetailPass", version = "1.0", file = "subgraphs/detail_pass.graft.json" }]
 opaque_types = [
     { kind = "graft.core.upscale_model", title = "Upscale model" },
     { kind = "graft.core.crop", title = "Crop region" },
     { kind = "graft.core.frame_guides", title = "Frame guides" },
+    { kind = "graft.core.llm", title = "Language model" },
 ]
 
 [tool.graft.category_labels]
