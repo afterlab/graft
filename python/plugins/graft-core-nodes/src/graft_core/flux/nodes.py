@@ -23,6 +23,7 @@ from graft_core.flux.descriptors import (
 from graft_core.flux.encode import encode, resolve_length
 from graft_core.flux.transformer import UnsupportedTransformer, inspect_transformer
 from graft_core.loading.state_dict import WeightsFormatError, is_gguf, read_header
+from graft_core.text.schedule import schedulable
 
 MEMORY_MODES = ["auto", "gpu", "model_offload", "sequential_offload"]
 _T5_PROBES = ("encoder.block.0.layer.0.SelfAttention.q.weight", "enc.blk.0.attn_q.weight")
@@ -162,6 +163,7 @@ def load_flux_text_encoders(ctx: g.Context, *, clip_l: g.ModelFileRef, t5: g.Mod
     cache="disk",
     comfy=g.comfy("CLIPTextEncodeFlux", inputs={}, outputs=["conditioning"], widgets=["clip_text", "t5_text", "guidance"]),
 )
+@schedulable("clip_text", "t5_text")
 def text_encode_flux(ctx: g.Context, *, clip: g.ModelHandle, clip_text: str, t5_text: str, guidance: float, max_length: str) -> dict:
     length, how = resolve_length(max_length)
     enc = encode(ctx, clip, clip_text, t5_text or clip_text, length)

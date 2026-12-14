@@ -105,6 +105,15 @@
       }
     },
     {
+      "id": "qwen_image.layered",
+      "title": "Qwen-Image-Layered",
+      "parent": "qwen_image",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
       "id": "qwen_image21",
       "title": "Qwen-Image 2.1",
       "latent": {
@@ -1608,6 +1617,346 @@
       "category_labels": {
         "conditioning": "Conditioning",
         "conditioning/combine": "Combine and Concat"
+      }
+    },
+    {
+      "id": "ConditioningSetArea",
+      "version": "1.0",
+      "title": "Conditioning set area",
+      "category": "conditioning",
+      "description": "Limit a conditioning to a rectangle in pixels (x, y from the top left): at sampling the model runs on that part of the picture with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 0
+        },
+        {
+          "name": "y",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 8,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 8,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 512
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.regional.nodes:conditioning_set_area",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ConditioningSetArea",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "width",
+          "height",
+          "x",
+          "y",
+          "strength"
+        ]
+      },
+      "keywords": [
+        "area conditioning",
+        "area prompt",
+        "box prompt",
+        "ConditioningSetArea",
+        "regional prompt"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
+      }
+    },
+    {
+      "id": "ConditioningSetAreaPercent",
+      "version": "1.0",
+      "title": "Conditioning set area (percent)",
+      "category": "conditioning",
+      "description": "Limit a conditioning to a rectangle given as fractions of the picture (0..1; x, y from the top left), so it fits any size: at sampling the model runs on that part with this prompt and the result is pasted back with a soft edge. Combine it with an unmasked prompt (Combine conditioning) for the rest of the picture.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "x",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "y",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "width",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "height",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.regional.nodes:conditioning_set_area_percent",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ConditioningSetAreaPercent",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "width",
+          "height",
+          "x",
+          "y",
+          "strength"
+        ]
+      },
+      "keywords": [
+        "area prompt",
+        "ConditioningSetAreaPercent",
+        "left half",
+        "regional prompt",
+        "right half"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
+      }
+    },
+    {
+      "id": "ConditioningSetMask",
+      "version": "1.0",
+      "title": "Conditioning set mask",
+      "category": "conditioning",
+      "description": "Limit a conditioning to a mask: at sampling its prediction counts only where the mask is (soft edges blend), with the given strength. Combine it with other masked prompts and one unmasked prompt (Combine conditioning): the unmasked one fills what the masks leave. mask_bounds runs the model on the mask's bounding box only (more detail for small regions); default lets it see the whole picture.",
+      "inputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "mask",
+          "ty": "Mask",
+          "constraints": {}
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 10.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "set_cond_area",
+          "ty": "String",
+          "constraints": {
+            "choices": [
+              "default",
+              "mask_bounds"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "default"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.regional.nodes:conditioning_set_mask",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": {
+        "class_type": "ConditioningSetMask",
+        "inputs": {},
+        "outputs": [
+          "conditioning"
+        ],
+        "widgets": [
+          "strength",
+          "set_cond_area"
+        ]
+      },
+      "keywords": [
+        "attention couple",
+        "ConditioningSetMask",
+        "mask prompt",
+        "regional conditioning",
+        "regional prompt",
+        "two characters"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning"
       }
     },
     {
@@ -6212,7 +6561,7 @@
       "version": "1.0",
       "title": "Load Qwen-Image model",
       "category": "loaders/diffusion-model",
-      "description": "Load a Qwen-Image or Qwen-Image 2512 transformer (20B) from a single file: bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's resolution shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest.",
+      "description": "Load a Qwen-Image transformer (20B) from a single file: Qwen-Image, 2512, Qwen-Image-Edit 2509 / 2511 or Qwen-Image-Layered. bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE, or the Layered RGBA VAE for Layered). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest.",
       "inputs": [
         {
           "name": "file",
@@ -6228,12 +6577,15 @@
         {
           "name": "variant",
           "ty": "String",
-          "description": "Only names the model in logs and the model list (both sample the same way); auto reads 2512 from the file name.",
+          "description": "Which release the file is. Edit and text-to-image files have the same weights: auto reads layered (and a 2511 marker some conversions carry) from the file, then edit_2511 / edit_2509 (a name with edit and no 2511) and 2512 from the file name. edit_2511 modulates the edit pictures at t = 0; base and 2512 sample the same way.",
           "constraints": {
             "choices": [
               "auto",
               "base",
-              "2512"
+              "2512",
+              "edit_2509",
+              "edit_2511",
+              "layered"
             ]
           },
           "widget": {
@@ -6346,11 +6698,15 @@
       "comfy": null,
       "keywords": [
         "20b",
+        "2509",
+        "2511",
         "diffusion model loader",
         "gguf",
         "load unet",
         "qwen image",
         "qwen image 2512",
+        "qwen image edit",
+        "qwen image layered",
         "qwen-image",
         "UNETLoader"
       ],
@@ -7226,6 +7582,83 @@
         "LoraLoaderStack",
         "multiple loras",
         "Power Lora Loader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "LoraStrengthSchedule",
+      "version": "1.0",
+      "title": "LoRA strength schedule",
+      "category": "loaders/lora",
+      "description": "Change LoRA strengths during sampling. Keyframes are when: multiplier pairs; when is a step number, or a fraction of the steps when written with a point (0.5); a keyframe applies after that step, and before the first one the multiplier is 1. \"0: 1, 0.5: 0\" uses the LoRAs for the first half only, \"0: 0, 0.3: 1\" leaves them out of the first 30%. lora names one LoRA file (empty: every LoRA on the model). Each change of multiplier re-applies the LoRAs once, so a few keyframes cost little.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "keyframes",
+          "ty": "String",
+          "constraints": {},
+          "default": "0: 1, 0.5: 0"
+        },
+        {
+          "name": "lora",
+          "ty": "String",
+          "description": "LoRA file name (without folder); empty schedules every LoRA.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.schedule.nodes:lora_strength_schedule",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "hook keyframes",
+        "lora fade",
+        "lora keyframes",
+        "lora schedule",
+        "lora strength per step",
+        "scheduled lora"
       ],
       "category_labels": {
         "loaders": "Loaders",
@@ -8260,6 +8693,313 @@
       "category_labels": {
         "loaders": "Loaders",
         "loaders/lora": "LoRA"
+      }
+    },
+    {
+      "id": "QwenImageLayeredDecode",
+      "version": "1.0",
+      "title": "Qwen-Image-Layered decode",
+      "category": "latent/vae",
+      "description": "Decode a sampled Qwen-Image-Layered latent into its RGBA layers (top layer first, as the release orders them): a list of images and a list of their alphas (1 = opaque). The latent's first row (the recomposed picture) is not part of the output; VAE decode shows every row in RGB.",
+      "inputs": [
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "constraints": {}
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>",
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "layers",
+          "ty": "List<Image>"
+        },
+        {
+          "name": "alphas",
+          "ty": "List<Mask>"
+        },
+        {
+          "name": "count",
+          "ty": "Int"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:qwen_image_layered_decode",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "decode layers",
+        "qwen image layered",
+        "rgba layers",
+        "transparent layers"
+      ],
+      "category_labels": {
+        "latent": "Latent",
+        "latent/vae": "VAE Encode and Decode"
+      }
+    },
+    {
+      "id": "QwenImageLayeredInput",
+      "version": "1.0",
+      "title": "Qwen-Image-Layered input",
+      "category": "conditioning/image",
+      "description": "Prepare a picture for Qwen-Image-Layered: it is resized to the release's bucket (about 640x640 or 1024x1024 in its aspect), encoded with the Layered RGBA VAE and attached to both prompts as the picture to split; the latent holds the recomposed picture and the layers to sample (one batch row each). Caption the picture in the positive prompt (the release captions it itself when the prompt is empty; here write the caption, or generate one with a describe node).",
+      "inputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>",
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "description": "The Qwen-Image-Layered RGBA VAE.",
+          "constraints": {}
+        },
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "alpha",
+          "ty": "Mask",
+          "description": "1 = opaque (resized to the image); without one the picture is opaque.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "layers",
+          "ty": "Int",
+          "description": "RGBA layers to split the picture into.",
+          "constraints": {
+            "min": 1,
+            "max": 16
+          },
+          "default": 4
+        },
+        {
+          "name": "resolution",
+          "ty": "String",
+          "description": "The release's bucket (640 is recommended for this version).",
+          "constraints": {
+            "choices": [
+              "640",
+              "1024"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "640"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "positive",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "negative",
+          "ty": "Conditioning<A>"
+        },
+        {
+          "name": "latent",
+          "ty": "Latent<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:qwen_image_layered_input",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "vae"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "layer decomposition",
+        "psd layers",
+        "qwen image layered",
+        "rgba layers",
+        "split into layers"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "image": "Image"
+      }
+    },
+    {
+      "id": "RectangleMask",
+      "version": "1.0",
+      "title": "Rectangle mask",
+      "category": "mask",
+      "description": "A mask of the given size that is 1 inside a rectangle (fractions of the size, x, y from the top left) and 0 outside, with an optional soft edge in pixels: for regional prompts (Conditioning set mask) without painting a mask.",
+      "inputs": [
+        {
+          "name": "width",
+          "ty": "Int",
+          "constraints": {
+            "min": 8,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "constraints": {
+            "min": 8,
+            "max": 16384,
+            "step": 8
+          },
+          "default": 1024
+        },
+        {
+          "name": "x",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "y",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "rect_width",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.5
+        },
+        {
+          "name": "rect_height",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 1.0
+        },
+        {
+          "name": "feather",
+          "ty": "Int",
+          "constraints": {
+            "min": 0,
+            "max": 16384
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.regional.nodes:rectangle_mask",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "box mask",
+        "left half",
+        "rectangle mask",
+        "region mask",
+        "right half",
+        "SolidMask"
+      ],
+      "category_labels": {
+        "mask": "Mask"
       }
     },
     {
@@ -10723,6 +11463,112 @@
       }
     },
     {
+      "id": "TextEncodeQwenImageEdit",
+      "version": "1.0",
+      "title": "Text encode (Qwen-Image-Edit)",
+      "category": "conditioning/text-encode",
+      "description": "Encode an edit instruction for Qwen-Image-Edit 2509 / 2511 with up to three pictures: the text encoder reads each picture (at about 384x384) as \"Picture 1\", \"Picture 2\" ... before the instruction, and with a VAE connected each picture is also encoded (at about 1024x1024) as a reference the model edits from. Encode the negative prompt with this node and the same pictures too (an empty negative is the release's single space). Set the output size with Empty latent (about 1024x1024 in the last picture's aspect is the release's default).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        },
+        {
+          "name": "image_1",
+          "ty": "Image",
+          "label": "Picture 1",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "label": "Picture 2",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "image_3",
+          "ty": "Image",
+          "label": "Picture 3",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "vae",
+          "ty": "Vae<A>",
+          "label": "VAE",
+          "description": "The Qwen-Image VAE: the pictures also become reference latents (leave unset to add them with Reference latent).",
+          "optional": true,
+          "constraints": {}
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:text_encode_qwen_image_edit",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip",
+          "vae"
+        ]
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "2509",
+        "2511",
+        "edit prompt",
+        "multi image edit",
+        "qwen image edit",
+        "reference image",
+        "TextEncodeQwenImageEditPlus"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeSD15",
       "version": "1.0",
       "title": "Text encode (SD 1.5)",
@@ -11988,6 +12834,91 @@
       "category_labels": {
         "image": "Image"
       }
+    },
+    {
+      "id": "VariationSeed",
+      "version": "1.0",
+      "title": "Variation seed",
+      "category": "sampling/advanced",
+      "description": "Small changes to a picture you like: the sampler's starting noise is blended (spherical interpolation) from its own seed towards the noise of the variation seed. Strength 0 gives exactly the sampler's seed, 1 the variation seed's noise; about 0.05 to 0.3 keeps the composition. Noise added during sampling by ancestral and SDE samplers still comes from the sampler's seed.",
+      "inputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>",
+          "constraints": {}
+        },
+        {
+          "name": "variation_seed",
+          "ty": "Seed",
+          "widget": {
+            "seed": {}
+          },
+          "constraints": {},
+          "default": {
+            "mode": "random",
+            "value": 0
+          }
+        },
+        {
+          "name": "strength",
+          "ty": "Float",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "default": 0.1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.sampling.ext.schedule.nodes:variation_seed",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu",
+        "models": [
+          "model"
+        ]
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "noise blend",
+        "seed variation",
+        "similar images",
+        "subseed",
+        "variation seed",
+        "variation strength"
+      ],
+      "category_labels": {
+        "sampling": "Sampling",
+        "sampling/advanced": "Advanced"
+      }
     }
   ],
   "subgraph_nodes": [
@@ -12540,6 +13471,46 @@
         }
       ],
       "description": "MOSS-Image LoRA (kohya names)"
+    },
+    {
+      "kind": "diffusion_model",
+      "arch": "qwen_image.layered",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "txt_norm.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.txt_mod.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        },
+        {
+          "name": "time_text_embed.addition_t_embedding.weight",
+          "shape": [
+            2,
+            null
+          ]
+        }
+      ],
+      "description": "Qwen-Image-Layered transformer"
     },
     {
       "kind": "diffusion_model",
@@ -13949,6 +14920,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "eb0be4493c9e969160fb55acefb68a241a93a924f0f12646825d177239e92683",
-  "code_hash": "147451504fd587ab1781517a2701cf8edbb45021dd4988cea1f897d11cf89b25"
+  "manifest_hash": "966469a409a77ce42a62ec75e7192c670423030ac9812a58f606512da31d9084",
+  "code_hash": "e0d5ded56812c1769bcbfb191aff4e177fc29e4075602c3f061ffb0961670fac"
 }
