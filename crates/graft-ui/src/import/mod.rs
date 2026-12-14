@@ -25,6 +25,9 @@ use crate::mounts::Section;
 use a1111::Params;
 use graph::{Base, HiresPlan, Plan, Upscale};
 
+/// `Params::version` of settings read from a ComfyUI file (A1111 writes "v1.10.1", Forge "f2.0.1...").
+pub(crate) const COMFY: &str = "ComfyUI";
+
 pub(crate) fn install(_cx: &mut App) {}
 
 pub(crate) fn menu_items(_section: Section) -> Vec<MenuItem> {
@@ -112,12 +115,6 @@ fn comfy_known(catalog: &Catalog, t: &str) -> bool {
 
 pub(crate) fn explain_comfy(what: &str, doc: &comfy::ComfyDoc, catalog: &Catalog) -> String {
     comfy::explain(what, doc, |t| comfy_known(catalog, t))
-}
-
-/// Seam for File > Open and dropped .json files: the explanation when 'path' is a ComfyUI file.
-pub(crate) fn explain_json_file(path: &Path, catalog: &Catalog) -> Option<String> {
-    let doc = comfy::recognise_file(path)?;
-    Some(explain_comfy(&file_label(path), &doc, catalog))
 }
 
 pub(crate) fn file_label(path: &Path) -> String {
@@ -434,7 +431,13 @@ pub(crate) fn import_settings(
     // Sampler and schedule from the choices the Sampler node offers.
     let a_sampler = p.sampler.clone().unwrap_or_else(|| "Euler".into());
     let (wanted, implied) = a1111::sampler_ids(&a_sampler);
-    let (sampler, exact) = pick(&choices(catalog, "Sampler", "sampler"), &wanted, "euler");
+    let sampler_choices = choices(catalog, "Sampler", "sampler");
+    // A ComfyUI file names the sampler by the id Graft uses too ("dpmpp_2m").
+    let (sampler, exact) = if wanted.is_empty() && sampler_choices.contains(&a_sampler) {
+        (a_sampler.clone(), true)
+    } else {
+        pick(&sampler_choices, &wanted, "euler")
+    };
     if !exact {
         notes.push(format!(
             "Sampler {a_sampler} has no exact Graft match; {sampler} is used."
@@ -442,7 +445,11 @@ pub(crate) fn import_settings(
     }
     let schedule = p.schedule.clone().or_else(|| implied.map(|s| s.to_owned()));
     let wanted = a1111::scheduler_ids(schedule.as_deref(), &sampler);
-    let (scheduler, exact) = pick(&choices(catalog, "Sampler", "scheduler"), &wanted, "normal");
+    let scheduler_choices = choices(catalog, "Sampler", "scheduler");
+    let (scheduler, exact) = match schedule.as_ref() {
+        Some(s) if scheduler_choices.contains(s) => (s.clone(), true),
+        _ => pick(&scheduler_choices, &wanted, "normal"),
+    };
     if !exact && let Some(s) = &schedule {
         notes.push(format!(
             "Schedule {s} has no exact Graft match; {scheduler} is used."
@@ -545,6 +552,7 @@ pub(crate) fn import_settings(
     }
 
     let from = match &p.version {
+        Some(v) if v == COMFY => format!("{source} (ComfyUI)"),
         Some(v) if v.starts_with('f') => format!("{source} (Forge)"),
         Some(_) => format!("{source} (A1111)"),
         None => source.to_owned(),

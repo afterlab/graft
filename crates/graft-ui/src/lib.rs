@@ -180,10 +180,13 @@ pub fn run_with(launch: Launch) {
                     at_launch.before_open(&mut shell, window, cx);
                     // Documents already open in the engine (handed over from a headless session, or opened by an agent
                     // before the window) get their tabs.
+                    shell.graph_do(cx, |c, _| c.hold_notices());
                     shell.graph_do(cx, |c, cx| c.adopt_open_documents(cx));
                     for path in open {
                         shell.open_any(path, cx);
                     }
+                    // What the launch-time opens said (a ComfyUI file, a missing file) shows once the window draws.
+                    shell.graph_do(cx, |c, cx| c.release_notices(cx));
                     #[cfg(feature = "dev")]
                     at_launch.after_open(&mut shell, window, cx);
                     shell

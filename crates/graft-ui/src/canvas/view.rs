@@ -125,6 +125,11 @@ pub struct CanvasView {
     /// Bumped per notice; the toast timer clears only the notice it was started for.
     pub(super) notice_seq: u64,
     pub(super) notice_due: bool,
+    /// The current notice stays longer than a toast (notices held while the app was starting).
+    pub(super) notice_long: bool,
+    /// Notices raised while the window is still being set up (files opened at launch), shown together once
+    /// it draws; `None` outside launch.
+    pub(super) held_notices: Option<Vec<SharedString>>,
     pub(super) clipboard: Option<String>,
     /// The view each open tab had when it was left.
     pub(super) views: HashMap<graft_graph::Scope, Viewport>,
@@ -313,6 +318,8 @@ impl CanvasView {
             notice: None,
             notice_seq: 0,
             notice_due: false,
+            notice_long: false,
+            held_notices: None,
             clipboard: None,
             views: HashMap::new(),
             coalesce: None,
@@ -493,8 +500,10 @@ impl CanvasView {
             return;
         }
         let seq = self.notice_seq;
+        // Notices from start-up stay three toasts long: the window may still be mapping or covered when it first draws.
+        let shown = if std::mem::take(&mut self.notice_long) { tk::timing::TOAST * 3 } else { tk::timing::TOAST };
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(tk::timing::TOAST).await;
+            cx.background_executor().timer(shown).await;
             this.update(cx, |v, cx| {
                 if v.notice_seq == seq {
                     v.notice = None;

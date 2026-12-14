@@ -42,6 +42,9 @@ impl CanvasView {
         for path in paths {
             match import::inspect_file(&path) {
                 Found::Settings(p) => self.open_settings(&p, &import::file_label(&path), cx),
+                Found::Comfy(doc) if doc.settings.is_some() => {
+                    self.open_comfy_settings(&doc, &import::file_label(&path), cx);
+                }
                 Found::Comfy(doc) => {
                     let msg = import::explain_comfy(
                         &import::file_label(&path),
@@ -69,15 +72,49 @@ impl CanvasView {
         let label = import::file_label(path);
         match import::inspect_file(path) {
             Found::Settings(p) => self.open_settings(&p, &label, cx),
-            Found::Comfy(doc) => {
-                let msg = import::explain_comfy(&label, &doc, self.editor.catalog());
-                self.notice(msg);
-            }
+            Found::Comfy(doc) => self.open_comfy(&doc, &label, cx),
             Found::Graft | Found::Plain => self.notice(format!(
                 "{label} carries no Graft workflow and no generation settings."
             )),
         }
         cx.notify();
+    }
+
+    /// A ComfyUI document ('source' names it): its prompt and settings open as a new workflow when it has them,
+    /// else what it is and which of its nodes Graft has.
+    pub(super) fn open_comfy(
+        &mut self,
+        doc: &import::comfy::ComfyDoc,
+        source: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if doc.settings.is_some() {
+            self.open_comfy_settings(doc, source, cx);
+        } else {
+            let msg = import::explain_comfy(source, doc, self.editor.catalog());
+            self.notice(msg);
+        }
+    }
+
+    /// The prompt and settings of a ComfyUI document's sampler through the A1111 import (the graph itself is not
+    /// converted).
+    pub(super) fn open_comfy_settings(
+        &mut self,
+        doc: &import::comfy::ComfyDoc,
+        source: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(p) = &doc.settings {
+            let format = if doc.api_format {
+                "API file"
+            } else {
+                "workflow"
+            };
+            let lead = format!(
+                "{source} holds a ComfyUI {format}; Graft does not convert ComfyUI graphs yet, so its prompt and sampler settings"
+            );
+            self.import_settings_as(p, source, Some(lead), cx);
+        }
     }
 
     /// Imported settings as a new workflow tab, with what was not carried over in the notice.
@@ -87,15 +124,29 @@ impl CanvasView {
         source: &str,
         cx: &mut Context<Self>,
     ) {
+        self.import_settings_as(p, source, None, cx);
+    }
+
+    /// [`Self::open_settings`]; 'lead' (a ComfyUI file) starts the notice instead of "Opened the settings of".
+    fn import_settings_as(
+        &mut self,
+        p: &import::a1111::Params,
+        source: &str,
+        lead: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let models = self.engine.as_ref().map(|e| e.models());
         let catalog = self.editor.catalog().clone();
         match import::import_settings(p, source, &catalog, models.as_deref()) {
             Ok(imported) => {
-                self.open_workflow(imported.doc, None, cx);
-                let mut msg = format!(
-                    "Opened the {} settings of {source} as a new workflow.",
-                    imported.family
-                );
+                self.open_workflow(stack_by_height(imported.doc, &catalog), None, cx);
+                let mut msg = match lead {
+                    Some(lead) => format!("{lead} opened as a new {} workflow.", imported.family),
+                    None => format!(
+                        "Opened the {} settings of {source} as a new workflow.",
+                        imported.family
+                    ),
+                };
                 for n in imported.notes.iter().take(2) {
                     msg.push(' ');
                     msg.push_str(n);
@@ -189,6 +240,43 @@ impl CanvasView {
             ));
         }
     }
+}
+
+/// Room between two cards of a column of an imported graph (graph units).
+const STACK_GAP: f32 = 40.0;
+
+/// An imported graph with each column (the nodes at one x) stacked by the heights the canvas draws its cards at,
+/// [`STACK_GAP`] apart, so a tall card (a long prompt, a LoRA loader) never runs into the one below it.
+fn stack_by_height(
+    doc: graft_graph::GraphDoc,
+    catalog: &std::sync::Arc<crate::editor::Catalog>,
+) -> graft_graph::GraphDoc {
+    let editor = crate::editor::Editor::new(doc, catalog.clone());
+    let graph = super::project::project(&editor, &Default::default(), &Default::default(), &[]);
+    let mut doc = (*editor.doc()).clone();
+    let Some(layout) = doc.layout.0.get_mut("root") else {
+        return doc;
+    };
+    let mut columns: std::collections::BTreeMap<i64, Vec<(f32, f32, &str)>> = Default::default();
+    for n in &graph.nodes {
+        columns.entry(n.pos.x.round() as i64).or_default().push((
+            n.pos.y,
+            super::geometry::node_height(n),
+            n.id.as_ref(),
+        ));
+    }
+    for column in columns.values_mut() {
+        column.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut bottom = f32::NEG_INFINITY;
+        for (y, height, id) in column.iter() {
+            let top = y.max(bottom + STACK_GAP);
+            if let Some(l) = layout.nodes.get_mut(&graft_types::NodeId::new(*id)) {
+                l.pos[1] = top;
+            }
+            bottom = top + height;
+        }
+    }
+    doc
 }
 
 /// 'src' copied into 'dir' (kept where it is when it already lies there); a different file of the
