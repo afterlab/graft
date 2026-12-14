@@ -720,6 +720,402 @@
       }
     },
     {
+      "id": "GLSLShader",
+      "version": "1.0",
+      "title": "GLSL shader",
+      "category": "image/effects",
+      "description": "Run a GLSL fragment shader over every image of the batch: a bundled look (VHS, film grain, chromatic aberration) or your own code, with time, frame, resolution and four parameters as uniforms. Runs headless on OpenGL 3.3; shader compile errors are shown on the node. The alpha the shader writes comes out as the mask.",
+      "inputs": [
+        {
+          "name": "image",
+          "ty": "Image",
+          "constraints": {}
+        },
+        {
+          "name": "look",
+          "ty": "String",
+          "description": "custom runs the code below. vhs: p1 scanlines and softness, p2 tape noise, p3 colour bleed, p4 tracking wobble. film_grain: p1 amount, p2 grain size, p3 colour grain, p4 keep shadows and highlights clean. chromatic_aberration: p1 radial strength, p2 spectral smear, p3 lateral shift, p4 vignette. With p1..p4 at 0 a look leaves the picture as it is.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "vhs",
+              "film_grain",
+              "chromatic_aberration"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "code",
+          "ty": "String",
+          "description": "GLSL 3.30 fragment shader body: write fragColor. Uniforms image, image_2, uv, resolution, input_resolution, time, frame, frame_count, fps, seed and p1..p4 are declared for you, and the Shadertoy names (iChannel0, iChannel1, iResolution, iTime, iFrame, mainImage) work too. uv and gl_FragCoord start at the bottom-left. Code that starts with its own #version line is compiled as it is. Used when look is custom.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "// GLSL 3.30 fragment shader, run once per pixel of every frame. Write the colour to fragColor (alpha goes to the mask\n// output). Ready to use: image, image_2 (sampler2D), uv (0..1, bottom-left origin), resolution, input_resolution,\n// time, frame, frame_count, fps, seed, p1..p4. Shadertoy names work too (iChannel0, iResolution, iTime, mainImage).\nvoid main() {\n    vec4 c = texture(image, uv);\n    fragColor = vec4(c.rgb, 1.0);\n}\n"
+        },
+        {
+          "name": "p1",
+          "ty": "Float",
+          "description": "Shader parameter p1 (uniform float p1); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p2",
+          "ty": "Float",
+          "description": "Shader parameter p2 (uniform float p2); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p3",
+          "ty": "Float",
+          "description": "Shader parameter p3 (uniform float p3); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p4",
+          "ty": "Float",
+          "description": "Shader parameter p4 (uniform float p4); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "label": "second image",
+          "description": "Bound to image_2 (iChannel1); frame i uses its frame i, or its last one. Without it image_2 is the input.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "description": "uniform int seed; the bundled noise changes with it and with the frame.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Output width; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Output height; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "time",
+          "ty": "Float",
+          "description": "time (seconds) of the first image.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "step": 0.01
+          },
+          "default": 0.0
+        },
+        {
+          "name": "fps",
+          "ty": "Float",
+          "description": "Each next image of the batch is 1/fps seconds later.",
+          "advanced": true,
+          "constraints": {
+            "min": 0.001,
+            "max": 1000.0,
+            "step": 0.01
+          },
+          "default": 24.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "image",
+          "ty": "Image"
+        },
+        {
+          "name": "mask",
+          "ty": "Mask"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.glsl.nodes:glsl_shader",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chromatic aberration",
+        "effect",
+        "film grain",
+        "fragment shader",
+        "glsl",
+        "opengl",
+        "shader",
+        "shadertoy",
+        "vhs"
+      ],
+      "category_labels": {
+        "image": "Image",
+        "image/effects": "Effects"
+      }
+    },
+    {
+      "id": "GLSLShaderVideo",
+      "version": "1.0",
+      "title": "GLSL shader (video)",
+      "category": "video/effects",
+      "description": "Run a GLSL fragment shader over each frame of a Video value: a bundled look (VHS, film grain, chromatic aberration) or your own code; time and frame follow the video's frame rate. The audio and frame rate are kept. Runs headless on OpenGL 3.3; shader compile errors are shown on the node.",
+      "inputs": [
+        {
+          "name": "video",
+          "ty": "Video",
+          "constraints": {}
+        },
+        {
+          "name": "look",
+          "ty": "String",
+          "description": "custom runs the code below. vhs: p1 scanlines and softness, p2 tape noise, p3 colour bleed, p4 tracking wobble. film_grain: p1 amount, p2 grain size, p3 colour grain, p4 keep shadows and highlights clean. chromatic_aberration: p1 radial strength, p2 spectral smear, p3 lateral shift, p4 vignette. With p1..p4 at 0 a look leaves the picture as it is.",
+          "constraints": {
+            "choices": [
+              "custom",
+              "vhs",
+              "film_grain",
+              "chromatic_aberration"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "custom"
+        },
+        {
+          "name": "code",
+          "ty": "String",
+          "description": "GLSL 3.30 fragment shader body: write fragColor. Uniforms image, image_2, uv, resolution, input_resolution, time, frame, frame_count, fps, seed and p1..p4 are declared for you, and the Shadertoy names (iChannel0, iChannel1, iResolution, iTime, iFrame, mainImage) work too. uv and gl_FragCoord start at the bottom-left. Code that starts with its own #version line is compiled as it is. Used when look is custom.",
+          "constraints": {
+            "multiline": true
+          },
+          "default": "// GLSL 3.30 fragment shader, run once per pixel of every frame. Write the colour to fragColor (alpha goes to the mask\n// output). Ready to use: image, image_2 (sampler2D), uv (0..1, bottom-left origin), resolution, input_resolution,\n// time, frame, frame_count, fps, seed, p1..p4. Shadertoy names work too (iChannel0, iResolution, iTime, mainImage).\nvoid main() {\n    vec4 c = texture(image, uv);\n    fragColor = vec4(c.rgb, 1.0);\n}\n"
+        },
+        {
+          "name": "p1",
+          "ty": "Float",
+          "description": "Shader parameter p1 (uniform float p1); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p2",
+          "ty": "Float",
+          "description": "Shader parameter p2 (uniform float p2); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p3",
+          "ty": "Float",
+          "description": "Shader parameter p3 (uniform float p3); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "p4",
+          "ty": "Float",
+          "description": "Shader parameter p4 (uniform float p4); what it does depends on the look.",
+          "constraints": {
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.01
+          },
+          "widget": {
+            "slider": {
+              "log": false
+            }
+          },
+          "default": 0.5
+        },
+        {
+          "name": "image_2",
+          "ty": "Image",
+          "label": "second image",
+          "description": "Bound to image_2 (iChannel1); frame i uses its frame i, or its last one. Without it image_2 is the input.",
+          "optional": true,
+          "constraints": {}
+        },
+        {
+          "name": "seed",
+          "ty": "Int",
+          "description": "uniform int seed; the bundled noise changes with it and with the frame.",
+          "constraints": {
+            "min": 0,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "width",
+          "ty": "Int",
+          "description": "Output width; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        },
+        {
+          "name": "height",
+          "ty": "Int",
+          "description": "Output height; 0 = the input's.",
+          "advanced": true,
+          "constraints": {
+            "min": 0,
+            "max": 16384,
+            "step": 1
+          },
+          "default": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "video",
+          "ty": "Video"
+        }
+      ],
+      "type_params": [],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_utils.glsl.nodes:glsl_shader_video",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "chromatic aberration",
+        "film grain",
+        "fragment shader",
+        "glsl",
+        "opengl",
+        "shader",
+        "shadertoy",
+        "vhs",
+        "video effect"
+      ],
+      "category_labels": {
+        "video/effects": "Effects"
+      }
+    },
+    {
       "id": "Glare",
       "version": "1.0",
       "title": "Glare",
@@ -2251,8 +2647,9 @@
     "text": "Text and Prompts",
     "text/combine": "Combine",
     "text/load": "Load",
-    "text/select": "Select and Random"
+    "text/select": "Select and Random",
+    "video/effects": "Effects"
   },
-  "manifest_hash": "480d05fa21bd412db536405c6b896ed39d59d00e55ab73a12bcee02fbbe53592",
-  "code_hash": "ec53a62c79ec754dad1eb6849ba89cbc96ca1a20cfe7be3d14e3ef4bf120ad8e"
+  "manifest_hash": "9e7d5a96e375b802154304b20373d530a6ed070d1f5bc4c3981a30305cf8a850",
+  "code_hash": "996b5d058328d64561811c91480dd9948e4b80aab02ad9d3c221b43fdbf49d4e"
 }
