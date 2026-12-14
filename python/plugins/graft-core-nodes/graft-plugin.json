@@ -73,6 +73,14 @@
       "title": "FLUX.1 Kontext"
     },
     {
+      "id": "qwen_image",
+      "title": "Qwen-Image",
+      "latent": {
+        "channels": 16,
+        "downscale": 8
+      }
+    },
+    {
       "id": "sd15",
       "title": "SD 1.5",
       "latent": {
@@ -1519,6 +1527,7 @@
           "advanced": true,
           "constraints": {
             "choices": [
+              "qwen_image",
               "sd15",
               "sdxl",
               "flux1"
@@ -3865,6 +3874,158 @@
       }
     },
     {
+      "id": "LoadQwenImage",
+      "version": "1.0",
+      "title": "Load Qwen-Image model",
+      "category": "loaders/diffusion-model",
+      "description": "Load a Qwen-Image or Qwen-Image 2512 transformer (20B) from a single file: bf16, fp8 and mixed fp8 stay as stored, GGUF stays GGUF. Samples with true CFG (4 by default) and the release's resolution shift. Use with Load text encoder (a Qwen2.5-VL-7B file) and Load VAE (the Qwen-Image VAE). A Q4 GGUF with CFG does not fit 24 GB whole: set a VRAM budget to keep part of it on the card and stream the rest.",
+      "inputs": [
+        {
+          "name": "file",
+          "ty": "ModelFile<diffusion_model>",
+          "widget": {
+            "model": {
+              "kind": "diffusion_model",
+              "arch": "qwen_image"
+            }
+          },
+          "constraints": {}
+        },
+        {
+          "name": "variant",
+          "ty": "String",
+          "description": "Only names the model in logs and the model list (both sample the same way); auto reads 2512 from the file name.",
+          "constraints": {
+            "choices": [
+              "auto",
+              "base",
+              "2512"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "weight_dtype",
+          "ty": "String",
+          "description": "Storage of the plain linear weights (auto: as the file; quantised and GGUF files stay as stored). Compute is bf16.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "bf16",
+              "fp8_e4m3fn"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "memory_mode",
+          "ty": "String",
+          "description": "auto follows the worker's memory mode; the others pin this model to gpu, model_offload or sequential_offload.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "gpu",
+              "model_offload",
+              "sequential_offload"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        },
+        {
+          "name": "budget_gb",
+          "ty": "Float",
+          "label": "VRAM budget (GB)",
+          "description": "0: no cap. Otherwise the GB of this model kept on the card; the rest streams block by block (partial residency).",
+          "advanced": true,
+          "constraints": {
+            "min": 0.0,
+            "max": 256.0,
+            "step": 0.5
+          },
+          "default": 0.0
+        },
+        {
+          "name": "residency",
+          "ty": "String",
+          "label": "Residency",
+          "description": "auto: the model manager decides. keep_loaded: stays loaded across runs (Free VRAM skips it). unload_after_use: unloaded once the last node of the run that uses it has finished.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "auto",
+              "keep_loaded",
+              "unload_after_use"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "auto"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "ty": "Model<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": null
+            }
+          },
+          "bind": {
+            "from_model_file": "file"
+          }
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:load_qwen_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "cpu"
+      },
+      "cache": "memory",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "20b",
+        "diffusion model loader",
+        "gguf",
+        "load unet",
+        "qwen image",
+        "qwen image 2512",
+        "qwen-image",
+        "UNETLoader"
+      ],
+      "category_labels": {
+        "loaders": "Loaders",
+        "loaders/diffusion-model": "Diffusion Model"
+      }
+    },
+    {
       "id": "LoadTextEncoder",
       "version": "1.0",
       "title": "Load text encoder",
@@ -3887,8 +4048,15 @@
           "ty": "String",
           "description": "The model family this encoder conditions (its text slot decides the recipe and depth).",
           "const_only": true,
-          "constraints": {},
-          "default": ""
+          "constraints": {
+            "choices": [
+              "qwen_image"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "qwen_image"
         },
         {
           "name": "mmproj",
@@ -6075,6 +6243,82 @@
       }
     },
     {
+      "id": "TextEncodeQwenImage",
+      "version": "1.0",
+      "title": "Text encode (Qwen-Image)",
+      "category": "conditioning/text-encode",
+      "description": "Encode a prompt for Qwen-Image with its Qwen2.5-VL-7B text encoder (the release's template and layer, up to 1024 tokens). Plain text: weight markup is removed. Qwen-Image samples with true CFG, so the negative prompt is read (an empty one is the release's single space).",
+      "inputs": [
+        {
+          "name": "clip",
+          "ty": "Clip<A>",
+          "label": "Text encoder",
+          "constraints": {}
+        },
+        {
+          "name": "text",
+          "ty": "String",
+          "constraints": {
+            "multiline": true
+          },
+          "widget": {
+            "prompt": {}
+          },
+          "default": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "conditioning",
+          "ty": "Conditioning<A>"
+        }
+      ],
+      "type_params": [
+        {
+          "name": "A",
+          "kind": {
+            "arch": {
+              "bound": "qwen_image"
+            }
+          },
+          "bind": null
+        }
+      ],
+      "implementations": [
+        {
+          "worker": "python",
+          "entry": "graft_core.families.qwen_image.nodes:text_encode_qwen_image",
+          "priority": 0
+        }
+      ],
+      "resources": {
+        "device": "gpu",
+        "models": [
+          "clip"
+        ],
+        "chain": true
+      },
+      "cache": "disk",
+      "pure": false,
+      "effect": null,
+      "output_node": false,
+      "deprecated": null,
+      "migrations": [],
+      "comfy": null,
+      "keywords": [
+        "CLIPTextEncode",
+        "negative prompt",
+        "positive prompt",
+        "prompt",
+        "qwen image",
+        "qwen2.5-vl"
+      ],
+      "category_labels": {
+        "conditioning": "Conditioning",
+        "conditioning/text-encode": "Text Encode"
+      }
+    },
+    {
       "id": "TextEncodeSD15",
       "version": "1.0",
       "title": "Text encode (SD 1.5)",
@@ -7606,6 +7850,39 @@
       "description": "Qwen-Image 2.1 RGBA VAE (decoder only)"
     },
     {
+      "kind": "diffusion_model",
+      "arch": "qwen_image",
+      "prefixes": [
+        "",
+        "model.diffusion_model.",
+        "diffusion_model.",
+        "transformer."
+      ],
+      "tensors": [
+        {
+          "name": "txt_norm.weight",
+          "shape": [
+            null
+          ]
+        },
+        {
+          "name": "transformer_blocks.0.txt_mod.1.weight",
+          "shape": [
+            null,
+            null
+          ]
+        },
+        {
+          "name": "img_in.weight",
+          "shape": [
+            null,
+            64
+          ]
+        }
+      ],
+      "description": "Qwen-Image transformer"
+    },
+    {
       "kind": "text_encoder",
       "subtype": "gemma3_12b",
       "prefixes": [
@@ -8649,6 +8926,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "660142c10ba2208402adb3da190628b0130d3bd0cc651ccfaa73a90172b715e8",
-  "code_hash": "4bdbb4f537fc9dceb6f37ceadd4147bd220bf9c7b87d2d2f13789e778dff5d26"
+  "manifest_hash": "3c71317ee5406b90c2daa2216e8567496f0734c9eca2caebaffdc9829cd2e63b",
+  "code_hash": "a96a9f9890013cdee63170521562263f9f28c643d4c4265bc3abd5dfac70ddde"
 }

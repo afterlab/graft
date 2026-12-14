@@ -4,6 +4,7 @@ use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::theme::{Theme, ThemeMode};
 use gpui_kit::*;
 use graft_tokens as tk;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 pub use crate::theme_map::colors;
 
@@ -19,16 +20,36 @@ pub fn color(role: tk::ColorRole) -> Hsla {
     hsla(tk::color(role))
 }
 
+/// The interface scale (1.0 = design size), set from Preferences > Appearance. Chrome sizes, spacing,
+/// radii and type go through the helpers below and follow it; the node canvas has its own zoom.
+static UI_SCALE: AtomicU32 = AtomicU32::new(0x3f80_0000); // 1.0f32
+
+pub const SCALE_MIN: f32 = 0.75;
+pub const SCALE_MAX: f32 = 2.0;
+
+pub fn ui_scale() -> f32 {
+    f32::from_bits(UI_SCALE.load(Ordering::Relaxed))
+}
+
+pub fn set_ui_scale(scale: f32) {
+    UI_SCALE.store(scale.clamp(SCALE_MIN, SCALE_MAX).to_bits(), Ordering::Relaxed);
+}
+
+/// A design-px length at the interface scale.
+pub fn scaled(design_px: f32) -> Pixels {
+    px(design_px * ui_scale())
+}
+
 pub fn px_size(s: tk::Size) -> Pixels {
-    px(tk::size(s))
+    scaled(tk::size(s))
 }
 
 pub fn px_space(s: tk::Space) -> Pixels {
-    px(tk::space(s))
+    scaled(tk::space(s))
 }
 
 pub fn px_radius(r: tk::Radius) -> Pixels {
-    px(tk::radius(r))
+    scaled(tk::radius(r))
 }
 
 /// A design-px value as rems of the interface size, so it scales with the canvas zoom (the canvas
@@ -63,7 +84,7 @@ pub fn logical_width(window: &Window) -> f32 {
 pub trait StyledExt: Styled + Sized {
     fn type_role(self, role: tk::TypeRole) -> Self {
         let f = tk::font(role);
-        self.font_family(f.family).text_size(px(f.size)).font_weight(FontWeight(f32::from(f.weight))).line_height(px(f.line_height))
+        self.font_family(f.family).text_size(scaled(f.size)).font_weight(FontWeight(f32::from(f.weight))).line_height(scaled(f.line_height))
     }
 
     /// A type role in rems: scales with the canvas zoom inside node cards.
@@ -102,8 +123,8 @@ pub fn apply(cx: &mut App) {
         theme.tokens = gpui_kit::component::theme::ThemeTokens::from(&theme.colors);
         theme.font_family = tk::FONT_UI.into();
         theme.mono_font_family = tk::FONT_MONO.into();
-        theme.font_size = px(tk::REM_PX);
-        theme.mono_font_size = px(value.size);
+        theme.font_size = scaled(tk::REM_PX);
+        theme.mono_font_size = scaled(value.size);
         theme.radius = px_radius(tk::Radius::Small);
         theme.radius_lg = px_radius(tk::Radius::Large);
         theme.window_radius = px_radius(tk::Radius::Panel);

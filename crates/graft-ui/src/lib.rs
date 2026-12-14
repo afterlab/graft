@@ -148,6 +148,8 @@ pub fn run_with(launch: Launch) {
             );
             let store = layout_store::LayoutStore::in_data_dir(&data_dir);
             let canvas = canvas.with_settings_in(&data_dir);
+            // The saved interface scale and contrast, before the first window draws.
+            prefs::appearance::init(&data_dir, cx);
             let events = match &engine {
                 Some(e) => Some(e.subscribe()),
                 None => events,
