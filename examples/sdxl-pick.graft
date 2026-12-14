@@ -1,0 +1,220 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193d2f0-5a7e-7b21-8c3d-4e5f6071a5b1",
+  "meta": {
+    "title": "SDXL pick from a batch",
+    "description": "Four SDXL candidates stop at Pick. Pick one (or several) by number and run again: the sampler and decode come from the cache and only the picked image is saved.",
+    "tags": [
+      "sdxl",
+      "example",
+      "pick"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.std": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_ckpt": {
+      "type": "graft.core@1.0/LoadCheckpoint",
+      "inputs": {
+        "ckpt": {
+          "value": {
+            "name": "*",
+            "kind": "checkpoint",
+            "arch": "sdxl"
+          }
+        },
+        "prediction": {
+          "value": "auto"
+        },
+        "dtype": {
+          "value": "auto"
+        }
+      }
+    },
+    "n_pos": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Positive",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "a cozy cabin in a snowy pine forest at dusk, warm light in the windows, detailed, photograph"
+        }
+      }
+    },
+    "n_neg": {
+      "type": "graft.core@1.0/TextEncodeSDXL",
+      "title": "Negative",
+      "inputs": {
+        "clip": {
+          "from": "n_ckpt:clip"
+        },
+        "text": {
+          "value": "blurry, low quality, watermark, text"
+        }
+      }
+    },
+    "n_latent": {
+      "type": "graft.core@1.0/EmptyLatent",
+      "inputs": {
+        "arch": {
+          "value": "sdxl"
+        },
+        "preset": {
+          "value": "1024x1024"
+        },
+        "width": {
+          "value": 1024
+        },
+        "height": {
+          "value": 1024
+        },
+        "batch": {
+          "value": 4
+        }
+      }
+    },
+    "n_samp": {
+      "type": "graft.core@1.0/Sampler",
+      "inputs": {
+        "model": {
+          "from": "n_ckpt:model"
+        },
+        "positive": {
+          "from": "n_pos:conditioning"
+        },
+        "negative": {
+          "from": "n_neg:conditioning"
+        },
+        "latent": {
+          "from": "n_latent:latent"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 123456
+          }
+        },
+        "steps": {
+          "value": 25
+        },
+        "cfg": {
+          "value": 6
+        },
+        "sampler": {
+          "value": "dpmpp_2m"
+        },
+        "scheduler": {
+          "value": "karras"
+        },
+        "denoise": {
+          "value": 1
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.core@1.0/VAEDecode",
+      "inputs": {
+        "vae": {
+          "from": "n_ckpt:vae"
+        },
+        "latent": {
+          "from": "n_samp:latent"
+        }
+      }
+    },
+    "n_pick": {
+      "type": "graft.std@1.0/Pick",
+      "inputs": {
+        "images": {
+          "from": "n_dec:image"
+        },
+        "pick": {
+          "value": ""
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.core@1.0/SaveImage",
+      "inputs": {
+        "images": {
+          "from": "n_pick:image"
+        },
+        "filename_prefix": {
+          "value": "sdxl-pick"
+        },
+        "format": {
+          "value": "png"
+        }
+      }
+    }
+  },
+  "layout": {
+    "root": {
+      "nodes": {
+        "n_ckpt": {
+          "pos": [
+            0,
+            0
+          ],
+          "width": 300
+        },
+        "n_pos": {
+          "pos": [
+            375,
+            0
+          ],
+          "width": 325
+        },
+        "n_neg": {
+          "pos": [
+            375,
+            250
+          ],
+          "width": 325
+        },
+        "n_latent": {
+          "pos": [
+            375,
+            500
+          ],
+          "width": 300
+        },
+        "n_samp": {
+          "pos": [
+            800,
+            100
+          ],
+          "width": 300
+        },
+        "n_dec": {
+          "pos": [
+            1175,
+            100
+          ],
+          "width": 250
+        },
+        "n_save": {
+          "pos": [
+            1950,
+            25
+          ],
+          "width": 300
+        },
+        "n_pick": {
+          "pos": [
+            1500,
+            25
+          ],
+          "width": 360
+        }
+      }
+    }
+  }
+}

@@ -265,7 +265,8 @@ The full reference, with implementation notes, is [contracts/node-catalog.md](co
 | Node | Type | What it does |
 |---|---|---|
 | Load Video | `graft.media@1.0/LoadVideo` | Decode a video file (ffmpeg) into a batch of frames. |
-| Save Video | `graft.media@1.0/SaveVideo` | Encode the frames to `<prefix>_NNNNN.mp4` or `.webm` in the output folder (ffmpeg: H.264 yuv420p with fast start, or VP9; H.265 and AV1 when the build has them). |
+| Save Video | `graft.media@1.0/SaveVideo` | Encode the frames to `<prefix>_NNNNN.<ext>` in the output folder (ffmpeg): mp4, webm, animated gif, animated webp, apng, or ProRes in a mov (4444 with an alpha mask); loop count, ping-pong and delivery presets. |
+| Remux Video | `graft.media@1.0/RemuxVideo` | Copy a video file into mp4, mov, mkv or webm without re-encoding the picture; optional cut, drop or replace the sound. |
 
 ## Audio
 

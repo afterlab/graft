@@ -7,7 +7,8 @@
 //! (`context_menu`). Arrows move, Left and Right change level, Enter runs, Escape closes a level.
 //! Paste with nothing to paste, Select All and Zoom to Fit on an empty graph and Reset to Defaults
 //! with nothing changed are greyed, as the menu bar's rows are (`menu_enabled`). An output node that has shown an
-//! image also lists the recipes (`crate::recipes`), each opening a new workflow with that image wired in.
+//! image also lists the recipes (`crate::recipes`), each opening a new workflow with that image wired in. A Pick node
+//! that has shown its candidates lists them under Pick and Run (`crate::pick`).
 
 use gpui_kit::*;
 use graft_graph::{NodeMode, SelectOp};
@@ -31,6 +32,10 @@ pub enum Command {
     Recipes(u32),
     /// Open recipe `n` with the image of output node `ix`.
     Recipe(u32, usize),
+    /// The Pick and Run submenu of a Pick node (card index) that has shown its candidates (`crate::pick`).
+    Picks(u32),
+    /// Pick candidate `n` (1 = the first) of Pick node `ix` and run; 0 clears the pick.
+    Pick(u32, u32),
     Rename,
     /// Reset every changed constant input of the selected nodes to its default.
     ResetDefaults,
@@ -93,6 +98,8 @@ impl Command {
             Command::RunTo(true) => "Run This Output",
             Command::Recipes(_) => "Recipes",
             Command::Recipe(_, n) => return crate::recipes::title(n),
+            Command::Picks(_) => "Pick and Run",
+            Command::Pick(_, n) => return crate::pick::label(n),
             Command::Rename => "Rename…",
             Command::ResetDefaults => "Reset to Defaults",
             Command::ResetInput(_) => "Reset",
@@ -159,6 +166,8 @@ impl Command {
                 | Command::ApplyFix(..)
                 | Command::Recipes(_)
                 | Command::Recipe(..)
+                | Command::Picks(_)
+                | Command::Pick(..)
         ) {
             return None;
         }
@@ -178,7 +187,7 @@ impl Command {
 
     /// Opens a submenu beside the menu instead of running.
     pub(super) fn opens_submenu(self) -> bool {
-        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_))
+        matches!(self, Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_))
     }
 }
 
@@ -273,6 +282,9 @@ impl CanvasView {
         if output && !crate::recipes::recipes().is_empty() && self.output_image(ix).is_some() {
             items.push(C::Recipes(ix));
         }
+        if self.pick_candidates(ix) > 0 {
+            items.push(C::Picks(ix));
+        }
         items.push(C::Separator);
         items.extend([C::Rename, C::ColourMenu, C::Collapse(collapse), C::Lock(lock), C::ResetDefaults, C::Separator, C::Copy, C::Cut, C::Paste, C::Duplicate]);
         items.extend([C::Separator, C::Bypass, C::Mute, C::Group]);
@@ -297,6 +309,35 @@ impl CanvasView {
         let prefixes = super::runpaths::scope_prefixes(&self.editor.doc(), self.editor.scope());
         let paths: Vec<String> = prefixes.iter().map(|p| if p.is_empty() { id.to_string() } else { format!("{p}/{id}") }).collect();
         crate::recipes::pick_image(&self.runs.files_any(&paths)?.records)
+    }
+
+    /// How many candidates Pick node `ix` showed last (0: not a Pick node, or it has not run).
+    fn pick_candidates(&self, ix: u32) -> u32 {
+        let Some(id) = self.shared.graph.borrow().nodes.get(ix as usize).map(|n| n.id.clone()) else { return 0 };
+        let doc = self.editor.doc();
+        let node = doc.scope_nodes(self.editor.scope()).and_then(|nodes| nodes.get(&graft_types::NodeId::new(&*id)).cloned());
+        if !node.is_some_and(|n| crate::pick::is_pick(&n.ty)) {
+            return 0;
+        }
+        let prefixes = super::runpaths::scope_prefixes(&doc, self.editor.scope());
+        let paths: Vec<String> = prefixes.iter().map(|p| if p.is_empty() { id.to_string() } else { format!("{p}/{id}") }).collect();
+        self.runs.files_any(&paths).map_or(0, |f| crate::pick::candidates(&f.records))
+    }
+
+    /// Sets Pick node `ix` to candidate `n` and runs the graph again (the upstream comes from the cache); 0
+    /// clears the pick without running.
+    fn pick_candidate(&mut self, ix: u32, n: u32, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shared.graph.borrow().nodes.get(ix as usize).map(|n| n.id.clone()) else { return };
+        let linked = self.editor.doc().node(self.editor.scope(), &graft_types::NodeId::new(&*id)).and_then(|node| node.inputs.get(&graft_types::PortName::new(crate::pick::INPUT)).cloned());
+        if matches!(linked, Some(graft_graph::Input::Link { .. })) {
+            self.notice("The pick input is linked: its value comes from the wire");
+            return;
+        }
+        self.end_coalescing();
+        self.transact(crate::pick::set(self.editor.scope().clone(), &id, n), cx);
+        if n > 0 {
+            window.dispatch_action(Box::new(crate::actions::RunGraph), cx);
+        }
     }
 
     /// Opens recipe `n` as a new workflow tab with the image of output node `ix` wired in.
@@ -362,6 +403,7 @@ impl CanvasView {
                 cat.children.iter().map(|&c| Command::Category(c)).chain(cat.entries.iter().map(|&e| Command::Entry(e))).collect()
             }
             Command::Recipes(ix) => (0..crate::recipes::recipes().len()).map(|n| Command::Recipe(ix, n)).collect(),
+            Command::Picks(ix) => (1..=self.pick_candidates(ix)).map(|n| Command::Pick(ix, n)).chain([Command::Separator, Command::Pick(ix, 0)]).collect(),
             _ => WireStyle::ALL.into_iter().map(Command::WireStyle).collect(),
         }
     }
@@ -418,6 +460,7 @@ impl CanvasView {
         match cmd {
             Command::RunTo(_) => window.dispatch_action(Box::new(crate::actions::RunToSelected), cx),
             Command::Recipe(ix, n) => self.open_recipe(ix, n, window, cx),
+            Command::Pick(ix, n) => self.pick_candidate(ix, n, window, cx),
             Command::Rename => self.open_rename(window, cx),
             Command::ResetDefaults => self.reset_to_defaults(cx),
             Command::ResetInput(key) => self.reset_input(key, cx),
@@ -461,7 +504,7 @@ impl CanvasView {
             Command::ConvertFrame(f) => self.convert_frame(f, cx),
             Command::RemoveFrame(f) => self.remove_frame(f, cx),
             Command::DeleteFrameAll(f) => self.delete_frame_and_contents(f, cx),
-            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Separator => {}
+            Command::ColourMenu | Command::FrameColourMenu | Command::WireStyleMenu | Command::Category(_) | Command::Recipes(_) | Command::Picks(_) | Command::Separator => {}
         }
     }
 
