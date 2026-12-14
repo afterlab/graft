@@ -388,7 +388,10 @@ async fn build_manifest(python: &Path, root: &Path, out: Option<&Path>) -> Resul
         }
         cmd.arg("--out").arg(file);
     }
+    // UTF-8 mode, as the workers have: the SDK prints the manifest's path, which on Windows lies under
+    // the user's folder; a name outside the ANSI code page (cp1252) would make that print fail.
     cmd.env("PYTHONDONTWRITEBYTECODE", "1")
+        .env("PYTHONUTF8", "1")
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
     // Windows: python.exe is a console program; started from the windowed app it would open a console.
