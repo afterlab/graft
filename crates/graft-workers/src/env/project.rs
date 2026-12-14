@@ -94,6 +94,10 @@ struct Builder<'a> {
     indexes: BTreeMap<String, String>,
     pins: Vec<Pin>,
     uses_torch_index: bool,
+    /// Packages whose source became the chosen `pytorch` index (torch, torchvision).
+    torch_packages: std::collections::BTreeSet<String>,
+    /// Some plugin declares a PyTorch wheel set other than the chosen one.
+    foreign_torch_set: bool,
 }
 
 impl Builder<'_> {
@@ -124,12 +128,21 @@ impl Builder<'_> {
                 self.deps.push(req.to_string());
             }
         }
+        if let Some(chosen) = self.torch_index {
+            self.foreign_torch_set |= plugin_indexes.values().any(|url| {
+                url.strip_prefix(TORCH_INDEX_PREFIX)
+                    .is_some_and(|set| set.trim_end_matches('/') != chosen)
+            });
+        }
         let sources = uv.and_then(|u| u.get("sources")).and_then(Value::as_table);
         for (pkg, spec) in sources.into_iter().flatten() {
             if is_runtime(&normalize(pkg)) || self.sources.contains_key(pkg) {
                 continue;
             }
             let spec = self.remap(spec, root, &plugin_indexes);
+            if names_index(&spec, "pytorch") {
+                self.torch_packages.insert(pkg.clone());
+            }
             self.sources.insert(pkg.clone(), spec);
         }
         let pins: Vec<Pin> = locked_pins(lock)
@@ -213,6 +226,47 @@ fn is_runtime(name: &str) -> bool {
     RUNTIME.contains(&name)
 }
 
+/// The source spec (a table or a list of them) points at the index named `name`.
+fn names_index(spec: &Value, name: &str) -> bool {
+    match spec {
+        Value::Array(items) => items.iter().any(|s| names_index(s, name)),
+        Value::Table(t) => t.get("index").and_then(Value::as_str) == Some(name),
+        _ => false,
+    }
+}
+
+/// `override-dependencies` that put every requirement on the PyTorch packages onto the chosen wheel set:
+/// one entry per package, carrying the direct dependencies' version bounds (markers dropped).
+///
+/// Why: a plugin another plugin depends on by path (graft-core-nodes, which the other built-in packs
+/// use) is installed from its folder, and uv applies that folder's own `tool.uv.sources` to its
+/// requirements: `torch` from its `pytorch-cu130` index. With any other wheel set chosen (`cpu` on a
+/// machine without an NVIDIA driver, `cu128` on an older driver) uv refused the environment with
+/// "conflicting indexes for package torch". An override is lowered with this project's sources, so
+/// those requirements resolve from the chosen index too; the pins still bound the versions.
+fn torch_overrides(packages: &std::collections::BTreeSet<String>, deps: &[String]) -> Vec<String> {
+    packages
+        .iter()
+        .map(|pkg| {
+            let bounds: Vec<&str> = deps
+                .iter()
+                .filter(|d| requirement_name(d) == normalize(pkg))
+                .map(|d| {
+                    let req = d.split(';').next().unwrap_or_default().trim();
+                    req[req
+                        .find(|c: char| {
+                            !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                        })
+                        .unwrap_or(req.len())..]
+                        .trim()
+                })
+                .filter(|b| !b.is_empty())
+                .collect();
+            format!("{pkg}{}", bounds.join(","))
+        })
+        .collect()
+}
+
 /// The distribution name at the start of a PEP 508 requirement.
 fn requirement_name(req: &str) -> String {
     let end = req
@@ -246,6 +300,8 @@ pub(crate) fn generate(
         indexes: BTreeMap::new(),
         pins: Vec::new(),
         uses_torch_index: false,
+        torch_packages: Default::default(),
+        foreign_torch_set: false,
     };
     for plugin in &env.plugins {
         b.add_plugin(&plugin.root, &plugin.lock)?;
@@ -274,6 +330,10 @@ pub(crate) fn generate(
     let names: Vec<&str> = env.plugins.iter().map(|p| p.name.as_str()).collect();
     let mut deps: Vec<String> = RUNTIME.iter().map(|s| s.to_string()).collect();
     deps.extend(b.deps);
+    // Only when some plugin names another wheel set: an environment for the set the plugins declare
+    // (cu130 for the built-in packs) generates the same text as before, so it is not rebuilt.
+    let overrides = (b.uses_torch_index && b.foreign_torch_set && !b.torch_packages.is_empty())
+        .then(|| torch_overrides(&b.torch_packages, &deps));
     let project = table([
         ("name", Value::String(format!("graft-env-{}", env.id.0))),
         ("version", Value::String("0.0.0".into())),
@@ -300,6 +360,9 @@ pub(crate) fn generate(
         ),
         ("sources", Value::Table(b.sources)),
     ]);
+    if let Some(overrides) = overrides {
+        uv.insert("override-dependencies".into(), strings(overrides));
+    }
     let mut indexes: Vec<Value> = Vec::new();
     if let (true, Some(set)) = (b.uses_torch_index, torch_index) {
         let url = format!("{TORCH_INDEX_PREFIX}{set}");
@@ -329,4 +392,32 @@ pub(crate) fn generate(
         "# Generated by Graft for environment {}. Rebuilt from the plugins' manifests and locks; edits are lost.\n{body}",
         env.id.0
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overrides_carry_the_direct_bounds_without_markers() {
+        let packages = ["torch".to_string(), "torchvision".to_string()]
+            .into_iter()
+            .collect();
+        let deps: Vec<String> = [
+            "graft-sdk",
+            "torch>=2.9",
+            "torchvision >=0.24; sys_platform == 'linux'",
+            "torch<3",
+        ]
+        .map(String::from)
+        .into();
+        assert_eq!(
+            torch_overrides(&packages, &deps),
+            ["torch>=2.9,<3", "torchvision>=0.24"]
+        );
+        let spec: Value = toml::from_str::<Table>("s = [{ index = \"pytorch\", marker = \"x\" }]")
+            .unwrap()["s"]
+            .clone();
+        assert!(names_index(&spec, "pytorch") && !names_index(&spec, "other"));
+    }
 }
