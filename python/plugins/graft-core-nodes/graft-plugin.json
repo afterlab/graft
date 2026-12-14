@@ -1629,7 +1629,7 @@
       "version": "1.0",
       "title": "Latent info",
       "category": "latent/info",
-      "description": "The size of a latent in pixels, its batch size, channel count and architecture. Video and audio latents also report their frame count and length in seconds, read from the architecture's latent layout (frames and seconds are 0 for a still-image latent; seconds is 0 when the layout has no frame rate).",
+      "description": "The size of a latent in pixels, its batch size, channel count and architecture. Video and audio latents also report their frame count and length in seconds, read from the architecture's latent layout (frames and seconds are 0 for a still-image latent; seconds is reported for audio latents, which have a rate).",
       "inputs": [
         {
           "name": "latent",
@@ -4827,6 +4827,6 @@
     "sampling/advanced": "Advanced",
     "sampling/schedulers": "Schedulers and Sigmas"
   },
-  "manifest_hash": "ab4acb41e049f263115fc47a1c15f1f53cd4c20bfe60d954f1fc43c25c00d368",
-  "code_hash": "9ac10a5a0c1bb0e2a2f87ad368bf20040448f9391712187e2edc98309c7bacb4"
+  "manifest_hash": "6248d7d20ef0a142cb71343476733b8406c644f68c7d8c4e40102393b91bb5dd",
+  "code_hash": "19cd8f444dedb95c0ad1557aa2eb2c005c311169c2aa96865d3b4c4c3f917244"
 }
