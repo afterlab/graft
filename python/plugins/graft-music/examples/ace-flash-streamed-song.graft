@@ -1,0 +1,228 @@
+{
+  "format": "graft.graph",
+  "version": 1,
+  "id": "0193f2b0-6a1c-7e42-9b85-3c5d7e9f1b30",
+  "meta": {
+    "title": "ACE Music V1 Flash: streamed song with a score, then a re-render",
+    "description": "A 60 s song from a caption and lyrics: the looped language model writes the plan, an ABC score and the music tokens; the DiT renders 30.72 s windows (0-256, then continuations from frame 0, 512 and 1024) while the tokens arrive and the preview plays them. The score is checked, and the song is rendered again from its tokens in one whole-song DiT pass with another seed. The batch proof graph of the ACE Flash family.",
+    "tags": [
+      "ace_flash",
+      "music",
+      "example"
+    ]
+  },
+  "requires": {
+    "plugins": {
+      "graft.core": "^0.1",
+      "graft.media": "^0.1",
+      "graft.music": "^0.1"
+    }
+  },
+  "nodes": {
+    "n_lm": {
+      "type": "graft.music@1.0/LoadAceFlashLM",
+      "title": "ACE Flash language model (bf16)",
+      "inputs": {
+        "lm": {
+          "value": {
+            "name": "*",
+            "kind": "llm",
+            "arch": "ace_flash_lm",
+            "folder": true
+          }
+        },
+        "loop_depth": {
+          "value": "2"
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_dit": {
+      "type": "graft.music@1.0/LoadAceFlash",
+      "title": "ACE Flash DiT",
+      "inputs": {
+        "model": {
+          "value": {
+            "name": "*",
+            "kind": "diffusion_model",
+            "arch": "ace_flash",
+            "folder": true
+          }
+        },
+        "dtype": {
+          "value": "bf16"
+        }
+      }
+    },
+    "n_dec": {
+      "type": "graft.music@1.0/LoadAceFlashDecoder",
+      "title": "ACE Flash decoder",
+      "inputs": {
+        "decoder": {
+          "value": {
+            "name": "*",
+            "kind": "vae",
+            "arch": "ace_flash"
+          }
+        },
+        "dtype": {
+          "value": "fp16"
+        }
+      }
+    },
+    "n_gen": {
+      "type": "graft.music@1.0/AceFlashGenerate",
+      "title": "Generate (streamed)",
+      "inputs": {
+        "lm": {
+          "from": "n_lm:lm"
+        },
+        "model": {
+          "from": "n_dit:model"
+        },
+        "decoder": {
+          "from": "n_dec:decoder"
+        },
+        "caption": {
+          "value": "Bright synth-pop with an airy female lead, punchy drum machine, warm analog bass and shimmering pads; nostalgic and hopeful."
+        },
+        "lyrics": {
+          "value": "[Verse]\nCity lights are humming low\nEvery window tells me so\nStreets are painted neon blue\nAll the roads lead back to you\n\n[Chorus]\nHold on, hold on tonight\nWe are running out of light\nHold on, hold on to me\nThis is where we want to be\n\n[Verse]\nRadio is turning slow\nSinging songs we used to know\n\n[Chorus]\nHold on, hold on tonight\nWe are running out of light\n\n[Outro]\nHold on"
+        },
+        "write_score": {
+          "value": true
+        },
+        "bpm": {
+          "value": 120
+        },
+        "keyscale": {
+          "value": "A minor"
+        },
+        "time_signature": {
+          "value": "4"
+        },
+        "duration": {
+          "value": 60
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 20261214
+          }
+        },
+        "steps": {
+          "value": 16
+        },
+        "sampler": {
+          "value": "midpoint"
+        },
+        "redo": {
+          "value": "16"
+        },
+        "streaming": {
+          "value": true
+        }
+      }
+    },
+    "n_score": {
+      "type": "graft.music@1.0/AceFlashCheckScore",
+      "title": "Check the score",
+      "inputs": {
+        "score": {
+          "from": "n_gen:abc"
+        }
+      }
+    },
+    "n_render": {
+      "type": "graft.music@1.0/AceFlashRender",
+      "title": "Render again (whole song)",
+      "inputs": {
+        "model": {
+          "from": "n_dit:model"
+        },
+        "decoder": {
+          "from": "n_dec:decoder"
+        },
+        "song": {
+          "from": "n_gen:song"
+        },
+        "seed": {
+          "value": {
+            "mode": "fixed",
+            "value": 7
+          }
+        },
+        "steps": {
+          "value": 16
+        },
+        "sampler": {
+          "value": "midpoint"
+        },
+        "redo": {
+          "value": "16"
+        },
+        "streaming": {
+          "value": false
+        }
+      }
+    },
+    "n_save_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_gen:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_save_enc:file"
+        },
+        "filename_prefix": {
+          "value": "ace-flash-song"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    },
+    "n_render_enc": {
+      "type": "graft.media@1.0/EncodeAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_render:audio"
+        },
+        "format": {
+          "value": "flac"
+        },
+        "quality": {
+          "value": 80
+        }
+      }
+    },
+    "n_render_save": {
+      "type": "graft.media@1.0/SaveAudio",
+      "inputs": {
+        "audio": {
+          "from": "n_render_enc:file"
+        },
+        "filename_prefix": {
+          "value": "ace-flash-rerender"
+        },
+        "format": {
+          "value": "flac"
+        }
+      }
+    }
+  }
+}
