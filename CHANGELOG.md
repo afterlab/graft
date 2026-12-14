@@ -5,6 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- New Graft logo and app icon: the Current symbol in the Volt palette, in the title bar, About, start and setup
+  screens, the program and installer icons, the AppImage (now with Graft's own desktop entry and every icon size
+  from 16 to 512 pixels), a Setup.exe splash, and the README banner. The brand files and their usage rules are in
+  `assets/brand`.
+
 ## [0.1.0-alpha.2] - 2026-12-14
 
 ### Fixed
