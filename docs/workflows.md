@@ -147,7 +147,7 @@ pattern, not a file: opening, validating or running one fills each loader with a
 | `qwen-image-21-turbo-lora` | Qwen-Image 2.1 with a step LoRA |
 | `qwen-image-21-edit` | Qwen-Image 2.1 edit with condition images |
 | `qwen-image-21-vae-alpha` | an image with alpha through the Qwen-Image 2.1 RGBA VAE |
-| `qwen-image-vae-round-trip` | a Wan 2.1 / Qwen-Image VAE encode and decode round trip |
+| `qwen-image-vae-round-trip` | a Qwen-Image VAE (Wan 2.1 architecture) encode and decode round trip |
 | `folder-batch` | Load Images from Folder: one run per image of a folder |
 | `image-scale-letterbox` | Scale Image to a size with letterbox bars |
 | `image-scale-megapixels` | Scale Image to a megapixel count |
