@@ -38,7 +38,7 @@ sdk = ">=0.1, <0.2"
 # Modules imported to collect node declarations (python -m graft build-manifest .).
 # A glob: every `nodes` module under graft_core is imported, so a new folder needs no edit here.
 modules = ["graft_core.**.nodes"]
-environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cpu"] }
+environment = { group = "torch", python = "3.13", torch_indexes = ["cu130", "cu128", "cu126", "cpu"] }
 archs = [
     { id = "sdxl", title = "SDXL", latent = { channels = 4, downscale = 8 } },
     { id = "flux1", title = "FLUX.1", latent = { channels = 16, downscale = 8 } },

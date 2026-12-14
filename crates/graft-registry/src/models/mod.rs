@@ -17,6 +17,7 @@ mod hint;
 mod index;
 mod open_slots;
 mod registry;
+pub mod sidecar;
 mod walk;
 
 pub use declared::DeclaredEntry;
