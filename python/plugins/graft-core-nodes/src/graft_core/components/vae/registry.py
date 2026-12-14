@@ -50,12 +50,14 @@ def register_vae(id: str, *, detect, load: str, encode, decode, layout=None) -> 
 
 def vaes() -> list[VaeEntry]:
     """Every registered VAE in registration order (the KL autoencoder first)."""
+    _load_builtins()
     with _lock:
         return list(_vaes.values())
 
 
 def vae_for(descriptor: dict[str, Any]) -> VaeEntry:
     """The VAE entry a descriptor names (`"vae"`, default `"kl"`)."""
+    _load_builtins()
     name = str(descriptor.get("vae") or DEFAULT)
     with _lock:
         entry = _vaes.get(name)
@@ -64,11 +66,32 @@ def vae_for(descriptor: dict[str, Any]) -> VaeEntry:
     return entry
 
 
+_builtins_loaded = False
+
+
+def _load_builtins() -> None:
+    """Import every sibling module of this package once (each registers its VAE and loader at import), so a new VAE
+    family is one new file here."""
+    global _builtins_loaded
+    if _builtins_loaded:
+        return
+    import importlib
+    import pkgutil
+
+    from graft_core.components import vae as package
+
+    _builtins_loaded = True
+    for info in pkgutil.iter_modules(package.__path__):
+        if info.name != "registry":
+            importlib.import_module(f"{package.__name__}.{info.name}")
+
+
 def detect(shapes: dict[str, tuple[int, ...]]) -> tuple[VaeEntry, dict[str, Any]]:
     """The first registered VAE whose `detect` claims these shapes, and its descriptor fields. Raises ValueError with
     the first near-miss reason (or a generic one) when none does."""
     reasons = []
-    for entry in vaes():
+    # The KL autoencoder claims any LDM-layout file, so the specific VAEs are asked first.
+    for entry in sorted(vaes(), key=lambda e: e.id == DEFAULT):
         try:
             found = entry.detect(shapes)
         except ValueError as err:
@@ -100,3 +123,4 @@ def _kl_decode(module, samples, *, tile=None, overlap=0, check=None):
 
 
 register_vae(DEFAULT, detect=_kl_detect, load="graft_core.kl_vae", encode=_kl_encode, decode=_kl_decode)
+_load_builtins()  # last: the sibling modules import this one, and a loader must be registered wherever a descriptor is loaded
