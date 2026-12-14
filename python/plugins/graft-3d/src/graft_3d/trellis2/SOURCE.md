@@ -8,6 +8,7 @@
 | `sc_vae.py` | TRELLIS.2 `trellis2/models/sc_vaes/{sparse_unet_vae,fdg_vae}.py` (decoders only: ConvNeXt and channel-to-space blocks) | MIT |
 | `sparse.py` | TRELLIS.2 `trellis2/modules/sparse/{basic,spatial/spatial2channel}.py`; the submanifold convolution follows FlexGEMM's neighbour-map and weight layout (github.com/JeffreyXiang/FlexGEMM, MIT), written as a PyTorch gather | MIT |
 | `ovoxel.py` | o-voxel `o_voxel/convert/flexible_dual_grid.py` (`flexible_dual_grid_to_mesh`, inference path) from the TRELLIS.2 repository | MIT |
+| `export.py`, `../mesh/clean.py`, `../mesh/simplify.py` | the steps and defaults of o-voxel `o_voxel/postprocess.py` (`to_glb`, default non-remesh path) from the TRELLIS.2 repository; its CUDA mesh library (cumesh) and nvdiffrast are replaced by PyTorch code written here (clean-up, orientation, hole filling, Garland-Heckbert quadric simplification), xatlas (MIT) for the atlas and `graft_3d.bake` for the texel rasterisation | MIT |
 | `sampler.py` | TRELLIS.2 `trellis2/pipelines/samplers/{flow_euler,classifier_free_guidance_mixin,guidance_interval_mixin}.py` | MIT |
 | `dino.py` | TRELLIS.2 `trellis2/modules/image_feature_extractor.py` (`DinoV3FeatureExtractor`) and the image preparation of `trellis2/pipelines/trellis2_image_to_3d.py`; the encoder itself is transformers' `dinov3_vit` (Apache-2.0) | MIT |
 | `configs/pipeline.json` | the sampler parameters and latent normalisation of `microsoft/TRELLIS.2-4B` `pipeline.json` | MIT |
@@ -24,8 +25,11 @@ Changes from upstream:
 - Sparse convolutions gather the 27 neighbours of every cell (a sorted-key lookup instead of FlexGEMM's CUDA hash map)
   and run one matrix product per chunk of cells; the result equals a dense `Conv3d` at the occupied cells. The same
   lookup replaces o-voxel's CUDA hash map in the dual-grid mesh extraction.
-- The SC-VAE encoders (mesh to latent, training and the texturing pipeline) are not ported; nor are o-voxel's
-  mesh-to-voxel conversion and the cumesh hole filling of the release's post-process.
+- The SC-VAE encoders (mesh to latent, training and the texturing pipeline) are not ported; nor is o-voxel's
+  mesh-to-voxel conversion, nor the optional remeshing path of `to_glb`.
+- The GLB export's attribute lookup is a trilinear interpolation over the occupied cells (a sorted-key lookup, nearest
+  occupied cell within two cells as a fallback) in place of the release's CUDA grid sampler; hole filling closes simple
+  boundary loops with a centroid fan.
 - Configs come from the tensor shapes (heads from the q/k RMS-norm gains); the sibling `.json` is optional.
 - The release seeds the global generator once per run; here each stage takes its own seed (the sparse structure's noise
   equals the release's for the same seed).

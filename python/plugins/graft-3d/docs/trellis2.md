@@ -2,8 +2,9 @@
 
 Microsoft's TRELLIS.2-4B (MIT): an image prompt becomes a sparse voxel structure, then a shape latent and a PBR texture
 latent on its voxels, and the SC-VAE decoders turn them into an O-Voxel: a surface on a grid 16 times finer with PBR
-attributes per cell. This pack runs those stages and extracts the raw surface; the cleaned, UV-unwrapped and
-texture-baked GLB export is the next stage.
+attributes per cell. This pack runs those stages and exports a game-ready asset: the surface is cleaned, holes are
+filled, it is simplified, UV-unwrapped into one atlas and its PBR attributes are baked into textures (plain PyTorch plus
+xatlas; no CUDA mesh library and no nvdiffrast).
 
 ## Files
 
@@ -35,19 +36,26 @@ carry Meta's DINOv3 licence, shown on the download.
 | TRELLIS.2 decode shape | shape decoder: O-Voxel on the 16x grid (cells, dual vertices, crossed edges, split weights) and its dual-grid surface | vertex and face counts as outputs |
 | TRELLIS.2 decode texture | texture decoder on the shape's subdivisions: base colour, metallic, roughness, alpha per cell; the surface with vertex colours | |
 | TRELLIS.2 upsample structure | 1024 / 1536 cascade: the shape decoder grows a 512 shape latent's cells, pooled to grid 64 (96) | max 49152 tokens (1536 steps down by 128, never below 1024) |
+| TRELLIS.2 textured mesh | the release's GLB export of an O-Voxel: clean-up (degenerate, duplicate, non-manifold faces, floaters), consistent outward winding, hole filling, quadric simplification, xatlas UV atlas, base colour + alpha and metallic-roughness textures baked from the cells | 500,000 faces, 2048 px textures, holes up to 0.03 perimeter, double-sided |
+| Clean up mesh | the same clean-up and simplification for any untextured mesh (vertex colours and attributes follow) | 200,000 faces |
 | Voxels to mesh, Render mesh preview, Save mesh | look at the structure or surface, save it as GLB / OBJ with a poster | |
 
-Examples: `examples/trellis2-structure-512.graft` (structure and latents) and `examples/trellis2-decode-512.graft` (the
-whole 512 pipeline to the decoded, vertex-coloured surface; the batch proof graph of the decoders). The 1024 cascade is
+Examples: `examples/trellis2-structure-512.graft` (structure and latents), `examples/trellis2-decode-512.graft` (the
+whole 512 pipeline to the decoded, vertex-coloured surface) and `examples/trellis2-image-to-glb-512.graft` (image to a
+textured GLB: the decoders, then TRELLIS.2 textured mesh and Save mesh). The 1024 cascade is
 encode at 512 and 1024, sparse structure (grid 32), shape latent with the 512 flow, upsample structure, shape latent with
 the 1024 flow on the 1024 conditioning, texture latent with the 1024 flow, then both decoders.
 
 ## Limits
 
 - Grid 32 feeds the 512 flows, 64 the 1024 flows (directly, or through the cascade).
-- The decoded surface is the raw flexible-dual-grid mesh: small holes are not filled and it is not simplified; base colour
-  is per vertex (converted from sRGB to linear for glTF), metallic and roughness are vertex attributes. Texture baking is
-  the next stage's.
+- Decode texture's own surface is the raw flexible-dual-grid mesh (vertex colours, converted from sRGB to linear for
+  glTF; metallic and roughness as vertex attributes). TRELLIS.2 textured mesh gives the finished asset: base colour is an
+  sRGB texture with alpha, metallic-roughness uses glTF's packing (G roughness, B metallic).
+- The export follows the release's default path (no remeshing): only simple holes (one boundary loop) are filled, with a
+  fan around the loop's centre; simplification collapses edges by quadric error in parallel rounds on the CPU or GPU,
+  keeping boundary edges. UV unwrapping (xatlas) always runs on the CPU and takes the most time at 500,000 faces; lower
+  the face target for a quicker, lighter asset.
 - Sparse convolutions are a PyTorch gather (no FlexGEMM / spconv build needed); at 1024 the shape decoder works on a few
   million cells, so it needs several GB of VRAM in fp16.
 - One object per run (batch 1); background removal is a separate node (the prompt takes the object's mask).
