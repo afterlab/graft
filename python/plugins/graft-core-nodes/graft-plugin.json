@@ -4074,10 +4074,10 @@
     },
     {
       "id": "SaveImage",
-      "version": "1.0",
+      "version": "1.1",
       "title": "Save image",
       "category": "image/io",
-      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); webp and jpeg carry no embedded workflow, only the sidecar manifest the app writes. An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it.",
+      "description": "Write every image of the batch to the output folder as `<prefix>_NNNNN.<format>`. The prefix may use tokens: %date% or %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %node:<title>.<input>% and %counter% (where the number goes; without it the number follows an underscore). PNG files embed the run manifest and the graph (iTXt chunks graft.manifest and graft.graph); with metadata graft+a1111 the settings also go into the A1111 'parameters' text (png chunk; EXIF comment in webp and jpeg, which carry no workflow). An alpha mask (1 = opaque) makes png and webp files transparent; jpeg cannot hold it and ignores it.",
       "inputs": [
         {
           "name": "images",
@@ -4087,7 +4087,7 @@
         {
           "name": "filename_prefix",
           "ty": "String",
-          "description": "May name sub-folders (a/b/name); only plain names are used.",
+          "description": "May name sub-folders (a/b/name); only plain names are used. Tokens: %date:yyyy-MM-dd%, %time%, %seed%, %model%, %lora%, %width%, %height%, %counter%, %node:<title>.<input>%.",
           "constraints": {},
           "default": "graft"
         },
@@ -4123,6 +4123,67 @@
           "description": "Transparency, 1 = opaque. Saved in png and webp; ignored for jpeg.",
           "optional": true,
           "constraints": {}
+        },
+        {
+          "name": "metadata",
+          "ty": "String",
+          "description": "graft: the workflow chunks of a png only. graft+a1111: also the A1111 'parameters' text (prompt, Steps, Sampler, CFG scale, Seed, Size, Model hash, LoRA hashes). none: no run data in the file.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "graft",
+              "graft+a1111",
+              "none"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "graft+a1111"
+        },
+        {
+          "name": "ai_label",
+          "ty": "Bool",
+          "description": "Mark the file as AI generated (IPTC digital source type: trained algorithmic media, in XMP).",
+          "advanced": true,
+          "widget": {
+            "toggle": {}
+          },
+          "constraints": {},
+          "default": false
+        },
+        {
+          "name": "content_credentials",
+          "ty": "String",
+          "description": "Add a C2PA content credentials manifest. unsigned: signed with a throwaway key that readers show as an unknown signer. signed: signed with the certificate and key files below. Adds the AI-generated label.",
+          "advanced": true,
+          "constraints": {
+            "choices": [
+              "off",
+              "unsigned",
+              "signed"
+            ]
+          },
+          "widget": {
+            "select": {}
+          },
+          "default": "off"
+        },
+        {
+          "name": "credentials_cert",
+          "ty": "String",
+          "description": "PEM certificate chain file for signed content credentials.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
+        },
+        {
+          "name": "credentials_key",
+          "ty": "String",
+          "description": "PEM private key file for signed content credentials.",
+          "advanced": true,
+          "constraints": {},
+          "default": ""
         }
       ],
       "outputs": [
@@ -6785,6 +6846,6 @@
       "description": "Qwen3 text encoder (qwen3_06b)"
     }
   ],
-  "manifest_hash": "b689805934f267d43b8f0854fd958fd288f3a892eb03b4df5ed7df3e06170c66",
-  "code_hash": "93059a390b7a610f7a571661872bb149010bfb57ec7740a284604e54a9855478"
+  "manifest_hash": "16842ffdba44c5725f3a81b64d6833089d932f4711ae77cde539092c20047bad",
+  "code_hash": "b0699847f46a4c4e587af9f6c54e84817e10cfccecbaae979e1b672fd8290db6"
 }
